@@ -1206,6 +1206,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	}
 	currentPrices := map[string]asc.Resource[asc.SubscriptionPriceAttributes]{}
 	ambiguousTerritories := map[string]bool{}
+	var candidates []asc.Resource[asc.SubscriptionPriceAttributes]
 	match := func(price asc.Resource[asc.SubscriptionPriceAttributes]) (*asc.SubscriptionPriceResponse, error) {
 		target := attrs
 		if immediate {
@@ -1265,6 +1266,9 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 					}
 					return nil, fmt.Errorf("subscription price %q has an unverified territory", price.ID)
 				}
+				if extractSubscriptionPricePointID(price) == pricePointID {
+					candidates = append(candidates, price)
+				}
 				previous, exists := currentPrices[priceTerritory]
 				previousStart := strings.TrimSpace(previous.Attributes.StartDate)
 				if !exists || startDate > previousStart || (startDate == previousStart && previous.Attributes.Preserved && !price.Attributes.Preserved) {
@@ -1298,7 +1302,12 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 			if ambiguousTerritories[targetTerritory] {
 				return nil, fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory)
 			}
-			for _, price := range currentPrices {
+			for _, price := range candidates {
+				current := currentPrices[verifiedSubscriptionPriceTerritory(price.Relationships)]
+				if strings.TrimSpace(price.Attributes.StartDate) != strings.TrimSpace(current.Attributes.StartDate) ||
+					extractSubscriptionPricePointID(price) != extractSubscriptionPricePointID(current) {
+					continue
+				}
 				if result, err := match(price); err != nil || result != nil {
 					return result, err
 				}
