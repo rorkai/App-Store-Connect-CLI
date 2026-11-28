@@ -1565,9 +1565,11 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			}
 
 			// Existing prices: use POST /v1/subscriptionPrices for a price change
+			replayReadFailed := false
 			resp, err := asc.RetryGuardedMutation(ctx, func(attemptCtx context.Context, replay bool) (*asc.SubscriptionPriceResponse, error) {
 				if replay && tiers == nil && planTypeValue != asc.SubscriptionPlanTypeMonthly {
 					match, err := findMatchingSubscriptionPrice(attemptCtx, d, client, id, pricePoint, territoryID, attrs)
+					replayReadFailed = err != nil
 					if err != nil || match != nil {
 						return match, err
 					}
@@ -1580,6 +1582,9 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				return d.UsageError(err.Error())
 			}
 			if err != nil {
+				if replayReadFailed {
+					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rate-limited write; read current prices before retrying: %w", err)
+				}
 				return fmt.Errorf("subscriptions prices add: failed to create: %w", err)
 			}
 
