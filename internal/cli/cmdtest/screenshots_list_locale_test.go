@@ -215,7 +215,7 @@ func writeScreenshotsListJSON(t *testing.T, w http.ResponseWriter, body string) 
 func TestVideoPreviewsListReadsEveryPreviewSetPage(t *testing.T) {
 	const nextURL = "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/loc-1/appPreviewSets?cursor=page-2&include=appPreviews"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path != "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets" {
+		if req.Method != http.MethodGet || req.URL.Path != "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets" || req.URL.Query().Get("include") != "appPreviews" {
 			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 			http.Error(w, "unexpected request", http.StatusNotFound)
 			return
@@ -228,7 +228,7 @@ func TestVideoPreviewsListReadsEveryPreviewSetPage(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	stdout, stderr, runErr := runRootWithDeps(t, stubServerClient(t, server), "video-previews", "list", "--version-localization", "loc-1", "--output", "json")
+	stdout, stderr, runErr := runRootWithDeps(t, stubServerClient(t, server), "video-previews", "list", "--localization-id", "loc-1", "--output", "json")
 	if runErr != nil {
 		t.Fatalf("video-previews list error: %v (stderr %q)", runErr, stderr)
 	}

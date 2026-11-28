@@ -161,6 +161,7 @@ var flagAliases = []flagAliasCase{
 	{"versions list", "app-id", "app"},
 	{"versions update", "id", "version-id"},
 	{"versions view", "id", "version-id"},
+	{"video-previews list", "localization-id", "version-localization"},
 	{"xcode-cloud status", "id", "run-id"},
 }
 
