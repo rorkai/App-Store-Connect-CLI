@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -131,6 +132,10 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticFileInvalidFormat:
+			if settingsHint := metadata.SettingsSchemaHint(err); settingsHint != "" {
+				hint = settingsHint
+			}
 		case exitCode == ExitNotFound && status == 0 && diagnostic.Code == shared.DiagnosticResourceNotFound && diagnostic.Parameter == "--country":
 			hint = "Choose a storefront where the app is released with --country, or use --all with a numeric App Store app ID."
 		}
