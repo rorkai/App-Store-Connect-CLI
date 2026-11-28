@@ -1,11 +1,28 @@
 package metadata
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
+
+type settingsSchemaError struct {
+	error
+	filename string
+	scope    string
+}
+
+func (e settingsSchemaError) Unwrap() error { return e.error }
+
+// SettingsSchemaHint returns recovery guidance for a canonical metadata settings file.
+func SettingsSchemaHint(err error) string {
+	if failure, ok := errors.AsType[settingsSchemaError](err); ok {
+		return fmt.Sprintf("Fix %s under --dir for --include %s. Run asc metadata --help for the supported fields.", failure.filename, failure.scope)
+	}
+	return ""
+}
 
 func metadataRequiredInputError(d *shared.Deps, parameter, message string) error {
 	trimmed := strings.TrimSpace(message)

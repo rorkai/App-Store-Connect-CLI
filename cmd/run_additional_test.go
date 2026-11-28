@@ -1504,6 +1504,43 @@ func TestRun_ReviewDetailsGetVersionGuidance(t *testing.T) {
 	}
 }
 
+func TestRun_MetadataInvalidSettingsJSONGuidance(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("DO_NOT_TRACK", "1")
+	const rejected = "fixture-unknown-field"
+
+	for _, scope := range []string{"categories", "age-rating", "review-information"} {
+		t.Run(scope, func(t *testing.T) {
+			dir := t.TempDir()
+			filename := scope + ".json"
+			file := filepath.Join(dir, filename)
+			if err := os.WriteFile(file, []byte(`{"fixture-unknown-field":"fixture-value"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			stdout, stderr := captureCommandOutput(t, func() {
+				args := []string{
+					"--error-format", "json", "metadata", "plan", "--app", "123456789",
+					"--version", "1.2.3", "--dir", dir, "--include", scope,
+				}
+				if code := Run(args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("invalid JSON error: %v", err)
+			}
+			hint := "Fix " + filename + " under --dir for --include " + scope + ". Run asc metadata --help for the supported fields."
+			if stdout != "" || strings.Contains(stderr, rejected) || strings.Contains(stderr, dir) ||
+				envelope.Error.Type != "file_invalid_format" || envelope.Error.ExitCode != ExitUsage || envelope.Error.Hint != hint {
+				t.Fatalf("unexpected CLI output: stdout=%q stderr=%q", stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestRun_GroupsBuildsListRecoversGroupsListFlags(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_APP_ID", "")
