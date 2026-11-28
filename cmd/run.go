@@ -202,6 +202,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc video-previews list" && flagName == "app":
 				diagnosticHint = "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc video-previews list --version-localization VERSION_LOCALIZATION_ID."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc builds list" && flagName == "version-id":
+				diagnosticHint = "Run asc versions view --version-id VERSION_ID --output json. Use the returned versionString and platform in asc builds list --app APP_ID --version VERSION --platform PLATFORM."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc testflight pre-release builds list" && flagName == "app":
 				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
