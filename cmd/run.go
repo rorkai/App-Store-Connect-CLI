@@ -345,6 +345,12 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	if runErr != nil {
 		diagnosticErr = runErr
+		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
+			if hinted, ok := errors.AsType[*shared.HintedError](runErr); ok {
+				diagnosticHint = hinted.Hint
+				diagnosticErr = flag.ErrHelp
+			}
+		}
 		if analysis.shape == telemetry.InvocationShapeUnknownChild {
 			failureType = "unknown_command"
 		}
