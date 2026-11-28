@@ -1541,6 +1541,43 @@ func TestRun_MetadataInvalidSettingsJSONGuidance(t *testing.T) {
 	}
 }
 
+func TestRun_PrereleaseBuildsAppGuidance(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	for _, format := range []string{"text", "json"} {
+		t.Run(format, func(t *testing.T) {
+			stdout, stderr := captureCommandOutput(t, func() {
+				args := []string{"--error-format", format, "testflight", "pre-release", "builds", "list", "--app", "123456789"}
+				if code := Run(args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" || strings.Contains(stderr, "123456789") {
+				t.Fatalf("unexpected stdout or app ID echoed: stdout=%q stderr=%q", stdout, stderr)
+			}
+			guidance := stderr
+			if format == "json" {
+				var envelope struct {
+					Error jsonError `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatalf("invalid JSON error: %v", err)
+				}
+				if envelope.Error.Type != "invalid_flag" || envelope.Error.ExitCode != ExitUsage {
+					t.Fatalf("unexpected JSON error: %s", stderr)
+				}
+				guidance = envelope.Error.Hint
+			}
+			for _, want := range []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"} {
+				if !strings.Contains(guidance, want) {
+					t.Fatalf("guidance %q does not include %q", guidance, want)
+				}
+			}
+		})
+	}
+}
+
 func TestRun_GroupsBuildsListRecoversGroupsListFlags(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_APP_ID", "")
