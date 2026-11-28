@@ -25,6 +25,7 @@ func NewAssetsPreviewsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID")
+	shared.BindFlagAlias(fs, "localization-id", "version-localization")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
