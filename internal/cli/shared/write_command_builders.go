@@ -159,7 +159,7 @@ func buildWriteCommand(config WriteCommandConfig, verb string) *ffcli.Command {
 		constraints.Rules = append(constraints.Rules, update)
 	}
 	output := d.BindOutputFlags(fs)
-	setCommandConstraints(fs, constraints)
+	SetCommandConstraints(fs, constraints)
 	errorPrefix := builderDefault(config.ErrorPrefix, commandErrorPrefixFromUsage(config.ShortUsage))
 
 	return &ffcli.Command{

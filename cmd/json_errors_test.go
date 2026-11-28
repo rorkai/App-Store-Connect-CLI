@@ -65,6 +65,36 @@ func TestRunOptInJSONError(t *testing.T) {
 	}
 }
 
+func TestRunSubscriptionDescriptionLengthJSONGuidance(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	description := strings.Repeat("private-description", 4)
+	deps := shared.DefaultDeps()
+	calls := 0
+	deps.Client = func() (*asc.Client, error) {
+		calls++
+		return nil, shared.ErrMissingAuth
+	}
+	var stdout, stderr bytes.Buffer
+	deps.IO.Out, deps.IO.ErrOut = &stdout, &stderr
+	args := []string{"--error-format=json", "subscriptions", "setup", "--group-id", "group", "--reference-name", "Pro", "--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--description", description}
+	if got := RunWithDeps(args, "test-version", deps); got != ExitUsage || stdout.Len() != 0 || calls != 0 {
+		t.Fatalf("exit=%d stdout=%q stderr=%q client calls=%d", got, stdout.String(), stderr.String(), calls)
+	}
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode stderr %q: %v", stderr.String(), err)
+	}
+	if envelope.Error.Type != "invalid_input" || envelope.Error.ExitCode != ExitUsage || envelope.Error.Hint != "Shorten --description to at most 55 characters, then retry." {
+		t.Fatalf("unexpected length guidance: %+v", envelope.Error)
+	}
+	if strings.Contains(stderr.String(), "private-description") {
+		t.Fatalf("JSON stderr contains the supplied value: %q", stderr.String())
+	}
+}
+
 func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")

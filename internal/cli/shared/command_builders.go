@@ -73,7 +73,7 @@ func BuildIDGetCommand(config IDGetCommandConfig) *ffcli.Command {
 	if config.ResolveApp {
 		constraints = CommandConstraints{DynamicRules: []string{"appIdFallback"}}
 	}
-	setCommandConstraints(fs, constraints)
+	SetCommandConstraints(fs, constraints)
 
 	timeout := builderTimeout(d, config.ContextTimeout)
 	errorPrefix := builderDefault(config.ErrorPrefix, commandErrorPrefixFromUsage(config.ShortUsage))
@@ -220,7 +220,7 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 			constraints.Rules = append(constraints.Rules, ConstraintRule{Kind: "anyOf", Flags: []string{"--" + parentFlagName, "--next"}})
 		}
 	}
-	setCommandConstraints(fs, constraints)
+	SetCommandConstraints(fs, constraints)
 
 	timeout := builderTimeout(d, config.ContextTimeout)
 	errorPrefix := builderDefault(config.ErrorPrefix, commandErrorPrefixFromUsage(config.ShortUsage))

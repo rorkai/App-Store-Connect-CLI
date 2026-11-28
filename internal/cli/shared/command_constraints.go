@@ -30,7 +30,8 @@ type ConstraintRule struct {
 	Unit            string            `json:"unit,omitempty"`
 }
 
-func setCommandConstraints(fs *flag.FlagSet, constraints CommandConstraints) {
+// SetCommandConstraints declares validation metadata after binding output flags.
+func SetCommandConstraints(fs *flag.FlagSet, constraints CommandConstraints) {
 	if f := fs.Lookup("output"); f != nil {
 		if output, ok := f.Value.(*validatedOutputValue); ok {
 			output.constraints = &constraints

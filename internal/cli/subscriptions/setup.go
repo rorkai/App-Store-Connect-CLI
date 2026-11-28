@@ -178,7 +178,7 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first subscription localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first subscription localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", "Description for the first subscription localization")
+	description := fs.String("description", "", fmt.Sprintf("Description for the first subscription localization (at most %d characters)", subscriptionsSetupDescriptionMaxLength))
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the subscription")
 
 	priceTerritory := fs.String("price-territory", "", "Territory used to resolve and verify the initial subscription price (accepts alpha-2, alpha-3, or exact English country name)")
@@ -194,6 +194,9 @@ func newSubscriptionsSetupCommand(d *shared.Deps) *ffcli.Command {
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	repair := fs.Bool("repair", false, "Atomically rebuild and re-save the complete equalized price matrix")
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, shared.CommandConstraints{Rules: []shared.ConstraintRule{{
+		Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(subscriptionsSetupDescriptionMaxLength), Unit: "unicodeCodePoints", TrimSpace: true,
+	}}})
 
 	shared.HideFlagFromHelp(fs.Lookup("group-ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
@@ -336,7 +339,7 @@ Examples:
 					return d.UsageError("--display-name is required when localization flags are provided")
 				}
 				if utf8.RuneCountInString(opts.Description) > subscriptionsSetupDescriptionMaxLength {
-					return d.UsageErrorf("--description must be at most %d characters", subscriptionsSetupDescriptionMaxLength)
+					return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", subscriptionsSetupDescriptionMaxLength), "--description", subscriptionsSetupDescriptionMaxLength)
 				}
 			}
 			if opts.hasGroupLocalization() ||

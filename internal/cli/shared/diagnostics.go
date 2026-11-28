@@ -36,6 +36,7 @@ const (
 type Diagnostic struct {
 	Code      DiagnosticCode
 	Parameter string
+	MaxLength *int
 }
 
 type diagnosticCarrier interface {
@@ -68,6 +69,18 @@ func WithDiagnostic(err error, code DiagnosticCode, parameter string) error {
 			Parameter: strings.TrimSpace(parameter),
 		},
 	}
+}
+
+// WithMaxLengthDiagnostic records a source-defined character limit without the rejected value.
+func WithMaxLengthDiagnostic(err error, parameter string, maximum int) error {
+	if err == nil {
+		return nil
+	}
+	return diagnosticError{err: err, diagnostic: Diagnostic{
+		Code:      DiagnosticInvalidInput,
+		Parameter: strings.TrimSpace(parameter),
+		MaxLength: new(maximum),
+	}}
 }
 
 // LocalFileDiagnostic reports the diagnostic for a failure involving a local
