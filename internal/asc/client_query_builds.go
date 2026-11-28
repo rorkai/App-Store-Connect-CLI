@@ -18,6 +18,7 @@ type buildsQuery struct {
 	betaReviewStates     []string
 	expired              *bool
 	include              []string
+	fields               []string
 }
 
 type buildUploadQuery struct {
@@ -185,6 +186,11 @@ func WithBuildsInclude(include []string) BuildsOption {
 			q.include = normalized
 		}
 	}
+}
+
+// WithBuildsFields selects a sparse build fieldset.
+func WithBuildsFields(fields []string) BuildsOption {
+	return func(q *buildsQuery) { q.fields = normalizeUniqueList(fields) }
 }
 
 // WithBuildInclude requests related resources for a single build.

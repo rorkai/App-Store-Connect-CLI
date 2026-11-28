@@ -186,6 +186,7 @@ func TestBuildsListRejectsQueryFlagsCombinedWithNext(t *testing.T) {
 	}{
 		{name: "beta review state", flag: "--beta-review-state", args: []string{"--beta-review-state", "APPROVED"}},
 		{name: "include", flag: "--include", args: []string{"--include", "betaGroups"}},
+		{name: "fields", flag: "--fields", args: []string{"--fields", "version"}},
 		{name: "sort", flag: "--sort", args: []string{"--sort", "version"}},
 		{name: "platform", flag: "--platform", args: []string{"--platform", "IOS"}},
 		{name: "processing state", flag: "--processing-state", args: []string{"--processing-state", "VALID"}},

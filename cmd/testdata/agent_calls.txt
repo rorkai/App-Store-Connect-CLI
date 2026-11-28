@@ -527,7 +527,7 @@ ok builds get --app X X --include X --output X
 ok builds info --build X
 ok builds info --build-id X --include X --build-beta-detail-fields X --beta-group-fields X --output X
 ok builds list --app X --build-number X --platform X --output X
-unknown-flag builds list --app X --limit X --sort -uploadedDate --fields X --output X
+ok builds list --app X --limit X --sort -uploadedDate --fields X --output X
 ok builds list --app X --processing-state X --sort -uploadedDate --limit X
 ok builds list --app X --sort=X --limit X --processing-state X --output X
 ok builds list --app X --version X --build-number X --output X
@@ -719,7 +719,7 @@ ok builds list --app X --build-number X --include X --output X
 ok builds list --app X --build-number X --platform X --limit X --output X X X X
 unknown-flag builds list --app X --filter X --output X
 ok builds list --app X --json
-unknown-flag builds list --app X --limit X --fields X --output X
+ok builds list --app X --limit X --fields X --output X
 ok builds list --app X --limit X --sort -version --output X
 ok builds list --app X --output X --paginate
 ok builds list --app X --processing-state X --limit X --output X
@@ -1079,8 +1079,8 @@ ok builds groups --build-id X --output X
 unknown-flag builds individual-testers add --build-id X --email X --output X
 ok builds info --build-id X --json
 ok builds list --app X --build-number X --json
-unknown-flag builds list --app X --fields X
-unknown-flag builds list --app X --fields X --output X
+ok builds list --app X --fields X
+ok builds list --app X --fields X --output X
 unknown-flag builds list --app X --filter X
 unknown-flag builds list --app X --filter X --limit X
 unknown-flag builds list --app X --filter-version X --limit X --output X
@@ -1272,7 +1272,7 @@ ok testflight beta-groups view --id X --output X
 ok testflight builds --app X --limit X --output X
 ok testflight builds list
 ok testflight builds list --app X
-unknown-flag testflight builds list --app X --fields X
+ok testflight builds list --app X --fields X
 ok testflight builds list --app X --limit X
 ok testflight builds list --app X --limit X --output X
 ok testflight builds list --app X --output X

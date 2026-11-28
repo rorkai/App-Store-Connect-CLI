@@ -228,6 +228,10 @@ func buildsRows(resp *BuildsResponse) ([]string, [][]string) {
 
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
+		expired := "-"
+		if value, present := item.Attributes.ExpiredValue(); present {
+			expired = fmt.Sprintf("%t", value)
+		}
 		if hasPreRelease {
 			info := preReleaseMap[buildPreReleaseVersionID(item.Relationships)]
 			rows = append(rows, []string{
@@ -237,7 +241,7 @@ func buildsRows(resp *BuildsResponse) ([]string, [][]string) {
 				info.Platform,
 				item.Attributes.UploadedDate,
 				item.Attributes.ProcessingState,
-				fmt.Sprintf("%t", item.Attributes.Expired),
+				expired,
 				formatEncryptionStatus(item.Attributes.UsesNonExemptEncryption),
 			})
 		} else {
@@ -246,7 +250,7 @@ func buildsRows(resp *BuildsResponse) ([]string, [][]string) {
 				item.Attributes.Version,
 				item.Attributes.UploadedDate,
 				item.Attributes.ProcessingState,
-				fmt.Sprintf("%t", item.Attributes.Expired),
+				expired,
 				formatEncryptionStatus(item.Attributes.UsesNonExemptEncryption),
 			})
 		}
