@@ -71,6 +71,9 @@ type jsonError struct {
 func writeJSONError(w io.Writer, exitCode int, failureType string, err error, hint string) {
 	failure := jsonError{ExitCode: exitCode, HTTPStatus: httpStatusFromError(err)}
 	failure.Type, failure.Message, failure.Hint = safeJSONErrorDetails(exitCode, failureType, failure.HTTPStatus, err)
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok && exitCode == ExitUsage && diagnostic.MaxLength != nil {
+		failure.Hint = fmt.Sprintf("Shorten %s to at most %d characters, then retry.", diagnostic.Parameter, *diagnostic.MaxLength)
+	}
 	if exitCode == ExitUsage && hint != "" {
 		failure.Hint = hint
 	}
