@@ -199,6 +199,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc review details-get" && flagName == "version":
 				diagnosticHint = "Use --version-id with an App Store version ID. To find the ID, run asc versions list --app APP_ID --version VERSION."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc testflight pre-release builds list" && flagName == "app":
+				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
