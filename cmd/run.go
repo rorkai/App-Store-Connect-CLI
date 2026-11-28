@@ -196,6 +196,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc web privacy catalog" && flagName == "app":
 				diagnosticHint = "Omit --app to list privacy declaration tokens. To read an app's current declarations, run asc web privacy pull --app APP_ID."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc review details-get" && flagName == "version":
+				diagnosticHint = "Use --version-id with an App Store version ID. To find the ID, run asc versions list --app APP_ID --version VERSION."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
