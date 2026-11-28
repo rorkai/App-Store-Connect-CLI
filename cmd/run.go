@@ -188,6 +188,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			commandName := getCommandName(root, args)
 			flagName, _ := flagLookupName(unknownFlagName(analysis))
 			switch {
+			case commandName == "asc api" && flagName == "input":
+				diagnosticErr = api.ErrUnsupportedInputFlag
+				fmt.Fprintln(d.IO.ErrOut, "Error: "+diagnosticErr.Error())
 			case commandName == "asc api" && flagName == "fields":
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+api.SparseFieldsFlagHint)
 			case commandName == "asc metadata init" && flagName == "app":

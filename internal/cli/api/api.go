@@ -31,6 +31,12 @@ const (
 
 const SparseFieldsFlagHint = "api: --fields is not an `asc api` flag; pass sparse fields as a query parameter: --query \"fields[TYPE]=FIELD1,FIELD2\""
 
+// InputFlagHint distinguishes request-body sources without interpreting an unsupported flag.
+const InputFlagHint = "Use --body-file PATH for a JSON file, or --body-file - for stdin. Use --body '<json>' for inline JSON. Request bodies are supported only for POST, PATCH, and DELETE, which require --confirm."
+
+// ErrUnsupportedInputFlag carries the same safe guidance through either parser.
+var ErrUnsupportedInputFlag = shared.NewReportedUsageError(shared.UsageErrorOther, "api: --input is not supported. "+InputFlagHint)
+
 var supportedMethods = []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete}
 
 // NewCommand returns the `asc api` command built on d.
@@ -89,6 +95,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			positional, err := shared.ParseInterspersedFlags(fs, args)
 			if err != nil {
+				if err.Error() == "flag provided but not defined: --input" {
+					fmt.Fprintln(d.IO.ErrOut, "Error: "+ErrUnsupportedInputFlag.Error())
+					return ErrUnsupportedInputFlag
+				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
 					return d.UsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value)
 				}
