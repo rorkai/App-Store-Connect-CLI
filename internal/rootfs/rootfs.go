@@ -531,6 +531,16 @@ func (identity *rootIdentity) close() error {
 // New returns a Root anchored at path. The root itself is operator-selected and
 // may live outside the current repository; only paths below it are constrained.
 func New(path string) (Root, error) {
+	return newRoot(path, false)
+}
+
+// NewExisting selects an existing directory with the same anchoring as New.
+// A missing directory returns os.ErrNotExist without retaining a pending root.
+func NewExisting(path string) (Root, error) {
+	return newRoot(path, true)
+}
+
+func newRoot(path string, requireExisting bool) (Root, error) {
 	if path == "" {
 		return Root{}, fmt.Errorf("%w: trusted root path is empty", ErrEscapesRoot)
 	}
@@ -548,6 +558,9 @@ func New(path string) (Root, error) {
 	}
 	openPath := filepath.Join(append([]string{physicalBase}, suffix...)...)
 	selectedExists := len(suffix) == 0
+	if requireExisting && !selectedExists {
+		return Root{}, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
+	}
 	root := Root{path: absolute, openPath: openPath, selectedIdentity: &rootIdentity{}}
 	if !selectedExists {
 		base, err := openAbsoluteRootNoFollow(physicalBase)

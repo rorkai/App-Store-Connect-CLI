@@ -44,15 +44,37 @@ func TestReviewDetailsSetValidatesWholeFileBeforeRequests(t *testing.T) {
 }
 
 func TestReviewDetailsMissingFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing.json")
-	for _, command := range []string{"plan", "set"} {
-		t.Run(command, func(t *testing.T) {
-			reg := asctest.NewRegistry(t)
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "details", command, "--version-id", "v1", "--file", path)
-			if code != 2 || stdout != "" || !strings.Contains(stderr, "--file does not exist: "+path) || len(reg.Requests()) != 0 {
-				t.Fatalf("code=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, len(reg.Requests()))
+	for _, relative := range []string{"missing.json", filepath.Join("missing", "nested", "review.json")} {
+		for _, command := range []string{"plan", "set"} {
+			for _, format := range []string{"text", "json"} {
+				t.Run(relative+"/"+command+"/"+format, func(t *testing.T) {
+					dir := t.TempDir()
+					path := filepath.Join(dir, relative)
+					reg := asctest.NewRegistry(t)
+					stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", format, "review", "details", command, "--version-id", "v1", "--file", path)
+					if code != 2 || stdout != "" || len(reg.Requests()) != 0 {
+						t.Fatalf("code=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, len(reg.Requests()))
+					}
+					if format == "json" {
+						var result struct {
+							Error struct {
+								Type     string `json:"type"`
+								ExitCode int    `json:"exit_code"`
+							} `json:"error"`
+						}
+						if err := json.Unmarshal([]byte(stderr), &result); err != nil || result.Error.Type != "file_not_found" || result.Error.ExitCode != 2 {
+							t.Fatalf("stderr=%q decode error=%v", stderr, err)
+						}
+					} else if !strings.Contains(stderr, "--file does not exist: "+path) || strings.Contains(stderr, "symlink") {
+						t.Fatalf("stderr=%q", stderr)
+					}
+					entries, err := os.ReadDir(dir)
+					if err != nil || len(entries) != 0 {
+						t.Fatalf("missing file check created entries: %v, %v", entries, err)
+					}
+				})
 			}
-		})
+		}
 	}
 }
 

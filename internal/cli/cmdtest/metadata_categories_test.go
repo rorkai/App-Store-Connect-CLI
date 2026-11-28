@@ -217,17 +217,22 @@ func TestMetadataCategoriesRejectsInvalidCanonicalFile(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	tests := []struct {
-		name    string
-		body    string
-		wantErr string
+		name       string
+		body       string
+		wantErr    string
+		missingDir bool
 	}{
 		{name: "missing file", wantErr: "--include categories requires"},
+		{name: "missing parent", missingDir: true, wantErr: "--include categories requires"},
 		{name: "unknown field", body: `{"tertiaryCategory":"GAMES"}`, wantErr: `unknown field "tertiaryCategory"; categories fields: primaryCategory, primarySubcategoryOne, primarySubcategoryTwo, secondaryCategory, secondarySubcategoryOne, secondarySubcategoryTwo`},
 		{name: "null clears are unsupported", body: `{"secondaryCategory":null}`, wantErr: "secondaryCategory cannot be null"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
+			if test.missingDir {
+				dir = filepath.Join(dir, "missing", "nested")
+			}
 			if test.body != "" {
 				if err := os.WriteFile(filepath.Join(dir, "categories.json"), []byte(test.body), 0o644); err != nil {
 					t.Fatalf("write categories: %v", err)

@@ -143,9 +143,17 @@ func TestReadFileRefusesSymlinkedFinalComponent(t *testing.T) {
 		t.Fatalf("Symlink() error = %v", err)
 	}
 
-	root := mustRoot(t, dir)
-	if _, err := root.ReadFile("description.txt"); !errors.Is(err, ErrSymlink) {
-		t.Fatalf("ReadFile() error = %v, want ErrSymlink", err)
+	for name, constructor := range map[string]func(string) (Root, error){"New": New, "NewExisting": NewExisting} {
+		t.Run(name, func(t *testing.T) {
+			root, err := constructor(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if _, err := root.ReadFile("description.txt"); !errors.Is(err, ErrSymlink) {
+				t.Fatalf("ReadFile() error = %v, want ErrSymlink", err)
+			}
+		})
 	}
 }
 
@@ -3204,17 +3212,25 @@ func TestOpenRootPreservesSelectedSymlinkedParentLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := mustRoot(t, filepath.Join(symlinkedParent, "root"))
-	opened, err := root.OpenRoot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer opened.Close()
-	if err := opened.WriteFile("sentinel", []byte("selected"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := mustRead(t, filepath.Join(directory, "sentinel")); got != "selected" {
-		t.Fatalf("pinned symlinked parent content = %q", got)
+	for name, constructor := range map[string]func(string) (Root, error){"New": New, "NewExisting": NewExisting} {
+		t.Run(name, func(t *testing.T) {
+			root, err := constructor(filepath.Join(symlinkedParent, "root"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			opened, err := root.OpenRoot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer opened.Close()
+			if err := opened.WriteFile("sentinel", []byte("selected"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustRead(t, filepath.Join(directory, "sentinel")); got != "selected" {
+				t.Fatalf("pinned symlinked parent content = %q", got)
+			}
+		})
 	}
 }
 
