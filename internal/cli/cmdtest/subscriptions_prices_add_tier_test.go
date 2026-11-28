@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 )
 
 func subscriptionPriceListFixture(pricePointID, territoryID, attrs string) string {
@@ -473,73 +474,111 @@ func TestSubscriptionsPricesAdd_ExistingPriceForwardsTerritoryOverridePayload(t 
 	}
 }
 
-func TestSubscriptionsPricesAdd_ExistingMatchingPriceSkipsCreate(t *testing.T) {
-	setupAuth(t)
-	originalTransport := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) {
+	type pricePage struct{ point, attrs string }
+	for _, tc := range []struct {
+		name             string
+		pages            []pricePage
+		missingTerritory bool
+		omitTerritory    bool
+		args             []string
+		wantID           string
+		wantPosts        int
+		wantError        string
+	}{
+		{name: "explicit date", pages: []pricePage{{"PP_ID", `{"startDate":"2026-05-01","preserved":true}`}}, args: []string{"--start-date", "2026-05-01", "--preserved"}, wantID: "existing-price-1"},
+		{name: "active dated price", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}}, wantID: "existing-price-1"},
+		{name: "superseded undated price on later page", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantID: "created-price", wantPosts: 1},
+		{name: "superseded dated price on later page", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantID: "created-price", wantPosts: 1},
+		{name: "future price on Pacific date", pages: []pricePage{{"PP_ID", `{"startDate":"2026-10-01"}`}}, wantID: "created-price", wantPosts: 1},
+		{name: "active match on later page without territory flag", pages: []pricePage{{"PP_ID", `{"startDate":"2026-10-01"}`}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, omitTerritory: true, wantID: "existing-price-2"},
+		{name: "other plan with missing territory", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30","planType":"MONTHLY"}`}}, missingTerritory: true, wantID: "existing-price-1"},
+		{name: "future price with missing territory", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-10-01"}`}}, missingTerritory: true, wantID: "existing-price-1"},
+		{name: "unpreserved current price wins date tie", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OTHER", `{"startDate":"2026-09-30","preserved":true}`}}, wantID: "existing-price-1"},
+		{name: "conflicting current prices", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
+		{name: "historical conflict is superseded", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-01"}`}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, wantID: "existing-price-3"},
+		{name: "active price missing territory", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, missingTerritory: true, wantError: "unverified territory"},
+		{name: "invalid start date", pages: []pricePage{{"PP_ID", `{"startDate":"not-a-date"}`}}, wantError: "invalid start date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			// The pricing date is still September 30 in US Pacific time.
+			t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 10, 1, 0, 30, 0, 0, time.UTC) }))
+			originalTransport := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = originalTransport })
+			fixture := handlertest.New(t)
+			posts, priceReads := 0, 0
+			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/relationships/prices"):
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{}}`), nil
+				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/prices"):
+					pageIndex := priceReads
+					priceReads++
+					query := req.URL.Query()
+					wantTerritory := "USA"
+					if tc.omitTerritory {
+						wantTerritory = ""
+					}
+					if query.Get("filter[territory]") != wantTerritory || query.Get("include") != "subscriptionPricePoint,territory,additionalPriceTiers" || pageIndex >= len(tc.pages) {
+						return nil, fixture.Errorf("unexpected price request %d: %s", priceReads, req.URL.RawQuery)
+					}
+					page := tc.pages[pageIndex]
+					territory := "USA"
+					if tc.missingTerritory && pageIndex == len(tc.pages)-1 {
+						territory = ""
+					}
+					body := strings.Replace(subscriptionPriceListFixture(page.point, territory, page.attrs), "existing-price-1", fmt.Sprintf("existing-price-%d", priceReads), 1)
+					if pageIndex < len(tc.pages)-1 {
+						body = strings.Replace(body, `"next":""`, fmt.Sprintf(`"next":"/v1/subscriptions/8000000003/prices?cursor=%d"`, priceReads), 1)
+					}
+					return jsonHTTPResponse(http.StatusOK, body), nil
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+					posts++
+					var payload asc.SubscriptionPriceCreateRequest
+					if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+						return nil, fixture.Errorf("decode price write: %w", err)
+					}
+					if payload.Data.Relationships.SubscriptionPricePoint.Data.ID != "PP_ID" || payload.Data.Relationships.Territory.Data.ID != "USA" || (payload.Data.Attributes != nil && payload.Data.Attributes.StartDate != "") {
+						return nil, fixture.Errorf("unexpected immediate price payload: %+v", payload)
+					}
+					return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"created-price","attributes":{}}}`), nil
+				default:
+					return nil, fixture.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+				}
+			})
 
-	var posted bool
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		switch {
-		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/relationships/prices"):
-			body := `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{}}`
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(body)),
-				Header:     http.Header{"Content-Type": []string{"application/json"}},
-			}, nil
-		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/prices"):
-			query := req.URL.Query()
-			if got := query.Get("filter[territory]"); got != "USA" {
-				t.Fatalf("expected filter[territory]=USA, got %q", got)
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+			args := []string{"subscriptions", "pricing", "prices", "set", "--subscription-id", "8000000003", "--price-point", "PP_ID"}
+			if !tc.omitTerritory {
+				args = append(args, "--territory", "USA")
 			}
-			if got := query.Get("include"); got != "subscriptionPricePoint,territory,additionalPriceTiers" {
-				t.Fatalf("expected relationship include query, got %q", got)
+			args = append(args, tc.args...)
+			var runErr error
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse(args); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				runErr = root.Run(context.Background())
+			})
+			if tc.wantError != "" {
+				if runErr == nil || !strings.Contains(runErr.Error(), tc.wantError) || stdout != "" || posts != 0 || priceReads != len(tc.pages) {
+					t.Fatalf("expected %q without writes: err=%v stdout=%q posts=%d reads=%d", tc.wantError, runErr, stdout, posts, priceReads)
+				}
+				return
 			}
-			body := subscriptionPriceListFixture("PP_ID", "USA", `{"startDate":"2026-05-01","preserved":true}`)
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(body)),
-				Header:     http.Header{"Content-Type": []string{"application/json"}},
-			}, nil
-		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
-			posted = true
-			t.Fatalf("unexpected POST request for already matching price")
-			return nil, nil
-		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
-			return nil, nil
-		}
-	})
-
-	t.Setenv("HOME", t.TempDir())
-	root := RootCommand("1.2.3")
-	root.FlagSet.SetOutput(io.Discard)
-
-	stdout, stderr := captureOutput(t, func() {
-		if err := root.Parse([]string{
-			"subscriptions", "pricing", "prices", "set",
-			"--subscription-id", "8000000003",
-			"--price-point", "PP_ID",
-			"--territory", "USA",
-			"--start-date", "2026-05-01",
-			"--preserved",
-		}); err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if err := root.Run(context.Background()); err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-	})
-
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-	if posted {
-		t.Fatal("did not expect create request")
-	}
-	if !strings.Contains(stdout, `"id":"existing-price-1"`) {
-		t.Fatalf("expected existing subscription price response in stdout, got %q", stdout)
+			if runErr != nil {
+				t.Fatalf("run error: %v", runErr)
+			}
+			var result asc.SubscriptionPriceResponse
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("decode price response: %v", err)
+			}
+			if posts != tc.wantPosts || priceReads != len(tc.pages) || result.Data.ID != tc.wantID || stderr != "" {
+				t.Fatalf("posts=%d reads=%d result=%+v stderr=%q; want posts=%d reads=%d id=%s", posts, priceReads, result.Data, stderr, tc.wantPosts, len(tc.pages), tc.wantID)
+			}
+		})
 	}
 }
 

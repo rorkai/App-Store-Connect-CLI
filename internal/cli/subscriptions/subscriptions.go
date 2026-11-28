@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -1196,6 +1197,31 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	var count priceCollectionCount
 	seenPages := map[string]bool{}
 	guardedTerritories := map[string]bool{}
+	immediate := strings.TrimSpace(attrs.StartDate) == ""
+	today := subscriptionPricingToday(d)
+	targetTerritory := territoryID
+	targetPlan := attrs.PlanType
+	if targetPlan == "" {
+		targetPlan = asc.SubscriptionPlanTypeUpfront
+	}
+	currentPrices := map[string]asc.Resource[asc.SubscriptionPriceAttributes]{}
+	ambiguousTerritories := map[string]bool{}
+	match := func(price asc.Resource[asc.SubscriptionPriceAttributes]) (*asc.SubscriptionPriceResponse, error) {
+		target := attrs
+		if immediate {
+			target.StartDate = price.Attributes.StartDate
+		}
+		if !subscriptionPriceMatchesTarget(price, pricePointID, territoryID, target) {
+			return nil, nil
+		}
+		if tiers != nil {
+			matches, err := subscriptionPriceTiersMatch(ctx, d, client, price.ID, tiers)
+			if err != nil || !matches {
+				return nil, err
+			}
+		}
+		return &asc.SubscriptionPriceResponse{Data: price}, nil
+	}
 	for {
 		requestCtx, cancel := d.Timeout(ctx)
 		resp, err := client.GetSubscriptionPrices(requestCtx, subID, opts...)
@@ -1211,23 +1237,72 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 			if tiers == nil && subscriptionPriceRequiresTierIntent(price) {
 				guardedTerritories[verifiedSubscriptionPriceTerritory(price.Relationships)] = true
 			}
-			if !subscriptionPriceMatchesTarget(price, pricePointID, territoryID, attrs) {
-				continue
-			}
-			if tiers != nil {
-				matches, err := subscriptionPriceTiersMatch(ctx, d, client, price.ID, tiers)
-				if err != nil {
-					return nil, err
+			if immediate {
+				priceTerritory := verifiedSubscriptionPriceTerritory(price.Relationships)
+				if targetTerritory == "" && extractSubscriptionPricePointID(price) == pricePointID {
+					targetTerritory = priceTerritory
 				}
-				if !matches {
+				plan := price.Attributes.PlanType
+				if plan == "" {
+					plan = asc.SubscriptionPlanTypeUpfront
+				}
+				if plan != targetPlan || (targetTerritory != "" && priceTerritory != "" && priceTerritory != targetTerritory) {
 					continue
 				}
+				startDate := strings.TrimSpace(price.Attributes.StartDate)
+				if startDate != "" {
+					start, err := time.Parse(equalizeDateLayout, startDate)
+					if err != nil {
+						return nil, fmt.Errorf("invalid start date for subscription price %q: %w", price.ID, err)
+					}
+					if !shared.PriceActiveOn(&start, nil, today) {
+						continue
+					}
+				}
+				if priceTerritory == "" {
+					if tiers == nil && subscriptionPriceRequiresTierIntent(price) {
+						return nil, errSubscriptionPriceTierIntentRequired
+					}
+					return nil, fmt.Errorf("subscription price %q has an unverified territory", price.ID)
+				}
+				previous, exists := currentPrices[priceTerritory]
+				previousStart := strings.TrimSpace(previous.Attributes.StartDate)
+				if !exists || startDate > previousStart || (startDate == previousStart && previous.Attributes.Preserved && !price.Attributes.Preserved) {
+					currentPrices[priceTerritory] = price
+					delete(ambiguousTerritories, priceTerritory)
+				} else if startDate == previousStart && price.Attributes.Preserved == previous.Attributes.Preserved &&
+					(tiers != nil || extractSubscriptionPricePointID(price) != extractSubscriptionPricePointID(previous)) {
+					ambiguousTerritories[priceTerritory] = true
+				}
+				continue
 			}
-			return &asc.SubscriptionPriceResponse{Data: price}, nil
+			if result, err := match(price); err != nil || result != nil {
+				return result, err
+			}
 		}
 
 		next := strings.TrimSpace(resp.Links.Next)
 		if next == "" {
+			if len(ambiguousTerritories) > 0 && targetTerritory == "" {
+				pointCtx, cancel := d.Timeout(ctx)
+				point, err := client.GetSubscriptionPricePoint(pointCtx, url.PathEscape(pricePointID), asc.WithSubscriptionPricePointInclude([]string{"territory"}))
+				cancel()
+				if err != nil {
+					return nil, fmt.Errorf("resolve territory for price point %q: %w", pricePointID, err)
+				}
+				targetTerritory = verifiedSubscriptionPriceTerritory(point.Data.Relationships)
+				if point.Data.Type != asc.ResourceTypeSubscriptionPricePoints || point.Data.ID != pricePointID || targetTerritory == "" {
+					return nil, fmt.Errorf("price point %q has an unverified territory", pricePointID)
+				}
+			}
+			if ambiguousTerritories[targetTerritory] {
+				return nil, fmt.Errorf("subscription %s has ambiguous current prices for %s", subID, targetTerritory)
+			}
+			for _, price := range currentPrices {
+				if result, err := match(price); err != nil || result != nil {
+					return result, err
+				}
+			}
 			if len(guardedTerritories) > 0 {
 				if territoryID != "" || guardedTerritories[""] {
 					return nil, errSubscriptionPriceTierIntentRequired
