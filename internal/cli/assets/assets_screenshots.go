@@ -447,11 +447,17 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 	}
 	if locID != "" && versionModeRequested {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, --platform, or --locale")
-		return nil, flag.ErrHelp
+		return nil, &shared.HintedError{
+			Err:  shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization"),
+			Hint: "Choose one selector: --version-localization LOCALIZATION_ID, --version-id VERSION_ID, or --app APP_ID --version VERSION. Add --locale only to a version selector.",
+		}
 	}
 	if versionValue != "" && versionIDValue != "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-		return nil, flag.ErrHelp
+		return nil, &shared.HintedError{
+			Err:  shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"),
+			Hint: "Choose either --app APP_ID --version VERSION or --version-id VERSION_ID.",
+		}
 	}
 
 	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)

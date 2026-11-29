@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +21,24 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 		wantError          string
 		wantParameter      string
 		wantDiagnosticCode string
+		wantJSONHint       []string
 	}{
+		{
+			name:               "screenshots localization selector conflict",
+			args:               []string{"screenshots", "list", "--version-localization", "loc-demo", "--app", "123456789"},
+			wantError:          "--version-localization cannot be combined with --app, --version, --version-id, --platform, or --locale",
+			wantParameter:      "--version-localization",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONHint:       []string{"--version-localization", "--version-id", "--app", "--version", "--locale"},
+		},
+		{
+			name:               "screenshots version selector conflict",
+			args:               []string{"screenshots", "list", "--version", "1.2.3", "--version-id", "version-demo"},
+			wantError:          "--version and --version-id are mutually exclusive",
+			wantParameter:      "--version-id",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONHint:       []string{"--app", "--version", "--version-id"},
+		},
 		{
 			name:          "categories invalid limit",
 			args:          []string{"categories", "list", "--limit", "0"},
@@ -114,6 +134,33 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 				gotContext.FailureParameter != test.wantParameter ||
 				gotContext.DiagnosticCode != test.wantDiagnosticCode {
 				t.Fatalf("unexpected telemetry context: %+v", gotContext)
+			}
+			if len(test.wantJSONHint) > 0 {
+				stdout, stderr = captureCommandOutput(t, func() {
+					if code := Run(append([]string{"--error-format", "json"}, test.args...), "1.0.0"); code != ExitUsage {
+						t.Fatalf("JSON exit = %d", code)
+					}
+				})
+				var envelope struct {
+					Error jsonError `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatalf("decode JSON: %v, stderr=%q", err, stderr)
+				}
+				if stdout != "" || envelope.Error.Type != "usage_error" || envelope.Error.ExitCode != ExitUsage {
+					t.Fatalf("JSON stdout=%q stderr=%q", stdout, stderr)
+				}
+				flags := regexp.MustCompile(`--[a-z][a-z0-9-]*`).FindAllString(envelope.Error.Hint, -1)
+				for _, want := range test.wantJSONHint {
+					if !slices.Contains(flags, want) {
+						t.Fatalf("JSON hint %q missing %q", envelope.Error.Hint, want)
+					}
+				}
+				for _, value := range []string{"loc-demo", "123456789", "1.2.3", "version-demo"} {
+					if strings.Contains(stderr, value) {
+						t.Fatalf("JSON leaked selector value: %q", stderr)
+					}
+				}
 			}
 			if clientFactoryCalled {
 				t.Fatal("ASC client factory ran before list validation")
