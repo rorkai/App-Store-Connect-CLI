@@ -694,25 +694,27 @@ func TestBackgroundAssetsSubmitKeepsDraftWhenRollbackCancelIsRefused(t *testing.
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/123456789/backgroundAssets", "filter[archived]=false", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[
+	for range 2 {
+		reg.Register(asctest.GET("/v1/apps/123456789/backgroundAssets", "filter[archived]=false", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[
 				{"type":"backgroundAssets","id":"asset-1","attributes":{"assetPackIdentifier":"pack.one"}}
 			],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/backgroundAssets/asset-1/versions", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[
+		reg.Register(asctest.GET("/v1/backgroundAssets/asset-1/versions", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[
 				{"type":"backgroundAssetVersions","id":"asset-1-v1","attributes":{"state":"COMPLETE","version":"1","platforms":["IOS"]}}
 			],"links":{"next":""}}`))
-	reg.Register(asctest.POST("/v1/reviewSubmissions").JSONBody(backgroundReviewSubmissionCreateBody),
-		asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-draft","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
-	reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft", "include=app"),
-		asctest.JSON(http.StatusOK, backgroundReviewSubmissionDetailJSON("reviewSubmissions", "sub-draft", "READY_FOR_REVIEW", "IOS", "123456789")))
-	reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft/items", "include=backgroundAssetVersion", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/sub-draft/items"}}`))
-	reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(backgroundReviewSubmissionItemBody("sub-draft", "asset-1-v1")),
-		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.STATE_NOT_ALLOWED","detail":"already attached to another submission"}]}`))
-	// App Store Connect refuses to cancel the unsubmitted draft.
-	reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-draft").JSONBody(backgroundReviewSubmissionPatchBody("sub-draft", "canceled")),
-		asctest.JSON(http.StatusConflict, reviewSubmissionNotCancellableBody))
+		reg.Register(asctest.POST("/v1/reviewSubmissions").JSONBody(backgroundReviewSubmissionCreateBody),
+			asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-draft","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
+		reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft", "include=app"),
+			asctest.JSON(http.StatusOK, backgroundReviewSubmissionDetailJSON("reviewSubmissions", "sub-draft", "READY_FOR_REVIEW", "IOS", "123456789")))
+		reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft/items", "include=backgroundAssetVersion", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/sub-draft/items"}}`))
+		reg.Register(asctest.POST("/v1/reviewSubmissionItems").JSONBody(backgroundReviewSubmissionItemBody("sub-draft", "asset-1-v1")),
+			asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.STATE_NOT_ALLOWED","detail":"already attached to another submission"}]}`))
+		// App Store Connect refuses to cancel the unsubmitted draft.
+		reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-draft").JSONBody(backgroundReviewSubmissionPatchBody("sub-draft", "canceled")),
+			asctest.JSON(http.StatusConflict, reviewSubmissionNotCancellableBody))
+	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
 		"background-assets", "submit",
@@ -745,6 +747,16 @@ func TestBackgroundAssetsSubmitKeepsDraftWhenRollbackCancelIsRefused(t *testing.
 	if stdout != "" {
 		t.Fatalf("expected empty stdout on failure, got %q", stdout)
 	}
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+		"background-assets", "submit", "--app", "123456789", "--all", "--confirm", "--output", "json")
+	if code != rootcmd.ExitConflict {
+		t.Fatalf("JSON exit %d, stderr %q", code, stderr)
+	}
+	if got := countBackgroundSubmitRequests(reg, http.MethodPatch, "/v1/reviewSubmissions/sub-draft"); got != 2 {
+		t.Fatalf("got %d PATCH requests across both runs, want one refused rollback each", got)
+	}
+	checkCatalogCommandHint(t, stdout, stderr, code, http.StatusConflict, "--review-submission-id SUBMISSION_ID",
+		[]string{"123456789", "sub-draft", "already attached"})
 }
 
 func TestBackgroundAssetsSubmitFlagOrderEdgeCases(t *testing.T) {
