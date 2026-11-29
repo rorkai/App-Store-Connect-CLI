@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -1360,20 +1361,22 @@ func TestMetadataPushRejectsAmbiguousAppInfoWithActionableRemediation(t *testing
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
-		asctest.JSON(http.StatusOK, `{
+	for range 2 {
+		reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[platform]=IOS", "filter[versionString]=1.2.3", "limit=10"),
+			asctest.JSON(http.StatusOK, `{
 				"data":[
 					{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}
 				],
 				"links":{"next":""}
 			}`))
-	reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
-		asctest.JSON(http.StatusOK, `{
+		reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
+			asctest.JSON(http.StatusOK, `{
 				"data":[
 					{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}},
 					{"type":"appInfos","id":"appinfo-2","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}
 				]
 			}`))
+	}
 
 	root := RootCommand("1.2.3")
 	root.FlagSet.SetOutput(io.Discard)
@@ -1411,6 +1414,12 @@ func TestMetadataPushRejectsAmbiguousAppInfoWithActionableRemediation(t *testing
 	if !strings.Contains(stderr, "appinfo-2") {
 		t.Fatalf("expected all candidate app info ids in remediation, got %q", stderr)
 	}
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "metadata", "push",
+		"--app", "100000001", "--version", "1.2.3", "--platform", "IOS", "--dir", dir, "--dry-run")
+	checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitUsage,
+		[]string{"asc apps info list --app APP_ID --paginate", "--app-info APP_INFO_ID"},
+		[]string{"100000001", "appinfo-1", "appinfo-2", "1.2.3", dir})
 }
 
 func TestMetadataPushDryRunUsesExplicitAppInfoOverride(t *testing.T) {
