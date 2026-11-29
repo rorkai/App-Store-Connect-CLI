@@ -187,6 +187,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		if analysis.unknownFlag && isUnknownFlagParseFailure(parseErr, parseOutput.String()) {
 			commandName := getCommandName(root, args)
 			flagName, _ := flagLookupName(unknownFlagName(analysis))
+			const versionLocalizationLookup = "asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json"
 			switch {
 			case commandName == "asc api" && flagName == "input":
 				diagnosticErr = api.ErrUnsupportedInputFlag
@@ -203,7 +204,10 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				diagnosticHint = "Use --version-id with an App Store version ID. To find the ID, run asc versions list --app APP_ID --version VERSION."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc video-previews list" && flagName == "app":
-				diagnosticHint = "App IDs are not version localization IDs. Find data[].id with asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json, then run asc video-previews list --version-localization VERSION_LOCALIZATION_ID."
+				diagnosticHint = "App IDs are not version localization IDs. Find data[].id with " + versionLocalizationLookup + ", then run asc video-previews list --version-localization VERSION_LOCALIZATION_ID."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations update" && flagName == "version-localization":
+				diagnosticHint = "Find the localization with " + versionLocalizationLookup + ". For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE. For direct selection, use --id with the localization's data[].id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc versions view" && flagName == "fields":
 				diagnosticHint = `Omit --fields to view the full version. To request sparse fields by exact version ID, use asc api GET /v1/appStoreVersions/VERSION_ID --query "fields[appStoreVersions]=versionString,platform".`
