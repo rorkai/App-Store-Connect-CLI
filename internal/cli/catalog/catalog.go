@@ -57,6 +57,8 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 	}
 }
 
+const catalogPlanRefreshHint = "Verify the intended app and manifest. Generate a new file with asc catalog plan --app APP_ID --file MANIFEST --out NEW_PLAN and review it before applying."
+
 func newCommand(d *shared.Deps, mode string) *ffcli.Command {
 	fs := d.NewFlagSet(mode, flag.ExitOnError)
 	app := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
@@ -175,10 +177,10 @@ No product or group is deleted.`,
 			if useSavedPlan && mode == "apply" {
 				saved, canonical, err := readSavedCatalogPlan(*planPath)
 				if err != nil {
-					return d.UsageError("catalog: " + err.Error())
+					return shared.WithJSONRecoveryHint(d.UsageError("catalog: "+err.Error()), "Check the path passed to --plan. "+catalogPlanRefreshHint)
 				}
 				if saved.AppID != appID || saved.ManifestSHA256 != manifestHash {
-					return d.UsageError("catalog plan does not match the selected app or manifest; generate and review a new plan")
+					return shared.WithJSONRecoveryHint(d.UsageError("catalog plan does not match the selected app or manifest; generate and review a new plan"), catalogPlanRefreshHint)
 				}
 				approved = canonical
 			}
@@ -210,7 +212,7 @@ No product or group is deleted.`,
 				}
 				if mode == "apply" {
 					if !bytes.Equal(canonical, approved) {
-						return d.UsageError("catalog plan drifted; generate and review a new plan before applying")
+						return shared.WithJSONRecoveryHint(d.UsageError("catalog plan drifted; generate and review a new plan before applying"), catalogPlanRefreshHint)
 					}
 				} else if err := writeSavedCatalogPlan(*planPath, canonical); err != nil {
 					return fmt.Errorf("save catalog plan: %w", err)
