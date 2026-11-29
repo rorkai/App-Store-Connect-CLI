@@ -859,6 +859,20 @@ Examples:
 	})
 }
 
+var subscriptionPriceListIncludes = []string{"territory", "subscriptionPricePoint", "additionalPriceTiers"}
+
+type subscriptionPriceListIncludeError struct{ error }
+
+func (e subscriptionPriceListIncludeError) Unwrap() error { return e.error }
+
+// PriceListIncludeRecoveryHint returns JSON-safe guidance for a rejected subscription price include list.
+func PriceListIncludeRecoveryHint(err error) string {
+	if _, ok := errors.AsType[subscriptionPriceListIncludeError](err); ok {
+		return "Pass a comma-separated --include list using " + strings.Join(subscriptionPriceListIncludes, ", ") + ", or omit --include."
+	}
+	return ""
+}
+
 // newSubscriptionsPricesListCommand returns the subscriptions prices list subcommand.
 func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("prices list", flag.ExitOnError)
@@ -873,7 +887,7 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	pricePointFields := fs.String("price-point-fields", "", "Included subscription price point fields (comma-separated)")
 	priceTierFields := fs.String("price-tier-fields", "", "Included subscription price tier fields (comma-separated): minQuantity, subscriptionPricePoint")
 	additionalTiersLimit := fs.Int("additional-price-tiers-limit", 0, "Maximum included additional price tiers (1-50)")
-	include := fs.String("include", "", "Relationships to include (comma-separated): territory, subscriptionPricePoint, additionalPriceTiers")
+	include := fs.String("include", "", "Relationships to include (comma-separated): "+strings.Join(subscriptionPriceListIncludes, ", "))
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -970,9 +984,9 @@ Examples:
 			if flagWasProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
 				return d.UsageError("--additional-price-tiers-limit must be between 1 and 50")
 			}
-			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, []string{"territory", "subscriptionPricePoint", "additionalPriceTiers"})
+			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return subscriptionPriceListIncludeError{d.UsageError(err.Error())}
 			}
 			if slices.Contains(selectedPriceFields, "territory") || len(selectedTerritoryFields) != 0 {
 				selectedIncludes = appendIncludeForFields(selectedIncludes, []string{"territory"}, "territory")
