@@ -152,7 +152,15 @@ Examples:
 					if strings.TrimSpace(*version) != "" {
 						retry.version = reportVersion
 					}
-					return &shared.HintedError{Err: salesReportUnavailableError{err}, Hint: missingSalesReportHint(err, retry, reportDate, d.Now())}
+					now := d.Now()
+					_, publishedAt := salesReportPeriod(freq, reportDate, now)
+					return &shared.HintedError{
+						Err: salesReportUnavailableError{
+							error:   err,
+							noSales: !now.Before(publishedAt) && isNoSalesAPIError(err),
+						},
+						Hint: missingSalesReportHint(err, retry, reportDate, now),
+					}
 				}
 				return err
 			}
@@ -188,6 +196,11 @@ Examples:
 			return d.PrintOutput(result, *outputFlags.OutputFormat, *outputFlags.Pretty)
 		},
 	}
+}
+
+func isNoSalesAPIError(err error) bool {
+	var apiErr *asc.APIError
+	return errors.As(err, &apiErr) && apiErr != nil && isNoSalesDetail(apiErr)
 }
 
 func isMissingSalesReportError(err error) bool {
