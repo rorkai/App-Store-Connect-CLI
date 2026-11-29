@@ -199,10 +199,10 @@ Examples:
 						case shared.IsReviewSubmissionNotCancellableError(cancelErr):
 							return keptBackgroundAssetReviewSubmissionError(currentSubmissionID, fmt.Errorf("background-assets submit: attach version %q (index %d, %d already attached) to submission %q failed; App Store Connect refused to cancel the submission, so it was kept with %d item(s) attached: %w", item.BackgroundAssetVersionID, i, result.AttachedItems, currentSubmissionID, result.AttachedItems, errors.Join(err, cancelErr)))
 						default:
-							return fmt.Errorf("background-assets submit: attach version %q (index %d, %d already attached) to submission %q failed; rollback also failed (submission %q is leaked with %d partial item(s)): %w", item.BackgroundAssetVersionID, i, result.AttachedItems, currentSubmissionID, currentSubmissionID, result.AttachedItems, errors.Join(err, cancelErr))
+							return shared.WithJSONRecoveryHint(fmt.Errorf("background-assets submit: attach version %q (index %d, %d already attached) to submission %q failed; rollback also failed (submission %q is leaked with %d partial item(s)): %w", item.BackgroundAssetVersionID, i, result.AttachedItems, currentSubmissionID, currentSubmissionID, result.AttachedItems, errors.Join(err, cancelErr)), inspectBackgroundAssetSubmissionBeforeRetry)
 						}
 					}
-					return fmt.Errorf("background-assets submit: attach version %q (index %d) to submission %q: %w", item.BackgroundAssetVersionID, i, currentSubmissionID, err)
+					return shared.WithJSONRecoveryHint(fmt.Errorf("background-assets submit: attach version %q (index %d) to submission %q: %w", item.BackgroundAssetVersionID, i, currentSubmissionID, err), inspectBackgroundAssetSubmissionBeforeRetry)
 				}
 				result.AttachedItems++
 			}
@@ -216,7 +216,7 @@ Examples:
 			submitResp, err := client.SubmitReviewSubmission(submitCtx, currentSubmissionID)
 			submitCancel()
 			if err != nil {
-				return fmt.Errorf("background-assets submit: submit review submission %q: %w", currentSubmissionID, err)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("background-assets submit: submit review submission %q: %w", currentSubmissionID, err), inspectBackgroundAssetSubmissionBeforeRetry)
 			}
 			if submitResp != nil {
 				result.SubmittedDate = submitResp.Data.Attributes.SubmittedDate
@@ -244,6 +244,8 @@ func cancelBackgroundAssetReviewSubmission(ctx context.Context, d *shared.Deps, 
 	return err
 }
 
+const inspectBackgroundAssetSubmissionBeforeRetry = "A review submission may still exist with attached items. Find it with asc review submissions-list --app APP_ID and inspect its state and items with asc review submissions-get --id SUBMISSION_ID --include items before retrying."
+
 func rollbackBackgroundAssetReviewSubmission(ctx context.Context, d *shared.Deps, client backgroundAssetSubmitClient, submissionID, stage string, cause error) error {
 	cancelErr := cancelBackgroundAssetReviewSubmission(ctx, d, client, submissionID)
 	switch {
@@ -252,7 +254,7 @@ func rollbackBackgroundAssetReviewSubmission(ctx context.Context, d *shared.Deps
 	case shared.IsReviewSubmissionNotCancellableError(cancelErr):
 		return keptBackgroundAssetReviewSubmissionError(submissionID, fmt.Errorf("background-assets submit: %s on newly created submission %q failed; App Store Connect refused to cancel it, so it was kept: %w", stage, submissionID, errors.Join(cause, cancelErr)))
 	default:
-		return fmt.Errorf("background-assets submit: %s on newly created submission %q failed; rollback also failed (submission %q is leaked): %w", stage, submissionID, submissionID, errors.Join(cause, cancelErr))
+		return shared.WithJSONRecoveryHint(fmt.Errorf("background-assets submit: %s on newly created submission %q failed; rollback also failed (submission %q is leaked): %w", stage, submissionID, submissionID, errors.Join(cause, cancelErr)), inspectBackgroundAssetSubmissionBeforeRetry)
 	}
 }
 

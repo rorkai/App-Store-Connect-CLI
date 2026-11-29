@@ -69,6 +69,8 @@ func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client,
 	}, hint)
 }
 
+const uncertainReviewReplyJSONRecovery = "The send outcome is unknown. The reply may already have been sent. Inspect the thread with asc web review threads --app APP_ID before retrying. Do not send it again unless you verify the reply was never sent."
+
 // webReviewReplySendError explains a failed send of a created draft. Only a
 // definite refusal says the reply was not sent; anything else keeps the
 // unknown-outcome warning because Apple may have posted the message.
@@ -77,7 +79,7 @@ func webReviewReplySendError(threadID, draftID string, err error) error {
 	if !ok {
 		return shared.WithJSONRecoveryHint(
 			fmt.Errorf("web review reply failed: draft %s was created but send outcome is unknown; do not retry automatically: %w", draftID, err),
-			"The draft was created and the send outcome is unknown. Inspect the thread with asc web review threads --app APP_ID and verify whether the reply appeared before retrying.",
+			uncertainReviewReplyJSONRecovery,
 		)
 	}
 	refusal := fmt.Errorf("web review reply failed: Apple refused to send draft %s, so the reply was not sent and the draft stays unsent on thread %q: %w", draftID, threadID, err)

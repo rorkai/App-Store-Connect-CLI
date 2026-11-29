@@ -86,6 +86,8 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 			failure.Hint = recovery
 			if failure.HTTPStatus == http.StatusTooManyRequests {
 				failure.Hint = "Wait for any reported delay. " + recovery
+			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {
+				failure.Hint = recovery + " " + token
 			}
 		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
 			failure.Hint = recovery

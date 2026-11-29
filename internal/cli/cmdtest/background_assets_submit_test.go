@@ -759,6 +759,57 @@ func TestBackgroundAssetsSubmitKeepsDraftWhenRollbackCancelIsRefused(t *testing.
 		[]string{"123456789", "sub-draft", "already attached"})
 }
 
+func TestBackgroundAssetsSubmitInspectsUncertainWritesBeforeRetry(t *testing.T) {
+	for _, phase := range []string{"rollback failure", "submit failure"} {
+		t.Run(phase, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/123456789/backgroundAssets", "filter[archived]=false", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"backgroundAssets","id":"asset-1","attributes":{"assetPackIdentifier":"pack.one"}}
+			],"links":{"next":""}}`))
+			reg.Register(asctest.GET("/v1/backgroundAssets/asset-1/versions", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[
+				{"type":"backgroundAssetVersions","id":"asset-1-v1","attributes":{"state":"COMPLETE","version":"1","platforms":["IOS"]}}
+			],"links":{"next":""}}`))
+			reg.Register(asctest.POST("/v1/reviewSubmissions").JSONBody(backgroundReviewSubmissionCreateBody),
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"sub-draft","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft", "include=app"),
+				asctest.JSON(http.StatusOK, backgroundReviewSubmissionDetailJSON("reviewSubmissions", "sub-draft", "READY_FOR_REVIEW", "IOS", "123456789")))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/sub-draft/items", "include=backgroundAssetVersion", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/sub-draft/items"}}`))
+			attach := asctest.POST("/v1/reviewSubmissionItems").JSONBody(backgroundReviewSubmissionItemBody("sub-draft", "asset-1-v1"))
+			const privateFailure = `{"errors":[{"status":"503","code":"UNEXPECTED_ERROR","detail":"provider-private-detail"}]}`
+			if phase == "rollback failure" {
+				reg.Register(attach, asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","detail":"provider-private-detail"}]}`))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-draft").JSONBody(backgroundReviewSubmissionPatchBody("sub-draft", "canceled")),
+					asctest.JSON(http.StatusServiceUnavailable, privateFailure))
+			} else {
+				reg.Register(attach, asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissionItems","id":"item-1"}}`))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-draft").JSONBody(backgroundReviewSubmissionPatchBody("sub-draft", "submitted")),
+					asctest.JSON(http.StatusServiceUnavailable, privateFailure))
+			}
+			out, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+				"background-assets", "submit", "--app", "123456789", "--all", "--confirm", "--output", "json")
+			if code == 0 || out != "" || countBackgroundSubmitRequests(reg, http.MethodPatch, "/v1/reviewSubmissions/sub-draft") != 1 {
+				t.Fatalf("unexpected refusal exit=%d stdout=%q requests=%v stderr=%q", code, out, reg.Requests(), stderr)
+			}
+			for _, want := range []string{"may still exist", "asc review submissions-list --app APP_ID", "before retrying"} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("JSON recovery %q missing %q", stderr, want)
+				}
+			}
+			for _, private := range []string{"sub-draft", "123456789", "provider-private-detail"} {
+				if strings.Contains(stderr, private) {
+					t.Fatalf("JSON leaked fixture value %q: %s", private, stderr)
+				}
+			}
+		})
+	}
+}
+
 func TestBackgroundAssetsSubmitFlagOrderEdgeCases(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
