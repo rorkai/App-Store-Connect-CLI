@@ -1579,16 +1579,18 @@ func TestRun_AppScopedResourceGuidance(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		command []string
+		flag    string
 		want    []string
 	}{
-		{"prerelease builds", []string{"testflight", "pre-release", "builds", "list"}, []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"}},
-		{"video previews", []string{"video-previews", "list"}, []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "data[].id", "asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "App IDs are not version localization IDs"}},
+		{"prerelease builds", []string{"testflight", "pre-release", "builds", "list"}, "--app", []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"}},
+		{"video previews", []string{"video-previews", "list"}, "--app", []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "data[].id", "asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "App IDs are not version localization IDs"}},
+		{"localization update", []string{"localizations", "update"}, "--version-localization", []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE", "--id", "data[].id"}},
 	} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(tc.name+"/"+format, func(t *testing.T) {
 				stdout, stderr := captureCommandOutput(t, func() {
 					args := append([]string{"--error-format", format}, tc.command...)
-					args = append(args, "--app", "123456789")
+					args = append(args, tc.flag, "123456789")
 					if code := Run(args, "1.0.0"); code != ExitUsage {
 						t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
 					}
