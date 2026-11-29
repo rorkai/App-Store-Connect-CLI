@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/performance"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 )
 
 const errorFormatFlagName = "error-format"
@@ -127,6 +128,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			hint = recoveryHint
 		}
 		if recoveryHint := performance.DiagnosticsListRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
+		if recoveryHint := testflight.CrashLogRecoveryHint(err); recoveryHint != "" {
 			hint = recoveryHint
 		}
 	case ExitConflict:
