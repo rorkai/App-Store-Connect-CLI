@@ -379,6 +379,7 @@ func TestWebReviewSubscriptionsAttachPreflightFailsFast(t *testing.T) {
 				"retrying won't help",
 				`asc subscriptions view --id "sub-1"`,
 				`asc subscriptions versions list --subscription-id "sub-1"`,
+				`asc review submissions-list --app "app-1" --state READY_FOR_REVIEW`,
 				`asc review items add --submission "SUBMISSION_ID" --item-type subscriptionVersions --item-id "VERSION_ID"`,
 				`asc validate subscriptions --app "app-1"`,
 			},

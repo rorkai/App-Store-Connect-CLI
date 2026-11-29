@@ -1135,7 +1135,7 @@ Examples:
 
 			messages, err := client.ListResolutionCenterMessages(requestCtx, trimmedThreadID, false)
 			if err != nil {
-				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read verification failed; do not retry automatically: %w", sent.ID, err), uncertainReviewReplyJSONRecovery)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read verification failed; do not retry automatically: %w", sent.ID, err), acceptedReviewReplyJSONRecovery)
 			}
 			verified := false
 			for _, candidate := range messages {
@@ -1145,7 +1145,7 @@ Examples:
 				}
 			}
 			if !verified {
-				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read did not return it; do not retry automatically", sent.ID), uncertainReviewReplyJSONRecovery)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read did not return it; do not retry automatically", sent.ID), acceptedReviewReplyJSONRecovery)
 			}
 
 			result := &asc.WebReviewReplyResult{
@@ -1156,7 +1156,7 @@ Examples:
 			}
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply message %s was sent and verified, but receipt output failed; do not retry automatically: %w", result.MessageID, err),
-					"The reply was sent and verified. Do not send it again. Use asc web review threads --app APP_ID to retrieve it.")
+					"The reply was sent and verified. Do not send it again. "+inspectReviewMessages)
 			}
 			return nil
 		},

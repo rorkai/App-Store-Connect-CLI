@@ -22,6 +22,7 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 	for _, tc := range []struct {
 		name                                                                    string
 		dryRun, noOp, changed, pending, failUpload, full, duplicate, failCommit bool
+		duplicateRemote                                                         bool
 		wantError                                                               string
 	}{
 		{name: "preview", dryRun: true},
@@ -34,6 +35,7 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 		{name: "full set", full: true},
 		{name: "full set preview", full: true, dryRun: true},
 		{name: "full set upload failure", full: true, failUpload: true, wantError: "upload rejected"},
+		{name: "duplicate remote matches", duplicateRemote: true, dryRun: true, wantError: "matches multiple remote screenshots"},
 		{name: "duplicate local files", duplicate: true, wantError: "decoded pixels identical"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,6 +58,9 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 				}
 			}
 			ids := []string{"obsolete", "keep"}
+			if tc.duplicateRemote {
+				ids = append(ids, "duplicate")
+			}
 			if tc.noOp {
 				ids = []string{"new", "keep"}
 			}
@@ -175,6 +180,12 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 			if tc.wantError != "" {
 				if runErr == nil || !strings.Contains(runErr.Error(), tc.wantError) {
 					t.Fatalf("error=%v, want %q", runErr, tc.wantError)
+				}
+				if tc.duplicateRemote {
+					hint := shared.JSONRecoveryHint(runErr)
+					if !strings.Contains(hint, customPageScreenshotSetsListCommand) || strings.Contains(hint, "asc screenshots") || strings.Contains(hint, "--skip-existing") {
+						t.Errorf("unexpected custom page duplicate recovery: %q", hint)
+					}
 				}
 				if !tc.failUpload && !tc.failCommit {
 					if len(mutations) != 0 {

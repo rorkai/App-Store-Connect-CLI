@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const addGroupsExternalQABody = `{"data":[{"type":"betaGroups","id":"group-external","attributes":{"name":"External QA","isInternalGroup":false}}]}`
@@ -185,6 +186,10 @@ func TestBuildsAddGroupsSubmitPreservesPartialSuccessWhenSubmissionFails(t *test
 			var apiErr *asc.APIError
 			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != tc.status || apiErr.Code != tc.code {
 				t.Fatalf("expected original API status %d and code %s, got %v", tc.status, tc.code, runErr)
+			}
+			hint := shared.JSONRecoveryHint(runErr)
+			if !strings.Contains(hint, "Beta groups were assigned") || !strings.Contains(hint, "asc testflight review submissions list --build-id BUILD_ID") || strings.Contains(hint, "build-1") || strings.Contains(hint, tc.title) {
+				t.Errorf("unexpected partial success hint: %q", hint)
 			}
 			assertBuildsRequestOrder(t, reg, order...)
 			if stdout != "" || stderr != "" {

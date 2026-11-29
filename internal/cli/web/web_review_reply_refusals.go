@@ -69,7 +69,12 @@ func webReviewReplyDraftCreateError(ctx context.Context, client *webcore.Client,
 	}, hint)
 }
 
-const uncertainReviewReplyJSONRecovery = "The send outcome is unknown. The reply may already have been sent. Inspect the thread with asc web review threads --app APP_ID before retrying. Do not send it again unless you verify the reply was never sent."
+const (
+	inspectReviewMessages            = "Read the thread's messages with `asc web review show --app APP_ID --thread-id THREAD_ID --output json`."
+	uncertainReviewReplyJSONRecovery = "The send outcome is unknown. The reply may already have been sent. " + inspectReviewMessages + " " +
+		inspectReviewDraft + " Check both before retrying. Do not send it again unless you verify the reply was never sent."
+	acceptedReviewReplyJSONRecovery = "Apple accepted the reply, but the CLI could not verify it. " + inspectReviewMessages + " Do not send it again."
+)
 
 // webReviewReplySendError explains a failed send of a created draft. Only a
 // definite refusal says the reply was not sent; anything else keeps the

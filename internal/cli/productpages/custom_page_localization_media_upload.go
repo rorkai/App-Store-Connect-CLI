@@ -218,6 +218,8 @@ func executeCustomPageScreenshotUpload(
 	trimmedPath := strings.TrimSpace(path)
 	trimmedDeviceType := strings.TrimSpace(deviceType)
 	return assets.ExecuteScreenshotSetUpload(ctx, d, assets.ScreenshotSetUploadOptions[*asc.CustomProductPageScreenshotUploadResult]{
+		InspectJSONCommand: customPageScreenshotSetsListCommand + " --output json",
+
 		LocalizationID: localizationID,
 		Path:           path,
 		DeviceType:     deviceType,

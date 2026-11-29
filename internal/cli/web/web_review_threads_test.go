@@ -618,7 +618,14 @@ func TestWebReviewShowThreadIDReadsThreadOfAnEarlierSubmission(t *testing.T) {
 
 	d, _, _ := newWebTestDeps()
 	cmd := newWebReviewShowCommand(d)
-	if err := cmd.FlagSet.Parse([]string{"--app", "app-1", "--thread-id", "thread-sub", "--output", "json"}); err != nil {
+	hint := shared.JSONRecoveryHint(webReviewReplySendError("thread-sub", "draft-1", context.DeadlineExceeded))
+	_, example, found := strings.Cut(hint, "asc web review show ")
+	flags, _, closed := strings.Cut(example, "`")
+	if !found || !closed {
+		t.Fatalf("JSON recovery has no message lookup: %q", hint)
+	}
+	args := strings.Fields(strings.NewReplacer("APP_ID", "app-1", "THREAD_ID", "thread-sub").Replace(flags))
+	if err := cmd.FlagSet.Parse(args); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
 	stdout, _ := runWebReviewCommand(t, d, func() error { return cmd.Exec(context.Background(), nil) })
