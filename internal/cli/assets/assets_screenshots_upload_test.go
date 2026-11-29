@@ -1162,6 +1162,17 @@ func TestExecuteAppScreenshotUploadFullSetProvidesUsableRemediation(t *testing.T
 			t.Fatalf("full-set remediation missing %q: %v", want, err)
 		}
 	}
+	hint := shared.JSONRecoveryHint(err)
+	for _, want := range []string{"asc screenshots list --set-id SET_ID", "no slots", "asc screenshots upload --app APP_ID --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --replace --dry-run"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("JSON hint %q is missing %q", hint, want)
+		}
+	}
+	for _, private := range []string{"LOC_123", "set-1", "old-"} {
+		if strings.Contains(hint, private) {
+			t.Errorf("JSON hint exposed private input: %q", hint)
+		}
+	}
 }
 
 func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t *testing.T) {
@@ -1213,6 +1224,17 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 	}
 	if strings.Index(errText, "duplicate-a") > strings.Index(errText, "duplicate-b") {
 		t.Fatalf("expected stable asset ID ordering, got %v", err)
+	}
+	hint := shared.JSONRecoveryHint(err)
+	for _, want := range []string{"asc screenshots list --set-id SET_ID", "retain", "--skip-existing"} {
+		if !strings.Contains(hint, want) {
+			t.Errorf("JSON hint %q is missing %q", hint, want)
+		}
+	}
+	for _, private := range []string{"LOC_123", "set-1", "duplicate-a", "01-home.png"} {
+		if strings.Contains(hint, private) {
+			t.Errorf("JSON hint exposed private input: %q", hint)
+		}
 	}
 }
 

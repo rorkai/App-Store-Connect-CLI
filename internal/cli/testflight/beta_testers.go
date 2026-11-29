@@ -558,13 +558,13 @@ Examples:
 				}
 				if outcome == nil || outcome.tester == nil {
 					if outcome != nil && len(outcome.internalGroups) > 0 {
-						return &shared.HintedError{
+						return shared.WithJSONRecoveryHint(&shared.HintedError{
 							Err: fmt.Errorf("beta-testers add: failed to create: %w", err),
 							// No runnable invite here: joining the team grants a
 							// team role, which is not what adding a tester asks for.
 							Hint: fmt.Sprintf("%s is not a tester of app %s, and %s is an internal group: internal groups take only users of your App Store Connect team who can see this app. To let the person test without joining the team, add them to an external group. Inviting them to the team (asc users invite) is a different, bigger action that gives them a team role; the Account Holder or an Admin decides it.",
 								strings.TrimSpace(*email), resolvedAppID, strings.Join(outcome.internalGroups, ", ")),
-						}
+						}, "An internal TestFlight group accepts only team users with app access. For someone outside the team, find an external group with asc testflight groups list --app APP_ID --external and select it with --group.")
 					}
 					return fmt.Errorf("beta-testers add: failed to create: %w", err)
 				}

@@ -100,10 +100,13 @@ Examples:
 					return ErrUnsupportedInputFlag
 				}
 				if value, ok := includeFlagValue(args); ok && err.Error() == "flag provided but not defined: --include" {
-					return d.UsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value)
+					return shared.WithJSONRecoveryHint(
+						d.UsageErrorf("api: --include is not an `asc api` flag; pass it as a query parameter: --query include=%s", value),
+						"Pass related resources with --query include=RELATIONSHIP.",
+					)
 				}
 				if err.Error() == "flag provided but not defined: --fields" {
-					return d.UsageError(SparseFieldsFlagHint)
+					return shared.WithJSONRecoveryHint(d.UsageError(SparseFieldsFlagHint), SparseFieldsFlagHint)
 				}
 				return d.UsageErrorf("api: %v", err)
 			}

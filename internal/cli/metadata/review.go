@@ -377,6 +377,11 @@ func ExecuteMetadataReviewStatus(d *shared.Deps, reviewDir string) (MetadataRevi
 	}, nil
 }
 
+const (
+	metadataPlanRecovery     = "Generate a fresh plan with asc metadata plan --app APP_ID --version VERSION --dir METADATA_DIR --review-dir REVIEW_DIR using the same target and options."
+	metadataApprovalRecovery = "Inspect the plan with asc metadata status --review-dir REVIEW_DIR, then approve only reviewed keys with asc metadata approve --review-dir REVIEW_DIR --key KEY."
+)
+
 func VerifyApprovedMetadataPlan(d *shared.Deps, opts PushExecutionOptions, currentPlan PushPlanResult, reviewDir string) error {
 	resolvedReviewDir := metadataReviewDir(reviewDir)
 	plan, err := readMetadataPlanArtifact(d, filepath.Join(resolvedReviewDir, metadataPlanFileName))
@@ -393,7 +398,7 @@ func VerifyApprovedMetadataPlan(d *shared.Deps, opts PushExecutionOptions, curre
 	planKeys := metadataPlanKeys(metadataPlanItems(plan.Plan))
 	currentKeys := metadataPlanKeys(metadataPlanItems(currentPlan))
 	if currentHash != plan.PlanHash {
-		return d.UsageError("approved metadata plan drifted; rerun asc metadata plan and asc metadata approve")
+		return shared.WithJSONRecoveryHint(d.UsageError("approved metadata plan drifted; rerun asc metadata plan and asc metadata approve"), metadataPlanRecovery+" "+metadataApprovalRecovery)
 	}
 	if len(planKeys) == 0 && len(currentKeys) == 0 {
 		return nil
@@ -401,17 +406,17 @@ func VerifyApprovedMetadataPlan(d *shared.Deps, opts PushExecutionOptions, curre
 	approval, err := readMetadataApprovalArtifact(d, filepath.Join(resolvedReviewDir, metadataApprovalFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return d.UsageError("approved metadata plan is missing; run asc metadata approve first")
+			return shared.WithJSONRecoveryHint(d.UsageError("approved metadata plan is missing; run asc metadata approve first"), metadataApprovalRecovery)
 		}
 		return err
 	}
 	if approval.PlanHash != plan.PlanHash {
-		return d.UsageError("approved metadata plan hash does not match plan.json; rerun asc metadata approve")
+		return shared.WithJSONRecoveryHint(d.UsageError("approved metadata plan hash does not match plan.json; rerun asc metadata approve"), metadataApprovalRecovery)
 	}
 
 	pendingKeys := diffMetadataKeys(currentKeys, approval.ApprovedKeys)
 	if len(pendingKeys) > 0 {
-		return d.UsageErrorf("approved metadata plan is incomplete; pending key(s): %s", strings.Join(pendingKeys, ", "))
+		return shared.WithJSONRecoveryHint(d.UsageErrorf("approved metadata plan is incomplete; pending key(s): %s", strings.Join(pendingKeys, ", ")), metadataApprovalRecovery)
 	}
 	return nil
 }
@@ -488,7 +493,7 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 	data, err := readFileNoFollow(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return MetadataPlanArtifact{}, d.UsageErrorf("metadata plan artifact not found at %s; run asc metadata plan first", path)
+			return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(d.UsageErrorf("metadata plan artifact not found at %s; run asc metadata plan first", path), metadataPlanRecovery)
 		}
 		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: read %s: %w", path, err)
 	}
@@ -507,7 +512,7 @@ func readMetadataPlanArtifact(d *shared.Deps, path string) (MetadataPlanArtifact
 		return MetadataPlanArtifact{}, fmt.Errorf("metadata plan: hash %s: %w", path, err)
 	}
 	if actualHash != artifact.PlanHash {
-		return MetadataPlanArtifact{}, d.UsageError("metadata plan artifact planHash does not match its contents; rerun asc metadata plan")
+		return MetadataPlanArtifact{}, shared.WithJSONRecoveryHint(d.UsageError("metadata plan artifact planHash does not match its contents; rerun asc metadata plan"), metadataPlanRecovery)
 	}
 	return artifact, nil
 }

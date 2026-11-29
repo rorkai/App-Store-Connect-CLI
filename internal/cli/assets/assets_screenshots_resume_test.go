@@ -346,6 +346,11 @@ func TestResumeAppScreenshotUploadRefusesReceiptCleanupWithoutWrites(t *testing.
 		if err == nil || !strings.Contains(err.Error(), "receipts do not authorize screenshot deletion") || requests != 0 || strings.Contains(err.Error(), "--replace") {
 			t.Fatalf("error=%v requests=%d; cleanup must require a fresh targeted command", err, requests)
 		}
+		hint := shared.JSONRecoveryHint(err)
+		if !strings.Contains(hint, "asc screenshots upload --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --skip-existing --dry-run") ||
+			strings.Contains(hint, "--app") || strings.Contains(hint, "untrusted-asset") {
+			t.Fatalf("expected a scoped append preview without a write, got %q", hint)
+		}
 	}
 }
 

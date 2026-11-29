@@ -361,6 +361,16 @@ func TestWebBrokerAgreementsRefusalNamesTheAccountHolderHandOff(t *testing.T) {
 			if tc.wantHandOff && (strings.Contains(stderr, "asc web auth login") || strings.Contains(stderr, "network connection") || strings.Contains(strings.ToLower(stderr), "permission")) {
 				t.Fatalf("the refusal must not suggest a sign-in, a network problem, or missing permissions: %q", stderr)
 			}
+			if tc.wantHandOff {
+				requests = nil
+				args := append([]string{"--error-format", "json"}, tc.args...)
+				stdout, stderr := captureOutput(t, func() { code = cmd.Run(args, "test") })
+				if code != tc.wantExitCode || stdout != "" || len(requests) != 2 {
+					t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, requests)
+				}
+				checkStateRecoveryHint(t, stderr, cmd.ExitAuth, http.StatusForbidden,
+					handOff, []string{"TEAM42", "user@example.com", "this request is not lent"})
+			}
 			assertWebSessionCacheEmpty(t, cache)
 		})
 	}

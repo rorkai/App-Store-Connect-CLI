@@ -78,13 +78,17 @@ type jsonError struct {
 	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
-func writeJSONError(w io.Writer, exitCode int, failureType string, err error, hint string) {
+func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, err error, hint string) {
 	failure := jsonError{ExitCode: exitCode, HTTPStatus: httpStatusFromError(err)}
 	failure.Type, failure.Message, failure.Hint = safeJSONErrorDetails(exitCode, failureType, failure.HTTPStatus, err)
-	if recovery := shared.JSONRecoveryHint(err); recovery != "" && exitCode != ExitReadOnly {
-		failure.Hint = recovery
-		if failure.HTTPStatus == http.StatusTooManyRequests {
-			failure.Hint = "Wait for any reported delay. " + recovery
+	if exitCode != ExitReadOnly {
+		if recovery := shared.JSONRecoveryHint(err); recovery != "" {
+			failure.Hint = recovery
+			if failure.HTTPStatus == http.StatusTooManyRequests {
+				failure.Hint = "Wait for any reported delay. " + recovery
+			}
+		} else if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
+			failure.Hint = recovery
 		}
 	}
 	if exitCode == ExitUsage && errors.Is(err, api.ErrUnsupportedInputFlag) {
@@ -184,6 +188,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--confirm":
+			hint = "Review the target and effects. Add --confirm only when you intentionally want the write."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--vendor":
 			hint = "Find your vendor number below the legal entity name in the Reports section of App Store Connect. Pass it with --vendor or set ASC_VENDOR_NUMBER."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":

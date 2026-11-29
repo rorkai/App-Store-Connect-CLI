@@ -93,13 +93,15 @@ func limitScreenshotUploadFiles(files []string, maxScreenshots int, source strin
 	}
 
 	if len(files) > appScreenshotSetMaxScreenshots {
-		return nil, shared.NewValidationError(fmt.Errorf(
+		validation := shared.NewValidationError(fmt.Errorf(
 			"%q contains %d screenshots for one screenshot set; App Store screenshot sets allow at most %d images. Reduce the selected screenshots to %d or fewer before retrying",
 			source,
 			len(files),
 			appScreenshotSetMaxScreenshots,
 			appScreenshotSetMaxScreenshots,
 		))
+		return nil, shared.WithJSONRecoveryHint(validation, fmt.Sprintf(
+			"Reduce the selected screenshots to %d or fewer for each set before retrying.", appScreenshotSetMaxScreenshots))
 	}
 	return files, nil
 }
@@ -151,19 +153,19 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		if strings.TrimSpace(inspectCommand) == "" {
 			inspectCommand = fmt.Sprintf("the localization listing containing screenshot set %q", setLabel)
 		}
-		return nil, shared.NewValidationError(fmt.Errorf(
+		return nil, shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf(
 			"screenshot set %q already has %d screenshot(s), so no upload slots remain; no remote assets were changed for this screenshot set. Inspect the set with %s, then delete only an unwanted screenshot with asc screenshots delete --id %q --confirm, or rerun with %s",
 			setLabel,
 			len(existingScreenshots),
 			inspectCommand,
 			"SCREENSHOT_ID",
 			replaceCommand,
-		))
+		)), screenshotSetInspectionRecovery+" The set has no slots. Preview a replacement with `"+screenshotReplacePreview+"`, or free a slot only after independently identifying an unwanted screenshot.")
 	}
 	if maxScreenshots <= 0 {
 		total := len(existingScreenshots) + len(files)
 		if total > appScreenshotSetMaxScreenshots {
-			return nil, shared.NewValidationError(fmt.Errorf(
+			return nil, shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf(
 				"%s already has %d screenshot(s); uploading %d more would exceed App Store screenshot set limit %d. Rerun with %s to replace existing screenshots or reduce the selection to %d screenshot(s) to fit the remaining slots",
 				setLabel,
 				len(existingScreenshots),
@@ -171,7 +173,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 				appScreenshotSetMaxScreenshots,
 				replaceCommand,
 				max(0, appScreenshotSetMaxScreenshots-len(existingScreenshots)),
-			))
+			)), screenshotSetInspectionRecovery+" Reduce the selection to fit the available slots, or preview a replacement with `"+screenshotReplacePreview+"`.")
 		}
 		return files, nil
 	}
@@ -181,14 +183,14 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		if len(files) == 0 {
 			return files, nil
 		}
-		return nil, shared.NewValidationError(fmt.Errorf(
+		return nil, shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf(
 			"%s already has %d screenshot(s); --max-screenshots %d leaves no upload slots. Pass %s to replace existing screenshots or choose a higher limit up to %d",
 			setLabel,
 			len(existingScreenshots),
 			maxScreenshots,
 			replaceCommand,
 			appScreenshotSetMaxScreenshots,
-		))
+		)), screenshotSetInspectionRecovery+" Adjust --max-screenshots to fit the intended total, or preview a replacement with `"+screenshotReplacePreview+"`.")
 	}
 	if len(files) > remaining {
 		return append([]string(nil), files[:remaining]...), nil

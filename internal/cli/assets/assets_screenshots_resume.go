@@ -145,8 +145,23 @@ func screenshotCleanupHint(replace bool) string {
 	return "inspect the intended screenshot set, keep completed screenshots, and remove only reservations you have verified are stuck and no longer in use. Preview the missing files with asc screenshots upload --skip-existing --dry-run, then upload them with --skip-existing"
 }
 
+const (
+	screenshotReplacePreview = "asc screenshots upload --app APP_ID --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --replace --dry-run"
+	screenshotAppendPreview  = "asc screenshots upload --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --skip-existing --dry-run"
+)
+
+func screenshotCleanupJSONHint(replace bool) string {
+	if replace {
+		return "Inspect the intended app, localization and device. Preview a fresh replacement with `" + screenshotReplacePreview + "`. Review the preview before separately confirming a replacement."
+	}
+	return "Inspect the intended set and keep completed screenshots. Remove only independently verified stuck reservations. Preview the missing files with `" + screenshotAppendPreview + "` before uploading them."
+}
+
 func screenshotDestructiveRecoveryError(replace bool) error {
-	return fmt.Errorf("%w; %s", errScreenshotReceiptCannotDelete, screenshotCleanupHint(replace))
+	return shared.WithJSONRecoveryHint(
+		fmt.Errorf("%w; %s", errScreenshotReceiptCannotDelete, screenshotCleanupHint(replace)),
+		screenshotCleanupJSONHint(replace),
+	)
 }
 
 func (artifact *screenshotUploadFailureArtifact) blockedResume(path, failureName string, err error) (asc.AppScreenshotUploadResult, error) {
@@ -181,14 +196,16 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 	hasFailedAsset := slices.ContainsFunc(progress.PendingAssets, func(asset screenshotPendingAsset) bool {
 		return strings.EqualFold(strings.TrimSpace(asset.State), "FAILED")
 	})
+	hint := "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
 	if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
+		hint = screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
 	} else if quotedPath, ok := shared.ShellQuote(result.FailureArtifactPath); ok {
 		fmt.Fprintf(d.IO.ErrOut, "Hint: verify the target, then resume with `asc screenshots upload --resume %s --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE`\n", quotedPath)
 	} else {
 		fmt.Fprintln(d.IO.ErrOut, "Hint: verify the target, then use --resume with the failure artifact path from the JSON result and independently selected --app, --version-localization, and --device-type.")
 	}
-	return shared.NewStderrReportedError(err)
+	return shared.WithJSONRecoveryHint(shared.NewStderrReportedError(err), hint)
 }
 
 func warnScreenshotFileNamesAlreadyInSet(d *shared.Deps, files []string, existing []asc.Resource[asc.AppScreenshotAttributes]) {

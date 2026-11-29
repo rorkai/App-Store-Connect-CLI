@@ -627,10 +627,8 @@ func withReviewDetailExistsHint(mode shared.IfExistsMode, err error) error {
 		(apiErr.Code != "STATE_ERROR.ALREADY_EXISTS" && !strings.Contains(apiErr.Detail, "already has an existing review")) {
 		return err
 	}
-	return &shared.HintedError{
-		Err:  err,
-		Hint: "This version already has review details. Rerun the same command with --if-exists update to apply these flags to them, or --if-exists skip to keep them as they are.",
-	}
+	const hint = "This version already has review details. Rerun the same command with --if-exists update to apply these flags to them, or --if-exists skip to keep them as they are."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }
 
 // reviewDetailsCreateExistsCodes lists the Apple 409 codes accepted as "an

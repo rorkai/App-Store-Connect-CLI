@@ -453,10 +453,8 @@ func TestCatalogSavedPlanRefusesDriftWithSameOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plan stderr=%q err=%v", stderr, err)
 	}
-	out, stderr, err := runCommand(t, []string{"catalog", "apply", "--app", "123", "--file", manifestPath, "--plan", planPath})
-	if !isUsageClassError(err) || out != "" || !strings.Contains(stderr, "plan drifted") {
-		t.Fatalf("apply stdout=%q stderr=%q err=%v", out, stderr, err)
-	}
+	out, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "catalog", "apply", "--app", "123", "--file", manifestPath, "--plan", planPath)
+	checkSavedPlanJSONRecovery(t, out, stderr, code, "asc catalog plan --app APP_ID --file MANIFEST --out NEW_PLAN", manifestPath)
 	if got := len(reg.Requests()); got != 4 {
 		t.Fatalf("expected four preflight GETs and no writes, got %d requests", got)
 	}

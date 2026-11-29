@@ -87,8 +87,8 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 		}) {
 			return patchErr
 		}
-		return &shared.HintedError{Err: patchErr, Hint: fmt.Sprintf("Version %s (%s) is %s, but the app has no released version on %s yet, and App Store Connect takes whatsNew only for an update to a released app. Retry without --whats-new.",
-			current.versionString, current.platform, current.state, current.platform)}
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: fmt.Sprintf("Version %s (%s) is %s, but the app has no released version on %s yet, and App Store Connect takes whatsNew only for an update to a released app. Retry without --whats-new.",
+			current.versionString, current.platform, current.state, current.platform)}, "App Store Connect accepts what’s new text only for an update to a released app. Retry the first release without --whats-new.")
 	}
 
 	line := fmt.Sprintf("Version %s (%s, id %s) is %s. App Store Connect edits description, keywords, whatsNew, supportUrl and marketingUrl only while a version is %s; promotionalText can change in any state.",
@@ -96,17 +96,19 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	editable := slices.IndexFunc(rows, func(row localizationVersionRow) bool {
 		return slices.Contains(localizationEditableVersionStates, row.state)
 	})
+	hint := "The version is not editable. Inspect the app's current versions with asc versions list --app APP_ID --platform PLATFORM."
 	if editable >= 0 {
 		row := rows[editable]
 		localeFlag := "--locale LOCALE"
 		if locale != "" {
 			localeFlag = fmt.Sprintf("--locale %q", locale)
 		}
+		hint += " Choose the editable version and retry with --version VERSION_ID --locale LOCALE."
 		line += fmt.Sprintf("\nVersion %s (%s) is editable: retry with --version %q %s.", row.versionString, row.state, row.id, localeFlag)
 	} else {
 		line += fmt.Sprintf("\nNo %s version is editable: create the next one with `asc versions create --app %q --version NEXT_VERSION --platform %s`, then retry on it.", current.platform, appID, current.platform)
 	}
-	return &shared.HintedError{Err: patchErr, Hint: line}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: line}, hint)
 }
 
 // localizationVersionState prefers appVersionState, which replaces the

@@ -143,11 +143,15 @@ func remediationForAPIError(code string) string {
 // IsRequiredAgreementError reports whether App Store Connect rejected API
 // access because the team's required agreements are missing or expired.
 func IsRequiredAgreementError(err error) bool {
+	return RequiredAgreementRecoveryHint(err) != ""
+}
+
+func RequiredAgreementRecoveryHint(err error) string {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr == nil {
-		return false
+		return ""
 	}
-	return remediationForAPIError(apiErr.Code) != ""
+	return remediationForAPIError(apiErr.Code)
 }
 
 // APIErrorEntry is one entry of Apple's errors[] array.

@@ -225,6 +225,35 @@ var conflictNextSteps = map[string]string{
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 }
 
+func JSONRecoveryHint(path string, err error) string {
+	switch {
+	case errors.Is(err, asc.ErrBearerTokenExpired), errors.Is(err, asc.ErrInvalidBearerToken), errors.Is(err, asc.ErrBearerTokenRenewal):
+		return bearerTokenHint
+	case errors.Is(err, config.ErrSymlinkedConfig):
+		return symlinkedConfigHint
+	case errors.Is(err, shared.ErrMissingAuth):
+		return missingAuthHint
+	case errors.Is(err, shared.ErrUploadDeadline):
+		return uploadTimeoutHint + " Continue only after verifying the outcome of any write."
+	}
+
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	switch status := apiErr.HTTPStatusCode(); {
+	case status == http.StatusForbidden:
+		return asc.RequiredAgreementRecoveryHint(err)
+	case status == http.StatusConflict:
+		return conflictNextSteps[path]
+	case status >= http.StatusInternalServerError:
+		return systemStatusHint + " Continue only after verifying the outcome of any write."
+	case appNotFoundBundleID(apiErr) != "":
+		return "App IDs are numeric. Find this app's ID with asc apps list --bundle-id BUNDLE_ID and use that ID."
+	}
+	return ""
+}
+
 func FormatStderr(err error) string {
 	return FormatCommandStderr("", err)
 }

@@ -98,11 +98,12 @@ func agreementsBrokerRefusalError(operation string, err error) error {
 	if !ok || refusal.Status != http.StatusForbidden {
 		return nil
 	}
+	const hint = "The web session broker does not lend agreement pages, so do not retry; " + webcore.BrokerAgreementsHandOff + "."
 	return shared.WithDiagnostic(
-		&shared.HintedError{
+		shared.WithJSONRecoveryHint(&shared.HintedError{
 			Err:  fmt.Errorf("%s failed: agreement status can't be read through the lent web session: %w", operation, err),
-			Hint: "The web session broker does not lend agreement pages, so do not retry; " + webcore.BrokerAgreementsHandOff + ".",
-		},
+			Hint: hint,
+		}, hint),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)
