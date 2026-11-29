@@ -154,10 +154,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	invalidSchema := func(format string, args ...any) error {
 		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
-		if parameter == "--include" {
-			return settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name}
-		}
-		return err
+		return settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter}
 	}
 	var raw map[string]json.RawMessage
 	if err := decodeMetadataSettingFields(data, &raw); err != nil {
