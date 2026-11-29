@@ -11,20 +11,23 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func TestRunSubscriptionPriceIncludeJSONRecovery(t *testing.T) {
+func TestRunSubscriptionPriceListJSONRecovery(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 
+	includeHints := []string{"--include", "comma-separated", "territory", "subscriptionPricePoint", "additionalPriceTiers", "omit"}
 	for _, tt := range []struct {
-		name     string
-		flags    []string
-		wantHint bool
+		name      string
+		flags     []string
+		wantHints []string
 	}{
-		{"unknown include", []string{"--include", "private-fixture-value"}, true},
-		{"empty include", []string{"--include", ""}, true},
-		{"include with resolved", []string{"--include", "territory", "--resolved"}, false},
-		{"invalid fields", []string{"--fields", "private-fixture-value"}, false},
+		{"unknown include", []string{"--include", "private-fixture-value"}, includeHints},
+		{"empty include", []string{"--include", ""}, includeHints},
+		{"include with resolved", []string{"--include", "territory", "--resolved"}, []string{"Keep --resolved", "omit --include", "omit --resolved"}},
+		{"price point with resolved", []string{"--price-point-id", "private-fixture-value", "--resolved"}, []string{"Keep --resolved", "omit --price-point-id", "omit --resolved"}},
+		{"next with resolved", []string{"--next", "https://api.appstoreconnect.apple.com/v1/subscriptions/123456789/prices?cursor=private-fixture-value", "--resolved"}, []string{"Keep --resolved", "omit --next", "omit --resolved"}},
+		{"invalid fields", []string{"--fields", "private-fixture-value"}, []string{"Check the command's --help"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := shared.DefaultDeps()
@@ -51,14 +54,10 @@ func TestRunSubscriptionPriceIncludeJSONRecovery(t *testing.T) {
 			if strings.Contains(stderr.String(), "private-fixture-value") {
 				t.Fatalf("rejected value leaked in JSON stderr: %q", stderr.String())
 			}
-			if tt.wantHint {
-				for _, want := range []string{"--include", "comma-separated", "territory", "subscriptionPricePoint", "additionalPriceTiers", "omit"} {
-					if !strings.Contains(failure.Hint, want) {
-						t.Errorf("hint = %q, missing %q", failure.Hint, want)
-					}
+			for _, want := range tt.wantHints {
+				if !strings.Contains(failure.Hint, want) {
+					t.Errorf("hint = %q, missing %q", failure.Hint, want)
 				}
-			} else if strings.Contains(failure.Hint, "subscriptionPricePoint") {
-				t.Errorf("unrelated error received price include guidance: %q", failure.Hint)
 			}
 		})
 	}
