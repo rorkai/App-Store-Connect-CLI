@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -98,6 +99,38 @@ func TestWebCommandWithUnusableSessionForNamedAccountFailsFastWithAuthExitCode(t
 	want := "Error: no usable Apple web session for user@example.com\n" + webSessionRequiredHint + "\n"
 	if stderr != want {
 		t.Fatalf("stderr =\n%q\nwant\n%q", stderr, want)
+	}
+}
+
+func TestMissingWebSessionJSONRecoveryUsesSignInPolicy(t *testing.T) {
+	for _, test := range []struct{ policy, want string }{
+		{"0", "asc web auth import --file FILE"},
+		{"1", "ASC_WEB_NO_AUTO_LOGIN requires a cached session"},
+	} {
+		t.Run(test.policy, func(t *testing.T) {
+			isolateEmptyWebSessionCache(t)
+			t.Setenv("ASC_WEB_NO_AUTO_LOGIN", test.policy)
+			code, stdout, stderr := runASCForExitCode(t, "--error-format", "json",
+				"web", "privacy", "pull", "--app", "123456789", "--apple-id", "private@example.com")
+			if code != cmd.ExitUsage || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			var envelope struct {
+				Error struct {
+					Kind string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON error %q: %v", stderr, err)
+			}
+			if envelope.Error.Kind != "web_session_required" ||
+				!strings.Contains(envelope.Error.Hint, "asc web auth login --apple-id EMAIL") ||
+				!strings.Contains(envelope.Error.Hint, test.want) ||
+				strings.Contains(stderr, "private@example.com") || strings.Contains(stderr, "123456789") {
+				t.Fatalf("expected safe sign-in guidance, got %q", stderr)
+			}
+		})
 	}
 }
 

@@ -1,0 +1,155 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+func TestRunRuntimeJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	const private = "private-provider-diagnostic"
+	tests := []struct {
+		name         string
+		args         []string
+		method       string
+		path         string
+		status       int
+		providerCode string
+		detail       string
+		code         int
+		kind         string
+		want         []string
+	}{
+		{
+			name:   "account agreement",
+			args:   []string{"apps", "list"},
+			method: http.MethodGet, path: "/v1/apps", status: http.StatusForbidden,
+			providerCode: "FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED", detail: private,
+			code: ExitAuth, kind: "authentication_required",
+			want: []string{"Account Holder", "appstoreconnect.apple.com/agreements"},
+		},
+		{
+			name:   "bundle ID in raw app ID",
+			args:   []string{"api", "GET", "/v1/apps/com.private.fixture"},
+			method: http.MethodGet, path: "/v1/apps/com.private.fixture", status: http.StatusNotFound,
+			providerCode: "NOT_FOUND", detail: "There is no resource of type 'apps' with id 'com.private.fixture'.",
+			code: ExitNotFound, kind: "resource_not_found",
+			want: []string{"numeric", "asc apps list --bundle-id BUNDLE_ID"},
+		},
+		{
+			name:   "provider outage",
+			args:   []string{"apps", "list"},
+			method: http.MethodGet, path: "/v1/apps", status: http.StatusServiceUnavailable,
+			providerCode: "SERVICE_UNAVAILABLE", detail: private,
+			code: ExitHTTPServiceUnavailable, kind: "request_failed",
+			want: []string{"asc system-status", "verifying"},
+		},
+		{
+			name:   "poster frame conflict uses command recovery",
+			args:   []string{"video-previews", "set-poster-frame", "--id", "private-preview", "--time-code", "00:00:05.000"},
+			method: http.MethodPatch, path: "/v1/appPreviews/private-preview", status: http.StatusConflict,
+			providerCode: "CONFLICT", detail: private,
+			code: ExitConflict, kind: "resource_conflict",
+			want: []string{"asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "videoDeliveryState"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			requests := make(chan string, 5)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				requests <- req.Method + " " + req.URL.Path
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(test.status)
+				fmt.Fprintf(w, `{"errors":[{"status":"%d","code":%q,"detail":%q}]}`, test.status, test.providerCode, test.detail)
+			}))
+			t.Cleanup(server.Close)
+			client := newHTTPStatusTestClient(t, server.URL)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			checkRunJSONRuntimeHint(t, d, test.args, test.code, test.kind, test.status, test.want,
+				[]string{private, "com.private.fixture", "private-preview"})
+			if len(requests) != 1 || <-requests != test.method+" "+test.path {
+				t.Fatalf("expected exactly one %s %s", test.method, test.path)
+			}
+		})
+	}
+}
+
+func TestRunLocalJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	config := filepath.Join(t.TempDir(), "config.json")
+	link := filepath.Join(filepath.Dir(config), "private-link")
+	if err := os.WriteFile(config, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(config, link); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name      string
+		clientErr error
+		config    string
+		code      int
+		kind      string
+		want      []string
+	}{
+		{"missing credentials", shared.ErrMissingAuth, config, ExitAuth, "authentication_required", []string{"asc auth login", "ASC_PRIVATE_KEY_PATH"}},
+		{"expired bearer token", asc.ErrBearerTokenExpired, config, ExitAuth, "authentication_required", []string{"ASC_BEARER_TOKEN", "holds your private key"}},
+		{"symlinked config", nil, link, ExitUsage, "usage_error", []string{"ASC_CONFIG_PATH", "no symlinks"}},
+		{"upload deadline", shared.MarkUploadDeadline(context.DeadlineExceeded), config, ExitError, "command_failed", []string{"ASC_UPLOAD_TIMEOUT", "verifying"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_CONFIG_PATH", test.config)
+			d := shared.DefaultDeps()
+			if test.clientErr != nil {
+				d.Client = func() (*asc.Client, error) { return nil, test.clientErr }
+			}
+			checkRunJSONRuntimeHint(t, d, []string{"apps", "list"}, test.code, test.kind, 0, test.want, []string{link})
+		})
+	}
+}
+
+func checkRunJSONRuntimeHint(t *testing.T, d *shared.Deps, args []string, code int, kind string, status int, want, private []string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+	if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != code || stdout.Len() > 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", got, stdout.String(), stderr.String())
+	}
+	var envelope struct {
+		Version int       `json:"schema_version"`
+		Error   jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode JSON stderr %q: %v", stderr.String(), err)
+	}
+	e := envelope.Error
+	if envelope.Version != 1 || e.ExitCode != code || e.Type != kind || e.HTTPStatus != status {
+		t.Fatalf("unexpected JSON error %+v", envelope)
+	}
+	for _, token := range want {
+		if !strings.Contains(e.Hint, token) {
+			t.Errorf("hint %q missing %q", e.Hint, token)
+		}
+	}
+	for _, token := range private {
+		if strings.Contains(stderr.String(), token) {
+			t.Errorf("private input in JSON stderr %q", stderr.String())
+		}
+	}
+}
