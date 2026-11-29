@@ -270,24 +270,25 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 		assetLabel = "<missing asset ID>"
 		deleteID = "SCREENSHOT_ID"
 	}
+	recovery := screenshotSetInspectionRecovery + " Verify that the failed screenshot belongs to the intended file. Only after verifying the match, delete it with asc screenshots delete --id SCREENSHOT_ID --confirm and preview the upload again with --skip-existing --dry-run."
 	if filenameOnly {
 		if strings.TrimSpace(inspectCommand) == "" {
 			inspectCommand = screenshotInspectionCommand("")
 		}
-		return fmt.Errorf(
+		return shared.WithJSONRecoveryHint(fmt.Errorf(
 			"local screenshot %q shares a filename with failed remote screenshot %q, but the remote checksum is unavailable; this may be a filename collision. Inspect it with %s before deleting any asset. If it is the failed asset for this file, delete it with asc screenshots delete --id %q --confirm, then retry --skip-existing",
 			filepath.Base(filePath),
 			assetLabel,
 			inspectCommand,
 			deleteID,
-		)
+		), recovery)
 	}
-	return fmt.Errorf(
+	return shared.WithJSONRecoveryHint(fmt.Errorf(
 		"local screenshot %q matches failed remote screenshot %q; no remote assets were changed for this screenshot set. Delete the failed asset with asc screenshots delete --id %q --confirm, then retry --skip-existing",
 		filepath.Base(filePath),
 		assetLabel,
 		deleteID,
-	)
+	), recovery)
 }
 
 func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
@@ -384,7 +385,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 	return filtered, skipped, nil
 }
 
-const screenshotSetInspectionRecovery = "Inspect the selected set with asc screenshots list --set-id SET_ID --paginate --output json."
+const screenshotSetInspectionRecovery = "Find the intended device set with asc screenshots list --version-localization LOCALIZATION_ID --output json. If you selected by version and locale, use asc screenshots list --app APP_ID --version VERSION --locale LOCALE. Then inspect the selected set with asc screenshots list --set-id SET_ID --paginate --output json."
 
 func screenshotInspectionCommand(localizationID string) string {
 	localizationID = strings.TrimSpace(localizationID)

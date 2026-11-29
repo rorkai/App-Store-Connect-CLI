@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 )
 
@@ -582,6 +583,13 @@ func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) 
 			if tc.wantError != "" {
 				if runErr == nil || !strings.Contains(runErr.Error(), tc.wantError) || stdout != "" || posts != 0 || priceReads != len(tc.pages) {
 					t.Fatalf("expected %q without writes: err=%v stdout=%q posts=%d reads=%d", tc.wantError, runErr, stdout, posts, priceReads)
+				}
+				if tc.wantError == "ambiguous current prices" {
+					hint := shared.JSONRecoveryHint(runErr)
+					if !strings.Contains(hint, "asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID --territory TERRITORY --paginate") ||
+						!strings.Contains(hint, "before changing prices") || strings.Contains(hint, "8000000003") || strings.Contains(hint, "PP_ID") {
+						t.Fatalf("missing safe price schedule recovery %q", hint)
+					}
 				}
 				return
 			}

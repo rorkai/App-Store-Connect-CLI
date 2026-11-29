@@ -359,7 +359,7 @@ func prepareAppInfoLocalizations(ctx context.Context, d *shared.Deps, client *as
 	}
 	pageHasNext := strings.TrimSpace(appInfos.Links.Next) != ""
 	if pageHasNext {
-		return appInfoLocalizationPlan{}, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppInfoError(appID, "--app-info", asc.AppInfoCandidates(appInfos.Data)))
+		return appInfoLocalizationPlan{}, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppInfoError(appID, "", asc.AppInfoCandidates(appInfos.Data)))
 	}
 	if len(appInfos.Data) == 0 {
 		return appInfoLocalizationPlan{}, fmt.Errorf("migrate import: no app info found for app")
