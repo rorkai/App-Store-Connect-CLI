@@ -139,13 +139,26 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 	if err := os.WriteFile(invalid, []byte(`{"private_fixture_field":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	empty := filepath.Join(dir, "empty-review.json")
+	password := filepath.Join(dir, "password-review.json")
+	for path, payload := range map[string]string{empty: `{}`, password: `{"demoAccountPassword":"private-password-fixture"}`} {
+		if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, test := range []struct {
-		name string
-		path string
-		kind shared.DiagnosticCode
+		name    string
+		command string
+		path    string
+		kind    shared.DiagnosticCode
 	}{
-		{"missing file", filepath.Join(dir, "missing-review.json"), shared.DiagnosticFileNotFound},
-		{"invalid schema", invalid, shared.DiagnosticFileInvalidFormat},
+		{"missing file", "plan", filepath.Join(dir, "missing-review.json"), shared.DiagnosticFileNotFound},
+		{"plan schema", "plan", invalid, shared.DiagnosticFileInvalidFormat},
+		{"set schema", "set", invalid, shared.DiagnosticFileInvalidFormat},
+		{"plan empty", "plan", empty, shared.DiagnosticFileInvalidFormat},
+		{"set empty", "set", empty, shared.DiagnosticFileInvalidFormat},
+		{"plan password", "plan", password, shared.DiagnosticFileInvalidFormat},
+		{"set password", "set", password, shared.DiagnosticFileInvalidFormat},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			deps := shared.DefaultDeps()
@@ -155,7 +168,7 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			deps.IO.Out, deps.IO.ErrOut = &stdout, &stderr
-			args := []string{"--error-format=json", "review", "details", "plan", "--version-id", "fixture-version", "--file", test.path}
+			args := []string{"--error-format=json", "review", "details", test.command, "--version-id", "fixture-version", "--file", test.path}
 			if got := RunWithDeps(args, "test-version", deps); got != ExitUsage || stdout.Len() != 0 {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q", got, stdout.String(), stderr.String())
 			}
@@ -168,7 +181,14 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 			if envelope.Error.Type != string(test.kind) || envelope.Error.ExitCode != ExitUsage {
 				t.Fatalf("error = %+v, want %s with exit %d", envelope.Error, test.kind, ExitUsage)
 			}
-			if strings.Contains(stderr.String(), filepath.Base(test.path)) || strings.Contains(stderr.String(), "private_fixture_field") {
+			if test.kind == shared.DiagnosticFileInvalidFormat {
+				for _, recovery := range []string{"--file", "JSON object", "asc review details plan --help", "@env:", "@file:"} {
+					if !strings.Contains(envelope.Error.Hint, recovery) {
+						t.Fatalf("schema hint must explain %q: %+v", recovery, envelope.Error)
+					}
+				}
+			}
+			if strings.Contains(stderr.String(), filepath.Base(test.path)) || strings.Contains(stderr.String(), "private_fixture_field") || strings.Contains(stderr.String(), "private-password-fixture") {
 				t.Fatalf("JSON stderr contains private file details: %q", stderr.String())
 			}
 		})

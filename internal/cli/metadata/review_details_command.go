@@ -97,7 +97,10 @@ Examples:
 				return err
 			}
 			if len(local) == 0 {
-				return shared.WithDiagnostic(d.UsageError("--file must contain at least one field"), shared.DiagnosticFileInvalidFormat, "--file")
+				return settingsSchemaError{
+					error:     shared.WithDiagnostic(d.UsageError("--file must contain at least one field"), shared.DiagnosticFileInvalidFormat, "--file"),
+					parameter: "--file",
+				}
 			}
 			client, err := d.Client()
 			if err != nil {
