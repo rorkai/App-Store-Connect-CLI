@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -121,6 +122,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."
+		if recoveryHint := assets.ScreenshotDeleteRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
 	case ExitConflict:
 		kind, message, hint = "resource_conflict", "The request conflicts with the current resource state.", "Read the current state and review the change before repeating it."
 	case ExitReadOnly:
