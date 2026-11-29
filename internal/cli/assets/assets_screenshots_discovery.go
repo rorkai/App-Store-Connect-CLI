@@ -93,13 +93,13 @@ func limitScreenshotUploadFiles(files []string, maxScreenshots int, source strin
 	}
 
 	if len(files) > appScreenshotSetMaxScreenshots {
-		return nil, fmt.Errorf(
+		return nil, shared.NewValidationError(fmt.Errorf(
 			"%q contains %d screenshots for one screenshot set; App Store screenshot sets allow at most %d images. Reduce the selected screenshots to %d or fewer before retrying",
 			source,
 			len(files),
 			appScreenshotSetMaxScreenshots,
 			appScreenshotSetMaxScreenshots,
-		)
+		))
 	}
 	return files, nil
 }

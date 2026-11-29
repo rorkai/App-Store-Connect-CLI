@@ -457,6 +457,9 @@ func TestLimitScreenshotUploadFilesForExistingSetValidatesReplaceBeforeDelete(t 
 	if err == nil {
 		t.Fatal("expected replacement upload above Apple maximum to fail")
 	}
+	if !shared.IsValidationError(err) {
+		t.Fatalf("replacement upload capacity error = %v, want validation failure", err)
+	}
 	if !strings.Contains(err.Error(), "allow at most 10") {
 		t.Fatalf("unexpected error: %v", err)
 	}

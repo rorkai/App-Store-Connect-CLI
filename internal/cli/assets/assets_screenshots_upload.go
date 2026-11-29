@@ -262,6 +262,34 @@ func filterExistingScreenshotFiles(files []string, screenshots []asc.Resource[as
 	return filterScreenshotFilesByChecksum(files, screenshots, inspectCommand, screenshotFileChecksumFunc)
 }
 
+func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, filenameOnly bool) error {
+	assetID := strings.TrimSpace(screenshot.ID)
+	assetLabel := assetID
+	deleteID := assetID
+	if assetLabel == "" {
+		assetLabel = "<missing asset ID>"
+		deleteID = "SCREENSHOT_ID"
+	}
+	if filenameOnly {
+		if strings.TrimSpace(inspectCommand) == "" {
+			inspectCommand = screenshotInspectionCommand("")
+		}
+		return fmt.Errorf(
+			"local screenshot %q shares a filename with failed remote screenshot %q, but the remote checksum is unavailable; this may be a filename collision. Inspect it with %s before deleting any asset. If it is the failed asset for this file, delete it with asc screenshots delete --id %q --confirm, then retry --skip-existing",
+			filepath.Base(filePath),
+			assetLabel,
+			inspectCommand,
+			deleteID,
+		)
+	}
+	return fmt.Errorf(
+		"local screenshot %q matches failed remote screenshot %q; no remote assets were changed for this screenshot set. Delete the failed asset with asc screenshots delete --id %q --confirm, then retry --skip-existing",
+		filepath.Base(filePath),
+		assetLabel,
+		deleteID,
+	)
+}
+
 func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
 	existingByChecksum := make(map[string][]asc.Resource[asc.AppScreenshotAttributes], len(screenshots))
 	for _, screenshot := range screenshots {
@@ -285,11 +313,25 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 	filtered := make([]string, 0, len(files))
 	skipped := make([]asc.AssetUploadResultItem, 0)
 	for _, filePath := range files {
+		for _, existing := range screenshots {
+			delivery := existing.Attributes.AssetDeliveryState
+			if delivery == nil || !strings.EqualFold(strings.TrimSpace(delivery.State), "FAILED") || strings.TrimSpace(existing.Attributes.SourceFileChecksum) != "" || !strings.EqualFold(strings.TrimSpace(existing.Attributes.FileName), filepath.Base(filePath)) {
+				continue
+			}
+			return nil, nil, failedScreenshotSkipError(filePath, existing, inspectCommand, true)
+		}
 		checksum, err := fileChecksum(filePath)
 		if err != nil {
 			return nil, nil, err
 		}
 		matches := existingByChecksum[checksum]
+		for _, existing := range matches {
+			delivery := existing.Attributes.AssetDeliveryState
+			if delivery == nil || !strings.EqualFold(strings.TrimSpace(delivery.State), "FAILED") {
+				continue
+			}
+			return nil, nil, failedScreenshotSkipError(filePath, existing, inspectCommand, false)
+		}
 		if len(matches) > 1 {
 			ids := make([]string, 0, len(matches))
 			for _, screenshot := range matches {

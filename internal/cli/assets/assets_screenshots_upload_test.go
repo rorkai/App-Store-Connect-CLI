@@ -398,6 +398,87 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotWaitForUndeliveredReservat
 	}
 }
 
+func TestExecuteAppScreenshotUploadSkipExistingHandlesFailedRemoteScreenshots(t *testing.T) {
+	filePath := writeAssetsTestPNG(t, t.TempDir(), "01-home.png")
+	checksum, err := computeFileChecksum(filePath)
+	if err != nil {
+		t.Fatalf("computeFileChecksum() error: %v", err)
+	}
+
+	for _, tt := range []struct {
+		name           string
+		remoteFileName string
+		remoteChecksum string
+		wantError      bool
+		filenameOnly   bool
+	}{
+		{name: "different name same checksum", remoteFileName: "02-settings.png", remoteChecksum: checksum, wantError: true},
+		{name: "same name absent checksum", remoteFileName: "01-home.png", wantError: true, filenameOnly: true},
+		{name: "same name conflicting known checksum", remoteFileName: "01-home.png", remoteChecksum: "different-checksum"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+					writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
+					attributes := fmt.Sprintf(`"fileName":%q,"assetDeliveryState":{"state":"FAILED"}`, tt.remoteFileName)
+					if tt.remoteChecksum != "" {
+						attributes = fmt.Sprintf(`"fileName":%q,"sourceFileChecksum":%q,"assetDeliveryState":{"state":"FAILED"}`, tt.remoteFileName, tt.remoteChecksum)
+					}
+					writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"failed-1","attributes":{%s}}],"links":{}}`, attributes))
+				default:
+					t.Fatalf("failed screenshot skip-existing handling must not mutate remote assets: %s %s", req.Method, req.URL.String())
+				}
+			}))
+
+			result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+				Deps:           newAssetsUploadTestDeps(),
+				Client:         client,
+				LocalizationID: "LOC_123",
+				DisplayType:    "APP_IPHONE_65",
+				Files:          []string{filePath},
+				SkipExisting:   true,
+				DryRun:         true,
+				Access:         appStoreVersionScreenshotSetAccess,
+			}, "")
+			if !tt.wantError {
+				if err != nil {
+					t.Fatalf("executeAppScreenshotUpload() error: %v", err)
+				}
+				if len(result.Results) != 1 || result.Results[0].State != "would-upload" {
+					t.Fatalf("conflicting checksum should remain uploadable, got %#v", result.Results)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("expected failed remote screenshot to block --skip-existing")
+			}
+			deleteGuidance := `asc screenshots delete --id "failed-1" --confirm`
+			if tt.filenameOnly {
+				if !strings.Contains(err.Error(), "remote checksum is unavailable") || !strings.Contains(err.Error(), "Inspect it with") {
+					t.Fatalf("filename-only remediation missing inspection guidance: %v", err)
+				}
+				inspectIndex := strings.Index(err.Error(), "Inspect it with")
+				deleteIndex := strings.Index(err.Error(), deleteGuidance)
+				if deleteIndex < 0 || inspectIndex > deleteIndex {
+					t.Fatalf("filename-only remediation must inspect before deletion: %v", err)
+				}
+				return
+			}
+			for _, want := range []string{
+				`local screenshot "01-home.png" matches failed remote screenshot "failed-1"`,
+				deleteGuidance,
+				"retry --skip-existing",
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("failed screenshot remediation missing %q: %v", want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestUploadScreenshotsSkipExistingChecksumTimeoutIncludesAssetID(t *testing.T) {
 	filePath := writeAssetsTestPNG(t, t.TempDir(), "01-home.png")
 
