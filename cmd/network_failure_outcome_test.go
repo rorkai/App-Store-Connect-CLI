@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,6 +50,28 @@ func TestRunNetworkFailureIsTransportErrorWithHint(t *testing.T) {
 			}
 			if gotContext.OutcomeKind != telemetry.OutcomeTransportError || gotContext.FailureStage != telemetry.FailureStageRequest {
 				t.Fatalf("telemetry context = %+v, want transport_error at request stage", gotContext)
+			}
+
+			stdout, jsonStderr := captureCommandOutput(t, func() {
+				args := append([]string{"--error-format", "json"}, test.args...)
+				if code := Run(args, "4.0.0"); code != ExitError {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+				}
+			})
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
+				t.Fatalf("decode JSON stderr %q: %v", jsonStderr, err)
+			}
+			failure := envelope.Error
+			if stdout != "" || failure.Type != "command_failed" || failure.ExitCode != ExitError || failure.HTTPStatus != 0 {
+				t.Fatalf("stdout = %q, JSON error = %+v", stdout, failure)
+			}
+			if !strings.Contains(failure.Hint, "Check your network connection and proxy settings (HTTPS_PROXY)") ||
+				!strings.Contains(failure.Hint, "Verify the outcome of any write before retrying") ||
+				strings.Contains(jsonStderr, "connection refused") {
+				t.Fatalf("JSON stderr = %q, want safe network recovery guidance", jsonStderr)
 			}
 		})
 	}
