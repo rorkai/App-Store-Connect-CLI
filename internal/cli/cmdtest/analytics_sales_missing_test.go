@@ -170,6 +170,54 @@ func TestAnalyticsSalesJSONReportFailureHints(t *testing.T) {
 	}
 }
 
+func TestAnalyticsSalesJSONReportFailureHintUsesPublishSchedule(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		date        string
+		wantNoSales bool
+	}{
+		{name: "published period", date: "2026-11-01", wantNoSales: true},
+		{name: "pre-publication period", date: "2026-11-22"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client, _ := newSalesReportNotFoundTestClient(t, "There were no sales for the date specified.")
+			d, stdoutBuf, stderrBuf := newTestDeps(t, client)
+			d.Now = func() time.Time { return time.Date(2026, 11, 23, 3, 0, 0, 0, time.UTC) }
+			outputPath := filepath.Join(t.TempDir(), "report.tsv.gz")
+			code := cmd.RunWithDeps([]string{
+				"--error-format", "json",
+				"analytics", "sales",
+				"--vendor", "12345678",
+				"--type", "SALES",
+				"--subtype", "SUMMARY",
+				"--frequency", "DAILY",
+				"--date", test.date,
+				"--output", outputPath,
+			}, "1.2.3", d)
+			if code != cmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitNotFound, stderrBuf.String())
+			}
+			if stdoutBuf.Len() != 0 {
+				t.Fatalf("stdout = %q, want empty", stdoutBuf.String())
+			}
+			var envelope struct {
+				Error struct {
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(stderrBuf.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderrBuf.String(), err)
+			}
+			if gotNoSales := strings.Contains(envelope.Error.Hint, "no sales"); gotNoSales != test.wantNoSales {
+				t.Fatalf("hint = %q, no-sales classification = %t, want %t", envelope.Error.Hint, gotNoSales, test.wantNoSales)
+			}
+			if !test.wantNoSales && !strings.Contains(envelope.Error.Hint, "not available yet") {
+				t.Fatalf("hint = %q, want pre-publication guidance", envelope.Error.Hint)
+			}
+		})
+	}
+}
+
 func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 	const (
 		noSales      = "There were no sales for the date specified."

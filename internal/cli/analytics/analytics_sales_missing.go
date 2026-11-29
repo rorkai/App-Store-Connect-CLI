@@ -20,19 +20,31 @@ var salesReportPacific = time.FixedZone("PST", -8*60*60)
 // Trends reports are generally available.
 const salesReportPublishHour = 8
 
-type salesReportUnavailableError struct{ error }
+type salesReportUnavailableError struct {
+	error
+	noSales bool
+}
 
 func (e salesReportUnavailableError) Unwrap() error { return e.error }
 
 // SalesReportUnavailableHint returns JSON-safe guidance for a recognized missing sales report.
 func SalesReportUnavailableHint(err error) string {
-	if _, ok := errors.AsType[salesReportUnavailableError](err); !ok {
+	missing, ok := errors.AsType[salesReportUnavailableError](err)
+	if !ok {
 		return ""
 	}
-	if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr != nil && isNoSalesDetail(apiErr) {
+	if missing.noSales {
 		return "Apple reported no sales for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
 	}
 	return "Apple says the report is not available yet. Check the report date and retry later, or use --allow-missing to get available=false."
+}
+
+func salesReportPeriod(freq asc.SalesReportFrequency, reportDate string, now time.Time) (time.Time, time.Time) {
+	periodEnd, ok := salesPeriodEnd(freq, reportDate)
+	if !ok {
+		periodEnd = latestPublishedSalesPeriod(freq, now)
+	}
+	return periodEnd, salesPeriodPublishedAt(freq, periodEnd)
 }
 
 // salesReportRetry holds the flags of the failed request that a suggested
@@ -75,15 +87,10 @@ func (r salesReportRetry) command(date string) (string, bool) {
 // schedule, or a published period that had no sales.
 func missingSalesReportHint(err error, retry salesReportRetry, reportDate string, now time.Time) string {
 	freq := retry.frequency
-	periodEnd, ok := salesPeriodEnd(freq, reportDate)
-	if !ok {
-		periodEnd = latestPublishedSalesPeriod(freq, now)
-	}
+	periodEnd, publishedAt := salesReportPeriod(freq, reportDate, now)
 	label := formatSalesPeriod(freq, periodEnd)
-	var apiErr *asc.APIError
-	noSales := errors.As(err, &apiErr) && apiErr != nil && isNoSalesDetail(apiErr)
+	noSales := isNoSalesAPIError(err)
 
-	publishedAt := salesPeriodPublishedAt(freq, periodEnd)
 	if now.Before(publishedAt) {
 		latest := formatSalesPeriod(freq, latestPublishedSalesPeriod(freq, now))
 		hint := fmt.Sprintf("Apple has not published the %s report for %s yet: %s reports appear %s, by about 8 a.m. Pacific, so this one should appear on %s. The latest %s report that should be published is %s",
