@@ -21,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/performance"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 )
 
@@ -122,6 +123,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", "Check the command's --help for required inputs."
 		if reportVersionHint := analytics.SalesReportVersionHint(err); reportVersionHint != "" {
 			hint = reportVersionHint
+		}
+		if includeHint := subscriptions.PriceListIncludeRecoveryHint(err); includeHint != "" {
+			hint = includeHint
 		}
 	case ExitAuth:
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
