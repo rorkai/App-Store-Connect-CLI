@@ -1467,7 +1467,7 @@ func TestRun_PrivacyCatalogAppGuidance(t *testing.T) {
 	}
 }
 
-func TestRun_VersionSelectorGuidance(t *testing.T) {
+func TestRun_ResourceSelectorGuidance(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("DO_NOT_TRACK", "1")
 
@@ -1485,6 +1485,16 @@ func TestRun_VersionSelectorGuidance(t *testing.T) {
 			name: "builds list",
 			args: []string{"builds", "list", "--app", "123456789", "--version-id", "DO_NOT_PRINT"},
 			want: []string{"asc versions view --version-id VERSION_ID", "versionString", "asc builds list --app APP_ID --version VERSION --platform PLATFORM"},
+		},
+		{
+			name: "IAP automatic prices",
+			args: []string{"iap", "pricing", "schedules", "automatic-prices", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules automatic-prices --schedule-id SCHEDULE_ID"},
+		},
+		{
+			name: "IAP manual prices",
+			args: []string{"iap", "pricing", "schedules", "manual-prices", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules manual-prices --schedule-id SCHEDULE_ID"},
 		},
 	}
 	for _, test := range tests {
@@ -1518,7 +1528,7 @@ func TestRun_VersionSelectorGuidance(t *testing.T) {
 					}
 				}
 				if strings.Contains(guidance, "must appear before the command name") {
-					t.Fatalf("expected version lookup guidance, got %q", guidance)
+					t.Fatalf("expected resource lookup guidance, got %q", guidance)
 				}
 			})
 		}
