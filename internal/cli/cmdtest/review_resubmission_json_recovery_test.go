@@ -29,6 +29,9 @@ func TestReviewSubmitJSONRecoveryRunsExactRejectedItemUpdate(t *testing.T) {
 		t.Fatalf("expected a stopped submit after two reads, got %v and %v", err, reg.Requests())
 	}
 	hint := shared.JSONRecoveryHint(err)
+	if !strings.Contains(hint, "asc review submissions-list --app APP_ID --platform PLATFORM --state UNRESOLVED_ISSUES") {
+		t.Fatalf("missing submission lookup: %q", hint)
+	}
 	_, quoted, found := strings.Cut(hint, "`")
 	example, _, closed := strings.Cut(quoted, "`")
 	if !found || !closed || !strings.HasPrefix(example, "asc review items update ") || strings.Contains(hint, "attach-build") {

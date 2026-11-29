@@ -539,5 +539,5 @@ func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 			submissionID,
 			submissionID,
 		),
-	}, "Inspect the existing submission with asc review items list --submission SUBMISSION_ID. After addressing the issues, mark each listed REJECTED item with `asc review items update --id ITEM_ID --resolved true`. "+jsonAttachStep+"Then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm.")
+	}, "Find the existing submission with asc review submissions-list --app APP_ID --platform PLATFORM --state UNRESOLVED_ISSUES --include appStoreVersionForReview --paginate. Match the intended version and inspect its items with asc review items list --submission SUBMISSION_ID. After addressing the issues, mark each listed REJECTED item with `asc review items update --id ITEM_ID --resolved true`. "+jsonAttachStep+"Then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm.")
 }

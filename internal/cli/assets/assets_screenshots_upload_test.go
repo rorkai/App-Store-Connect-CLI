@@ -454,6 +454,17 @@ func TestExecuteAppScreenshotUploadSkipExistingHandlesFailedRemoteScreenshots(t 
 			if err == nil {
 				t.Fatal("expected failed remote screenshot to block --skip-existing")
 			}
+			hint := shared.JSONRecoveryHint(err)
+			for _, want := range []string{"asc screenshots list --version-localization LOCALIZATION_ID", "verify", "asc screenshots delete --id SCREENSHOT_ID --confirm", "--skip-existing"} {
+				if !strings.Contains(strings.ToLower(hint), strings.ToLower(want)) {
+					t.Errorf("JSON hint %q missing %q", hint, want)
+				}
+			}
+			for _, private := range []string{"failed-1", "01-home.png", "02-settings.png", "LOC_123"} {
+				if strings.Contains(hint, private) {
+					t.Fatalf("JSON hint exposed %q", private)
+				}
+			}
 			deleteGuidance := `asc screenshots delete --id "failed-1" --confirm`
 			if tt.filenameOnly {
 				if !strings.Contains(err.Error(), "remote checksum is unavailable") || !strings.Contains(err.Error(), "Inspect it with") {
@@ -1163,7 +1174,7 @@ func TestExecuteAppScreenshotUploadFullSetProvidesUsableRemediation(t *testing.T
 		}
 	}
 	hint := shared.JSONRecoveryHint(err)
-	for _, want := range []string{"asc screenshots list --set-id SET_ID", "no slots", "asc screenshots upload --app APP_ID --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --replace --dry-run"} {
+	for _, want := range []string{"asc screenshots list --version-localization LOCALIZATION_ID", "asc screenshots list --set-id SET_ID", "no slots", "asc screenshots upload --app APP_ID --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --replace --dry-run"} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("JSON hint %q is missing %q", hint, want)
 		}
@@ -1226,7 +1237,7 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 		t.Fatalf("expected stable asset ID ordering, got %v", err)
 	}
 	hint := shared.JSONRecoveryHint(err)
-	for _, want := range []string{"asc screenshots list --set-id SET_ID", "retain", "--skip-existing"} {
+	for _, want := range []string{"asc screenshots list --version-localization LOCALIZATION_ID", "asc screenshots list --set-id SET_ID", "retain", "--skip-existing"} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("JSON hint %q is missing %q", hint, want)
 		}

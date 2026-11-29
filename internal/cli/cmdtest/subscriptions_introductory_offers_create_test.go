@@ -191,8 +191,8 @@ func TestSubscriptionsIntroductoryOffersCreateSelectorFailuresAreConciseAtTopLev
 				return nil, nil
 			}, jsonArgs...)
 			checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitUsage,
-				[]string{"exactly one", "--territory", "--all-territories", "--dry-run"},
-				[]string{"8000000001", "Atlantis"})
+				[]string{"exactly one", "--territory TERRITORY", "--all-territories", "--dry-run"},
+				[]string{"8000000001", "Atlantis", "--territory TERRITORIES"})
 		})
 	}
 }

@@ -667,6 +667,20 @@ func TestMigrateImportAllowsSubtitleOnlyAppInfoUpdatesFromLaterPages(t *testing.
 	api.assertComplete(t, 3)
 }
 
+func TestMigrateImportAppInfoAmbiguityListsSupportedLookup(t *testing.T) {
+	root := writeMigrateImportMetadata(t, validMigrateAppInfoMetadata())
+	expectations := migrateImportPlanningExpectations("")[:3]
+	expectations[2].response = `{"data":[{"type":"appInfos","id":"appinfo-1"}],"links":{"next":"/v1/apps/APP_ID/appInfos?cursor=page-2"}}`
+	api := newMigrateImportAPI(t, expectations...)
+	stdout, stderr, code := runWithDeps(t, shared.DefaultDeps().Client, "--error-format", "json", "migrate", "import",
+		"--app", "APP_ID", "--version-id", "VERSION_ID", "--fastlane-dir", root, "--confirm", "--skip-screenshots")
+	if code == 0 || stdout != "" || !strings.Contains(stderr, "asc apps info list --app APP_ID --output json") ||
+		strings.Contains(stderr, "pass --app-info") || strings.Contains(stderr, "appinfo-1") {
+		t.Fatalf("unexpected migrate recovery exit=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	api.assertComplete(t, 0)
+}
+
 func TestMigrateImportStopsOnAppInfoPaginationErrorBeforeMutations(t *testing.T) {
 	root := writeMigrateImportMetadata(t, validMigrateAppInfoMetadata())
 	expectations := append(migrateImportPlanningExpectations(
