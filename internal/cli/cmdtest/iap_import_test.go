@@ -659,17 +659,16 @@ func TestIAPImportReportsProductCreatedBeforeALocalizationFailure(t *testing.T) 
 	reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/versions", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchaseVersions","id":"version-1","attributes":{}}]}`))
 	reg.Register(asctest.POST("/v2/inAppPurchaseLocalizations").JSONBody(`{"data":{"type":"inAppPurchaseLocalizations","attributes":{"name":"Coins","locale":"en-US"},"relationships":{"version":{"data":{"type":"inAppPurchaseVersions","id":"version-1"}}}}}`),
-		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Conflict","detail":"locale rejected"}]}`))
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"Conflict","detail":"PRIVATE_PROVIDER_DETAIL"}]}`))
 
-	stdout, _, runErr := runIAPImport(t, []string{
-		"iap", "import",
-		"--app", "123456789",
-		"--file", filePath,
-		"--confirm",
-		"--output", "json",
-	})
-	if runErr == nil {
-		t.Fatal("expected the localization failure to return an error")
+	args := []string{
+		"--error-format", "json", "iap", "import", "--app", "123456789",
+		"--file", filePath, "--confirm", "--output", "json",
+	}
+	client := stubClient(t, reg)
+	stdout, stderr, code := runWithHTTPTransport(t, client, reg, args...)
+	if code != rootcmd.ExitConflict {
+		t.Fatalf("expected conflict after localization failure, got %d, stderr %s", code, stderr)
 	}
 	if productCreates := countIAPImportRequests(reg, http.MethodPost, "/v2/inAppPurchases"); productCreates != 1 {
 		t.Fatalf("expected the import to stop after the failing product, got %d creates", productCreates)
@@ -696,6 +695,51 @@ func TestIAPImportReportsProductCreatedBeforeALocalizationFailure(t *testing.T) 
 	}
 	if len(receipt.Products) != 1 || receipt.Products[0].Status != "failed" || receipt.Products[0].InAppPurchaseID != "iap-1" {
 		t.Fatalf("expected a failed product carrying its in-app purchase ID, got %+v", receipt.Products)
+	}
+
+	var diagnostic struct {
+		Error struct {
+			Type       string `json:"type"`
+			HTTPStatus int    `json:"http_status"`
+			Hint       string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &diagnostic); err != nil {
+		t.Fatalf("decode failure envelope: %v, stderr %s", err, stderr)
+	}
+	if diagnostic.Error.Type != "resource_conflict" || diagnostic.Error.HTTPStatus != http.StatusConflict {
+		t.Fatalf("unexpected error: %+v", diagnostic)
+	}
+	for _, private := range []string{"PRIVATE_PROVIDER_DETAIL", filePath, "com.example.coins", "iap-1"} {
+		if strings.Contains(stderr, private) {
+			t.Fatalf("JSON stderr leaked private detail: %q", stderr)
+		}
+	}
+
+	reg.Register(asctest.GET("/v1/apps/123456789/inAppPurchasesV2", "fields[inAppPurchases]=productId", "filter[productId]=com.example.coins,com.example.gems", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"com.example.coins"}}]}`))
+	reg.Register(asctest.POST("/v2/inAppPurchases").JSONBody(`{"data":{"type":"inAppPurchases","attributes":{"name":"Gems","productId":"com.example.gems","inAppPurchaseType":"CONSUMABLE"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`),
+		asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchases","id":"iap-2","attributes":{}}}`))
+	retry, stderr, code := runWithHTTPTransport(t, client, reg, append(args, "--skip-existing")...)
+	if code != rootcmd.ExitSuccess || stderr != "" {
+		t.Fatalf("skip-existing retry exit %d: %s", code, stderr)
+	}
+	if got := countIAPImportRequests(reg, http.MethodPost, "/v2/inAppPurchases"); got != 2 {
+		t.Fatalf("expected one product create per invocation, got %d", got)
+	}
+	if got := countIAPImportRequests(reg, http.MethodPost, "/v2/inAppPurchaseLocalizations"); got != 1 {
+		t.Fatalf("retry touched an existing product's localization, got %d writes", got)
+	}
+	if err := json.Unmarshal([]byte(retry), &receipt); err != nil {
+		t.Fatalf("decode retry receipt: %v", err)
+	}
+	if len(receipt.Products) != 2 || receipt.Products[0].Status != "skipped" || receipt.Products[1].Status != "created" {
+		t.Fatalf("expected the prior product skipped and only the next product created: %+v", receipt)
+	}
+	for _, want := range []string{"createdProductIds", "products[].status", "unfinished", "--skip-existing only", "remaining new products"} {
+		if !strings.Contains(diagnostic.Error.Hint, want) {
+			t.Errorf("recovery hint %q missing %q", diagnostic.Error.Hint, want)
+		}
 	}
 }
 

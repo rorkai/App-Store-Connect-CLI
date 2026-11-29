@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,5 +240,22 @@ func TestRunRejectsInvalidErrorFormatBeforeExecution(t *testing.T) {
 	}
 	if got := stderr.String(); got != "Error: --error-format requires text or json. Place it before the subcommand.\n" {
 		t.Fatalf("unexpected stderr: %q", got)
+	}
+}
+
+func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
+	var stderr bytes.Buffer
+	err := &shared.HintedError{Err: errors.New("private-provider-detail"), Hint: "private-text-only-hint"}
+	writeJSONError(&stderr, ExitError, "", err, "")
+
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode JSON error: %v", err)
+	}
+	if envelope.Error.ExitCode != ExitError || envelope.Error.Type != "command_failed" ||
+		strings.Contains(stderr.String(), "private-provider-detail") || strings.Contains(stderr.String(), "private-text-only-hint") {
+		t.Fatalf("unexpected envelope: %s", stderr.String())
 	}
 }

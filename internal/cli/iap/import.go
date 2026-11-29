@@ -158,6 +158,9 @@ Examples:
 				return printErr
 			}
 			if runErr != nil {
+				if len(result.CreatedProductIDs) > 0 {
+					runErr = shared.WithJSONRecoveryHint(runErr, "Inspect createdProductIds and products[].status in the receipt. Verify the existing products and repair unfinished localizations or review screenshots in place. Use --skip-existing only to continue with remaining new products.")
+				}
 				return shared.NewReportedError(runErr)
 			}
 			return nil
