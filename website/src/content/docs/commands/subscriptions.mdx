@@ -797,6 +797,10 @@ AUS,7.99
 The optional `plan_type` column accepts `MONTHLY` or `UPFRONT`. Rows without a
 value use `--plan-type`, then `UPFRONT`. `MONTHLY` rows cannot target USA.
 
+The optional `currency_code` column must match Apple's currency for the territory,
+including rows with `price_point_id`. Prices are not converted between currencies.
+Omit the column to use each territory's currency.
+
 **Optional Flags:**
 
 * `--start-date` - Price change start date

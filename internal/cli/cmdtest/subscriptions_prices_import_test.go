@@ -61,9 +61,20 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 	})
 
 	seenTerritories := map[string]int{}
+	currencyReads := 0
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet {
 			t.Fatalf("expected only GET in dry-run, got %s %s", req.Method, req.URL.Path)
+		}
+		if req.URL.Path == "/v1/territories" {
+			currencyReads++
+			if req.URL.Query().Get("cursor") == "" {
+				if req.URL.Query().Get("fields[territories]") != "currency" {
+					t.Fatalf("expected currency field, got %s", req.URL.RawQuery)
+				}
+				return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{"next":"/v1/territories?cursor=page-2"}}`), nil
+			}
+			return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"AFG","attributes":{"currency":"USD"}}],"links":{}}`), nil
 		}
 		if req.URL.Path != "/v1/subscriptions/8000000001/pricePoints" {
 			t.Fatalf("unexpected path: %s", req.URL.Path)
@@ -100,7 +111,7 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 	csvBody := "" +
 		"Countries or Regions,Currency Code,Price,start_date,preserved\n" +
 		"USA,USD,19.99,2026-03-01,false\n" +
-		"Afghanistan,AFN,299.00,2026-03-01,true\n"
+		"Afghanistan,USD,299.00,2026-03-01,true\n"
 	if err := os.WriteFile(csvPath, []byte(csvBody), 0o600); err != nil {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
@@ -140,6 +151,64 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 	}
 	if seenTerritories["USA"] == 0 || seenTerritories["AFG"] == 0 {
 		t.Fatalf("expected lookups for USA and AFG, got %+v", seenTerritories)
+	}
+	if currencyReads != 2 {
+		t.Fatalf("expected one paginated currency lookup, got %d requests", currencyReads)
+	}
+}
+
+func TestSubscriptionsPricesImport_RejectsCurrencyMismatchBeforeResolvingOrCreating(t *testing.T) {
+	for _, mode := range []string{"--dry-run", "--confirm"} {
+		t.Run(mode, func(t *testing.T) {
+			setupAuth(t)
+			t.Chdir(t.TempDir())
+			original := http.DefaultTransport
+			t.Cleanup(func() { http.DefaultTransport = original })
+			currencyReads := 0
+			http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/territories":
+					currencyReads++
+					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+					return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+				default:
+					t.Fatalf("currency mismatch must stop before price-point resolution or mutation: %s %s", req.Method, req.URL.Path)
+					return nil, nil
+				}
+			})
+			csv := "territory,price,currency_code,price_point_id\nUSA,19.99,EUR,pp-usa\nUSA,19.99,EUR,\n"
+			if err := os.WriteFile("input.csv", []byte(csv), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			root := RootCommand("1.2.3")
+			var runErr error
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse([]string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", "input.csv", mode}); err != nil {
+					t.Fatal(err)
+				}
+				runErr = root.Run(context.Background())
+			})
+			if runErr == nil || stderr != "" {
+				t.Fatalf("expected reported row failures, got err=%v stderr=%q", runErr, stderr)
+			}
+			var summary struct {
+				Created int                              `json:"created"`
+				Failed  int                              `json:"failed"`
+				Results []struct{ Status, Error string } `json:"results"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
+				t.Fatal(err)
+			}
+			if summary.Created != 0 || summary.Failed != 2 || len(summary.Results) != 2 || currencyReads != 1 {
+				t.Fatalf("unexpected summary or currency reads: %+v reads=%d", summary, currencyReads)
+			}
+			for _, result := range summary.Results {
+				if result.Status != "failed" || result.Error != `currency_code "EUR" does not match territory "USA" currency "USD"` {
+					t.Fatalf("unexpected currency failure: %+v", result)
+				}
+			}
+		})
 	}
 }
 
