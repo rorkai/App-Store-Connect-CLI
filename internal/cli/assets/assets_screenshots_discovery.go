@@ -151,19 +151,19 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		if strings.TrimSpace(inspectCommand) == "" {
 			inspectCommand = fmt.Sprintf("the localization listing containing screenshot set %q", setLabel)
 		}
-		return nil, fmt.Errorf(
+		return nil, shared.NewValidationError(fmt.Errorf(
 			"screenshot set %q already has %d screenshot(s), so no upload slots remain; no remote assets were changed for this screenshot set. Inspect the set with %s, then delete only an unwanted screenshot with asc screenshots delete --id %q --confirm, or rerun with %s",
 			setLabel,
 			len(existingScreenshots),
 			inspectCommand,
 			"SCREENSHOT_ID",
 			replaceCommand,
-		)
+		))
 	}
 	if maxScreenshots <= 0 {
 		total := len(existingScreenshots) + len(files)
 		if total > appScreenshotSetMaxScreenshots {
-			return nil, fmt.Errorf(
+			return nil, shared.NewValidationError(fmt.Errorf(
 				"%s already has %d screenshot(s); uploading %d more would exceed App Store screenshot set limit %d. Rerun with %s to replace existing screenshots or reduce the selection to %d screenshot(s) to fit the remaining slots",
 				setLabel,
 				len(existingScreenshots),
@@ -171,7 +171,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 				appScreenshotSetMaxScreenshots,
 				replaceCommand,
 				max(0, appScreenshotSetMaxScreenshots-len(existingScreenshots)),
-			)
+			))
 		}
 		return files, nil
 	}
@@ -181,14 +181,14 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 		if len(files) == 0 {
 			return files, nil
 		}
-		return nil, fmt.Errorf(
+		return nil, shared.NewValidationError(fmt.Errorf(
 			"%s already has %d screenshot(s); --max-screenshots %d leaves no upload slots. Pass %s to replace existing screenshots or choose a higher limit up to %d",
 			setLabel,
 			len(existingScreenshots),
 			maxScreenshots,
 			replaceCommand,
 			appScreenshotSetMaxScreenshots,
-		)
+		))
 	}
 	if len(files) > remaining {
 		return append([]string(nil), files[:remaining]...), nil
