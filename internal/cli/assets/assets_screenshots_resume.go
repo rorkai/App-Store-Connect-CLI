@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -177,7 +178,10 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 	}
 	err := fmt.Errorf("%s: %w", summary, cause)
 	fmt.Fprint(d.IO.ErrOut, errfmt.FormatStderr(err))
-	if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || errors.Is(cause, errScreenshotReceiptCannotDelete) {
+	hasFailedAsset := slices.ContainsFunc(progress.PendingAssets, func(asset screenshotPendingAsset) bool {
+		return strings.EqualFold(strings.TrimSpace(asset.State), "FAILED")
+	})
+	if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
 	} else if quotedPath, ok := shared.ShellQuote(result.FailureArtifactPath); ok {
 		fmt.Fprintf(d.IO.ErrOut, "Hint: verify the target, then resume with `asc screenshots upload --resume %s --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE`\n", quotedPath)
