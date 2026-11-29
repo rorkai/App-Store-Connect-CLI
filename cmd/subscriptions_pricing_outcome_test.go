@@ -446,3 +446,44 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 		})
 	}
 }
+
+func TestRunSubscriptionsPricesSetIdentifiesFailedReplayRead(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1ns")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	posts, priceReads := 0, 0
+	run := runSubscriptionPricingCommand(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/relationships/prices":
+			fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"old-price"}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+			priceReads++
+			if posts == 0 {
+				fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"old-price","attributes":{},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}},"territory":{"data":{"type":"territories","id":"USA"}},"additionalPriceTiers":{"data":[]}}}],"links":{}}`)
+				return
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"price read was rate-limited"}]}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+			posts++
+			w.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(w, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"price write was rate-limited"}]}`)
+		default:
+			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}, "subscriptions", "pricing", "prices", "set",
+		"--subscription-id", "8000000001", "--price-point", "pp-wanted", "--territory", "USA", "--output", "json")
+
+	if run.exitCode != 39 || run.stdout != "" || posts != 1 || priceReads != 5 {
+		t.Fatalf("exit=%d stdout=%q posts=%d priceReads=%d stderr=%q", run.exitCode, run.stdout, posts, priceReads, run.stderr)
+	}
+	for _, want := range []string{"verify current prices after a rate-limited write", "read current prices before retrying", "price read was rate-limited"} {
+		if !strings.Contains(run.stderr, want) {
+			t.Fatalf("stderr=%q, want %q", run.stderr, want)
+		}
+	}
+}
