@@ -14,6 +14,21 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+type salesReportVersionError struct {
+	error
+	allowed []asc.SalesReportVersion
+}
+
+func (e salesReportVersionError) Unwrap() error { return e.error }
+
+// SalesReportVersionHint returns recovery guidance using the supported versions for the selected report.
+func SalesReportVersionHint(err error) string {
+	if failure, ok := errors.AsType[salesReportVersionError](err); ok {
+		return fmt.Sprintf("Omit --version to use the report's default, or pass an allowed version (%s).", joinSalesReportVersions(failure.allowed))
+	}
+	return ""
+}
+
 // newAnalyticsSalesCommand downloads sales and trends reports.
 func newAnalyticsSalesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("sales", flag.ExitOnError)
@@ -83,7 +98,7 @@ Examples:
 			}
 			reportVersion, err := normalizeSalesReportVersion(*version, salesType, subType, freq)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("analytics sales: %v", err))
+				return shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
 			}
 			if salesType == asc.SalesReportTypeInstalls {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: the INSTALLS report type is deprecated. Apple stopped generating new INSTALLS reports on November 4, 2026; reports generated before then can still be downloaded.")
