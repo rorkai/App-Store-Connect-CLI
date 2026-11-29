@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/performance"
@@ -76,6 +77,9 @@ type jsonError struct {
 func writeJSONError(w io.Writer, exitCode int, failureType string, err error, hint string) {
 	failure := jsonError{ExitCode: exitCode, HTTPStatus: httpStatusFromError(err)}
 	failure.Type, failure.Message, failure.Hint = safeJSONErrorDetails(exitCode, failureType, failure.HTTPStatus, err)
+	if exitCode == ExitUsage && errors.Is(err, api.ErrUnsupportedInputFlag) {
+		failure.Hint = api.InputFlagHint
+	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok && exitCode == ExitUsage && diagnostic.MaxLength != nil {
 		failure.Hint = fmt.Sprintf("Shorten %s to at most %d characters, then retry.", diagnostic.Parameter, *diagnostic.MaxLength)
 	}
