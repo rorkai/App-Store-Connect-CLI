@@ -1196,6 +1196,7 @@ type subscriptionPriceRelationshipData struct {
 type subscriptionPriceCurrentEvidence struct {
 	datedPricePointID               string
 	hasDatedPricePoint              bool
+	hasDistinctDatedPricePoint      bool
 	undatedUnpreservedPricePointID  string
 	hasUndatedUnpreservedPricePoint bool
 	ambiguous                       bool
@@ -1214,13 +1215,19 @@ func (e *subscriptionPriceCurrentEvidence) observe(startDate string, preserved b
 		}
 		e.undatedUnpreservedPricePointID = pricePointID
 		e.hasUndatedUnpreservedPricePoint = true
-		if e.hasDatedPricePoint && e.datedPricePointID != pricePointID {
+		if e.hasDatedPricePoint && (e.datedPricePointID != pricePointID || e.hasDistinctDatedPricePoint) {
 			e.ambiguous = true
 		}
 		return
 	}
 	if e.hasUndatedUnpreservedPricePoint && e.undatedUnpreservedPricePointID != pricePointID {
 		e.ambiguous = true
+	}
+	if e.hasDatedPricePoint && e.datedPricePointID != pricePointID {
+		e.hasDistinctDatedPricePoint = true
+		if e.hasUndatedUnpreservedPricePoint {
+			e.ambiguous = true
+		}
 	}
 	if !e.hasDatedPricePoint {
 		e.datedPricePointID = pricePointID

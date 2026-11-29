@@ -503,6 +503,8 @@ func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) 
 		{name: "undated price after dated price is inconclusive", pages: []pricePage{{"PP_OLD", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_NEW", ``}}, wantError: "ambiguous current prices"},
 		{name: "undated price ambiguity is independent of page order", pages: []pricePage{{"PP_NEW", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OLD", ``}}, wantError: "ambiguous current prices"},
 		{name: "undated price ambiguity survives dated page last", pages: []pricePage{{"PP_NEW", ``}, {"PP_OLD", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
+		{name: "coordinator_dated_A_then_B_then_undated_A", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}, {"PP_ID", ``}}, wantError: "ambiguous current prices"},
+		{name: "coordinator_same_rows_undated_first", pages: []pricePage{{"PP_ID", ``}, {"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
 		{name: "single undated target with dated history is inconclusive", pages: []pricePage{{"PP_OTHER", `{"startDate":"2026-09-30"}`}, {"PP_ID", ``}}, wantError: "ambiguous current prices"},
 		{name: "undated ambiguity resolves an omitted target territory", pages: []pricePage{{"PP_OTHER", ``}, {"PP_DATED", `{"startDate":"2026-09-30"}`}}, omitTerritory: true, resolvePricePoint: true, wantError: "ambiguous current prices"},
 		{name: "conflicting current prices", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
