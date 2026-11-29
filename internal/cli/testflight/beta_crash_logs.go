@@ -12,10 +12,29 @@ import (
 
 const crashLogNotFoundHint = "Crash logs are fetched by crash submission ID: list them with `asc testflight crashes list --app APP_ID` and pass one to --submission-id."
 
+type crashLogNotFoundError struct {
+	error
+	logUnavailable bool
+}
+
+func (e crashLogNotFoundError) Unwrap() error { return e.error }
+
+// CrashLogRecoveryHint returns JSON-safe guidance for a crash-log lookup failure.
+func CrashLogRecoveryHint(err error) string {
+	failure, ok := errors.AsType[crashLogNotFoundError](err)
+	if !ok {
+		return ""
+	}
+	if failure.logUnavailable {
+		return "App Store Connect may have no crash log for this submission. Inspect the report with asc testflight crashes view --submission-id SUBMISSION_ID."
+	}
+	return "List crash submissions with asc testflight crashes list --app APP_ID --output json. Use a data[].id value with --submission-id."
+}
+
 func crashLogFetchError(err error) error {
 	err = fmt.Errorf("testflight crashes log: failed to fetch: %w", err)
 	if asc.IsNotFound(err) {
-		return &shared.HintedError{Err: err, Hint: crashLogNotFoundHint}
+		return &shared.HintedError{Err: crashLogNotFoundError{error: err}, Hint: crashLogNotFoundHint}
 	}
 	return err
 }
@@ -35,7 +54,7 @@ func crashLogBySubmissionFetchError(err error, submissionID string) error {
 		quoted = "SUBMISSION_ID"
 	}
 	return &shared.HintedError{
-		Err:  fmt.Errorf("testflight crashes log: failed to fetch: %w", err),
+		Err:  crashLogNotFoundError{error: fmt.Errorf("testflight crashes log: failed to fetch: %w", err), logUnavailable: true},
 		Hint: fmt.Sprintf("This crash submission has no crash log; App Store Connect stores none for it, so retrying will not help. `asc testflight crashes view --submission-id %s` shows the rest of the report.", quoted),
 	}
 }
