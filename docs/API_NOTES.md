@@ -227,6 +227,14 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months.
   - `set` sends `POST /iris/v1/appSandboxEntitlementUsages` with `attributes.justification` and `appStoreReviewDetail` plus `appSandboxEntitlement` relationships, or `PATCH /iris/v1/appSandboxEntitlementUsages/{id}` with `attributes.justification` only; `delete` sends `DELETE /iris/v1/appSandboxEntitlementUsages/{id}`. App Store Connect's server validation codes include `justification_empty`, `justification_length_not_met`, and `justification_length_exceeded`.
   - Live-verified on 2026-10-27: a built-CLI canary read the catalog and rows, then created, left unchanged, updated, and deleted one row on a macOS version in `PREPARE_FOR_SUBMISSION`, verifying each step with a fresh read and restoring the original rows. A non-`MAC_OS` version is refused before any write.
 
+## Web-session App Motion Information (`hasHighMotionLabel`)
+
+- A visionOS version's App Motion Information is the `hasHighMotionLabel` attribute of `appStoreVersions` (`null` until answered, then `true` or `false`). App Store Connect shows the section only on `VISION_OS` versions and blocks submission while it is missing (`ITC.apps.validation.hasHighMotionLabel.missing`). The public API rejects it: `fields[appStoreVersions]=hasHighMotionLabel` returns "'hasHighMotionLabel' is not a valid field name", and the default attributes omit it.
+- `asc web apps motion` uses `/iris/v1` with the `X-CSRF-ITC: [asc-ui]` header App Store Connect's web client sends:
+  - `view` and the preflight of `set` read `GET /iris/v1/appStoreVersions/{id}?fields[appStoreVersions]=platform,hasHighMotionLabel`. Commands refuse non-`VISION_OS` versions, a response missing `hasHighMotionLabel`, or a value that is neither null nor a boolean.
+  - `set` sends `PATCH /iris/v1/appStoreVersions/{id}` with `{"data":{"type":"appStoreVersions","id":ID,"attributes":{"hasHighMotionLabel":BOOL}}}`, the request of the web client's Edit App Motion Information dialog, then verifies the value with a fresh read. The web client offers no way to clear an answer.
+  - Live-verified on 2026-11-29: a built-CLI canary answered `false` on a visionOS version in `PREPARE_FOR_SUBMISSION` (`updated`, then `unchanged`), confirmed by a fresh read and the App Store Connect version page. A non-`VISION_OS` version is refused before any write.
+
 ## Game Center
 
 - Endpoints resolve Game Center detail via `/v1/apps/{id}/gameCenterDetail` (404 when disabled; `asc game-center details list` has no pagination flags).

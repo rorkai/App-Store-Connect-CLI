@@ -109,6 +109,7 @@ PATCH /iris/v1/apiKeys/{id}
 PATCH /iris/v1/appDataUsages/{id}
 PATCH /iris/v1/appDataUsagesPublishState/{id}
 PATCH /iris/v1/appSandboxEntitlementUsages/{id}
+PATCH /iris/v1/appStoreVersions/{id}
 PATCH /iris/v1/appTaxCategories/{id}
 PATCH /iris/v1/apps/{id}
 PATCH /iris/v1/bundleIds/{id}

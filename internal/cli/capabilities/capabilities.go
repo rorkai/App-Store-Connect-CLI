@@ -409,6 +409,14 @@ func capabilityRows() []Capability {
 			},
 		},
 		{
+			Area:         "metadata",
+			Capability:   "visionOS App Motion Information",
+			Status:       statusWebSession,
+			Commands:     []string{"asc web apps motion view", "asc web apps motion set"},
+			APIResources: []string{"appStoreVersions"},
+			Notes:        []string{"Reads and answers the hasHighMotionLabel attribute of a visionOS version, which App Store Connect requires before submission and the public API rejects as a field name. set requires --confirm, refuses non-VISION_OS versions, writes nothing when the stored answer already matches, and verifies a write with a fresh read. Reads and writes were live-verified with a built-CLI canary on 2026-11-29."},
+		},
+		{
 			Area:       "privacy",
 			Capability: "App privacy data-use declarations",
 			Status:     statusWebSession,
