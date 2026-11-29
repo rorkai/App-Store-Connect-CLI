@@ -1,6 +1,13 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,6 +197,75 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 				gotContext.FailureParameter != test.wantParameter {
 				t.Fatalf("telemetry context = %+v, want outcome %q, diagnostic %q, parameter %q",
 					gotContext, telemetry.OutcomeExpectedNegative, test.wantDiagnosis, test.wantParameter)
+			}
+		})
+	}
+}
+
+func TestRunScreenshotUploadCapacityRefusalsAreExpected(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_UPLOAD_LOCK", "0")
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+
+	file := writeOutcomeReviewScreenshotPNG(t)
+	dir := filepath.Dir(file)
+	var second bytes.Buffer
+	if err := png.Encode(&second, image.NewGray(image.Rect(0, 0, 1320, 2868))); err != nil {
+		t.Fatalf("encode second screenshot: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "second.png"), second.Bytes(), 0o600); err != nil {
+		t.Fatalf("write second screenshot: %v", err)
+	}
+
+	tests := []struct {
+		name     string
+		existing int
+		extra    []string
+		message  string
+	}{
+		{name: "full set", existing: 10, message: "already has 10 screenshot(s), so no upload slots remain"},
+		{name: "append exceeds set capacity", existing: 9, message: "uploading 2 more would exceed App Store screenshot set limit 10"},
+		{name: "explicit limit is already met", existing: 9, extra: []string{"--max-screenshots", "9"}, message: "--max-screenshots 9 leaves no upload slots"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			existing := make([]asc.Resource[asc.AppScreenshotAttributes], test.existing)
+			for i := range existing {
+				existing[i].ID = fmt.Sprintf("old-%d", i+1)
+				existing[i].Type = asc.ResourceTypeAppScreenshots
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC/appScreenshotSets":
+					fmt.Fprint(w, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_67"}}]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
+					if err := json.NewEncoder(w).Encode(asc.AppScreenshotsResponse{Data: existing}); err != nil {
+						t.Errorf("encode screenshot list: %v", err)
+					}
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+					http.Error(w, "unexpected request", http.StatusBadRequest)
+				}
+			}))
+			defer server.Close()
+			useOutcomeTestClient(t, server.URL)
+			gotExit, gotContext := captureOutcomeTelemetry(t)
+
+			args := []string{"screenshots", "upload", "--version-localization", "LOC", "--path", dir, "--device-type", "IPHONE_67"}
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(append(args, test.extra...), "7.8.0"); code != ExitError {
+					t.Fatalf("exit code = %d, want %d", code, ExitError)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, test.message) {
+				t.Fatalf("stdout = %q, stderr = %q, want only capacity error %q", stdout, stderr, test.message)
+			}
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, "", "")
+			if gotContext.FailureStage != telemetry.FailureStageValidation {
+				t.Fatalf("failure stage = %q, want %q", gotContext.FailureStage, telemetry.FailureStageValidation)
 			}
 		})
 	}
