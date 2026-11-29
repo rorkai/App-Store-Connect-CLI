@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -14,12 +15,14 @@ func TestAppsInfoViewIncludeFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	t.Setenv("ASC_PROFILE", "")
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/100000001/appInfos"), asctest.JSON(http.StatusOK, `{
+	for range 3 {
+		reg.Register(asctest.GET("/v1/apps/100000001/appInfos"), asctest.JSON(http.StatusOK, `{
 				"data":[
 					{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
 					{"type":"appInfos","id":"info-rejected","attributes":{"state":"REJECTED"}}
 				]
 			}`))
+	}
 
 	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "apps", "info", "view", "--app", "100000001", "--include", "primaryCategory", "--output", "json")
 
@@ -41,6 +44,18 @@ func TestAppsInfoViewIncludeFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 		if !strings.Contains(runErr.Error(), want) {
 			t.Fatalf("expected error to contain %q, got %v", want, runErr)
 		}
+	}
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+		"apps", "info", "view", "--app", "100000001", "--include", "primaryCategory", "--output", "json")
+	checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitError,
+		[]string{"asc apps info list --app APP_ID --output json", "--info-id"},
+		[]string{"100000001", "info-live", "info-rejected", "READY_FOR_DISTRIBUTION", "REJECTED"})
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "apps", "info", "list",
+		"--app", "100000001", "--output", "json")
+	if code != rootcmd.ExitSuccess || stderr != "" ||
+		!strings.Contains(stdout, "info-live") || !strings.Contains(stdout, "info-rejected") {
+		t.Fatalf("the suggested lookup did not return both candidates: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
