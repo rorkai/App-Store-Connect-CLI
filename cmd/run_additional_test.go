@@ -1443,6 +1443,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE", "--id", "data[].id"},
 		},
 		{
+			name: "subscription review screenshots",
+			args: []string{"subscriptions", "review", "screenshots", "view", "--subscription-id", "DO_NOT_PRINT"},
+			want: []string{"--screenshot-id", "asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
 			name: "subscription prices",
 			args: []string{"subscriptions", "pricing", "prices", "list", "--id", "DO_NOT_PRINT"},
 			want: []string{"--subscription-id", "--price-point-id", "asc subscriptions list --app APP_ID --paginate --output json", "data[].id"},

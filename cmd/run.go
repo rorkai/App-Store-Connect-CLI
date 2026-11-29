@@ -209,6 +209,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc localizations update" && flagName == "version-localization":
 				diagnosticHint = "Find the localization with " + versionLocalizationLookup + ". For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE. For direct selection, use --id with the localization's data[].id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc subscriptions review screenshots view" && flagName == "subscription-id":
+				diagnosticHint = "Use --screenshot-id with a review screenshot ID. To look up the screenshot by subscription ID, run asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc subscriptions pricing prices list" && flagName == "id":
 				diagnosticHint = "Use --subscription-id to select the subscription. Find it with asc subscriptions list --app APP_ID --paginate --output json and use the subscription's data[].id. Use --price-point-id to filter by a price point."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
