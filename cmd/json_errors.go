@@ -13,9 +13,13 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/performance"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 )
 
 const errorFormatFlagName = "error-format"
@@ -114,6 +118,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	switch exitCode {
 	case ExitUsage:
 		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", "Check the command's --help for required inputs."
+		if reportVersionHint := analytics.SalesReportVersionHint(err); reportVersionHint != "" {
+			hint = reportVersionHint
+		}
 	case ExitAuth:
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
 		if errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, appleads.ErrOAuthCredentialsRejected) {
@@ -121,6 +128,15 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."
+		if recoveryHint := assets.ScreenshotDeleteRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
+		if recoveryHint := performance.DiagnosticsListRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
+		if recoveryHint := testflight.CrashLogRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
 	case ExitConflict:
 		kind, message, hint = "resource_conflict", "The request conflicts with the current resource state.", "Read the current state and review the change before repeating it."
 	case ExitReadOnly:
@@ -132,6 +148,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
+			if choice, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok && choice.Kind == "segment" && choice.Flag == "--segment-id" {
+				hint = "List segment IDs with asc analytics instances links --instance-id INSTANCE_ID --paginate --output json. Use data[].id for --segment-id. To download the complete report, pass --all-segments --output-dir NEW_DIRECTORY and omit --output and --segment-id."
+			}
 		}
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
@@ -139,6 +158,12 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--vendor":
+			hint = "Find your vendor number below the legal entity name in the Reports section of App Store Connect. Pass it with --vendor or set ASC_VENDOR_NUMBER."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
+			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
+				hint = pathHint
+			}
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticFileInvalidFormat:
 			if settingsHint := metadata.SettingsSchemaHint(err); settingsHint != "" {
 				hint = settingsHint

@@ -1467,40 +1467,71 @@ func TestRun_PrivacyCatalogAppGuidance(t *testing.T) {
 	}
 }
 
-func TestRun_ReviewDetailsGetVersionGuidance(t *testing.T) {
+func TestRun_ResourceSelectorGuidance(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	for _, format := range []string{"text", "json"} {
-		t.Run(format, func(t *testing.T) {
-			stdout, stderr := captureCommandOutput(t, func() {
-				args := []string{"--error-format", format, "review", "details-get", "--version", "DO_NOT_PRINT"}
-				if code := Run(args, "1.0.0"); code != ExitUsage {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{
+			name: "review details get",
+			args: []string{"review", "details-get", "--version", "DO_NOT_PRINT"},
+			want: []string{"Use --version-id with an App Store version ID.", "asc versions list --app APP_ID --version VERSION"},
+		},
+		{
+			name: "builds list",
+			args: []string{"builds", "list", "--app", "123456789", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"asc versions view --version-id VERSION_ID", "versionString", "asc builds list --app APP_ID --version VERSION --platform PLATFORM"},
+		},
+		{
+			name: "IAP automatic prices",
+			args: []string{"iap", "pricing", "schedules", "automatic-prices", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules automatic-prices --schedule-id SCHEDULE_ID"},
+		},
+		{
+			name: "IAP manual prices",
+			args: []string{"iap", "pricing", "schedules", "manual-prices", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules manual-prices --schedule-id SCHEDULE_ID"},
+		},
+	}
+	for _, test := range tests {
+		for _, format := range []string{"text", "json"} {
+			t.Run(test.name+"/"+format, func(t *testing.T) {
+				stdout, stderr := captureCommandOutput(t, func() {
+					args := append([]string{"--error-format", format}, test.args...)
+					if code := Run(args, "1.0.0"); code != ExitUsage {
+						t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+					}
+				})
+				if stdout != "" || strings.Contains(stderr, "DO_NOT_PRINT") {
+					t.Fatalf("unexpected stdout or input echoed: stdout=%q stderr=%q", stdout, stderr)
+				}
+				guidance := stderr
+				if format == "json" {
+					var envelope struct {
+						Error jsonError `json:"error"`
+					}
+					if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+						t.Fatalf("invalid JSON error: %v", err)
+					}
+					if envelope.Error.Type != "invalid_flag" || envelope.Error.ExitCode != ExitUsage {
+						t.Fatalf("unexpected JSON error: %s", stderr)
+					}
+					guidance = envelope.Error.Hint
+				}
+				for _, want := range test.want {
+					if !strings.Contains(guidance, want) {
+						t.Fatalf("guidance %q does not include %q", guidance, want)
+					}
+				}
+				if strings.Contains(guidance, "must appear before the command name") {
+					t.Fatalf("expected resource lookup guidance, got %q", guidance)
 				}
 			})
-			if stdout != "" || strings.Contains(stderr, "DO_NOT_PRINT") {
-				t.Fatalf("unexpected stdout or input echoed: stdout=%q stderr=%q", stdout, stderr)
-			}
-			guidance := stderr
-			if format == "json" {
-				var envelope struct {
-					Error jsonError `json:"error"`
-				}
-				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
-					t.Fatalf("invalid JSON error: %v", err)
-				}
-				if envelope.Error.Type != "invalid_flag" || envelope.Error.ExitCode != ExitUsage {
-					t.Fatalf("unexpected JSON error: %s", stderr)
-				}
-				guidance = envelope.Error.Hint
-			}
-			if !strings.Contains(guidance, "Use --version-id with an App Store version ID.") ||
-				!strings.Contains(guidance, "asc versions list --app APP_ID --version VERSION") ||
-				strings.Contains(guidance, "must appear before the command name") {
-				t.Fatalf("expected review version lookup guidance, got %q", guidance)
-			}
-		})
+		}
 	}
 }
 
@@ -1541,40 +1572,50 @@ func TestRun_MetadataInvalidSettingsJSONGuidance(t *testing.T) {
 	}
 }
 
-func TestRun_PrereleaseBuildsAppGuidance(t *testing.T) {
+func TestRun_AppScopedResourceGuidance(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	for _, format := range []string{"text", "json"} {
-		t.Run(format, func(t *testing.T) {
-			stdout, stderr := captureCommandOutput(t, func() {
-				args := []string{"--error-format", format, "testflight", "pre-release", "builds", "list", "--app", "123456789"}
-				if code := Run(args, "1.0.0"); code != ExitUsage {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+	for _, tc := range []struct {
+		name    string
+		command []string
+		want    []string
+	}{
+		{"prerelease builds", []string{"testflight", "pre-release", "builds", "list"}, []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"}},
+		{"video previews", []string{"video-previews", "list"}, []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "data[].id", "asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "App IDs are not version localization IDs"}},
+	} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(tc.name+"/"+format, func(t *testing.T) {
+				stdout, stderr := captureCommandOutput(t, func() {
+					args := append([]string{"--error-format", format}, tc.command...)
+					args = append(args, "--app", "123456789")
+					if code := Run(args, "1.0.0"); code != ExitUsage {
+						t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+					}
+				})
+				if stdout != "" || strings.Contains(stderr, "123456789") {
+					t.Fatalf("unexpected stdout or app ID echoed: stdout=%q stderr=%q", stdout, stderr)
+				}
+				guidance := stderr
+				if format == "json" {
+					var envelope struct {
+						Error jsonError `json:"error"`
+					}
+					if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+						t.Fatalf("invalid JSON error: %v", err)
+					}
+					if envelope.Error.Type != "invalid_flag" || envelope.Error.ExitCode != ExitUsage {
+						t.Fatalf("unexpected JSON error: %s", stderr)
+					}
+					guidance = envelope.Error.Hint
+				}
+				for _, want := range tc.want {
+					if !strings.Contains(guidance, want) {
+						t.Fatalf("guidance %q does not include %q", guidance, want)
+					}
 				}
 			})
-			if stdout != "" || strings.Contains(stderr, "123456789") {
-				t.Fatalf("unexpected stdout or app ID echoed: stdout=%q stderr=%q", stdout, stderr)
-			}
-			guidance := stderr
-			if format == "json" {
-				var envelope struct {
-					Error jsonError `json:"error"`
-				}
-				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
-					t.Fatalf("invalid JSON error: %v", err)
-				}
-				if envelope.Error.Type != "invalid_flag" || envelope.Error.ExitCode != ExitUsage {
-					t.Fatalf("unexpected JSON error: %s", stderr)
-				}
-				guidance = envelope.Error.Hint
-			}
-			for _, want := range []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"} {
-				if !strings.Contains(guidance, want) {
-					t.Fatalf("guidance %q does not include %q", guidance, want)
-				}
-			}
-		})
+		}
 	}
 }
 

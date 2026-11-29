@@ -124,13 +124,25 @@ Examples:
 	}
 }
 
+type diagnosticsListNotFoundError struct{ error }
+
+func (e diagnosticsListNotFoundError) Unwrap() error { return e.error }
+
+// DiagnosticsListRecoveryHint returns JSON-safe guidance for an unavailable diagnostic listing.
+func DiagnosticsListRecoveryHint(err error) string {
+	if _, ok := errors.AsType[diagnosticsListNotFoundError](err); ok {
+		return "Verify the build with asc builds info --build-id BUILD_ID. An existing build may have no diagnostic data."
+	}
+	return ""
+}
+
 func diagnosticsListFetchError(buildID string, err error) error {
 	err = fmt.Errorf("performance diagnostics list: failed to fetch: %w", err)
 	if !asc.IsNotFound(err) {
 		return err
 	}
 	return &shared.HintedError{
-		Err:  err,
+		Err:  diagnosticsListNotFoundError{err},
 		Hint: fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID),
 	}
 }

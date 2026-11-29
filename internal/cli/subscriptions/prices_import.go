@@ -160,6 +160,9 @@ Required columns:
 Optional columns:
   currency_code, start_date, preserved, preserve_current_price, price_point_id, plan_type
 
+When supplied, currency_code must match Apple's currency for the territory,
+including rows with price_point_id. Prices are not converted between currencies.
+
 plan_type is MONTHLY or UPFRONT. Rows without it use --plan-type, then UPFRONT.
 MONTHLY rows need MONTHLY plan availability and cannot target USA.
 
@@ -235,6 +238,9 @@ Examples:
 			lookupCache := &subscriptionPricePointLookupCache{
 				byTerritory: make(map[string]map[string][]string),
 			}
+			loadCurrencies := sync.OnceValues(func() (map[string]string, error) {
+				return fetchSubscriptionPriceImportCurrencies(ctx, d, client)
+			})
 			statePlanFilter := subscriptionPriceImportStatePlanFilter(rows, defaultPlanType)
 			var stateIndex *subscriptionPriceImportStateIndex
 			if !*dryRun {
@@ -247,7 +253,20 @@ Examples:
 			for _, csvRow := range rows {
 				resolvedRow, rowErr := resolveSubscriptionPriceImportRow(csvRow, defaultStartDate, *preserved, defaultPlanType)
 				if rowErr != nil {
-					appendSubscriptionPriceImportFailure(summary, resolvedRow, shared.NewValidationError(rowErr))
+					rowErr = shared.NewValidationError(rowErr)
+				} else if csvRow.currencyCode != "" {
+					currencies, err := loadCurrencies()
+					switch currency := currencies[resolvedRow.territoryID]; {
+					case err != nil:
+						rowErr = fmt.Errorf("verify currency_code: %w", err)
+					case currency == "":
+						rowErr = fmt.Errorf("cannot verify currency_code: App Store Connect returned no currency for territory %q", resolvedRow.territoryID)
+					case csvRow.currencyCode != currency:
+						rowErr = shared.NewValidationError(fmt.Errorf("currency_code %q does not match territory %q currency %q", csvRow.currencyCode, resolvedRow.territoryID, currency))
+					}
+				}
+				if rowErr != nil {
+					appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
 					if !*continueOnError {
 						break
 					}
@@ -379,6 +398,37 @@ Examples:
 			return nil
 		},
 	}
+}
+
+func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps, client *asc.Client) (map[string]string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
+	first, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+		return client.GetTerritories(requestCtx, asc.WithTerritoriesFields([]string{"currency"}), asc.Limit[asc.TerritoriesOption](200))
+	})
+	if err != nil {
+		return nil, err
+	}
+	pages, err := asc.PaginateAll(ctx, first, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
+		canonical, err := client.ValidateNoRedirectReadContinuation(ctx, next, "/v1/territories")
+		if err != nil {
+			return nil, err
+		}
+		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+			return client.GetTerritories(requestCtx, asc.NextURL[asc.TerritoriesOption](canonical))
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	territories, ok := pages.(*asc.TerritoriesResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected territories response type %T", pages)
+	}
+	currencies := make(map[string]string, len(territories.Data))
+	for _, territory := range territories.Data {
+		currencies[strings.ToUpper(strings.TrimSpace(territory.ID))] = strings.ToUpper(strings.TrimSpace(territory.Attributes.Currency))
+	}
+	return currencies, nil
 }
 
 // subscriptionPriceImportFailure keeps the first API failure as the cause so

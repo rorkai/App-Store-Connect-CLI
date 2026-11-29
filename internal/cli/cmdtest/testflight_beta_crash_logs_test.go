@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -39,6 +40,35 @@ func TestTestFlightCrashesLogNotFoundPointsToCrashSubmissions(t *testing.T) {
 			}
 			if !strings.Contains(stderr, detail) || !strings.HasSuffix(stderr, test.hint) {
 				t.Fatalf("stderr = %q, want Apple's detail and hint %q", stderr, test.hint)
+			}
+
+			reg.Register(asctest.GET(test.path),
+				asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","detail":"`+detail+`"}]}`))
+			args := append([]string{"--error-format", "json", "testflight", "crashes", "log"}, test.args...)
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), args...)
+			if code != rootcmd.ExitNotFound || stdout != "" || len(reg.Requests()) != 2 {
+				t.Fatalf("exit=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, len(reg.Requests()))
+			}
+			var envelope struct {
+				Error struct {
+					Type       string `json:"type"`
+					ExitCode   int    `json:"exit_code"`
+					HTTPStatus int    `json:"http_status"`
+					Hint       string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" || envelope.Error.ExitCode != rootcmd.ExitNotFound || envelope.Error.HTTPStatus != http.StatusNotFound || strings.Contains(stderr, "missing") || strings.Contains(stderr, test.kind) {
+				t.Fatalf("unexpected JSON error: %s", stderr)
+			}
+			want := "asc testflight crashes list --app APP_ID --output json"
+			if test.hint == noLogHint {
+				want = "asc testflight crashes view --submission-id SUBMISSION_ID"
+			}
+			if !strings.Contains(envelope.Error.Hint, want) {
+				t.Fatalf("missing crash-log recovery guidance: %s", envelope.Error.Hint)
 			}
 		})
 	}

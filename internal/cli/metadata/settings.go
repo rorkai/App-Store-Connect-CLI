@@ -139,12 +139,12 @@ func metadataSettingsNeedAppInfo(scopes []metadataSettingScope) bool {
 
 func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingScope, parameter, missingFilePrefix string) (map[string]string, error) {
 	path := filepath.Join(dir, scope.fileName)
-	root, err := rootfs.New(dir)
-	if err != nil {
-		return nil, err
+	var data []byte
+	root, err := rootfs.NewExisting(dir)
+	if err == nil {
+		defer root.Close()
+		data, err = root.ReadFileLimited(scope.fileName, shared.MaxIndirectFileValueSize)
 	}
-	defer root.Close()
-	data, err := root.ReadFileLimited(scope.fileName, shared.MaxIndirectFileValueSize)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, shared.WithDiagnostic(d.UsageErrorf("%s %s", missingFilePrefix, path), shared.DiagnosticFileNotFound, parameter)

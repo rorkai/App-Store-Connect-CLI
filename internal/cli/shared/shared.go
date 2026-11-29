@@ -1497,6 +1497,28 @@ func (d *Deps) RejectOutputFormatAsPath(path, formatFlag string) error {
 	return rejectOutputFormatAsPathTo(d.IO.ErrOut, path, formatFlag)
 }
 
+type outputFormatAsPathError struct {
+	error
+	formatFlag string
+	format     string
+}
+
+func (e outputFormatAsPathError) Unwrap() error { return e.error }
+
+// OutputFormatAsPathHint returns recovery guidance without including the supplied path.
+func OutputFormatAsPathHint(err error) string {
+	failure, ok := errors.AsType[outputFormatAsPathError](err)
+	if !ok {
+		return ""
+	}
+	hint := "Use --output with a file path."
+	switch failure.formatFlag {
+	case "--format", "--output-format":
+		hint += fmt.Sprintf(" Pass %s %s to choose the output format.", failure.formatFlag, failure.format)
+	}
+	return hint
+}
+
 func rejectOutputFormatAsPathTo(stderr io.Writer, path, formatFlag string) error {
 	value := strings.TrimSpace(path)
 	format := NormalizeOutputFormat(value)
@@ -1508,7 +1530,7 @@ func rejectOutputFormatAsPathTo(stderr io.Writer, path, formatFlag string) error
 	} else {
 		fmt.Fprintf(stderr, "Error: --output takes a path in this command, not an output format; use %s %s to choose the format, or --output ./%s to write to a path named %s\n", formatFlag, format, value, value)
 	}
-	return InvalidValueUsageError("--output")
+	return outputFormatAsPathError{error: InvalidValueUsageError("--output"), formatFlag: formatFlag, format: format}
 }
 
 // outputFormatEnumError reports an unsupported output format the way every
