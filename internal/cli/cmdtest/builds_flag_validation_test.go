@@ -60,6 +60,18 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			wantErr:  `Error: builds test-notes update: invalid locale "!!!bad!!!": must match pattern like en or en-US`,
 		},
 		{
+			name:     "list unknown fields",
+			args:     []string{"builds", "list", "--app", "123", "--fields", "invalidField"},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: builds list: --fields must be one of:",
+		},
+		{
+			name:     "list empty fields",
+			args:     []string{"builds", "list", "--app", "123", "--fields", ","},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: builds list: --fields must not be empty",
+		},
+		{
 			name:     "list invalid limit",
 			args:     []string{"builds", "list", "--app", "123456789", "--limit", "999"},
 			wantExit: rootcmd.ExitUsage,

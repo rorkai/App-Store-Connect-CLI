@@ -599,6 +599,7 @@ func newBuildsListCommand(d *shared.Deps) *ffcli.Command {
 	processingState := fs.String("processing-state", "", "Filter by processing state: VALID, PROCESSING, FAILED, INVALID, or all")
 	betaReviewState := fs.String("beta-review-state", "", "Filter by beta app review state, comma-separated ("+strings.Join(buildsListBetaReviewStates, ", ")+")")
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
+	fields := fs.String("fields", "", "Build fields to include, comma-separated: "+strings.Join(shared.IncludedResourceFields("builds"), ", "))
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
 	excludeExpired := fs.Bool("exclude-expired", false, "Exclude expired builds")
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
@@ -614,6 +615,7 @@ func newBuildsListCommand(d *shared.Deps) *ffcli.Command {
 
 This command fetches builds uploaded to App Store Connect,
 including processing status and expiration dates.
+Use --fields to select build attributes. Included relationships are retained.
 
 Examples:
   asc builds list --app "123456789"
@@ -625,6 +627,7 @@ Examples:
   asc builds list --app "123456789" --processing-state "all"
   asc builds list --app "123456789" --beta-review-state "WAITING_FOR_REVIEW,IN_REVIEW"
   asc builds list --app "123456789" --include "buildBetaDetail,betaGroups"
+  asc builds list --app "123456789" --fields "version,processingState,expired"
   asc builds list --app "123456789" --exclude-expired
   asc builds list --app "123456789" --version "1.2.3" --build-number "123"
   asc builds list --app "123456789" --limit 10
@@ -640,7 +643,7 @@ Examples:
 				fs,
 				"builds list",
 				200,
-				"beta-review-state", "include", "sort", "platform", "processing-state",
+				"beta-review-state", "include", "fields", "sort", "platform", "processing-state",
 				"version", "build-number", "limit", "exclude-expired", "not-expired",
 			); err != nil {
 				return err
@@ -686,6 +689,19 @@ Examples:
 			if err != nil {
 				return err
 			}
+			fieldValues, err := shared.NormalizeSelection(*fields, shared.IncludedResourceFields("builds"), "--fields")
+			if err != nil {
+				return shared.WithDiagnostic(d.UsageErrorf("builds list: %v", err), shared.DiagnosticInvalidInput, "--fields")
+			}
+			fieldsProvided := false
+			fs.Visit(func(f *flag.Flag) {
+				if f.Name == "fields" {
+					fieldsProvided = true
+				}
+			})
+			if fieldsProvided && len(fieldValues) == 0 {
+				return shared.WithDiagnostic(d.UsageError("builds list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -717,6 +733,7 @@ Examples:
 				asc.Limit[asc.BuildsOption](*limit),
 				asc.NextURL[asc.BuildsOption](nextValue),
 				asc.WithBuildsInclude(includeValues),
+				asc.WithBuildsFields(fieldValues),
 				asc.WithIncludedFields[asc.BuildsOption](included),
 			}
 			if strings.TrimSpace(*sort) != "" {
