@@ -507,6 +507,11 @@ func TestAuthStatusReportsUnreadableKeychainAsAuthFailure(t *testing.T) {
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 			}
+			stdout, stderr, code = runWithDeps(t, nil, append([]string{"--error-format", "json"}, test.args...)...)
+			if code != cmd.ExitAuth {
+				t.Fatalf("JSON exit %d, stderr %q", code, stderr)
+			}
+			checkCatalogCommandHint(t, stdout, stderr, code, 0, "where the keychain is reachable", []string{"-25308", "Failed to query keychain"})
 		})
 	}
 }
@@ -527,4 +532,10 @@ func TestAuthStatusReportsCorruptKeychainEntry(t *testing.T) {
 	if code != cmd.ExitError || stdout != "" || stderr != wantStderr {
 		t.Fatalf("exit=%d stdout=%q stderr=%q, want exit %d and %q", code, stdout, stderr, cmd.ExitError, wantStderr)
 	}
+	stdout, stderr, code = runWithDeps(t, nil, "--error-format", "json", "auth", "status", "--validate")
+	if code != cmd.ExitError {
+		t.Fatalf("JSON exit %d, stderr %q", code, stderr)
+	}
+	checkCatalogCommandHint(t, stdout, stderr, code, 0, "asc auth logout --name PROFILE --confirm",
+		[]string{"asc:credential", "broken", "unexpected end of JSON"})
 }

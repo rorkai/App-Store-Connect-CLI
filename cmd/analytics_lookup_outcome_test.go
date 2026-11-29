@@ -212,6 +212,16 @@ func TestRunAnalyticsInstanceLookupHint(t *testing.T) {
 			if gotContext.HTTPStatus != test.status || gotContext.OutcomeKind != test.outcome || gotContext.FailureStage != telemetry.FailureStageRequest {
 				t.Errorf("telemetry = %+v, want HTTP %d and outcome %q at request stage", gotContext, test.status, test.outcome)
 			}
+			if test.exit == ExitNotFound {
+				stdout, stderr := captureCommandOutput(t, func() {
+					if code := Run([]string{"--error-format", "json", "analytics", "instances", "view", "--instance-id", "report-1", "--output", "json"}, "7.3.1"); code != test.exit {
+						t.Fatalf("JSON exit %d, want %d", code, test.exit)
+					}
+				})
+				checkCatalogRunnerHint(t, stdout, stderr, test.exit, test.status, "resource_not_found",
+					[]string{"asc analytics reports links --report-id REPORT_ID", "asc analytics view --request-id REQUEST_ID"},
+					[]string{"report-1", "There is no resource"})
+			}
 		})
 	}
 }

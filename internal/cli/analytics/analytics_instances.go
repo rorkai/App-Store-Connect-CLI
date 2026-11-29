@@ -66,11 +66,9 @@ Examples:
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			instance, err := client.GetAnalyticsReportInstance(ctx, id)
 			if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr.HTTPStatusCode() == http.StatusNotFound {
-				return nil, &shared.HintedError{
-					Err: err,
-					Hint: "Find current instance IDs with `asc analytics reports links --report-id REPORT_ID --paginate --output json` (use `data[].id`) " +
-						"or `asc analytics view --request-id REQUEST_ID --paginate --output json` (use `data[].instances[].id`).",
-				}
+				const hint = "Find current instance IDs with `asc analytics reports links --report-id REPORT_ID --paginate --output json` (use `data[].id`) " +
+					"or `asc analytics view --request-id REQUEST_ID --paginate --output json` (use `data[].instances[].id`)."
+				return nil, shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 			}
 			return instance, err
 		},

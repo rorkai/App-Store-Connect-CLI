@@ -505,7 +505,7 @@ func validateMonthlyCommitmentPriceRange(subscriptionID, territoryID, monthlyPri
 	max := new(big.Rat).Mul(upfront, big.NewRat(3, 2))
 	if total.Cmp(upfront) < 0 || total.Cmp(max) > 0 {
 		minMonthly, maxMonthly := monthlyCommitmentPriceBounds(upfront)
-		return shared.WithDiagnostic(&shared.HintedError{
+		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
 			Err: shared.NewValidationError(fmt.Errorf(
 				"monthly commitment total %s is outside the allowed range [%s, %s] based on upfront price %s",
 				formatMoneyRat(total),
@@ -517,7 +517,7 @@ func validateMonthlyCommitmentPriceRange(subscriptionID, territoryID, monthlyPri
 				"In %s, pass a --price from %s to %s, so that 12 payments total from the upfront annual price to 1.5 times it. List the prices Apple offers in that range with %s.",
 				territoryID, minMonthly, maxMonthly, monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonthly),
 			),
-		}, shared.DiagnosticInvalidInput, "--price")
+		}, "Pass a --price whose 12 monthly payments total between the upfront annual price and 1.5 times that price. "+monthlyPricePointsJSONHint), shared.DiagnosticInvalidInput, "--price")
 	}
 	return nil
 }
@@ -536,6 +536,8 @@ func monthlyCommitmentPriceBounds(upfront *big.Rat) (string, string) {
 	return cents(upfront, true), cents(new(big.Rat).Mul(upfront, big.NewRat(3, 2)), false)
 }
 
+const monthlyPricePointsJSONHint = "List price points with asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID --territory TERRITORY --paginate --min-price MIN_PRICE --max-price MAX_PRICE."
+
 func monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonthly string) string {
 	command := fmt.Sprintf("`asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate", subscriptionID, territoryID)
 	if minMonthly != "" {
@@ -547,13 +549,13 @@ func monthlyPricePointsCommand(subscriptionID, territoryID, minMonthly, maxMonth
 // missingUpfrontPriceError reports territories that have no UPFRONT price yet,
 // which monthly-commitment billing builds on, with the commands that set one.
 func missingUpfrontPriceError(err error, subscriptionID string, territoryIDs []string, parameter string) error {
-	return shared.WithDiagnostic(&shared.HintedError{
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.NewValidationError(err),
 		Hint: fmt.Sprintf(
 			"Monthly-commitment billing needs an UPFRONT price in each territory first. Set one in %s with `asc subscriptions pricing prices set --subscription-id %q --territory %s --price \"PRICE\"`, or in every territory from one base price with `asc subscriptions pricing equalize --subscription-id %q --base-price \"PRICE\" --confirm`, then run this command again.",
 			strings.Join(territoryIDs, ", "), subscriptionID, territoryIDs[0], subscriptionID,
 		),
-	}, shared.DiagnosticStateNotReady, parameter)
+	}, "Set an UPFRONT price in each intended territory before enabling monthly commitment. Use asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --territory TERRITORY --price PRICE for a missing upfront price."), shared.DiagnosticStateNotReady, parameter)
 }
 
 func parsePositiveMoneyRat(value string, label string) (*big.Rat, error) {
@@ -689,11 +691,11 @@ func prepareMonthlySubscriptionPrices(
 			if upfront, parseErr := parsePositiveMoneyRat(upfrontPrices[normalizedTerritoryID], "upfront price"); parseErr == nil {
 				minMonthly, maxMonthly = monthlyCommitmentPriceBounds(upfront)
 			}
-			return nil, shared.WithDiagnostic(&shared.HintedError{
+			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(&shared.HintedError{
 				Err: shared.NewValidationError(fmt.Errorf("resolve monthly price for %s: %w", territoryID, err)),
 				Hint: fmt.Sprintf("List the prices Apple offers in %s with %s and pass one of them as --price.",
 					normalizedTerritoryID, monthlyPricePointsCommand(subscriptionID, normalizedTerritoryID, minMonthly, maxMonthly)),
-			}, shared.DiagnosticInvalidInput, "--price")
+			}, monthlyPricePointsJSONHint+" Pass one of the supported amounts as --price."), shared.DiagnosticInvalidInput, "--price")
 		}
 		resolvedMonthlyPrice := monthlyPrice
 		for _, tier := range tiers {

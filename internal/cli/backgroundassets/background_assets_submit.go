@@ -262,7 +262,7 @@ func rollbackBackgroundAssetReviewSubmission(ctx context.Context, d *shared.Deps
 // not cancel. The draft is kept rather than leaked: the hint names how to
 // check it, reuse it with --review-submission-id, send it, or change it.
 func keptBackgroundAssetReviewSubmissionError(submissionID string, err error) error {
-	return &shared.HintedError{
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: err,
 		Hint: fmt.Sprintf(
 			"It is likely an unsubmitted draft (READY_FOR_REVIEW), which App Store Connect does not cancel. Check it with `asc review submissions-get --id %s --include items`. To reuse it, run this command again with `--review-submission-id %s`; versions already attached are skipped. To send it as it is, run `asc review submissions-submit --id %s --confirm`. To change it, remove an item with `asc review items remove --id ITEM_ID --confirm`.",
@@ -270,7 +270,7 @@ func keptBackgroundAssetReviewSubmissionError(submissionID string, err error) er
 			submissionID,
 			submissionID,
 		),
-	}
+	}, "The new review draft was retained. Find it with asc review submissions-list --app APP_ID and inspect its items with asc review submissions-get --id SUBMISSION_ID --include items. If it is the intended draft, reuse it with --review-submission-id SUBMISSION_ID.")
 }
 
 type backgroundAssetsSubmitResult struct {

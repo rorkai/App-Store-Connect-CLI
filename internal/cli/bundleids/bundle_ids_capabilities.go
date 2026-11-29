@@ -498,28 +498,30 @@ func withCapabilitiesAddConflictHint(err error, bundle, capability string) error
 		entries = []asc.APIErrorEntry{{Code: apiErr.Code, Detail: apiErr.Detail}}
 	}
 	for _, entry := range entries {
-		if hint := capabilitiesAddConflictEntryHint(entry, bundle, capability); hint != "" {
-			return &shared.HintedError{Err: err, Hint: hint}
+		if hint, recovery := capabilitiesAddConflictEntryHints(entry, bundle, capability); hint != "" {
+			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
 		}
 	}
 	return err
 }
 
-func capabilitiesAddConflictEntryHint(entry asc.APIErrorEntry, bundle, capability string) string {
+func capabilitiesAddConflictEntryHints(entry asc.APIErrorEntry, bundle, capability string) (string, string) {
 	switch {
 	case entry.Code == "ENTITY_ERROR.ATTRIBUTE.TYPE" && strings.Contains(entry.Detail, "for the attribute 'capabilityType'"):
-		return capabilityTypeRejectedHint(bundle, capability)
+		return capabilityTypeRejectedHint(bundle, capability, false), capabilityTypeRejectedHint("BUNDLE_ID", capability, true)
 	case strings.Contains(entry.Detail, "at least one configuration for Sign In with Apple"):
-		return fmt.Sprintf("Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle %q --capability APPLE_ID_AUTH --settings %s", bundle, signInWithAppleSettings)
+		return fmt.Sprintf("Sign in with Apple needs a configuration. To enable it as a primary App ID: asc bundle-ids capabilities add --bundle %q --capability APPLE_ID_AUTH --settings %s", bundle, signInWithAppleSettings),
+			"Sign in with Apple needs a configuration. For a primary App ID, use asc bundle-ids capabilities add --bundle BUNDLE_ID --capability APPLE_ID_AUTH --settings " + signInWithAppleSettings + " after verifying the settings."
 	case entry.Code == "ENTITY_ERROR.RELATIONSHIP.INVALID" && strings.Contains(bundle, "."):
 		// Bundle ID resource IDs are alphanumeric; a dot means the caller
 		// passed the reverse-DNS identifier.
-		return fmt.Sprintf("--bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier %q. Look the ID up with asc bundle-ids list --identifier %q, then rerun with --bundle set to it.", bundle, bundle)
+		return fmt.Sprintf("--bundle takes the bundle ID's resource ID (for example ABCDE12345), not its identifier %q. Look the ID up with asc bundle-ids list --identifier %q, then rerun with --bundle set to it.", bundle, bundle),
+			"Look up the bundle resource ID with asc bundle-ids list --identifier IDENTIFIER. Pass its data[].id as --bundle BUNDLE_ID."
 	}
-	return ""
+	return "", ""
 }
 
-func capabilityTypeRejectedHint(bundle, capability string) string {
+func capabilityTypeRejectedHint(bundle, capability string, jsonMode bool) string {
 	if apiName, ok := capabilityTypeAPINames[capability]; ok {
 		hint := fmt.Sprintf("App Store Connect calls this capability %s: asc bundle-ids capabilities add --bundle %q --capability %s", apiName, bundle, apiName)
 		if apiName == "APPLE_ID_AUTH" {
@@ -533,11 +535,17 @@ func capabilityTypeRejectedHint(bundle, capability string) string {
 	// A near miss of a type the API accepts is a typo, not a portal-only
 	// capability: name the type it most likely meant.
 	if closest := closestAPICapabilityTypes(capability); len(closest) > 0 {
+		if jsonMode {
+			return "Choose the intended API capability from " + strings.Join(closest, ", ") + ". Use asc bundle-ids capabilities add --bundle BUNDLE_ID --capability " + closest[0] + " if it is the intended capability."
+		}
 		command := fmt.Sprintf("asc bundle-ids capabilities add --bundle %q --capability %s", bundle, closest[0])
 		if len(closest) == 1 {
 			return fmt.Sprintf("%s is not a capability type the App Store Connect API recognizes; the closest one it accepts is %s: %s", capability, closest[0], command)
 		}
 		return fmt.Sprintf("%s is not a capability type the App Store Connect API recognizes; the closest ones it accepts are %s. Rerun with the one you meant, for example: %s", capability, strings.Join(closest, ", "), command)
+	}
+	if jsonMode {
+		return "App Store Connect does not accept this capability type. Verify the required capability in the Apple Developer portal and regenerate provisioning profiles only after the intended change."
 	}
 	return fmt.Sprintf("The App Store Connect API does not accept %s (Apple lists the capability types it accepts above), and retrying with other flags or --if-exists does not change that. If %s is a capability the Apple Developer portal offers, enable it on this App ID there (Certificates, Identifiers & Profiles > Identifiers), then regenerate the provisioning profiles that use the App ID.", capability, capability)
 }

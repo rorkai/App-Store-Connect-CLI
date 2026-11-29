@@ -398,39 +398,40 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			run := runSubscriptionPricingCommand(
-				t, func(w http.ResponseWriter, req *http.Request) {
-					w.Header().Set("Content-Type", "application/json")
-					switch {
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
-						fmt.Fprint(w, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"subscriptionPeriod":"ONE_YEAR"}}}`)
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
-						prices := map[string]string{}
-						territory := req.URL.Query().Get("filter[territory]")
-						if req.URL.Query().Get("filter[planType]") == "UPFRONT" {
-							for id, price := range test.upfront {
-								if territory == "" || territory == id {
-									prices[id] = price
-								}
+			handler := func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
+					fmt.Fprint(w, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"subscriptionPeriod":"ONE_YEAR"}}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+					prices := map[string]string{}
+					territory := req.URL.Query().Get("filter[territory]")
+					if req.URL.Query().Get("filter[planType]") == "UPFRONT" {
+						for id, price := range test.upfront {
+							if territory == "" || territory == id {
+								prices[id] = price
 							}
 						}
-						fmt.Fprint(w, monthlyCommitmentPrices(prices))
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/planAvailabilities":
-						fmt.Fprint(w, `{"data":[]}`)
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
-						fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
-					default:
-						t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
-						w.WriteHeader(http.StatusInternalServerError)
 					}
-				},
+					fmt.Fprint(w, monthlyCommitmentPrices(prices))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/planAvailabilities":
+					fmt.Fprint(w, `{"data":[]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/pricePoints":
+					fmt.Fprint(w, `{"data":[{"type":"subscriptionPricePoints","id":"pp-monthly","attributes":{"customerPrice":"`+test.pricePoint+`"}}],"links":{}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}
+			args := []string{
 				"subscriptions", "pricing", "monthly-commitment", "enable",
 				"--subscription-id", "8000000001",
 				"--price", test.price,
 				"--price-territory", "Norway",
 				"--territories", test.territories,
 				"--confirm",
-			)
+			}
+			run := runSubscriptionPricingCommand(t, handler, args...)
 
 			if run.exitCode != ExitError {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", run.exitCode, ExitError, run.stderr)
@@ -443,6 +444,16 @@ func TestRunSubscriptionsPricingMonthlyCommitmentEnablePriceChecksAreExpectedNeg
 				run.context.FailureParameter != test.wantParameter {
 				t.Fatalf("telemetry context = %+v, want expected_negative %s on %s", run.context, test.wantCode, test.wantParameter)
 			}
+			jsonRun := runSubscriptionPricingCommand(t, handler, append([]string{"--error-format", "json"}, args...)...)
+			want := []string{"asc subscriptions pricing price-points list --subscription-id SUBSCRIPTION_ID --territory TERRITORY", "--price"}
+			if test.wantCode == shared.DiagnosticStateNotReady {
+				want = []string{"UPFRONT", "asc subscriptions pricing prices set --subscription-id SUBSCRIPTION_ID --territory TERRITORY --price PRICE"}
+			}
+			if jsonRun.exitCode != ExitError {
+				t.Fatalf("JSON exit %d, want %d", jsonRun.exitCode, ExitError)
+			}
+			checkCatalogRunnerHint(t, jsonRun.stdout, jsonRun.stderr, ExitError, 0, string(test.wantCode), want,
+				[]string{"8000000001", "Norway", "Germany", "180.12", "NOR", "DEU"})
 		})
 	}
 }

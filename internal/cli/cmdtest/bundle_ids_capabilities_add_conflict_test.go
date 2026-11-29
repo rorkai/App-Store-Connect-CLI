@@ -26,9 +26,11 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		capability string
 		body       string
 		want       string
+		wantJSON   string
 	}{
 		{
 			name:       "type the API cannot enable",
+			wantJSON:   "Developer portal",
 			bundle:     "BUNDLE1234",
 			capability: "FAMILY_CONTROLS",
 			body:       fmt.Sprintf(notInEnum, "FAMILY_CONTROLS"),
@@ -37,6 +39,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "misspelling of a type the API accepts",
+			wantJSON:   "--capability HEALTHKIT",
 			bundle:     "BUNDLE1234",
 			capability: "HEALTH_KIT",
 			body:       fmt.Sprintf(notInEnum, "HEALTH_KIT"),
@@ -45,6 +48,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "longer name that starts with a type the API accepts",
+			wantJSON:   "Developer portal",
 			bundle:     "BUNDLE1234",
 			capability: "HEALTHKIT_RECALIBRATE_ESTIMATES",
 			body:       fmt.Sprintf(notInEnum, "HEALTHKIT_RECALIBRATE_ESTIMATES"),
@@ -53,6 +57,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "longer lower-case hyphenated name that starts with a type the API accepts",
+			wantJSON:   "Developer portal",
 			bundle:     "BUNDLE1234",
 			capability: "healthkit-recalibrate-estimates",
 			body:       fmt.Sprintf(notInEnum, "healthkit-recalibrate-estimates"),
@@ -61,6 +66,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "longer hyphenated name that starts with a two-word type the API accepts",
+			wantJSON:   "Developer portal",
 			bundle:     "BUNDLE1234",
 			capability: "APPLE-PAY-LATER",
 			body:       fmt.Sprintf(notInEnum, "APPLE-PAY-LATER"),
@@ -69,6 +75,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "type rejection reported after another errors entry",
+			wantJSON:   "--capability GAME_CENTER",
 			bundle:     "BUNDLE1234",
 			capability: "GAMECENTER",
 			body:       `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"The request entity is invalid"},{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.TYPE","title":"An attribute in the provided entity has the wrong type","detail":"'GAMECENTER' is not a valid value for the attribute 'capabilityType'. Expected one of: 'ICLOUD', 'GAME_CENTER'"}]}`,
@@ -77,6 +84,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "Developer Portal-only type with a web command",
+			wantJSON:   "asc web bundle-ids capabilities enable --bundle-id",
 			bundle:     "BUNDLE1234",
 			capability: "PRIVATE_CLOUD_COMPUTE",
 			body:       fmt.Sprintf(notInEnum, "PRIVATE_CLOUD_COMPUTE"),
@@ -85,6 +93,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "entitlement-style name for an API type",
+			wantJSON:   "--capability APP_GROUPS",
 			bundle:     "BUNDLE1234",
 			capability: "APPLICATION_GROUPS",
 			body:       fmt.Sprintf(notInEnum, "APPLICATION_GROUPS"),
@@ -93,6 +102,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "Sign in with Apple under its portal name",
+			wantJSON:   "--capability APPLE_ID_AUTH",
 			bundle:     "BUNDLE1234",
 			capability: "SIGN_IN_WITH_APPLE",
 			body:       fmt.Sprintf(notInEnum, "SIGN_IN_WITH_APPLE"),
@@ -101,6 +111,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "Sign in with Apple without a configuration",
+			wantJSON:   "--settings",
 			bundle:     "BUNDLE1234",
 			capability: "APPLE_ID_AUTH",
 			body:       `{"errors":[{"id":"0fe8d6cb-e96a-40d8-ba4b-77634026ca30","status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"Please select at least one configuration for Sign In with Apple."}]}`,
@@ -109,6 +120,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:       "bundle identifier instead of the resource ID",
+			wantJSON:   "asc bundle-ids list --identifier",
 			bundle:     "com.example.app",
 			capability: "PUSH_NOTIFICATIONS",
 			body:       `{"errors":[{"id":"ee5ac3f3-1d0d-40d4-86c7-2a4592a36f09","status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The provided entity includes a relationship with an invalid value","source":{"pointer":"data/relationships/bundleIds"}}]}`,
@@ -123,6 +135,7 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, test.body))
+			reg.Register(asctest.POST("/v1/bundleIdCapabilities"), asctest.JSON(http.StatusConflict, test.body))
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "bundle-ids", "capabilities", "add",
 				"--bundle", test.bundle, "--capability", test.capability, "--output", "json")
@@ -136,6 +149,13 @@ func TestBundleIDsCapabilitiesAddConflictHintNamesTheNextStep(t *testing.T) {
 			if stderr != test.want {
 				t.Fatalf("stderr = %q\nwant     %q", stderr, test.want)
 			}
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json", "bundle-ids", "capabilities", "add",
+				"--bundle", test.bundle, "--capability", test.capability, "--output", "json")
+			if code != cmd.ExitConflict || len(reg.Requests()) != 2 {
+				t.Fatalf("JSON exit %d, stderr %q, requests %v", code, stderr, reg.Requests())
+			}
+			checkCatalogCommandHint(t, stdout, stderr, code, http.StatusConflict, test.wantJSON,
+				[]string{test.bundle, "not a valid value for the attribute", "3283fe9f"})
 		})
 	}
 }
