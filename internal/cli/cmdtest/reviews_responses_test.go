@@ -608,8 +608,11 @@ func TestReviewsResponseForReviewPreservesErrorForUnknownReviewID(t *testing.T) 
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/customerReviews/missing-review/response"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
-	reg.Register(asctest.GET("/v1/customerReviews/missing-review"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+	const notFound = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"private-fixture-detail"}]}`
+	for range 2 {
+		reg.Register(asctest.GET("/v1/customerReviews/missing-review/response"), asctest.JSON(http.StatusNotFound, notFound))
+		reg.Register(asctest.GET("/v1/customerReviews/missing-review"), asctest.JSON(http.StatusNotFound, notFound))
+	}
 
 	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "reviews", "response", "for-review", "--review-id", "missing-review", "--output", "json")
 
@@ -627,6 +630,29 @@ func TestReviewsResponseForReviewPreservesErrorForUnknownReviewID(t *testing.T) 
 	}
 	if strings.Contains(runErr.Error(), "not configured") {
 		t.Fatalf("expected unknown review to remain a hard error, got %v", runErr)
+	}
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "reviews", "response", "for-review", "--review-id", "missing-review", "--output", "json")
+	if code != cmd.ExitNotFound || stdout != "" {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+	}
+	var payload struct {
+		Error struct {
+			Type       string `json:"type"`
+			HTTPStatus int    `json:"http_status"`
+			Hint       string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &payload); err != nil {
+		t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+	}
+	if payload.Error.Type != "resource_not_found" || payload.Error.HTTPStatus != http.StatusNotFound ||
+		!strings.Contains(payload.Error.Hint, "asc reviews list --app APP_ID") ||
+		!strings.Contains(payload.Error.Hint, "data[].id") || !strings.Contains(payload.Error.Hint, "--review-id") {
+		t.Fatalf("unexpected JSON error %+v", payload.Error)
+	}
+	if strings.Contains(stderr, "missing-review") || strings.Contains(stderr, "private-fixture-detail") {
+		t.Fatalf("JSON stderr leaked provider input or detail: %q", stderr)
 	}
 }
 
