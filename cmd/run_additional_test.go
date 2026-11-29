@@ -1585,6 +1585,7 @@ func TestRun_AppScopedResourceGuidance(t *testing.T) {
 		{"prerelease builds", []string{"testflight", "pre-release", "builds", "list"}, "--app", []string{"asc builds list --app APP_ID", "asc testflight pre-release list --app APP_ID", "pre-release version ID", "--id"}},
 		{"video previews", []string{"video-previews", "list"}, "--app", []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "data[].id", "asc video-previews list --version-localization VERSION_LOCALIZATION_ID", "App IDs are not version localization IDs"}},
 		{"localization update", []string{"localizations", "update"}, "--version-localization", []string{"asc localizations list --app APP_ID --version VERSION --locale LOCALE --output json", "For an app-scoped update, use --app APP_ID --version VERSION --locale LOCALE", "--id", "data[].id"}},
+		{"subscription prices", []string{"subscriptions", "pricing", "prices", "list"}, "--id", []string{"--subscription-id", "--price-point-id", "asc subscriptions list --app APP_ID --paginate --output json", "data[].id"}},
 	} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(tc.name+"/"+format, func(t *testing.T) {
