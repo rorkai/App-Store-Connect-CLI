@@ -135,6 +135,10 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
+			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
+				hint = pathHint
+			}
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticFileInvalidFormat:
 			if settingsHint := metadata.SettingsSchemaHint(err); settingsHint != "" {
 				hint = settingsHint
