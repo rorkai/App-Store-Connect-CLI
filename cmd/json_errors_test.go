@@ -65,6 +65,41 @@ func TestRunOptInJSONError(t *testing.T) {
 	}
 }
 
+func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_VENDOR_NUMBER", "")
+	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, command := range [][]string{{"analytics", "sales"}, {"finance", "reports"}} {
+		t.Run(strings.Join(command, " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) {
+				t.Fatal("missing vendor must be rejected before creating an API client")
+				return nil, nil
+			}
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			args := append([]string{"--error-format=json"}, command...)
+			if code := RunWithDeps(args, "test-version", d); code != ExitUsage || stdout.Len() != 0 {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderr.String(), err)
+			}
+			if envelope.Error.Type != "required_input_missing" || envelope.Error.ExitCode != ExitUsage || envelope.Error.HTTPStatus != 0 {
+				t.Fatalf("unexpected error envelope: %+v", envelope.Error)
+			}
+			hint := envelope.Error.Hint
+			if !strings.Contains(hint, "Reports section of App Store Connect") || !strings.Contains(hint, "--vendor") || !strings.Contains(hint, "ASC_VENDOR_NUMBER") {
+				t.Fatalf("missing vendor recovery guidance: %s", hint)
+			}
+		})
+	}
+}
+
 func TestRunSubscriptionDescriptionLengthJSONGuidance(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")

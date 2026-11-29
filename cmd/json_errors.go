@@ -154,6 +154,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--vendor":
+			hint = "Find your vendor number below the legal entity name in the Reports section of App Store Connect. Pass it with --vendor or set ASC_VENDOR_NUMBER."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
 			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
 				hint = pathHint
