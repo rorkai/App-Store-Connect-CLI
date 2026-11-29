@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -167,6 +168,9 @@ Examples:
 			if err != nil {
 				if asc.IsNotFound(err) {
 					if _, reviewErr := client.GetCustomerReview(requestCtx, reviewIDValue); reviewErr != nil {
+						if asc.IsNotFound(reviewErr) {
+							reviewErr = responseParentNotFoundError{reviewErr}
+						}
 						return fmt.Errorf("reviews response for-review: failed to fetch: %w", reviewErr)
 					}
 					message := reviewResponseNotConfiguredMessage(reviewIDValue)
@@ -196,4 +200,16 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+type responseParentNotFoundError struct{ error }
+
+func (e responseParentNotFoundError) Unwrap() error { return e.error }
+
+// ResponseParentNotFoundHint returns JSON-safe recovery for an unreadable parent review.
+func ResponseParentNotFoundHint(err error) string {
+	if _, ok := errors.AsType[responseParentNotFoundError](err); ok {
+		return "Find the customer review with asc reviews list --app APP_ID --output json. Use its data[].id as --review-id."
+	}
+	return ""
 }

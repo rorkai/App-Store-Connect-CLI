@@ -19,6 +19,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/performance"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/reviews"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
@@ -144,6 +145,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			hint = recoveryHint
 		}
 		if recoveryHint := testflight.CrashLogRecoveryHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
+		if recoveryHint := reviews.ResponseParentNotFoundHint(err); recoveryHint != "" {
 			hint = recoveryHint
 		}
 	case ExitConflict:
