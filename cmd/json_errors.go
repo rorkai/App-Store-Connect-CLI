@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/ads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
@@ -149,6 +150,11 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	default:
 		if status != 0 {
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
+			if status == http.StatusBadRequest {
+				if recoveryHint := ads.SuggestionQueryRecoveryHint(err); recoveryHint != "" {
+					hint = recoveryHint
+				}
+			}
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
 			if choice, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok && choice.Kind == "segment" && choice.Flag == "--segment-id" {
