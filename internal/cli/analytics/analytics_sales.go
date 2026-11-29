@@ -152,7 +152,7 @@ Examples:
 					if strings.TrimSpace(*version) != "" {
 						retry.version = reportVersion
 					}
-					return &shared.HintedError{Err: err, Hint: missingSalesReportHint(err, retry, reportDate, d.Now())}
+					return &shared.HintedError{Err: salesReportUnavailableError{err}, Hint: missingSalesReportHint(err, retry, reportDate, d.Now())}
 				}
 				return err
 			}
