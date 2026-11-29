@@ -21,8 +21,9 @@ type appMotionFixture struct {
 	platform string
 	// label is the JSON value of hasHighMotionLabel: null, true, false, or
 	// anything else Apple might send.
-	label  string
-	writes []string
+	label     string
+	omitLabel bool
+	writes    []string
 	// dropWrites models a PATCH that Apple acknowledges without storing it.
 	dropWrites bool
 }
@@ -67,7 +68,11 @@ func (f *appMotionFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.asserter.Respond(w, "unexpected version query: %s", r.URL.RawQuery)
 			return
 		}
-		_, _ = io.WriteString(w, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"`+f.platform+`","hasHighMotionLabel":`+f.label+`}},"links":{"self":"https://appstoreconnect.apple.com/iris/v1/appStoreVersions/version-1"},"unknownTopLevel":{"keep":true}}`)
+		attributes := `"platform":"` + f.platform + `"`
+		if !f.omitLabel {
+			attributes += `,"hasHighMotionLabel":` + f.label
+		}
+		_, _ = io.WriteString(w, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{`+attributes+`}},"links":{"self":"https://appstoreconnect.apple.com/iris/v1/appStoreVersions/version-1"},"unknownTopLevel":{"keep":true}}`)
 	case http.MethodPatch:
 		f.writes = append(f.writes, r.Method+" "+path)
 		if r.Header.Get("X-CSRF-ITC") != "[asc-ui]" {
@@ -143,17 +148,19 @@ func TestWebAppsMotionSetWritesOnlyWhatChanged(t *testing.T) {
 
 func TestWebAppsMotionSetRefusesBeforeWriting(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		platform string
-		label    string
-		wantErr  string
+		name      string
+		platform  string
+		label     string
+		omitLabel bool
+		wantErr   string
 	}{
 		{name: "a version of another platform", platform: "IOS", label: "null", wantErr: "applies only to VISION_OS versions"},
 		{name: "an answer Apple did not send as a boolean", platform: "VISION_OS", label: `"YES"`, wantErr: "hasHighMotionLabel"},
+		{name: "a response missing the requested answer", platform: "VISION_OS", omitLabel: true, wantErr: "missing hasHighMotionLabel"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newAppMotionFixture(t)
-			fixture.platform, fixture.label = tc.platform, tc.label
+			fixture.platform, fixture.label, fixture.omitLabel = tc.platform, tc.label, tc.omitLabel
 			stdout, err := runSandboxEntitlementsCommand(t, newWebAppsMotionSetCommand,
 				"--version-id", "version-1", "--high-motion", "true", "--confirm", "--output", "json")
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {

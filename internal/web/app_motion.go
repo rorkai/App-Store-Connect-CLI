@@ -12,9 +12,9 @@ import (
 const appStoreVersionHighMotionLabelAttribute = "hasHighMotionLabel"
 
 // AppStoreVersionMotion is the App Motion Information of one App Store
-// version. HasHighMotionLabel is nil until the question has been answered.
-// JSON output emits Raw verbatim; the typed fields feed validation and human
-// output.
+// version. HasHighMotionLabel is nil when Apple's response explicitly carries
+// a null value. JSON output emits Raw verbatim; the typed fields feed
+// validation and human output.
 type AppStoreVersionMotion struct {
 	VersionID          string
 	Platform           string
@@ -54,7 +54,11 @@ func (c *Client) GetAppStoreVersionMotion(ctx context.Context, versionID string)
 		Platform:  stringAttr(resource.Attributes, "platform"),
 		Raw:       append(json.RawMessage(nil), body...),
 	}
-	if value, present := resource.Attributes[appStoreVersionHighMotionLabelAttribute]; present && value != nil {
+	value, present := resource.Attributes[appStoreVersionHighMotionLabelAttribute]
+	if !present {
+		return nil, fmt.Errorf("app store version %q response is missing %s", versionID, appStoreVersionHighMotionLabelAttribute)
+	}
+	if value != nil {
 		label, ok := value.(bool)
 		if !ok {
 			return nil, fmt.Errorf("app store version %q has a %s value that is not a boolean: %v", versionID, appStoreVersionHighMotionLabelAttribute, value)

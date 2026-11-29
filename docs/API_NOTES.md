@@ -231,7 +231,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months.
 
 - A visionOS version's App Motion Information is the `hasHighMotionLabel` attribute of `appStoreVersions` (`null` until answered, then `true` or `false`). App Store Connect shows the section only on `VISION_OS` versions and blocks submission while it is missing (`ITC.apps.validation.hasHighMotionLabel.missing`). The public API rejects it: `fields[appStoreVersions]=hasHighMotionLabel` returns "'hasHighMotionLabel' is not a valid field name", and the default attributes omit it.
 - `asc web apps motion` uses `/iris/v1` with the `X-CSRF-ITC: [asc-ui]` header App Store Connect's web client sends:
-  - `view` and the preflight of `set` read `GET /iris/v1/appStoreVersions/{id}?fields[appStoreVersions]=platform,hasHighMotionLabel`. Commands refuse non-`VISION_OS` versions and a `hasHighMotionLabel` value that is neither null nor a boolean.
+  - `view` and the preflight of `set` read `GET /iris/v1/appStoreVersions/{id}?fields[appStoreVersions]=platform,hasHighMotionLabel`. Commands refuse non-`VISION_OS` versions, a response missing `hasHighMotionLabel`, or a value that is neither null nor a boolean.
   - `set` sends `PATCH /iris/v1/appStoreVersions/{id}` with `{"data":{"type":"appStoreVersions","id":ID,"attributes":{"hasHighMotionLabel":BOOL}}}`, the request of the web client's Edit App Motion Information dialog, then verifies the value with a fresh read. The web client offers no way to clear an answer.
   - Live-verified on 2026-11-29: a built-CLI canary answered `false` on a visionOS version in `PREPARE_FOR_SUBMISSION` (`updated`, then `unchanged`), confirmed by a fresh read and the App Store Connect version page. A non-`VISION_OS` version is refused before any write.
 
