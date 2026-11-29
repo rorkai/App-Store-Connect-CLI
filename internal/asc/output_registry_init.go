@@ -73,6 +73,7 @@ func registerAllOutputRenderers() {
 	registerRows(webAppDistributionUserMutationRows)
 	registerRows(webAppTaxCategoryViewResultRows)
 	registerRows(webAppTaxCategorySetResultRows)
+	registerRows(webAppMotionResultRows)
 	registerRows(webIAPTaxCategorySetResultRows)
 	registerRows(webIAPTaxCategoryResetResultRows)
 	registerRows(webReviewReplyResultRows)

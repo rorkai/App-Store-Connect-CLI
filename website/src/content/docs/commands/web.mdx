@@ -70,6 +70,10 @@ asc web apps medical-device set --app "123456789" --declared true --countries-or
 # Set one detailed regional answer from a rootfs-anchored JSON file
 asc web apps medical-device region set --app "123456789" --region "USA" --input "./medical-usa.json" --confirm
 
+# Answer the App Motion Information question a visionOS version needs before submission
+asc web apps motion view --version-id "VERSION_ID"
+asc web apps motion set --version-id "VERSION_ID" --high-motion false --confirm
+
 # Plan and apply privacy declaration changes
 asc web privacy plan --app "123456789" --file ./privacy.json
 asc web privacy apply --app "123456789" --file ./privacy.json --confirm
@@ -670,6 +674,7 @@ Available commands:
 * `asc web apps tax-category list` - list application tax categories and compatible conditions
 * `asc web apps tax-category view` - view an app's explicit and effective tax category
 * `asc web apps tax-category set` - set an app's tax category and complete condition set
+* `asc web apps motion view|set` - read or answer the App Motion Information of a visionOS version
 
 Notes:
 
@@ -725,6 +730,29 @@ turning the original ambiguous outcome into a success or a safe-to-retry
 claim. Mutation receipts contain no authentication secrets.
 
 `asc web apps tax-category set` requires `--app`, `--category`, and `--confirm`. Repeat `--condition` for compatible conditions or omit it to clear them. The command validates the catalog before writing and re-reads the result. Transaction Tax reports remain outside this workflow.
+
+`asc web apps motion` reads and answers the App Motion Information question of
+a visionOS version: whether the app contains experiences with high or frequent
+motion, such as sudden changes in camera movement or quick turns. App Store
+Connect shows the answer on the product page and refuses to submit a visionOS
+version until it is set. The public App Store Connect API rejects the
+`hasHighMotionLabel` attribute, so both commands use the web session. They take
+`--version-id` and accept only `VISION_OS` versions; list them with
+`asc versions list --app APP_ID --platform VISION_OS`.
+
+```bash
+asc web apps motion view --version-id "VERSION_ID"
+asc web apps motion set --version-id "VERSION_ID" --high-motion true --confirm
+```
+
+`view` reports `Yes`, `No`, or `Not set`; its JSON output preserves Apple's
+JSON:API envelope, where an unanswered question is `"hasHighMotionLabel": null`.
+`set` requires `--high-motion true|false` and `--confirm`. It reads the stored
+answer first, writes nothing when it already matches, and verifies a write with
+a fresh read, so rerunning it is safe. Its receipt carries `versionId`,
+`platform`, `hasHighMotionLabel`, `previousHasHighMotionLabel` (`null` when the
+question had no answer), `changed`, and `status` (`updated` or `unchanged`).
+App Store Connect cannot clear an answer once it is set; it can only change it.
 
 ### `asc web apps transfer`
 

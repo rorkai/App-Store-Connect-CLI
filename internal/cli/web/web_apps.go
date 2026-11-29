@@ -43,6 +43,7 @@ Use ` + "`asc web apps create`" + ` as the canonical app-creation command.
 			newWebAppsComplianceCommand(d),
 			newWebAppsMedicalDeviceCommand(d),
 			newWebAppsTaxCategoryCommand(d),
+			newWebAppsMotionCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp

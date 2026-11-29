@@ -3941,6 +3941,7 @@
                   "appStoreState",
                   "appVersionState",
                   "createdDate",
+                  "hasHighMotionLabel",
                   "platform",
                   "versionString"
                 ]
@@ -3965,7 +3966,7 @@
             },
             "style": "form",
             "explode": false,
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -3991,11 +3992,58 @@
           }
         },
         "x-asc-observed": {
-          "code": "2026-11-14"
+          "code": "2026-11-14",
+          "live": "2026-11-29"
         },
         "x-asc-source": [
           "Client.GetAppStatusHistory",
+          "Client.GetAppStoreVersionMotion",
           "Client.GetAppStoreVersionReviewDetail"
+        ]
+      },
+      "patch": {
+        "tags": [
+          "AppStoreVersions"
+        ],
+        "operationId": "appStoreVersions_updateInstance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppStoreVersionUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success. The schema lists the fields the client reads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppStoreVersionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error. The client reads the status code and, for review attachment changes, the error titles and details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-asc-observed": {
+          "code": "2026-11-29",
+          "live": "2026-11-29"
+        },
+        "x-asc-source": [
+          "Client.UpdateAppStoreVersionHighMotionLabel"
         ]
       }
     },
@@ -14067,6 +14115,45 @@
           }
         },
         "additionalProperties": true,
+        "required": [
+          "data"
+        ]
+      },
+      "AppStoreVersionUpdateRequest": {
+        "type": "object",
+        "title": "AppStoreVersionUpdateRequest",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "properties": {
+                  "hasHighMotionLabel": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "hasHighMotionLabel"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "appStoreVersions"
+                ]
+              }
+            },
+            "required": [
+              "attributes",
+              "id",
+              "type"
+            ]
+          }
+        },
         "required": [
           "data"
         ]
