@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/analytics"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/metadata"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -110,6 +111,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	switch exitCode {
 	case ExitUsage:
 		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", "Check the command's --help for required inputs."
+		if reportVersionHint := analytics.SalesReportVersionHint(err); reportVersionHint != "" {
+			hint = reportVersionHint
+		}
 	case ExitAuth:
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
 		if errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, appleads.ErrOAuthCredentialsRejected) {

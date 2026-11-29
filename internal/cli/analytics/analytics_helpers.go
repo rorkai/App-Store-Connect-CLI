@@ -88,19 +88,19 @@ func normalizeSalesReportVersion(value string, reportType asc.SalesReportType, r
 	if err != nil {
 		return "", err
 	}
-	normalized := strings.TrimSpace(value)
+	normalized := asc.SalesReportVersion(strings.TrimSpace(value))
 	if normalized == "" {
 		return defaultSalesReportVersion(reportType, reportSubType, frequency), nil
 	}
-	if !salesReportVersionPattern.MatchString(normalized) {
-		return "", fmt.Errorf("--version must use major_minor format (for example, 1_4)")
+	if slices.Contains(allowed, normalized) {
+		return normalized, nil
 	}
-	for _, version := range allowed {
-		if normalized == string(version) {
-			return version, nil
-		}
+	if !salesReportVersionPattern.MatchString(string(normalized)) {
+		err = fmt.Errorf("--version must use major_minor format (for example, %s)", allowed[0])
+	} else {
+		err = fmt.Errorf("--version %s is not supported for --type %s --subtype %s --frequency %s; allowed: %s", normalized, reportType, reportSubType, frequency, joinSalesReportVersions(allowed))
 	}
-	return "", fmt.Errorf("--version %s is not supported for --type %s --subtype %s --frequency %s; allowed: %s", normalized, reportType, reportSubType, frequency, joinSalesReportVersions(allowed))
+	return "", salesReportVersionError{error: err, allowed: allowed}
 }
 
 func defaultSalesReportVersion(reportType asc.SalesReportType, reportSubType asc.SalesReportSubType, frequency asc.SalesReportFrequency) asc.SalesReportVersion {
