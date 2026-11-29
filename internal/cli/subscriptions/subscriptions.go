@@ -1193,6 +1193,41 @@ type subscriptionPriceRelationshipData struct {
 	Territory              *asc.Relationship `json:"territory"`
 }
 
+type subscriptionPriceCurrentEvidence struct {
+	datedPricePointID               string
+	hasDatedPricePoint              bool
+	undatedUnpreservedPricePointID  string
+	hasUndatedUnpreservedPricePoint bool
+	ambiguous                       bool
+}
+
+func (e *subscriptionPriceCurrentEvidence) observe(startDate string, preserved bool, pricePointID string) {
+	if pricePointID == "" {
+		return
+	}
+	if startDate == "" {
+		if preserved {
+			return
+		}
+		if e.hasUndatedUnpreservedPricePoint && e.undatedUnpreservedPricePointID != pricePointID {
+			e.ambiguous = true
+		}
+		e.undatedUnpreservedPricePointID = pricePointID
+		e.hasUndatedUnpreservedPricePoint = true
+		if e.hasDatedPricePoint && e.datedPricePointID != pricePointID {
+			e.ambiguous = true
+		}
+		return
+	}
+	if e.hasUndatedUnpreservedPricePoint && e.undatedUnpreservedPricePointID != pricePointID {
+		e.ambiguous = true
+	}
+	if !e.hasDatedPricePoint {
+		e.datedPricePointID = pricePointID
+		e.hasDatedPricePoint = true
+	}
+}
+
 func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *asc.Client, subID, pricePointID, territoryID string, attrs asc.SubscriptionPriceCreateAttributes, tiers ...asc.ProposedSubscriptionPriceTier) (*asc.SubscriptionPriceResponse, error) {
 	pricePointID = strings.TrimSpace(pricePointID)
 	territoryID = strings.ToUpper(strings.TrimSpace(territoryID))
@@ -1220,6 +1255,7 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 	}
 	currentPrices := map[string]asc.Resource[asc.SubscriptionPriceAttributes]{}
 	ambiguousTerritories := map[string]bool{}
+	currentEvidence := map[string]*subscriptionPriceCurrentEvidence{}
 	var candidates []asc.Resource[asc.SubscriptionPriceAttributes]
 	match := func(price asc.Resource[asc.SubscriptionPriceAttributes]) (*asc.SubscriptionPriceResponse, error) {
 		target := attrs
@@ -1280,6 +1316,13 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 					}
 					return nil, fmt.Errorf("subscription price %q has an unverified territory", price.ID)
 				}
+				evidence := currentEvidence[priceTerritory]
+				if evidence == nil {
+					evidence = &subscriptionPriceCurrentEvidence{}
+					currentEvidence[priceTerritory] = evidence
+				}
+				pricePoint := extractSubscriptionPricePointID(price)
+				evidence.observe(startDate, price.Attributes.Preserved, pricePoint)
 				if extractSubscriptionPricePointID(price) == pricePointID {
 					candidates = append(candidates, price)
 				}
@@ -1301,6 +1344,11 @@ func findMatchingSubscriptionPrice(ctx context.Context, d *shared.Deps, client *
 
 		next := strings.TrimSpace(resp.Links.Next)
 		if next == "" {
+			for priceTerritory, evidence := range currentEvidence {
+				if evidence.ambiguous {
+					ambiguousTerritories[priceTerritory] = true
+				}
+			}
 			if len(ambiguousTerritories) > 0 && targetTerritory == "" {
 				pointCtx, cancel := d.Timeout(ctx)
 				point, err := client.GetSubscriptionPricePoint(pointCtx, url.PathEscape(pricePointID), asc.WithSubscriptionPricePointInclude([]string{"territory"}))

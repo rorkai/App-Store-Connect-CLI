@@ -477,18 +477,19 @@ func TestSubscriptionsPricesAdd_ExistingPriceForwardsTerritoryOverridePayload(t 
 func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) {
 	type pricePage struct{ point, attrs string }
 	for _, tc := range []struct {
-		name             string
-		pages            []pricePage
-		missingTerritory bool
-		omitTerritory    bool
-		args             []string
-		wantID           string
-		wantPosts        int
-		wantError        string
+		name              string
+		pages             []pricePage
+		missingTerritory  bool
+		omitTerritory     bool
+		resolvePricePoint bool
+		args              []string
+		wantID            string
+		wantPosts         int
+		wantError         string
 	}{
 		{name: "explicit date", pages: []pricePage{{"PP_ID", `{"startDate":"2026-05-01","preserved":true}`}}, args: []string{"--start-date", "2026-05-01", "--preserved"}, wantID: "existing-price-1"},
 		{name: "active dated price", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}}, wantID: "existing-price-1"},
-		{name: "superseded undated price on later page", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantID: "created-price", wantPosts: 1},
+		{name: "superseded undated price on later page is inconclusive", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
 		{name: "superseded dated price on later page", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantID: "created-price", wantPosts: 1},
 		{name: "future price on Pacific date", pages: []pricePage{{"PP_ID", `{"startDate":"2026-10-01"}`}}, wantID: "created-price", wantPosts: 1},
 		{name: "active match on later page without territory flag", pages: []pricePage{{"PP_ID", `{"startDate":"2026-10-01"}`}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, omitTerritory: true, wantID: "existing-price-2"},
@@ -497,7 +498,13 @@ func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) 
 		{name: "unpreserved current price wins date tie", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OTHER", `{"startDate":"2026-09-30","preserved":true}`}}, wantID: "existing-price-1"},
 		{name: "same current price preservation cohort", pages: []pricePage{{"PP_ID", `{"preserved":true}`}, {"PP_ID", `{"preserved":false}`}}, args: []string{"--preserved"}, wantID: "existing-price-1"},
 		{name: "preserved cohort is not the current point", pages: []pricePage{{"PP_ID", `{"preserved":true}`}, {"PP_OTHER", `{"preserved":false}`}}, args: []string{"--preserved"}, wantID: "created-price", wantPosts: 1},
+		{name: "preserved cohort with dated current stays conclusive", pages: []pricePage{{"PP_OTHER", `{"preserved":true}`}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, wantID: "existing-price-2"},
 		{name: "older preservation cohort is superseded", pages: []pricePage{{"PP_ID", `{"preserved":true}`}, {"PP_ID", `{"startDate":"2026-09-30","preserved":false}`}}, args: []string{"--preserved"}, wantID: "created-price", wantPosts: 1},
+		{name: "undated price after dated price is inconclusive", pages: []pricePage{{"PP_OLD", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_NEW", ``}}, wantError: "ambiguous current prices"},
+		{name: "undated price ambiguity is independent of page order", pages: []pricePage{{"PP_NEW", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OLD", ``}}, wantError: "ambiguous current prices"},
+		{name: "undated price ambiguity survives dated page last", pages: []pricePage{{"PP_NEW", ``}, {"PP_OLD", ``}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
+		{name: "single undated target with dated history is inconclusive", pages: []pricePage{{"PP_OTHER", `{"startDate":"2026-09-30"}`}, {"PP_ID", ``}}, wantError: "ambiguous current prices"},
+		{name: "undated ambiguity resolves an omitted target territory", pages: []pricePage{{"PP_OTHER", ``}, {"PP_DATED", `{"startDate":"2026-09-30"}`}}, omitTerritory: true, resolvePricePoint: true, wantError: "ambiguous current prices"},
 		{name: "conflicting current prices", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-30"}`}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, wantError: "ambiguous current prices"},
 		{name: "historical conflict is superseded", pages: []pricePage{{"PP_ID", `{"startDate":"2026-09-01"}`}, {"PP_OTHER", `{"startDate":"2026-09-01"}`}, {"PP_ID", `{"startDate":"2026-09-30"}`}}, wantID: "existing-price-3"},
 		{name: "active price missing territory", pages: []pricePage{{"PP_ID", ""}, {"PP_OTHER", `{"startDate":"2026-09-30"}`}}, missingTerritory: true, wantError: "unverified territory"},
@@ -515,6 +522,11 @@ func TestSubscriptionsPricesAdd_ExistingPriceMatchesEffectiveDate(t *testing.T) 
 				switch {
 				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/relationships/prices"):
 					return jsonHTTPResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"existing-price-1"}],"links":{}}`), nil
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/PP_ID":
+					if !tc.resolvePricePoint {
+						return nil, fixture.Errorf("unexpected price point lookup")
+					}
+					return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"subscriptionPricePoints","id":"PP_ID","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},"links":{}}`), nil
 				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/prices"):
 					pageIndex := priceReads
 					priceReads++
