@@ -456,7 +456,8 @@ Timeouts:
 
 func subscriptionIntroductoryOfferSelectorUsageError(d *shared.Deps, kind shared.UsageErrorKind, message string) error {
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s", strings.TrimSpace(message), subscriptionIntroductoryOfferCreateSelectorGuidance)
-	return shared.NewReportedUsageError(kind, message)
+	return shared.WithJSONRecoveryHint(shared.NewReportedUsageError(kind, message),
+		"Choose exactly one of --territory TERRITORIES or --all-territories. Use a supported storefront for --territory. Preview the selected scope with --dry-run.")
 }
 
 // summarizeSubscriptionIntroductoryOfferCreateDryRun reports what a single-territory

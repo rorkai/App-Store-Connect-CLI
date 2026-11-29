@@ -14,6 +14,7 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -183,6 +184,15 @@ func TestSubscriptionsIntroductoryOffersCreateSelectorFailuresAreConciseAtTopLev
 			if stderr != wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 			}
+
+			jsonArgs := append([]string{"--error-format", "json"}, args...)
+			stdout, stderr, code := runWithDeps(t, func() (*asc.Client, error) {
+				t.Fatal("territory validation must finish before creating an API client")
+				return nil, nil
+			}, jsonArgs...)
+			checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitUsage,
+				[]string{"exactly one", "--territory", "--all-territories", "--dry-run"},
+				[]string{"8000000001", "Atlantis"})
 		})
 	}
 }
