@@ -1772,7 +1772,8 @@ func providerSwitchRefusal(d *shared.Deps, refused *webcore.ProviderSwitchRefuse
 func reportProviderSwitchRefusal(d *shared.Deps, refused *webcore.ProviderSwitchRefusedError, hint string) error {
 	if refused.Setting == "--dry-run" {
 		fmt.Fprintf(d.IO.ErrOut, "Error: %s\nHint: %s\n", refused.Error(), hint)
-		return shared.NewErrorWithCause(shared.NewReportedUsageError(shared.UsageErrorOther, refused.Error()), refused)
+		err := shared.NewErrorWithCause(shared.NewReportedUsageError(shared.UsageErrorOther, refused.Error()), refused)
+		return shared.WithJSONRecoveryHint(err, "Verify the intended provider. Establish its session with asc web auth login --provider-id PROVIDER_ID, then repeat the preview with --dry-run.")
 	}
 	return &shared.HintedError{Err: refused, Hint: hint}
 }

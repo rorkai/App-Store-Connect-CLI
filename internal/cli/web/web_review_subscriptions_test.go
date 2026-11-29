@@ -362,12 +362,14 @@ func TestWebReviewSubscriptionsAttachPreflightFailsFast(t *testing.T) {
 		args         []string
 		body         func(t *testing.T) string
 		wantStderr   []string
+		wantJSON     string
 		rejectStderr []string
 	}{
 		{
-			name:    "AttachFailsFastForMissingMetadata",
-			command: newWebReviewSubscriptionsAttachCommand,
-			args:    []string{"--subscription-id", "sub-1"},
+			name:     "AttachFailsFastForMissingMetadata",
+			wantJSON: "asc subscriptions view --id SUBSCRIPTION_ID",
+			command:  newWebReviewSubscriptionsAttachCommand,
+			args:     []string{"--subscription-id", "sub-1"},
 			body: func(t *testing.T) string {
 				return premiumGroupBody(t, monthlySubscription("MISSING_METADATA", false))
 			},
@@ -383,18 +385,20 @@ func TestWebReviewSubscriptionsAttachPreflightFailsFast(t *testing.T) {
 			rejectStderr: []string{"asc subscriptions images create"},
 		},
 		{
-			name:    "AttachFailsFastForNonReadyState",
-			command: newWebReviewSubscriptionsAttachCommand,
-			args:    []string{"--subscription-id", "sub-1"},
+			name:     "AttachFailsFastForNonReadyState",
+			wantJSON: "asc validate subscriptions --app APP_ID",
+			command:  newWebReviewSubscriptionsAttachCommand,
+			args:     []string{"--subscription-id", "sub-1"},
 			body: func(t *testing.T) string {
 				return premiumGroupBody(t, monthlySubscription("DEVELOPER_ACTION_NEEDED", false))
 			},
 			wantStderr: []string{"DEVELOPER_ACTION_NEEDED", "READY_TO_SUBMIT"},
 		},
 		{
-			name:    "AttachGroupFailsFastWhenNoSubscriptionsAreReadyToSubmit",
-			command: newWebReviewSubscriptionsAttachGroupCommand,
-			args:    []string{"--group-id", "group-1"},
+			name:     "AttachGroupFailsFastWhenNoSubscriptionsAreReadyToSubmit",
+			wantJSON: "asc validate subscriptions --app APP_ID",
+			command:  newWebReviewSubscriptionsAttachGroupCommand,
+			args:     []string{"--group-id", "group-1"},
 			body: func(t *testing.T) string {
 				return premiumGroupBody(t,
 					monthlySubscription("DEVELOPER_ACTION_NEEDED", false),
@@ -404,9 +408,10 @@ func TestWebReviewSubscriptionsAttachPreflightFailsFast(t *testing.T) {
 			wantStderr: []string{"no READY_TO_SUBMIT subscriptions"},
 		},
 		{
-			name:    "AttachGroupNamesTheReviewItemPathForMissingMetadata",
-			command: newWebReviewSubscriptionsAttachGroupCommand,
-			args:    []string{"--group-id", "group-1"},
+			name:     "AttachGroupNamesTheReviewItemPathForMissingMetadata",
+			wantJSON: "asc subscriptions list --group-id GROUP_ID",
+			command:  newWebReviewSubscriptionsAttachGroupCommand,
+			args:     []string{"--group-id", "group-1"},
 			body: func(t *testing.T) string {
 				return premiumGroupBody(t,
 					monthlySubscription("MISSING_METADATA", false),
@@ -444,6 +449,11 @@ func TestWebReviewSubscriptionsAttachPreflightFailsFast(t *testing.T) {
 				t.Fatalf("expected %s diagnostic, got %+v (ok=%v)", shared.DiagnosticStateNotReady, diagnostic, ok)
 			}
 			fake.assertRequests(t, reviewSubscriptionsListRequest)
+
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, tt.wantJSON) || strings.Contains(hint, "app-1") || strings.Contains(hint, "sub-1") || strings.Contains(hint, "group-1") {
+				t.Fatalf("missing safe JSON recovery %q in %q", tt.wantJSON, hint)
+			}
 			for _, want := range tt.wantStderr {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("expected preflight stderr containing %q, got %q", want, stderr)
@@ -544,6 +554,11 @@ func TestReviewSubscriptionBrokerRefusalErrorSanitizesListedIDs(t *testing.T) {
 		t.Fatal("expected a refusal error")
 	}
 	message := errfmt.FormatStderr(err)
+
+	hint := shared.JSONRecoveryHint(err)
+	if !strings.Contains(hint, "remaining") || !strings.Contains(hint, "--review-items") || strings.Contains(hint, "sub-1") || strings.Contains(hint, "sub-2") || strings.Contains(hint, refusal.Message) {
+		t.Fatalf("missing safe JSON recovery for partial attach in %q", hint)
+	}
 	for _, control := range []string{"\x1b", "\r", "\a"} {
 		if strings.Contains(message, control) {
 			t.Fatalf("expected no terminal control %q in the refusal, got %q", control, message)

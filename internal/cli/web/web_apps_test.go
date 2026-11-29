@@ -178,6 +178,10 @@ func TestWebAppsCreateNameConflictWithoutAutoRename(t *testing.T) {
 			if !test.ifExists && err.Error() != "web apps create failed: "+originalErr.Error() {
 				t.Fatalf("original error text changed: %v", err)
 			}
+			recovery := shared.JSONRecoveryHint(err)
+			if strings.Contains(recovery, "Choose a different --name") != test.wantHint || strings.Contains(recovery, "com.example.demo") || strings.Contains(recovery, "response-secret-sentinel") {
+				t.Fatalf("JSON recovery = %q, want safe name hint=%v", recovery, test.wantHint)
+			}
 			formatted := errfmt.FormatStderr(err)
 			if strings.Contains(formatted, "Hint: "+nameHint) != test.wantHint {
 				t.Fatalf("stderr=%q, want name hint=%v", formatted, test.wantHint)

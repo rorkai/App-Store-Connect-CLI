@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -87,34 +88,41 @@ func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
 		state    string
 		drafts   string
 		wantHint string
+		wantJSON string
 	}{
 		{
 			name:     "version not reviewable",
+			wantJSON: "asc validate --app APP_ID --version-id VERSION_ID",
 			body:     reviewItemsAddNotReviewableBody,
 			wantHint: "Hint: App Store Connect cannot review this item yet: fix the associated errors listed above, then add it again. `asc validate --app APP_ID --version-id version-1` lists what the version is missing.\n",
 		},
 		{
 			name:     "unfulfilled compliance requirement",
+			wantJSON: "asc web apps compliance list --app APP_ID",
 			body:     reviewItemsAddAssociatedBody("/v1/appInfos/info-1", "Cannot submit version due to unfulfilled compliance requirement."),
 			wantHint: " App Store Connect does not review the app until every compliance requirement has an answer. List the App Compliance requirements, such as the China mainland Security Assessment and AI Generated or Synthetic Content declarations, with `asc web apps compliance list --app APP_ID` and answer them with `asc web apps compliance set`; list the App Store Regulations & Permits declarations with `asc web apps declarations list --app APP_ID`.\n",
 		},
 		{
 			name:     "version already on another submission",
+			wantJSON: "asc review submissions-list --app APP_ID --include items",
 			body:     reviewItemsAddAssociatedBody("/v1/appStoreVersions/version-1", "appStoreVersions with id 894111393 was already added to another reviewSubmission with id submission-0"),
 			wantHint: " The item is already on submission submission-0: inspect it with `asc review submissions-get --id submission-0 --include items`, and submit that one or remove the item from it with `asc review items remove`.",
 		},
 		{
 			name:     "asset placed on a version",
+			wantJSON: "asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm",
 			body:     reviewItemsAddAssociatedBody("/appAssetLibraryImages/image-1", "Asset is locked by an embedded review submission."),
 			wantHint: "Hint: " + embeddedAssetHint + "\n",
 		},
 		{
 			name:     "asset placed on a version, with a compliance requirement",
+			wantJSON: "asc web apps compliance list --app APP_ID",
 			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"appStoreVersions with id 'version-1' is not in valid state.","detail":"This resource cannot be reviewed, please check associated errors to see why.","meta":{"associatedErrors":{"/appAssetLibraryImages/image-1":[{"status":"409","code":"STATE_ERROR","detail":"Asset is locked by an embedded review submission."}],"/v1/appInfos/info-1":[{"status":"409","code":"STATE_ERROR","detail":"Cannot submit version due to unfulfilled compliance requirement."}]}}}]}`,
 			wantHint: "Hint: " + embeddedAssetHint + " App Store Connect does not review the app until every compliance requirement has an answer.",
 		},
 		{
 			name:     "submission no longer a draft, another draft exists",
+			wantJSON: "asc review submissions-list --app APP_ID --platform PLATFORM --state READY_FOR_REVIEW",
 			body:     submissionNotDraftBody,
 			state:    "UNRESOLVED_ISSUES",
 			drafts:   `{"data":[{"type":"reviewSubmissions","id":"submission-2","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}]}`,
@@ -122,6 +130,7 @@ func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
 		},
 		{
 			name:     "submission no longer a draft, no draft",
+			wantJSON: "asc review submissions-create --app APP_ID --platform PLATFORM",
 			body:     submissionNotDraftBody,
 			state:    "WAITING_FOR_REVIEW",
 			drafts:   `{"data":[]}`,
@@ -134,12 +143,14 @@ func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.POST("/v1/reviewSubmissionItems"), asctest.JSON(http.StatusConflict, test.body))
-			if test.state != "" {
-				reg.Register(asctest.GET("/v1/reviewSubmissions/submission-1", "include=app"), asctest.JSON(http.StatusOK, submission(test.state)))
-			}
-			if test.drafts != "" {
-				reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[state]=READY_FOR_REVIEW", "filter[platform]=IOS"), asctest.JSON(http.StatusOK, test.drafts))
+			for range 2 {
+				reg.Register(asctest.POST("/v1/reviewSubmissionItems"), asctest.JSON(http.StatusConflict, test.body))
+				if test.state != "" {
+					reg.Register(asctest.GET("/v1/reviewSubmissions/submission-1", "include=app"), asctest.JSON(http.StatusOK, submission(test.state)))
+				}
+				if test.drafts != "" {
+					reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[state]=READY_FOR_REVIEW", "filter[platform]=IOS"), asctest.JSON(http.StatusOK, test.drafts))
+				}
 			}
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "items", "add", "--submission", "submission-1", "--item-type", "appStoreVersions", "--item-id", "version-1")
@@ -156,6 +167,33 @@ func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
 			if got := strings.Count(stderr, "Hint:"); got != 1 {
 				t.Fatalf("stderr has %d hints, want 1:\n%s", got, stderr)
 			}
+			out, machineErr, machineCode := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "review", "items", "add", "--submission", "submission-1", "--item-type", "appStoreVersions", "--item-id", "version-1")
+			assertReviewRequestJSONHint(t, out, machineErr, machineCode, test.wantJSON)
 		})
+	}
+}
+
+func assertReviewRequestJSONHint(t *testing.T, out, stderr string, code int, want string) {
+	t.Helper()
+	var envelope struct {
+		Error struct {
+			Type   string `json:"type"`
+			Status int    `json:"http_status"`
+			Hint   string `json:"hint"`
+		} `json:"error"`
+	}
+	if code != cmd.ExitConflict || out != "" {
+		t.Fatalf("expected a conflict with empty stdout, got %d, %q and %q", code, out, stderr)
+	}
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatalf("decode JSON error: %v, stderr: %s", err, stderr)
+	}
+	if envelope.Error.Type != "resource_conflict" || envelope.Error.Status != 409 || !strings.Contains(envelope.Error.Hint, want) {
+		t.Fatalf("expected JSON recovery %q, got %s", want, stderr)
+	}
+	for _, raw := range []string{"app-1", "version-1", "submission-0", "submission-1", "submission-2", "sub-1", "info-1", "demoAccountName", "canary-private-provider"} {
+		if strings.Contains(stderr, raw) {
+			t.Fatalf("JSON returned fixture input %q: %s", raw, stderr)
+		}
 	}
 }

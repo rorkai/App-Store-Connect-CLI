@@ -41,7 +41,8 @@ func withReviewItemsAddConflictHint(
 		return addErr
 	}
 	if apiErr.Code == reviewItemNotReviewableCode {
-		return &shared.HintedError{Err: addErr, Hint: reviewItemNotReviewableHint(apiErr, itemType, itemID)}
+		hint, recovery := reviewItemNotReviewableHints(apiErr, itemType, itemID)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: addErr, Hint: hint}, recovery)
 	}
 	if !strings.Contains(strings.ToLower(apiErr.Title+" "+apiErr.Detail), reviewSubmissionClosedText) {
 		return addErr
@@ -61,43 +62,55 @@ func withReviewItemsAddConflictHint(
 		appID = strings.TrimSpace(rel.App.Data.ID)
 	}
 	hint := fmt.Sprintf("Submission %s is %s, and App Store Connect adds items only to a draft submission (READY_FOR_REVIEW).", submissionID, state)
+	recovery := "List drafts for the intended app and platform with asc review submissions-list --app APP_ID --platform PLATFORM --state READY_FOR_REVIEW."
 	if draft := firstDraftReviewSubmission(ctx, client, appID, platform, submissionID); draft != "" {
 		hint += fmt.Sprintf(" Submission %s is a draft for %s: add the item there with `asc review items add --submission %s --item-type %s --item-id %s`.", draft, platform, draft, itemType, itemID)
+		recovery += " Verify the intended draft before adding the item with asc review items add --submission DRAFT_ID --item-type ITEM_TYPE --item-id ITEM_ID."
 	} else {
 		hint += fmt.Sprintf(" Create a draft with `asc review submissions-create --app %s --platform %s`, then add the item to it.", valueOrPlaceholder(appID, "APP_ID"), valueOrPlaceholder(platform, "PLATFORM"))
+		recovery += " If there is no suitable draft, create one with asc review submissions-create --app APP_ID --platform PLATFORM before adding the item."
 	}
-	return &shared.HintedError{Err: addErr, Hint: hint}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: addErr, Hint: hint}, recovery)
 }
 
 // reviewSubmissionClosedText is in Apple's 409 when the submission is no
 // longer a draft: "reviewSubmission state does not allow adding more items."
 const reviewSubmissionClosedText = "reviewsubmission state does not allow adding"
 
-// reviewItemNotReviewableHint points at the associated errors Apple already
+// reviewItemNotReviewableHints points at the associated errors Apple already
 // listed and the read that explains the common ones.
-func reviewItemNotReviewableHint(apiErr *asc.APIError, itemType asc.ReviewSubmissionItemType, itemID string) string {
+func reviewItemNotReviewableHints(apiErr *asc.APIError, itemType asc.ReviewSubmissionItemType, itemID string) (string, string) {
 	var hint string
+	recovery := "Inspect the item's review requirements in App Store Connect and fix any blockers before adding it again."
 	if associatedErrorsMention(apiErr, reviewItemEmbeddedAssetText) {
 		// Fixing the errors and adding the asset again cannot work, so this
 		// replaces the generic advice; the additions below still apply.
 		hint = reviewItemEmbeddedAssetHint
+		recovery = "This asset is reviewed with the app version where it is placed. Verify that version and build, then use asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm when ready."
 	} else {
 		hint = "App Store Connect cannot review this item yet: fix the associated errors listed above, then add it again."
 		if itemType == asc.ReviewSubmissionItemTypeAppStoreVersion {
 			hint += fmt.Sprintf(" `asc validate --app APP_ID --version-id %s` lists what the version is missing.", itemID)
+			recovery = "Run asc validate --app APP_ID --version-id VERSION_ID and address any failed requirements before adding the version again."
 		}
 	}
+	onAnotherSubmission := false
 	for _, resource := range slices.Sorted(maps.Keys(apiErr.AssociatedErrors)) {
 		for _, entry := range apiErr.AssociatedErrors[resource] {
 			if match := reviewItemOnAnotherSubmissionPattern.FindStringSubmatch(entry.Detail); match != nil {
+				onAnotherSubmission = true
 				hint += fmt.Sprintf(" The item is already on submission %s: inspect it with `asc review submissions-get --id %s --include items`, and submit that one or remove the item from it with `asc review items remove`.", match[1], match[1])
 			}
 		}
 	}
+	if onAnotherSubmission {
+		recovery = "The item is already on another submission. Find it with asc review submissions-list --app APP_ID --include items --paginate and inspect that submission before moving or resubmitting the item."
+	}
 	if associatedErrorsMention(apiErr, reviewComplianceRequirementText) {
 		hint += " " + reviewComplianceRequirementHint
+		recovery = reviewComplianceRequirementHint + " " + recovery
 	}
-	return hint
+	return hint, recovery
 }
 
 // reviewItemEmbeddedAssetText is in the associated error Apple lists for an
@@ -131,7 +144,7 @@ func withComplianceRequirementHint(err error) error {
 	if !ok || apiErr.StatusCode != http.StatusConflict || !associatedErrorsMention(apiErr, reviewComplianceRequirementText) {
 		return err
 	}
-	return &shared.HintedError{Err: err, Hint: reviewComplianceRequirementHint}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: reviewComplianceRequirementHint}, reviewComplianceRequirementHint)
 }
 
 // firstDraftReviewSubmission returns another READY_FOR_REVIEW submission of

@@ -45,6 +45,7 @@ func TestReviewComplianceRequirementConflictNamesTheRequirementReads(t *testing.
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
 			test.register(reg)
+			test.register(reg)
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
 
@@ -60,6 +61,8 @@ func TestReviewComplianceRequirementConflictNamesTheRequirementReads(t *testing.
 			if !strings.HasSuffix(stderr, reviewComplianceRequirementHint) || strings.Count(stderr, "Hint:") != 1 {
 				t.Fatalf("stderr = %q, want it to end with the one hint %q", stderr, reviewComplianceRequirementHint)
 			}
+			out, machineErr, machineCode := runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, test.args...)...)
+			assertReviewRequestJSONHint(t, out, machineErr, machineCode, "asc web apps compliance list --app APP_ID")
 		})
 	}
 }

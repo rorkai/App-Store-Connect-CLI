@@ -49,6 +49,9 @@ func TestDownloadAnalyticsInstanceWithoutNoReplaceRename(t *testing.T) {
 	if wantHint := "Choose an --output-dir on a local filesystem, or download one segment at a time with --segment-id SEGMENT_ID."; !ok || hinted.Hint != wantHint {
 		t.Fatalf("hint = %+v, want %q", hinted, wantHint)
 	}
+	if recovery := shared.JSONRecoveryHint(err); recovery != hinted.Hint {
+		t.Fatalf("JSON recovery = %q, want the same safe local-filesystem hint", recovery)
+	}
 	if entries, err := os.ReadDir(parent); err != nil || len(entries) != 0 {
 		t.Fatalf("output parent holds %v (%v), want neither the destination nor the staging directory", entries, err)
 	}

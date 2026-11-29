@@ -109,8 +109,10 @@ Examples:
 			// stdout and names the step that failed; the command exits non-zero.
 			var deleteErr *libraryImageDeleteError
 			var pruneErr error
+			recovery := "The screenshot was deleted. Use libraryImage.id from the receipt to verify the intended image and inspect its placements with asc asset-library images placements --id IMAGE_ID --paginate."
 			if errors.As(err, &deleteErr) {
 				result.LibraryImage.State = screenshotLibraryImageDeleteFailed
+				recovery += " Only after confirming the image is unplaced, retry that step with asc asset-library images delete --id IMAGE_ID --confirm."
 				result.LibraryImage.Error = deleteErr.err.Error()
 				pruneErr = fmt.Errorf("screenshots delete: screenshot %s was deleted, but deleting its unplaced Asset Library image failed: %w; to retry, run asc asset-library images delete --id %q --confirm", screenshotID, deleteErr.err, screenshotID)
 			} else {
@@ -121,7 +123,7 @@ Examples:
 			if printErr := d.PrintOutput(result, *output.Output, *output.Pretty); printErr != nil {
 				return errors.Join(pruneErr, printErr)
 			}
-			return shared.NewReportedError(pruneErr)
+			return shared.WithJSONRecoveryHint(shared.NewReportedError(pruneErr), recovery)
 		},
 	}
 }
