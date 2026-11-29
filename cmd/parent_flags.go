@@ -14,7 +14,7 @@ import (
 // ffcli then dispatched to a subcommand. ffcli parses those flags into the
 // group's FlagSet and runs the subcommand with its own unset copy, so the
 // value would otherwise be dropped silently. Root flags are global and exempt.
-func groupFlagsBeforeSubcommandError(root *ffcli.Command) error {
+func groupFlagsBeforeSubcommandError(root *ffcli.Command) (string, error) {
 	type group struct {
 		command *ffcli.Command
 		path    string
@@ -60,7 +60,7 @@ func groupFlagsBeforeSubcommandError(root *ffcli.Command) error {
 		}
 	}
 	if len(parts) == 0 {
-		return nil
+		return "", nil
 	}
-	return shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, strings.Join(parts, "; ")), shared.DiagnosticInvalidInput, "")
+	return strings.Join(parts, ". ") + ".", shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, strings.Join(parts, "; ")), shared.DiagnosticInvalidInput, "")
 }

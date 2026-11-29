@@ -427,7 +427,7 @@ func TestCommonCommandPathRecoveryRequiresExactUnknownPrefix(t *testing.T) {
 	}
 
 	for _, args := range tests {
-		if invalid, suggested, ok := commonCommandPathRecovery(root, analysis, args); ok {
+		if invalid, suggested, _, ok := commonCommandPathRecovery(root, analysis, args); ok {
 			t.Fatalf("commonCommandPathRecovery(%q) = (%q, %q, true), want no recovery", args, invalid, suggested)
 		}
 	}
@@ -474,7 +474,7 @@ func TestCommonCommandPathRecoveryRejectsUnsupportedSuffix(t *testing.T) {
 	}
 
 	for _, args := range tests {
-		if invalid, suggested, ok := commonCommandPathRecovery(root, analysis, args); ok {
+		if invalid, suggested, _, ok := commonCommandPathRecovery(root, analysis, args); ok {
 			t.Fatalf("commonCommandPathRecovery(%q) = (%q, %q, true), want no recovery", args, invalid, suggested)
 		}
 	}
@@ -507,7 +507,7 @@ func TestCommonCommandPathRecoveryAcceptsCompleteDestinationFlags(t *testing.T) 
 	}
 
 	for _, args := range tests {
-		if _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
+		if _, _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not recognize complete destination flags", args)
 		}
 	}
@@ -529,7 +529,7 @@ func TestCommonCommandPathRecoveryAcceptsTerminalHelp(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		_, suggested, ok := commonCommandPathRecovery(root, analysis, test.args)
+		_, suggested, _, ok := commonCommandPathRecovery(root, analysis, test.args)
 		if !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not recognize terminal help", test.args)
 		}
@@ -547,7 +547,7 @@ func TestCommonCommandPathRecoveryRejectsNonTerminalHelp(t *testing.T) {
 		{"versions", "info", "--help", "--version-id", "VERSION_ID"},
 		{"versions", "info", "-h", "false"},
 	} {
-		if invalid, suggested, ok := commonCommandPathRecovery(root, analysis, args); ok {
+		if invalid, suggested, _, ok := commonCommandPathRecovery(root, analysis, args); ok {
 			t.Fatalf("commonCommandPathRecovery(%q) = (%q, %q, true), want no recovery", args, invalid, suggested)
 		}
 	}
@@ -566,7 +566,7 @@ func TestCommonCommandPathRecoveryUsesAppIDEnvironment(t *testing.T) {
 		{"reviewsubmissions", "list", "--limit", "10"},
 		{"testflight", "groups", "builds", "list", "--limit", "10"},
 	} {
-		if _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
+		if _, _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not honor ASC_APP_ID", args)
 		}
 	}
@@ -589,7 +589,7 @@ func TestCommonCommandPathRecoveryUsesConfiguredAppID(t *testing.T) {
 		{"reviewsubmissions", "list", "--limit", "10"},
 		{"testflight", "groups", "builds", "list", "--limit", "10"},
 	} {
-		if _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
+		if _, _, _, ok := commonCommandPathRecovery(root, analysis, args); !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not honor configured app ID", args)
 		}
 	}
@@ -626,7 +626,7 @@ func TestCommonCommandPathRecoveryOmitsConsumedReportFlags(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		_, suggested, ok := commonCommandPathRecovery(root, analysis, test.args)
+		_, suggested, _, ok := commonCommandPathRecovery(root, analysis, test.args)
 		if !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not recognize exact command path", test.args)
 		}
@@ -653,7 +653,7 @@ func TestCommonCommandPathRecoveryRendersSuffixForSafeShellCopy(t *testing.T) {
 		},
 	}
 	for _, test := range tests {
-		_, suggested, ok := commonCommandPathRecovery(root, analysis, test.args)
+		_, suggested, _, ok := commonCommandPathRecovery(root, analysis, test.args)
 		if !ok {
 			t.Fatalf("commonCommandPathRecovery(%q) did not recognize exact command path", test.args)
 		}
@@ -691,7 +691,7 @@ func TestCommonCommandPathRecoveryForWindowsRequiresPortableArgs(t *testing.T) {
 	root := RootCommand("1.0.0")
 	analysis := invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}
 
-	_, suggested, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
+	_, suggested, _, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
 		"versions", "info", "--version-id", "VERSION_ID",
 	}, "windows")
 	if !ok || suggested != "asc versions view --version-id VERSION_ID" {
@@ -699,7 +699,7 @@ func TestCommonCommandPathRecoveryForWindowsRequiresPortableArgs(t *testing.T) {
 	}
 
 	for _, value := range []string{"VERSION ID", "", "100%", `C:\\version`} {
-		if invalid, suggested, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
+		if invalid, suggested, _, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
 			"versions", "info", "--version-id", value,
 		}, "windows"); ok {
 			t.Fatalf("Windows recovery for %q = (%q, %q, true), want generic fallback", value, invalid, suggested)
