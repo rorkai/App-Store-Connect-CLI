@@ -53,7 +53,7 @@ func SubmitBuildBetaReviewIfNeeded(ctx context.Context, client buildBetaReviewSu
 		return result, nil
 	}
 	if !asc.IsNotFound(err) {
-		return nil, fmt.Errorf("%s: failed to inspect beta app review submission: %w", operationName, err)
+		return nil, fmt.Errorf("%s: beta groups are assigned to build %q, but the beta app review submission lookup failed: %w", operationName, buildID, err)
 	}
 
 	submission, err := client.CreateBetaAppReviewSubmission(ctx, buildID)

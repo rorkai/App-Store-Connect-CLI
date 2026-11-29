@@ -1,11 +1,14 @@
 package cmdtest
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -143,47 +146,56 @@ func TestBuildsAddGroupsSubmitTreatsExistingSubmissionAsAlreadyDone(t *testing.T
 }
 
 func TestBuildsAddGroupsSubmitPreservesPartialSuccessWhenSubmissionFails(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	for _, tc := range []struct {
+		name, code, title, want string
+		status                  int
+		lookup                  bool
+	}{
+		{"submission unavailable", "SERVICE_UNAVAILABLE", "Service unavailable", `beta groups were added to build "build-1", but beta app review submission failed`, http.StatusServiceUnavailable, false},
+		{"lookup unprocessable", "ENTITY_UNPROCESSABLE", "Lookup rejected", `beta groups are assigned to build "build-1", but the beta app review submission lookup failed`, http.StatusUnprocessableEntity, true},
+		{"lookup forbidden", "FORBIDDEN", "Access denied", `beta groups are assigned to build "build-1", but the beta app review submission lookup failed`, http.StatusForbidden, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			registerAddGroupsLookups(reg, addGroupsExternalQABody)
+			registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
+			registerAddGroupsPost(reg, "group-external")
+			failure := asctest.JSON(tc.status, fmt.Sprintf(`{"errors":[{"status":"%d","code":"%s","title":"%s","detail":"beta review temporarily unavailable"}]}`, tc.status, tc.code, tc.title))
+			order := []string{
+				"GET /v1/builds/build-1/app",
+				"GET /v1/apps/app-1/betaGroups",
+				"GET /v1/builds/build-1",
+				"GET /v1/builds/build-1/buildBetaDetail",
+				"POST /v1/builds/build-1/relationships/betaGroups",
+				"GET /v1/builds/build-1/betaAppReviewSubmission",
+			}
+			if tc.lookup {
+				reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"), failure)
+			} else {
+				reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
+					asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+				reg.Register(asctest.POST("/v1/betaAppReviewSubmissions").JSONBody(`{"data":{"type":"betaAppReviewSubmissions","relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}}`), failure)
+				order = append(order, "POST /v1/betaAppReviewSubmissions")
+			}
 
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	registerAddGroupsLookups(reg, addGroupsExternalQABody)
-	registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_TESTING")
-	registerAddGroupsPost(reg, "group-external")
-	reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
-		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
-	reg.Register(asctest.POST("/v1/betaAppReviewSubmissions").JSONBody(`{"data":{"type":"betaAppReviewSubmissions","relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}}`),
-		asctest.JSON(http.StatusServiceUnavailable, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","title":"Service unavailable","detail":"beta review temporarily unavailable"}]}`))
-
-	stdout, stderr, runErr := runCommand(t, addGroupsSubmitArgs)
-
-	if runErr == nil {
-		t.Fatal("expected error")
-	}
-	assertBuildsRequestOrder(t, reg,
-		"GET /v1/builds/build-1/app",
-		"GET /v1/apps/app-1/betaGroups",
-		"GET /v1/builds/build-1",
-		"GET /v1/builds/build-1/buildBetaDetail",
-		"POST /v1/builds/build-1/relationships/betaGroups",
-		"GET /v1/builds/build-1/betaAppReviewSubmission",
-		"POST /v1/betaAppReviewSubmissions",
-	)
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
-	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-	if !strings.Contains(runErr.Error(), `builds add-groups: beta groups were added to build "build-1", but beta app review submission failed`) {
-		t.Fatalf("expected partial-success error, got %v", runErr)
-	}
-	if strings.Contains(runErr.Error(), "failed to add groups") {
-		t.Fatalf("did not expect misleading add-groups wrapper, got %v", runErr)
-	}
-	if !strings.Contains(runErr.Error(), "Service unavailable: beta review temporarily unavailable") {
-		t.Fatalf("expected underlying submission error, got %v", runErr)
+			stdout, stderr, runErr := runCommand(t, addGroupsSubmitArgs)
+			var apiErr *asc.APIError
+			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != tc.status || apiErr.Code != tc.code {
+				t.Fatalf("expected original API status %d and code %s, got %v", tc.status, tc.code, runErr)
+			}
+			assertBuildsRequestOrder(t, reg, order...)
+			if stdout != "" || stderr != "" {
+				t.Fatalf("expected no success output, got stdout=%q stderr=%q", stdout, stderr)
+			}
+			if !strings.Contains(runErr.Error(), "builds add-groups: "+tc.want) ||
+				!strings.Contains(runErr.Error(), tc.title+": beta review temporarily unavailable") ||
+				strings.Contains(runErr.Error(), "failed to add groups") {
+				t.Fatalf("expected assignment progress and underlying failure, got %v", runErr)
+			}
+		})
 	}
 }
 
