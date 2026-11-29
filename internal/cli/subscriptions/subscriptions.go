@@ -865,8 +865,18 @@ type subscriptionPriceListIncludeError struct{ error }
 
 func (e subscriptionPriceListIncludeError) Unwrap() error { return e.error }
 
-// PriceListIncludeRecoveryHint returns JSON-safe guidance for a rejected subscription price include list.
-func PriceListIncludeRecoveryHint(err error) string {
+type subscriptionPriceListResolvedConflict struct {
+	error
+	flagName string
+}
+
+func (e subscriptionPriceListResolvedConflict) Unwrap() error { return e.error }
+
+// PriceListRecoveryHint returns recovery guidance for a subscription price-list validation error.
+func PriceListRecoveryHint(err error) string {
+	if conflict, ok := errors.AsType[subscriptionPriceListResolvedConflict](err); ok {
+		return fmt.Sprintf("Keep --resolved for effective prices and omit %s. To use %s on individual price records, omit --resolved.", conflict.flagName, conflict.flagName)
+	}
 	if _, ok := errors.AsType[subscriptionPriceListIncludeError](err); ok {
 		return "Pass a comma-separated --include list using " + strings.Join(subscriptionPriceListIncludes, ", ") + ", or omit --include."
 	}
@@ -922,12 +932,14 @@ Examples:
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --resolved cannot be combined with --next")
-				return flag.ErrHelp
+				return subscriptionPriceListResolvedConflict{error: flag.ErrHelp, flagName: "--next"}
 			}
 			if *resolved {
 				for _, name := range []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"} {
 					if flagWasProvided(fs, name) {
-						return d.UsageErrorf("--resolved cannot be combined with --%s", name)
+						return subscriptionPriceListResolvedConflict{
+							error: d.UsageErrorf("--resolved cannot be combined with --%s", name), flagName: "--" + name,
+						}
 					}
 				}
 			}

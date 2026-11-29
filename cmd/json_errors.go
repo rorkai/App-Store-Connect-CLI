@@ -125,8 +125,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		if reportVersionHint := analytics.SalesReportVersionHint(err); reportVersionHint != "" {
 			hint = reportVersionHint
 		}
-		if includeHint := subscriptions.PriceListIncludeRecoveryHint(err); includeHint != "" {
-			hint = includeHint
+		if priceListHint := subscriptions.PriceListRecoveryHint(err); priceListHint != "" {
+			hint = priceListHint
 		}
 	case ExitAuth:
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
