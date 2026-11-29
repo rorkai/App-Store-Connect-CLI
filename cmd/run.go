@@ -193,7 +193,8 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				diagnosticErr = api.ErrUnsupportedInputFlag
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+diagnosticErr.Error())
 			case commandName == "asc api" && flagName == "fields":
-				fmt.Fprintln(d.IO.ErrOut, "Error: "+api.SparseFieldsFlagHint)
+				diagnosticHint = api.SparseFieldsFlagHint
+				fmt.Fprintln(d.IO.ErrOut, "Error: "+diagnosticHint)
 			case commandName == "asc metadata init" && flagName == "app":
 				diagnosticHint = "Omit --app to scaffold local metadata. To fetch metadata for an existing app, run asc metadata pull --app APP_ID --dir DIR."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
@@ -228,7 +229,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
-				printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
+				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
 		} else if strings.HasPrefix(badFlagSyntax, "bad flag syntax:") {
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  asc --help\n", shared.SanitizeTerminal(badFlagSyntax))
@@ -272,7 +273,8 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	}
 
 	commandName := getCommandName(root, args)
-	if invalid, suggested, ok := commonCommandPathRecovery(root, analysis, args); ok {
+	if invalid, suggested, canonical, ok := commonCommandPathRecovery(root, analysis, args); ok {
+		diagnosticHint = "Use " + canonical + ". Run " + canonical + " --help for supported flags."
 		failureType = "unknown_command"
 		fmt.Fprintf(d.IO.ErrOut, "Error: unknown command `%s`\nTry:\n  %s\nFor help:\n  %s --help\n", invalid, suggested, commandName)
 		if err := writeUsageJUnitReport(commandName, commonCommandPathRecoveryError(invalid)); err != nil {
@@ -284,7 +286,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	}
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
-		printConciseUnknownCommand(d.IO.ErrOut, analysis, commandName)
+		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, analysis, commandName)
 		if err := writeUsageJUnitReport(commandName, unknownCommandError(analysis, commandName)); err != nil {
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
@@ -297,7 +299,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// flag it belongs to instead of dropping it silently or reporting only the
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
-		printStrayPositionalOperands(d.IO.ErrOut, commandName, operands, analysis.command.FlagSet)
+		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, commandName, operands, analysis.command.FlagSet)
 		if err := writeUsageJUnitReport(commandName, strayPositionalError(operands)); err != nil {
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
@@ -306,8 +308,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		return ExitUsage
 	}
 
-	if err := groupFlagsBeforeSubcommandError(root); err != nil {
+	if hint, err := groupFlagsBeforeSubcommandError(root); err != nil {
 		diagnosticErr = err
+		diagnosticHint = hint
 		fmt.Fprint(d.IO.ErrOut, errfmt.FormatStderr(err))
 		if reportErr := writeUsageJUnitReport(commandName, err); reportErr != nil {
 			diagnosticErr = reportErr

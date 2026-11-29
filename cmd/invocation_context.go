@@ -126,7 +126,7 @@ func shouldRenderConciseUnknownChild(root *ffcli.Command, analysis invocationAna
 	return analysis.command == root || !preservesLegacyChild(analysis, commandName)
 }
 
-func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, commandName string) {
+func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, commandName string) string {
 	fmt.Fprintf(stderr, "Error: %s\n", unknownCommandError(analysis, commandName))
 
 	suggestions := unknownChildSuggestions(analysis.command, commandName, analysis.unknownToken)
@@ -140,15 +140,26 @@ func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, c
 		// that remaining case: a plausible verb this group never had, in a group
 		// worth describing.
 		printUnknownChildTaskHints(stderr, commandName)
+		for _, task := range unknownChildTaskHints[commandName] {
+			suggestions = append(suggestions, task.command)
+		}
 	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
+
+	if command, ok := appIDOperandCommand(commandName, analysis.unknownToken); ok {
+		suggestions = []string{command + " APP_ID"}
+	}
+	if len(suggestions) == 0 {
+		return "Run " + commandName + " --help to see supported commands."
+	}
+	return "Try " + strings.Join(suggestions, " or ") + "."
 }
 
-func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis invocationAnalysis, commandName string, args []string) {
+func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis invocationAnalysis, commandName string, args []string) string {
 	flagName := unknownFlagName(analysis)
-	if printRemovedFlagHint(stderr, commandName, flagName, analysis.command.FlagSet) {
-		return
+	if hint := printRemovedFlagHint(stderr, commandName, flagName, analysis.command.FlagSet); hint != "" {
+		return hint
 	}
 	if name, ok := flagLookupName(flagName); ok && name == rootProfileFlagName &&
 		root != nil && root.FlagSet != nil && root.FlagSet.Lookup(name) != nil {
@@ -162,43 +173,48 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 			shared.SanitizeTerminal(flagName),
 			rootProfileFlagName,
 		)
-		return
+		return "Use --profile=NAME before the command."
 	}
 	fmt.Fprintf(stderr, "Error: %s\n", unknownFlagError(analysis, commandName))
 	if name, ok := flagLookupName(flagName); ok && commandName == "asc analytics download" && name == "date" {
+		const lookup = "asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD --paginate --output json"
+		const download = "asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID"
+		const segments = " --all-segments --output-dir OUTPUT_DIR"
 		fmt.Fprintln(stderr, "Find the report instance for a date first (read `.data[].instances[].id`):")
-		fmt.Fprintln(stderr, "  asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD --paginate --output json")
+		fmt.Fprintln(stderr, "  "+lookup)
 		fmt.Fprintln(stderr, "Then download it with:")
-		fmt.Fprintln(stderr, "  asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID")
+		fmt.Fprintln(stderr, "  "+download)
 		fmt.Fprintln(stderr, "For a multi-segment instance, download the complete report with:")
-		fmt.Fprintln(stderr, "  asc analytics download --request-id REQUEST_ID --instance-id INSTANCE_ID --all-segments --output-dir OUTPUT_DIR")
+		fmt.Fprintln(stderr, "  "+download+segments)
 		fmt.Fprintln(stderr, "For help:")
 		fmt.Fprintf(stderr, "  %s --help\n", commandName)
-		return
+		return "Find the instance in data[].instances[].id using " + lookup + ". Download it with " + download + ". For all segments use " + download + segments + "."
 	}
 	if name, _ := flagLookupName(flagName); commandName == "asc iap versions localizations list" && name == "iap-id" {
+		const lookup = "asc iap versions list --iap-id IAP_ID --include localizations --paginate"
+		const list = "asc iap versions localizations list --version-id VERSION_ID --paginate"
 		fmt.Fprintln(stderr, "Find the version ID first:")
-		fmt.Fprintln(stderr, "  asc iap versions list --iap-id IAP_ID --include localizations --paginate")
+		fmt.Fprintln(stderr, "  "+lookup)
 		fmt.Fprintln(stderr, "Then list all localizations for that version:")
-		fmt.Fprintln(stderr, "  asc iap versions localizations list --version-id VERSION_ID --paginate")
+		fmt.Fprintln(stderr, "  "+list)
 		fmt.Fprintln(stderr, "For help:")
 		fmt.Fprintf(stderr, "  %s --help\n", commandName)
-		return
+		return "Find the version ID with " + lookup + ". Then run " + list + "."
 	}
-	if suggestion, notes, ok := filterSuggestion(analysis, commandName, args); ok {
+	if suggestion, safeSuggestion, notes, ok := filterSuggestion(analysis, commandName, args); ok {
 		fmt.Fprintf(stderr, "Try:\n  %s\n", suggestion)
 		for _, note := range notes {
 			fmt.Fprintln(stderr, note)
 		}
 		fmt.Fprintf(stderr, "For help:\n  %s --help\n", commandName)
-		return
+		return strings.TrimSpace("Try " + safeSuggestion + ". " + strings.Join(notes, " "))
 	}
 	// A recovery path that later became a real command, such as
 	// `testflight groups builds list`, still recovers when every flag belongs
 	// to the old destination.
-	if _, suggested, ok := commonCommandPathRecovery(root, invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}, args); ok {
+	if _, suggested, canonical, ok := commonCommandPathRecovery(root, invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}, args); ok {
 		fmt.Fprintf(stderr, "Try:\n  %s\nFor help:\n  %s --help\n", suggested, commandName)
-		return
+		return "Use " + canonical + ". Run " + canonical + " --help for supported flags."
 	}
 	if name, ok := flagLookupName(flagName); ok && root != nil && root.FlagSet != nil && root.FlagSet.Lookup(name) != nil {
 		fmt.Fprintf(
@@ -206,8 +222,9 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 			"`%s` is a global flag; the flag and any required valid value must appear before the command name.\nFor help:\n  asc --help\n",
 			shared.SanitizeTerminal(flagName),
 		)
-		return
+		return "Pass the global flag --" + name + " before the command name. Run asc --help for details."
 	}
+	var subcommandHint string
 	if name, ok := flagLookupName(flagName); ok {
 		var accepting []string
 		for _, sub := range analysis.command.Subcommands {
@@ -217,16 +234,29 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 		}
 		if len(accepting) > 0 {
 			fmt.Fprintf(stderr, "Did you mean a subcommand? These accept `--%s`: %s\n", name, strings.Join(accepting, ", "))
+			suggestions := make([]string, 0, len(accepting))
+			for _, subcommand := range accepting {
+				suggestions = append(suggestions, commandName+" "+subcommand+" --help")
+			}
+			subcommandHint = "The --" + name + " flag is accepted by these subcommands. See " + strings.Join(suggestions, " or ") + "."
 		}
 	}
 
-	printFlagSuggestions(stderr, unknownFlagSuggestions(
+	suggestions := unknownFlagSuggestions(
 		analysis.command.FlagSet,
 		flagName,
 		unknownFlagSuggestionOptions{allowSelectorFallback: true, passed: passedFlagNames(args)},
-	))
+	)
+	printFlagSuggestions(stderr, suggestions)
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
+	if subcommandHint != "" {
+		return subcommandHint
+	}
+	if len(suggestions) > 0 {
+		return "Try --" + strings.Join(suggestions, " or --") + ". Run " + commandName + " --help for details."
+	}
+	return ""
 }
 
 func passedFlagNames(args []string) []string {
@@ -299,13 +329,13 @@ func isDeprecatedCommandHelp(help string) bool {
 		strings.HasSuffix(normalized, "(deprecated by apple).")
 }
 
-func commonCommandPathRecovery(root *ffcli.Command, analysis invocationAnalysis, args []string) (string, string, bool) {
+func commonCommandPathRecovery(root *ffcli.Command, analysis invocationAnalysis, args []string) (string, string, string, bool) {
 	return commonCommandPathRecoveryForOS(root, analysis, args, runtime.GOOS)
 }
 
-func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnalysis, args []string, goos string) (string, string, bool) {
+func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnalysis, args []string, goos string) (string, string, string, bool) {
 	if analysis.shape != telemetry.InvocationShapeUnknownChild {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	commandStart := leadingCommandArgIndex(root, args)
@@ -339,9 +369,9 @@ func commonCommandPathRecoveryForOS(root *ffcli.Command, analysis invocationAnal
 		if !ok {
 			continue
 		}
-		return invalid, suggested, true
+		return invalid, suggested, "asc " + strings.Join(rule.destination, " "), true
 	}
-	return "", "", false
+	return "", "", "", false
 }
 
 func resolveRecoveryDestination(path []string) *ffcli.Command {

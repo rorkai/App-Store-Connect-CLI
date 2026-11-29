@@ -176,17 +176,17 @@ func (rule removedFlagRule) guidance() string {
 }
 
 // printRemovedFlagHint writes the removal diagnostic for a removed alias and
-// reports whether the unknown flag matched one. The flag name comes from the
+// returns safe JSON guidance when a rule matches. The flag name comes from the
 // rule table rather than the invocation, so a value attached with `=` is never
 // echoed.
-func printRemovedFlagHint(w io.Writer, commandName, flagName string, flags *flag.FlagSet) bool {
+func printRemovedFlagHint(w io.Writer, commandName, flagName string, flags *flag.FlagSet) string {
 	name, ok := flagLookupName(flagName)
 	if !ok {
-		return false
+		return ""
 	}
 	rule, ok := lookupRemovedFlag(strings.TrimPrefix(commandName, "asc "), name, flags)
 	if !ok {
-		return false
+		return ""
 	}
 	fmt.Fprintf(
 		w,
@@ -197,5 +197,5 @@ func printRemovedFlagHint(w io.Writer, commandName, flagName string, flags *flag
 	)
 	printFlagSuggestions(w, removedFlagGuidanceSuggestions(rule, flags, flagName))
 	fmt.Fprintf(w, "For help:\n  %s --help\n", commandName)
-	return true
+	return fmt.Sprintf("For the removed --%s flag, %s.", rule.flag, rule.guidance())
 }

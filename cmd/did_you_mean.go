@@ -276,6 +276,14 @@ var appIDOperandLeaf = map[string]string{
 // number, never matches.
 var appIDOperandPattern = regexp.MustCompile(`^[1-9][0-9]{8,19}$`)
 
+func appIDOperandCommand(commandName, token string) (string, bool) {
+	leaf, ok := appIDOperandLeaf[commandName]
+	if !ok || !appIDOperandPattern.MatchString(token) {
+		return "", false
+	}
+	return commandName + " " + leaf + " --app", true
+}
+
 // unknownChildSuggestions returns the strongest non-empty suggestion tier for
 // an unknown subcommand of command (rendered as commandName): curated synonyms
 // for the exact token, then generic verb aliases the group can satisfy, then
@@ -294,8 +302,8 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 		suggestions = append(suggestions, invocation)
 	}
 
-	if leaf, ok := appIDOperandLeaf[commandName]; ok && appIDOperandPattern.MatchString(token) {
-		return []string{commandName + " " + leaf + " --app " + token}
+	if command, ok := appIDOperandCommand(commandName, token); ok {
+		return []string{command + " " + token}
 	}
 
 	normalized := strings.ToLower(strings.TrimSpace(token))

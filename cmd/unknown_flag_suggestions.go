@@ -326,18 +326,18 @@ func guidanceFlagNames(rule removedFlagRule) []string {
 // of the same name (ambiguousFilterKeyNote) never carries a value, and its note
 // is returned for the caller to print unless the filter already names the
 // flag the note points to.
-func filterSuggestion(analysis invocationAnalysis, commandName string, args []string) (string, []string, bool) {
+func filterSuggestion(analysis invocationAnalysis, commandName string, args []string) (string, string, []string, bool) {
 	command := analysis.command
 	if command == nil || command.FlagSet == nil {
-		return "", nil, false
+		return "", "", nil, false
 	}
 	index := analysis.unknownIndex
 	if index < 0 || index >= len(args) || !hasValidFlagPrefix(args[index]) {
-		return "", nil, false
+		return "", "", nil, false
 	}
 	pairs, exact, ok := readFilterArgs(args[index:])
 	if !ok {
-		return "", nil, false
+		return "", "", nil, false
 	}
 
 	flags := make([]string, 0, len(pairs))
@@ -363,12 +363,13 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 		values = append(values, quoted)
 	}
 	if len(flags) == 0 {
-		return "", nil, false
+		return "", "", nil, false
 	}
 
-	var suggestion strings.Builder
+	var suggestion, safeSuggestion strings.Builder
 	var notes []string
 	suggestion.WriteString(commandName)
+	safeSuggestion.WriteString(commandName)
 	for i, name := range flags {
 		value := values[i]
 		note, meant, ambiguous := ambiguousFilterKeyNote(command.FlagSet, name)
@@ -379,8 +380,9 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 			value = filterFlagPlaceholder(name)
 		}
 		suggestion.WriteString(" --" + name + " " + value)
+		safeSuggestion.WriteString(" --" + name + " " + filterFlagPlaceholder(name))
 	}
-	return suggestion.String(), notes, true
+	return suggestion.String(), safeSuggestion.String(), notes, true
 }
 
 // ambiguousFilterKeyNote reports a mapped flag whose filter key means

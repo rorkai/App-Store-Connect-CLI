@@ -1,0 +1,70 @@
+package cmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+func TestRunParserJSONRecovery(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	const private = "private-fixture-value"
+	for _, test := range []struct {
+		name, kind string
+		args       []string
+		want       []string
+	}{
+		{"curated child", "unknown_command", []string{"apps", "show"}, []string{"asc apps view --id APP_ID"}},
+		{"task fallback", "unknown_command", []string{"builds", "buils"}, []string{"asc builds list --app APP_ID"}},
+		{"app ID operand", "unknown_command", []string{"versions", "123456789"}, []string{"asc versions list --app APP_ID"}},
+		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3"}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER"}},
+		{"flag spelling", "invalid_flag", []string{"versions", "list", "--vers-ion", private}, []string{"--version", "asc versions list --help"}},
+		{"legacy command", "unknown_command", []string{"versions", "info", "--id", private}, []string{"asc versions view --help"}},
+		{"analytics date", "invalid_flag", []string{"analytics", "download", "--date", "2030-12-31"}, []string{"asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD", "--instance-id INSTANCE_ID", "--all-segments --output-dir OUTPUT_DIR"}},
+		{"IAP localization", "invalid_flag", []string{"iap", "versions", "localizations", "list", "--iap-id", private}, []string{"asc iap versions list --iap-id IAP_ID", "asc iap versions localizations list --version-id VERSION_ID"}},
+		{"group flag placement", "invalid_input", []string{"reviews", "--stars", "1", "list", "--app", "123456789"}, []string{"--stars must be passed after", "asc reviews list"}},
+		{"positional value", "usage_error", []string{"localizations", "view", private}, []string{"asc localizations view --id"}},
+		{"removed flag", "invalid_flag", []string{"web", "auth", "login", "--two-factor-code=654321"}, []string{"--two-factor-code-command", "ASC_WEB_2FA_CODE_COMMAND"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			deps := shared.DefaultDeps()
+			deps.IO.Out, deps.IO.ErrOut = &stdout, &stderr
+			deps.Client = func() (*asc.Client, error) {
+				t.Fatal("invalid input must stop before creating an API client")
+				return nil, nil
+			}
+			args := append([]string{"--error-format", "json"}, test.args...)
+			if code := RunWithDeps(args, "test-version", deps); code != ExitUsage || stdout.Len() != 0 {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+			var envelope struct {
+				Version int       `json:"schema_version"`
+				Error   jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v", err)
+			}
+			if envelope.Version != 1 || envelope.Error.Type != test.kind || envelope.Error.ExitCode != ExitUsage || envelope.Error.HTTPStatus != 0 {
+				t.Fatalf("incorrect envelope: %+v", envelope)
+			}
+			for _, raw := range []string{private, "123456789", "1.2.3", "2030-12-31", "654321"} {
+				if strings.Contains(stderr.String(), raw) {
+					t.Fatalf("input leaked in JSON stderr: %q", stderr.String())
+				}
+			}
+			for _, want := range test.want {
+				if !strings.Contains(envelope.Error.Hint, want) {
+					t.Errorf("hint %q missing %q", envelope.Error.Hint, want)
+				}
+			}
+		})
+	}
+}

@@ -132,10 +132,12 @@ func strayPositionalHint(commandName, flagName, operand, goos string) (string, b
 //
 // The hint is meant to be copied into a shell, so the operand is quoted by
 // strayPositionalHint rather than interpolated raw.
-func printStrayPositionalOperands(stderr io.Writer, commandName string, operands []string, flagSet *flag.FlagSet) {
+func printStrayPositionalOperands(stderr io.Writer, commandName string, operands []string, flagSet *flag.FlagSet) string {
 	fmt.Fprintf(stderr, "Error: %s\n", strayPositionalError(operands))
+	var safeHint string
 	if len(operands) == 1 {
 		if name, ok := strayOperandFlagName(commandName, flagSet); ok {
+			safeHint = "Pass the value by flag. Try " + commandName + " --" + name + " VALUE."
 			if hint, rendered := strayPositionalHint(commandName, name, operands[0], runtime.GOOS); rendered {
 				fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 			}
@@ -143,6 +145,7 @@ func printStrayPositionalOperands(stderr io.Writer, commandName string, operands
 	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
+	return safeHint
 }
 
 // strayOperandValueFlags names the flag a flag-only command's stray operand
