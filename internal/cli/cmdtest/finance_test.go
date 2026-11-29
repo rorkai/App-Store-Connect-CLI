@@ -128,8 +128,11 @@ func TestFinanceRegionsCommandOutputsJSON(t *testing.T) {
 func TestFinanceReportsNotFoundExplainsReportAvailability(t *testing.T) {
 	const detail = "The requested report was not found."
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/financeReports", "filter[vendorNumber]=12345678", "filter[reportType]=FINANCIAL", "filter[regionCode]=US", "filter[reportDate]=2026-10"),
-		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`))
+	for range 2 {
+		reg.Register(asctest.GET("/v1/financeReports", "filter[vendorNumber]=12345678", "filter[reportType]=FINANCIAL", "filter[regionCode]=US", "filter[reportDate]=2026-10"),
+			asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"`+detail+`"}]}`))
+	}
+
 	outputPath := filepath.Join(t.TempDir(), "finance.tsv.gz")
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "finance", "reports", "--vendor", "12345678", "--report-type", "FINANCIAL", "--region", "US", "--date", "2026-10", "--output", outputPath)
@@ -146,4 +149,11 @@ func TestFinanceReportsNotFoundExplainsReportAvailability(t *testing.T) {
 	if _, err := os.Stat(outputPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("output file stat error = %v, want not-exist", err)
 	}
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+		"finance", "reports", "--vendor", "12345678", "--report-type", "FINANCIAL", "--region", "US", "--date", "2026-10", "--output", outputPath)
+	if code != rootcmd.ExitNotFound || stdout != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	checkStateRecoveryHint(t, stderr, rootcmd.ExitNotFound, http.StatusNotFound,
+		[]string{"first Friday", "asc finance regions", "--vendor"}, []string{detail, "12345678", outputPath})
 }

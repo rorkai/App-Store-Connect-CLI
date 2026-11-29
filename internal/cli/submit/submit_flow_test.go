@@ -1085,6 +1085,13 @@ func TestSubmitResolvedVersionUnresolvedHintAttachesRequestedBuild(t *testing.T)
 	if attachAt < 0 || resubmitAt < 0 || attachAt > resubmitAt {
 		t.Fatalf("expected hint to attach the requested build before resubmitting, got %q", hinted.Hint)
 	}
+	jsonHint := shared.JSONRecoveryHint(err)
+	attachAt = strings.Index(jsonHint, "asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID")
+	resubmitAt = strings.Index(jsonHint, "asc review submissions-submit --id SUBMISSION_ID --confirm")
+	resolveAt := strings.Index(jsonHint, "asc review items update --id ITEM_ID --resolved true")
+	if resolveAt < 0 || attachAt <= resolveAt || resubmitAt <= attachAt || strings.Contains(jsonHint, "rejected-submission") || strings.Contains(jsonHint, "build-6") {
+		t.Fatalf("expected sanitized JSON guidance to attach the requested build before resubmission, got %q", jsonHint)
+	}
 	if len(otherRequests) > 0 {
 		t.Fatalf("expected nothing written when the check fires, got %v", otherRequests)
 	}

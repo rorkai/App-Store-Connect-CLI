@@ -335,6 +335,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 		wantStdout string
 		wantStderr string
 		notStderr  []string
+		wantJSON   string
 	}{
 		{
 			name:       "already in every group",
@@ -370,6 +371,7 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 		},
 		{
 			name:       "not a tester, internal group",
+			wantJSON:   "asc testflight groups list --app APP_ID",
 			group:      "Internal Testing",
 			testers:    noTesters,
 			groupRead:  `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal Testing","isInternalGroup":true}}}`,
@@ -394,31 +396,37 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, noTesters))
-			reg.Register(asctest.POST("/v1/betaTesters"), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
-			reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, test.testers))
-			if test.memberOf != "" {
-				reg.Register(asctest.GET("/v1/betaTesters/tester-1/relationships/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, test.memberOf))
+			runs := 1
+			if test.wantJSON != "" {
+				runs++
 			}
-			if test.addGroups != "" {
-				reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.addGroups), asctest.JSON(http.StatusNoContent, ""))
-			}
-			if test.buildsOf != "" {
-				reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
-				reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/individualTesters", "limit=200"), asctest.JSON(http.StatusOK, test.buildsOf))
-				reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/builds"), asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"Build cannot be assigned","detail":"Build cannot be assigned"}]}`))
-			}
-			if test.groupRead != "" {
-				var group struct {
-					Data struct {
-						ID string `json:"id"`
-					} `json:"data"`
+			for range runs {
+				reg.Register(asctest.GET("/v1/apps/app-1/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, groups))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, noTesters))
+				reg.Register(asctest.POST("/v1/betaTesters"), asctest.JSON(http.StatusConflict, testersAddCannotAssignBody))
+				reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email,firstName,lastName,inviteType,state", "limit=200"), asctest.JSON(http.StatusOK, test.testers))
+				if test.memberOf != "" {
+					reg.Register(asctest.GET("/v1/betaTesters/tester-1/relationships/betaGroups", "limit=200"), asctest.JSON(http.StatusOK, test.memberOf))
 				}
-				if err := json.Unmarshal([]byte(test.groupRead), &group); err != nil {
-					t.Fatal(err)
+				if test.addGroups != "" {
+					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/betaGroups").JSONBody(test.addGroups), asctest.JSON(http.StatusNoContent, ""))
 				}
-				reg.Register(asctest.GET("/v1/betaGroups/"+group.Data.ID), asctest.JSON(http.StatusOK, test.groupRead))
+				if test.buildsOf != "" {
+					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+					reg.Register(asctest.GET("/v1/builds/"+test.buildID+"/relationships/individualTesters", "limit=200"), asctest.JSON(http.StatusOK, test.buildsOf))
+					reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/builds"), asctest.JSON(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"Build cannot be assigned","detail":"Build cannot be assigned"}]}`))
+				}
+				if test.groupRead != "" {
+					var group struct {
+						Data struct {
+							ID string `json:"id"`
+						} `json:"data"`
+					}
+					if err := json.Unmarshal([]byte(test.groupRead), &group); err != nil {
+						t.Fatal(err)
+					}
+					reg.Register(asctest.GET("/v1/betaGroups/"+group.Data.ID), asctest.JSON(http.StatusOK, test.groupRead))
+				}
 			}
 
 			args := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", test.group, "--output", "json"}
@@ -446,6 +454,16 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 			}
 			if strings.Count(stderr, "Hint:") > 1 {
 				t.Fatalf("stderr has more than one hint:\n%s", stderr)
+			}
+			if test.wantJSON != "" {
+				requests := len(reg.Requests())
+				stdout, stderr, code := runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+				if code != cmd.ExitConflict || stdout != "" || len(reg.Requests()) != 2*requests {
+					t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, reg.Requests())
+				}
+				checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+					[]string{test.wantJSON, "external group", "app access"},
+					[]string{"tester@example.com", "group-1", "app-1", "asc users invite", "Tester(s) cannot be assigned"})
 			}
 		})
 	}

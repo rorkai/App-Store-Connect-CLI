@@ -513,7 +513,9 @@ func reviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client,
 // App Review rejected.
 func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 	attachStep := ""
+	jsonAttachStep := ""
 	if buildID != "" {
+		jsonAttachStep = "Attach the requested build with asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID before resubmitting. "
 		attachStep = fmt.Sprintf(
 			"attach build %q with `asc versions attach-build --version-id %q --build-id %q` (it was not attached), ",
 			buildID,
@@ -521,7 +523,7 @@ func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 			buildID,
 		)
 	}
-	return &shared.HintedError{
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
 			fmt.Errorf(
 				"submit review: version %s is still in review submission %s, which App Review returned with unresolved issues; no new submission was created",
@@ -537,5 +539,5 @@ func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 			submissionID,
 			submissionID,
 		),
-	}
+	}, "Inspect the existing submission with asc review items list --submission SUBMISSION_ID. After addressing the issues, mark each listed REJECTED item with `asc review items update --id ITEM_ID --resolved true`. "+jsonAttachStep+"Then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm.")
 }

@@ -151,7 +151,7 @@ Examples:
 			if err != nil {
 				err = fmt.Errorf("finance reports: failed to download report: %w", err)
 				if asc.IsNotFound(err) {
-					return &shared.HintedError{Err: err, Hint: financeReportNotFoundHint}
+					return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint)
 				}
 				return err
 			}

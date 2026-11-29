@@ -406,6 +406,9 @@ func TestExecuteScreenshotUploadCommandRejectsMoreThanTenScreenshotsBeforeAuth(t
 	if !strings.Contains(err.Error(), "Reduce the selected screenshots to 10 or fewer") || strings.Contains(err.Error(), "--max-screenshots") {
 		t.Fatalf("expected screenshot selection guidance, got %v", err)
 	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "10 or fewer") || strings.Contains(hint, dir) {
+		t.Fatalf("expected JSON guidance to reduce the selection before auth, got %q", hint)
+	}
 	if clientCalled {
 		t.Fatal("expected local screenshot-count validation before auth/client creation")
 	}

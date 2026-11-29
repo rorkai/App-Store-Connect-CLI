@@ -44,10 +44,10 @@ func withAttachBuildConflictHint(ctx context.Context, client *asc.Client, versio
 		state = strings.TrimSpace(attrs.AppStoreState)
 	}
 	if state != "" && !slices.Contains(attachBuildEditableStates, state) {
-		return &shared.HintedError{Err: attachErr, Hint: fmt.Sprintf(
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: attachErr, Hint: fmt.Sprintf(
 			"Version %s (%s) is %s, and App Store Connect changes a version's build only while it is %s. To change the build of a version in review, cancel its review submission first (find it with `asc review submissions-list --app APP_ID`, then `asc review submissions-cancel --id SUBMISSION_ID --confirm`).",
 			attrs.VersionString, attrs.Platform, state, strings.Join(attachBuildEditableStates, ", "),
-		)}
+		)}, "Read the target with asc versions view --version-id VERSION_ID and check active submissions with asc review submissions-list --app APP_ID. Attach the build only when the version is editable.")
 	}
 
 	holder, err := client.GetBuildAppStoreVersion(ctx, buildID)
@@ -69,8 +69,8 @@ func withAttachBuildConflictHint(ctx context.Context, client *asc.Client, versio
 	if !ok {
 		versionFlag = "VERSION"
 	}
-	return &shared.HintedError{Err: attachErr, Hint: fmt.Sprintf(
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: attachErr, Hint: fmt.Sprintf(
 		"Build %s is already the build of version %s (%s, id %s), and a build ships with one version only. Attach a build no version uses yet (`asc builds list --app APP_ID --version %s`), or upload a new build for %s.",
 		buildID, holder.Data.Attributes.VersionString, holderState, holderID, versionFlag, attrs.VersionString,
-	)}
+	)}, "This build is already attached to another version. Use asc builds list --app APP_ID --version VERSION to find an unused build for the target, or upload a new one.")
 }

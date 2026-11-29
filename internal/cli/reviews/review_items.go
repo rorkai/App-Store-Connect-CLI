@@ -742,8 +742,6 @@ func withReviewItemResolveHint(err error) error {
 	}) {
 		return err
 	}
-	return &shared.HintedError{
-		Err:  err,
-		Hint: "Only items App Review rejected (state REJECTED) take --resolved. See each item's state with `asc review items list --submission SUBMISSION_ID`. When none is REJECTED there is nothing to resolve: edit the version if the fix needs it, then resubmit with `asc review submissions-submit --id SUBMISSION_ID --confirm`.",
-	}
+	const hint = "Only items App Review rejected (state REJECTED) take --resolved. See each item's state with `asc review items list --submission SUBMISSION_ID`. When none is REJECTED there is nothing to resolve: edit the version if the fix needs it, then resubmit with `asc review submissions-submit --id SUBMISSION_ID --confirm`."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }
