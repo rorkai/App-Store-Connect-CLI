@@ -633,7 +633,8 @@ func newMissingWebSessionError(appleID, alternative string) error {
 		webTwoFactorCodeCommandEnv,
 		webAppleIDEnv,
 	)
-	return missingWebSessionErrorWithHint(appleID, hint, alternative)
+	return shared.WithJSONRecoveryHint(missingWebSessionErrorWithHint(appleID, hint, alternative),
+		"Sign in in a terminal with asc web auth login --apple-id EMAIL, or load an existing session with asc web auth import --file FILE.")
 }
 
 func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {

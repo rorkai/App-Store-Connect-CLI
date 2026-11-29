@@ -77,6 +77,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	var diagnosticErr error
 	var diagnosticHint string
 	var failureType string
+	var commandName string
 	if errorFormat == "json" {
 		originalStderr := d.IO.ErrOut
 		d = withQuietErrorStream(d)
@@ -84,7 +85,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		defer func() {
 			restoreDiagnostics()
 			if exitCode != ExitSuccess {
-				writeJSONError(originalStderr, exitCode, failureType, diagnosticErr, diagnosticHint)
+				writeJSONError(originalStderr, exitCode, failureType, commandName, diagnosticErr, diagnosticHint)
 			}
 		}()
 	}
@@ -272,7 +273,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		return ExitSuccess
 	}
 
-	commandName := getCommandName(root, args)
+	commandName = getCommandName(root, args)
 	if invalid, suggested, canonical, ok := commonCommandPathRecovery(root, analysis, args); ok {
 		diagnosticHint = "Use " + canonical + ". Run " + canonical + " --help for supported flags."
 		failureType = "unknown_command"

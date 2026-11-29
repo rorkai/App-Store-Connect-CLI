@@ -47,7 +47,8 @@ func newAutoSignInDisabledError(appleID, alternative string) error {
 		webNoAutoLoginEnv,
 		account,
 	)
-	return missingWebSessionErrorWithHint(appleID, hint, alternative)
+	return shared.WithJSONRecoveryHint(missingWebSessionErrorWithHint(appleID, hint, alternative),
+		"ASC_WEB_NO_AUTO_LOGIN requires a cached session. Sign in in a terminal with asc web auth login --apple-id EMAIL.")
 }
 
 // addAutoSignInStatus reports, for a missing or expired session, whether the

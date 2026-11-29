@@ -78,13 +78,18 @@ type jsonError struct {
 	RetryAfterSeconds int64  `json:"retry_after_seconds,omitempty"`
 }
 
-func writeJSONError(w io.Writer, exitCode int, failureType string, err error, hint string) {
+func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, err error, hint string) {
 	failure := jsonError{ExitCode: exitCode, HTTPStatus: httpStatusFromError(err)}
 	failure.Type, failure.Message, failure.Hint = safeJSONErrorDetails(exitCode, failureType, failure.HTTPStatus, err)
 	if recovery := shared.JSONRecoveryHint(err); recovery != "" && exitCode != ExitReadOnly {
 		failure.Hint = recovery
 		if failure.HTTPStatus == http.StatusTooManyRequests {
 			failure.Hint = "Wait for any reported delay. " + recovery
+		}
+	}
+	if exitCode != ExitReadOnly {
+		if recovery := errfmt.JSONRecoveryHint(commandName, err); recovery != "" {
+			failure.Hint = recovery
 		}
 	}
 	if exitCode == ExitUsage && errors.Is(err, api.ErrUnsupportedInputFlag) {

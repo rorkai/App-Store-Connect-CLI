@@ -246,7 +246,7 @@ func TestRunRejectsInvalidErrorFormatBeforeExecution(t *testing.T) {
 func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
 	var stderr bytes.Buffer
 	err := &shared.HintedError{Err: errors.New("private-provider-detail"), Hint: "private-text-only-hint"}
-	writeJSONError(&stderr, ExitError, "", err, "")
+	writeJSONError(&stderr, ExitError, "", "", err, "")
 
 	var envelope struct {
 		Error jsonError `json:"error"`
