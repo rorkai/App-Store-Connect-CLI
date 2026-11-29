@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -8,6 +9,37 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
+
+func TestPerformanceDiagnosticsListNotFoundJSONHint(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/private-build/diagnosticSignatures", "limit=200"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"code":"NOT_FOUND","detail":"private-provider-detail"}]}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "performance", "diagnostics", "list", "--build-id", "private-build", "--paginate")
+	if code != cmd.ExitNotFound || stdout != "" || len(reg.Requests()) != 1 {
+		t.Fatalf("exit = %d, stdout = %q, stderr = %q, requests = %d", code, stdout, stderr, len(reg.Requests()))
+	}
+	var envelope struct {
+		Error struct {
+			Type       string `json:"type"`
+			ExitCode   int    `json:"exit_code"`
+			HTTPStatus int    `json:"http_status"`
+			Hint       string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatalf("decode stderr %q: %v", stderr, err)
+	}
+	if envelope.Error.Type != "resource_not_found" || envelope.Error.ExitCode != cmd.ExitNotFound || envelope.Error.HTTPStatus != http.StatusNotFound {
+		t.Fatalf("unexpected error envelope: %s", stderr)
+	}
+	if strings.Contains(stderr, "private-build") || strings.Contains(stderr, "private-provider-detail") {
+		t.Fatalf("JSON stderr contains build or provider details: %s", stderr)
+	}
+	if !strings.Contains(envelope.Error.Hint, "asc builds info --build-id BUILD_ID") || !strings.Contains(envelope.Error.Hint, "may have no diagnostic data") {
+		t.Fatalf("missing diagnostics recovery guidance: %s", envelope.Error.Hint)
+	}
+}
 
 func TestPerformanceDiagnosticsListNotFoundHint(t *testing.T) {
 	const detail = "There is no resource of type '/v1/builds/{id}/diagnosticSignatures' with id 'build-1'"
