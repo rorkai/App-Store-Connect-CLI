@@ -128,6 +128,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."
+		if recoveryHint := analytics.SalesReportUnavailableHint(err); recoveryHint != "" {
+			hint = recoveryHint
+		}
 		if recoveryHint := assets.ScreenshotDeleteRecoveryHint(err); recoveryHint != "" {
 			hint = recoveryHint
 		}

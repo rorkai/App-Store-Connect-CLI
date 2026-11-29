@@ -20,6 +20,21 @@ var salesReportPacific = time.FixedZone("PST", -8*60*60)
 // Trends reports are generally available.
 const salesReportPublishHour = 8
 
+type salesReportUnavailableError struct{ error }
+
+func (e salesReportUnavailableError) Unwrap() error { return e.error }
+
+// SalesReportUnavailableHint returns JSON-safe guidance for a recognized missing sales report.
+func SalesReportUnavailableHint(err error) string {
+	if _, ok := errors.AsType[salesReportUnavailableError](err); !ok {
+		return ""
+	}
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok && apiErr != nil && isNoSalesDetail(apiErr) {
+		return "Apple reported no sales for this period. Check the report date. Use --allow-missing to get available=false when a report file is unavailable."
+	}
+	return "Apple says the report is not available yet. Check the report date and retry later, or use --allow-missing to get available=false."
+}
+
 // salesReportRetry holds the flags of the failed request that a suggested
 // command repeats with another --date.
 type salesReportRetry struct {

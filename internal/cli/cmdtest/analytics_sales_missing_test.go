@@ -124,6 +124,52 @@ func TestAnalyticsSalesAllowMissingDoesNotSwallowUnrelatedNotFound(t *testing.T)
 	}
 }
 
+func TestAnalyticsSalesJSONReportFailureHints(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		detail string
+		hint   string
+	}{
+		{"no sales", "There were no sales for the date specified. private-detail", "no sales"},
+		{"unavailable", "Report is not available yet. private-detail", "not available yet"},
+		{"unrelated", "The requested vendor was not found. private-detail", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client, requests := newSalesReportNotFoundTestClient(t, test.detail)
+			output := filepath.Join(t.TempDir(), "report.tsv.gz")
+			stdout, stderr, code := runWithDeps(t, client, "--error-format=json", "analytics", "sales",
+				"--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY", "--date", "2026-08-18", "--output", output)
+			if code != cmd.ExitNotFound || stdout != "" || *requests != 1 {
+				t.Fatalf("exit=%d stdout=%q stderr=%q requests=%d", code, stdout, stderr, *requests)
+			}
+			if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("output stat error = %v, want not-exist", err)
+			}
+			var envelope struct {
+				Error struct {
+					Type       string `json:"type"`
+					HTTPStatus int    `json:"http_status"`
+					Hint       string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" || envelope.Error.HTTPStatus != http.StatusNotFound || strings.Contains(stderr, "12345678") || strings.Contains(stderr, "private-detail") {
+				t.Fatalf("unexpected JSON error: %s", stderr)
+			}
+			hint := envelope.Error.Hint
+			if test.hint == "" {
+				if strings.Contains(hint, "--allow-missing") {
+					t.Fatalf("unrelated 404 gave unavailable-report guidance: %s", hint)
+				}
+			} else if !strings.Contains(hint, test.hint) || !strings.Contains(hint, "--allow-missing") || !strings.Contains(hint, "available=false") {
+				t.Fatalf("missing sales availability guidance: %s", hint)
+			}
+		})
+	}
+}
+
 func TestAnalyticsSalesReportFailureHints(t *testing.T) {
 	const (
 		noSales      = "There were no sales for the date specified."
