@@ -1418,7 +1418,7 @@ func TestMetadataPushRejectsAmbiguousAppInfoWithActionableRemediation(t *testing
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "metadata", "push",
 		"--app", "100000001", "--version", "1.2.3", "--platform", "IOS", "--dir", dir, "--dry-run")
 	checkSelectorRecovery(t, stdout, stderr, code, rootcmd.ExitUsage,
-		[]string{"asc apps info list --app APP_ID --paginate", "--app-info APP_INFO_ID"},
+		[]string{"asc apps info list --app APP_ID --output json", "--app-info APP_INFO_ID"},
 		[]string{"100000001", "appinfo-1", "appinfo-2", "1.2.3", dir})
 }
 

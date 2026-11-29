@@ -75,7 +75,7 @@ func (e *AmbiguousSelectionError) jsonRecoveryHint() string {
 	if e.Kind != "app info" {
 		return ""
 	}
-	hint := "List the app infos with asc apps info list --app APP_ID --paginate --output json."
+	hint := "List the app infos with asc apps info list --app APP_ID --output json."
 	switch e.Flag {
 	case "--info-id", "--app-info", "--app-info-id":
 		return hint + " Choose the matching data[].id and pass " + e.Flag + " APP_INFO_ID."
