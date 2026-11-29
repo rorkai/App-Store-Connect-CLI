@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -282,37 +283,38 @@ func TestRunSubscriptionsIntroductoryOffersCreatePartialFailureKeepsTerritoryCau
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_MAX_RETRIES", "0")
-			run := runSubscriptionPricingCommand(
-				t, func(w http.ResponseWriter, req *http.Request) {
-					w.Header().Set("Content-Type", "application/json")
-					switch {
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
-						fmt.Fprint(w, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`)
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
-						fmt.Fprint(w, `{"data":[{"type":"territories","id":"CAN"},{"type":"territories","id":"USA"}],"links":{}}`)
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers":
-						fmt.Fprint(w, `{"data":[],"links":{}}`)
-					case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
-						body, _ := io.ReadAll(req.Body)
-						if strings.Contains(string(body), `"id":"CAN"`) {
-							w.WriteHeader(test.status)
-							fmt.Fprint(w, test.body)
-							return
-						}
-						w.WriteHeader(http.StatusCreated)
-						fmt.Fprint(w, `{"data":{"type":"subscriptionIntroductoryOffers","id":"intro-usa"}}`)
-					default:
-						t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
-						w.WriteHeader(http.StatusInternalServerError)
+			server := func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/subscriptionAvailability":
+					fmt.Fprint(w, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
+					fmt.Fprint(w, `{"data":[{"type":"territories","id":"CAN"},{"type":"territories","id":"USA"}],"links":{}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers":
+					fmt.Fprint(w, `{"data":[],"links":{}}`)
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+					body, _ := io.ReadAll(req.Body)
+					if strings.Contains(string(body), `"id":"CAN"`) {
+						w.WriteHeader(test.status)
+						fmt.Fprint(w, test.body)
+						return
 					}
-				},
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprint(w, `{"data":{"type":"subscriptionIntroductoryOffers","id":"intro-usa"}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}
+			args := []string{
 				"subscriptions", "offers", "introductory", "create",
 				"--subscription-id", "8000000001",
 				"--all-territories",
 				"--offer-duration", "ONE_WEEK",
 				"--offer-mode", "FREE_TRIAL",
 				"--number-of-periods", "1",
-			)
+			}
+			run := runSubscriptionPricingCommand(t, server, args...)
 
 			if run.exitCode != test.wantExit {
 				t.Fatalf("exit code = %d, want %d; stderr=%q", run.exitCode, test.wantExit, run.stderr)
@@ -322,6 +324,19 @@ func TestRunSubscriptionsIntroductoryOffersCreatePartialFailureKeepsTerritoryCau
 			}
 			if !strings.Contains(run.stdout, `"created":1`) || !strings.Contains(run.stdout, `"territory":"CAN"`) {
 				t.Fatalf("stdout = %q, want summary with one created offer and the CAN failure", run.stdout)
+			}
+			machine := runSubscriptionPricingCommand(t, server, append([]string{"--error-format", "json"}, args...)...)
+			var envelope struct {
+				Error struct {
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(machine.stderr), &envelope); err != nil || machine.exitCode != run.exitCode || machine.stdout != run.stdout {
+				t.Fatalf("JSON changed the result: exit=%d stderr=%q stdout=%q JSON=%v", machine.exitCode, machine.stderr, machine.stdout, err)
+			}
+			if skips := strings.Contains(envelope.Error.Hint, "existing offers are skipped"); skips != (test.status == http.StatusTooManyRequests) ||
+				strings.Contains(machine.stderr, "8000000001") || strings.Contains(machine.stderr, "CAN") {
+				t.Fatalf("unexpected JSON retry advice: %s", machine.stderr)
 			}
 			if run.context.OutcomeKind != test.wantOutcome || int(run.context.HTTPStatus) != test.status {
 				t.Fatalf("telemetry context = %+v, want %s with HTTP %d", run.context, test.wantOutcome, test.status)

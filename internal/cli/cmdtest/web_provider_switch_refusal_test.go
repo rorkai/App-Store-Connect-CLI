@@ -93,6 +93,21 @@ func TestWebProviderSwitchRefusedEndToEnd(t *testing.T) {
 			if !strings.HasPrefix(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to start with %q", stderr, test.wantStderr)
 			}
+			jsonOut, jsonErr := captureOutput(t, func() {
+				code = rootcmd.Run(append([]string{"--error-format", "json"}, args...), "1.2.3")
+			})
+			var envelope struct {
+				Error struct {
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(jsonErr), &envelope); err != nil || jsonOut != "" || code != test.wantExit {
+				t.Fatalf("unexpected JSON refusal: exit=%d out=%q err=%v stderr=%q", code, jsonOut, err, jsonErr)
+			}
+			givesLogin := strings.Contains(envelope.Error.Hint, "asc web auth login --provider-id PROVIDER_ID")
+			if givesLogin != (test.wantExit == rootcmd.ExitUsage) || strings.Contains(jsonErr, "TEAM222") || strings.Contains(jsonErr, "user@example.com") {
+				t.Fatalf("unexpected JSON provider recovery %q", jsonErr)
+			}
 			for _, request := range requests {
 				if request != "GET /olympus/v1/session" {
 					t.Fatalf("requests = %v, want only session reads", requests)

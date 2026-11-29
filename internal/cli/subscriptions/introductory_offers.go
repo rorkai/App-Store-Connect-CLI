@@ -578,7 +578,8 @@ func createSubscriptionIntroductoryOffersForAllTerritories(
 				Err:  err,
 				Hint: fmt.Sprintf("App Store Connect rate-limited %d territor%s; rerun the same command later. Territories that already have an introductory offer are skipped.", rateLimited, pluralizeIntroductoryOfferCreateTerritories(rateLimited)),
 			}
-			return shared.NewReportedError(shared.NewErrorWithCause(hinted, cause))
+			return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)),
+				"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan.")
 		}
 		return shared.NewReportedError(shared.NewErrorWithCause(err, cause))
 	}

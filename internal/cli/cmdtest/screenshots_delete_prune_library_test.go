@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Deleting a screenshot removes its placement but leaves the Asset Library
@@ -75,10 +77,12 @@ func TestScreenshotsDeletePruneLibraryReportsImageDeleteFailure(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.DELETE("/v1/appScreenshots/shot-1"), asctest.JSON(http.StatusNoContent, ""))
-	reg.Register(asctest.GET("/v1/appAssetLibraryImages/shot-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAssetLibraryImages","id":"shot-1"}}`))
-	reg.Register(asctest.GET("/v1/appAssetLibraryImages/shot-1/placements", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
-	reg.Register(asctest.DELETE("/v1/appAssetLibraryImages/shot-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The asset cannot be deleted","detail":"The asset cannot be deleted in its current state."}]}`))
+	for range 2 {
+		reg.Register(asctest.DELETE("/v1/appScreenshots/shot-1"), asctest.JSON(http.StatusNoContent, ""))
+		reg.Register(asctest.GET("/v1/appAssetLibraryImages/shot-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appAssetLibraryImages","id":"shot-1"}}`))
+		reg.Register(asctest.GET("/v1/appAssetLibraryImages/shot-1/placements", "limit=1"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+		reg.Register(asctest.DELETE("/v1/appAssetLibraryImages/shot-1"), asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The asset cannot be deleted","detail":"The asset cannot be deleted in its current state."}]}`))
+	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "screenshots", "delete", "--id", "shot-1", "--confirm", "--prune-library", "--output", "json")
 	if code == cmd.ExitSuccess {
@@ -95,6 +99,22 @@ func TestScreenshotsDeletePruneLibraryReportsImageDeleteFailure(t *testing.T) {
 	const wantStdout = `{"id":"shot-1","deleted":true,"libraryImage":{"id":"shot-1","state":"deleteFailed","error":"The asset cannot be deleted: The asset cannot be deleted in its current state."}}`
 	if strings.TrimSpace(stdout) != wantStdout {
 		t.Fatalf("stdout = %s, want the partial receipt %s", stdout, wantStdout)
+	}
+	out, machine, machineCode := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "screenshots", "delete", "--id", "shot-1", "--confirm", "--prune-library", "--output", "json")
+	var envelope struct {
+		Error struct {
+			Hint string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(machine), &envelope); err != nil {
+		t.Fatalf("decode JSON error: %v, stderr %q", err, machine)
+	}
+	if machineCode != code || out != stdout || len(reg.Requests()) != 8 {
+		t.Fatalf("JSON mode changed outcome: exit %d, stdout %q, requests %v", machineCode, out, reg.Requests())
+	}
+	if hint := envelope.Error.Hint; !strings.Contains(hint, "asc asset-library images placements --id IMAGE_ID --paginate") ||
+		!strings.Contains(hint, "asc asset-library images delete --id IMAGE_ID --confirm") || strings.Contains(machine, "shot-1") {
+		t.Fatalf("missing safe image-only recovery: %s", machine)
 	}
 }
 
@@ -135,6 +155,11 @@ func TestScreenshotsDeletePruneLibraryKeepsImageOnUnclearAnswer(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), `asc asset-library images placements --id "shot-1"`) {
 				t.Fatalf("error = %q, want it to point at the placements check", err.Error())
+			}
+
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, "asc asset-library images placements --id IMAGE_ID --paginate") || strings.Contains(hint, "images delete") || strings.Contains(hint, "shot-1") {
+				t.Fatalf("missing safe inspect-only recovery %q", hint)
 			}
 			if strings.Contains(err.Error(), `images delete --id "shot-1" --confirm`) {
 				t.Fatalf("error = %q, want no unchecked delete command", err.Error())

@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
@@ -370,6 +371,14 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 			}
 			if len(fake.placedAssets) != test.placed {
 				t.Fatalf("placed %v, want %d", fake.placedAssets, test.placed)
+			}
+
+			if test.fake.failPlacementFor != "" {
+				hint := shared.JSONRecoveryHint(err)
+				if !strings.Contains(hint, "asc localizations placements list --localization-id LOCALIZATION_ID --placement-group GROUP") ||
+					!strings.Contains(hint, "only missing placements") || strings.Contains(hint, "asset-2") || strings.Contains(hint, "02.png") {
+					t.Fatalf("missing safe placement-only recovery %q", hint)
+				}
 			}
 			receipt := decodeLibraryReceipt(t, stdout)
 			if receipt.Complete || receipt.Ordered {

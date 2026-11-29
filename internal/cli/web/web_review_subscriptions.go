@@ -77,12 +77,12 @@ func reviewSubscriptionState(subscription webcore.ReviewSubscription) string {
 // ReportedError or the command exits silently.
 func reviewSubscriptionUnknownAttachmentError(operation, appID, subscriptionID string) error {
 	return shared.WithDiagnostic(
-		fmt.Errorf(
+		shared.WithJSONRecoveryHint(fmt.Errorf(
 			"web review subscriptions %s: App Store Connect did not return the next-version attachment state for subscription %q; check it with `asc web review subscriptions list --app \"%s\"`, then retry",
 			operation,
 			strings.TrimSpace(subscriptionID),
 			appID,
-		),
+		), "Check the current attachment with asc web review subscriptions list --app APP_ID before retrying."),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)
@@ -116,8 +116,10 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 		valueOrNA(appID),
 	)
 	fmt.Fprintln(d.IO.ErrOut, "Hint: Apple only allows this attach flow after the subscription reaches READY_TO_SUBMIT.")
+	recovery := reviewSubscriptionReadinessRecovery
 	switch state {
 	case "MISSING_METADATA":
+		recovery = "Compare the API state with asc subscriptions view --id SUBSCRIPTION_ID. " + reviewSubscriptionMetadataRecovery
 		printReviewSubscriptionMissingMetadataHints(d, fmt.Sprintf("`asc subscriptions view --id %q`", subscriptionID))
 		fmt.Fprintf(
 			d.IO.ErrOut,
@@ -126,18 +128,19 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 			reviewSubscriptionVersionItemCommand,
 		)
 	case "":
+		recovery = "Check the current readiness with asc web review subscriptions list --app APP_ID before retrying."
 		fmt.Fprintln(d.IO.ErrOut, "Hint: Refresh App Store Connect or rerun `asc web review subscriptions list` to confirm the current readiness state before retrying.")
 	default:
 		fmt.Fprintln(d.IO.ErrOut, "Hint: Complete the outstanding App Store Connect action for this subscription, then retry once it reaches READY_TO_SUBMIT.")
 	}
 
-	return shared.NewNotConfiguredReportedError(
+	return shared.WithJSONRecoveryHint(shared.NewNotConfiguredReportedError(
 		fmt.Errorf(
 			"web review subscriptions attach: subscription %q is %s; Apple only allows attach once it reaches READY_TO_SUBMIT",
 			subscriptionID,
 			state,
 		),
-	)
+	), recovery)
 }
 
 // reviewSubscriptionBrokerRefusalError explains a broker's 403 refusal of
@@ -161,11 +164,13 @@ func reviewSubscriptionBrokerRefusalError(operation string, err error, notAttach
 		each = " for each subscription"
 	}
 	outcome := "nothing was attached"
+	recovery := "Verify the intended subscriptions. Use --review-items with an authorized App Store Connect API key or attach in App Store Connect."
 	if len(attached) > 0 {
+		recovery = "Some subscriptions were attached. Inspect the current attachment with asc web review subscriptions list --app APP_ID. Use --review-items with an authorized App Store Connect API key only for remaining subscriptions."
 		outcome = fmt.Sprintf("%s attached before the refusal; %s did not", shared.SanitizeTerminal(strings.Join(attached, ", ")), shared.SanitizeTerminal(strings.Join(notAttached, ", ")))
 	}
 	return shared.WithDiagnostic(
-		&shared.HintedError{
+		shared.WithJSONRecoveryHint(&shared.HintedError{
 			Err: fmt.Errorf(
 				"web review subscriptions %s: this Apple session can't submit subscriptions for review: the web session broker lending it refused POST /iris/v1/subscriptionSubmissions, so %s: %w",
 				operation,
@@ -177,11 +182,16 @@ func reviewSubscriptionBrokerRefusalError(operation string, err error, notAttach
 				each,
 				subscriptionID,
 			),
-		},
+		}, recovery),
 		shared.DiagnosticDependencyFailed,
 		"",
 	)
 }
+
+const (
+	reviewSubscriptionReadinessRecovery = "Check readiness with asc validate subscriptions --app APP_ID and address the outstanding requirements before retrying."
+	reviewSubscriptionMetadataRecovery  = "If the API reports READY_TO_SUBMIT, list the versions with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID. Verify the intended draft and add the eligible version with asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id VERSION_ID."
+)
 
 const reviewSubscriptionVersionItemCommand = "`asc review items add --submission \"SUBMISSION_ID\" --item-type subscriptionVersions --item-id \"VERSION_ID\"`"
 
@@ -568,7 +578,9 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 			break
 		}
 	}
+	recovery := reviewSubscriptionReadinessRecovery
 	if missingMetadata {
+		recovery = "Compare the API state with asc subscriptions list --group-id GROUP_ID. " + reviewSubscriptionMetadataRecovery
 		printReviewSubscriptionMissingMetadataHints(d, fmt.Sprintf("`asc subscriptions list --group-id %q`", strings.TrimSpace(groupID)))
 		fmt.Fprintf(
 			d.IO.ErrOut,
@@ -577,12 +589,12 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 		)
 	}
 
-	return shared.NewNotConfiguredReportedError(
+	return shared.WithJSONRecoveryHint(shared.NewNotConfiguredReportedError(
 		fmt.Errorf(
 			"web review subscriptions attach-group: group %q has no READY_TO_SUBMIT subscriptions to attach",
 			groupID,
 		),
-	)
+	), recovery)
 }
 
 func loadReviewSubscriptionsWithLabelWith(ctx context.Context, d *shared.Deps, client *webcore.Client, appID, label string) ([]webcore.ReviewSubscription, error) {

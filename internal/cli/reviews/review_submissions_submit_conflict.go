@@ -54,6 +54,7 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 	editable := slices.IndexFunc(versions.Data, func(version asc.Resource[asc.AppStoreVersionAttributes]) bool {
 		return slices.Contains(reviewSubmissionEditableVersionStates, submissionVersionState(version.Attributes))
 	})
+	recovery := "The first submission for this platform needs an app version. Find the editable version with asc versions list --app APP_ID --platform PLATFORM."
 	if editable >= 0 {
 		version := versions.Data[editable]
 		hint += fmt.Sprintf(" Add version %s (%s) with `asc review items add --submission %s --item-type appStoreVersions --item-id %s`, then submit again.",
@@ -61,8 +62,10 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 	} else {
 		hint += fmt.Sprintf(" Create one with `asc versions create --app %s --version VERSION --platform %s`, add it with `asc review items add --submission %s --item-type appStoreVersions --item-id VERSION_ID`, then submit again.",
 			appID, platform, submissionID)
+		recovery += " If none exists, create the intended version with asc versions create --app APP_ID --version VERSION --platform PLATFORM."
 	}
-	return &shared.HintedError{Err: submitErr, Hint: hint}
+	recovery += " After verifying the draft and version, add it with asc review items add --submission SUBMISSION_ID --item-type appStoreVersions --item-id VERSION_ID before submitting again."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
 }
 
 // submissionVersionState prefers appVersionState, which replaces the
