@@ -15,6 +15,20 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+const screenshotDeleteNotFoundHint = "Refresh the set with asc screenshots list --set-id SET_ID --paginate --output json. Use a screenshot ID from data[].id and verify the target before retrying."
+
+type screenshotDeleteNotFoundError struct{ error }
+
+func (e screenshotDeleteNotFoundError) Unwrap() error { return e.error }
+
+// ScreenshotDeleteRecoveryHint returns safe guidance for a missing screenshot placement.
+func ScreenshotDeleteRecoveryHint(err error) string {
+	if _, ok := errors.AsType[screenshotDeleteNotFoundError](err); ok {
+		return screenshotDeleteNotFoundHint
+	}
+	return ""
+}
+
 // NewAssetsScreenshotsDeleteCommand returns the screenshot delete subcommand.
 func NewAssetsScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("delete", flag.ExitOnError)
@@ -69,6 +83,9 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			if err := client.DeleteAppScreenshot(requestCtx, screenshotID); err != nil {
+				if asc.IsNotFound(err) {
+					err = &shared.HintedError{Err: screenshotDeleteNotFoundError{err}, Hint: screenshotDeleteNotFoundHint}
+				}
 				return fmt.Errorf("screenshots delete: %w", err)
 			}
 
