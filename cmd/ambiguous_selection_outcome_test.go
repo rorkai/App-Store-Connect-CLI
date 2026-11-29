@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +27,7 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 		args          []string
 		wantStderr    string
 		wantParameter string
+		checkJSONHint bool
 	}{
 		{
 			name:          "app name matches several apps",
@@ -38,6 +40,13 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 			args:          []string{"review", "status", "--app", "123456789", "--version", "1.0"},
 			wantStderr:    `pass --platform with one of:`,
 			wantParameter: "--platform",
+		},
+		{
+			name:          "download has several analytics segments",
+			args:          []string{"analytics", "download", "--request-id", "11111111-2222-4333-8444-555555555555", "--instance-id", "fixture-instance", "--segment-id", ""},
+			wantStderr:    "Use --all-segments --output-dir PATH to download the complete report instance.",
+			wantParameter: "--segment-id",
+			checkJSONHint: true,
 		},
 	}
 	for _, test := range tests {
@@ -53,6 +62,9 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 					return
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps":
 					_, _ = w.Write([]byte(twoApps))
+					return
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReportInstances/fixture-instance/segments":
+					_, _ = w.Write([]byte(`{"data":[{"type":"analyticsReportSegments","id":"fixture-segment-one"},{"type":"analyticsReportSegments","id":"fixture-segment-two"}]}`))
 					return
 				}
 				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
@@ -90,6 +102,32 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 				gotContext.DiagnosticCode != string(shared.DiagnosticInvalidInput) ||
 				gotContext.FailureParameter != test.wantParameter {
 				t.Fatalf("telemetry exit=%d context=%+v, want expected_negative validation invalid_input on %s", gotExitCode, gotContext, test.wantParameter)
+			}
+			if test.checkJSONHint {
+				stdout, stderr := captureCommandOutput(t, func() {
+					args := append([]string{"--error-format", "json"}, test.args...)
+					if code := Run(args, "4.0.0"); code != ExitError {
+						t.Fatalf("Run() exit code = %d, want %d", code, ExitError)
+					}
+				})
+				var envelope struct {
+					Error jsonError `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatal(err)
+				}
+				if stdout != "" || strings.Contains(stderr, "fixture-instance") || strings.Contains(stderr, "fixture-segment") ||
+					envelope.Error.Type != "command_failed" || envelope.Error.ExitCode != ExitError {
+					t.Fatalf("unexpected output: stdout=%q stderr=%q", stdout, stderr)
+				}
+				for _, want := range []string{
+					"asc analytics instances links --instance-id INSTANCE_ID --paginate --output json", "data[].id",
+					"--segment-id", "--all-segments --output-dir NEW_DIRECTORY", "omit --output and --segment-id",
+				} {
+					if !strings.Contains(envelope.Error.Hint, want) {
+						t.Fatalf("hint %q is missing %q", envelope.Error.Hint, want)
+					}
+				}
 			}
 		})
 	}

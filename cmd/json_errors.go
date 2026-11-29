@@ -132,6 +132,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			kind, message, hint = "request_failed", "The provider rejected the request.", "Check the HTTP status and verify the outcome before repeating any write."
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
+			if choice, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok && choice.Kind == "segment" && choice.Flag == "--segment-id" {
+				hint = "List segment IDs with asc analytics instances links --instance-id INSTANCE_ID --paginate --output json. Use data[].id for --segment-id. To download the complete report, pass --all-segments --output-dir NEW_DIRECTORY and omit --output and --segment-id."
+			}
 		}
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
