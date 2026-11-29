@@ -584,7 +584,11 @@ func writeSigningStateJSON(stateDir, relativePath string, value any, overwrite b
 }
 
 func readSigningPlanArtifact(d *shared.Deps, path string) (signingReconcilePlanArtifact, error) {
-	return readSigningPlanArtifactWithUsage(path, d.UsageError)
+	plan, err := readSigningPlanArtifactWithUsage(path, d.UsageError)
+	if errors.Is(err, flag.ErrHelp) {
+		err = shared.WithJSONRecoveryHint(err, "Check the selected protected plan file. If it is missing or stale, regenerate it with asc signing reconcile plan --archive-path ARCHIVE --devices-file DEVICES_FILE and review the new plan before applying.")
+	}
+	return plan, err
 }
 
 func readSigningPlanArtifactSilent(path string) (signingReconcilePlanArtifact, error) {
