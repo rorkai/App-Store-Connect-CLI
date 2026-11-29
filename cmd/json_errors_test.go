@@ -259,3 +259,19 @@ func TestJSONErrorOmitsUnreviewedTextHint(t *testing.T) {
 		t.Fatalf("unexpected envelope: %s", stderr.String())
 	}
 }
+
+func TestJSONScopedRecoveryRetainsBearerRenewal(t *testing.T) {
+	const recovery = "Verify the upload before using the retry receipt."
+	var stderr bytes.Buffer
+	err := shared.WithJSONRecoveryHint(asc.ErrBearerTokenExpired, recovery)
+	writeJSONError(&stderr, ExitAuth, "", "asc screenshots upload", err, "")
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if envelope.Error.ExitCode != ExitAuth || !strings.Contains(envelope.Error.Hint, recovery) || !strings.Contains(envelope.Error.Hint, "Set ASC_BEARER_TOKEN to a new token") {
+		t.Fatalf("JSON error lost retry or renewal guidance: %s", stderr.String())
+	}
+}

@@ -1130,12 +1130,12 @@ Examples:
 				return webReviewReplySendError(trimmedThreadID, strings.TrimSpace(draft.ID), err)
 			}
 			if sent == nil || strings.TrimSpace(sent.ID) == "" {
-				return fmt.Errorf("web review reply failed: send response returned no message id; send outcome may be ambiguous and must not be retried")
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: send response returned no message id; send outcome may be ambiguous and must not be retried"), uncertainReviewReplyJSONRecovery)
 			}
 
 			messages, err := client.ListResolutionCenterMessages(requestCtx, trimmedThreadID, false)
 			if err != nil {
-				return fmt.Errorf("web review reply failed: message %s was sent but post-read verification failed; do not retry automatically: %w", sent.ID, err)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read verification failed; do not retry automatically: %w", sent.ID, err), uncertainReviewReplyJSONRecovery)
 			}
 			verified := false
 			for _, candidate := range messages {
@@ -1145,7 +1145,7 @@ Examples:
 				}
 			}
 			if !verified {
-				return fmt.Errorf("web review reply failed: message %s was sent but post-read did not return it; do not retry automatically", sent.ID)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply failed: message %s was sent but post-read did not return it; do not retry automatically", sent.ID), uncertainReviewReplyJSONRecovery)
 			}
 
 			result := &asc.WebReviewReplyResult{
@@ -1155,7 +1155,8 @@ Examples:
 				Verified:  true,
 			}
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
-				return fmt.Errorf("web review reply message %s was sent and verified, but receipt output failed; do not retry automatically: %w", result.MessageID, err)
+				return shared.WithJSONRecoveryHint(fmt.Errorf("web review reply message %s was sent and verified, but receipt output failed; do not retry automatically: %w", result.MessageID, err),
+					"The reply was sent and verified. Do not send it again. Use asc web review threads --app APP_ID to retrieve it.")
 			}
 			return nil
 		},

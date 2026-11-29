@@ -225,10 +225,18 @@ var conflictNextSteps = map[string]string{
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 }
 
-func JSONRecoveryHint(path string, err error) string {
-	switch {
-	case errors.Is(err, asc.ErrBearerTokenExpired), errors.Is(err, asc.ErrInvalidBearerToken), errors.Is(err, asc.ErrBearerTokenRenewal):
+func JSONBearerTokenRecoveryHint(err error) string {
+	if errors.Is(err, asc.ErrBearerTokenExpired) || errors.Is(err, asc.ErrInvalidBearerToken) || errors.Is(err, asc.ErrBearerTokenRenewal) {
 		return bearerTokenHint
+	}
+	return ""
+}
+
+func JSONRecoveryHint(path string, err error) string {
+	if hint := JSONBearerTokenRecoveryHint(err); hint != "" {
+		return hint
+	}
+	switch {
 	case errors.Is(err, config.ErrSymlinkedConfig):
 		return symlinkedConfigHint
 	case errors.Is(err, shared.ErrMissingAuth):

@@ -101,6 +101,10 @@ func TestWebReviewReplyReportsConfirmedMessageWhenReceiptOutputFails(t *testing.
 	if !strings.Contains(commandErr.Error(), "do not retry automatically") {
 		t.Fatalf("output error = %v, want no-retry guidance", commandErr)
 	}
+	hint := shared.JSONRecoveryHint(commandErr)
+	if !strings.Contains(hint, "sent and verified") || !strings.Contains(hint, "Do not send it again") || strings.Contains(hint, "message-1") {
+		t.Fatalf("unexpected JSON recovery after stdout failure: %q", hint)
+	}
 	wantPaths := []string{
 		"/iris/v1/resolutionCenterDraftMessages",
 		"/iris/v1/resolutionCenterMessages",
@@ -457,6 +461,35 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 			rejectErr: []string{"was not sent"},
 			wantJSON:  []string{"outcome is unknown", "asc web review threads --app APP_ID", "before retrying"},
 		},
+		{
+			name: "accepted send without message ID",
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
+				{method: http.MethodPost, path: sendPath, status: http.StatusCreated, body: `{"data":{"type":"resolutionCenterMessages","attributes":{}}}`},
+			},
+			wantErr:  []string{"send response did not include a resource id"},
+			wantJSON: []string{"may already have been sent", "asc web review threads --app APP_ID", "Do not send it again"},
+		},
+		{
+			name: "accepted send then verification denied",
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
+				{method: http.MethodPost, path: sendPath, status: http.StatusCreated, body: `{"data":{"id":"message-1","type":"resolutionCenterMessages","attributes":{}}}`},
+				{method: http.MethodGet, path: "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterMessages", status: http.StatusUnauthorized, body: `{"errors":[{"status":"401","detail":"fixture-private-auth"}]}`},
+			},
+			wantErr:  []string{"was sent but post-read verification failed"},
+			wantJSON: []string{"may already have been sent", "asc web review threads --app APP_ID", "Do not send it again"},
+		},
+		{
+			name: "accepted send then readback missing",
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
+				{method: http.MethodPost, path: sendPath, status: http.StatusCreated, body: `{"data":{"id":"message-1","type":"resolutionCenterMessages","attributes":{}}}`},
+				{method: http.MethodGet, path: "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterMessages", status: http.StatusOK, body: `{"data":[]}`},
+			},
+			wantErr:  []string{"was sent but post-read did not return it"},
+			wantJSON: []string{"may already have been sent", "asc web review threads --app APP_ID", "Do not send it again"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -496,7 +529,7 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 					t.Errorf("JSON hint %q is missing %q", jsonHint, want)
 				}
 			}
-			for _, private := range []string{"thread-1", "draft-0", "draft-1", "Older reply", "Reply body", "UNEXPECTED_ERROR"} {
+			for _, private := range []string{"thread-1", "draft-0", "draft-1", "Older reply", "Reply body", "UNEXPECTED_ERROR", "message-1", "fixture-private-auth"} {
 				if strings.Contains(jsonHint, private) {
 					t.Errorf("JSON hint contains private data: %q", jsonHint)
 				}
