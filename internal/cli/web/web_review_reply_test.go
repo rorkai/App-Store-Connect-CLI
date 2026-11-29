@@ -397,14 +397,18 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 		existingGet = "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterDraftMessage"
 	)
 	tests := []struct {
-		name      string
-		responses []webReviewDraftHTTPResponse
-		wantErr   []string
-		rejectErr []string
-		wantHint  []string
+		name         string
+		responses    []webReviewDraftHTTPResponse
+		wantErr      []string
+		rejectErr    []string
+		wantHint     []string
+		wantJSON     []string
+		allowDiscard bool
 	}{
 		{
-			name: "send refused after resubmission",
+			name:         "send refused after resubmission",
+			allowDiscard: true,
+			wantJSON:     []string{"was not sent", "asc review status --app APP_ID", "asc web review threads --app APP_ID --drafts"},
 			responses: []webReviewDraftHTTPResponse{
 				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
 				{method: http.MethodPost, path: sendPath, status: http.StatusConflict, body: `{"errors":[{"status":"409","code":"STATE_ERROR"}]}`},
@@ -418,7 +422,9 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "thread already has a draft",
+			name:         "thread already has a draft",
+			allowDiscard: true,
+			wantJSON:     []string{"one unsent draft", "asc web review threads --app APP_ID --drafts"},
 			responses: []webReviewDraftHTTPResponse{
 				{method: http.MethodPost, path: draftPath, status: http.StatusConflict, body: `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS"}]}`},
 				{method: http.MethodGet, path: existingGet, status: http.StatusOK, body: webReviewDraftResponse("draft-0", "Older reply")},
@@ -432,13 +438,24 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "send server error stays ambiguous",
+			name:     "send server error stays ambiguous",
+			wantJSON: []string{"outcome is unknown", "asc web review threads --app APP_ID", "before retrying"},
 			responses: []webReviewDraftHTTPResponse{
 				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
 				{method: http.MethodPost, path: sendPath, status: http.StatusInternalServerError, body: `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR"}]}`},
 			},
 			wantErr:   []string{"draft draft-1 was created but send outcome is unknown", "do not retry automatically"},
 			rejectErr: []string{"was not sent"},
+		},
+		{
+			name: "send timeout stays ambiguous",
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
+				{method: http.MethodPost, path: sendPath, err: context.DeadlineExceeded},
+			},
+			wantErr:   []string{"send outcome is unknown"},
+			rejectErr: []string{"was not sent"},
+			wantJSON:  []string{"outcome is unknown", "asc web review threads --app APP_ID", "before retrying"},
 		},
 	}
 	for _, test := range tests {
@@ -473,9 +490,48 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 					t.Errorf("hint = %q, want %q", hint, want)
 				}
 			}
+			jsonHint := shared.JSONRecoveryHint(commandErr)
+			for _, want := range test.wantJSON {
+				if !strings.Contains(jsonHint, want) {
+					t.Errorf("JSON hint %q is missing %q", jsonHint, want)
+				}
+			}
+			for _, private := range []string{"thread-1", "draft-0", "draft-1", "Older reply", "Reply body", "UNEXPECTED_ERROR"} {
+				if strings.Contains(jsonHint, private) {
+					t.Errorf("JSON hint contains private data: %q", jsonHint)
+				}
+			}
+			const deleteTemplate = "asc web review drafts delete --app APP_ID --thread-id THREAD_ID --draft-id DRAFT_ID --confirm"
+			if strings.Contains(jsonHint, deleteTemplate) != test.allowDiscard ||
+				test.allowDiscard && strings.Index(jsonHint, "If that exact unsent draft is safe to discard") <= strings.Index(jsonHint, "Inspect the thread") {
+				t.Fatalf("unexpected JSON guidance for draft safety: %q", jsonHint)
+			}
 			if len(*requested) != len(test.responses) {
 				t.Fatalf("requests = %#v, want exactly %d", *requested, len(test.responses))
 			}
 		})
+	}
+}
+
+func TestDefiniteUnsentJSONRecoveryRunsExactDraftDelete(t *testing.T) {
+	err := webReviewReplySendError("thread-1", "draft-1", &webcore.APIError{Status: http.StatusConflict})
+	hint := shared.JSONRecoveryHint(err)
+	_, quoted, found := strings.Cut(hint, "`")
+	example, _, closed := strings.Cut(quoted, "`")
+	const prefix = "asc web review drafts delete "
+	if !found || !closed || !strings.HasPrefix(example, prefix) {
+		t.Fatalf("expected a draft-delete command in the JSON hint, got %q", hint)
+	}
+	flags := strings.Fields(strings.NewReplacer("APP_ID", "app-1", "THREAD_ID", "thread-1", "DRAFT_ID", "draft-1").Replace(strings.TrimPrefix(example, prefix)))
+	requests := stubWebReviewDraftSequence(t, []webReviewDraftHTTPResponse{
+		{method: http.MethodGet, path: "/iris/v1/apps/app-1/resolutionCenterThreads", status: http.StatusOK, body: webReviewDraftSingleThreadFixture},
+		{method: http.MethodGet, path: "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterDraftMessage", status: http.StatusOK, body: webReviewDraftResponse("draft-1", "fixture draft")},
+		{method: http.MethodDelete, path: "/iris/v1/resolutionCenterDraftMessages/draft-1", status: http.StatusNoContent},
+		{method: http.MethodGet, path: "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterDraftMessage", status: http.StatusOK, body: `{"data":null}`},
+	})
+	command, d := webReviewDraftCommand(t, "delete", append(flags, "--output", "json")...)
+	stdout, _ := runWebReviewCommand(t, d, func() error { return command.Exec(context.Background(), nil) })
+	if len(*requests) != 4 || !strings.Contains(stdout, `"action":"deleted"`) || !strings.Contains(stdout, `"verified":true`) {
+		t.Fatalf("expected an exact verified deletion in the fixture, got requests %v and receipt %q", *requests, stdout)
 	}
 }

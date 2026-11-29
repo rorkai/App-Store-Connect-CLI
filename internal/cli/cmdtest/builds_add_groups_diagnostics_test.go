@@ -351,13 +351,18 @@ func TestBuildsAddGroupsSubmitBlocksInFlightReviewBeforeAnyPost(t *testing.T) {
 }
 
 func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
-	fixture := newAddGroupsDiagnosticsFixture(t).
-		groups(addGroupsExternalGroupsBody).
-		build(http.StatusOK, addGroupsReadyBuildBody).
-		detail(http.StatusOK, addGroupsReadyDetailBody).
-		post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready.","meta":{"associatedErrors":{"betaGroups":[{"code":"BETA_GROUP_INVALID","detail":"The selected beta group is not eligible."}]}}}]}`).
-		build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"FAILED","expired":false}}}`).
-		detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"MISSING_EXPORT_COMPLIANCE"}}}`)
+	newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
+		t.Helper()
+		return (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+			groups(addGroupsExternalGroupsBody).
+			build(http.StatusOK, addGroupsReadyBuildBody).
+			detail(http.StatusOK, addGroupsReadyDetailBody).
+			post(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready.","meta":{"associatedErrors":{"betaGroups":[{"code":"BETA_GROUP_INVALID","detail":"The selected beta group is not eligible."}]}}}]}`).
+			build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"FAILED","expired":false}}}`).
+			detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"MISSING_EXPORT_COMPLIANCE"}}}`)
+	}
+	fixture := newFixture(t)
+	fixture.reg.Install()
 	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
 	if runErr == nil {
 		t.Fatal("expected HTTP 422 failure")
@@ -401,6 +406,17 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 	if codeAt, associatedAt := strings.Index(stderr, "(STATE_ERROR.ENTITY_STATE_INVALID)"), strings.Index(stderr, "Associated errors"); codeAt < 0 || associatedAt < 0 || codeAt > associatedAt {
 		t.Fatalf("top-level code must precede associated errors: %q", stderr)
 	}
+	t.Run("json", func(t *testing.T) {
+		fixture := newFixture(t)
+		stdout, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
+			"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
+		if code != rootcmd.ExitHTTPUnprocessable || stdout != "" || !reflect.DeepEqual(fixture.requests(), wantRequests) {
+			t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, fixture.requests())
+		}
+		checkStateRecoveryHint(t, stderr, rootcmd.ExitHTTPUnprocessable, http.StatusUnprocessableEntity,
+			[]string{"asc builds info --build-id BUILD_ID", "processing", "export compliance"},
+			[]string{"build-1", "group-1", "The selected beta group is not eligible"})
+	})
 }
 
 func TestBuildsAddGroups422NamesInternalGroupWithAccessToAllBuilds(t *testing.T) {

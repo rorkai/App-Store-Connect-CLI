@@ -393,6 +393,7 @@ func TestResolveWebSessionForCommandRequestContextFollowsParentCancellation(t *t
 }
 
 func TestWithWebAuthHintCoversSessionInfoAuthStatus(t *testing.T) {
+	t.Setenv("ASC_WEB_SESSION_SOURCE", "")
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		session := &webcore.AuthSession{Client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return &http.Response{StatusCode: status, Body: http.NoBody, Header: http.Header{}}, nil
@@ -401,9 +402,14 @@ func TestWithWebAuthHintCoversSessionInfoAuthStatus(t *testing.T) {
 		if err == nil {
 			t.Fatalf("SelectProvider() error = nil, want session info status %d", status)
 		}
-		if got := withWebAuthHint(err, "web apps list").Error(); !strings.Contains(got, "run 'asc web auth login'") {
+		reported := withWebAuthHint(err, "web apps list")
+		if got := reported.Error(); !strings.Contains(got, "run 'asc web auth login'") {
 			t.Fatalf("withWebAuthHint() = %q, want the web auth login hint for status %d", got, status)
 		}
+		if hint := shared.JSONRecoveryHint(reported); !strings.Contains(hint, "asc web auth login") || strings.Contains(hint, "123456") {
+			t.Fatalf("expected safe sign-in guidance for %d, got %q", status, hint)
+		}
+
 	}
 }
 

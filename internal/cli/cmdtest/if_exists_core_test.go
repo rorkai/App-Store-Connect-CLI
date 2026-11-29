@@ -1205,7 +1205,9 @@ func TestReviewDetailsCreateExistingDetailHintNamesTheRetry(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	const existsBody = `{"errors":[{"id":"8c935a98-6cc5-4361-a9f6-43cd05578566","status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Resource already exists.","detail":"The given app version already has an existing review."}]}`
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.POST("/v1/appStoreReviewDetails"), asctest.JSON(http.StatusConflict, existsBody))
+	for range 2 {
+		reg.Register(asctest.POST("/v1/appStoreReviewDetails"), asctest.JSON(http.StatusConflict, existsBody))
+	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "details-create", "--version-id", "version-1",
 		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
@@ -1221,4 +1223,12 @@ func TestReviewDetailsCreateExistingDetailHintNamesTheRetry(t *testing.T) {
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+		"review", "details-create", "--version-id", "version-1",
+		"--contact-first-name", "Dev", "--contact-phone", "+1 408 555 0100", "--notes", "Reviewer notes")
+	if code != cmd.ExitConflict || stdout != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+		[]string{"--if-exists update", "--if-exists skip"}, []string{"version-1", "Reviewer notes", "555 0100", "The given app version"})
 }

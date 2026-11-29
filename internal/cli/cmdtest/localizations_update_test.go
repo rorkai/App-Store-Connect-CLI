@@ -713,9 +713,11 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 		current    string
 		appRows    string
 		wantStderr string
+		wantJSON   string
 	}{
 		{
 			name:       "whatsNew on the first version of an unreleased app",
+			wantJSON:   "--whats-new",
 			args:       []string{"--id", "loc-1", "--whats-new", "Bug fixes"},
 			attribute:  "whatsNew",
 			byID:       true,
@@ -725,6 +727,7 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 		},
 		{
 			name:       "released version with a newer editable one",
+			wantJSON:   "--version VERSION_ID --locale LOCALE",
 			args:       []string{"--version", "ver-1", "--locale", "en-US", "--keywords", "focus,timer"},
 			attribute:  "keywords",
 			current:    version("ver-1", "1.0", "READY_FOR_DISTRIBUTION"),
@@ -733,6 +736,7 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 		},
 		{
 			name:       "version in review and no editable one",
+			wantJSON:   "asc versions list --app APP_ID --platform PLATFORM",
 			args:       []string{"--id", "loc-1", "--description", "New"},
 			attribute:  "description",
 			byID:       true,
@@ -747,18 +751,20 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			if !test.byID {
-				reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "limit=200"),
-					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`))
+			for range 2 {
+				if !test.byID {
+					reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "limit=200"),
+						asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`))
+				}
+				reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"), asctest.JSON(http.StatusConflict, locUpdateNotEditableBody(test.attribute)))
+				if test.byID {
+					reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=appStoreVersion"),
+						asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`))
+				}
+				current := strings.TrimSuffix(test.current, `}}`) + `},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}`
+				reg.Register(asctest.GET("/v1/appStoreVersions/ver-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":`+current+`}`))
+				reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.appRows+`]}`))
 			}
-			reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1"), asctest.JSON(http.StatusConflict, locUpdateNotEditableBody(test.attribute)))
-			if test.byID {
-				reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc-1", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=appStoreVersion"),
-					asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`))
-			}
-			current := strings.TrimSuffix(test.current, `}}`) + `},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}`
-			reg.Register(asctest.GET("/v1/appStoreVersions/ver-1", "include=app"), asctest.JSON(http.StatusOK, `{"data":`+current+`}`))
-			reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[platform]=IOS", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.appRows+`]}`))
 
 			args := append([]string{"localizations", "update"}, test.args...)
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
@@ -778,6 +784,12 @@ func TestLocalizationsUpdateConflictNamesVersionStateAndEditableVersion(t *testi
 			if got := strings.Count(stderr, "Hint:"); got != 1 {
 				t.Fatalf("stderr has %d hints, want 1:\n%s", got, stderr)
 			}
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+			if code != cmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+				[]string{test.wantJSON}, []string{"app-1", "ver-1", "ver-2", "focus,timer", "cannot be edited at this time"})
 		})
 	}
 }

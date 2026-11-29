@@ -141,10 +141,17 @@ func withWebAuthHint(err error, operation string) error {
 		return fmt.Errorf("%s failed: %w", operation, err)
 	}
 	if apiErr, ok := errors.AsType[*webcore.APIError](err); ok && apiErr.Status == http.StatusForbidden {
-		return fmt.Errorf("%s failed: Apple denied the request (403); the account role likely lacks permission for this action, or the web session expired (run 'asc web auth status' to check): %w", operation, err)
+		return shared.WithJSONRecoveryHint(
+			fmt.Errorf("%s failed: Apple denied the request (403); the account role likely lacks permission for this action, or the web session expired (run 'asc web auth status' to check): %w", operation, err),
+			"Run asc web auth status and verify the selected Apple account has access to the requested action.",
+		)
 	}
 	if webcore.IsSessionAuthFailure(err) {
-		return fmt.Errorf("%s failed: web session is unauthorized or expired (%s): %w", operation, webSignInAdvice(), err)
+		advice := webSignInAdvice()
+		return shared.WithJSONRecoveryHint(
+			fmt.Errorf("%s failed: web session is unauthorized or expired (%s): %w", operation, advice, err),
+			"Check the Apple web session with asc web auth status, then "+advice+".",
+		)
 	}
 	return fmt.Errorf("%s failed: %w", operation, err)
 }

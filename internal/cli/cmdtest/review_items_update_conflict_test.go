@@ -17,8 +17,10 @@ func TestReviewItemsUpdateResolveConflictNamesWhichItemsTakeIt(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.PATCH("/v1/reviewSubmissionItems/item-1").JSONBody(`{"data":{"type":"reviewSubmissionItems","id":"item-1","attributes":{"resolved":true}}}`),
-		asctest.JSON(http.StatusConflict, reviewItemResolveNotRejectedBody))
+	for range 2 {
+		reg.Register(asctest.PATCH("/v1/reviewSubmissionItems/item-1").JSONBody(`{"data":{"type":"reviewSubmissionItems","id":"item-1","attributes":{"resolved":true}}}`),
+			asctest.JSON(http.StatusConflict, reviewItemResolveNotRejectedBody))
+	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "items", "update", "--id", "item-1", "--resolved", "true")
 
@@ -34,4 +36,11 @@ func TestReviewItemsUpdateResolveConflictNamesWhichItemsTakeIt(t *testing.T) {
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
+	stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+		"review", "items", "update", "--id", "item-1", "--resolved", "true")
+	if code != cmd.ExitConflict || stdout != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+		[]string{"asc review items list --submission SUBMISSION_ID", "REJECTED"}, []string{"item-1", "Item can only be resolved"})
 }

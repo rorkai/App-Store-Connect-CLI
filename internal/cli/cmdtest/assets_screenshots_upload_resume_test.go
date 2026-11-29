@@ -87,6 +87,15 @@ func TestRunScreenshotsUploadResumeRejectsExecutionModeFlags(t *testing.T) {
 }
 
 func TestRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.T) {
+	for _, mode := range []string{"text", "json"} {
+		t.Run(mode, func(t *testing.T) {
+			testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t, mode)
+		})
+	}
+}
+
+func testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.T, mode string) {
+	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -196,6 +205,7 @@ func TestRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 
 	stdout, stderr := captureOutput(t, func() {
 		code := cmd.Run([]string{
+			"--error-format", mode,
 			"screenshots", "upload",
 			"--version-localization", "LOC_123",
 			"--path", workDir,
@@ -214,15 +224,21 @@ func TestRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 	if firstResult.FailureArtifactPath == "" {
 		t.Fatalf("expected failureArtifactPath in stdout, got %s", stdout)
 	}
-	if !strings.Contains(stderr, "Error: screenshots upload: 2 of 3 file(s) not uploaded: ") || !strings.Contains(stderr, "upload create failed") {
-		t.Fatalf("expected partial failure and its cause on stderr, got %q", stderr)
-	}
-	quotedPath, ok := shared.ShellQuote(firstResult.FailureArtifactPath)
-	if !ok {
-		t.Fatalf("generated artifact path cannot be quoted: %q", firstResult.FailureArtifactPath)
-	}
-	if !strings.Contains(stderr, fmt.Sprintf("Hint: verify the target, then resume with `asc screenshots upload --resume %s --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE`", quotedPath)) {
-		t.Fatalf("expected resume hint on stderr, got %q", stderr)
+	if mode == "json" {
+		checkStateRecoveryHint(t, stderr, cmd.ExitHTTPInternalServer, http.StatusInternalServerError,
+			[]string{"failureArtifactPath", "asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE"},
+			[]string{firstResult.FailureArtifactPath, "upload create failed", "LOC_123", "new-1", "set-1"})
+	} else {
+		if !strings.Contains(stderr, "Error: screenshots upload: 2 of 3 file(s) not uploaded: ") || !strings.Contains(stderr, "upload create failed") {
+			t.Fatalf("expected partial failure and its cause on stderr, got %q", stderr)
+		}
+		quotedPath, ok := shared.ShellQuote(firstResult.FailureArtifactPath)
+		if !ok {
+			t.Fatalf("generated artifact path cannot be quoted: %q", firstResult.FailureArtifactPath)
+		}
+		if !strings.Contains(stderr, fmt.Sprintf("Hint: verify the target, then resume with `asc screenshots upload --resume %s --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE`", quotedPath)) {
+			t.Fatalf("expected resume hint on stderr, got %q", stderr)
+		}
 	}
 	if firstResult.Pending != 2 {
 		t.Fatalf("expected pending=2 after partial failure, got %d", firstResult.Pending)

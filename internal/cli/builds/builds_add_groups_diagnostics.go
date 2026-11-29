@@ -61,13 +61,15 @@ func reportBuildBetaGroupAssignmentFailure(
 		fmt.Fprintf(d.IO.ErrOut, "Re-check the current build state before retrying: asc builds info --build-id %q\n", buildID)
 	}
 
-	return shared.WithDiagnostic(
+	reported := shared.WithDiagnostic(
 		shared.NewStderrReportedError(shared.NewValidationError(
 			shared.NewErrorWithCause(errors.New(message), originalErr),
 		)),
 		shared.DiagnosticStateNotReady,
 		"",
 	)
+	return shared.WithJSONRecoveryHint(reported,
+		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
 }
 
 func reportBuildBetaGroupAssignmentDryRun(

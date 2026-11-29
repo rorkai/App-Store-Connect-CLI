@@ -37,15 +37,18 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 		state         string
 		holder        string
 		wantStderr    string
+		wantJSON      string
 	}{
 		{
 			name:       "version in review",
+			wantJSON:   "asc review submissions-list --app APP_ID",
 			body:       inReviewBody,
 			state:      "WAITING_FOR_REVIEW",
 			wantStderr: "Hint: Version 1.0.1 (IOS) is WAITING_FOR_REVIEW, and App Store Connect changes a version's build only while it is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED, METADATA_REJECTED, INVALID_BINARY. To change the build of a version in review, cancel its review submission first",
 		},
 		{
 			name:       "build already ships with another version",
+			wantJSON:   "asc builds list --app APP_ID --version VERSION",
 			body:       usedBuildBody,
 			state:      "PREPARE_FOR_SUBMISSION",
 			holder:     `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS","versionString":"1.0.0","appVersionState":"READY_FOR_DISTRIBUTION"}}}`,
@@ -53,6 +56,7 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 		},
 		{
 			name:          "version string with shell syntax is quoted in the suggested command",
+			wantJSON:      "asc builds list --app APP_ID --version VERSION",
 			body:          usedBuildBody,
 			versionString: "1.0 $(touch pwned)",
 			state:         "PREPARE_FOR_SUBMISSION",
@@ -73,14 +77,16 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			reg := asctest.NewRegistry(t)
-			reg.Register(asctest.PATCH("/v1/appStoreVersions/version-2/relationships/build"), asctest.JSON(http.StatusConflict, test.body))
-			versionString := test.versionString
-			if versionString == "" {
-				versionString = "1.0.1"
-			}
-			reg.Register(asctest.GET("/v1/appStoreVersions/version-2"), asctest.JSON(http.StatusOK, version(versionString, test.state)))
-			if test.holder != "" {
-				reg.Register(asctest.GET("/v1/builds/build-1/appStoreVersion"), asctest.JSON(http.StatusOK, test.holder))
+			for range 2 {
+				reg.Register(asctest.PATCH("/v1/appStoreVersions/version-2/relationships/build"), asctest.JSON(http.StatusConflict, test.body))
+				versionString := test.versionString
+				if versionString == "" {
+					versionString = "1.0.1"
+				}
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-2"), asctest.JSON(http.StatusOK, version(versionString, test.state)))
+				if test.holder != "" {
+					reg.Register(asctest.GET("/v1/builds/build-1/appStoreVersion"), asctest.JSON(http.StatusOK, test.holder))
+				}
 			}
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "versions", "attach-build", "--version-id", "version-2", "--build-id", "build-1")
@@ -97,6 +103,17 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			if !strings.Contains(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
 			}
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), "--error-format", "json",
+				"versions", "attach-build", "--version-id", "version-2", "--build-id", "build-1")
+			if code != cmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			want := test.wantJSON
+			if want == "" {
+				want = "Read the current state"
+			}
+			checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+				[]string{want}, []string{"version-2", "build-1", "1.0.1", "pwned", "pre-release build could not be added"})
 		})
 	}
 }
