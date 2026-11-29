@@ -3,6 +3,7 @@ package ads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -453,9 +454,33 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		result, err = client.Do(requestCtx, spec, pathParams, query, body)
 	}
 	if err != nil {
-		return fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
+		requestErr := fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
+		switch spec.Name {
+		case "platform-query-category-suggestions":
+			return suggestionQueryError{error: requestErr, searchField: "category"}
+		case "platform-query-phrase-suggestions":
+			return suggestionQueryError{error: requestErr, searchField: "phrase"}
+		default:
+			return requestErr
+		}
 	}
 	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+}
+
+type suggestionQueryError struct {
+	error
+	searchField string
+}
+
+func (e suggestionQueryError) Unwrap() error { return e.error }
+
+// SuggestionQueryRecoveryHint returns JSON-safe guidance for category and phrase query failures.
+func SuggestionQueryRecoveryHint(err error) string {
+	failure, ok := errors.AsType[suggestionQueryError](err)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("Check the filters in --file. Use queryType EQUALS SUGGESTION with promotedObjectId and promotedObjectType, or queryType EQUALS SEARCH with a %s filter using IN or LIKE.", failure.searchField)
 }
 
 func collectPathParams(spec appleads.EndpointSpec, flags endpointFlagValues) (map[string]string, error) {
