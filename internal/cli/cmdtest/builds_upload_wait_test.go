@@ -2,6 +2,7 @@ package cmdtest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -356,20 +357,26 @@ func TestBuildsUploadTestNotesFailurePreservesDiscoveredBuildRecoveryContext(t *
 		http.DefaultTransport = originalTransport
 	})
 
+	var uploads, uploadedParts, notesWrites int
+	var acceptNotes bool
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{"name":"Demo","bundleId":"com.example.demo"}}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
+			uploads++
 			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS"}}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"fileName":"app.ipa","fileSize":4,"uti":"com.apple.itunes.ipa","assetType":"ASSET","uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part-1","length":4,"offset":0,"requestHeaders":[{"name":"Content-Type","value":"application/octet-stream"}]}]}}}`)
 		case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+			uploadedParts++
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1/app":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/betaAppLocalizations":
@@ -377,6 +384,10 @@ func TestBuildsUploadTestNotesFailurePreservesDiscoveredBuildRecoveryContext(t *
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1/betaBuildLocalizations":
 			return jsonResponse(http.StatusOK, `{"data":[]}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/betaBuildLocalizations":
+			notesWrites++
+			if acceptNotes {
+				return jsonResponse(http.StatusCreated, `{"data":{"type":"betaBuildLocalizations","id":"notes-1","attributes":{"locale":"en-US","whatsNew":"Replacement notes"}}}`)
+			}
 			return jsonResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"The provided entity has an invalid attribute","detail":"What to Test was rejected by the server"}]}`)
 		default:
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
@@ -425,6 +436,49 @@ func TestBuildsUploadTestNotesFailurePreservesDiscoveredBuildRecoveryContext(t *
 	}
 	if asc.HasInterpretedTerminalSequence(runErr.Error()) || strings.Contains(runErr.Error(), "Line one") {
 		t.Fatalf("expected sanitized human recovery without embedded notes, got %q", runErr)
+	}
+
+	uploads, uploadedParts, notesWrites = 0, 0, 0
+	rt := http.DefaultTransport
+	client := stubClient(t, rt)
+	stdout, stderr, code := runWithHTTPTransport(t, client, rt,
+		"--error-format", "json", "builds", "upload", "--app", "123456789", "--ipa", ipaPath,
+		"--version", "1.0.0", "--build-number", "42", "--test-notes", testNotes, "--locale", "en-US", "--poll-interval", "1ms",
+	)
+	if code == 0 || stdout != "" || uploads != 1 || uploadedParts != 1 || notesWrites != 1 {
+		t.Fatalf("expected one upload and one failed notes write, exit %d, stdout %q, stderr %q, requests (%d, %d, %d)", code, stdout, stderr, uploads, uploadedParts, notesWrites)
+	}
+	var diagnostic struct {
+		Error struct {
+			Type       string `json:"type"`
+			HTTPStatus int    `json:"http_status"`
+			ExitCode   int    `json:"exit_code"`
+			Hint       string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &diagnostic); err != nil {
+		t.Fatalf("decode JSON stderr: %v, got %q", err, stderr)
+	}
+	if diagnostic.Error.Type != "request_failed" || diagnostic.Error.HTTPStatus != http.StatusUnprocessableEntity || diagnostic.Error.ExitCode != code {
+		t.Fatalf("unexpected diagnostic: %+v", diagnostic)
+	}
+	for _, private := range []string{"Line one", "rejected by the server", "build-1", ipaPath} {
+		if strings.Contains(stderr, private) {
+			t.Fatalf("JSON error leaked unpublished input or response text: %q", stderr)
+		}
+	}
+
+	acceptNotes = true
+	stdout, stderr, code = runWithHTTPTransport(t, client, rt, "--error-format", "json",
+		"builds", "test-notes", "create", "--build-id", "build-1", "--locale", "en-US", "--whats-new", "Replacement notes", "--output", "json",
+	)
+	if code != 0 || stderr != "" || uploads != 1 || uploadedParts != 1 || notesWrites != 2 || !strings.Contains(stdout, "notes-1") {
+		t.Fatalf("expected notes-only retry, exit %d, stdout %q, stderr %q, requests (%d, %d, %d)", code, stdout, stderr, uploads, uploadedParts, notesWrites)
+	}
+	for _, want := range []string{"upload succeeded", "asc builds list --app APP_ID", "asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new NOTES"} {
+		if !strings.Contains(diagnostic.Error.Hint, want) {
+			t.Errorf("hint %q missing %q", diagnostic.Error.Hint, want)
+		}
 	}
 }
 

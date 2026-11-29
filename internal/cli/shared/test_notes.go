@@ -479,6 +479,10 @@ func (e *TestNotesRecoveryError) Unwrap() error {
 	return e.cause
 }
 
+func (e *TestNotesRecoveryError) jsonRecoveryHint() string {
+	return "The build upload succeeded. Locate the uploaded build with asc builds list --app APP_ID --version VERSION --build-number BUILD_NUMBER and verify its platform. Retry only the notes with asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new NOTES."
+}
+
 // Recovery returns exact, shell-neutral retry data for structured output.
 func (e *TestNotesRecoveryError) Recovery() *asc.TestNotesRecovery {
 	return &asc.TestNotesRecovery{
