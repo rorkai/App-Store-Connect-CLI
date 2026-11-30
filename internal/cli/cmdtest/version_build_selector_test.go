@@ -46,7 +46,7 @@ func (tr *versionTrainTransport) RoundTrip(req *http.Request) (*http.Response, e
 				"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}},
 			"included":[{"type":"apps","id":"123456789","attributes":{"bundleId":"com.example.app","name":"Example"}}]
 		}`)
-	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/reviewSubmissions" && (query.Get("filter[state]") == "UNRESOLVED_ISSUES" || query.Get("filter[state]") == "READY_FOR_REVIEW"):
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/reviewSubmissions" && (query.Get("filter[state]") == "UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW" || query.Get("filter[state]") == "READY_FOR_REVIEW"):
 		return jsonResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/123456789/reviewSubmissions"}}`)
 	case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
 		if query.Get("filter[app]") != "123456789" || query.Get("filter[version]") != "1.2.0" || query.Get("filter[platform]") != tr.platform {
