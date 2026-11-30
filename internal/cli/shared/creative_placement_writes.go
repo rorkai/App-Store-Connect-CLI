@@ -19,24 +19,24 @@ func creativePlacementUsageError(d *Deps, message string, code DiagnosticCode, p
 	return WithDiagnostic(d.UsageError(message), code, parameter)
 }
 
-func creativePlacementCreateCommand(d *Deps, resource, prefix, label string) *ffcli.Command {
-	return creativePlacementWriteCommand(d, resource, prefix, label, false)
+func creativePlacementCreateCommand(d *Deps, parents []placementParent, prefix, label string) *ffcli.Command {
+	return creativePlacementWriteCommand(d, parents, prefix, label, false)
 }
 
-func creativePlacementSwapCommand(d *Deps, resource, prefix, label string) *ffcli.Command {
-	return creativePlacementWriteCommand(d, resource, prefix, label, true)
+func creativePlacementSwapCommand(d *Deps, parents []placementParent, prefix, label string) *ffcli.Command {
+	return creativePlacementWriteCommand(d, parents, prefix, label, true)
 }
 
-func creativePlacementWriteCommand(d *Deps, resource, prefix, label string, swap bool) *ffcli.Command {
+func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, prefix, label string, swap bool) *ffcli.Command {
 	operation := "create"
 	if swap {
 		operation = "swap"
 	}
 	fs := d.NewFlagSet("placements "+operation, flag.ExitOnError)
-	loc := BindResourceIDFlag(fs, "localization-id", resource, label+" ID or API self-link")
+	parents := bindPlacementParents(fs, parentOptions)
 	image := BindResourceIDFlag(fs, "image-id", "appAssetLibraryImages", "Uploaded asset library image ID or API self-link")
 	video := BindResourceIDFlag(fs, "video-id", "appAssetLibraryVideos", "Uploaded asset library video ID or API self-link")
-	kind := fs.String("placement-type", "", "Placement type: "+strings.Join(creativePlacementTypes(resource), ", "))
+	kind := fs.String("placement-type", "", "Placement type: "+parents.placementTypesUsage())
 	var group, previous *string
 	var confirm *bool
 	if swap {
@@ -46,7 +46,7 @@ func creativePlacementWriteCommand(d *Deps, resource, prefix, label string, swap
 		group = fs.String("placement-group", "", "Device placement group for screenshots/previews; creative assets use DEFAULT_PROFILE")
 	}
 	output := d.BindOutputFlags(fs)
-	usage := "asc " + prefix + " placements " + operation + " --localization-id ID (--image-id ID | --video-id ID) --placement-type TYPE"
+	usage := "asc " + prefix + " placements " + operation + " " + parents.usage() + " (--image-id ID | --video-id ID) --placement-type TYPE"
 	shortHelp := "Assign an existing asset library image or video."
 	longHelp := "Assign library media to " + label + ". Supply exactly one image or video ID. Screenshots require images and previews require videos, with an explicit device placement group such as IPHONE_DUO_PROFILE. Header, search, and event creative assets use DEFAULT_PROFILE. Apple validates media compatibility and slot availability. This does not submit for review or promise publication; no existing placement is removed automatically."
 	exampleSuffix := ""
@@ -58,20 +58,37 @@ func creativePlacementWriteCommand(d *Deps, resource, prefix, label string, swap
 	} else {
 		usage += " [--placement-group GROUP]"
 	}
-	longHelp += "\n\nExamples:\n  asc " + prefix + " placements " + operation + " --localization-id ID --image-id IMAGE_ID --placement-type " + creativePlacementTypes(resource)[0] + exampleSuffix + "\n  asc " + prefix + " placements " + operation + " --localization-id ID --video-id VIDEO_ID --placement-type " + creativePlacementTypes(resource)[0] + exampleSuffix
+	example := parents.example()
+	longHelp += "\n\nExamples:\n  asc " + prefix + " placements " + operation + " " + example + " --image-id IMAGE_ID --placement-type " + creativePlacementTypes(parentOptions[0].resource)[0] + exampleSuffix + "\n  asc " + prefix + " placements " + operation + " " + example + " --video-id VIDEO_ID --placement-type " + creativePlacementTypes(parentOptions[0].resource)[0] + exampleSuffix
+	if len(parentOptions) > 1 {
+		longHelp += "\n  asc " + prefix + " placements " + operation + " --event-localization-id EVENT_LOCALIZATION_ID --image-id IMAGE_ID --placement-type EVENT_CARD_ASSET" + exampleSuffix
+		if !swap {
+			longHelp += "\n  asc " + prefix + " placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type APP_SCREENSHOT --placement-group IPHONE_DUO_PROFILE\n  asc " + prefix + " placements create --retention-message-version-id VERSION_ID --image-id IMAGE_ID --placement-type RETENTION_MESSAGE_ASSET"
+		}
+		longHelp += "\n\n" + parents.placementTypesHelp()
+	}
 	return &ffcli.Command{
 		Name: operation, ShortHelp: shortHelp, ShortUsage: usage, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
 				return d.UsageErrorf("placements "+operation+": %v", err)
 			}
-			localizationID, imageID, videoID := strings.TrimSpace(*loc), strings.TrimSpace(*image), strings.TrimSpace(*video)
+			parent, localizationID, given := parents.chosen()
+			if len(parentOptions) > 1 && given != 1 {
+				code := DiagnosticRequiredInputMissing
+				if given > 1 {
+					code = DiagnosticConflictingInput
+				}
+				return creativePlacementUsageError(d, "placements "+operation+": supply exactly one of "+parents.choices(", "), code, "")
+			}
+			resource := parent.resource
+			imageID, videoID := strings.TrimSpace(*image), strings.TrimSpace(*video)
 			if !creativePlacementID.MatchString(localizationID) {
 				code := DiagnosticInvalidInput
 				if localizationID == "" {
 					code = DiagnosticRequiredInputMissing
 				}
-				return creativePlacementUsageError(d, "placements "+operation+": --localization-id requires a resource ID", code, "--localization-id")
+				return creativePlacementUsageError(d, "placements "+operation+": --"+parent.flag+" requires a resource ID", code, "--"+parent.flag)
 			}
 			if imageID == "" && videoID == "" {
 				return creativePlacementUsageError(d, "placements "+operation+": supply exactly one of --image-id or --video-id", DiagnosticRequiredInputMissing, "")
@@ -105,6 +122,9 @@ func creativePlacementWriteCommand(d *Deps, resource, prefix, label string, swap
 			}
 			if (placementType == "APP_SCREENSHOT" || placementType == "IMESSAGE_APP_SCREENSHOT") && imageID == "" {
 				return creativePlacementUsageError(d, "placements "+operation+": screenshots require --image-id", DiagnosticRequiredInputMissing, "--image-id")
+			}
+			if placementType == "RETENTION_MESSAGE_ASSET" && imageID == "" {
+				return creativePlacementUsageError(d, "placements "+operation+": RETENTION_MESSAGE_ASSET requires --image-id", DiagnosticRequiredInputMissing, "--image-id")
 			}
 			previousID, placementGroup := "", ""
 			if swap {

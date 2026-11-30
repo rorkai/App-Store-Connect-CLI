@@ -120,7 +120,7 @@ func reviewItemNotReviewableHints(apiErr *asc.APIError, itemType asc.ReviewSubmi
 // it. There is nothing to fix on the asset, and adding it again cannot work.
 const reviewItemEmbeddedAssetText = "locked by an embedded review submission"
 
-const reviewItemEmbeddedAssetHint = "App Store Connect locks an asset that is placed on an app version (`asc localizations placements create`) while that version is in, or goes into, a review submission; the asset is then reviewed with the version, not as its own item. Submit the version with `asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm`, and the assets placed on it go with it."
+const reviewItemEmbeddedAssetHint = "App Store Connect locks an asset that is placed on an app version (`asc asset-library placements create`) while that version is in, or goes into, a review submission; the asset is then reviewed with the version, not as its own item. Submit the version with `asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm`, and the assets placed on it go with it."
 
 // reviewComplianceRequirementText is in the associated error Apple lists on
 // the app's appInfos, once per open requirement: "Cannot submit version due to

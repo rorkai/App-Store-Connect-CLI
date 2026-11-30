@@ -377,7 +377,7 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 			if test.fake.failUploadOf != "" && (!strings.Contains(hint, "receipt") || !strings.Contains(hint, "missing uploads")) {
 				t.Fatalf("missing retained asset recovery: %q", hint)
 			}
-			if test.fake.failOrdering && (!strings.Contains(hint, "asc localizations placements list") || !strings.Contains(hint, "asc localizations placements reorder --localization-id LOCALIZATION_ID --placement-group GROUP --placement-ids PLACEMENT_IDS")) {
+			if test.fake.failOrdering && (!strings.Contains(hint, "asc asset-library placements list") || !strings.Contains(hint, "asc asset-library placements reorder --version-localization-id LOCALIZATION_ID --placement-group GROUP --placement-ids PLACEMENT_IDS")) {
 				t.Fatalf("missing reorder-only recovery: %q", hint)
 			}
 			if test.timeout != "" && !strings.Contains(hint, "ASC_UPLOAD_TIMEOUT=45m") {
@@ -388,7 +388,7 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 			}
 			if test.fake.failPlacementFor != "" {
 				hint := shared.JSONRecoveryHint(err)
-				if !strings.Contains(hint, "asc localizations placements list --localization-id LOCALIZATION_ID --placement-group GROUP") ||
+				if !strings.Contains(hint, "asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP") ||
 					!strings.Contains(hint, "only missing placements") || strings.Contains(hint, "asset-2") || strings.Contains(hint, "02.png") {
 					t.Fatalf("missing safe placement-only recovery %q", hint)
 				}

@@ -36,7 +36,7 @@ func TestLibraryReuseBulkDeleteEachRequestTimeout(t *testing.T) {
 	stdout, stderr := captureOutput(t, func() {
 		synctest.Test(t, func(t *testing.T) {
 			root := RootCommand("dev")
-			if err = root.Parse([]string{"localizations", "placements", "delete", "--placement-ids", "first,second", "--confirm"}); err == nil {
+			if err = root.Parse([]string{"asset-library", "placements", "delete", "--placement-ids", "first,second", "--confirm"}); err == nil {
 				err = root.Run(context.Background())
 			}
 		})
@@ -88,7 +88,7 @@ func TestLibraryReuseBulkDeleteRetainsCallerCancellation(t *testing.T) {
 					}
 					defer cancel()
 					root := RootCommand("dev")
-					if err = root.Parse([]string{"localizations", "placements", "delete", "--placement-ids", "first,second,third", "--confirm"}); err == nil {
+					if err = root.Parse([]string{"asset-library", "placements", "delete", "--placement-ids", "first,second,third", "--confirm"}); err == nil {
 						err = root.Run(ctx)
 					}
 					// Allow deadline callbacks at the same fake instant to finish.

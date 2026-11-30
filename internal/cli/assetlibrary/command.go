@@ -25,14 +25,15 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 			imagesUploadCommand(d),
 			readCommand(d, "asset-library images", "list", "List images in an Asset Library.", "library-id", "/v1/appAssetLibraries/%s/images", true),
 			readCommand(d, "asset-library images", "view", "Read an Asset Library image.", "id", "/v1/appAssetLibraryImages/%s", false),
-			readCommand(d, "asset-library images", "placements", "List where an Asset Library image is used.", "id", "/v1/appAssetLibraryImages/%s/placements", true),
+			d.DeprecateCommand(readCommand(d, "asset-library images", "placements", "List where an Asset Library image is used.", "id", "/v1/appAssetLibraryImages/%s/placements", true), "asc asset-library images placements", "asc asset-library placements list --image-id ID"),
 			lifecycleCommand(d, "rename", "appAssetLibraryImages"), lifecycleCommand(d, "archive", "appAssetLibraryImages"), lifecycleCommand(d, "unarchive", "appAssetLibraryImages"), lifecycleCommand(d, "delete", "appAssetLibraryImages")),
 		group(d, "videos", "Inspect and upload Asset Library videos.",
 			videosUploadCommand(d),
 			readCommand(d, "asset-library videos", "list", "List videos in an Asset Library.", "library-id", "/v1/appAssetLibraries/%s/videos", true),
 			readCommand(d, "asset-library videos", "view", "Read an Asset Library video.", "id", "/v1/appAssetLibraryVideos/%s", false),
-			readCommand(d, "asset-library videos", "placements", "List where an Asset Library video is used.", "id", "/v1/appAssetLibraryVideos/%s/placements", true),
+			d.DeprecateCommand(readCommand(d, "asset-library videos", "placements", "List where an Asset Library video is used.", "id", "/v1/appAssetLibraryVideos/%s/placements", true), "asc asset-library videos placements", "asc asset-library placements list --video-id ID"),
 			lifecycleCommand(d, "rename", "appAssetLibraryVideos"), lifecycleCommand(d, "archive", "appAssetLibraryVideos"), lifecycleCommand(d, "unarchive", "appAssetLibraryVideos"), lifecycleCommand(d, "delete", "appAssetLibraryVideos"), lifecycleCommand(d, "set-poster-frame", "appAssetLibraryVideos")),
+		d.AssetLibraryPlacementsCommand(),
 		readCommand(d, "asset-library", "specs", "Read Apple's current asset dimensions and placement policies.", "", "/v1/appAssetLibraryRefData", false))
 }
 
@@ -45,7 +46,7 @@ Use asc review items add with --item-type appAssetLibraryImages or
 appAssetLibraryVideos to add assets to a review submission, then use
 asc review submissions-submit --id SUBMISSION_ID --confirm to submit it.
 Separate asset review requires an approved app version. For the first app
-version, place the assets on the version with asc localizations placements
+version, place the assets on the version with asc asset-library placements
 create and submit the version: placed assets are reviewed with it, and adding
 them as review items fails with "Asset is locked by an embedded review
 submission".
@@ -55,11 +56,12 @@ Examples:
   asc asset-library images list --library-id LIBRARY_ID --paginate
   asc asset-library images view --id IMAGE_ID
   asc asset-library images upload --library-id LIBRARY_ID --file ./header.png
-  asc asset-library images placements --id IMAGE_ID
+  asc asset-library placements list --image-id IMAGE_ID
+  asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
   asc asset-library videos list --library-id LIBRARY_ID
   asc asset-library specs
   asc asset-library specs --placement-type APP_SCREENSHOT --feature APP_STORE_VERSIONS`,
-		FlagSet: d.NewFlagSet(name, flag.ExitOnError), UsageFunc: d.DefaultUsageFunc,
+		FlagSet: d.NewFlagSet(name, flag.ExitOnError), UsageFunc: d.VisibleUsageFunc,
 		Subcommands: children, Exec: func(context.Context, []string) error { return flag.ErrHelp },
 	}
 }

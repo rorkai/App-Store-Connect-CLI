@@ -57,7 +57,7 @@ keeps the Asset Library image it was uploaded as, under the same ID. Add
 --prune-library to delete that image too. The image is deleted only when Apple
 lists no placement for it; otherwise it is kept and reported as "kept". Right
 after the delete, the listed placement can be the one just removed, so rerun
-the check later with asc asset-library images placements --id SCREENSHOT_ID.
+the check later with asc asset-library placements list --image-id SCREENSHOT_ID.
 A screenshot with no matching library image is reported as "absent". If the
 placement check gives no clear answer the image is kept and reported as
 "checkFailed"; if the image delete fails it is reported as "deleteFailed".
@@ -112,7 +112,7 @@ Examples:
 			// stdout and names the step that failed; the command exits non-zero.
 			var deleteErr *libraryImageDeleteError
 			var pruneErr error
-			recovery := "The screenshot was deleted. Use libraryImage.id from the receipt to verify the intended image and inspect its placements with asc asset-library images placements --id IMAGE_ID --paginate."
+			recovery := "The screenshot was deleted. Use libraryImage.id from the receipt to verify the intended image and inspect its placements with asc asset-library placements list --image-id IMAGE_ID --paginate."
 			if errors.As(err, &deleteErr) {
 				result.LibraryImage.State = screenshotLibraryImageDeleteFailed
 				recovery += " Only after confirming the image is unplaced, retry that step with asc asset-library images delete --id IMAGE_ID --confirm."
@@ -121,7 +121,7 @@ Examples:
 			} else {
 				result.LibraryImage.State = screenshotLibraryImageCheckFailed
 				result.LibraryImage.Error = err.Error()
-				pruneErr = fmt.Errorf("screenshots delete: screenshot %s was deleted; its Asset Library image was kept because asc could not confirm that nothing places it: %w; check with asc asset-library images placements --id %q and delete the image only if no placement is listed", screenshotID, err, screenshotID)
+				pruneErr = fmt.Errorf("screenshots delete: screenshot %s was deleted; its Asset Library image was kept because asc could not confirm that nothing places it: %w; check with asc asset-library placements list --image-id %q and delete the image only if no placement is listed", screenshotID, err, screenshotID)
 			}
 			if printErr := d.PrintOutput(result, *output.Output, *output.Pretty); printErr != nil {
 				return errors.Join(pruneErr, printErr)

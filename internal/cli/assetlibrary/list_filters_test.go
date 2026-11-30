@@ -16,7 +16,7 @@ func TestLibraryFiltersOnlyOnMediaLists(t *testing.T) {
 					continue
 				}
 				// Placement reads have their own --state and --sort values.
-				if (name == "state" || name == "sort") && child.Name == "placements" {
+				if (name == "state" || name == "sort") && (child.Name == "placements" || group.Name == "placements") {
 					continue
 				}
 				got := child.FlagSet.Lookup(name) != nil

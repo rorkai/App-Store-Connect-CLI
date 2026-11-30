@@ -17,7 +17,7 @@ func TestCreativePlacementCreate(t *testing.T) {
 			for range 3 {
 				reg.Register(placementCreateRequest(kind), asctest.JSON(201, `{"data":{"id":"placement","type":"appAssetLibraryPlacements","attributes":{"state":"ACTIVE","future":null}}}`))
 			}
-			stdout, stderr, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "create", "--localization-id", "loc", "--image-id", "image", "--placement-type", kind)
+			stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", kind)
 			var receipt map[string]any
 			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil {
 				t.Fatalf("failed %s %s %v", stdout, stderr, err)
@@ -26,7 +26,7 @@ func TestCreativePlacementCreate(t *testing.T) {
 				t.Fatalf("receipt=%v", receipt)
 			}
 			for _, output := range []string{"table", "markdown"} {
-				stdout, stderr, err = runCreativePlacementsFor(t, reg, "localizations", "placements", "create", "--localization-id", "loc", "--image-id", "image", "--placement-type", kind, "--output", output)
+				stdout, stderr, err = runCreativePlacementsFor(t, reg, "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", kind, "--output", output)
 				if err != nil || stderr != "" || !strings.Contains(stdout, kind) || !strings.Contains(stdout, "ACTIVE") {
 					t.Fatalf("human receipt=%s %s %v", stdout, stderr, err)
 				}
@@ -52,7 +52,7 @@ func TestCreativePlacementCreateRefusesFalseSuccess(t *testing.T) {
 		{201, `{"data":{}}`},
 	} {
 		reg.Register(placementCreateRequest("PRODUCT_PAGE_HEADER_ASSET"), asctest.JSON(response.status, response.body))
-		stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET")
+		stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET")
 		if err == nil || stdout != "" {
 			t.Fatalf("false create success status=%d output=%s error=%v", response.status, stdout, err)
 		}
@@ -62,15 +62,15 @@ func TestCreativePlacementCreateRefusesFalseSuccess(t *testing.T) {
 func TestCreativePlacementWriteUsageBeforeAuth(t *testing.T) {
 	for _, args := range [][]string{
 		{"create"},
-		{"create", "--localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
-		{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
-		{"create", "--localization-id", "../loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+		{"create", "--version-localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+		{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
+		{"create", "--version-localization-id", "../loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 		{"delete", "--id", "placement"},
 		{"delete", "--confirm"},
 		{"delete", "--id", "../placement", "--confirm"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			stdout, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), append([]string{"localizations", "placements"}, args...)...)
+			stdout, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), append([]string{"asset-library", "placements"}, args...)...)
 			if !isUsageClassError(err) || stdout != "" || stderr == "" {
 				t.Fatalf("expected usage before auth: %s %s %v", stdout, stderr, err)
 			}
@@ -81,14 +81,15 @@ func TestCreativePlacementWriteUsageBeforeAuth(t *testing.T) {
 // Read filter support does not establish creation support, so the wider list
 // filter must not widen create or swap.
 func TestCreativePlacementWritesRejectFilterOnlyTypes(t *testing.T) {
-	for _, tc := range []struct{ command, operation, kind string }{
-		{"localizations", "create", "SEARCH_RESULTS_ADS_ASSET"},
-		{"app-events localizations", "create", "PRODUCT_PAGE_HEADER_ASSET"},
-		{"product-pages custom-pages localizations", "create", "IMESSAGE_APP_SCREENSHOT"},
-		{"product-pages experiments treatments localizations", "swap", "IMESSAGE_APP_SCREENSHOT"},
+	for _, tc := range []struct{ parent, operation, kind string }{
+		{"--version-localization-id", "create", "SEARCH_RESULTS_ADS_ASSET"},
+		{"--event-localization-id", "create", "PRODUCT_PAGE_HEADER_ASSET"},
+		{"--custom-page-localization-id", "create", "IMESSAGE_APP_SCREENSHOT"},
+		{"--treatment-localization-id", "swap", "IMESSAGE_APP_SCREENSHOT"},
+		{"--retention-message-version-id", "create", "PRODUCT_PAGE_HEADER_ASSET"},
 	} {
-		t.Run(tc.command+" "+tc.operation, func(t *testing.T) {
-			args := append(strings.Fields(tc.command), "placements", tc.operation, "--localization-id", "loc", "--image-id", "image", "--placement-type", tc.kind)
+		t.Run(tc.parent+" "+tc.operation, func(t *testing.T) {
+			args := []string{"asset-library", "placements", tc.operation, tc.parent, "loc", "--image-id", "image", "--placement-type", tc.kind}
 			stdout, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), args...)
 			if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, "--placement-type must be one of") {
 				t.Fatalf("expected placement type usage error: %s %s %v", stdout, stderr, err)
@@ -106,90 +107,102 @@ func TestCreativePlacementWriteDiagnosticsBeforeClient(t *testing.T) {
 		message   string
 	}{
 		{
-			name:      "missing localization",
-			args:      []string{"create", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			name:    "missing parent",
+			args:    []string{"create", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			code:    shared.DiagnosticRequiredInputMissing,
+			message: "supply exactly one of --version-localization-id, --custom-page-localization-id, --event-localization-id, --treatment-localization-id, --retention-message-version-id",
+		},
+		{
+			name:    "two parents",
+			args:    []string{"create", "--version-localization-id", "loc", "--custom-page-localization-id", "page", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			code:    shared.DiagnosticConflictingInput,
+			message: "supply exactly one of --version-localization-id,",
+		},
+		{
+			name:      "retention requires image",
+			args:      []string{"create", "--retention-message-version-id", "version", "--video-id", "video", "--placement-type", "RETENTION_MESSAGE_ASSET"},
 			code:      shared.DiagnosticRequiredInputMissing,
-			parameter: "--localization-id",
-			message:   "--localization-id requires a resource ID",
+			parameter: "--image-id",
+			message:   "RETENTION_MESSAGE_ASSET requires --image-id",
 		},
 		{
 			name:      "invalid localization",
-			args:      []string{"create", "--localization-id", "../loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			args:      []string{"create", "--version-localization-id", "../loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 			code:      shared.DiagnosticInvalidInput,
-			parameter: "--localization-id",
-			message:   "--localization-id requires a resource ID",
+			parameter: "--version-localization-id",
+			message:   "--version-localization-id requires a resource ID",
 		},
 		{
 			name:    "missing media",
-			args:    []string{"create", "--localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			args:    []string{"create", "--version-localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 			code:    shared.DiagnosticRequiredInputMissing,
 			message: "supply exactly one of --image-id or --video-id",
 		},
 		{
 			name:    "conflicting media",
-			args:    []string{"create", "--localization-id", "loc", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			args:    []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 			code:    shared.DiagnosticConflictingInput,
 			message: "supply exactly one of --image-id or --video-id",
 		},
 		{
 			name:      "invalid media",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "../image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "../image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 			code:      shared.DiagnosticInvalidInput,
 			parameter: "--image-id",
 			message:   "media ID must be a resource ID",
 		},
 		{
 			name:      "missing placement type",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image"},
 			code:      shared.DiagnosticRequiredInputMissing,
 			parameter: "--placement-type",
 			message:   "--placement-type must be one of",
 		},
 		{
 			name:      "invalid placement type",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "NOT_A_PLACEMENT"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "NOT_A_PLACEMENT"},
 			code:      shared.DiagnosticInvalidInput,
 			parameter: "--placement-type",
 			message:   "--placement-type must be one of",
 		},
 		{
 			name:      "preview requires video",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_PREVIEW", "--placement-group", "IPHONE_DUO_PROFILE"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_PREVIEW", "--placement-group", "IPHONE_DUO_PROFILE"},
 			code:      shared.DiagnosticRequiredInputMissing,
 			parameter: "--video-id",
 			message:   "APP_PREVIEW requires --video-id",
 		},
 		{
 			name:      "screenshot requires image",
-			args:      []string{"create", "--localization-id", "loc", "--video-id", "video", "--placement-type", "APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE"},
+			args:      []string{"create", "--version-localization-id", "loc", "--video-id", "video", "--placement-type", "APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE"},
 			code:      shared.DiagnosticRequiredInputMissing,
 			parameter: "--image-id",
 			message:   "screenshots require --image-id",
 		},
 		{
 			name:      "missing native group",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
 			code:      shared.DiagnosticRequiredInputMissing,
 			parameter: "--placement-group",
 			message:   "asc asset-library specs --placement-type APP_SCREENSHOT",
 		},
 		{
 			name:      "invalid native group",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT", "--placement-group", "DEFAULT_PROFILE"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT", "--placement-group", "DEFAULT_PROFILE"},
 			code:      shared.DiagnosticInvalidInput,
 			parameter: "--placement-group",
 			message:   "screenshots/previews require a device --placement-group",
 		},
 		{
 			name:      "invalid creative group",
-			args:      []string{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--placement-group", "IPHONE_DUO_PROFILE"},
+			args:      []string{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--placement-group", "IPHONE_DUO_PROFILE"},
 			code:      shared.DiagnosticInvalidInput,
 			parameter: "--placement-group",
 			message:   "creative assets require DEFAULT_PROFILE",
 		},
 		{
 			name:      "invalid swap selector",
-			args:      []string{"swap", "--localization-id", "loc", "--placement-id", "../old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+			args:      []string{"swap", "--version-localization-id", "loc", "--placement-id", "../old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
 			code:      shared.DiagnosticInvalidInput,
 			parameter: "--placement-id",
 			message:   "--placement-id requires a resource ID",
@@ -197,7 +210,7 @@ func TestCreativePlacementWriteDiagnosticsBeforeClient(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			stdout, stderr, err := runCreativePlacementsFor(t, reg, append([]string{"localizations", "placements"}, tc.args...)...)
+			stdout, stderr, err := runCreativePlacementsFor(t, reg, append([]string{"asset-library", "placements"}, tc.args...)...)
 			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage {
 				t.Fatalf("exit code=%d, want %d; err=%v", got, rootcmd.ExitUsage, err)
 			}
@@ -231,7 +244,7 @@ func TestCreativePlacementDeleteReceiptAndFailure(t *testing.T) {
 	reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/placement"),
 		asctest.JSON(403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Denied"}]}`))
 	for _, output := range []string{"json", "table", "markdown"} {
-		stdout, stderr, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "delete", "--id", "placement", "--confirm", "--output", output)
+		stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "delete", "--id", "placement", "--confirm", "--output", output)
 		if err != nil || stderr != "" || !strings.Contains(stdout, "placement") {
 			t.Fatalf("output=%s %s %v", stdout, stderr, err)
 		}
@@ -242,7 +255,7 @@ func TestCreativePlacementDeleteReceiptAndFailure(t *testing.T) {
 			}
 		}
 	}
-	stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "delete", "--id", "placement", "--confirm")
+	stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "delete", "--id", "placement", "--confirm")
 	if err == nil || stdout != "" {
 		t.Fatalf("false success %s %v", stdout, err)
 	}

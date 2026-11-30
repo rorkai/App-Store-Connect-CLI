@@ -140,7 +140,7 @@ func validateLibraryUploadFlags(d *shared.Deps, assetLibrary bool, placementGrou
 		return d.UsageError("--asset-library cannot be combined with --skip-existing")
 	}
 	if replace {
-		return d.UsageError("--asset-library cannot be combined with --replace; remove placements with asc localizations placements delete")
+		return d.UsageError("--asset-library cannot be combined with --replace; remove placements with asc asset-library placements delete")
 	}
 	return nil
 }
