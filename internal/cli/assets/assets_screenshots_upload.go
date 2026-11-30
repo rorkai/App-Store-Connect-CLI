@@ -746,12 +746,17 @@ func currentScreenshotDeliveryState(ctx context.Context, client *asc.Client, scr
 	case "UPLOAD_COMPLETE", "COMPLETE":
 		return state, validatePendingScreenshotRemoteChecksum(screenshotID, resp.Data.Attributes.SourceFileChecksum, expectedChecksum)
 	case "FAILED":
-		return state, fmt.Errorf("screenshot %s delivery failed: %s", screenshotID, formatAssetErrors(delivery.Errors))
+		return state, screenshotDeliveryFailedError(screenshotID, delivery.Errors)
 	case "":
 		return "", fmt.Errorf("screenshot %s upload commit not confirmed: missing delivery state", screenshotID)
 	default:
 		return "", fmt.Errorf("screenshot %s upload commit not confirmed: delivery state %q", screenshotID, state)
 	}
+}
+
+func screenshotDeliveryFailedError(screenshotID string, errs []asc.ErrorDetail) error {
+	err := fmt.Errorf("screenshot %s delivery failed: %s", screenshotID, formatAssetErrors(errs))
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "")
 }
 
 func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *asc.Client, screenshotID, expectedChecksum string) (asc.Resource[asc.AppScreenshotAttributes], error) {
@@ -775,7 +780,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 		}
 		switch state {
 		case "FAILED":
-			return asc.Resource[asc.AppScreenshotAttributes]{}, false, fmt.Errorf("screenshot %s delivery failed: %s", assetID, formatAssetErrors(resp.Data.Attributes.AssetDeliveryState.Errors))
+			return asc.Resource[asc.AppScreenshotAttributes]{}, false, screenshotDeliveryFailedError(assetID, resp.Data.Attributes.AssetDeliveryState.Errors)
 		case "COMPLETE":
 			if checksum := strings.TrimSpace(resp.Data.Attributes.SourceFileChecksum); checksum != "" {
 				if err := validatePendingScreenshotRemoteChecksum(assetID, checksum, expectedChecksum); err != nil {
