@@ -1,0 +1,75 @@
+package cmdtest
+
+import (
+	"errors"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+// A rerun of iap versions localizations create meets a 409 for a locale the
+// version already has. The command keeps failing and names the update command
+// with the existing localization's ID and the requested values quoted so the
+// shell passes them through unexpanded.
+func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T) {
+	const conflictBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used","detail":"Apple conflict detail."}]}`
+	const localizations = `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","name":"Pack"}},{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Old"}}]}`
+
+	tests := []struct {
+		name       string
+		gemName    string
+		wantUpdate string
+	}{
+		{
+			name:       "plain name",
+			gemName:    "Gem Pack",
+			wantUpdate: "--name 'Gem Pack' --description '100 gems'",
+		},
+		{
+			name:       "name with shell expansions",
+			gemName:    "Gem $HOME `id`",
+			wantUpdate: "--name 'Gem $HOME `id`' --description '100 gems'",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			args := []string{"iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", test.gemName, "--description", "100 gems"}
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			for range 3 {
+				reg.Register(asctest.POST("/v2/inAppPurchaseLocalizations"), asctest.JSON(http.StatusConflict, conflictBody))
+				reg.Register(asctest.GET("/v1/inAppPurchaseVersions/ver-1/localizations", "limit=200"), asctest.JSON(http.StatusOK, localizations))
+			}
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+
+			if code != cmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit code = %d, stdout = %q, want %d and empty (stderr %q)", code, stdout, cmd.ExitConflict, stderr)
+			}
+			want := "Hint: Version ver-1 already has localization loc-en for en-US. Change it with `asc iap versions localizations update --localization-id loc-en " + test.wantUpdate + "`.\n"
+			if !strings.Contains(stderr, "Apple conflict detail.") || !strings.HasSuffix(stderr, want) || strings.Count(stderr, "Hint:") != 1 {
+				t.Fatalf("stderr = %q, want Apple's detail and to end with the one hint %q", stderr, want)
+			}
+
+			out, machineErr, machineCode := runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+			if machineCode != cmd.ExitConflict {
+				t.Fatalf("JSON exit code = %d, want %d", machineCode, cmd.ExitConflict)
+			}
+			checkCatalogCommandHint(t, out, machineErr, cmd.ExitConflict, http.StatusConflict,
+				"asc iap versions localizations update --localization-id LOCALIZATION_ID", []string{"ver-1", "loc-en", test.gemName})
+
+			_, _, runErr := runRootWithDeps(t, stubClient(t, reg), args...)
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !errors.Is(runErr, asc.ErrConflict) || !ok || diagnostic.Code != shared.DiagnosticResourceConflict || diagnostic.Parameter != "--locale" {
+				t.Fatalf("run error = %v, diagnostic = %+v (ok=%t), want a resource_conflict on --locale", runErr, diagnostic, ok)
+			}
+		})
+	}
+}
