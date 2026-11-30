@@ -740,7 +740,7 @@ func findPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, sub
 	firstPage, err := client.GetSubscriptionPricePoints(
 		firstCtx, subID,
 		asc.WithSubscriptionPricePointsTerritory(territory),
-		asc.WithSubscriptionPricePointsLimit(200),
+		asc.WithSubscriptionPricePointsLimit(8000),
 	)
 	firstCancel()
 	if err != nil {

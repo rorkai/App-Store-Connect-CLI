@@ -723,7 +723,7 @@ func assertSubscriptionPricePointImportQuery(t *testing.T, req *http.Request, te
 	if got := req.URL.Query().Get("filter[territory]"); got != territory {
 		t.Fatalf("unexpected price point territory: %q", got)
 	}
-	if got := req.URL.Query().Get("limit"); got != "200" {
+	if got := req.URL.Query().Get("limit"); got != "8000" {
 		t.Fatalf("unexpected price point limit: %q", got)
 	}
 }

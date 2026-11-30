@@ -95,7 +95,7 @@ func resolvePrice(ctx context.Context, c *asc.Client, kind, id, territory, price
 			if next != "" {
 				return c.GetSubscriptionPricePoints(ctx, id, asc.WithSubscriptionPricePointsNextURL(next))
 			}
-			return c.GetSubscriptionPricePoints(ctx, id, asc.WithSubscriptionPricePointsTerritory(territory), asc.WithSubscriptionPricePointsLimit(200), asc.WithSubscriptionPricePointsNextURL(next))
+			return c.GetSubscriptionPricePoints(ctx, id, asc.WithSubscriptionPricePointsTerritory(territory), asc.WithSubscriptionPricePointsLimit(8000), asc.WithSubscriptionPricePointsNextURL(next))
 		})
 		if err != nil {
 			return "", err
@@ -107,7 +107,7 @@ func resolvePrice(ctx context.Context, c *asc.Client, kind, id, territory, price
 		}
 	} else {
 		points, err := collect(ctx, "/v2/inAppPurchases/"+id+"/pricePoints?filter%5Bterritory%5D="+url.QueryEscape(territory), func(ctx context.Context, next string) (*asc.InAppPurchasePricePointsResponse, error) {
-			return c.GetInAppPurchasePricePoints(ctx, id, asc.WithIAPPricePointsTerritory(territory), asc.Limit[asc.IAPPricePointsOption](200), asc.NextURL[asc.IAPPricePointsOption](next))
+			return c.GetInAppPurchasePricePoints(ctx, id, asc.WithIAPPricePointsTerritory(territory), asc.Limit[asc.IAPPricePointsOption](8000), asc.NextURL[asc.IAPPricePointsOption](next))
 		})
 		if err != nil {
 			return "", err

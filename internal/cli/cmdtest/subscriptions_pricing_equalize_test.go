@@ -86,6 +86,9 @@ func TestSubscriptionsPricingEqualize_DryRunMatchesBasePriceNumerically(t *testi
 			if got := req.URL.Query().Get("filter[territory]"); got != "USA" {
 				t.Fatalf("expected filter[territory]=USA, got %q", got)
 			}
+			if got := req.URL.Query().Get("limit"); got != "8000" {
+				t.Fatalf("expected limit=8000, got %q", got)
+			}
 			body := `{"data":[{"type":"subscriptionPricePoints","id":"` + basePricePointID + `","attributes":{"customerPrice":"3.50"}}],"links":{}}`
 			return jsonHTTPResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPricePoints/"+basePricePointID+"/equalizations":

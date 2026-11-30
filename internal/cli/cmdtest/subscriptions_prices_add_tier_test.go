@@ -170,6 +170,9 @@ func TestSubscriptionsPricesAdd_NormalizesTerritory(t *testing.T) {
 			if got := req.URL.Query().Get("filter[territory]"); got != "FRA" {
 				t.Fatalf("expected normalized filter[territory]=FRA, got %q", got)
 			}
+			if got := req.URL.Query().Get("limit"); got != "8000" {
+				t.Fatalf("expected limit=8000, got %q", got)
+			}
 			body := `{
 				"data":[
 					{"type":"subscriptionPricePoints","id":"sub-pp-2","attributes":{"customerPrice":"1.99","proceeds":"1.40"}}
