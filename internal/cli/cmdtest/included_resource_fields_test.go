@@ -177,8 +177,8 @@ func includedFieldsCases() []includedFieldsCase {
 		},
 		{
 			name: "versions list", operation: "apps_appStoreVersions_getToManyRelated",
-			command: []string{"versions", "list"}, selector: []string{"--app", "app-1"},
-			include: versionIncludes, path: "/v1/apps/app-1/appStoreVersions",
+			command: []string{"versions", "list"}, selector: []string{"--app", "123456789"},
+			include: versionIncludes, path: "/v1/apps/123456789/appStoreVersions",
 			flags: versionIncludedFieldFlags,
 			deps:  true,
 		},

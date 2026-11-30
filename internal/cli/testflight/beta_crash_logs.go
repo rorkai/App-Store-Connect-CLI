@@ -31,10 +31,10 @@ func CrashLogRecoveryHint(err error) string {
 	return "List crash submissions with asc testflight crashes list --app APP_ID --output json. Use a data[].id value with --submission-id."
 }
 
-func crashLogFetchError(err error) error {
+func crashLogFetchError(err error, parameter string) error {
 	err = fmt.Errorf("testflight crashes log: failed to fetch: %w", err)
 	if asc.IsNotFound(err) {
-		return &shared.HintedError{Err: crashLogNotFoundError{error: err}, Hint: crashLogNotFoundHint}
+		return shared.WithDiagnostic(&shared.HintedError{Err: crashLogNotFoundError{error: err}, Hint: crashLogNotFoundHint}, shared.DiagnosticResourceNotFound, parameter)
 	}
 	return err
 }
@@ -47,7 +47,7 @@ func crashLogFetchError(err error) error {
 func crashLogBySubmissionFetchError(err error, submissionID string) error {
 	var apiErr *asc.APIError
 	if !asc.IsNotFound(err) || !errors.As(err, &apiErr) || !strings.Contains(apiErr.Detail, "'betaCrashLogs'") {
-		return crashLogFetchError(err)
+		return crashLogFetchError(err, "--submission-id")
 	}
 	quoted, ok := shared.ShellQuote(submissionID)
 	if !ok {
@@ -70,7 +70,7 @@ func runCrashLogByCrashLogID(ctx context.Context, d *shared.Deps, crashLogID str
 
 	resp, err := client.GetBetaCrashLog(requestCtx, crashLogID)
 	if err != nil {
-		return crashLogFetchError(err)
+		return crashLogFetchError(err, "--crash-log-id")
 	}
 
 	return d.PrintOutput(resp, *output.Output, *output.Pretty)

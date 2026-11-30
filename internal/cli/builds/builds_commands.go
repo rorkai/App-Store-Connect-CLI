@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -974,11 +973,16 @@ Examples:
 }
 
 func withBuildInfoIDRecovery(err error, directLookup bool) error {
-	if apiErr, ok := errors.AsType[*asc.APIError](err); directLookup && ok && apiErr.StatusCode == http.StatusNotFound {
-		const hint = "Find the build with asc builds list --app APP_ID --paginate --output json. Pass the matching build's data[].id to asc builds info --build-id BUILD_ID."
-		return shared.WithJSONRecoveryHint(err, hint)
+	if !directLookup {
+		return err
 	}
-	return err
+	return withBuildIDNotFoundRecovery(err)
+}
+
+// withBuildIDNotFoundRecovery names --build-id and how to find a build's ID
+// when App Store Connect has no build with the ID passed to --build-id.
+func withBuildIDNotFoundRecovery(err error) error {
+	return shared.WithNotFoundRecovery(err, "--build-id", "--build-id takes the build's ID, not its build number. Find it with asc builds list --app APP_ID --paginate --output json and pass the matching build's data[].id, or select the build with --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM.")
 }
 
 // newBuildsExpireCommand returns a build expiration subcommand.

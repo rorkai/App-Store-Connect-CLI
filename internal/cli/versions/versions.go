@@ -64,7 +64,7 @@ Examples:
 func newVersionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions list", flag.ExitOnError)
 
-	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID)")
+	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID)")
 	shared.BindFlagAlias(fs, "app-id", "app")
 	version := fs.String("version", "", "Filter by version string (comma-separated)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
@@ -160,6 +160,13 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if strings.TrimSpace(*next) == "" {
+				resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+				if err != nil {
+					return fmt.Errorf("versions list: %w", err)
+				}
+			}
+
 			opts := []asc.AppStoreVersionsOption{
 				asc.Limit[asc.AppStoreVersionsOption](*limit),
 				asc.WithAppStoreVersionsPlatforms(platforms),
@@ -179,7 +186,7 @@ Examples:
 				}
 				firstPage, err := client.GetAppStoreVersions(requestCtx, resolvedAppID, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("versions list: failed to fetch: %w", err)
+					return versionsListAppNotFound(fmt.Errorf("versions list: failed to fetch: %w", err))
 				}
 
 				// Fetch all remaining pages
@@ -224,12 +231,19 @@ Examples:
 
 			versions, err := client.GetAppStoreVersions(requestCtx, resolvedAppID, opts...)
 			if err != nil {
-				return fmt.Errorf("versions list: %w", err)
+				return versionsListAppNotFound(fmt.Errorf("versions list: %w", err))
 			}
 
 			return printAppStoreVersionsList(d, versions, *includeSensitive, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func versionsListAppNotFound(err error) error {
+	if !asc.IsMissingResourceOfType(err, "apps") {
+		return err
+	}
+	return shared.WithNotFoundRecovery(err, "--app", "--app takes the app's numeric ID, bundle ID or exact name. List your apps with asc apps list --output json and use a data[].id.")
 }
 
 // latestVersionsPerPlatform keeps the newest version per platform by

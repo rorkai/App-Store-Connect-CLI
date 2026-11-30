@@ -14,16 +14,16 @@ func TestVersionsListLatestKeepsNewestVersionPerPlatform(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[appStoreState]=READY_FOR_SALE", "limit=10"), asctest.JSON(http.StatusOK, `{"data":[
 		{"type":"appStoreVersions","id":"ver-ios-old","attributes":{"platform":"IOS","versionString":"2.3.2","appStoreState":"READY_FOR_SALE","createdDate":"2026-02-20T01:00:00+01:00"}},
 		{"type":"appStoreVersions","id":"ver-mac-new","attributes":{"platform":"MAC_OS","versionString":"2.6.2","appStoreState":"READY_FOR_SALE","createdDate":"2020-10-26T09:49:56-07:00"}}
-	],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions?cursor=page2"},"meta":{"paging":{"total":14,"limit":200}}}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "cursor=page2"), asctest.JSON(http.StatusOK, `{"data":[
+	],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=page2"},"meta":{"paging":{"total":14,"limit":200}}}`))
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "cursor=page2"), asctest.JSON(http.StatusOK, `{"data":[
 		{"type":"appStoreVersions","id":"ver-ios-new","attributes":{"platform":"IOS","versionString":"2.4.1","appStoreState":"READY_FOR_SALE","createdDate":"2026-02-20T00:30:00Z"}},
 		{"type":"appStoreVersions","id":"ver-mac-old","attributes":{"platform":"MAC_OS","versionString":"1.0.0","appStoreState":"READY_FOR_SALE","createdDate":"2020-01-01T00:00:00-07:00"}}
 	],"links":{}}`))
 
-	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "app-1", "--state", "READY_FOR_SALE", "--latest", "--limit", "10", "--output", "json"})
+	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "123456789", "--state", "READY_FOR_SALE", "--latest", "--limit", "10", "--output", "json"})
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -64,10 +64,10 @@ func TestVersionsListLatestRejectsInvalidCreatedDate(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-invalid","attributes":{"platform":"IOS","versionString":"2.4.1","createdDate":"not-a-date"}}],"links":{}}`))
 
-	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "app-1", "--latest", "--output", "json"})
+	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "123456789", "--latest", "--output", "json"})
 	if err == nil || !strings.Contains(err.Error(), `version "ver-invalid" has invalid createdDate`) {
 		t.Fatalf("expected invalid createdDate error, got %v", err)
 	}
@@ -80,7 +80,7 @@ func TestVersionsListLatestKeepsOnlySelectedIncludesAndRedactsSecrets(t *testing
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "include=build,appStoreReviewDetail", "limit=200"), asctest.JSON(http.StatusOK, `{
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "include=build,appStoreReviewDetail", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{"type":"appStoreVersions","id":"old","attributes":{"platform":"IOS","versionString":"1.0","createdDate":"2025-01-01T00:00:00Z"},"relationships":{"build":{"data":{"type":"builds","id":"build-old"}},"appStoreReviewDetail":{"data":{"type":"appStoreReviewDetails","id":"review-old"}}}},
 			{"type":"appStoreVersions","id":"new","attributes":{"platform":"IOS","versionString":"2.0","createdDate":"2026-01-01T00:00:00Z"},"relationships":{"build":{"data":{"type":"builds","id":"build-new"}},"appStoreReviewDetail":{"data":{"type":"appStoreReviewDetails","id":"review-new"}}}}
@@ -94,7 +94,7 @@ func TestVersionsListLatestKeepsOnlySelectedIncludesAndRedactsSecrets(t *testing
 		"links":{}
 	}`))
 
-	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "app-1", "--latest", "--include", "build,appStoreReviewDetail", "--output", "json"})
+	stdout, _, err := runCommand(t, []string{"versions", "list", "--app", "123456789", "--latest", "--include", "build,appStoreReviewDetail", "--output", "json"})
 	if err != nil {
 		t.Fatalf("run error: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestVersionsListLatestKeepsOnlySelectedIncludesAndRedactsSecrets(t *testing
 
 func TestVersionsListLatestRejectsNextURL(t *testing.T) {
 	stdout, stderr := captureOutput(t, func() {
-		if code := rootcmd.Run([]string{"versions", "list", "--latest", "--next", "https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions?cursor=x"}, "1.2.3"); code != rootcmd.ExitUsage {
+		if code := rootcmd.Run([]string{"versions", "list", "--latest", "--next", "https://api.appstoreconnect.apple.com/v1/apps/123456789/appStoreVersions?cursor=x"}, "1.2.3"); code != rootcmd.ExitUsage {
 			t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitUsage)
 		}
 	})
@@ -158,12 +158,12 @@ func TestVersionsListLatestFindsVersionReportedOnlyAsReadyForDistribution(t *tes
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[appVersionState]=READY_FOR_DISTRIBUTION", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
 		{"type":"appStoreVersions","id":"ver-live","attributes":{"platform":"IOS","versionString":"3.0","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-09-01T00:00:00Z"}}
 	],"links":{}}`))
 
 	stdout, stderr := captureOutput(t, func() {
-		if code := rootcmd.Run([]string{"versions", "list", "--app", "app-1", "--state", "READY_FOR_DISTRIBUTION", "--latest", "--output", "json"}, "1.2.3"); code != rootcmd.ExitSuccess {
+		if code := rootcmd.Run([]string{"versions", "list", "--app", "123456789", "--state", "READY_FOR_DISTRIBUTION", "--latest", "--output", "json"}, "1.2.3"); code != rootcmd.ExitSuccess {
 			t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitSuccess)
 		}
 	})

@@ -66,6 +66,18 @@ func TestAppScopedCommandsResolveAppByBundleID(t *testing.T) {
 			deps:       true,
 		},
 		{
+			name:     "versions list",
+			args:     []string{"versions", "list", "--app", "com.example.versions"},
+			bundleID: "com.example.versions",
+			appID:    "100000003",
+			requests: []lookupRequest{{
+				matcher: asctest.GET("/v1/apps/100000003/appStoreVersions"),
+				body:    `{"data":[{"type":"appStoreVersions","id":"version-1"}]}`,
+			}},
+			wantStdout: `"id":"version-1"`,
+			deps:       true,
+		},
+		{
 			name:     "testflight crashes list",
 			args:     []string{"testflight", "crashes", "list", "--app", "com.example.crashes"},
 			bundleID: "com.example.crashes",
