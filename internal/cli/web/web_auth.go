@@ -281,22 +281,22 @@ func readPasswordFromEnv() string {
 
 func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.Writer, closeTerminal bool) (string, error) {
 	if terminal == nil {
-		return "", fmt.Errorf("password prompt unavailable")
+		return "", passwordPromptError("password prompt unavailable")
 	}
 	if closeTerminal {
 		defer func() { _ = terminal.Close() }()
 	}
 	if writer == nil {
-		return "", fmt.Errorf("password prompt unavailable")
+		return "", passwordPromptError("password prompt unavailable")
 	}
 	if _, err := fmt.Fprint(writer, "Apple Account password: "); err != nil {
-		return "", fmt.Errorf("password prompt unavailable")
+		return "", passwordPromptError("password prompt unavailable")
 	}
 
 	oldState, err := term.MakeRaw(int(terminal.Fd()))
 	if err != nil {
 		_, _ = fmt.Fprintln(writer)
-		return "", fmt.Errorf("failed to read password")
+		return "", passwordPromptError("failed to read password")
 	}
 	defer func() {
 		_ = term.Restore(int(terminal.Fd()), oldState)
@@ -311,7 +311,7 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return "", fmt.Errorf("password prompt interrupted: %w", err)
 			}
-			return "", fmt.Errorf("failed to read password")
+			return "", passwordPromptError("failed to read password")
 		}
 		if n == 0 {
 			continue
@@ -321,7 +321,7 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 		case '\r', '\n':
 			password := string(passwordBytes)
 			if !webPasswordProvided(password) {
-				return "", fmt.Errorf("password is required")
+				return "", passwordPromptError("password is required")
 			}
 			return password, nil
 		case 3:
@@ -335,7 +335,7 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 			}
 			password := string(passwordBytes)
 			if !webPasswordProvided(password) {
-				return "", fmt.Errorf("password is required")
+				return "", passwordPromptError("password is required")
 			}
 			return password, nil
 		case 8, 127:
@@ -346,6 +346,12 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 			passwordBytes = append(passwordBytes, readBuf[0])
 		}
 	}
+}
+
+// passwordPromptError reports a password prompt that produced no password.
+func passwordPromptError(reason string) error {
+	err := fmt.Errorf("%s; set %s to supply the password without a prompt", reason, webPasswordEnv)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "")
 }
 
 func promptPasswordInteractive(ctx context.Context) (string, error) {
@@ -1708,9 +1714,48 @@ func resolveSessionPassword(ctx context.Context, password string) (string, error
 
 func persistFreshResolvedSession(session *webcore.AuthSession) error {
 	if err := persistWebSessionFn(session); err != nil {
-		return fmt.Errorf("web auth login succeeded but failed to cache session: %w", err)
+		return webSessionCacheWriteError("web auth login succeeded", err)
 	}
 	return nil
+}
+
+// webSessionCacheWriteError reports a session Apple issued that asc could not
+// save, so later web commands cannot reuse it.
+func webSessionCacheWriteError(stage string, err error) error {
+	err = fmt.Errorf("%s but failed to cache session: %w; make the web session cache writable (or point ASC_WEB_SESSION_CACHE_DIR at a writable directory), then re-run asc web auth login", stage, err)
+	return shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
+}
+
+// classifyWebAuthLoginError gives a sign-in failure that no earlier step
+// classified a diagnostic. Local failures are classified where they happen,
+// so what remains came from a request to Apple.
+func classifyWebAuthLoginError(err error) error {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, flag.ErrHelp) || shared.IsReportedUsageError(err) || shared.IsValidationError(err) {
+		return err
+	}
+	if _, ok := shared.DiagnosticFromError(err); ok {
+		return err
+	}
+	if _, ok := errors.AsType[*webcore.ProviderSwitchRefusedError](err); ok {
+		return err
+	}
+	var phoneSelection *appleauth.TrustedPhoneSelectionError
+	switch {
+	case errors.Is(err, webcore.ErrInvalidAppleAccountCredentials):
+		err = fmt.Errorf("%w; Apple rejected the password for this Apple Account: set %s to the correct password and re-run asc web auth login", err, webPasswordEnv)
+		return shared.WithDiagnostic(err, shared.DiagnosticAuthenticationRejected, "")
+	case errors.As(err, &phoneSelection) && phoneSelection.RequestedID != 0:
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--two-factor-phone-id")
+	case errors.As(err, &phoneSelection):
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "--two-factor-phone-id")
+	case errors.Is(err, appleauth.ErrNoTrustedPhoneNumbers):
+		err = fmt.Errorf("%w; this Apple Account offers no trusted phone number for verification: add one in the Apple Account settings, then re-run asc web auth login", err)
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
+	case errors.Is(err, errSecurityKeyPreflight):
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "--two-factor-method")
+	default:
+		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+	}
 }
 
 func persistAutoReauthResolvedSession(d *shared.Deps, session *webcore.AuthSession) {
@@ -1804,7 +1849,7 @@ func selectResolvedWebSessionProviderWith(ctx context.Context, d *shared.Deps, s
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, parameter)
 	}
 	if err := persistWebSessionFn(session); err != nil {
-		return fmt.Errorf("web provider selection succeeded but failed to cache session: %w", err)
+		return webSessionCacheWriteError("web provider selection succeeded", err)
 	}
 	return nil
 }
@@ -2006,7 +2051,7 @@ Examples:
 			}
 			session, source, err := callResolveSessionForProviderSelectionWith(signInCtx, d, *appleID, "", "", *twoFactorCodeCommand, selection)
 			if err != nil {
-				return err
+				return classifyWebAuthLoginError(err)
 			}
 
 			// Provider selection is a request, so its budget starts once the
@@ -2015,7 +2060,7 @@ Examples:
 			defer cancel()
 
 			if err := selectResolvedWebSessionProviderWith(requestCtx, d, session, selection); err != nil {
-				return err
+				return classifyWebAuthLoginError(err)
 			}
 
 			status := webAuthStatus{

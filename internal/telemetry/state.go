@@ -19,6 +19,7 @@ const (
 	stateFileName      = "telemetry.json"
 	lockTimeout        = 2 * time.Second
 	lockPollInterval   = 10 * time.Millisecond
+	noticeLockTimeout  = 25 * time.Millisecond
 	legacyLockStaleAge = 30 * time.Second
 	maxStateFileBytes  = 64 * 1024
 )
@@ -181,19 +182,19 @@ func ResetInstallID() (string, error) {
 	return installID, nil
 }
 
-// markNoticeShown records that the telemetry notice was printed, without
-// waiting for the state lock. marked is false when another process already
-// recorded it. newInstall reports that this installation has no state from an
-// earlier asc: no install ID, which earlier versions always created, no opt-in
-// and no opt-out. A stored install ID without opt-in is deleted in the same
-// write.
+// markNoticeShown records that the telemetry notice was printed, waiting only
+// briefly for the state lock. marked is false when another process already
+// recorded it, including while that process still holds the lock. newInstall
+// reports that this installation has no state from an earlier asc: no install
+// ID, which earlier versions always created, no opt-in and no opt-out. A stored
+// install ID without opt-in is deleted in the same write.
 func markNoticeShown() (marked, newInstall bool, err error) {
 	path, err := StatePath()
 	if err != nil {
 		return false, false, err
 	}
 
-	err = updateStateWithLockTimeout(path, 0, func(st *State) error {
+	err = updateStateWithLockTimeout(path, noticeLockTimeout, func(st *State) error {
 		if st.NoticeShown {
 			if !st.InstallIDOptIn {
 				st.InstallID = ""
@@ -208,6 +209,11 @@ func markNoticeShown() (marked, newInstall bool, err error) {
 		marked = true
 		return nil
 	})
+	if errors.Is(err, errTelemetryLockBusy) {
+		if st, loadErr := loadState(path); loadErr == nil && st.NoticeShown {
+			return false, false, nil
+		}
+	}
 	if err != nil {
 		return false, false, err
 	}
@@ -278,6 +284,10 @@ func lockState(path string, wait time.Duration) (func(), error) {
 }
 
 func lockTelemetryFile(path string, wait time.Duration, purpose string) (func(), error) {
+	return lockTelemetryFileMode(path, wait, purpose, false)
+}
+
+func lockTelemetryFileMode(path string, wait time.Duration, purpose string, shared bool) (func(), error) {
 	dir := filepath.Dir(path)
 	if err := ensureSecureTelemetryDirectory(dir); err != nil {
 		return nil, fmt.Errorf("telemetry: failed to create %s directory: %w", purpose, err)
@@ -318,7 +328,7 @@ func lockTelemetryFile(path string, wait time.Duration, purpose string) (func(),
 			_ = lockFile.Close()
 			return nil, fmt.Errorf("telemetry: failed to secure %s lock: %w", purpose, err)
 		}
-		locked, lockErr := tryLockStateFile(lockFile)
+		locked, lockErr := tryLockStateFile(lockFile, shared)
 		if lockErr != nil {
 			_ = lockFile.Close()
 			return nil, fmt.Errorf("telemetry: failed to lock %s: %w", purpose, lockErr)

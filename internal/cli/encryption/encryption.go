@@ -519,11 +519,17 @@ Examples:
 				return fmt.Errorf("encryption declarations assign-builds: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			if err := client.AddBuildsToAppEncryptionDeclaration(requestCtx, declarationValue, buildIDs); err != nil {
-				return fmt.Errorf("encryption declarations assign-builds: failed to assign builds: %w", err)
+			for i, buildID := range buildIDs {
+				requestCtx, cancel := d.Timeout(ctx)
+				err := client.SetBuildAppEncryptionDeclaration(requestCtx, buildID, declarationValue)
+				cancel()
+				if err == nil {
+					continue
+				}
+				if i == 0 {
+					return fmt.Errorf("encryption declarations assign-builds: failed to assign builds: %w", err)
+				}
+				return fmt.Errorf("encryption declarations assign-builds: failed to assign build %s after assigning %s: %w", buildID, strings.Join(buildIDs[:i], ","), err)
 			}
 
 			fmt.Fprintf(d.IO.ErrOut, "Successfully assigned %d build(s) to declaration %s\n", len(buildIDs), declarationValue)

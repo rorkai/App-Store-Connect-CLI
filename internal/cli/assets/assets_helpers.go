@@ -132,15 +132,15 @@ func collectAssetFiles(path string) ([]string, error) {
 func validateLibraryUploadFlags(d *shared.Deps, assetLibrary bool, placementGroup string, skipExisting, replace bool) error {
 	if !assetLibrary {
 		if strings.TrimSpace(placementGroup) != "" {
-			return d.UsageError("--placement-group requires --asset-library")
+			return shared.WithDiagnostic(d.UsageError("--placement-group requires --asset-library"), shared.DiagnosticRequiredInputMissing, "--asset-library")
 		}
 		return nil
 	}
 	if skipExisting {
-		return d.UsageError("--asset-library cannot be combined with --skip-existing")
+		return shared.WithDiagnostic(d.UsageError("--asset-library cannot be combined with --skip-existing"), shared.DiagnosticConflictingInput, "--asset-library")
 	}
 	if replace {
-		return d.UsageError("--asset-library cannot be combined with --replace; remove placements with asc localizations placements delete")
+		return shared.WithDiagnostic(d.UsageError("--asset-library cannot be combined with --replace; remove placements with asc localizations placements delete"), shared.DiagnosticConflictingInput, "--asset-library")
 	}
 	return nil
 }

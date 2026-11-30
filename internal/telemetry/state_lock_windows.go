@@ -10,11 +10,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func tryLockStateFile(file *os.File) (bool, error) {
+func tryLockStateFile(file *os.File, shared bool) (bool, error) {
+	var flags uint32 = windows.LOCKFILE_FAIL_IMMEDIATELY
+	if !shared {
+		flags |= windows.LOCKFILE_EXCLUSIVE_LOCK
+	}
 	var overlapped windows.Overlapped
 	err := windows.LockFileEx(
 		windows.Handle(file.Fd()),
-		windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY,
+		flags,
 		0,
 		1,
 		0,

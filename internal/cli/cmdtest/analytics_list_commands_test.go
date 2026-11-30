@@ -1,0 +1,114 @@
+package cmdtest
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+)
+
+func TestAnalyticsHierarchyListCommands(t *testing.T) {
+	setupAnalyticsResourceIDAuth(t)
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantPath   string
+		wantQuery  url.Values
+		body       string
+		wantCode   int
+		wantStderr string
+	}{
+		{
+			name:      "reports list forwards filters and limit",
+			args:      []string{"analytics", "reports", "list", "--request-id", "REQ-1", "--category", "app_usage,COMMERCE", "--name", "App Sessions", "--limit", "5"},
+			wantPath:  "/v1/analyticsReportRequests/REQ-1/reports",
+			wantQuery: url.Values{"filter[category]": {"APP_USAGE,COMMERCE"}, "filter[name]": {"App Sessions"}, "limit": {"5"}},
+			body:      `{"data":[{"type":"analyticsReports","id":"REP-1","attributes":{"name":"App Sessions","category":"APP_USAGE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/REQ-1/reports"}}`,
+		},
+		{
+			name:      "instances list forwards filters and limit",
+			args:      []string{"analytics", "instances", "list", "--report-id", "REP-1", "--granularity", "daily,WEEKLY", "--processing-date", "2024-01-20,2024-01-21", "--limit", "10"},
+			wantPath:  "/v1/analyticsReports/REP-1/instances",
+			wantQuery: url.Values{"filter[granularity]": {"DAILY,WEEKLY"}, "filter[processingDate]": {"2024-01-20,2024-01-21"}, "limit": {"10"}},
+			body:      `{"data":[{"type":"analyticsReportInstances","id":"INS-1","attributes":{"granularity":"DAILY","processingDate":"2024-01-20"}}],"links":{}}`,
+		},
+		{
+			name:      "segments list forwards limit",
+			args:      []string{"analytics", "segments", "list", "--instance-id", "INS-1", "--limit", "2"},
+			wantPath:  "/v1/analyticsReportInstances/INS-1/segments",
+			wantQuery: url.Values{"limit": {"2"}},
+			body:      `{"data":[{"type":"analyticsReportSegments","id":"SEG-1","attributes":{"checksum":"abc","sizeInBytes":12,"url":"https://example.com/seg.gz"}}],"links":{}}`,
+		},
+		{
+			name:       "reports list requires request id",
+			args:       []string{"analytics", "reports", "list", "--category", "APP_USAGE"},
+			wantCode:   rootcmd.ExitUsage,
+			wantStderr: "Error: --request-id is required",
+		},
+		{
+			name:       "reports list rejects unknown category",
+			args:       []string{"analytics", "reports", "list", "--request-id", "REQ-1", "--category", "SALES"},
+			wantCode:   rootcmd.ExitUsage,
+			wantStderr: "Error: analytics reports list: --category must be a comma-separated list of: APP_USAGE, APP_STORE_ENGAGEMENT, COMMERCE, FRAMEWORK_USAGE, PERFORMANCE",
+		},
+		{
+			name:       "instances list requires report id",
+			args:       []string{"analytics", "instances", "list", "--granularity", "DAILY"},
+			wantCode:   rootcmd.ExitUsage,
+			wantStderr: "Error: --report-id is required",
+		},
+		{
+			name:       "instances list rejects malformed processing date",
+			args:       []string{"analytics", "instances", "list", "--report-id", "REP-1", "--processing-date", "2024-01-20,01/21/2024"},
+			wantCode:   rootcmd.ExitUsage,
+			wantStderr: "Error: analytics instances list: --processing-date must be in YYYY-MM-DD format",
+		},
+		{
+			name:       "segments list requires instance id",
+			args:       []string{"analytics", "segments", "list"},
+			wantCode:   rootcmd.ExitUsage,
+			wantStderr: "Error: --instance-id is required",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			requests := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				requests++
+				if req.Method != http.MethodGet || req.URL.Path != test.wantPath {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				if got := req.URL.Query(); got.Encode() != test.wantQuery.Encode() {
+					t.Errorf("query = %q, want %q", got.Encode(), test.wantQuery.Encode())
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, test.body)
+			}))
+			t.Cleanup(server.Close)
+
+			stdout, stderr, code := runWithDeps(t, stubServerClient(t, server), append(test.args, "--output", "json")...)
+			if code != test.wantCode {
+				t.Fatalf("exit code = %d, want %d; stderr=%q", code, test.wantCode, stderr)
+			}
+			if test.wantCode != rootcmd.ExitSuccess {
+				if requests != 0 {
+					t.Fatalf("expected no request before validation, got %d", requests)
+				}
+				if line, _, _ := strings.Cut(stderr, "\n"); line != test.wantStderr {
+					t.Fatalf("stderr first line = %q, want %q", line, test.wantStderr)
+				}
+				return
+			}
+			if requests != 1 || stderr != "" {
+				t.Fatalf("requests = %d, stderr = %q", requests, stderr)
+			}
+			assertAnalyticsViewJSONEqual(t, stdout, test.body)
+		})
+	}
+}

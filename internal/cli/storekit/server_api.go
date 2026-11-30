@@ -160,12 +160,6 @@ func transactionsHistoryCommand(d *shared.Deps) *ffcli.Command {
 				}, *revision, *paginate, storekitapi.SignedTransactionPages)
 			})
 			if err != nil {
-				const transactionIDNotFoundCode = "4040010"
-				if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok &&
-					apiErr.StatusCode == http.StatusNotFound && apiErr.Code == transactionIDNotFoundCode {
-					const hint = "Verify that --transaction-id belongs to the app configured by --bundle-id or your StoreKit credentials. Use the --environment where the transaction originated."
-					return shared.WithJSONRecoveryHint(err, hint)
-				}
 				return err
 			}
 			return printServerPage(d, raw, flags, signedTransactionsTable, *paginate, storekitapi.SignedTransactionPages, "--revision")
@@ -443,7 +437,7 @@ func requireEnvironment(d *shared.Deps, common commonFlags, want storekitapi.Env
 }
 
 func serverRequest(ctx context.Context, d *shared.Deps, command string, common commonFlags, call func(context.Context, *storekitapi.Client) (json.RawMessage, error)) (json.RawMessage, error) {
-	client, _, err := resolveClient(ctx, d, common)
+	client, environment, err := resolveClient(ctx, d, common)
 	if err != nil {
 		return nil, usageOrWrap(d, command, err)
 	}
@@ -451,9 +445,33 @@ func serverRequest(ctx context.Context, d *shared.Deps, command string, common c
 	defer cancel()
 	raw, err := call(requestCtx, client)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", command, err)
+		return nil, notFoundInEnvironmentError(command, environment, err)
 	}
 	return raw, nil
+}
+
+// transactionNotFoundCodes are Apple's 404 error codes for a transaction,
+// original transaction, or app transaction ID that the queried environment
+// doesn't have. Apple looks up these IDs only in the environment that created
+// them and documents retrying in sandbox when production returns 4040010.
+var transactionNotFoundCodes = []string{"4040010", "4040005", "4040023"}
+
+func notFoundInEnvironmentError(command string, environment storekitapi.Environment, err error) error {
+	apiErr, ok := errors.AsType[*storekitapi.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusNotFound {
+		return fmt.Errorf("%s: %w", command, err)
+	}
+	err = fmt.Errorf("%s: %s environment: %w", command, environment, err)
+	if !slices.Contains(transactionNotFoundCodes, apiErr.Code) {
+		return err
+	}
+	other := storekitapi.Sandbox
+	if environment == storekitapi.Sandbox {
+		other = storekitapi.Production
+	}
+	hint := fmt.Sprintf("Apple returned %s in %s. Apple finds a transaction ID only in the environment that created it and only for the app in --bundle-id. Rerun `asc %s` with the same flags and --environment %s. If %s also returns %s, the ID belongs to neither environment or to another app.",
+		apiErr.Code, environment, command, other, other, apiErr.Code)
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }
 
 func fetchServerPages(fetch func(token string) (json.RawMessage, error), startToken string, paginate bool, cursor storekitapi.PageCursor) (json.RawMessage, error) {

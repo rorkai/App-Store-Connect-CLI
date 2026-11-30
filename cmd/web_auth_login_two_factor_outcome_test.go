@@ -30,6 +30,7 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 		codeCommand   string
 		extraArgs     []string
 		authOptions   int
+		authBody      string
 		signedIn      bool
 		wantSignIn    bool
 		wantSubmit    bool
@@ -68,13 +69,26 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 			wantDiagnosis: shared.DiagnosticAuthenticationRejected,
 		},
 		{
-			name:        "2fa challenge setup keeps the HTTP status",
-			codeCommand: "echo 000000",
-			authOptions: http.StatusServiceUnavailable,
-			wantSignIn:  true,
-			wantExit:    ExitHTTPServiceUnavailable,
-			wantStderr:  "Error: web auth login failed: 2fa challenge setup failed: auth options failed: web api error (status 503)\n",
-			wantOutcome: telemetry.OutcomeAPIServerError,
+			name:          "2fa challenge setup keeps the HTTP status",
+			codeCommand:   "echo 000000",
+			authOptions:   http.StatusServiceUnavailable,
+			wantSignIn:    true,
+			wantExit:      ExitHTTPServiceUnavailable,
+			wantStderr:    "Error: web auth login failed: 2fa challenge setup failed: auth options failed: web api error (status 503)\n",
+			wantOutcome:   telemetry.OutcomeAPIServerError,
+			wantDiagnosis: shared.DiagnosticRequestFailed,
+		},
+		{
+			name:          "sms delivery without a phone selection",
+			codeCommand:   "echo 000000",
+			extraArgs:     []string{"--two-factor-method", "sms"},
+			authBody:      `{"trustedDevices":[{}],"trustedPhoneNumbers":[{"id":1},{"id":2}]}`,
+			wantSignIn:    true,
+			wantExit:      ExitError,
+			wantStderr:    "Error: web auth login failed: 2fa challenge setup failed: 2fa failed: multiple trusted phone numbers are available; select one by ID: 1, 2; pass --two-factor-phone-id or set ASC_WEB_2FA_PHONE_ID\n",
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantDiagnosis: shared.DiagnosticRequiredInputMissing,
+			wantParameter: "--two-factor-phone-id",
 		},
 		{
 			name:          "unknown provider",
@@ -128,6 +142,9 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 				case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/appleauth/auth"):
 					if test.authOptions != 0 {
 						status, body = test.authOptions, `{}`
+					}
+					if test.authBody != "" {
+						body = test.authBody
 					}
 				case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/verify/trusteddevice/securitycode"):
 					submits++

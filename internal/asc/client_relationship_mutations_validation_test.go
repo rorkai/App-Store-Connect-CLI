@@ -111,10 +111,10 @@ func TestRelationshipMutationValidationErrors(t *testing.T) {
 			},
 		},
 		{
-			name:    "AddBuildsToAppEncryptionDeclaration missing buildIDs",
-			wantErr: "buildIDs are required",
+			name:    "SetBuildAppEncryptionDeclaration missing buildID",
+			wantErr: "buildID is required",
 			call: func(client *Client) error {
-				return client.AddBuildsToAppEncryptionDeclaration(ctx, "dec-1", []string{" "})
+				return client.SetBuildAppEncryptionDeclaration(ctx, " ", "dec-1")
 			},
 		},
 		{
