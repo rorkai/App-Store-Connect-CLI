@@ -20,16 +20,18 @@ func newAnalyticsInstancesCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "instances",
 		ShortUsage: "asc analytics instances <subcommand> [flags]",
-		ShortHelp:  "View analytics report instances or relationships.",
-		LongHelp: `View analytics report instances or relationships.
+		ShortHelp:  "List and view analytics report instances.",
+		LongHelp: `List and view analytics report instances.
 
 Examples:
+  asc analytics instances list --report-id "REPORT_ID"
   asc analytics instances view --instance-id "INSTANCE_ID"
   asc analytics instances links --instance-id "INSTANCE_ID"
   asc analytics instances links --instance-id "INSTANCE_ID" --paginate`,
 		FlagSet:   fs,
 		UsageFunc: d.VisibleUsageFunc,
 		Subcommands: []*ffcli.Command{
+			newAnalyticsInstancesListCommand(d),
 			newAnalyticsInstancesGetCommand(d),
 			newAnalyticsInstancesRelationshipsCommand(d),
 		},
@@ -106,6 +108,72 @@ Examples:
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAnalyticsReportInstanceSegmentsRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
+		},
+	})
+}
+
+// newAnalyticsInstancesListCommand lists the instances of an analytics report.
+func newAnalyticsInstancesListCommand(d *shared.Deps) *ffcli.Command {
+	var granularities, processingDates []string
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		Deps:       d,
+		Name:       "list",
+		ShortUsage: "asc analytics instances list --report-id \"REPORT_ID\" [flags]",
+		ShortHelp:  "List the instances of an analytics report.",
+		LongHelp: `List the instances of an analytics report.
+
+Walk the report hierarchy from a request down to downloadable segments:
+  asc analytics reports list --request-id "REQUEST_ID"
+  asc analytics instances list --report-id "REPORT_ID" --granularity DAILY
+  asc analytics segments list --instance-id "INSTANCE_ID"
+  asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --all-segments --output-dir "./analytics-report"
+
+Examples:
+  asc analytics instances list --report-id "REPORT_ID"
+  asc analytics instances list --report-id "REPORT_ID" --granularity "DAILY,WEEKLY"
+  asc analytics instances list --report-id "REPORT_ID" --processing-date "2024-01-20,2024-01-21"
+  asc analytics instances list --report-id "REPORT_ID" --paginate`,
+		ParentFlag:           "report-id",
+		ParentUsage:          "Analytics report ID",
+		ParentType:           "analyticsReports",
+		RequiredDiagnostic:   true,
+		LimitMax:             analyticsMaxLimit,
+		PaginateIgnoresLimit: true,
+		NextConflicts:        []string{"granularity", "processing-date"},
+		Flags: func(fs *flag.FlagSet) func() error {
+			granularity := fs.String("granularity", "", "Filter by granularity (comma-separated: DAILY, WEEKLY, MONTHLY)")
+			processingDate := fs.String("processing-date", "", "Filter by processing date (comma-separated YYYY-MM-DD)")
+			return func() error {
+				granularities = nil
+				if strings.TrimSpace(*granularity) != "" {
+					normalized, err := normalizeAnalyticsGranularities(*granularity)
+					if err != nil {
+						return d.UsageErrorf("analytics instances list: %v", err)
+					}
+					granularities = normalized
+				}
+				processingDates = nil
+				dates := shared.SplitCSV(*processingDate)
+				if strings.TrimSpace(*processingDate) != "" && len(dates) == 0 {
+					return d.UsageError("analytics instances list: --processing-date must be in YYYY-MM-DD format")
+				}
+				for _, value := range dates {
+					normalized, err := normalizeAnalyticsProcessingDateFilter(value)
+					if err != nil {
+						return d.UsageErrorf("analytics instances list: %v", err)
+					}
+					processingDates = append(processingDates, normalized)
+				}
+				return nil
+			}
+		},
+		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetAnalyticsReportInstances(ctx, id,
+				asc.WithAnalyticsReportInstancesGranularities(granularities),
+				asc.WithAnalyticsReportInstancesProcessingDates(processingDates),
+				asc.Limit[asc.AnalyticsReportInstancesOption](limit),
+				asc.NextURL[asc.AnalyticsReportInstancesOption](next),
+			)
 		},
 	})
 }

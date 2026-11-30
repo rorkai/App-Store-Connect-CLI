@@ -38,29 +38,29 @@ func TestSubscriptionsPricePointsListPaginateUsesPerPageTimeout(t *testing.T) {
 		}
 
 		switch req.URL.RawQuery {
-		case "limit=200":
+		case "limit=8000":
 			if req.URL.Path != "/v1/subscriptions/8000000001/pricePoints" {
 				t.Errorf("unexpected first page path: %s", req.URL.Path)
 				return nil, errors.New("test transport assertion failed")
 			}
-			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=200"}}`
+			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=8000"}}`
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case "cursor=AQ&limit=200":
+		case "cursor=AQ&limit=8000":
 			if req.URL.Path != "/v1/subscriptions/8000000001/pricePoints" {
 				t.Errorf("unexpected second page path: %s", req.URL.Path)
 				return nil, errors.New("test transport assertion failed")
 			}
-			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-2"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=BQ&limit=200"}}`
+			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-2"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=BQ&limit=8000"}}`
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case "cursor=BQ&limit=200":
+		case "cursor=BQ&limit=8000":
 			if req.URL.Path != "/v1/subscriptions/8000000001/pricePoints" {
 				t.Errorf("unexpected third page path: %s", req.URL.Path)
 				return nil, errors.New("test transport assertion failed")
@@ -203,8 +203,8 @@ func TestSubscriptionsPricePointsListStreamOutput(t *testing.T) {
 
 		query := req.URL.RawQuery
 		switch {
-		case strings.Contains(query, "limit=200") && !strings.Contains(query, "cursor="):
-			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-1","attributes":{"customerPrice":"1.99"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=200"}}`
+		case strings.Contains(query, "limit=8000") && !strings.Contains(query, "cursor="):
+			body := `{"data":[{"type":"subscriptionPricePoints","id":"pp-1","attributes":{"customerPrice":"1.99"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=8000"}}`
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Body:       io.NopCloser(strings.NewReader(body)),
@@ -262,11 +262,11 @@ func TestSubscriptionsPricePointsListStreamAcceptsNormalizedJSONOutput(t *testin
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{}}`))
 
 	for _, tc := range []struct {
@@ -308,13 +308,13 @@ func TestSubscriptionsPricePointsListStreamAcceptsNormalizedJSONOutput(t *testin
 func TestSubscriptionsPricePointsListStreamRejectsRepeatedNextURL(t *testing.T) {
 	setupAuth(t)
 
-	const repeatedNextURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=200"
+	const repeatedNextURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=8000"
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{"next":"`+repeatedNextURL+`"}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-2"}],"links":{"next":"`+repeatedNextURL+`"}}`))
 
 	stdout, _, runErr := runCommand(t, []string{
@@ -345,13 +345,13 @@ func TestSubscriptionsPricePointsListStreamRejectsRepeatedNextURL(t *testing.T) 
 func TestSubscriptionsPricePointsListStreamReturnsSecondPageFailure(t *testing.T) {
 	setupAuth(t)
 
-	const nextURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=200"
+	const nextURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=8000"
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-1"}],"links":{"next":"`+nextURL+`"}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=8000"),
 		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","title":"Server Error","detail":"page 2 failed"}]}`))
 
 	stdout, _, runErr := runCommand(t, []string{
@@ -382,14 +382,14 @@ func TestSubscriptionsPricePointsListStreamReturnsSecondPageFailure(t *testing.T
 func TestSubscriptionsPricePointsListPaginateFromNextWithoutSubscription(t *testing.T) {
 	setupAuth(t)
 
-	const firstURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=200"
-	const secondURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=BQ&limit=200"
+	const firstURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=AQ&limit=8000"
+	const secondURL = "https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=BQ&limit=8000"
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=AQ", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-next-1"}],"links":{"next":"`+secondURL+`"}}`))
-	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=BQ", "limit=200"),
+	reg.Register(asctest.GET("/v1/subscriptions/8000000001/pricePoints", "cursor=BQ", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"pp-next-2"}],"links":{"next":""}}`))
 
 	stdout, stderr, err := runCommand(t, []string{

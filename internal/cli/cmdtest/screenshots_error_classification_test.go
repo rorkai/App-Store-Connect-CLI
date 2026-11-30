@@ -1,0 +1,128 @@
+package cmdtest
+
+import (
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          []string
+		responses     func(t *testing.T) ([]string, roundTripFunc)
+		wantMessage   string
+		wantExit      int
+		wantCode      shared.DiagnosticCode
+		wantParameter string
+	}{
+		{
+			name:          "unsupported device type",
+			args:          []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "./shots", "--device-type", "BOGUS"},
+			wantMessage:   `Error: unsupported screenshot display type "APP_BOGUS"`,
+			wantExit:      rootcmd.ExitUsage,
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--device-type",
+		},
+		{
+			name:          "concurrency out of range",
+			args:          []string{"screenshots", "upload", "--version-localization", "LOC_123", "--path", "./shots", "--device-type", "IPHONE_65", "--concurrency", "0"},
+			wantMessage:   "Error: screenshots upload: --concurrency must be between 1 and",
+			wantExit:      rootcmd.ExitUsage,
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--concurrency",
+		},
+		{
+			name:          "resume without device type",
+			args:          []string{"screenshots", "upload", "--resume", "./failures.json", "--app", "123456789", "--version-localization", "LOC_123"},
+			wantMessage:   "Error: --resume requires independently selected --version-localization and --device-type",
+			wantExit:      rootcmd.ExitUsage,
+			wantCode:      shared.DiagnosticRequiredInputMissing,
+			wantParameter: "--device-type",
+		},
+		{
+			name: "list locale not on version",
+			args: []string{"screenshots", "list", "--version-id", "version-1", "--locale", "de-DE"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				return nil, func(req *http.Request) (*http.Response, error) {
+					if req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}],"links":{}}`)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage:   `no App Store version localization found for locale "de-DE"; available locales: en-US`,
+			wantExit:      rootcmd.ExitError,
+			wantCode:      shared.DiagnosticResourceNotFound,
+			wantParameter: "--locale",
+		},
+		{
+			name: "delivery failed",
+			args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				file := writeCmdtestScreenshotPNG(t, t.TempDir(), "01-home.png")
+				return []string{"--path", file}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+						return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, cmdtestFileSize(t, file)))
+					case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+					case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-1":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploaded":true,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-1":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"bad size"}]}}}}`)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage: "screenshot new-1 delivery failed: IMAGE_INCORRECT_DIMENSIONS",
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticFileInvalidFormat,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			args := test.args
+			if test.responses != nil {
+				extraArgs, transport := test.responses(t)
+				args = append(args, extraArgs...)
+				originalTransport := http.DefaultTransport
+				t.Cleanup(func() { http.DefaultTransport = originalTransport })
+				http.DefaultTransport = transport
+			}
+
+			_, stderr, runErr := runRootCommand(t, args)
+			if runErr == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(stderr+runErr.Error(), test.wantMessage) {
+				t.Fatalf("stderr = %q, err = %v, want %q", stderr, runErr, test.wantMessage)
+			}
+			if got := rootcmd.ExitCodeFromError(runErr); got != test.wantExit {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, test.wantExit, runErr)
+			}
+			if test.wantExit == rootcmd.ExitError && !shared.IsValidationError(runErr) {
+				t.Fatalf("expected validation-classified error, got %v", runErr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParameter {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diagnostic, ok, test.wantCode, test.wantParameter)
+			}
+		})
+	}
+}

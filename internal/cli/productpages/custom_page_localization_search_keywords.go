@@ -8,6 +8,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -40,43 +41,32 @@ Examples:
 
 // newCustomPageLocalizationsSearchKeywordsListCommand returns the search keywords list subcommand.
 func newCustomPageLocalizationsSearchKeywordsListCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("custom-page-localizations search-keywords list", flag.ExitOnError)
-
-	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appCustomProductPageLocalizations", "Custom product page localization ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "list",
-		ShortUsage: "asc product-pages custom-pages localizations search-keywords list --localization-id \"LOCALIZATION_ID\"",
-		ShortHelp:  "List search keywords for a custom product page localization.",
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		FlagSetName: "custom-page-localizations search-keywords list",
+		Name:        "list",
+		ShortUsage:  "asc product-pages custom-pages localizations search-keywords list --localization-id \"LOCALIZATION_ID\"",
+		ShortHelp:   "List search keywords for a custom product page localization.",
 		LongHelp: `List search keywords for a custom product page localization.
 
 Examples:
-  asc product-pages custom-pages localizations search-keywords list --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*localizationID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--localization-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("custom-pages localizations search-keywords list: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppCustomProductPageLocalizationSearchKeywords(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("custom-pages localizations search-keywords list: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+  asc product-pages custom-pages localizations search-keywords list --localization-id "LOCALIZATION_ID"
+  asc product-pages custom-pages localizations search-keywords list --localization-id "LOCALIZATION_ID" --paginate`,
+		ParentFlag:           "localization-id",
+		ParentUsage:          "Custom product page localization ID",
+		ParentType:           "appCustomProductPageLocalizations",
+		RequiredDiagnostic:   true,
+		LimitMax:             productPagesMaxLimit,
+		PaginateIgnoresLimit: true,
+		NoSpinner:            true,
+		ErrorPrefix:          "custom-pages localizations search-keywords list",
+		Deps:                 d,
+		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetAppCustomProductPageLocalizationSearchKeywords(ctx, id,
+				asc.Limit[asc.AppCustomProductPageLocalizationSearchKeywordsOption](limit),
+				asc.NextURL[asc.AppCustomProductPageLocalizationSearchKeywordsOption](next),
+			)
 		},
-	}
+	})
 }
 
 // newCustomPageLocalizationsSearchKeywordsAddCommand returns the search keywords add subcommand.

@@ -144,10 +144,12 @@ Choose a new output directory under an existing parent. The command publishes it
 
 ### Analytics Report Segments
 
-List segment IDs for an instance or inspect a specific segment's metadata.
+List the reports, instances, and segments under a request, or inspect a specific segment's metadata.
 
 ```bash
-asc analytics instances links --instance-id "INSTANCE_ID" --paginate
+asc analytics reports list --request-id "REQUEST_ID" --category APP_USAGE
+asc analytics instances list --report-id "REPORT_ID" --granularity DAILY
+asc analytics segments list --instance-id "INSTANCE_ID" --paginate
 
 asc analytics segments view \
   --segment-id "SEGMENT_ID" \

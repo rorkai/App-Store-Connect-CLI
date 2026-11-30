@@ -14,7 +14,7 @@ import (
 
 func TestReviewSubmitJSONRecoveryRunsExactRejectedItemUpdate(t *testing.T) {
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-fixture/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES", "include=appStoreVersionForReview", "limit=200"),
+	reg.Register(asctest.GET("/v1/apps/app-fixture/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissions","id":"submission-fixture","attributes":{"state":"UNRESOLVED_ISSUES","platform":"IOS"},"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-fixture"}}}}],"links":{"self":"/v1/apps/app-fixture/reviewSubmissions"}}`))
 	reg.Register(asctest.GET("/v1/reviewSubmissions/submission-fixture/items", "include=appStoreVersion", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-fixture","attributes":{"state":"REJECTED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-fixture"}}}}],"links":{"self":"/v1/reviewSubmissions/submission-fixture/items"}}`))

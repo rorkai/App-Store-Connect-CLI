@@ -900,7 +900,7 @@ func TestSubmitResolvedVersionStopsWhenVersionIsInUnresolvedSubmission(t *testin
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
 					switch state := req.URL.Query().Get("filter[state]"); state {
-					case string(asc.ReviewSubmissionStateUnresolvedIssues):
+					case openStatesFilter:
 						return submitJSONResponse(http.StatusOK, `{
 							"data": [
 								{
@@ -975,6 +975,79 @@ func TestSubmitResolvedVersionStopsWhenVersionIsInUnresolvedSubmission(t *testin
 	}
 }
 
+var openStatesFilter = strings.Join(openReviewSubmissionStates, ",")
+
+// Catches the regression where rerunning a submit that already went through
+// (for example after the first run timed out on the final PATCH) created a new
+// draft and failed with App Store Connect's 409 that the version is in another
+// submission still in progress, instead of reporting the existing submission.
+func TestSubmitResolvedVersionConvergesWhenVersionIsAlreadySubmitted(t *testing.T) {
+	tests := []struct {
+		name            string
+		state           asc.ReviewSubmissionState
+		dryRun          bool
+		attachedBuildID string
+		wantErr         string
+	}{
+		{name: "waiting with requested build", state: asc.ReviewSubmissionStateWaitingForReview, attachedBuildID: "build-1"},
+		{name: "in review with requested build", state: asc.ReviewSubmissionStateInReview, attachedBuildID: "build-1"},
+		{name: "dry run with requested build", state: asc.ReviewSubmissionStateWaitingForReview, dryRun: true, attachedBuildID: "build-1"},
+		{name: "waiting with another build", state: asc.ReviewSubmissionStateWaitingForReview, attachedBuildID: "build-0", wantErr: `already in review submission submitted-1 (WAITING_FOR_REVIEW) with build "build-0", not "build-1"`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var unexpected []string
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions" && req.URL.Query().Get("filter[state]") == openStatesFilter:
+					return submitJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"reviewSubmissions","id":"submitted-1","attributes":{"state":%q,"platform":"IOS"},"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`, test.state))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/submitted-1/items":
+					return submitJSONResponse(http.StatusOK, `{"data":[{"type":"reviewSubmissionItems","id":"item-1","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}],"links":{"self":"/v1/reviewSubmissions/submitted-1/items"}}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
+					return submitJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"builds","id":%q}}`, test.attachedBuildID))
+				default:
+					unexpected = append(unexpected, req.Method+" "+req.URL.RequestURI())
+					return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+				}
+			}))
+
+			result, err := SubmitResolvedVersionWith(context.Background(), shared.DefaultDeps(), client, SubmitResolvedVersionOptions{
+				AppID:               "app-1",
+				VersionID:           "version-1",
+				BuildID:             "build-1",
+				Platform:            "IOS",
+				EnsureBuildAttached: true,
+				DryRun:              test.dryRun,
+			})
+			if len(unexpected) > 0 {
+				t.Fatalf("expected no other requests, got %v", unexpected)
+			}
+			if test.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+					t.Fatalf("expected error %q, got %v", test.wantErr, err)
+				}
+				if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticResourceConflict {
+					t.Fatalf("expected resource_conflict diagnostic, got %+v", diagnostic)
+				}
+				hinted, ok := errors.AsType[*shared.HintedError](err)
+				if !ok || !strings.Contains(hinted.Hint, `asc submit cancel --id "submitted-1" --confirm`) {
+					t.Fatalf("expected a cancel hint, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SubmitResolvedVersion() error: %v", err)
+			}
+			if !result.AlreadySubmitted || result.SubmissionID != "submitted-1" || result.WouldSubmit {
+				t.Fatalf("expected the existing submission reported as already submitted, got %+v", result)
+			}
+			if result.BuildAttachment == nil || !result.BuildAttachment.AlreadyAttached {
+				t.Fatalf("expected the attached build in the receipt, got %+v", result.BuildAttachment)
+			}
+		})
+	}
+}
+
 // Catches regressions where a rejected submission that no longer holds the
 // version blocks a normal submit: one for another version, or one that still
 // links the version after its item was removed (App Store Connect keeps
@@ -985,7 +1058,7 @@ func TestSubmitResolvedVersionIgnoresUnresolvedSubmissionsWithoutTheVersion(t *t
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
-			if req.URL.Query().Get("filter[state]") == string(asc.ReviewSubmissionStateUnresolvedIssues) {
+			if req.URL.Query().Get("filter[state]") == openStatesFilter {
 				return submitJSONResponse(http.StatusOK, `{
 					"data": [
 						{
@@ -1047,7 +1120,7 @@ func TestSubmitResolvedVersionUnresolvedHintAttachesRequestedBuild(t *testing.T)
 
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions" &&
-			req.URL.Query().Get("filter[state]") == string(asc.ReviewSubmissionStateUnresolvedIssues) {
+			req.URL.Query().Get("filter[state]") == openStatesFilter {
 			return submitJSONResponse(http.StatusOK, `{
 				"data": [{
 					"type": "reviewSubmissions",
@@ -1102,7 +1175,7 @@ func TestSubmitResolvedVersionStopsWhenUnresolvedQueryFails(t *testing.T) {
 
 	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions" &&
-			req.URL.Query().Get("filter[state]") == string(asc.ReviewSubmissionStateUnresolvedIssues) {
+			req.URL.Query().Get("filter[state]") == openStatesFilter {
 			return submitJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"forbidden"}]}`)
 		}
 		otherRequests = append(otherRequests, req.Method+" "+req.URL.RequestURI())
@@ -1116,7 +1189,7 @@ func TestSubmitResolvedVersionStopsWhenUnresolvedQueryFails(t *testing.T) {
 		BuildID:             "build-6",
 		EnsureBuildAttached: true,
 	})
-	if err == nil || !strings.Contains(err.Error(), "query unresolved review submissions") {
+	if err == nil || !strings.Contains(err.Error(), "query open review submissions") {
 		t.Fatalf("expected the unresolved submission query error, got %v", err)
 	}
 	if len(otherRequests) > 0 {

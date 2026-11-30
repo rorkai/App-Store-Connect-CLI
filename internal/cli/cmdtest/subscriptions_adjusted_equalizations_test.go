@@ -697,13 +697,16 @@ func TestSubscriptionsPricePointsPaginationPreservesAppleNextLimit(t *testing.T)
 		if req.URL.Path != "/v1/subscriptions/8000000001/pricePoints" {
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
 		}
-		if got := req.URL.Query().Get("limit"); got != "200" {
-			t.Fatalf("request %d limit=%q, want Apple cursor limit 200", requestCount, got)
-		}
 		switch requestCount {
 		case 1:
+			if got := req.URL.Query().Get("limit"); got != "8000" {
+				t.Fatalf("first request limit=%q, want 8000", got)
+			}
 			return jsonResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"point-1"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/pricePoints?cursor=next&limit=200"}}`)
 		case 2:
+			if got := req.URL.Query().Get("limit"); got != "200" {
+				t.Fatalf("next request limit=%q, want Apple cursor limit 200", got)
+			}
 			if got := req.URL.Query().Get("cursor"); got != "next" {
 				t.Fatalf("cursor=%q, want next", got)
 			}

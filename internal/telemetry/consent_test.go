@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -172,6 +173,43 @@ func TestEmitSendsNothingWhenNoticeCannotBeRecorded(t *testing.T) {
 
 	if records := readDefaultSpool(t); len(records) != 0 {
 		t.Fatalf("spool records = %d, want 0 before the notice is recorded", len(records))
+	}
+}
+
+func TestConcurrentFirstRunsAllRecordTheNotice(t *testing.T) {
+	enableTelemetryForTest(t)
+
+	const runs = 12
+	start := make(chan struct{})
+	errs := make(chan error, runs)
+	marks := make(chan bool, runs)
+	var wg sync.WaitGroup
+	for range runs {
+		wg.Go(func() {
+			<-start
+			marked, _, err := markNoticeShown()
+			errs <- err
+			marks <- marked
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	close(marks)
+
+	for err := range errs {
+		if err != nil {
+			t.Errorf("markNoticeShown() error = %v, want every concurrent first run to proceed", err)
+		}
+	}
+	marked := 0
+	for m := range marks {
+		if m {
+			marked++
+		}
+	}
+	if marked != 1 {
+		t.Fatalf("runs that recorded the notice = %d, want 1", marked)
 	}
 }
 

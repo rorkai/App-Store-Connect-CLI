@@ -120,6 +120,10 @@ func buildNodeCommand(d *shared.Deps, node *commandNode, parentPath []string) *f
 		command.Exec = func(ctx context.Context, args []string) error {
 			return executeEndpoint(ctx, d, spec, flags)
 		}
+	} else {
+		command.Exec = func(context.Context, []string) error {
+			return flag.ErrHelp
+		}
 	}
 	return command
 }

@@ -10,8 +10,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func tryLockStateFile(file *os.File) (bool, error) {
-	err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+func tryLockStateFile(file *os.File, shared bool) (bool, error) {
+	how := unix.LOCK_EX
+	if shared {
+		how = unix.LOCK_SH
+	}
+	err := unix.Flock(int(file.Fd()), how|unix.LOCK_NB)
 	if err == nil {
 		return true, nil
 	}

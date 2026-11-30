@@ -484,7 +484,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			if limit, ok := exhaustedHourlyRequestLimit(resp.Header.Get("X-Rate-Limit")); ok && resp.StatusCode == http.StatusTooManyRequests {
-				statusErr.message += fmt.Sprintf(" (hourly request limit of %s is used up; requests free up over the next hour, so wait before retrying)", limit)
+				statusErr.message += fmt.Sprintf(" (hourly request limit of %s is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour)", limit)
 			}
 			return nil, &RetryableError{
 				Err:        statusErr,
@@ -996,6 +996,9 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 			Title  string          `json:"title"`
 			Detail string          `json:"detail"`
 			Meta   json.RawMessage `json:"meta"`
+			Source struct {
+				Pointer string `json:"pointer"`
+			} `json:"source"`
 		} `json:"errors"`
 	}
 
@@ -1009,7 +1012,7 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 				allCodes = append(allCodes, code)
 			}
 			allDetails = append(allDetails, entry.Detail)
-			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Detail: entry.Detail})
+			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Detail: entry.Detail, Pointer: strings.TrimSpace(entry.Source.Pointer)})
 		}
 		return &APIError{
 			Code:             errResp.Errors[0].Code,

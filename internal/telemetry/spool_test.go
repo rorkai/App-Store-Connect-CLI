@@ -158,10 +158,7 @@ func TestSpoolWriterHelperProcess(t *testing.T) {
 		return
 	}
 	store := testSpoolStore(os.Getenv("ASC_TEST_TELEMETRY_SPOOL_PATH"))
-	// Twelve writers queue on one lock, so a slow runner can spend the whole
-	// production budget waiting. This test checks that every append lands
-	// intact, not how long the queue takes; the deadline only stops a hang.
-	store.lockWait = time.Hour
+	store.lockWait = spoolLockTimeout
 	if err := store.append(testSpoolRecord(os.Getenv("ASC_TEST_TELEMETRY_EVENT_ID"))); err != nil {
 		t.Fatalf("append helper record: %v", err)
 	}

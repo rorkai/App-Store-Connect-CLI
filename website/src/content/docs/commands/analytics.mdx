@@ -275,13 +275,40 @@ asc analytics requests delete \
 
 ## Report Metadata
 
-### List Report Instances
-
-List instances for a specific report.
+Walk a request down to its downloadable segments with the list commands. Each prints Apple's JSON response and supports `--limit`, `--next`, and `--paginate`.
 
 ```bash
-asc analytics reports links --report-id "REPORT_ID"
+asc analytics reports list --request-id "REQUEST_ID" --category APP_USAGE
+asc analytics instances list --report-id "REPORT_ID" --granularity DAILY
+asc analytics segments list --instance-id "INSTANCE_ID"
+asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --segment-id "SEGMENT_ID"
 ```
+
+### List Reports
+
+List the reports of a request.
+
+```bash
+asc analytics reports list --request-id "REQUEST_ID"
+```
+
+**Optional Flags:**
+
+* `--category` - Filter by `APP_USAGE`, `APP_STORE_ENGAGEMENT`, `COMMERCE`, `FRAMEWORK_USAGE`, or `PERFORMANCE` (comma-separated)
+* `--name` - Filter by report name (comma-separated)
+
+### List Report Instances
+
+List the instances of a report.
+
+```bash
+asc analytics instances list --report-id "REPORT_ID"
+```
+
+**Optional Flags:**
+
+* `--granularity` - Filter by `DAILY`, `WEEKLY`, or `MONTHLY` (comma-separated)
+* `--processing-date` - Filter by processing date (`YYYY-MM-DD`, comma-separated)
 
 ### View Report Details
 
@@ -305,13 +332,19 @@ asc analytics reports links \
 
 Large analytics reports are split into segments for download.
 
+### List Segments
+
+List the segments of an instance, with their download URLs.
+
+```bash
+asc analytics segments list --instance-id "INSTANCE_ID" --paginate
+```
+
 ### View Segment
 
 ```bash
 asc analytics segments view --segment-id "SEGMENT_ID"
 ```
-
-Use segment IDs returned by `asc analytics instances links --instance-id "INSTANCE_ID" --paginate`.
 
 ## Vendor Number
 

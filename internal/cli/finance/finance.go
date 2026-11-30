@@ -43,7 +43,7 @@ Examples:
 func newFinanceReportsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("reports", flag.ExitOnError)
 
-	vendor := fs.String("vendor", "", "Vendor number (or ASC_VENDOR_NUMBER env)")
+	vendor := fs.String("vendor", "", "Vendor number (or ASC_VENDOR_NUMBER/ASC_ANALYTICS_VENDOR_NUMBER env)")
 	reportType := fs.String("report-type", "", "Report type: FINANCIAL or FINANCE_DETAIL (see help for UI mapping)")
 	region := fs.String("region", "", "Region code (e.g., US, ZZ, Z1; see 'asc finance regions')")
 	date := fs.String("date", "", "Report date (YYYY-MM, Apple fiscal month)")
@@ -106,8 +106,7 @@ Examples:
 			}
 			vendorNumber := d.ResolveVendorNumber(*vendor)
 			if vendorNumber == "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --vendor is required (or set ASC_VENDOR_NUMBER)")
-				return shared.MissingRequiredUsageError("--vendor")
+				return d.VendorNumberRequired()
 			}
 			if strings.TrimSpace(*reportType) == "" {
 				return d.RequiredFlag("--report-type")

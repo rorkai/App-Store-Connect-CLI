@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 )
 
@@ -58,4 +59,18 @@ func (c *Client) GetBuildBetaAppReviewSubmission(ctx context.Context, buildID st
 	}
 
 	return &response, nil
+}
+
+// SetBuildAppEncryptionDeclaration sends PATCH /v1/builds/{id}/relationships/appEncryptionDeclaration (builds_appEncryptionDeclaration_updateToOneRelationship).
+func (c *Client) SetBuildAppEncryptionDeclaration(ctx context.Context, buildID, declarationID string) error {
+	buildID = strings.TrimSpace(buildID)
+	declarationID = strings.TrimSpace(declarationID)
+	if buildID == "" {
+		return fmt.Errorf("buildID is required")
+	}
+	if declarationID == "" {
+		return fmt.Errorf("declarationID is required")
+	}
+	payload := Relationship{Data: ResourceData{Type: ResourceTypeAppEncryptionDeclarations, ID: declarationID}}
+	return sendNoContent(ctx, c, http.MethodPatch, fmt.Sprintf("/v1/builds/%s/relationships/appEncryptionDeclaration", buildID), payload)
 }

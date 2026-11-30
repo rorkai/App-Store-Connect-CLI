@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -234,18 +235,36 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		err                error
 	)
 	// Read-only, so --dry-run runs it too and refuses what the real run refuses.
-	unresolvedCtx, unresolvedCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-	unresolvedSubmissionID, unresolvedErr := findUnresolvedSubmissionForVersion(unresolvedCtx, client, appID, platform, versionID)
-	unresolvedCancel()
-	if unresolvedErr != nil {
-		return result, fmt.Errorf("submit review: query unresolved review submissions: %w", unresolvedErr)
+	openCtx, openCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+	openSubmission, openErr := findOpenSubmissionForVersion(openCtx, client, appID, platform, versionID)
+	openCancel()
+	if openErr != nil {
+		return result, fmt.Errorf("submit review: query open review submissions: %w", openErr)
 	}
-	if unresolvedSubmissionID != "" {
+	switch openSubmission.state {
+	case asc.ReviewSubmissionStateUnresolvedIssues:
 		buildToAttach := ""
 		if opts.EnsureBuildAttached {
 			buildToAttach = strings.TrimSpace(opts.BuildID)
 		}
-		return result, unresolvedSubmissionError(unresolvedSubmissionID, versionID, buildToAttach)
+		return result, unresolvedSubmissionError(openSubmission.id, versionID, buildToAttach)
+	case asc.ReviewSubmissionStateWaitingForReview, asc.ReviewSubmissionStateInReview:
+		if opts.EnsureBuildAttached {
+			attachmentCtx, attachmentCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+			attachment, attachmentErr := ensureBuildAttached(attachmentCtx, d, client, versionID, opts.BuildID, true)
+			attachmentCancel()
+			if attachmentErr != nil {
+				return result, attachmentErr
+			}
+			if !attachment.AlreadyAttached {
+				return result, submittedWithOtherBuildError(openSubmission, versionID, attachment.CurrentBuildID, attachment.BuildID)
+			}
+			result.BuildAttachment = &attachment
+		}
+		result.AlreadySubmitted = true
+		result.SubmissionID = openSubmission.id
+		emit(fmt.Sprintf("Version %s is already in review submission %s (%s); nothing to submit.", versionID, openSubmission.id, openSubmission.state))
+		return result, nil
 	}
 
 	// Read-only, so --dry-run runs it too and names the same draft items the
@@ -420,31 +439,44 @@ func submitResolvedVersionPhaseContext(ctx context.Context, requestTimeout time.
 	return shared.ContextWithTimeoutDuration(shared.ContextWithoutTimeout(ctx), requestTimeout)
 }
 
-// findUnresolvedSubmissionForVersion returns the UNRESOLVED_ISSUES review
-// submission that still holds versionID, if any. App Review rejected that
-// submission, and the version stays in it until the developer resolves the
-// rejected items and resubmits it, or cancels it.
+type openReviewSubmission struct {
+	id    string
+	state asc.ReviewSubmissionState
+}
+
+// openReviewSubmissionStates are the states of a submitted review submission
+// that still holds its version: waiting for or in review, or returned by App
+// Review with unresolved issues, where the version stays until the developer
+// resolves the rejected items and resubmits it, or cancels it.
+var openReviewSubmissionStates = []string{
+	string(asc.ReviewSubmissionStateUnresolvedIssues),
+	string(asc.ReviewSubmissionStateWaitingForReview),
+	string(asc.ReviewSubmissionStateInReview),
+}
+
+// findOpenSubmissionForVersion returns the submitted review submission that
+// still holds versionID, if any.
 //
 // appStoreVersionForReview alone is not enough: App Store Connect keeps that
 // link after the version's item is removed from the submission. A linked
 // submission counts only when one of its items is the version and is not
 // REMOVED.
-func findUnresolvedSubmissionForVersion(ctx context.Context, client *asc.Client, appID, platform, versionID string) (string, error) {
+func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID, platform, versionID string) (openReviewSubmission, error) {
 	submissions, err := shared.FetchAllReviewSubmissions(
 		ctx,
 		client,
 		appID,
-		asc.WithReviewSubmissionsStates([]string{string(asc.ReviewSubmissionStateUnresolvedIssues)}),
+		asc.WithReviewSubmissionsStates(openReviewSubmissionStates),
 		asc.WithReviewSubmissionsPlatforms([]string{platform}),
 		asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}),
 		asc.Limit[asc.ReviewSubmissionsOption](200),
 	)
 	if err != nil {
-		return "", err
+		return openReviewSubmission{}, err
 	}
 	targetVersionID := strings.TrimSpace(versionID)
 	for _, submission := range submissions {
-		if submission.Attributes.SubmissionState != asc.ReviewSubmissionStateUnresolvedIssues {
+		if !slices.Contains(openReviewSubmissionStates, string(submission.Attributes.SubmissionState)) {
 			continue
 		}
 		if submission.Relationships == nil || submission.Relationships.AppStoreVersionForReview == nil {
@@ -456,13 +488,39 @@ func findUnresolvedSubmissionForVersion(ctx context.Context, client *asc.Client,
 		submissionID := strings.TrimSpace(submission.ID)
 		holdsVersion, err := reviewSubmissionHoldsActiveVersion(ctx, client, submissionID, targetVersionID)
 		if err != nil {
-			return "", fmt.Errorf("list items of review submission %s: %w", submissionID, err)
+			return openReviewSubmission{}, fmt.Errorf("list items of review submission %s: %w", submissionID, err)
 		}
 		if holdsVersion {
-			return submissionID, nil
+			return openReviewSubmission{id: submissionID, state: submission.Attributes.SubmissionState}, nil
 		}
 	}
-	return "", nil
+	return openReviewSubmission{}, nil
+}
+
+// submittedWithOtherBuildError stops a submit whose version is already waiting
+// for or in review with another build. App Store Connect does not change the
+// build of a submitted version, so that submission has to be canceled first.
+func submittedWithOtherBuildError(submission openReviewSubmission, versionID, currentBuildID, buildID string) error {
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err: shared.WithDiagnostic(
+			fmt.Errorf(
+				"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
+				strings.TrimSpace(versionID),
+				submission.id,
+				submission.state,
+				currentBuildID,
+				buildID,
+			),
+			shared.DiagnosticResourceConflict,
+			"",
+		),
+		Hint: fmt.Sprintf(
+			"To submit build %q instead, cancel the submission with `asc submit cancel --id %q --confirm`, wait until `asc submit status --id %q` no longer shows CANCELING, then rerun.",
+			buildID,
+			submission.id,
+			submission.id,
+		),
+	}, "Find the submission with asc review submissions-list --app APP_ID --platform PLATFORM --state WAITING_FOR_REVIEW,IN_REVIEW --include appStoreVersionForReview --paginate. To replace its build, cancel it with asc submit cancel --id SUBMISSION_ID --confirm, wait until asc submit status --id SUBMISSION_ID no longer shows CANCELING, then rerun the submit.")
 }
 
 // reviewSubmissionHoldsActiveVersion reports whether submissionID has an item
