@@ -10,6 +10,11 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
+type conflictLookup struct {
+	request asctest.Matcher
+	body    string
+}
+
 func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	const conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`
 
@@ -22,8 +27,10 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 		// readsBack registers the read-back the command makes after the 409;
 		// it answers 404 so only the generic hint is under test.
 		readsBack asctest.Matcher
-		request   asctest.Matcher
-		wantHint  string
+		// lookups answer the reads the command makes before the write.
+		lookups  []conflictLookup
+		request  asctest.Matcher
+		wantHint string
 	}{
 		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
@@ -45,6 +52,15 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			readsBack: asctest.GET("/v1/appStoreVersionLocalizations/loc-1", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=appStoreVersion"),
 			request:   asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"description":"Description"}}}`),
 			wantHint:  "Hint: Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
+		},
+		{
+			args: []string{"apps", "rename", "--app", "100000001", "--app-info", "info-1", "--locale", "en-US", "--name", "New Name"},
+			lookups: []conflictLookup{
+				{asctest.GET("/v1/appInfos/info-1", "include=app"), `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}},"included":[{"type":"apps","id":"100000001"}]}`},
+				{asctest.GET("/v1/appInfos/info-1/appInfoLocalizations", "filter[locale]=en-US", "limit=200"), `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Old Name"}}]}`},
+			},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			wantHint: "Hint: Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
 		},
 		{
 			args:                []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "build-1"},
@@ -79,6 +95,9 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 				for range 2 {
 					reg.Register(asctest.GET("/v1/betaTesters", "filter[email]=tester@example.com", "filter[apps]=app-1", "fields[betaTesters]=email", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 				}
+			}
+			for _, lookup := range test.lookups {
+				reg.Register(lookup.request, asctest.JSON(http.StatusOK, lookup.body))
 			}
 			reg.Register(test.request, asctest.JSON(http.StatusConflict, conflictBody))
 			if test.readsBack.String() != "" {
