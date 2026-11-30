@@ -42,7 +42,7 @@ func (d *Deps) ResolveVendorNumber(value string) string {
 }
 
 // VendorNumberSourcesHint lists every source ResolveVendorNumber reads.
-const VendorNumberSourcesHint = `Pass --vendor VENDOR_NUMBER, set ASC_VENDOR_NUMBER (or ASC_ANALYTICS_VENDOR_NUMBER), or add "vendor_number": "VENDOR_NUMBER" to the config file asc reads (ASC_CONFIG_PATH, else .asc/config.json in this or a parent directory, else ~/.asc/config.json). The App Store Connect API cannot look it up: find it below the legal entity name in the Reports section of App Store Connect.`
+const VendorNumberSourcesHint = `Pass --vendor VENDOR_NUMBER, set ASC_VENDOR_NUMBER (or ASC_ANALYTICS_VENDOR_NUMBER), or add "vendor_number": "VENDOR_NUMBER" (or "analytics_vendor_number") to the config file asc reads (ASC_CONFIG_PATH, else .asc/config.json in this or a parent directory, else ~/.asc/config.json). The App Store Connect API cannot look it up: find it below the legal entity name in the Reports section of App Store Connect.`
 
 // VendorNumberRequired prints the missing vendor number error with every
 // source it can come from and returns MissingRequiredUsageError("--vendor").

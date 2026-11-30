@@ -11,7 +11,7 @@ func TestReportInputErrorsNameEveryRecovery(t *testing.T) {
 	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	vendorSources := []string{"--vendor", "ASC_VENDOR_NUMBER", "ASC_ANALYTICS_VENDOR_NUMBER", "vendor_number", "ASC_CONFIG_PATH"}
+	vendorSources := []string{"--vendor", "ASC_VENDOR_NUMBER", "ASC_ANALYTICS_VENDOR_NUMBER", "vendor_number", "analytics_vendor_number", "ASC_CONFIG_PATH"}
 	tests := []struct {
 		name string
 		args []string
