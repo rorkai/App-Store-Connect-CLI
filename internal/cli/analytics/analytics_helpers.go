@@ -96,7 +96,7 @@ func normalizeSalesReportVersion(value string, reportType asc.SalesReportType, r
 		return normalized, nil
 	}
 	if !salesReportVersionPattern.MatchString(string(normalized)) {
-		err = fmt.Errorf("--version must use major_minor format (for example, %s)", allowed[0])
+		err = fmt.Errorf("--version must use major_minor format; allowed for --type %s --subtype %s --frequency %s: %s", reportType, reportSubType, frequency, joinSalesReportVersions(allowed))
 	} else {
 		err = fmt.Errorf("--version %s is not supported for --type %s --subtype %s --frequency %s; allowed: %s", normalized, reportType, reportSubType, frequency, joinSalesReportVersions(allowed))
 	}
