@@ -18,14 +18,16 @@ func newAnalyticsSegmentsCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "segments",
 		ShortUsage: "asc analytics segments <subcommand> [flags]",
-		ShortHelp:  "Get analytics report segments by ID.",
-		LongHelp: `Get analytics report segments by ID.
+		ShortHelp:  "List and view analytics report segments.",
+		LongHelp: `List and view analytics report segments.
 
 Examples:
+  asc analytics segments list --instance-id "INSTANCE_ID"
   asc analytics segments view --segment-id "SEGMENT_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
+			newAnalyticsSegmentsListCommand(d),
 			newAnalyticsSegmentsGetCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
@@ -60,6 +62,39 @@ Examples:
 		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAnalyticsReportSegment(ctx, id)
+		},
+	})
+}
+
+// newAnalyticsSegmentsListCommand lists the segments of an analytics report instance.
+func newAnalyticsSegmentsListCommand(d *shared.Deps) *ffcli.Command {
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		Deps:       d,
+		Name:       "list",
+		ShortUsage: "asc analytics segments list --instance-id \"INSTANCE_ID\" [flags]",
+		ShortHelp:  "List the segments of an analytics report instance.",
+		LongHelp: `List the segments of an analytics report instance, with their download URLs.
+
+Walk the report hierarchy from a request down to downloadable segments:
+  asc analytics reports list --request-id "REQUEST_ID"
+  asc analytics instances list --report-id "REPORT_ID"
+  asc analytics segments list --instance-id "INSTANCE_ID"
+  asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --segment-id "SEGMENT_ID"
+
+Examples:
+  asc analytics segments list --instance-id "INSTANCE_ID"
+  asc analytics segments list --instance-id "INSTANCE_ID" --paginate`,
+		ParentFlag:           "instance-id",
+		ParentUsage:          "Analytics report instance ID",
+		ParentType:           "analyticsReportInstances",
+		RequiredDiagnostic:   true,
+		LimitMax:             analyticsMaxLimit,
+		PaginateIgnoresLimit: true,
+		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetAnalyticsReportSegments(ctx, id,
+				asc.Limit[asc.AnalyticsReportSegmentsOption](limit),
+				asc.NextURL[asc.AnalyticsReportSegmentsOption](next),
+			)
 		},
 	})
 }
