@@ -184,8 +184,7 @@ Examples:
 				return err
 			}
 			if *skipExisting && *replace {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --skip-existing and --replace are mutually exclusive")
-				return flag.ErrHelp
+				return mediaUploadModeConflict(d)
 			}
 			if *replace && !*dryRun && !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing previews with --replace")

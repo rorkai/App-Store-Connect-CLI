@@ -213,8 +213,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		return nil, d.UsageError("--version and --version-id are mutually exclusive")
 	}
 	if opts.SkipExisting && opts.Replace {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --skip-existing and --replace are mutually exclusive")
-		return nil, flag.ErrHelp
+		return nil, mediaUploadModeConflict(d)
 	}
 
 	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)

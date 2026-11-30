@@ -18,6 +18,11 @@ import (
 
 var errAssetUploadDeadline = errors.New("asset upload deadline reached")
 
+func mediaUploadModeConflict(d *shared.Deps) error {
+	fmt.Fprintln(d.IO.ErrOut, "Error: --skip-existing and --replace are mutually exclusive")
+	return shared.WithJSONRecoveryHint(flag.ErrHelp, "Choose one upload mode: use --skip-existing to keep existing media and skip duplicates, or --replace to replace the existing media.")
+}
+
 type assetUploadWorkKey struct{}
 
 type assetUploadWork struct {
