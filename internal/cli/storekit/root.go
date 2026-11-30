@@ -26,7 +26,8 @@ Examples:
   asc storekit subscriptions status --transaction-id 2000000000000001 --environment production
   asc storekit notifications history --start 2026-09-01 --end 2026-09-08 --environment production
   asc storekit retention-messaging messages list --environment sandbox
-  asc storekit retention-messaging endpoint set --url https://example.com/retention --environment production`,
+  asc storekit retention-messaging endpoint set --url https://example.com/retention --environment production
+  asc storekit advanced-commerce bundle-items --transaction-id 2000000000000001 --environment production`,
 		FlagSet: fs,
 		Subcommands: []*ffcli.Command{
 			authCommand(d),
@@ -38,6 +39,7 @@ Examples:
 			notificationsCommand(d),
 			groupsCommand(d),
 			retentionMessagingCommand(d),
+			advancedCommerceCommand(d),
 		},
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
