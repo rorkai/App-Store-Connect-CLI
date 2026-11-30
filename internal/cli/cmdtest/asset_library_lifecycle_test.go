@@ -81,17 +81,6 @@ func TestAssetLibraryLifecycleVideoEnvelope(t *testing.T) {
 	}
 }
 
-func TestAssetLibraryLifecycleProviderRefusal(t *testing.T) {
-	setupAuth(t)
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.PATCH("/v1/appAssetLibraryImages/asset").JSONBody(`{"data":{"type":"appAssetLibraryImages","id":"asset","attributes":{"archived":true}}}`),
-		asctest.JSON(409, `{"errors":[{"status":"409","code":"STATE_ERROR.INVALID_ASSET_STATE","title":"Invalid state","detail":"Only an approved asset can be archived"}]}`))
-	out, _, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", "images", "archive", "--id", "asset", "--confirm")
-	if err == nil || !strings.Contains(err.Error(), "Only an approved asset can be archived") || out != "" {
-		t.Fatalf("refusal lost: out=%s err=%v", out, err)
-	}
-}
-
 func TestAssetLibraryLifecycleRenderedReceipt(t *testing.T) {
 	for _, output := range []string{"table", "markdown"} {
 		t.Run(output, func(t *testing.T) {

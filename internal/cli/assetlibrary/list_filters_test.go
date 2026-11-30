@@ -11,8 +11,10 @@ func TestLibraryFiltersOnlyOnMediaLists(t *testing.T) {
 					continue
 				}
 				// Upload --category and --reference-name set attributes of the new
-				// asset; they are not list filters.
-				if (name == "category" || name == "reference-name") && child.Name == "upload" {
+				// asset, and rename --reference-name sets the asset's name; they are
+				// not list filters.
+				if (name == "category" || name == "reference-name") && child.Name == "upload" ||
+					name == "reference-name" && child.Name == "rename" {
 					continue
 				}
 				// Placement reads have their own --state and --sort values.

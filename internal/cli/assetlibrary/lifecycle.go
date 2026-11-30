@@ -22,6 +22,7 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 	var name, timeCode *string
 	if action == "rename" {
 		name = fs.String("name", "", "Internal reference name (required)")
+		shared.BindFlagAlias(fs, "reference-name", "name")
 	}
 	if action == "set-poster-frame" {
 		timeCode = fs.String("time-code", "", "Poster frame timecode HH:MM:SS:FF or HH:MM:SS.mmm (required)")
@@ -125,9 +126,10 @@ func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Comman
 			defer cancel()
 			raw, err := client.RawRequest(requestCtx, method, "/v1/"+resourceType+"/"+url.PathEscape(assetID), body)
 			if err != nil {
-				return fmt.Errorf("asset-library %s: %w", action, err)
-			}
-			if method == "PATCH" {
+				if err := resolveLifecycleConflict(ctx, d, client, action, resourceType, assetID, err); err != nil {
+					return err
+				}
+			} else if method == "PATCH" {
 				var response struct{ Data struct{ Type, ID string } }
 				if err := json.Unmarshal(raw, &response); err != nil {
 					return fmt.Errorf("asset-library %s: parse response: %w", action, err)
