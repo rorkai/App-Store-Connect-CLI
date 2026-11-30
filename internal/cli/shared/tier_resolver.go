@@ -110,7 +110,7 @@ func resolveSubscriptionTiersTo(ctx context.Context, stderr io.Writer, client *a
 		ctx, stderr, client, "subscription", subscriptionID, territory, tierCacheScopeSubscription, refresh,
 		func(ctx context.Context, client *asc.Client, resourceID, territory, nextURL string) (tierPage, error) {
 			opts := []asc.SubscriptionPricePointsOption{
-				asc.WithSubscriptionPricePointsLimit(200),
+				asc.WithSubscriptionPricePointsLimit(8000),
 				asc.WithSubscriptionPricePointsTerritory(territory),
 			}
 			if nextURL != "" {
@@ -140,7 +140,7 @@ func resolveIAPTiersTo(ctx context.Context, stderr io.Writer, client *asc.Client
 		ctx, stderr, client, "in-app purchase", iapID, territory, tierCacheScopeIAP, refresh,
 		func(ctx context.Context, client *asc.Client, resourceID, territory, nextURL string) (tierPage, error) {
 			opts := []asc.IAPPricePointsOption{
-				asc.Limit[asc.IAPPricePointsOption](200),
+				asc.Limit[asc.IAPPricePointsOption](8000),
 				asc.WithIAPPricePointsTerritory(territory),
 			}
 			if nextURL != "" {

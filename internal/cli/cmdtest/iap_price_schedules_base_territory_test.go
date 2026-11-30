@@ -40,7 +40,7 @@ func TestIAPPriceSchedulesCreateResolvesTiersWithNormalizedBaseTerritory(t *test
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v2/inAppPurchases/9000000003/pricePoints", "filter[territory]=USA", "limit=200"),
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000003/pricePoints", "filter[territory]=USA", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"inAppPurchasePricePoints","id":"iap-pp-1","attributes":{"customerPrice":"0.99","proceeds":"0.70"}}],"links":{"next":""}}`))
 	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules").JSONBody(`{"data":{"type":"inAppPurchasePriceSchedules","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"9000000003"}},"baseTerritory":{"data":{"type":"territories","id":"USA"}},"manualPrices":{"data":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}"}]}}},"included":[{"type":"inAppPurchasePrices","id":"${local-manual-price-1}","attributes":{"startDate":"2026-03-01"},"relationships":{"inAppPurchaseV2":{"data":{"type":"inAppPurchases","id":"9000000003"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"iap-pp-1"}}}}]}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1","attributes":{}}}`))
