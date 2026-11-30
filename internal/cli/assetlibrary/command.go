@@ -53,11 +53,14 @@ submission".
 
 Examples:
   asc asset-library view --app APP_ID
+  asc asset-library images list --app APP_ID
   asc asset-library images list --library-id LIBRARY_ID --paginate
   asc asset-library images view --id IMAGE_ID
+  asc asset-library images upload --app APP_ID --file ./header.png
   asc asset-library images upload --library-id LIBRARY_ID --file ./header.png
   asc asset-library placements list --image-id IMAGE_ID
   asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
+  asc asset-library videos list --app APP_ID
   asc asset-library videos list --library-id LIBRARY_ID
   asc asset-library specs
   asc asset-library specs --placement-type APP_SCREENSHOT --feature APP_STORE_VERSIONS`,
@@ -67,6 +70,47 @@ Examples:
 }
 
 var resourceIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+var selectorUsage = map[string]string{
+	"app":        "App Store Connect app ID, bundle ID or exact app name",
+	"library-id": "Asset Library ID or API self-link (find it with asc asset-library view --app APP_ID)",
+	"id":         "Asset ID or API self-link",
+}
+
+// bindLibraryAppFlag binds --app, which selects the app's own Asset Library in
+// place of --library-id.
+func bindLibraryAppFlag(fs *flag.FlagSet) *string {
+	return shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID, bundle ID or exact app name whose Asset Library to use (instead of --library-id)")
+}
+
+// validateLibrarySelector requires exactly one of --library-id and --app.
+func validateLibrarySelector(d *shared.Deps, command, libraryID, app string) error {
+	switch {
+	case libraryID != "" && app != "":
+		return d.UsageErrorf("%s: --library-id and --app are mutually exclusive", command)
+	case libraryID == "" && app == "":
+		return d.UsageErrorf("%s: --library-id or --app is required", command)
+	case libraryID != "" && !resourceIDPattern.MatchString(libraryID):
+		return d.UsageErrorf("%s: --library-id must be a resource ID", command)
+	}
+	return nil
+}
+
+func resolveApp(ctx context.Context, d *shared.Deps, client *asc.Client, app string) (string, error) {
+	lookupCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	return shared.ResolveAppIDWithLookup(lookupCtx, client, app)
+}
+
+// appLibraryID resolves an app ID, bundle ID or exact app name to the ID of
+// the app's Asset Library through the request asset-library view --app makes.
+func appLibraryID(ctx context.Context, d *shared.Deps, client *asc.Client, app string) (string, error) {
+	appID, err := resolveApp(ctx, d, client, app)
+	if err != nil {
+		return "", err
+	}
+	return libraryIDOfApp(ctx, d, client, appID)
+}
 
 func readCommand(d *shared.Deps, parent, name, help, selector, path string, collection bool) *ffcli.Command {
 	fs := d.NewFlagSet(name, flag.ExitOnError)
@@ -82,7 +126,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 				resourceType = "appAssetLibraryVideos"
 			}
 		}
-		id = shared.BindResourceIDFlag(fs, selector, resourceType, "Resource ID or API self-link (use asset-library view --app to find the library ID)")
+		id = shared.BindResourceIDFlag(fs, selector, resourceType, selectorUsage[selector])
 	}
 	var limit int
 	var next string
@@ -93,8 +137,10 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 		fs.BoolVar(&paginate, "paginate", false, shared.PaginateFlagUsage)
 	}
 	var filters *libraryListFilters
+	app := new(string)
 	if name == "list" && selector == "library-id" {
 		filters = bindLibraryListFilters(fs)
+		app = bindLibraryAppFlag(fs)
 	}
 	var specs *specsFilters
 	if name == "specs" {
@@ -116,7 +162,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 	}
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: name, ShortHelp: help, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: name, ShortUsage: "asc " + parent + " " + name + " [flags]", ShortHelp: help, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
@@ -125,7 +171,7 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 			if collection {
 				conflicts := []string{"limit"}
 				if filters != nil {
-					conflicts = append(conflicts, libraryListFilterFlags...)
+					conflicts = append(append(conflicts, libraryListFilterFlags...), "app")
 				}
 				if placementFilters != nil {
 					conflicts = append(conflicts, placementFilters.Names()...)
@@ -135,10 +181,16 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 				}
 			}
 			resourceID := strings.TrimSpace(*id)
+			appValue := strings.TrimSpace(*app)
 			if selector == "app" {
 				resourceID = d.ResolveAppID(resourceID)
+				appValue = resourceID
 			}
-			if selector != "" && next == "" && resourceID == "" {
+			if filters != nil && next == "" {
+				if err := validateLibrarySelector(d, parent+" "+name, resourceID, appValue); err != nil {
+					return err
+				}
+			} else if selector != "" && next == "" && resourceID == "" {
 				return d.UsageErrorf("asset-library: --%s is required", selector)
 			}
 			query := url.Values{}
@@ -157,11 +209,25 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 					return d.UsageErrorf("asset-library: %v", err)
 				}
 			}
+			if selector != "" && next == "" && appValue == "" && !resourceIDPattern.MatchString(resourceID) {
+				return d.UsageErrorf("asset-library: --%s must be a resource ID", selector)
+			}
+			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("asset-library: %w", err)
+			}
+			if next == "" && appValue != "" {
+				if selector == "app" {
+					resourceID, err = resolveApp(ctx, d, client, appValue)
+				} else {
+					resourceID, err = appLibraryID(ctx, d, client, appValue)
+				}
+				if err != nil {
+					return fmt.Errorf("asset-library: %w", err)
+				}
+			}
 			target := path
 			if selector != "" && next == "" {
-				if !resourceIDPattern.MatchString(resourceID) {
-					return d.UsageErrorf("asset-library: --%s must be a resource ID", selector)
-				}
 				target = fmt.Sprintf(path, url.PathEscape(resourceID))
 			}
 			if next != "" {
@@ -177,10 +243,6 @@ func readCommand(d *shared.Deps, parent, name, help, selector, path string, coll
 				if len(query) > 0 {
 					target += "?" + query.Encode()
 				}
-			}
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("asset-library: %w", err)
 			}
 			var response []byte
 			if paginate {

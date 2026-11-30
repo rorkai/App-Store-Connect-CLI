@@ -20,6 +20,8 @@ asc asset-library videos list --library-id LIBRARY_ID --paginate
 asc asset-library specs
 ```
 
+`images list`, `videos list`, `images upload`, and `videos upload` also accept `--app` (an app ID, bundle ID, or exact app name) in place of `--library-id`, and read that app's library first. Pass one or the other, not both.
+
 Use `images view --id IMAGE_ID` or `videos view --id VIDEO_ID` to inspect one asset. Use `placements list --image-id IMAGE_ID` or `placements list --video-id VIDEO_ID` to see where an asset is placed; see [Reuse media in localized placements](#reuse-media-in-localized-placements). JSON reads preserve Apple's resource envelope, including unknown fields. Collection commands support `--limit`, `--next`, and `--paginate`; `--output table` or `--output markdown` provides human-readable output.
 
 ### Filter and sort collections
@@ -50,7 +52,7 @@ asc asset-library specs --placement-type APP_SCREENSHOT --feature APP_STORE_VERS
 The default upload category is `CREATIVE_ASSETS`, for headers, search creative media, and events. Use `APP_SCREENSHOTS_AND_PREVIEWS` for media showing your app in use.
 
 ```bash
-asc asset-library images upload --library-id LIBRARY_ID --file ./header.png
+asc asset-library images upload --app APP_ID --file ./header.png
 asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4
 asc asset-library images upload --library-id LIBRARY_ID \
   --file ./duo-screenshot.png --category APP_SCREENSHOTS_AND_PREVIEWS

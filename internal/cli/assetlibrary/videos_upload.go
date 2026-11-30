@@ -59,13 +59,14 @@ func uploadTimeCode(fs *flag.FlagSet, value string) (string, error) {
 func videosUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("videos upload", flag.ExitOnError)
 	library := shared.BindResourceIDFlag(fs, "library-id", "appAssetLibraries", "Asset Library ID")
+	app := bindLibraryAppFlag(fs)
 	path := fs.String("file", "", "Video file to upload (.mp4, .m4v, or .mov)")
 	category := fs.String("category", "CREATIVE_ASSETS", "Asset category: CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS")
 	referenceName := bindUploadReferenceNameFlag(fs)
 	timeCode := fs.String("time-code", "", "Poster frame time code: HH:MM:SS:FF or HH:MM:SS.mmm")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
-	return &ffcli.Command{Name: "upload", ShortUsage: "asc asset-library videos upload --library-id ID --file video.mp4 [flags]", ShortHelp: "Upload a video to the Asset Library and wait for processing.", LongHelp: `Upload a video independently of an app version, placement or review submission.
+	return &ffcli.Command{Name: "upload", ShortUsage: "asc asset-library videos upload (--library-id ID | --app APP) --file video.mp4 [flags]", ShortHelp: "Upload a video to the Asset Library and wait for processing.", LongHelp: `Upload a video independently of an app version, placement or review submission.
 
 Requires ffprobe (FFmpeg) to inspect the file. Dimensions, frame rate, duration,
 audio and file size must match Apple's current asset reference specifications.
@@ -78,6 +79,7 @@ transfer, commit or processing. No automatic deletion occurs.
 for Apple to finish that frame. A frame Apple cannot generate fails the command.
 
 Examples:
+  asc asset-library videos upload --app APP_ID --file ./header.mp4
   asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4
   asc asset-library videos upload --library-id LIBRARY_ID --file ./duo-preview.mp4 --category APP_SCREENSHOTS_AND_PREVIEWS
   asc asset-library videos upload --library-id LIBRARY_ID --file ./cms-8f3a21.mp4 --reference-name "Hero en-US 3.14"
@@ -101,9 +103,9 @@ Examples:
 		if err != nil {
 			return d.UsageErrorf("asset-library videos upload: %v", err)
 		}
-		id := strings.TrimSpace(*library)
-		if id == "" || !resourceIDPattern.MatchString(id) {
-			return d.UsageError("asset-library videos upload: --library-id must be a resource ID")
+		id, appValue := strings.TrimSpace(*library), strings.TrimSpace(*app)
+		if err := validateLibrarySelector(d, "asset-library videos upload", id, appValue); err != nil {
+			return err
 		}
 		source := strings.TrimSpace(*path)
 		if source == "" {
@@ -129,6 +131,11 @@ Examples:
 		}
 		if _, err := staged.file.Seek(0, io.SeekStart); err != nil {
 			return err
+		}
+		if appValue != "" {
+			if id, err = appLibraryID(ctx, d, client, appValue); err != nil {
+				return fmt.Errorf("asset-library videos upload: %w", err)
+			}
 		}
 		uploadCtx, cancel := libraryVideoUploadContext(ctx, d)
 		defer cancel()

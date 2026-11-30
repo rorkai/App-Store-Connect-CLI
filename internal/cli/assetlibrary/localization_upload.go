@@ -324,6 +324,10 @@ func localizationLibraryID(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err != nil {
 		return "", fmt.Errorf("find app of version %s: %w", versionID, err)
 	}
+	return libraryIDOfApp(ctx, d, client, appID)
+}
+
+func libraryIDOfApp(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
 	raw, err := getLibraryResource(ctx, d, client, "/v1/apps/"+url.PathEscape(appID)+"/assetLibrary")
 	if err != nil {
 		return "", fmt.Errorf("find Asset Library of app %s: %w", appID, err)
@@ -334,7 +338,7 @@ func localizationLibraryID(ctx context.Context, d *shared.Deps, client *asc.Clie
 	if err := json.Unmarshal(raw, &library); err != nil {
 		return "", fmt.Errorf("invalid Asset Library response: %w", err)
 	}
-	if library.Data.ID == "" || library.Data.Type != "appAssetLibraries" {
+	if !resourceIDPattern.MatchString(library.Data.ID) || library.Data.Type != "appAssetLibraries" {
 		return "", errors.New("invalid Asset Library response")
 	}
 	return library.Data.ID, nil

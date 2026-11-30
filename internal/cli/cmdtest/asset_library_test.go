@@ -30,7 +30,7 @@ func TestAssetLibraryReads(t *testing.T) {
 		path, payload string
 		query         []string
 	}{
-		{[]string{"view", "--app", "app-1"}, "/v1/apps/app-1/assetLibrary", `{"data":{"type":"appAssetLibraries","id":"lib-1","relationships":{"images":{"links":{"related":"new"}}}},"future":null}`, nil},
+		{[]string{"view", "--app", "123456789"}, "/v1/apps/123456789/assetLibrary", `{"data":{"type":"appAssetLibraries","id":"lib-1","relationships":{"images":{"links":{"related":"new"}}}},"future":null}`, nil},
 		{[]string{"images", "list", "--library-id", "lib-1", "--limit", "1"}, "/v1/appAssetLibraries/lib-1/images", `{"data":[{"type":"appAssetLibraryImages","id":"img-1","attributes":{"referenceName":"Header","state":"APPROVED","future":{"new":true}}}],"links":{},"meta":{"paging":{"total":1}}}`, []string{"limit=1"}},
 		{[]string{"images", "view", "--id", "img-1"}, "/v1/appAssetLibraryImages/img-1", `{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"imageAsset":null}}}`, nil},
 		{[]string{"placements", "list", "--image-id", "img-1"}, "/v1/appAssetLibraryImages/img-1/placements", `{"data":[{"type":"appAssetLibraryPlacements","id":"place-1","attributes":{"placementType":"PRODUCT_PAGE_HEADER_ASSET"}}]}`, nil},
@@ -107,8 +107,8 @@ func TestAssetLibraryPaginationAndTable(t *testing.T) {
 func TestAssetLibraryRejectsMalformedResponse(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app/assetLibrary"), asctest.JSON(200, `{"oops":true}`))
-	stdout, _, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", "view", "--app", "app")
+	reg.Register(asctest.GET("/v1/apps/123456789/assetLibrary"), asctest.JSON(200, `{"oops":true}`))
+	stdout, _, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", "view", "--app", "123456789")
 	if err == nil || stdout != "" {
 		t.Fatalf("malformed response accepted: %q %v", stdout, err)
 	}
@@ -141,5 +141,54 @@ func TestAssetLibrarySpecsRenderOpaqueAspectRatio(t *testing.T) {
 		if err != nil || !strings.Contains(stdout, `{"width":21,"height":9}`) {
 			t.Fatalf("opaque ratio not rendered (%s): %s %v", format, stdout, err)
 		}
+	}
+}
+
+// Agents hold the app, not its Asset Library ID, so list resolves --app (an
+// app ID, bundle ID or exact name) to the library the same way view --app
+// reads it, keeps the filters, and prints Apple's list envelope unmodified.
+func TestAssetLibraryListResolvesLibraryFromApp(t *testing.T) {
+	for _, kind := range []string{"images", "videos"} {
+		t.Run(kind, func(t *testing.T) {
+			setupAuth(t)
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
+				asctest.JSON(200, `{"data":[{"type":"apps","id":"123456789","attributes":{"bundleId":"com.example.app"}}]}`))
+			reg.Register(asctest.GET("/v1/apps/123456789/assetLibrary"), asctest.JSON(200, `{"data":{"type":"appAssetLibraries","id":"lib-9"}}`))
+			payload := `{"data":[{"type":"appAssetLibrary","id":"asset-1"}],"links":{},"future":1}`
+			reg.Register(asctest.GET("/v1/appAssetLibraries/lib-9/"+kind, "filter[state]=APPROVED"), asctest.JSON(200, payload))
+			stdout, stderr, err := runAssetLibrary(t, stubClient(t, reg), "asset-library", kind, "list", "--app", "com.example.app", "--state", "APPROVED", "--output", "json")
+			if err != nil || stderr != "" {
+				t.Fatalf("error=%v stderr=%q", err, stderr)
+			}
+			if strings.TrimSpace(stdout) != payload {
+				t.Fatalf("envelope changed: %s", stdout)
+			}
+		})
+	}
+}
+
+// --app and --library-id name the same library two ways; accepting both would
+// silently ignore one, so each command that takes both rejects the pair, and
+// rejects neither, before any request.
+func TestAssetLibraryLibrarySelectorUsageErrors(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	for _, tc := range []struct {
+		args       []string
+		wantStderr string
+	}{
+		{[]string{"images", "list", "--app", "123456789", "--library-id", "lib"}, "Error: asset-library images list: --library-id and --app are mutually exclusive\n"},
+		{[]string{"videos", "list", "--app", "123456789", "--library-id", "lib"}, "Error: asset-library videos list: --library-id and --app are mutually exclusive\n"},
+		{[]string{"images", "upload", "--app", "123456789", "--library-id", "lib", "--file", "a.png"}, "Error: asset-library images upload: --library-id and --app are mutually exclusive\n"},
+		{[]string{"videos", "upload", "--app", "123456789", "--library-id", "lib", "--file", "a.mp4"}, "Error: asset-library videos upload: --library-id and --app are mutually exclusive\n"},
+		{[]string{"images", "upload", "--file", "a.png"}, "Error: asset-library images upload: --library-id or --app is required\n"},
+		{[]string{"videos", "upload", "--file", "a.mp4"}, "Error: asset-library videos upload: --library-id or --app is required\n"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			stdout, stderr, code := runWithDeps(t, nil, append([]string{"asset-library"}, tc.args...)...)
+			if code != 2 || stdout != "" || !strings.HasPrefix(stderr, tc.wantStderr) {
+				t.Fatalf("code=%d stdout=%q stderr=%q, want exit 2 and %q", code, stdout, stderr, tc.wantStderr)
+			}
+		})
 	}
 }
