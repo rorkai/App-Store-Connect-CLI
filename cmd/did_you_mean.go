@@ -249,6 +249,7 @@ var genericChildAliases = map[string][]string{
 	"fetch":   {"view", "list"},
 	"read":    {"view", "list"},
 	"ls":      {"list"},
+	"list":    {"find"},
 	"set":     {"edit", "update"},
 	"update":  {"edit"},
 	"modify":  {"edit", "update"},

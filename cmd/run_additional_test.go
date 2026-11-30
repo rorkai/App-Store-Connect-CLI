@@ -284,33 +284,68 @@ func TestRun_ParseErrorEmitsTelemetry(t *testing.T) {
 	}
 }
 
-func TestRun_ParseErrorWithoutFlagOutputReturnsUsage(t *testing.T) {
-	resetReportFlags(t)
-
-	originalEmitTelemetry := emitTelemetry
-	t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
-	var gotExitCode int
-	var gotContext telemetry.EventContext
-	emitTelemetry = func(_ string, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
-		gotExitCode = exitCode
-		gotContext = eventContext
+func TestRun_AdsEndpointGroupsRouteLikeCommandGroups(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStdout string
+		wantStderr []string
+		wantShape  telemetry.InvocationShape
+	}{
+		{
+			name:       "bare group prints help",
+			args:       []string{"ads", "campaigns"},
+			wantCode:   ExitSuccess,
+			wantStdout: "asc ads campaigns [flags]",
+		},
+		{
+			name:       "unknown child suggests nearest child",
+			args:       []string{"ads", "campaigns", "veiw"},
+			wantCode:   ExitUsage,
+			wantStderr: []string{"Error: unknown command `asc ads campaigns veiw`", "asc ads campaigns view --help"},
+			wantShape:  telemetry.InvocationShapeUnknownChild,
+		},
+		{
+			name:       "list on a group without list suggests find",
+			args:       []string{"ads", "campaigns", "list"},
+			wantCode:   ExitUsage,
+			wantStderr: []string{"Error: unknown command `asc ads campaigns list`", "asc ads campaigns find --help"},
+			wantShape:  telemetry.InvocationShapeUnknownChild,
+		},
 	}
 
-	stdout, stderr := captureCommandOutput(t, func() {
-		if code := Run([]string{"ads", "geo"}, "1.0.0"); code != ExitUsage {
-			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
-		}
-	})
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotContext = eventContext
+			}
 
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
-	}
-	if !strings.Contains(stderr, "doesn't define an Exec function") {
-		t.Fatalf("expected parse failure, got %q", stderr)
-	}
-	if gotExitCode != ExitUsage || gotContext.FailureStage != telemetry.FailureStageParse ||
-		gotContext.OutcomeKind != telemetry.OutcomeUsageError {
-		t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != test.wantCode {
+					t.Fatalf("Run() exit code = %d, want %d", code, test.wantCode)
+				}
+			})
+
+			if strings.Contains(stderr, "Exec function") {
+				t.Fatalf("stderr leaks internal parse error: %q", stderr)
+			}
+			if !strings.Contains(stdout, test.wantStdout) {
+				t.Fatalf("stdout = %q, want it to contain %q", stdout, test.wantStdout)
+			}
+			for _, want := range test.wantStderr {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
+				}
+			}
+			if test.wantShape != "" && gotContext.InvocationShape != test.wantShape {
+				t.Fatalf("telemetry invocation shape = %q, want %q", gotContext.InvocationShape, test.wantShape)
+			}
+		})
 	}
 }
 
