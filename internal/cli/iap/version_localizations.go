@@ -2,6 +2,7 @@ package iap
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -121,7 +122,7 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			resp, err := client.CreateInAppPurchaseLocalizationV2(requestCtx, vid, attrs)
 			if err != nil {
-				return fmt.Errorf("iap versions localizations create: failed to create: %w", err)
+				return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, attrs, fmt.Errorf("iap versions localizations create: failed to create: %w", err))
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -256,4 +257,33 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+}
+
+// withIAPVersionLocalizationExistsHint names the update command when a 409 on
+// create meets a locale the version already has. The read is best effort; when
+// it fails or finds no such locale, createErr is returned unchanged.
+func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error) error {
+	if !errors.Is(createErr, asc.ErrConflict) {
+		return createErr
+	}
+	localizations, err := client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))
+	if err != nil {
+		return createErr
+	}
+	for _, localization := range localizations.Data {
+		if !strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), attrs.Locale) {
+			continue
+		}
+		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %q", localization.ID, attrs.Name)
+		if attrs.Description != nil && attrs.Description.Value != nil {
+			update += fmt.Sprintf(" --description %q", *attrs.Description.Value)
+		}
+		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, attrs.Locale, update)
+		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{
+			Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
+			Hint: hint,
+		}, recovery)
+	}
+	return createErr
 }
