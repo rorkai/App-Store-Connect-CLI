@@ -551,7 +551,7 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 			}
 		}
 		if locID == "" {
-			return nil, screenshotVersionLocalizationLocaleError(resolvedVersionID, localeValue, localizations)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(screenshotVersionLocalizationLocaleError(resolvedVersionID, localeValue, localizations)), shared.DiagnosticResourceNotFound, "--locale")
 		}
 	}
 
@@ -574,6 +574,18 @@ func screenshotVersionLocalizationLocales(localizations []asc.Resource[asc.AppSt
 	}
 	sort.Strings(locales)
 	return locales
+}
+
+func screenshotUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
+	return shared.WithDiagnostic(d.UsageError(message), code, parameter)
+}
+
+func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error) error {
+	code := shared.DiagnosticInvalidInput
+	if d.ResolveAppID(appValue) == "" {
+		code = shared.DiagnosticRequiredInputMissing
+	}
+	return screenshotUsageError(d, err.Error(), code, "--app")
 }
 
 func screenshotVersionWithoutLocalizationsError(versionID string) error {
@@ -618,7 +630,7 @@ func fetchScreenshotListForAllLocalizations(
 		ordered = append(ordered, item)
 	}
 	if len(ordered) == 0 {
-		return nil, screenshotVersionWithoutLocalizationsError(versionID)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(screenshotVersionWithoutLocalizationsError(versionID)), shared.DiagnosticResourceNotFound, "")
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return strings.TrimSpace(ordered[i].Attributes.Locale) < strings.TrimSpace(ordered[j].Attributes.Locale)
@@ -916,44 +928,48 @@ Examples:
 				return pollErr
 			}
 			if *concurrency < 1 || *concurrency > maxScreenshotUploadConcurrency {
-				return d.UsageError(fmt.Sprintf("screenshots upload: --concurrency must be between 1 and %d", maxScreenshotUploadConcurrency))
+				return screenshotUsageError(d, fmt.Sprintf("screenshots upload: --concurrency must be between 1 and %d", maxScreenshotUploadConcurrency), shared.DiagnosticInvalidInput, "--concurrency")
 			}
 			if *assetLibrary && flagWasSet(fs, "concurrency") {
-				return d.UsageError("--asset-library cannot be combined with --concurrency; library uploads run one at a time to keep file order")
+				return screenshotUsageError(d, "--asset-library cannot be combined with --concurrency; library uploads run one at a time to keep file order", shared.DiagnosticConflictingInput, "--asset-library")
 			}
 			if *assetLibrary && *noWait {
-				return d.UsageError("--asset-library cannot be combined with --no-wait; library uploads wait for processing before placing each file")
+				return screenshotUsageError(d, "--asset-library cannot be combined with --no-wait; library uploads wait for processing before placing each file", shared.DiagnosticConflictingInput, "--asset-library")
 			}
 			ctx = withScreenshotUploadConcurrency(ctx, *concurrency)
 			ctx = withScreenshotNoWait(ctx, *noWait)
 			resumePath := strings.TrimSpace(*resume)
 			if resumePath != "" {
 				if *assetLibrary || strings.TrimSpace(*placementGroup) != "" {
-					return d.UsageError("--resume cannot be combined with --asset-library or --placement-group")
+					return screenshotUsageError(d, "--resume cannot be combined with --asset-library or --placement-group", shared.DiagnosticConflictingInput, "--resume")
 				}
 				if strings.TrimSpace(*locale) != "" {
-					return d.UsageError("--resume cannot be combined with --locale; the failure artifact already records the localization")
+					return screenshotUsageError(d, "--resume cannot be combined with --locale; the failure artifact already records the localization", shared.DiagnosticConflictingInput, "--resume")
 				}
 				if strings.TrimSpace(*version) != "" ||
 					strings.TrimSpace(*versionID) != "" ||
 					strings.TrimSpace(*platform) != "" ||
 					strings.TrimSpace(*path) != "" {
-					return d.UsageError("--resume cannot be combined with --version, --version-id, --platform, or --path")
+					return screenshotUsageError(d, "--resume cannot be combined with --version, --version-id, --platform, or --path", shared.DiagnosticConflictingInput, "--resume")
 				}
 				if *skipExisting || *replace || *confirm || *dryRun || *maxScreenshots != 0 {
-					return d.UsageError("--resume cannot be combined with --skip-existing, --replace, --confirm, --dry-run, or --max-screenshots")
+					return screenshotUsageError(d, "--resume cannot be combined with --skip-existing, --replace, --confirm, --dry-run, or --max-screenshots", shared.DiagnosticConflictingInput, "--resume")
 				}
 
 				resumeAppID, err := screenshotMutationAppID(d, *appID, "--resume")
 				if err != nil {
-					return d.UsageError(err.Error())
+					return screenshotMutationAppUsageError(d, *appID, err)
 				}
 				if strings.TrimSpace(*localizationID) == "" || strings.TrimSpace(*deviceType) == "" {
-					return d.UsageError("--resume requires independently selected --version-localization and --device-type")
+					missing := "--device-type"
+					if strings.TrimSpace(*localizationID) == "" {
+						missing = "--version-localization"
+					}
+					return screenshotUsageError(d, "--resume requires independently selected --version-localization and --device-type", shared.DiagnosticRequiredInputMissing, missing)
 				}
 				resumeDisplayType, err := normalizeScreenshotDisplayType(strings.TrimSpace(*deviceType))
 				if err != nil {
-					return d.UsageError(err.Error())
+					return screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 				}
 				target := screenshotResumeTarget{
 					AppID: resumeAppID, LocalizationID: strings.TrimSpace(*localizationID),
@@ -1049,22 +1065,22 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		return nil, err
 	}
 	if opts.AssetLibrary && locID == "" {
-		return nil, d.UsageError("--asset-library requires --version-localization")
+		return nil, screenshotUsageError(d, "--asset-library requires --version-localization", shared.DiagnosticRequiredInputMissing, "--version-localization")
 	}
 
 	if localeValue != "" {
 		if locID != "" {
-			return nil, d.UsageError("--locale cannot be combined with --version-localization; --version-localization already selects one localization")
+			return nil, screenshotUsageError(d, "--locale cannot be combined with --version-localization; --version-localization already selects one localization", shared.DiagnosticConflictingInput, "--locale")
 		}
 		if !appModeRequested {
-			return nil, d.UsageError("--locale requires --app with --version or --version-id (or set ASC_APP_ID)")
+			return nil, screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app")
 		}
 		if strings.Contains(localeValue, ",") {
-			return nil, d.UsageError("--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories")
+			return nil, screenshotUsageError(d, "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories", shared.DiagnosticInvalidInput, "--locale")
 		}
 		canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 		if err != nil {
-			return nil, d.UsageError(fmt.Sprintf("--locale: %v", err))
+			return nil, screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale")
 		}
 		localeValue = canonicalLocale
 	}
@@ -1076,7 +1092,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, or --platform")
-		return nil, flag.ErrHelp
+		return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization")
 	}
 
 	if locID == "" {
@@ -1091,13 +1107,13 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		}
 		if versionValue != "" && versionIDValue != "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, flag.ErrHelp
+			return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id")
 		}
 	}
 
 	versionValue, versionIDValue, err := normalizeScreenshotVersionSelector(versionValue, versionIDValue)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--version")
 	}
 
 	pathValue := strings.TrimSpace(opts.Path)
@@ -1118,23 +1134,23 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	if opts.Replace {
 		appFlagValue, err = screenshotMutationAppID(d, appFlagValue, "--replace")
 		if err != nil {
-			return nil, d.UsageError(err.Error())
+			return nil, screenshotMutationAppUsageError(d, appFlagValue, err)
 		}
 		ctx = asc.WithNoRedirectReads(ctx)
 	}
 	if opts.Confirm && !opts.Replace {
-		return nil, d.UsageError("--confirm only applies to --replace")
+		return nil, screenshotUsageError(d, "--confirm only applies to --replace", shared.DiagnosticInvalidInput, "--confirm")
 	}
 	if opts.MaxScreenshots < 0 {
-		return nil, d.UsageError("--max-screenshots must be zero or greater")
+		return nil, screenshotUsageError(d, "--max-screenshots must be zero or greater", shared.DiagnosticInvalidInput, "--max-screenshots")
 	}
 	if opts.MaxScreenshots > appScreenshotSetMaxScreenshots {
-		return nil, d.UsageError(fmt.Sprintf("--max-screenshots cannot exceed %d; App Store screenshot sets allow at most %d images", appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots))
+		return nil, screenshotUsageError(d, fmt.Sprintf("--max-screenshots cannot exceed %d; App Store screenshot sets allow at most %d images", appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots), shared.DiagnosticInvalidInput, "--max-screenshots")
 	}
 
 	displayType, err := normalizeScreenshotDisplayType(deviceValue)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 	}
 	apiDisplayType := asc.CanonicalScreenshotDisplayTypeForAPI(displayType)
 	if apiDisplayType != displayType && !opts.AssetLibrary {
@@ -1199,7 +1215,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 
 	normalizedPlatform, err := resolveAppScopedScreenshotPlatform(versionValue, platformValue)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--platform")
 	}
 
 	var localeAssets []screenshotLocaleAssetFiles
