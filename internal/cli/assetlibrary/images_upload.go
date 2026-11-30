@@ -20,6 +20,7 @@ import (
 func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("images upload", flag.ExitOnError)
 	libraryID := shared.BindResourceIDFlag(fs, "library-id", "appAssetLibraries", "Asset Library ID")
+	app := bindLibraryAppFlag(fs)
 	path := fs.String("file", "", "Image file to upload")
 	category := fs.String("category", "CREATIVE_ASSETS", "Asset category: CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS")
 	referenceName := bindUploadReferenceNameFlag(fs)
@@ -27,7 +28,7 @@ func imagesUploadCommand(d *shared.Deps) *ffcli.Command {
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "upload", ShortUsage: "asc asset-library images upload --library-id ID --file image.png [flags]",
+		Name: "upload", ShortUsage: "asc asset-library images upload (--library-id ID | --app APP) --file image.png [flags]",
 		ShortHelp: "Upload an image to the Asset Library and wait for processing.",
 		LongHelp: `Upload an image to the Asset Library without assigning it to a placement or submitting review.
 
@@ -37,6 +38,7 @@ after reservation, it prints a partial receipt with the image ID for inspection
 or cleanup. It never automatically deletes the reserved image.
 
 Examples:
+  asc asset-library images upload --app APP_ID --file ./header.png
   asc asset-library images upload --library-id LIBRARY_ID --file ./header.png
   asc asset-library images upload --library-id LIBRARY_ID --file ./cms-8f3a21.png --reference-name "Hero en-US 3.14"`,
 		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
@@ -56,12 +58,9 @@ Examples:
 			if referenceNameErr != nil {
 				return d.UsageErrorf("asset-library images upload: %v", referenceNameErr)
 			}
-			id := strings.TrimSpace(*libraryID)
-			if id == "" {
-				return d.UsageError("asset-library images upload: --library-id is required")
-			}
-			if !resourceIDPattern.MatchString(id) {
-				return d.UsageError("asset-library images upload: --library-id must be a resource ID")
+			id, appValue := strings.TrimSpace(*libraryID), strings.TrimSpace(*app)
+			if err := validateLibrarySelector(d, "asset-library images upload", id, appValue); err != nil {
+				return err
 			}
 			filePath := strings.TrimSpace(*path)
 			if filePath == "" {
@@ -75,6 +74,11 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("asset-library images upload: %w", err)
+			}
+			if appValue != "" {
+				if id, err = appLibraryID(ctx, d, client, appValue); err != nil {
+					return fmt.Errorf("asset-library images upload: %w", err)
+				}
 			}
 			uploadCtx, cancel := libraryImageUploadContext(ctx, d, size)
 			defer cancel()

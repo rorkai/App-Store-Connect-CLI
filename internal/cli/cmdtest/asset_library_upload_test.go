@@ -39,7 +39,7 @@ func creativeUploadFile(t *testing.T) (string, []byte) {
 }
 
 func TestAssetLibraryImageUpload(t *testing.T) {
-	for _, mode := range []string{"success", "progress", "standalone", "transient-processing", "table", "invalid-reservation", "upload-failure", "commit-failure", "processing-failed", "processing-timeout", "reference-name"} {
+	for _, mode := range []string{"success", "progress", "standalone", "transient-processing", "table", "invalid-reservation", "upload-failure", "commit-failure", "processing-failed", "processing-timeout", "reference-name", "app"} {
 		t.Run(mode, func(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_UPLOAD_TIMEOUT", "5s")
@@ -64,6 +64,8 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 				defer mu.Unlock()
 				calls++
 				switch {
+				case req.Method == "GET" && req.URL.Path == "/v1/apps/123456789/assetLibrary" && mode == "app":
+					return jsonResponse(200, `{"data":{"type":"appAssetLibraries","id":"lib"}}`)
 				case req.Method == "POST" && req.URL.Path == "/v1/appAssetLibraryImages":
 					var body struct {
 						Data struct {
@@ -162,6 +164,9 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 			if mode == "progress" {
 				args = append(args, "--progress")
 			}
+			if mode == "app" {
+				args[3], args[4] = "--app", "123456789"
+			}
 			stdout, stderr, err := runAssetLibrary(t, stubClient(t, http.DefaultTransport), args...)
 			if mode == "progress" {
 				lines := strings.Split(strings.TrimSpace(stderr), "\n")
@@ -222,7 +227,7 @@ func TestAssetLibraryImageUpload(t *testing.T) {
 			if mode == "reference-name" && receipt.ReferenceName != imageReferenceName {
 				t.Fatalf("receipt referenceName = %q", receipt.ReferenceName)
 			}
-			if mode == "progress" || mode == "success" || mode == "standalone" || mode == "transient-processing" || mode == "reference-name" {
+			if mode == "progress" || mode == "success" || mode == "standalone" || mode == "transient-processing" || mode == "reference-name" || mode == "app" {
 				if err != nil || !receipt.Ready || !receipt.Uploaded || receipt.State != "PREPARE_FOR_SUBMISSION" || receipt.Width != 2 || receipt.Height != 2 || reads != 2 || uploaded != 2 {
 					t.Fatalf("receipt=%+v err=%v calls=%d", receipt, err, calls)
 				}

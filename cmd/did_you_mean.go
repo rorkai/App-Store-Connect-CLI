@@ -67,6 +67,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"privacy":       {"asc web privacy pull --app APP_ID"},
 		"review-detail": {"asc review details-get --app APP_ID"},
 	},
+	"asc asset-library": {
+		"upload": {"asc asset-library images upload --app APP_ID --file FILE_PATH", "asc asset-library videos upload --app APP_ID --file FILE_PATH"},
+		"list":   {"asc asset-library images list --app APP_ID", "asc asset-library videos list --app APP_ID"},
+	},
 	"asc auth": {
 		"whoami":    {"asc auth status", "asc auth doctor"},
 		"me":        {"asc auth status", "asc auth doctor"},

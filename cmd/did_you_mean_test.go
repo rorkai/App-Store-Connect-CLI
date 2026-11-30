@@ -337,6 +337,16 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"asset-library", "upload", "--file", "header.png"},
+			group: "asc asset-library",
+			want:  []string{"asc asset-library images upload --app APP_ID --file FILE_PATH", "asc asset-library videos upload --app APP_ID --file FILE_PATH"},
+		},
+		{
+			args:  []string{"asset-library", "list", "--app", "APP_ID"},
+			group: "asc asset-library",
+			want:  []string{"asc asset-library images list --app APP_ID", "asc asset-library videos list --app APP_ID"},
+		},
+		{
 			args:  []string{"iap", "prices"},
 			group: "asc iap",
 			want:  []string{"asc iap pricing summary --app APP_ID"},
@@ -378,6 +388,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc age-rating",
 		"asc agreements",
 		"asc apps",
+		"asc asset-library",
 		"asc auth",
 		"asc builds",
 		"asc iap",
