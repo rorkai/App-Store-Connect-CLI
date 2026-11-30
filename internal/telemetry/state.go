@@ -125,6 +125,9 @@ func SetEnabled(enabled bool) error {
 		return err
 	}
 	if !enabled {
+		if err := removeActivity(); err != nil {
+			return err
+		}
 		if err := purgeDefaultSpool(); err != nil {
 			debugf("telemetry spool purge failed after state opt-out: %v", err)
 		}
@@ -439,17 +442,22 @@ func waitForStateLockRetry(wait time.Duration, deadline time.Time) bool {
 }
 
 func saveState(path string, st State, wait time.Duration) error {
-	dir := filepath.Dir(path)
-	if err := ensureSecureTelemetryDirectory(dir); err != nil {
-		return fmt.Errorf("telemetry: failed to create state directory: %w", err)
-	}
 	st.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return fmt.Errorf("telemetry: failed to encode state: %w", err)
 	}
-	data = append(data, '\n')
-	tmp, err := os.CreateTemp(dir, stateFileName+".*.tmp")
+	return writeTelemetryFile(path, append(data, '\n'), wait)
+}
+
+// writeTelemetryFile replaces path with data through a private temp file and
+// a rename, so concurrent readers see the old or the new file, never a mix.
+func writeTelemetryFile(path string, data []byte, wait time.Duration) error {
+	dir := filepath.Dir(path)
+	if err := ensureSecureTelemetryDirectory(dir); err != nil {
+		return fmt.Errorf("telemetry: failed to create state directory: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return fmt.Errorf("telemetry: failed to create temp state: %w", err)
 	}

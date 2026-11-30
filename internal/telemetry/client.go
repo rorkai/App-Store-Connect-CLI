@@ -99,6 +99,14 @@ func EmitWithContext(
 		}
 	}
 
+	if ev.RuntimeContext == RuntimeLocal {
+		existingInstall := st.NoticeShown || st.InstallIDOptIn || st.InstallID != ""
+		markers := recordActivity(ev.ASCVersion, ev.CommandPath, ev.OutcomeKind, existingInstall)
+		*ev.FirstTodayOnVersion = markers.firstTodayOnVersion
+		*ev.FirstOnVersion = markers.firstOnVersion
+		*ev.FirstTodayForOutcome = markers.firstTodayForOutcome
+	}
+
 	store, err := defaultSpoolStore()
 	if err != nil {
 		debugf("telemetry spool unavailable: %v", err)
@@ -116,7 +124,9 @@ func EmitWithContext(
 const noticeText = `asc collects usage telemetry to help improve the CLI: the command name, version,
 OS, duration, and outcome. It never sends arguments, flag values, credentials,
 or account and app IDs, and it sends no persistent ID unless you run
-"asc telemetry enable --install-id".
+"asc telemetry enable --install-id". To count active installs without an ID,
+it keeps the versions you ran and today's commands and outcomes in ~/.asc and
+marks each event that is the first today or the first on a new version.
 Turn it off with "asc telemetry disable", DO_NOT_TRACK=1, or --no-telemetry.
 Details: https://docs.asccli.sh/commands/telemetry
 `

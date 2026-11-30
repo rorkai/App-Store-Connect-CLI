@@ -24,7 +24,12 @@ Telemetry is enabled by default and sends command-level usage events to help
 improve asc. asc prints a one-time notice before it sends the first event.
 Events carry no persistent ID unless you opt in with
 "asc telemetry enable --install-id", which stores a random installation ID so
-activity from one installation can be grouped over time. For "asc api" it also
+activity from one installation can be grouped over time. Instead, events from a
+local terminal carry three true/false markers: the first event today on this
+version, the first event on a newly installed version, and the first event today
+for this command and outcome. asc computes them from ~/.asc/telemetry-activity.json,
+which holds only the versions you ran and today's commands and outcomes, no ID,
+and which "asc telemetry disable" deletes. For "asc api" it also
 sends the HTTP method, the request path with every identifier replaced by {id}
 (or "other"), and the names of the query parameters; never their values,
 identifiers, headers, or bodies. It does not collect raw arguments, Apple
