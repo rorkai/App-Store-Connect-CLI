@@ -446,7 +446,7 @@ Timeouts:
 				strings.TrimSpace(*pricePoint),
 			)
 			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers create: failed to create: %w", err)
+				return withIntroductoryOfferExistsHint(operationCtx, d, client, id, territoryID, planType, fmt.Errorf("subscriptions introductory-offers create: failed to create: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -647,9 +647,35 @@ func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *share
 	return availabilityID, territories, nil
 }
 
+// withIntroductoryOfferExistsHint names the existing offer and the commands
+// that inspect or replace it when a 409 on a single-territory create meets a
+// territory that already has an introductory offer. The read is best effort;
+// when it fails or finds no offer there, createErr is returned unchanged.
+func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID, territoryID string, planType asc.SubscriptionPlanType, createErr error) error {
+	if !errors.Is(createErr, asc.ErrConflict) {
+		return createErr
+	}
+	existing, err := fetchIntroductoryOfferTerritories(ctx, d, client, subscriptionID, planType)
+	if err != nil {
+		return createErr
+	}
+	offerID, ok := existing[territoryID]
+	if !ok {
+		return createErr
+	}
+	hint := fmt.Sprintf("Subscription %s already has introductory offer %s in %s. See it with `asc subscriptions offers introductory view --subscription-id %s --id %s`; to replace it, delete it with `asc subscriptions offers introductory delete --id %s --confirm` and rerun.",
+		subscriptionID, offerID, territoryID, subscriptionID, offerID, offerID)
+	recovery := "The territory already has an introductory offer. Find it with asc subscriptions offers introductory list --subscription-id SUB_ID; to replace it, delete it with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory"),
+		Hint: hint,
+	}, recovery)
+}
+
 // fetchIntroductoryOfferTerritories returns the territories that already have an
-// offer. With a target plan type, offers known to target the other plan don't count.
-func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string]struct{}, error) {
+// offer, each with one of its offer IDs. With a target plan type, offers known
+// to target the other plan don't count.
+func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string]string, error) {
 	offersCtx, offersCancel := d.Timeout(ctx)
 	firstPage, err := client.GetSubscriptionIntroductoryOffers(offersCtx, subscriptionID, asc.Limit[asc.SubscriptionIntroductoryOffersOption](200))
 	offersCancel()
@@ -671,7 +697,7 @@ func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, clie
 		return nil, fmt.Errorf("unexpected introductory offers response type %T", allPages)
 	}
 
-	existing := make(map[string]struct{}, len(typed.Data))
+	existing := make(map[string]string, len(typed.Data))
 	for _, offer := range typed.Data {
 		existingPlanType := offer.Attributes.TargetSubscriptionPlanType
 		if targetPlanType != "" && existingPlanType != "" && existingPlanType != targetPlanType {
@@ -681,7 +707,9 @@ func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, clie
 		if territoryID == "" {
 			continue
 		}
-		existing[territoryID] = struct{}{}
+		if _, ok := existing[territoryID]; !ok {
+			existing[territoryID] = offer.ID
+		}
 	}
 	return existing, nil
 }
