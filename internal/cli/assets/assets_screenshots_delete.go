@@ -15,7 +15,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const screenshotDeleteNotFoundHint = screenshotSetInspectionRecovery + " Use a screenshot ID from data[].id and verify the target before retrying."
+const screenshotDeleteNotFoundHint = "Find and verify the screenshot in its original device set. For App Store version localizations: " + screenshotSetInspectionRecovery +
+	" For custom product pages use asc product-pages custom-pages localizations screenshot-sets list --localization-id LOCALIZATION_ID --include-screenshots --paginate." +
+	" For experiment treatments use asc product-pages experiments treatments localizations screenshot-sets list --localization-id LOCALIZATION_ID --include-screenshots --paginate." +
+	" Verify the screenshot ID from the matching set before retrying. Direct set results use data[].id. Localization listings with screenshots use sets[].screenshots[].id."
 
 type screenshotDeleteNotFoundError struct{ error }
 

@@ -721,6 +721,35 @@ func TestWebReviewSubscriptionsGroupMutationsReportRefreshedState(t *testing.T) 
 	}
 }
 
+func TestWebReviewSubscriptionGroupPartialStateRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		command         func(*shared.Deps) *ffcli.Command
+		initialAttached bool
+		failedRequest   string
+		wantRequests    []string
+		wantProgress    string
+	}{
+		{"attach partial", newWebReviewSubscriptionsAttachGroupCommand, false, "POST sub-2", []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2"}, "1 subscription change"},
+		{"remove partial", newWebReviewSubscriptionsRemoveGroupCommand, true, "DELETE sub-2", []string{reviewSubscriptionsListRequest, "DELETE sub-1", "DELETE sub-2"}, "1 subscription change"},
+		{"refresh after attach", newWebReviewSubscriptionsAttachGroupCommand, false, reviewSubscriptionsListRequest, []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2", reviewSubscriptionsListRequest}, "2 subscription change"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := stubReviewSubscriptions(t, premiumTrioBody(t, tc.initialAttached, tc.initialAttached))
+			fake.failedRequest = tc.failedRequest
+			stdout, _, err := runReviewSubscriptionsCommand(t, tc.command, "--app", "app-1", "--group-id", "group-1", "--confirm", "--output", "json")
+			fake.assertRequests(t, tc.wantRequests...)
+			if api, ok := errors.AsType[*webcore.APIError](err); !ok || api.Status != http.StatusServiceUnavailable || stdout != "" {
+				t.Fatalf("expected original status and empty stdout, got err=%v stdout=%q", err, stdout)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(err.Error(), tc.wantProgress) || !strings.Contains(hint, tc.wantProgress) || !strings.Contains(hint, "asc web review subscriptions list --app APP_ID") || strings.Contains(hint, "private-failure") || strings.Contains(hint, "sub-1") {
+				t.Fatalf("expected safe progress guidance, got err=%v hint=%q", err, hint)
+			}
+		})
+	}
+}
+
 func TestCollectReviewSubscriptionGroupChangesMarksNotFoundAfterRefresh(t *testing.T) {
 	refreshedGroup := []webcore.ReviewSubscription{
 		{ID: "sub-1", SubmitWithNextAppStoreVersion: true, SubmitWithNextAppStoreVersionKnown: true},
@@ -1027,7 +1056,8 @@ type reviewSubscriptionsFake struct {
 	labels   *[]string
 	// postRefusal, when set, is the broker's refusal of
 	// POST /iris/v1/subscriptionSubmissions.
-	postRefusal *webcore.BrokerError
+	postRefusal   *webcore.BrokerError
+	failedRequest string
 }
 
 // stubReviewSubscriptions answers the nth subscription group list with
@@ -1040,9 +1070,15 @@ func stubReviewSubscriptions(t *testing.T, listBodies ...string) *reviewSubscrip
 	t.Cleanup(func() { activeReviewSubscriptionsFake = nil })
 	lists := 0
 	stubWebSessionTransport(t, spinnerShownTransport(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		failed := func() (*http.Response, error) {
+			return webJSONResponse(req, http.StatusServiceUnavailable, `{"errors":[{"status":"503","detail":"private-failure"}]}`), nil
+		}
 		switch {
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/iris/v1/apps/") && strings.HasSuffix(req.URL.Path, "/subscriptionGroups"):
 			fake.requests = append(fake.requests, "GET "+req.URL.Path)
+			if lists > 0 && fake.failedRequest == "GET "+req.URL.Path {
+				return failed()
+			}
 			body := listBodies[min(lists, len(listBodies)-1)]
 			lists++
 			return webJSONResponse(req, http.StatusOK, body), nil
@@ -1063,13 +1099,20 @@ func stubReviewSubscriptions(t *testing.T, listBodies ...string) *reviewSubscrip
 			}
 			id := payload.Data.Relationships.Subscription.Data.ID
 			fake.requests = append(fake.requests, "POST "+id)
+			if fake.failedRequest == "POST "+id {
+				return failed()
+			}
 			if fake.postRefusal != nil {
 				return nil, fake.postRefusal
 			}
 			body := `{"data":{"id":"submission-1","type":"subscriptionSubmissions","attributes":{"submitWithNextAppStoreVersion":true},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"` + id + `"}}}}}`
 			return webJSONResponse(req, http.StatusCreated, body), nil
 		case req.Method == http.MethodDelete && strings.HasPrefix(req.URL.Path, "/iris/v1/subscriptionSubmissions/"):
-			fake.requests = append(fake.requests, "DELETE "+strings.TrimPrefix(req.URL.Path, "/iris/v1/subscriptionSubmissions/"))
+			request := "DELETE " + strings.TrimPrefix(req.URL.Path, "/iris/v1/subscriptionSubmissions/")
+			fake.requests = append(fake.requests, request)
+			if fake.failedRequest == request {
+				return failed()
+			}
 			return webJSONResponse(req, http.StatusNoContent, ""), nil
 		default:
 			return nil, fixture.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)

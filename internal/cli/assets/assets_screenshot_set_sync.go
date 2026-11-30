@@ -68,7 +68,7 @@ func syncScreenshotSetIncrementally[T any](ctx context.Context, cfg screenshotUp
 		}
 		existing[i].Attributes.SourceFileChecksum = checksum
 	}
-	files, kept, err := filterScreenshotFilesByChecksum(cfg.Files, existing, cfg.InspectCommand, cfg.InspectJSONCommand, func(path string) (string, error) { return checksums[path], nil })
+	files, kept, err := filterScreenshotFilesByChecksum(cfg.Files, existing, cfg.InspectCommand, cfg.JSONRecovery.Inspect, func(path string) (string, error) { return checksums[path], nil })
 	if err != nil {
 		return zero, err
 	}

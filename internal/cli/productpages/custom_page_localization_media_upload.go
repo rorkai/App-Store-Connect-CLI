@@ -218,7 +218,10 @@ func executeCustomPageScreenshotUpload(
 	trimmedPath := strings.TrimSpace(path)
 	trimmedDeviceType := strings.TrimSpace(deviceType)
 	return assets.ExecuteScreenshotSetUpload(ctx, d, assets.ScreenshotSetUploadOptions[*asc.CustomProductPageScreenshotUploadResult]{
-		InspectJSONCommand: customPageScreenshotSetsListCommand + " --output json",
+		JSONRecovery: assets.ScreenshotSetJSONRecovery{
+			Inspect:     customPageScreenshotSetsListCommand + " --output json",
+			Replacement: "Preview changes to this set with `asc product-pages custom-pages localizations screenshot-sets sync --localization-id LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --incremental --dry-run`.",
+		},
 
 		LocalizationID: localizationID,
 		Path:           path,

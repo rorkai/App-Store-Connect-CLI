@@ -80,7 +80,12 @@ type ScreenshotSetUploadOptions[T any] struct {
 	Access      ScreenshotSetAccess
 	BuildResult func(string, asc.Resource[asc.AppScreenshotSetAttributes], []asc.AssetUploadResultItem) T
 
-	InspectJSONCommand string
+	JSONRecovery ScreenshotSetJSONRecovery
+}
+
+type ScreenshotSetJSONRecovery struct {
+	Inspect     string
+	Replacement string
 }
 
 type screenshotUploadConfig[T any] struct {
@@ -102,7 +107,7 @@ type screenshotUploadConfig[T any] struct {
 	Access         ScreenshotSetAccess
 	BuildResult    func(string, asc.Resource[asc.AppScreenshotSetAttributes], bool, []asc.AssetUploadResultItem) T
 
-	InspectJSONCommand string
+	JSONRecovery ScreenshotSetJSONRecovery
 }
 
 type screenshotUploadCommandOptions struct {
@@ -339,7 +344,7 @@ func ExecuteScreenshotSetUpload[T any](ctx context.Context, d *shared.Deps, opts
 			return opts.BuildResult(localizationID, set, results)
 		},
 	}
-	cfg.InspectJSONCommand = opts.InspectJSONCommand
+	cfg.JSONRecovery = opts.JSONRecovery
 	if opts.Incremental {
 		return syncScreenshotSetIncrementally(ctx, cfg)
 	}

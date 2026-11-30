@@ -134,7 +134,7 @@ func limitScreenshotFanoutUploadFiles(localeAssets []screenshotLocaleAssetFiles,
 	return limited, nil
 }
 
-func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int, existingScreenshots []asc.Resource[asc.AppScreenshotAttributes], replace bool, setID, inspectCommand, replaceCommand, inspectJSONCommand string) ([]string, error) {
+func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int, existingScreenshots []asc.Resource[asc.AppScreenshotAttributes], replace bool, setID, inspectCommand, replaceCommand string, recovery ScreenshotSetJSONRecovery) ([]string, error) {
 	setLabel := strings.TrimSpace(setID)
 	if setLabel == "" {
 		setLabel = "target set"
@@ -160,7 +160,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 			inspectCommand,
 			"SCREENSHOT_ID",
 			replaceCommand,
-		)), screenshotCapacityRecovery(inspectJSONCommand, "The set has no slots.", "Preview a replacement with `"+screenshotReplacePreview+"`, or free a slot only after independently identifying an unwanted screenshot."))
+		)), screenshotCapacityRecovery(recovery, "The set has no slots.", "Preview a replacement with `"+screenshotReplacePreview+"`, or free a slot only after independently identifying an unwanted screenshot."))
 	}
 	if maxScreenshots <= 0 {
 		total := len(existingScreenshots) + len(files)
@@ -173,7 +173,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 				appScreenshotSetMaxScreenshots,
 				replaceCommand,
 				max(0, appScreenshotSetMaxScreenshots-len(existingScreenshots)),
-			)), screenshotCapacityRecovery(inspectJSONCommand, "Reduce the selection to fit the available slots.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
+			)), screenshotCapacityRecovery(recovery, "Reduce the selection to fit the available slots.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
 		}
 		return files, nil
 	}
@@ -190,7 +190,7 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 			maxScreenshots,
 			replaceCommand,
 			appScreenshotSetMaxScreenshots,
-		)), screenshotCapacityRecovery(inspectJSONCommand, "Adjust --max-screenshots to fit the intended total.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
+		)), screenshotCapacityRecovery(recovery, "Adjust --max-screenshots to fit the intended total.", "Or preview a replacement with `"+screenshotReplacePreview+"`."))
 	}
 	if len(files) > remaining {
 		return append([]string(nil), files[:remaining]...), nil
@@ -198,9 +198,9 @@ func limitScreenshotUploadFilesForExistingSet(files []string, maxScreenshots int
 	return files, nil
 }
 
-func screenshotCapacityRecovery(inspectJSONCommand, instruction, appVersionAlternative string) string {
-	if inspectJSONCommand != "" {
-		return screenshotOwnerInspectionRecovery(inspectJSONCommand) + " " + instruction + " Before freeing a slot, independently verify which screenshot in this set is safe to remove."
+func screenshotCapacityRecovery(recovery ScreenshotSetJSONRecovery, instruction, appVersionAlternative string) string {
+	if recovery.Inspect != "" {
+		return screenshotOwnerInspectionRecovery(recovery.Inspect) + " " + instruction + " Before freeing a slot, independently verify which screenshot in this set is safe to remove. " + recovery.Replacement
 	}
 	return screenshotSetInspectionRecovery + " " + instruction + " " + appVersionAlternative
 }

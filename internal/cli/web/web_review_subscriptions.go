@@ -880,8 +880,8 @@ func newWebReviewSubscriptionsAttachGroupCommand(d *shared.Deps) *ffcli.Command 
 				}
 			}
 
+			attached := 0
 			if len(attachIDs) > 0 {
-				attached := 0
 				err = withWebSpinnerWith(d, "Attaching subscription group to next app version", func() error {
 					for _, subscriptionID := range attachIDs {
 						if _, err := client.CreateSubscriptionSubmission(requestCtx, subscriptionID); err != nil {
@@ -895,13 +895,13 @@ func newWebReviewSubscriptionsAttachGroupCommand(d *shared.Deps) *ffcli.Command 
 					if refusal := reviewSubscriptionBrokerRefusalError("attach-group", err, attachIDs[attached:], attachIDs[:attached]); refusal != nil {
 						return refusal
 					}
-					return withWebAuthHint(err, "web review subscriptions attach-group")
+					return reviewSubscriptionGroupProgressError(err, "web review subscriptions attach-group", attached)
 				}
 			}
 
 			refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 			if err != nil {
-				return withWebAuthHint(err, "web review subscriptions attach-group")
+				return reviewSubscriptionGroupProgressError(err, "web review subscriptions attach-group", attached)
 			}
 			refreshedGroup := findReviewSubscriptionsByGroup(refreshedSubscriptions, trimmedGroupID)
 
@@ -1083,23 +1083,25 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 				skipped = append(skipped, reviewSubscriptionMutationSkip{Subscription: subscription, Reason: "not attached"})
 			}
 
+			removed := 0
 			if len(removeIDs) > 0 {
 				err = withWebSpinnerWith(d, "Removing subscription group from next app version", func() error {
 					for _, subscriptionID := range removeIDs {
 						if err := client.DeleteSubscriptionSubmission(requestCtx, subscriptionID); err != nil {
 							return err
 						}
+						removed++
 					}
 					return nil
 				})
 				if err != nil {
-					return withWebAuthHint(err, "web review subscriptions remove-group")
+					return reviewSubscriptionGroupProgressError(err, "web review subscriptions remove-group", removed)
 				}
 			}
 
 			refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 			if err != nil {
-				return withWebAuthHint(err, "web review subscriptions remove-group")
+				return reviewSubscriptionGroupProgressError(err, "web review subscriptions remove-group", removed)
 			}
 			refreshedGroup := findReviewSubscriptionsByGroup(refreshedSubscriptions, trimmedGroupID)
 
@@ -1131,4 +1133,16 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 			)
 		},
 	}
+}
+
+func reviewSubscriptionGroupProgressError(err error, operation string, acknowledged int) error {
+	err = withWebAuthHint(err, operation)
+	if acknowledged == 0 {
+		return err
+	}
+	recovery := fmt.Sprintf("Apple acknowledged %d subscription change(s). Check the app's current attachments with asc web review subscriptions list --app APP_ID before retrying. Only apply changes the list shows are still needed.", acknowledged)
+	if hint := shared.JSONRecoveryHint(err); hint != "" {
+		recovery += " " + hint
+	}
+	return shared.WithJSONRecoveryHint(fmt.Errorf("%d subscription change(s) acknowledged; check current attachments before retrying: %w", acknowledged, err), recovery)
 }

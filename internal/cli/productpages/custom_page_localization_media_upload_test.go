@@ -181,7 +181,7 @@ func TestExecuteCustomPageScreenshotUploadFullSetQuotesReplacementPath(t *testin
 		t.Fatal("expected full screenshot set error")
 	}
 	hint := shared.JSONRecoveryHint(err)
-	if !strings.Contains(hint, customPageScreenshotSetsListCommand) || strings.Contains(hint, "asc screenshots") || strings.Contains(hint, trickyPath) || strings.Contains(hint, "loc-1") {
+	if !strings.Contains(hint, customPageScreenshotSetsListCommand) || strings.Contains(hint, "asc screenshots") || strings.Contains(hint, trickyPath) || strings.Contains(hint, "loc-1") || !strings.Contains(hint, "screenshot-sets sync --localization-id LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --incremental --dry-run") {
 		t.Errorf("unexpected custom page recovery: %q", hint)
 	}
 	const marker = "or rerun with "
