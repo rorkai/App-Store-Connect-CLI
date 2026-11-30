@@ -141,10 +141,10 @@ func diagnosticsListFetchError(buildID string, err error) error {
 	if !asc.IsNotFound(err) {
 		return err
 	}
-	return &shared.HintedError{
+	return shared.WithDiagnostic(&shared.HintedError{
 		Err:  diagnosticsListNotFoundError{err},
 		Hint: fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID),
-	}
+	}, shared.DiagnosticResourceNotFound, "--build-id")
 }
 
 func validateDiagnosticSignaturesCursor(next, buildID string) error {

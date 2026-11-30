@@ -162,7 +162,7 @@ type resolvedBuildBetaGroup = shared.ResolvedBetaGroup
 func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, groups string, skipInternal bool) ([]resolvedBuildBetaGroup, error) {
 	buildApp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve app for build %q: %w", buildID, err)
+		return nil, withBuildIDNotFoundRecovery(fmt.Errorf("failed to resolve app for build %q: %w", buildID, err))
 	}
 	appID := strings.TrimSpace(buildApp.Data.ID)
 	if appID == "" {
