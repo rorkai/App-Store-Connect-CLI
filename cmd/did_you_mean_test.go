@@ -663,6 +663,21 @@ func TestUnknownChildCuratedSynonymsOutrankGenericAliases(t *testing.T) {
 	}
 }
 
+// A review submission is read by ID with the sibling `submissions-get`; a caller
+// who guesses `show` gets only the group's one child, `list`, without it.
+func TestUnknownChildReviewSubmissionsShowNamesTheSubmissionRead(t *testing.T) {
+	root := RootCommand("1.0.0")
+	submissions := resolveCommandPath(root, []string{"review", "submissions"})
+	if submissions == nil {
+		t.Fatal("review submissions group does not resolve")
+	}
+
+	got := unknownChildSuggestions(submissions, "asc review submissions", "show")
+	if len(got) == 0 || got[0] != "asc review submissions-get --id SUBMISSION_ID" {
+		t.Fatalf("unknownChildSuggestions(show) = %v, want the submission read first", got)
+	}
+}
+
 func TestUnknownChildGeneratedSuggestionsOpenRunnableHelp(t *testing.T) {
 	root := RootCommand("1.0.0")
 	tests := []struct {
