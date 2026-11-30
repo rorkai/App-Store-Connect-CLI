@@ -226,6 +226,13 @@ var conflictNextSteps = map[string]string{
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 }
 
+// goneNextSteps names, per command path, what an HTTP 410 from App Store
+// Connect means and how to ask for something still available, so a caller
+// does not repeat a request for data Apple has permanently dropped.
+var goneNextSteps = map[string]string{
+	"asc analytics sales": "Apple no longer serves this report. Daily reports are kept for 365 days, weekly for 52 weeks, monthly for 12 months and yearly indefinitely. Use a --date inside that window; repeating the request cannot succeed.",
+}
+
 func JSONBearerTokenRecoveryHint(err error) string {
 	if errors.Is(err, asc.ErrBearerTokenExpired) || errors.Is(err, asc.ErrInvalidBearerToken) || errors.Is(err, asc.ErrBearerTokenRenewal) {
 		return bearerTokenHint
@@ -255,6 +262,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return asc.RequiredAgreementRecoveryHint(err)
 	case status == http.StatusConflict:
 		return conflictNextSteps[path]
+	case status == http.StatusGone:
+		return goneNextSteps[path]
 	case status >= http.StatusInternalServerError:
 		return systemStatusHint + " Continue only after verifying the outcome of any write."
 	case appNotFoundBundleID(apiErr) != "":
