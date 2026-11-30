@@ -43,6 +43,16 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items`. If the item is already on it, `--if-exists skip` accepts it.",
 		},
 		{
+			args:     []string{"review", "items", "remove", "--id", "item-1", "--confirm"},
+			request:  asctest.DELETE("/v1/reviewSubmissionItems/item-1"),
+			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items` before changing the item again.",
+		},
+		{
+			args:     []string{"review", "items", "update", "--id", "item-1", "--resolved", "true"},
+			request:  asctest.PATCH("/v1/reviewSubmissionItems/item-1").JSONBody(`{"data":{"type":"reviewSubmissionItems","id":"item-1","attributes":{"resolved":true}}}`),
+			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items` before changing the item again.",
+		},
+		{
 			args:      []string{"review", "submissions-submit", "--id", "sub-1", "--confirm"},
 			readsBack: asctest.GET("/v1/reviewSubmissions/sub-1", "include=app"),
 			request:   asctest.PATCH("/v1/reviewSubmissions/sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"submitted":true}}}`),
