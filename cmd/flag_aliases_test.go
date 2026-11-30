@@ -66,6 +66,8 @@ var flagAliases = []flagAliasCase{
 	{"apps public view", "id", "app"},
 	{"apps view", "app", "id"},
 	{"apps view", "app-id", "id"},
+	{"asset-library images rename", "reference-name", "name"},
+	{"asset-library videos rename", "reference-name", "name"},
 	{"build-bundles list", "build", "build-id"},
 	{"build-localizations create", "build", "build-id"},
 	{"build-localizations list", "build", "build-id"},
