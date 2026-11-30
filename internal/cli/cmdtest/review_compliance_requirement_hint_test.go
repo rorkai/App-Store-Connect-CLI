@@ -35,6 +35,8 @@ func TestReviewComplianceRequirementConflictNamesTheRequirementReads(t *testing.
 			name: "review submissions-submit",
 			register: func(reg *asctest.Registry) {
 				reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1"), asctest.JSON(http.StatusConflict, reviewComplianceRequirementBody))
+				reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1", "include=app"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"}}}`))
 			},
 			args: []string{"review", "submissions-submit", "--id", "sub-1", "--confirm"},
 		},
