@@ -2,8 +2,10 @@ package agerating
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -179,19 +181,19 @@ func newAgeRatingEditCommand(d *shared.Deps) *ffcli.Command {
 	userGeneratedContent := fs.String("user-generated-content", "", "User-generated content (true/false)")
 
 	// Enum content descriptors (NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE)
-	alcoholTobaccoDrug := fs.String("alcohol-tobacco-drug-use", "", "Alcohol/tobacco/drug references: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	contests := fs.String("contests", "", "Contests: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	gamblingSimulated := fs.String("gambling-simulated", "", "Simulated gambling: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	gunsOrOtherWeapons := fs.String("guns-or-other-weapons", "", "Guns or other weapons: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	medicalTreatment := fs.String("medical-treatment", "", "Medical/treatment information: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	profanityHumor := fs.String("profanity-humor", "", "Profanity or crude humor: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	sexualContentNudity := fs.String("sexual-content-nudity", "", "Sexual content or nudity: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	sexualContentGraphicNudity := fs.String("sexual-content-graphic-nudity", "", "Graphic sexual content or nudity: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	horrorFear := fs.String("horror-fear", "", "Horror or fear themes: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	matureSuggestive := fs.String("mature-suggestive", "", "Mature or suggestive themes: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	violenceCartoon := fs.String("violence-cartoon", "", "Cartoon/fantasy violence: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	violenceRealistic := fs.String("violence-realistic", "", "Realistic violence: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
-	violenceRealisticGraphic := fs.String("violence-realistic-graphic", "", "Prolonged graphic/sadistic violence: NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE")
+	alcoholTobaccoDrug := fs.String("alcohol-tobacco-drug-use", "", "Alcohol/tobacco/drug references: NONE, INFREQUENT, FREQUENT")
+	contests := fs.String("contests", "", "Contests: NONE, INFREQUENT, FREQUENT")
+	gamblingSimulated := fs.String("gambling-simulated", "", "Simulated gambling: NONE, INFREQUENT, FREQUENT")
+	gunsOrOtherWeapons := fs.String("guns-or-other-weapons", "", "Guns or other weapons: NONE, INFREQUENT, FREQUENT")
+	medicalTreatment := fs.String("medical-treatment", "", "Medical/treatment information: NONE, INFREQUENT, FREQUENT")
+	profanityHumor := fs.String("profanity-humor", "", "Profanity or crude humor: NONE, INFREQUENT, FREQUENT")
+	sexualContentNudity := fs.String("sexual-content-nudity", "", "Sexual content or nudity: NONE, INFREQUENT, FREQUENT")
+	sexualContentGraphicNudity := fs.String("sexual-content-graphic-nudity", "", "Graphic sexual content or nudity: NONE, INFREQUENT, FREQUENT")
+	horrorFear := fs.String("horror-fear", "", "Horror or fear themes: NONE, INFREQUENT, FREQUENT")
+	matureSuggestive := fs.String("mature-suggestive", "", "Mature or suggestive themes: NONE, INFREQUENT, FREQUENT")
+	violenceCartoon := fs.String("violence-cartoon", "", "Cartoon/fantasy violence: NONE, INFREQUENT, FREQUENT")
+	violenceRealistic := fs.String("violence-realistic", "", "Realistic violence: NONE, INFREQUENT, FREQUENT")
+	violenceRealisticGraphic := fs.String("violence-realistic-graphic", "", "Prolonged graphic/sadistic violence: NONE, INFREQUENT, FREQUENT")
 
 	// Other
 	kidsAgeBand := fs.String("kids-age-band", "", "Kids age band: FIVE_AND_UNDER, SIX_TO_EIGHT, NINE_TO_ELEVEN")
@@ -382,12 +384,72 @@ Examples:
 
 			resp, err := client.UpdateAgeRatingDeclaration(requestCtx, idValue, attributes)
 			if err != nil {
-				return fmt.Errorf("age-rating edit: %w", err)
+				return explainAgeRatingEditError(err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// ageRatingAttributeFlags maps each AgeRatingDeclarationUpdateRequest
+// attribute to the edit flag that sets it.
+var ageRatingAttributeFlags = map[string]string{
+	"datingAndRelationships":                      "--dating-and-relationships",
+	"sharedLocation":                              "--shared-location",
+	"advertising":                                 "--advertising",
+	"gambling":                                    "--gambling",
+	"healthOrWellnessTopics":                      "--health-or-wellness-topics",
+	"lootBox":                                     "--loot-box",
+	"messagingAndChat":                            "--messaging-and-chat",
+	"parentalControls":                            "--parental-controls",
+	"ageAssurance":                                "--age-assurance",
+	"socialMedia":                                 "--social-media",
+	"socialMediaAgeRestricted":                    "--social-media-age-restricted",
+	"unrestrictedWebAccess":                       "--unrestricted-web-access",
+	"userGeneratedContent":                        "--user-generated-content",
+	"alcoholTobaccoOrDrugUseOrReferences":         "--alcohol-tobacco-drug-use",
+	"contests":                                    "--contests",
+	"gamblingSimulated":                           "--gambling-simulated",
+	"gunsOrOtherWeapons":                          "--guns-or-other-weapons",
+	"medicalOrTreatmentInformation":               "--medical-treatment",
+	"profanityOrCrudeHumor":                       "--profanity-humor",
+	"sexualContentOrNudity":                       "--sexual-content-nudity",
+	"sexualContentGraphicAndNudity":               "--sexual-content-graphic-nudity",
+	"horrorOrFearThemes":                          "--horror-fear",
+	"matureOrSuggestiveThemes":                    "--mature-suggestive",
+	"violenceCartoonOrFantasy":                    "--violence-cartoon",
+	"violenceRealistic":                           "--violence-realistic",
+	"violenceRealisticProlongedGraphicOrSadistic": "--violence-realistic-graphic",
+	"kidsAgeBand":                                 "--kids-age-band",
+	"ageRatingOverride":                           "--age-rating-override",
+	"ageRatingOverrideV2":                         "--age-rating-override-v2",
+	"koreaAgeRatingOverride":                      "--korea-age-rating-override",
+	"gracRatingClassificationNumber":              "--grac-rating-classification-number",
+	"developerAgeRatingInfoUrl":                   "--developer-age-rating-info-url",
+}
+
+// explainAgeRatingEditError classifies an App Store Connect 409 for the
+// declaration PATCH and names the flag behind Apple's source pointer. The
+// *asc.APIError stays in the chain, so the exit code and Apple's text are
+// unchanged.
+func explainAgeRatingEditError(err error) error {
+	wrapped := fmt.Errorf("age-rating edit: %w", err)
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return wrapped
+	}
+	for _, entry := range apiErr.Entries {
+		attribute, found := strings.CutPrefix(entry.Pointer, "/data/attributes/")
+		if flagName := ageRatingAttributeFlags[attribute]; found && flagName != "" {
+			code := strings.TrimSpace(asc.SanitizeTerminalText(entry.Code))
+			return shared.WithDiagnostic(fmt.Errorf("age-rating edit: App Store Connect rejected %s (%s): %w", flagName, code, err), shared.DiagnosticInvalidInput, flagName)
+		}
+	}
+	if strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
+		return shared.WithDiagnostic(wrapped, shared.DiagnosticStateNotReady, "")
+	}
+	return shared.WithDiagnostic(wrapped, shared.DiagnosticResourceConflict, "")
 }
 
 func validateAgeRatingDependencies(d *shared.Deps, attrs asc.AgeRatingDeclarationAttributes) error {

@@ -48,6 +48,11 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items`, and what blocks review with `asc review doctor --app APP_ID`.",
 		},
 		{
+			args:     []string{"age-rating", "edit", "--id", "decl-1", "--gambling", "false"},
+			request:  asctest.PATCH("/v1/ageRatingDeclarations/decl-1").JSONBody(`{"data":{"type":"ageRatingDeclarations","id":"decl-1","attributes":{"gambling":false}}}`),
+			wantHint: "Hint: Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
+		},
+		{
 			args:      []string{"localizations", "update", "--id", "loc-1", "--description", "Description"},
 			readsBack: asctest.GET("/v1/appStoreVersionLocalizations/loc-1", "include=appStoreVersion", "fields[appStoreVersionLocalizations]=appStoreVersion"),
 			request:   asctest.PATCH("/v1/appStoreVersionLocalizations/loc-1").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"description":"Description"}}}`),
