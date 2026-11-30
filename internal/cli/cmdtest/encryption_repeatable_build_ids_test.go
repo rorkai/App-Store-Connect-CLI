@@ -1,10 +1,8 @@
 package cmdtest
 
 import (
-	"encoding/json"
 	"net/http"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -42,8 +40,10 @@ func TestEncryptionAssignBuildsCSVPreservesDuplicatesAndSkipsEmptyFields(t *test
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.POST("/v1/appEncryptionDeclarations/DECL_ID/relationships/builds").JSONBody(`{"data":[{"type":"builds","id":"BUILD_A"},{"type":"builds","id":"BUILD_A"}]}`),
-		asctest.JSON(http.StatusNoContent, ""))
+	for range 2 {
+		reg.Register(asctest.PATCH("/v1/builds/BUILD_A/relationships/appEncryptionDeclaration").JSONBody(`{"data":{"type":"appEncryptionDeclarations","id":"DECL_ID"}}`),
+			asctest.JSON(http.StatusNoContent, ""))
+	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
 		"encryption", "declarations", "assign-builds", "--id", "DECL_ID", "--build-id", "BUILD_A,, BUILD_A, ", "--output", "json",
@@ -52,28 +52,8 @@ func TestEncryptionAssignBuildsCSVPreservesDuplicatesAndSkipsEmptyFields(t *test
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitSuccess)
 	}
 
-	requests := reg.Requests()
-	if requestCount := len(requests); requestCount != 1 {
-		t.Fatalf("HTTP request count = %d, want 1", requestCount)
-	}
-	var payload struct {
-		Data []struct {
-			Type string `json:"type"`
-			ID   string `json:"id"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(requests[0].Body, &payload); err != nil {
-		t.Fatalf("decode request body: %v", err)
-	}
-	var requestIDs []string
-	for _, item := range payload.Data {
-		if item.Type != "builds" {
-			t.Fatalf("request relationship type = %q, want builds", item.Type)
-		}
-		requestIDs = append(requestIDs, item.ID)
-	}
-	if want := []string{"BUILD_A", "BUILD_A"}; !reflect.DeepEqual(requestIDs, want) {
-		t.Fatalf("request build IDs = %#v, want %#v", requestIDs, want)
+	if requestCount := len(reg.Requests()); requestCount != 2 {
+		t.Fatalf("HTTP request count = %d, want 2", requestCount)
 	}
 	if !strings.Contains(stdout, `"buildIds":["BUILD_A","BUILD_A"]`) {
 		t.Fatalf("stdout = %q, want duplicate build IDs in receipt", stdout)
@@ -101,5 +81,32 @@ func TestEncryptionAssignBuildsExplicitEmptyValueKeepsRequiredValidation(t *test
 	}
 	if requestCount := len(reg.Requests()); requestCount != 0 {
 		t.Fatalf("empty --build-id made %d HTTP requests, want 0", requestCount)
+	}
+}
+
+func TestEncryptionAssignBuildsStopsAtFirstFailureAndNamesAssignedBuilds(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.PATCH("/v1/builds/BUILD_A/relationships/appEncryptionDeclaration").JSONBody(`{"data":{"type":"appEncryptionDeclarations","id":"DECL_ID"}}`),
+		asctest.JSON(http.StatusNoContent, ""))
+	reg.Register(asctest.PATCH("/v1/builds/BUILD_B/relationships/appEncryptionDeclaration").JSONBody(`{"data":{"type":"appEncryptionDeclarations","id":"DECL_ID"}}`),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"conflict","detail":"build already has a declaration"}]}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg),
+		"encryption", "declarations", "assign-builds", "--id", "DECL_ID", "--build-id", "BUILD_A,BUILD_B,BUILD_C", "--output", "json",
+	)
+	if code == rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, want failure", code)
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	if want := "failed to assign build BUILD_B after assigning BUILD_A"; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
+	}
+	if requestCount := len(reg.Requests()); requestCount != 2 {
+		t.Fatalf("HTTP request count = %d, want 2 (BUILD_C must not be sent)", requestCount)
 	}
 }

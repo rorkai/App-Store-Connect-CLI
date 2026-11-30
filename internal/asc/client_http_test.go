@@ -8994,30 +8994,27 @@ func TestCreateAppEncryptionDeclaration(t *testing.T) {
 	}
 }
 
-func TestAddBuildsToAppEncryptionDeclaration(t *testing.T) {
+func TestSetBuildAppEncryptionDeclaration(t *testing.T) {
 	response := jsonResponse(http.StatusNoContent, "")
 	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodPost {
-			t.Fatalf("expected POST, got %s", req.Method)
+		if req.Method != http.MethodPatch {
+			t.Fatalf("expected PATCH, got %s", req.Method)
 		}
-		if req.URL.Path != "/v1/appEncryptionDeclarations/decl-1/relationships/builds" {
-			t.Fatalf("expected path /v1/appEncryptionDeclarations/decl-1/relationships/builds, got %s", req.URL.Path)
+		if req.URL.Path != "/v1/builds/build-1/relationships/appEncryptionDeclaration" {
+			t.Fatalf("expected path /v1/builds/build-1/relationships/appEncryptionDeclaration, got %s", req.URL.Path)
 		}
-		var payload RelationshipRequest
+		var payload Relationship
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			t.Fatalf("failed to decode request: %v", err)
 		}
-		if len(payload.Data) != 2 {
-			t.Fatalf("expected 2 relationship items, got %d", len(payload.Data))
-		}
-		if payload.Data[0].Type != ResourceTypeBuilds || payload.Data[0].ID != "build-1" {
-			t.Fatalf("unexpected relationship data: %+v", payload.Data[0])
+		if payload.Data.Type != ResourceTypeAppEncryptionDeclarations || payload.Data.ID != "decl-1" {
+			t.Fatalf("unexpected relationship data: %+v", payload.Data)
 		}
 		assertAuthorized(t, req)
 	}, response)
 
-	if err := client.AddBuildsToAppEncryptionDeclaration(context.Background(), "decl-1", []string{"build-1", "build-2"}); err != nil {
-		t.Fatalf("AddBuildsToAppEncryptionDeclaration() error: %v", err)
+	if err := client.SetBuildAppEncryptionDeclaration(context.Background(), "build-1", "decl-1"); err != nil {
+		t.Fatalf("SetBuildAppEncryptionDeclaration() error: %v", err)
 	}
 }
 
