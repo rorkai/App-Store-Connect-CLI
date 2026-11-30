@@ -223,7 +223,10 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc builds list" && flagName == "version-id":
 				diagnosticHint = "Run asc versions view --version-id VERSION_ID --output json. Use the returned versionString and platform in asc builds list --app APP_ID --version VERSION --platform PLATFORM."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case flagName == "iap-id" && (commandName == "asc iap pricing schedules automatic-prices" || commandName == "asc iap pricing schedules manual-prices"):
+			case flagName == "iap-id" &&
+				(commandName == "asc iap pricing schedules automatic-prices" ||
+					commandName == "asc iap pricing schedules manual-prices" ||
+					commandName == "asc iap pricing schedules base-territory"):
 				diagnosticHint = "Run asc iap pricing schedules view --iap-id IAP_ID --output json. Use its data.id in " + commandName + " --schedule-id SCHEDULE_ID."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc testflight pre-release builds list" && flagName == "app":
