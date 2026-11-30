@@ -163,6 +163,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc review submissions": {
 		"items": {"asc review items list --submission SUBMISSION_ID"},
+		"show":  {"asc review submissions-get --id SUBMISSION_ID", "asc review submissions list --app APP_ID"},
 	},
 	"asc screenshots": {
 		"add":  {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
