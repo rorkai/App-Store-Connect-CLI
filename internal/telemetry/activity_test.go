@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -82,8 +83,10 @@ func TestEmitCountsUpgradesAndDailyActivityWithoutAnIdentifier(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("activity = %+v, want only versions and today's pairs %+v", got, want)
 	}
-	if mode := statMode(t, mustActivityPath(t)); mode != 0o600 {
-		t.Fatalf("activity mode = %v, want 0600", mode)
+	if runtime.GOOS != "windows" {
+		if mode := statMode(t, mustActivityPath(t)); mode != 0o600 {
+			t.Fatalf("activity mode = %v, want 0600", mode)
+		}
 	}
 }
 
