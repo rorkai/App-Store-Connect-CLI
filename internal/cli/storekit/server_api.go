@@ -3,8 +3,10 @@ package storekit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,6 +160,12 @@ func transactionsHistoryCommand(d *shared.Deps) *ffcli.Command {
 				}, *revision, *paginate, storekitapi.SignedTransactionPages)
 			})
 			if err != nil {
+				const transactionIDNotFoundCode = "4040010"
+				if apiErr, ok := errors.AsType[*storekitapi.APIError](err); ok &&
+					apiErr.StatusCode == http.StatusNotFound && apiErr.Code == transactionIDNotFoundCode {
+					const hint = "Verify that --transaction-id belongs to the app configured by --bundle-id or your StoreKit credentials. Use the --environment where the transaction originated."
+					return shared.WithJSONRecoveryHint(err, hint)
+				}
 				return err
 			}
 			return printServerPage(d, raw, flags, signedTransactionsTable, *paginate, storekitapi.SignedTransactionPages, "--revision")
