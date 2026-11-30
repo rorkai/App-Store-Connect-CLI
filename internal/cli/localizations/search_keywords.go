@@ -8,6 +8,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -46,43 +47,32 @@ Examples:
 
 // LocalizationsSearchKeywordsListCommand returns the search keywords list subcommand.
 func newLocalizationsSearchKeywordsListCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations search-keywords list", flag.ExitOnError)
-
-	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appStoreVersionLocalizations", "App Store version localization ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "list",
-		ShortUsage: "asc localizations search-keywords list --localization-id \"LOCALIZATION_ID\"",
-		ShortHelp:  "List search keywords for an App Store localization.",
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		FlagSetName: "localizations search-keywords list",
+		Name:        "list",
+		ShortUsage:  "asc localizations search-keywords list --localization-id \"LOCALIZATION_ID\"",
+		ShortHelp:   "List search keywords for an App Store localization.",
 		LongHelp: `List search keywords for an App Store localization.
 
 Examples:
-  asc localizations search-keywords list --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*localizationID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--localization-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("localizations search-keywords list: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppStoreVersionLocalizationSearchKeywords(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("localizations search-keywords list: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+  asc localizations search-keywords list --localization-id "LOCALIZATION_ID"
+  asc localizations search-keywords list --localization-id "LOCALIZATION_ID" --paginate`,
+		ParentFlag:           "localization-id",
+		ParentUsage:          "App Store version localization ID",
+		ParentType:           "appStoreVersionLocalizations",
+		RequiredDiagnostic:   true,
+		LimitMax:             200,
+		PaginateIgnoresLimit: true,
+		NoSpinner:            true,
+		ErrorPrefix:          "localizations search-keywords list",
+		Deps:                 d,
+		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetAppStoreVersionLocalizationSearchKeywords(ctx, id,
+				asc.Limit[asc.AppStoreVersionLocalizationSearchKeywordsOption](limit),
+				asc.NextURL[asc.AppStoreVersionLocalizationSearchKeywordsOption](next),
+			)
 		},
-	}
+	})
 }
 
 // LocalizationsSearchKeywordsAddCommand returns the search keywords add subcommand.
