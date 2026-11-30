@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -131,4 +132,66 @@ func TestRun_BuildsInfoBuildNumberAmbiguousReturnsExitUsage(t *testing.T) {
 		t.Fatalf("expected empty stdout, got %q", stdout)
 	}
 	assertUsageDiagnosticFirstLine(t, stderr, `2 builds match build number "42" for platform IOS for app 123456789; pass --build-id with one of:`)
+}
+
+func TestRun_BuildsInfoDirectIDNotFoundJSONRecovery(t *testing.T) {
+	const rejected = "fixture-missing-build-id"
+	const lookup = "asc builds list --app APP_ID --paginate --output json"
+	for _, test := range []struct {
+		name     string
+		args     []string
+		request  asctest.Matcher
+		wantHint bool
+	}{
+		{
+			name:     "direct",
+			args:     []string{"--build-id", rejected},
+			request:  asctest.GET("/v1/builds/" + rejected),
+			wantHint: true,
+		},
+		{
+			name:     "direct with include",
+			args:     []string{"--id", rejected, "--include", "betaGroups"},
+			request:  asctest.GET("/v1/builds/"+rejected, "include=preReleaseVersion,betaGroups"),
+			wantHint: true,
+		},
+		{
+			name:    "app collection not found",
+			args:    []string{"--app", "123456789", "--latest"},
+			request: asctest.GET("/v1/builds", "filter[app]=123456789", "limit=200", "sort=-uploadedDate"),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("DO_NOT_TRACK", "1")
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(test.request, asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"private-provider-detail"}]}`))
+
+			var code int
+			stdout, stderr := captureOutput(t, func() {
+				code = cmd.Run(append([]string{"--error-format=json", "builds", "info"}, test.args...), "1.2.3")
+			})
+			if code != cmd.ExitNotFound || stdout != "" || strings.Contains(stderr, rejected) || strings.Contains(stderr, "private-provider-detail") {
+				t.Fatalf("exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+			}
+			var envelope struct {
+				Error struct {
+					Type   string `json:"type"`
+					Hint   string `json:"hint"`
+					Status int    `json:"http_status"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			failure := envelope.Error
+			if failure.Type != "resource_not_found" || failure.Status != http.StatusNotFound ||
+				strings.Contains(failure.Hint, lookup) != test.wantHint ||
+				strings.Contains(failure.Hint, "data[].id") != test.wantHint {
+				t.Fatalf("unexpected error: %+v", failure)
+			}
+		})
+	}
 }

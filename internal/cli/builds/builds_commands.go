@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -952,14 +953,14 @@ Examples:
 				}
 				build, err := client.GetBuild(requestCtx, buildIDValue, asc.WithBuildInclude(includeValues), asc.WithIncludedFields[asc.BuildOption](included))
 				if err != nil {
-					return fmt.Errorf("builds info: failed to fetch build %s: %w", buildIDValue, err)
+					return withBuildInfoIDRecovery(fmt.Errorf("builds info: failed to fetch build %s: %w", buildIDValue, err), resolveOpts.BuildID != "")
 				}
 				return d.PrintOutput(build, *output.Output, *output.Pretty)
 			}
 
 			build, err := ResolveBuild(requestCtx, d, client, resolveOpts)
 			if err != nil {
-				return fmt.Errorf("builds info: %w", err)
+				return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
 			}
 			if err := attachBuildInfoPreReleaseVersion(requestCtx, client, build); err != nil {
 				return fmt.Errorf("builds info: %w", err)
@@ -970,6 +971,14 @@ Examples:
 			return d.PrintOutput(build, format, *output.Pretty)
 		},
 	}
+}
+
+func withBuildInfoIDRecovery(err error, directLookup bool) error {
+	if apiErr, ok := errors.AsType[*asc.APIError](err); directLookup && ok && apiErr.StatusCode == http.StatusNotFound {
+		const hint = "Find the build with asc builds list --app APP_ID --paginate --output json. Pass the matching build's data[].id to asc builds info --build-id BUILD_ID."
+		return shared.WithJSONRecoveryHint(err, hint)
+	}
+	return err
 }
 
 // newBuildsExpireCommand returns a build expiration subcommand.
