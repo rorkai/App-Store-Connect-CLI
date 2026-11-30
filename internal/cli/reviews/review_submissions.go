@@ -472,6 +472,10 @@ func newReviewSubmissionsSubmitCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Submit a review submission.",
 		LongHelp: `Submit a review submission for review.
 
+When App Store Connect answers 409 and the submission is already
+WAITING_FOR_REVIEW or IN_REVIEW, for example on a rerun, the command prints
+the submission and exits 0 without changing it.
+
 Examples:
   asc review submissions-submit --id "SUBMISSION_ID" --confirm`,
 		FlagSet:   fs,
@@ -495,9 +499,17 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resp, err := client.SubmitReviewSubmission(requestCtx, strings.TrimSpace(*submissionID))
+			id := strings.TrimSpace(*submissionID)
+			resp, err := client.SubmitReviewSubmission(requestCtx, id)
 			if err != nil {
-				return withComplianceRequirementHint(withSubmissionNeedsVersionHint(requestCtx, client, strings.TrimSpace(*submissionID), fmt.Errorf("review submissions-submit: %w", err)))
+				// A rerun after the submit took effect gets a 409; the
+				// read-back shows the submission already went to App Review.
+				submission := readSubmissionAfterSubmitConflict(requestCtx, client, id, err)
+				if submission == nil || !slices.Contains(submittedReviewSubmissionStates, submission.Data.Attributes.SubmissionState) {
+					return withComplianceRequirementHint(withSubmissionNeedsVersionHint(requestCtx, client, submission, id, fmt.Errorf("review submissions-submit: %w", err)))
+				}
+				fmt.Fprintf(d.IO.ErrOut, "review submissions-submit: submission %s is already %s; nothing to submit\n", id, submission.Data.Attributes.SubmissionState)
+				resp = submission
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

@@ -28,16 +28,35 @@ var reviewSubmissionEditableVersionStates = []string{
 	"INVALID_BINARY",
 }
 
+// submittedReviewSubmissionStates are the states of a submission whose submit
+// already took effect and that App Review has not finished with.
+var submittedReviewSubmissionStates = []asc.ReviewSubmissionState{
+	asc.ReviewSubmissionStateWaitingForReview,
+	asc.ReviewSubmissionStateInReview,
+}
+
+// readSubmissionAfterSubmitConflict reads the submission back, with its app,
+// after a 409 on submit. It returns nil for any other error or a failed read.
+func readSubmissionAfterSubmitConflict(ctx context.Context, client *asc.Client, submissionID string, submitErr error) *asc.ReviewSubmissionResponse {
+	if !errors.Is(submitErr, asc.ErrConflict) {
+		return nil
+	}
+	submission, err := client.GetReviewSubmission(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
+	if err != nil {
+		return nil
+	}
+	return submission
+}
+
 // withSubmissionNeedsVersionHint names the version to add to the submission
 // when Apple refuses to submit it without one. Reads are best effort; when one
 // fails, or the 409 is another one, submitErr is returned unchanged.
-func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, submissionID string, submitErr error) error {
+func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
 	apiErr, ok := errors.AsType[*asc.APIError](submitErr)
 	if !ok || apiErr.StatusCode != http.StatusConflict || !strings.Contains(apiErr.Detail, reviewSubmissionNeedsVersionText) {
 		return submitErr
 	}
-	submission, err := client.GetReviewSubmission(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
-	if err != nil || submission.Data.Relationships == nil || submission.Data.Relationships.App == nil {
+	if submission == nil || submission.Data.Relationships == nil || submission.Data.Relationships.App == nil {
 		return submitErr
 	}
 	appID := strings.TrimSpace(submission.Data.Relationships.App.Data.ID)

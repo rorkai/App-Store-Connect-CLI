@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -70,6 +71,52 @@ func TestReviewSubmissionsSubmitNeedsVersionHintNamesTheVersionToAdd(t *testing.
 			}
 			out, machineErr, machineCode := runWithDeps(t, stubClient(t, reg), "--error-format", "json", "review", "submissions-submit", "--id", "sub-1", "--confirm")
 			assertReviewRequestJSONHint(t, out, machineErr, machineCode, test.wantJSON)
+		})
+	}
+}
+
+// A rerun of submissions-submit after the first submit took effect gets a
+// 409. When the read-back shows the submission already went to App Review the
+// command reports it and exits 0; any other state keeps failing.
+func TestReviewSubmissionsSubmitRerunReportsAlreadySubmitted(t *testing.T) {
+	const conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`
+	const submission = `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"platform":"IOS","state":"%s"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`
+
+	tests := []struct {
+		state    string
+		wantCode int
+	}{
+		{state: "WAITING_FOR_REVIEW", wantCode: cmd.ExitSuccess},
+		{state: "IN_REVIEW", wantCode: cmd.ExitSuccess},
+		{state: "UNRESOLVED_ISSUES", wantCode: cmd.ExitConflict},
+	}
+	for _, test := range tests {
+		t.Run(test.state, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.PATCH("/v1/reviewSubmissions/sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"submitted":true}}}`),
+				asctest.JSON(http.StatusConflict, conflictBody))
+			reg.Register(asctest.GET("/v1/reviewSubmissions/sub-1", "include=app"),
+				asctest.JSON(http.StatusOK, fmt.Sprintf(submission, test.state)))
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "review", "submissions-submit", "--id", "sub-1", "--confirm", "--output", "json")
+
+			if code != test.wantCode {
+				t.Fatalf("exit code = %d, want %d (stderr %q)", code, test.wantCode, stderr)
+			}
+			if test.wantCode != cmd.ExitSuccess {
+				if stdout != "" || !strings.Contains(stderr, "Apple conflict detail.") {
+					t.Fatalf("stdout = %q, stderr = %q, want the conflict on stderr only", stdout, stderr)
+				}
+				return
+			}
+			if want := "review submissions-submit: submission sub-1 is already " + test.state + "; nothing to submit\n"; stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			if !strings.Contains(stdout, `"id":"sub-1"`) || !strings.Contains(stdout, `"state":"`+test.state+`"`) {
+				t.Fatalf("stdout = %q, want the submission read back", stdout)
+			}
 		})
 	}
 }
