@@ -75,11 +75,13 @@ func TestCreativePlacementsUsage(t *testing.T) {
 		{"--version-localization-id", "loc", "--limit", "-1"},
 		{"--version-localization-id", "../apps"},
 		{"--version-localization-id", "loc", "--custom-page-localization-id", "page"},
-		{"--version-localization-id", "loc", "--image-id", "img", "--video-id", "vid"},
+		{"--version-localization-id", "loc", "--version-localization", "other"},
+		{"--event-localization-id", "loc", "--event-localization", "other"},
 		{"--image-id", "img", "--video-id", "vid"},
 		{"--retention-message-version-id", "version", "--paginate"},
 		{"--retention-message-version-id", "version", "--state", "FAILED"},
 		{"--retention-message-version-id", "version", "--image-id", "img"},
+		{"--retention-message-version-id", "version", "--event-localization", "e"},
 		{"--next", "https://evil.example/v1/apps"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--state", "ASSET_PROCESSING"},
@@ -195,7 +197,6 @@ func TestPlacementListsOmitFiltersTheirOperationRejects(t *testing.T) {
 		{[]string{"app-events", "localizations", "placements", "list"}, []string{"event-localization"}},
 		{[]string{"asset-library", "images", "placements"}, []string{"image-id"}},
 		{[]string{"asset-library", "videos", "placements"}, []string{"video-id"}},
-		{[]string{"asset-library", "placements", "list"}, []string{"version-localization", "custom-page-localization", "treatment-localization", "event-localization"}},
 	} {
 		command := findSubcommand(root, tc.path...)
 		if command == nil {

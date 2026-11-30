@@ -97,18 +97,19 @@ func (p placementParents) placementTypesHelp() string {
 	return strings.Join(lines, "\n")
 }
 
-type placementAssetFilter struct{ flag, id string }
+// placementAssetFilters maps filter[image] or filter[video] to comma-separated asset IDs.
+type placementAssetFilters map[string]string
 
 // listParent selects the parent of a placement list. On the canonical list,
 // --image-id or --video-id alone selects the asset; next to a localization
-// parent it narrows that localization's placements to the asset.
-func (p placementParents) listParent(next bool) (placementParent, string, placementAssetFilter, error) {
+// parent each narrows that localization's placements to comma-separated assets.
+func (p placementParents) listParent(next bool) (placementParent, string, placementAssetFilters, error) {
 	if len(p.options) == 1 {
 		parent, id, _ := p.chosen()
 		if !next && id == "" {
-			return parent, "", placementAssetFilter{}, fmt.Errorf("--%s is required", parent.flag)
+			return parent, "", nil, fmt.Errorf("--%s is required", parent.flag)
 		}
-		return parent, id, placementAssetFilter{}, nil
+		return parent, id, nil, nil
 	}
 	var owners, assets []int
 	for i, value := range p.ids {
@@ -123,31 +124,37 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 	}
 	required := errors.New("supply exactly one of " + p.choices(", "))
 	switch {
-	case len(assets) > 1:
-		return placementParent{}, "", placementAssetFilter{}, errors.New("supply at most one of --image-id or --video-id")
 	case len(owners) > 1:
-		return placementParent{}, "", placementAssetFilter{}, required
+		return placementParent{}, "", nil, required
+	case len(owners) == 0 && len(assets) > 1:
+		return placementParent{}, "", nil, errors.New("supply at most one of --image-id or --video-id")
 	case len(owners) == 0 && len(assets) == 0:
 		if next {
-			return placementParent{}, "", placementAssetFilter{}, nil
+			return placementParent{}, "", nil, nil
 		}
-		return placementParent{}, "", placementAssetFilter{}, required
+		return placementParent{}, "", nil, required
 	case len(owners) == 0:
-		return p.options[assets[0]], strings.TrimSpace(*p.ids[assets[0]]), placementAssetFilter{}, nil
+		return p.options[assets[0]], strings.TrimSpace(*p.ids[assets[0]]), nil, nil
 	}
 	parent, id := p.options[owners[0]], strings.TrimSpace(*p.ids[owners[0]])
-	if len(assets) == 0 {
-		return parent, id, placementAssetFilter{}, nil
+	filters := placementAssetFilters{}
+	for _, i := range assets {
+		asset := p.options[i]
+		switch {
+		case parent == retentionVersionParent:
+			return placementParent{}, "", nil, fmt.Errorf("--%s cannot be combined with --%s", asset.flag, parent.flag)
+		case next:
+			return placementParent{}, "", nil, fmt.Errorf("--next cannot be combined with --%s", asset.flag)
+		}
+		ids := strings.Split(*p.ids[i], ",")
+		for j, assetID := range ids {
+			if ids[j] = strings.TrimSpace(assetID); !creativePlacementID.MatchString(ids[j]) {
+				return placementParent{}, "", nil, fmt.Errorf("--%s contains an empty or unsupported token %q", asset.flag, ids[j])
+			}
+		}
+		filters["filter["+strings.TrimSuffix(asset.flag, "-id")+"]"] = strings.Join(ids, ",")
 	}
-	asset := p.options[assets[0]]
-	if parent == retentionVersionParent {
-		return placementParent{}, "", placementAssetFilter{}, fmt.Errorf("--%s cannot be combined with --%s", asset.flag, parent.flag)
-	}
-	assetID := strings.TrimSpace(*p.ids[assets[0]])
-	if !creativePlacementID.MatchString(assetID) {
-		return placementParent{}, "", placementAssetFilter{}, fmt.Errorf("--%s must be a resource ID", asset.flag)
-	}
-	return parent, id, placementAssetFilter{asset.flag, assetID}, nil
+	return parent, id, filters, nil
 }
 
 func firstSetFlag(fs *flag.FlagSet, names ...string) string {
@@ -163,7 +170,7 @@ func firstSetFlag(fs *flag.FlagSet, names ...string) string {
 
 const canonicalPlacementsListHelp = `List asset placements by their parent: a version, custom product page, in-app event, or product page optimization treatment localization, a retention message version, or an Asset Library image or video ("where is this asset placed").
 
-Supply exactly one parent flag. --image-id or --video-id next to a localization parent narrows that localization's placements to the asset. A retention message version has at most one placement, so it accepts only --include and the included-field flags. JSON preserves Apple's full envelope and included media; empty data means no matching asset is placed. Filter and sort flags cannot be combined with --next.
+Supply exactly one parent flag. --image-id or --video-id next to a localization parent narrows that localization's placements to those assets and takes comma-separated IDs; both may be given. --version-localization, --custom-page-localization, --treatment-localization, and --event-localization filter by other localizations and are rejected next to their own parent flag. A retention message version has at most one placement, so it accepts only --include and the included-field flags. JSON preserves Apple's full envelope and included media; empty data means no matching asset is placed. Filter and sort flags cannot be combined with --next.
 
 Examples:
   asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
