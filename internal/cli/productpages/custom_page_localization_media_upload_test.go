@@ -180,6 +180,10 @@ func TestExecuteCustomPageScreenshotUploadFullSetQuotesReplacementPath(t *testin
 	if err == nil {
 		t.Fatal("expected full screenshot set error")
 	}
+	hint := shared.JSONRecoveryHint(err)
+	if !strings.Contains(hint, customPageScreenshotSetsListCommand) || strings.Contains(hint, "asc screenshots") || strings.Contains(hint, trickyPath) || strings.Contains(hint, "loc-1") {
+		t.Errorf("unexpected custom page recovery: %q", hint)
+	}
 	const marker = "or rerun with "
 	commandIndex := strings.Index(err.Error(), marker)
 	if commandIndex < 0 {

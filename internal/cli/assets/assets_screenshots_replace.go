@@ -277,7 +277,11 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		item.Attributes.SourceFileChecksum = checksum
 		verified = append(verified, item)
 	}
-	files, kept, err := filterScreenshotFilesByChecksum(cfg.Files, verified, screenshotInspectionCommand(cfg.LocalizationID), func(path string) (string, error) {
+	inspectCommand := cfg.InspectCommand
+	if inspectCommand == "" {
+		inspectCommand = screenshotInspectionCommand(cfg.LocalizationID)
+	}
+	files, kept, err := filterScreenshotFilesByChecksum(cfg.Files, verified, inspectCommand, cfg.InspectJSONCommand, func(path string) (string, error) {
 		absolute, err := filepath.Abs(path)
 		return plan.Checksums[absolute], err
 	})

@@ -123,8 +123,9 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 		printReviewSubscriptionMissingMetadataHints(d, fmt.Sprintf("`asc subscriptions view --id %q`", subscriptionID))
 		fmt.Fprintf(
 			d.IO.ErrOut,
-			"Hint: If it is READY_TO_SUBMIT there, nothing is missing; add its version to the app's review submission instead: `asc subscriptions versions list --subscription-id %q`, then %s.\n",
+			"Hint: If it is READY_TO_SUBMIT there, nothing is missing; add its version to the app's review submission instead: `asc subscriptions versions list --subscription-id %q`, then find the intended draft with `asc review submissions-list --app %q --state READY_FOR_REVIEW --paginate` and run %s.\n",
 			subscriptionID,
+			appID,
 			reviewSubscriptionVersionItemCommand,
 		)
 	case "":
@@ -190,7 +191,7 @@ func reviewSubscriptionBrokerRefusalError(operation string, err error, notAttach
 
 const (
 	reviewSubscriptionReadinessRecovery = "Check readiness with asc validate subscriptions --app APP_ID and address the outstanding requirements before retrying."
-	reviewSubscriptionMetadataRecovery  = "If the API reports READY_TO_SUBMIT, list the versions with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID. Verify the intended draft and add the eligible version with asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id VERSION_ID."
+	reviewSubscriptionMetadataRecovery  = "If the API reports READY_TO_SUBMIT, list the versions with asc subscriptions versions list --subscription-id SUBSCRIPTION_ID. Find the intended draft with asc review submissions-list --app APP_ID --state READY_FOR_REVIEW --paginate. Verify it and add the eligible version with asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id VERSION_ID."
 )
 
 const reviewSubscriptionVersionItemCommand = "`asc review items add --submission \"SUBMISSION_ID\" --item-type subscriptionVersions --item-id \"VERSION_ID\"`"
@@ -584,7 +585,8 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 		printReviewSubscriptionMissingMetadataHints(d, fmt.Sprintf("`asc subscriptions list --group-id %q`", strings.TrimSpace(groupID)))
 		fmt.Fprintf(
 			d.IO.ErrOut,
-			"Hint: Subscriptions it reports READY_TO_SUBMIT are complete; add each one's version to the app's review submission instead: `asc subscriptions versions list --subscription-id \"SUB_ID\"`, then %s.\n",
+			"Hint: Subscriptions it reports READY_TO_SUBMIT are complete; add each one's version to the app's review submission instead: `asc subscriptions versions list --subscription-id \"SUB_ID\"`, then find the intended draft with `asc review submissions-list --app %q --state READY_FOR_REVIEW --paginate` and run %s.\n",
+			appID,
 			reviewSubscriptionVersionItemCommand,
 		)
 	}

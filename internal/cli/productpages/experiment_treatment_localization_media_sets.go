@@ -360,6 +360,8 @@ func executeExperimentTreatmentLocalizationScreenshotUpload(
 	trimmedPath := strings.TrimSpace(path)
 	trimmedDeviceType := strings.TrimSpace(deviceType)
 	return assets.ExecuteScreenshotSetUpload(ctx, d, assets.ScreenshotSetUploadOptions[*asc.ExperimentTreatmentLocalizationScreenshotUploadResult]{
+		InspectJSONCommand: treatmentScreenshotSetsListCommand + " --output json",
+
 		LocalizationID:           localizationID,
 		Path:                     path,
 		DeviceType:               deviceType,

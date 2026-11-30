@@ -15,7 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const screenshotDeleteNotFoundHint = "Refresh the set with asc screenshots list --set-id SET_ID --paginate --output json. Use a screenshot ID from data[].id and verify the target before retrying."
+const screenshotDeleteNotFoundHint = screenshotSetInspectionRecovery + " Use a screenshot ID from data[].id and verify the target before retrying."
 
 type screenshotDeleteNotFoundError struct{ error }
 
