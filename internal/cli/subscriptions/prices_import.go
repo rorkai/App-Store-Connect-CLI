@@ -934,7 +934,7 @@ func fetchSubscriptionPricePointsByTerritory(
 	query := url.Values{
 		"fields[subscriptionPricePoints]": []string{"customerPrice"},
 		"filter[territory]":               []string{strings.ToUpper(strings.TrimSpace(territoryID))},
-		"limit":                           []string{"200"},
+		"limit":                           []string{"8000"},
 	}
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
 		if nextURL == "" {
@@ -944,7 +944,7 @@ func fetchSubscriptionPricePointsByTerritory(
 					subscriptionID,
 					asc.WithSubscriptionPricePointsTerritory(territoryID),
 					asc.WithSubscriptionPricePointsFields([]string{"customerPrice"}),
-					asc.WithSubscriptionPricePointsLimit(200),
+					asc.WithSubscriptionPricePointsLimit(8000),
 				)
 			})
 		}

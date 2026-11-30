@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -169,13 +170,17 @@ func (c *Client) DeleteAppStoreVersionLocalizationSearchKeywords(ctx context.Con
 }
 
 // GetAppStoreVersionLocalizationSearchKeywords sends GET /v1/appStoreVersionLocalizations/{id}/searchKeywords (appStoreVersionLocalizations_searchKeywords_getToManyRelated).
-func (c *Client) GetAppStoreVersionLocalizationSearchKeywords(ctx context.Context, localizationID string) (*AppKeywordsResponse, error) {
+func (c *Client) GetAppStoreVersionLocalizationSearchKeywords(ctx context.Context, localizationID string, opts ...AppStoreVersionLocalizationSearchKeywordsOption) (*AppKeywordsResponse, error) {
+	query := applyOptions(opts)
 	localizationID = strings.TrimSpace(localizationID)
-	if localizationID == "" {
+	if query.nextURL == "" && localizationID == "" {
 		return nil, fmt.Errorf("localizationID is required")
 	}
 	return getJSON[AppKeywordsResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appStoreVersionLocalizations/%s/searchKeywords", localizationID),
+		Path:        fmt.Sprintf("/v1/appStoreVersionLocalizations/%s/searchKeywords", localizationID),
+		Query:       buildAppStoreVersionLocalizationSearchKeywordsQuery(query),
+		Next:        query.nextURL,
+		NextContext: "searchKeywords",
 	})
 }
 
@@ -193,4 +198,17 @@ func (c *Client) UpdateAppStoreVersionLocalization(ctx context.Context, localiza
 		Path:    fmt.Sprintf("/v1/appStoreVersionLocalizations/%s", localizationID),
 		Payload: payload,
 	})
+}
+
+// AppStoreVersionLocalizationSearchKeywordsOption sets the query of GET /v1/appStoreVersionLocalizations/{id}/searchKeywords (appStoreVersionLocalizations_searchKeywords_getToManyRelated).
+type AppStoreVersionLocalizationSearchKeywordsOption func(*appStoreVersionLocalizationSearchKeywordsQuery)
+
+type appStoreVersionLocalizationSearchKeywordsQuery struct {
+	listQuery
+}
+
+func buildAppStoreVersionLocalizationSearchKeywordsQuery(query *appStoreVersionLocalizationSearchKeywordsQuery) string {
+	values := url.Values{}
+	addLimit(values, query.limit)
+	return values.Encode()
 }

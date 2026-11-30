@@ -154,6 +154,10 @@ var generatedQueries = map[string]generatedQuery{
 		build:   buildAppStoreVersionExperimentTreatmentsQuery,
 		options: map[string]any{},
 	},
+	"appStoreVersionLocalizations_searchKeywords_getToManyRelated": {
+		build:   buildAppStoreVersionLocalizationSearchKeywordsQuery,
+		options: map[string]any{},
+	},
 	"appStoreVersions_appStoreVersionExperimentsV2_getToManyRelated": {
 		build: buildAppStoreVersionExperimentsV2Query,
 		options: map[string]any{

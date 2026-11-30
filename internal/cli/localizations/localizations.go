@@ -956,17 +956,17 @@ func sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale map[string]
 func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platform string) (string, error) {
 	isVersionString := shared.IsAppStoreVersionString(version)
 	if isVersionString && strings.TrimSpace(d.ResolveAppID(appID)) == "" {
-		return "", d.UsageError("--app is required (or set ASC_APP_ID) when --version is a version string; otherwise pass an App Store version ID from asc versions list --app APP_ID")
+		return "", shared.WithDiagnostic(d.UsageError("--app is required (or set ASC_APP_ID) when --version is a version string; otherwise pass an App Store version ID from asc versions list --app APP_ID"), shared.DiagnosticRequiredInputMissing, "--app")
 	}
 	if strings.TrimSpace(platform) == "" {
 		return "", nil
 	}
 	if !isVersionString {
-		return "", d.UsageError("--platform requires a version string with --app")
+		return "", shared.WithDiagnostic(d.UsageError("--platform requires a version string with --app; a version ID already names one platform, so drop --platform"), shared.DiagnosticConflictingInput, "--platform")
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return "", d.UsageError(err.Error())
+		return "", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
 	}
 	return normalized, nil
 }

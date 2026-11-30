@@ -101,7 +101,7 @@ func TestReadOnlyPriceImportAfterEarlierFailureExitsReadOnly(t *testing.T) {
 				"filter[planType]=UPFRONT", "include=territory,subscriptionPricePoint", "limit=200")
 			pricePoints := func(territory string) asctest.Matcher {
 				return asctest.GET("/v1/subscriptions/8000000001/pricePoints",
-					"fields[subscriptionPricePoints]=customerPrice", "filter[territory]="+territory, "limit=200")
+					"fields[subscriptionPricePoints]=customerPrice", "filter[territory]="+territory, "limit=8000")
 			}
 			usaPricePoints := asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`)
 			if firstFailure == "API failure" {

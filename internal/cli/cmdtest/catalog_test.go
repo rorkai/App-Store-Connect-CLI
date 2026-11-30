@@ -159,7 +159,7 @@ func TestCatalogPricingRefusesUnsafeReplacementAcrossPages(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(200, `{"data":[],"links":{}}`))
 			reg.Register(asctest.GET("/v1/apps/app-1/inAppPurchasesV2", "limit=200"), asctest.JSON(200, `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Old","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`))
-			reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/pricePoints", "filter[territory]=USA", "limit=200"), asctest.JSON(200, `{"data":[{"type":"inAppPurchasePricePoints","id":"new-price","attributes":{"customerPrice":"9.99"}}],"links":{}}`))
+			reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/pricePoints", "filter[territory]=USA", "limit=8000"), asctest.JSON(200, `{"data":[{"type":"inAppPurchasePricePoints","id":"new-price","attributes":{"customerPrice":"9.99"}}],"links":{}}`))
 			reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/iapPriceSchedule", "include=baseTerritory"), asctest.JSON(200, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`))
 			reg.Register(asctest.GET("/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices", "include=territory,inAppPurchasePricePoint", "limit=200"), asctest.JSON(200, `{"data":[{"type":"inAppPurchasePrices","id":"first","attributes":{},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"old-price"}}}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices?cursor=two"}}`))
 			second := map[string]any{"data": []any{map[string]any{"type": "inAppPurchasePrices", "id": tc.id, "attributes": map[string]any{"startDate": tc.start, "endDate": tc.end}, "relationships": map[string]any{"territory": map[string]any{"data": map[string]any{"type": "territories", "id": tc.territory}}, "inAppPurchasePricePoint": map[string]any{"data": map[string]any{"type": "inAppPurchasePricePoints", "id": "other-price"}}}}}, "links": map[string]any{}}
@@ -209,7 +209,7 @@ func TestCatalogRechecksPriceScopeAfterEarlierWrites(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"), asctest.JSON(200, `{"data":[],"links":{}}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/inAppPurchasesV2", "limit=200"), asctest.JSON(200, `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"p","name":"Old","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`))
-	reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/pricePoints", "filter[territory]=USA", "limit=200"), asctest.JSON(200, `{"data":[{"type":"inAppPurchasePricePoints","id":"new-price","attributes":{"customerPrice":"9.99"}}],"links":{}}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/pricePoints", "filter[territory]=USA", "limit=8000"), asctest.JSON(200, `{"data":[{"type":"inAppPurchasePricePoints","id":"new-price","attributes":{"customerPrice":"9.99"}}],"links":{}}`))
 	schedule := `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1","relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}}}`
 	prices := `{"data":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"old-price"}}}}],"links":{}}`
 	reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/iapPriceSchedule", "include=baseTerritory"), asctest.JSON(200, schedule))
@@ -305,7 +305,7 @@ func TestCatalogSubscriptionPaginationPreservesQuery(t *testing.T) {
 			if conflict {
 				next += "&filter%5Bterritory%5D=CAN"
 			}
-			reg.Register(asctest.GET("/v1/subscriptions/sub-1/pricePoints", "filter[territory]=USA", "limit=200"), asctest.JSON(200, `{"data":[],"links":{"next":"`+next+`"}}`))
+			reg.Register(asctest.GET("/v1/subscriptions/sub-1/pricePoints", "filter[territory]=USA", "limit=8000"), asctest.JSON(200, `{"data":[],"links":{"next":"`+next+`"}}`))
 			if !conflict {
 				reg.Register(asctest.GET("/v1/subscriptions/sub-1/pricePoints", "cursor=two", "filter[territory]=USA"), asctest.JSON(200, `{"data":[{"type":"subscriptionPricePoints","id":"point-1","attributes":{"customerPrice":"9.99"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`))
 				reg.Register(asctest.GET("/v1/subscriptions/sub-1/prices", "include=territory,subscriptionPricePoint,additionalPriceTiers", "limit=200"), asctest.JSON(200, `{"data":[],"links":{}}`))

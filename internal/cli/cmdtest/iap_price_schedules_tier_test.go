@@ -53,7 +53,7 @@ func TestIAPPriceSchedulesCreate_TierUsesIAPPricePoints(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v2/inAppPurchases/9000000003/pricePoints", "filter[territory]=USA", "limit=200"),
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000003/pricePoints", "filter[territory]=USA", "limit=8000"),
 		asctest.JSON(http.StatusOK, `{
 			"data":[
 				{"type":"inAppPurchasePricePoints","id":"iap-pp-1","attributes":{"customerPrice":"0.99","proceeds":"0.70"}},
