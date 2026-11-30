@@ -151,8 +151,8 @@ func TestPublishAppStoreSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/subscriptionGroups":
 			return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
-			if state := req.URL.Query().Get("filter[state]"); state != "READY_FOR_REVIEW" && state != "UNRESOLVED_ISSUES" {
-				t.Fatalf("expected READY_FOR_REVIEW or UNRESOLVED_ISSUES filter, got %q", state)
+			if state := req.URL.Query().Get("filter[state]"); state != "READY_FOR_REVIEW" && state != "UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW" {
+				t.Fatalf("expected READY_FOR_REVIEW or open-states filter, got %q", state)
 			}
 			if req.URL.Query().Get("filter[platform]") != "IOS" {
 				t.Fatalf("expected platform filter IOS, got %q", req.URL.Query().Get("filter[platform]"))
@@ -733,8 +733,8 @@ func TestPublishAppStoreSubmitUsesFreshTimeoutBudgetsForPreflightAndSubmission(t
 			}
 			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions":
-			if state := req.URL.Query().Get("filter[state]"); state != "READY_FOR_REVIEW" && state != "UNRESOLVED_ISSUES" {
-				t.Errorf("expected READY_FOR_REVIEW or UNRESOLVED_ISSUES filter, got %q", state)
+			if state := req.URL.Query().Get("filter[state]"); state != "READY_FOR_REVIEW" && state != "UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW" {
+				t.Errorf("expected READY_FOR_REVIEW or open-states filter, got %q", state)
 				return nil, errors.New("test transport assertion failed")
 			}
 			if req.URL.Query().Get("filter[platform]") != "IOS" {

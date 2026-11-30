@@ -61,6 +61,10 @@ Select the build with --build-id, or with --build-number or --latest, which
 only match builds of the version's app, version string, and platform. A
 selected build must be VALID; --wait waits for processing first.
 
+Rerunning the command is safe: when the version is already waiting for or in
+review with the selected build, it creates nothing and reports the existing
+submission with alreadySubmitted true.
+
 When the version is already in a draft review submission that also holds
 subscription or subscription group versions (for example staged with
 ` + "`asc web review subscriptions attach --review-items`" + `), submitting the draft
