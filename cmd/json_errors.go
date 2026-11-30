@@ -193,7 +193,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--confirm":
 			hint = "Review the target and effects. Add --confirm only when you intentionally want the write."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--vendor":
-			hint = "Find your vendor number below the legal entity name in the Reports section of App Store Connect. Pass it with --vendor or set ASC_VENDOR_NUMBER."
+			hint = shared.VendorNumberSourcesHint
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
 			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
 				hint = pathHint
