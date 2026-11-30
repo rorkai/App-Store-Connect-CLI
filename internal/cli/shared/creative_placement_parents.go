@@ -214,7 +214,7 @@ Examples:
 // parent flag where the subcommand takes one.
 func (d *Deps) deprecatePlacementsGroup(group *ffcli.Command, prefix, parentFlag string) *ffcli.Command {
 	replacement := "asc asset-library placements"
-	group.ShortHelp = "DEPRECATED: Use `" + replacement + "`."
+	group.ShortHelp = "DEPRECATED: use `" + replacement + "`."
 	group.LongHelp = group.ShortHelp + " Replace --localization-id with " + parentFlag + "; other flags are unchanged."
 	for _, sub := range group.Subcommands {
 		target := replacement + " " + sub.Name
@@ -229,7 +229,7 @@ func (d *Deps) deprecatePlacementsGroup(group *ffcli.Command, prefix, parentFlag
 // DeprecateCommand marks cmd deprecated in help and prints a one-line stderr
 // warning naming replacement before cmd runs unchanged.
 func (d *Deps) DeprecateCommand(cmd *ffcli.Command, old, replacement string) *ffcli.Command {
-	notice := "DEPRECATED: Use `" + replacement + "`."
+	notice := "DEPRECATED: use `" + replacement + "`."
 	cmd.ShortHelp = notice
 	cmd.LongHelp = strings.TrimSpace(notice + "\n\n" + cmd.LongHelp)
 	exec := cmd.Exec
