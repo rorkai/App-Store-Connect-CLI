@@ -32,6 +32,7 @@ func TestPaginateRequestsMaxLimitOnFirstPage(t *testing.T) {
 		{[]string{"game-center", "leaderboards", "v2", "score-moderations", "list", "--leaderboard-id", "lb-1"}, "/v2/gameCenterLeaderboards/lb-1/gameCenterScoreModerations", "200"},
 		{[]string{"asset-library", "images", "list", "--library-id", "lib-1"}, "/v1/appAssetLibraries/lib-1/images", "200"},
 		{[]string{"localizations", "placements", "list", "--localization-id", "loc-1"}, "/v1/appStoreVersionLocalizations/loc-1/placements", "200"},
+		{[]string{"localizations", "search-keywords", "list", "--localization-id", "loc-1"}, "/v1/appStoreVersionLocalizations/loc-1/searchKeywords", "200"},
 		{[]string{"product-pages", "custom-pages", "localizations", "search-keywords", "list", "--localization-id", "loc-1"}, "/v1/appCustomProductPageLocalizations/loc-1/searchKeywords", "200"},
 		{[]string{"subscriptions", "versions", "images", "list", "--version-id", "ver-1", "--limit", "7"}, "/v1/subscriptionVersions/ver-1/images", "7"},
 	}
