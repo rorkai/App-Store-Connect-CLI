@@ -63,7 +63,7 @@ func ResolveAppIDWithLookup(ctx context.Context, client appLookupClient, appID s
 		return "", AmbiguousError("app", "--app", resolved, nameMatches)
 	}
 
-	return "", fmt.Errorf("app %q not found (expected app ID, exact bundle ID, or exact app name); use asc apps list to discover apps", resolved)
+	return "", appNotFoundError(fmt.Errorf("app %q not found (expected app ID, exact bundle ID, or exact app name); use asc apps list to discover apps", resolved))
 }
 
 // ResolveScopedAppID resolves an app selector with strict configured-bundle provenance.
@@ -88,9 +88,13 @@ func ResolveAppIDByExactBundleID(ctx context.Context, client appLookupClient, bu
 		return "", err
 	}
 	if id == "" {
-		return "", fmt.Errorf("no app found for bundle ID %q (exact match required)", bundleID)
+		return "", appNotFoundError(fmt.Errorf("no app found for bundle ID %q (exact match required); use asc apps list to discover apps", bundleID))
 	}
 	return id, nil
+}
+
+func appNotFoundError(err error) error {
+	return WithDiagnostic(NewValidationError(err), DiagnosticResourceNotFound, "--app")
 }
 
 func findAppIDByExactBundleID(ctx context.Context, client appLookupClient, bundleID string) (string, error) {
