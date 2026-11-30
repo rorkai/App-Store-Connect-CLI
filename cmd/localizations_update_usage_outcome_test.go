@@ -1,0 +1,208 @@
+package cmd
+
+import (
+	"errors"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
+)
+
+func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
+	resetReportFlags(t)
+	for _, key := range []string{
+		"ASC_APP_ID", "ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH",
+		"ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_KEY_TYPE", "ASC_STRICT_AUTH",
+	} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return nil, errors.New("localizations update validation unexpectedly reached the network: " + req.URL.String())
+	})
+
+	const (
+		missing     = shared.DiagnosticRequiredInputMissing
+		invalid     = shared.DiagnosticInvalidInput
+		conflicting = shared.DiagnosticConflictingInput
+	)
+	tests := []struct {
+		name          string
+		args          []string
+		wantStderr    string
+		wantKind      telemetry.ErrorKind
+		wantCode      shared.DiagnosticCode
+		wantParameter string
+	}{
+		{
+			name:          "id with parent selector",
+			args:          []string{"--id", "loc-1", "--version", "ver-1", "--description", "Text"},
+			wantStderr:    "Error: --id cannot be combined with --version, --app, --app-info, --locale, or --platform",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--version",
+		},
+		{
+			name:          "unknown type",
+			args:          []string{"--type", "app", "--id", "loc-1", "--name", "Name"},
+			wantStderr:    `--type must be "version" or "app-info"`,
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--type",
+		},
+		{
+			name:          "empty platform",
+			args:          []string{"--platform", " ", "--version", "1.2.3", "--app", "app-1", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --platform must not be empty",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--platform",
+		},
+		{
+			name:          "platform with app-info type",
+			args:          []string{"--type", "app-info", "--platform", "IOS", "--app", "app-1", "--locale", "en-US", "--name", "Name"},
+			wantStderr:    "Error: --platform requires --type version",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--platform",
+		},
+		{
+			name:          "version with app-info type",
+			args:          []string{"--type", "app-info", "--version", "ver-1", "--app", "app-1", "--locale", "en-US", "--name", "Name"},
+			wantStderr:    "Error: --version requires --type version",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--version",
+		},
+		{
+			name:          "app-info with version type",
+			args:          []string{"--app-info", "info-1", "--version", "ver-1", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --app-info requires --type app-info",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--app-info",
+		},
+		{
+			name:          "clear flag for the other type",
+			args:          []string{"--type", "app-info", "--id", "loc-1", "--clear-promotional-text", "--confirm"},
+			wantStderr:    "--clear-promotional-text requires --type version",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--clear-promotional-text",
+		},
+		{
+			name:          "clear and set the same field",
+			args:          []string{"--type", "app-info", "--id", "loc-1", "--subtitle", "Sub", "--clear-subtitle", "--confirm"},
+			wantStderr:    "--subtitle and --clear-subtitle are mutually exclusive",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--clear-subtitle",
+		},
+		{
+			name:          "clear without confirm",
+			args:          []string{"--id", "loc-1", "--clear-promotional-text"},
+			wantStderr:    "Error: --confirm is required to clear localization fields",
+			wantKind:      telemetry.ErrorKindMissingRequired,
+			wantCode:      missing,
+			wantParameter: "--confirm",
+		},
+		{
+			name:          "unsupported locale",
+			args:          []string{"--version", "ver-1", "--locale", "ar", "--description", "Text"},
+			wantStderr:    `unsupported locale "ar"; did you mean: ar-SA`,
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--locale",
+		},
+		{
+			name:          "keywords over limit",
+			args:          []string{"--id", "loc-1", "--keywords", strings.Repeat("k", 101)},
+			wantStderr:    "Error: --keywords: keywords exceed 100 characters",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--keywords",
+		},
+		{
+			name:          "whats new over limit",
+			args:          []string{"--id", "loc-1", "--whats-new", strings.Repeat("w", 4001)},
+			wantStderr:    "Error: --whats-new: whatsNew exceeds 4000 characters",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--whats-new",
+		},
+		{
+			name:          "relative support URL",
+			args:          []string{"--id", "loc-1", "--support-url", "relative/support"},
+			wantStderr:    "Error: --support-url: supportUrl must be a valid URI",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--support-url",
+		},
+		{
+			name:          "version string without app",
+			args:          []string{"--version", "1.2.3", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --app is required (or set ASC_APP_ID) when --version is a version string",
+			wantKind:      telemetry.ErrorKindMissingRequired,
+			wantCode:      missing,
+			wantParameter: "--app",
+		},
+		{
+			name:          "platform with version ID",
+			args:          []string{"--version", "ver-1", "--platform", "IOS", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --platform requires a version string with --app",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--platform",
+		},
+		{
+			name:          "unknown platform",
+			args:          []string{"--version", "1.2.3", "--app", "app-1", "--platform", "ANDROID", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --platform must be one of:",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--platform",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotContext = eventContext
+			}
+
+			args := append([]string{"localizations", "update"}, test.args...)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(args, "1.2.3"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			if gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
+				gotContext.ErrorKind != test.wantKind ||
+				gotContext.FailureParameter != test.wantParameter ||
+				gotContext.DiagnosticCode != string(test.wantCode) {
+				t.Fatalf("telemetry = kind %q parameter %q code %q, want kind %q parameter %q code %q",
+					gotContext.ErrorKind, gotContext.FailureParameter, gotContext.DiagnosticCode,
+					test.wantKind, test.wantParameter, test.wantCode)
+			}
+		})
+	}
+}
