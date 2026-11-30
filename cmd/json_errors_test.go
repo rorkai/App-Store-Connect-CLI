@@ -66,6 +66,44 @@ func TestRunOptInJSONError(t *testing.T) {
 	}
 }
 
+func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"video-previews", "upload", "--version-localization", "fixture-localization", "--path", "fixture.mov", "--device-type", "IPHONE_65", "--dry-run"},
+		{"screenshots", "upload", "--app", "123456789", "--version-localization", "fixture-localization", "--path", "fixture.png", "--device-type", "IPHONE_65", "--dry-run"},
+		{"screenshots", "plan", "--app", "123456789", "--version", "1.2.3"},
+		{"screenshots", "apply", "--app", "123456789", "--version", "1.2.3", "--confirm"},
+	} {
+		t.Run(strings.Join(args[:2], " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) {
+				t.Fatal("conflicting upload modes must be rejected before creating an API client")
+				return nil, nil
+			}
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			flags := append([]string{"--error-format=json"}, args...)
+			flags = append(flags, "--skip-existing", "--replace")
+			if code := RunWithDeps(flags, "test-version", d); code != ExitUsage || stdout.Len() != 0 {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode stderr %q: %v", stderr.String(), err)
+			}
+			if envelope.Error.Type != "usage_error" || envelope.Error.ExitCode != ExitUsage {
+				t.Fatalf("unexpected error envelope: %+v", envelope.Error)
+			}
+			if hint := envelope.Error.Hint; !strings.Contains(hint, "--skip-existing") || !strings.Contains(hint, "--replace") || !strings.Contains(hint, "keep existing media") {
+				t.Fatalf("missing upload-mode guidance: %q", hint)
+			}
+		})
+	}
+}
+
 func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_VENDOR_NUMBER", "")

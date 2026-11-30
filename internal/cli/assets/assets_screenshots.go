@@ -1109,8 +1109,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		return nil, d.RequiredFlag("--device-type")
 	}
 	if opts.SkipExisting && opts.Replace {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --skip-existing and --replace are mutually exclusive")
-		return nil, flag.ErrHelp
+		return nil, mediaUploadModeConflict(d)
 	}
 	if opts.Replace && !opts.DryRun && !opts.Confirm {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing screenshots with --replace")
