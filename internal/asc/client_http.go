@@ -996,6 +996,9 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 			Title  string          `json:"title"`
 			Detail string          `json:"detail"`
 			Meta   json.RawMessage `json:"meta"`
+			Source struct {
+				Pointer string `json:"pointer"`
+			} `json:"source"`
 		} `json:"errors"`
 	}
 
@@ -1009,7 +1012,7 @@ func ParseErrorWithStatus(body []byte, statusCode int) error {
 				allCodes = append(allCodes, code)
 			}
 			allDetails = append(allDetails, entry.Detail)
-			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Detail: entry.Detail})
+			entries = append(entries, APIErrorEntry{Code: strings.TrimSpace(entry.Code), Detail: entry.Detail, Pointer: strings.TrimSpace(entry.Source.Pointer)})
 		}
 		return &APIError{
 			Code:             errResp.Errors[0].Code,

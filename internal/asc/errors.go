@@ -158,6 +158,8 @@ func RequiredAgreementRecoveryHint(err error) string {
 type APIErrorEntry struct {
 	Code   string
 	Detail string
+	// Pointer is the entry's source.pointer, such as /data/attributes/socialMedia.
+	Pointer string
 }
 
 // APIAssociatedError represents an additional actionable error returned
