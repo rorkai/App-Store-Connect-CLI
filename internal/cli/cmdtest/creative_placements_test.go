@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func runCreativePlacements(t *testing.T, args ...string) (string, string, error) {
@@ -87,15 +88,54 @@ func TestCreativePlacementsUsage(t *testing.T) {
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--state", "ASSET_PROCESSING"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--sort", "createdDate"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--placement-id", "place"},
+		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--version-localization-id", "loc", "--video-id", "vid"},
+		{"--version-localization-id", "loc", "--image-id", ""},
+		{"--version-localization-id", "loc", "--video-id", " "},
+		{"--image-id", "img", "--version-localization-id", ""},
+		{"--version-localization-id", ""},
+		{"--custom-page-localization-id", ""},
+		{"--event-localization-id", ""},
+		{"--treatment-localization-id", ""},
+		{"--retention-message-version-id", ""},
+		{"--image-id", ""},
+		{"--video-id", ""},
+		{"localizations", "placements", "list", "--next", "https://api.appstoreconnect.apple.com/v1/apps", "--localization-id", ""},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			full := append([]string{"asset-library", "placements", "list"}, args...)
+			full := args
+			if len(args) == 0 || strings.HasPrefix(args[0], "--") {
+				full = append([]string{"asset-library", "placements", "list"}, args...)
+			}
 			_, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), full...)
 			if !isUsageClassError(err) || stderr == "" {
 				t.Fatalf("expected usage before auth, got %v %q", err, stderr)
 			}
+			if want, ok := placementUsageDiagnostics[strings.Join(args, " ")]; ok {
+				if got, _ := shared.DiagnosticFromError(err); string(got.Code)+" "+got.Parameter != want || !strings.Contains(stderr, want[strings.Index(want, " ")+1:]) {
+					t.Fatalf("diagnostic = %+v, want %s; stderr %q", got, want, stderr)
+				}
+			}
 		})
 	}
+}
+
+// placementUsageDiagnostics is the diagnostic each conflict or empty-flag row
+// reports, so --error-format json and telemetry name the offending flag.
+var placementUsageDiagnostics = map[string]string{
+	"--version-localization-id loc --version-localization other":                                        "conflicting_input --version-localization",
+	"--event-localization-id loc --event-localization other":                                            "conflicting_input --event-localization",
+	"--next https://api.appstoreconnect.apple.com/v1/apps --version-localization-id loc --video-id vid": "conflicting_input --video-id",
+	"--version-localization-id loc --image-id ":                                                         "invalid_input --image-id",
+	"--version-localization-id loc --video-id  ":                                                        "invalid_input --video-id",
+	"--image-id img --version-localization-id ":                                                         "invalid_input --version-localization-id",
+	"--version-localization-id ":                                                                        "invalid_input --version-localization-id",
+	"--custom-page-localization-id ":                                                                    "invalid_input --custom-page-localization-id",
+	"--event-localization-id ":                                                                          "invalid_input --event-localization-id",
+	"--treatment-localization-id ":                                                                      "invalid_input --treatment-localization-id",
+	"--retention-message-version-id ":                                                                   "invalid_input --retention-message-version-id",
+	"--image-id ":                                                                                       "invalid_input --image-id",
+	"--video-id ":                                                                                       "invalid_input --video-id",
+	"localizations placements list --next https://api.appstoreconnect.apple.com/v1/apps --localization-id ": "invalid_input --localization-id",
 }
 
 // Every placement read shares Apple's enums, so a value must reach the server

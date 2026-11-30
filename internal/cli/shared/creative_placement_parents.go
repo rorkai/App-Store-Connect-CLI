@@ -33,6 +33,7 @@ func placementParentFor(resource string) placementParent {
 }
 
 type placementParents struct {
+	fs      *flag.FlagSet
 	options []placementParent
 	ids     []*string
 }
@@ -40,9 +41,13 @@ type placementParents struct {
 func bindPlacementParents(fs *flag.FlagSet, options []placementParent) placementParents {
 	ids := make([]*string, len(options))
 	for i, parent := range options {
-		ids[i] = BindResourceIDFlag(fs, parent.flag, parent.resource, parent.label+" ID or API self-link")
+		usage := parent.label + " ID or API self-link"
+		if len(options) > 1 && (parent == imageParent || parent == videoParent) {
+			usage += "; next to a localization parent, comma-separated IDs narrow its placements"
+		}
+		ids[i] = BindResourceIDFlag(fs, parent.flag, parent.resource, usage)
 	}
-	return placementParents{options, ids}
+	return placementParents{fs, options, ids}
 }
 
 // chosen returns the first parent given, its ID, and how many parents were
@@ -104,6 +109,17 @@ type placementAssetFilters map[string]string
 // --image-id or --video-id alone selects the asset; next to a localization
 // parent each narrows that localization's placements to comma-separated assets.
 func (p placementParents) listParent(next bool) (placementParent, string, placementAssetFilters, error) {
+	var empty error
+	p.fs.Visit(func(f *flag.Flag) {
+		for i, parent := range p.options {
+			if empty == nil && f.Name == parent.flag && strings.TrimSpace(*p.ids[i]) == "" {
+				empty = WithDiagnostic(fmt.Errorf("--%s must not be empty", parent.flag), DiagnosticInvalidInput, "--"+parent.flag)
+			}
+		}
+	})
+	if empty != nil {
+		return placementParent{}, "", nil, empty
+	}
 	if len(p.options) == 1 {
 		parent, id, _ := p.chosen()
 		if !next && id == "" {
@@ -144,7 +160,7 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 		case parent == retentionVersionParent:
 			return placementParent{}, "", nil, fmt.Errorf("--%s cannot be combined with --%s", asset.flag, parent.flag)
 		case next:
-			return placementParent{}, "", nil, fmt.Errorf("--next cannot be combined with --%s", asset.flag)
+			return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("--next cannot be combined with --%s", asset.flag), DiagnosticConflictingInput, "--"+asset.flag)
 		}
 		ids := strings.Split(*p.ids[i], ",")
 		for j, assetID := range ids {

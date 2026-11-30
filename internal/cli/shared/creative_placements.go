@@ -67,10 +67,14 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			}
 			parent, localizationID, assetFilters, err := parents.listParent(*next != "")
 			if err != nil {
-				return d.UsageError(prefix + " placements list: " + err.Error())
+				usage := d.UsageError(prefix + " placements list: " + err.Error())
+				if diagnostic, ok := DiagnosticFromError(err); ok {
+					return WithDiagnostic(usage, diagnostic.Code, diagnostic.Parameter)
+				}
+				return usage
 			}
 			if name := filters.rejectedBy(parent.resource); name != "" {
-				return d.UsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag)
+				return WithDiagnostic(d.UsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag), DiagnosticConflictingInput, "--"+name)
 			}
 			if parent.resource == "retentionMessageVersions" {
 				if name := firstSetFlag(fs, "placement-type", "placement-group", "state", "version-localization", "custom-page-localization", "treatment-localization", "event-localization", "placement-id", "sort", "limit", "next", "paginate"); name != "" {
