@@ -174,7 +174,8 @@ type analyticsReportRequestsQuery struct {
 
 type analyticsReportsQuery struct {
 	listQuery
-	category string
+	categories []string
+	names      []string
 }
 
 type analyticsReportInstancesQuery struct {
@@ -196,6 +197,20 @@ type AnalyticsReportInstancesOption func(*analyticsReportInstancesQuery)
 func WithAnalyticsReportRequestsAccessType(accessType AnalyticsAccessType) AnalyticsReportRequestsOption {
 	return func(q *analyticsReportRequestsQuery) {
 		q.accessType = AnalyticsAccessType(strings.TrimSpace(string(accessType)))
+	}
+}
+
+// WithAnalyticsReportsCategories filters reports by one or more categories.
+func WithAnalyticsReportsCategories(categories []string) AnalyticsReportsOption {
+	return func(q *analyticsReportsQuery) {
+		q.categories = normalizeUniqueList(normalizeUpperList(categories))
+	}
+}
+
+// WithAnalyticsReportsNames filters reports by one or more report names.
+func WithAnalyticsReportsNames(names []string) AnalyticsReportsOption {
+	return func(q *analyticsReportsQuery) {
+		q.names = normalizeUniqueList(names)
 	}
 }
 
@@ -247,9 +262,8 @@ func buildAnalyticsReportRequestsQuery(query *analyticsReportRequestsQuery) stri
 
 func buildAnalyticsReportsQuery(query *analyticsReportsQuery) string {
 	values := url.Values{}
-	if strings.TrimSpace(query.category) != "" {
-		values.Set("filter[category]", strings.TrimSpace(query.category))
-	}
+	addCSV(values, "filter[category]", query.categories)
+	addCSV(values, "filter[name]", query.names)
 	addLimit(values, query.limit)
 	return values.Encode()
 }
