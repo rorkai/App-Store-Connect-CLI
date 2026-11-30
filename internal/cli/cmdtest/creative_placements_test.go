@@ -231,12 +231,12 @@ func TestCreativePlacementsPaginateEmptyAndAPIError(t *testing.T) {
 	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc/placements", "cursor=2"), asctest.JSON(200, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc/placements"),
 		asctest.JSON(403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Denied"}]}`))
-	stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "list", "--localization-id", "loc", "--paginate")
+	stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--version-localization-id", "loc", "--paginate")
 	calls := len(reg.Requests())
 	if err != nil || calls != 2 || !strings.Contains(stdout, `"data":[]`) {
 		t.Fatalf("empty pages failed %s %v %d", stdout, err, calls)
 	}
-	stdout, _, err = runCreativePlacementsFor(t, reg, "localizations", "placements", "list", "--localization-id", "loc")
+	stdout, _, err = runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--version-localization-id", "loc")
 	if err == nil || stdout != "" {
 		t.Fatalf("API error accepted: %s %v", stdout, err)
 	}
@@ -298,7 +298,7 @@ func TestCreativePlacementViewRefusesFalseSuccess(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/appAssetLibraryPlacements/placement-1"), asctest.JSON(response.status, response.body))
-			stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "view", "--id", "placement-1")
+			stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "view", "--id", "placement-1")
 			if err == nil || isUsageClassError(err) || stdout != "" {
 				t.Fatalf("stdout=%q err=%v", stdout, err)
 			}
@@ -317,9 +317,9 @@ func TestCreativePlacementViewUsage(t *testing.T) {
 		{"--id", "placement-1", "--fields", "placementGroupPosition"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			full := append([]string{"localizations", "placements", "view"}, args...)
+			full := append([]string{"asset-library", "placements", "view"}, args...)
 			_, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), full...)
-			if !isUsageClassError(err) || !strings.Contains(stderr, "localizations placements view: ") {
+			if !isUsageClassError(err) || !strings.Contains(stderr, "asset-library placements view: ") {
 				t.Fatalf("expected usage before auth, got %v %q", err, stderr)
 			}
 		})
