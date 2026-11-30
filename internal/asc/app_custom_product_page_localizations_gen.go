@@ -132,13 +132,17 @@ func (c *Client) DeleteAppCustomProductPageLocalizationSearchKeywords(ctx contex
 }
 
 // GetAppCustomProductPageLocalizationSearchKeywords sends GET /v1/appCustomProductPageLocalizations/{id}/searchKeywords (appCustomProductPageLocalizations_searchKeywords_getToManyRelated).
-func (c *Client) GetAppCustomProductPageLocalizationSearchKeywords(ctx context.Context, localizationID string) (*AppKeywordsResponse, error) {
+func (c *Client) GetAppCustomProductPageLocalizationSearchKeywords(ctx context.Context, localizationID string, opts ...AppCustomProductPageLocalizationSearchKeywordsOption) (*AppKeywordsResponse, error) {
+	query := applyOptions(opts)
 	localizationID = strings.TrimSpace(localizationID)
-	if localizationID == "" {
+	if query.nextURL == "" && localizationID == "" {
 		return nil, fmt.Errorf("localizationID is required")
 	}
 	return getJSON[AppKeywordsResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appCustomProductPageLocalizations/%s/searchKeywords", localizationID),
+		Path:        fmt.Sprintf("/v1/appCustomProductPageLocalizations/%s/searchKeywords", localizationID),
+		Query:       buildAppCustomProductPageLocalizationSearchKeywordsQuery(query),
+		Next:        query.nextURL,
+		NextContext: "searchKeywords",
 	})
 }
 
@@ -172,6 +176,19 @@ type appCustomProductPageLocalizationPreviewSetsQuery struct {
 }
 
 func buildAppCustomProductPageLocalizationPreviewSetsQuery(query *appCustomProductPageLocalizationPreviewSetsQuery) string {
+	values := url.Values{}
+	addLimit(values, query.limit)
+	return values.Encode()
+}
+
+// AppCustomProductPageLocalizationSearchKeywordsOption sets the query of GET /v1/appCustomProductPageLocalizations/{id}/searchKeywords (appCustomProductPageLocalizations_searchKeywords_getToManyRelated).
+type AppCustomProductPageLocalizationSearchKeywordsOption func(*appCustomProductPageLocalizationSearchKeywordsQuery)
+
+type appCustomProductPageLocalizationSearchKeywordsQuery struct {
+	listQuery
+}
+
+func buildAppCustomProductPageLocalizationSearchKeywordsQuery(query *appCustomProductPageLocalizationSearchKeywordsQuery) string {
 	values := url.Values{}
 	addLimit(values, query.limit)
 	return values.Encode()
