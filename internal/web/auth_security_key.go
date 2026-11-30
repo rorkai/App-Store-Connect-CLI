@@ -128,12 +128,12 @@ func SubmitSecurityKey(ctx context.Context, session *AuthSession, pin string) er
 	}
 	if status < 200 || status >= 300 {
 		if status == http.StatusPreconditionFailed {
-			return fmt.Errorf("account acknowledgement required by Apple; sign in at https://appleid.apple.com before retrying")
+			return &signinStatusError{err: errors.New("account acknowledgement required by Apple; sign in at https://appleid.apple.com before retrying"), status: status}
 		}
 		if status == http.StatusBadRequest || status == http.StatusUnauthorized {
 			return &SecurityKeyAssertionRejectedError{Status: status}
 		}
-		return fmt.Errorf("security-key verification failed (HTTP %d)", status)
+		return &signinStatusError{err: fmt.Errorf("security-key verification failed (HTTP %d)", status), status: status}
 	}
 	// Once Apple accepts the assertion, trust and session-bootstrap failures
 	// must not be reported as rejected authentication, including transport errors.

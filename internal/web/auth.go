@@ -265,6 +265,17 @@ func (e *sessionInfoStatusError) HTTPStatusCode() int {
 	return e.Status
 }
 
+// signinStatusError keeps the HTTP status of a sign-in request that Apple
+// answered with an unexpected status, so the failure reports that status.
+type signinStatusError struct {
+	err    error
+	status int
+}
+
+func (e *signinStatusError) Error() string       { return e.err.Error() }
+func (e *signinStatusError) Unwrap() error       { return e.err }
+func (e *signinStatusError) HTTPStatusCode() int { return e.status }
+
 // TwoFactorFinalizationError reports that Apple accepted the submitted 2FA code
 // but the follow-up App Store Connect session bootstrap failed. It is distinct
 // from a rejected verification code: the code was already consumed, so callers
@@ -888,7 +899,7 @@ func getAuthServiceKey(ctx context.Context, client *http.Client) (string, error)
 		return appStoreConnectWidgetKey, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch auth service key (status %d)", resp.StatusCode)
+		return "", &signinStatusError{err: fmt.Errorf("failed to fetch auth service key (status %d)", resp.StatusCode), status: resp.StatusCode}
 	}
 
 	var payload struct {
@@ -1218,7 +1229,7 @@ func getHashcash(ctx context.Context, client *http.Client, serviceKey string) (s
 	logWebAuthHTTP("hashcash", req, resp, nil, nil)
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch hashcash challenge (status %d)", resp.StatusCode)
+		return "", &signinStatusError{err: fmt.Errorf("failed to fetch hashcash challenge (status %d)", resp.StatusCode), status: resp.StatusCode}
 	}
 
 	bitsValue := strings.TrimSpace(resp.Header.Get("X-Apple-HC-Bits"))
@@ -1395,7 +1406,7 @@ func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 s
 		return errAppleAccountActionRequired
 	}
 	if isInvalidAppleAccountCredentialsSigninComplete(resp.StatusCode, respBody) {
-		return errInvalidAppleAccountCredentials
+		return &signinStatusError{err: errInvalidAppleAccountCredentials, status: resp.StatusCode}
 	}
 	return newSigninServiceError("signin_complete", resp, respBody, sensitive)
 }
@@ -1597,7 +1608,7 @@ func SelectProvider(ctx context.Context, session *AuthSession, selection Provide
 	}
 	logWebAuthHTTP("select_provider", req, resp, body, nil)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("failed to select provider %s with status %d", providerSummary(selected), resp.StatusCode)
+		return &signinStatusError{err: fmt.Errorf("failed to select provider %s with status %d", providerSummary(selected), resp.StatusCode), status: resp.StatusCode}
 	}
 
 	refreshed, err := getSessionInfo(ctx, session.Client)
