@@ -1134,7 +1134,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	if opts.Replace {
 		appFlagValue, err = screenshotMutationAppID(d, appFlagValue, "--replace")
 		if err != nil {
-			return nil, screenshotMutationAppUsageError(d, appFlagValue, err)
+			return nil, screenshotMutationAppUsageError(d, strings.TrimSpace(opts.AppID), err)
 		}
 		ctx = asc.WithNoRedirectReads(ctx)
 	}

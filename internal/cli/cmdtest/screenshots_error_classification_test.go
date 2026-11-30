@@ -46,6 +46,14 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantParameter: "--device-type",
 		},
 		{
+			name:          "replace with bundle ID app",
+			args:          []string{"screenshots", "upload", "--app", "com.example.app", "--version-localization", "LOC_123", "--path", "./shots", "--device-type", "IPHONE_65", "--replace", "--confirm", "--output", "json"},
+			wantMessage:   "--replace requires a canonical numeric app ID",
+			wantExit:      rootcmd.ExitUsage,
+			wantCode:      shared.DiagnosticInvalidInput,
+			wantParameter: "--app",
+		},
+		{
 			name: "list locale not on version",
 			args: []string{"screenshots", "list", "--version-id", "version-1", "--locale", "de-DE"},
 			responses: func(t *testing.T) ([]string, roundTripFunc) {
