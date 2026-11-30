@@ -110,7 +110,8 @@ func uploadToLocalization(ctx context.Context, d *shared.Deps, client *asc.Clien
 	if len(placementIDs) > 1 {
 		result.OrderingRequestID, err = d.OrderLibraryPlacements(ctx, client, localizationResource, upload.LocalizationID, group, placementIDs)
 		if err != nil {
-			return result, fmt.Errorf("%d placed in %s, but they could not be put in order: %w. Inspect with %s, then use asc localizations placements reorder", len(result.Items), group, err, placementInspection(result))
+			failure := fmt.Errorf("%d placed in %s, but they could not be put in order: %w. Inspect with %s, then use asc localizations placements reorder", len(result.Items), group, err, placementInspection(result))
+			return result, shared.WithJSONRecoveryHint(failure, "The assets were placed. Inspect their order with asc localizations placements list --localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Correct only the order with asc localizations placements reorder --localization-id LOCALIZATION_ID --placement-group GROUP --placement-ids PLACEMENT_IDS.")
 		}
 	}
 	result.Ordered, result.Complete = true, true
@@ -124,7 +125,12 @@ func uploadLibraryFiles(ctx context.Context, client *asc.Client, libraryID strin
 		item.AssetID, err = file.send(ctx, client, libraryID)
 		if err != nil {
 			item.State, item.Error = "upload-failed", err.Error()
-			return fmt.Errorf("upload %s: %w (%d of %d file(s) uploaded, 0 placed; the localization is unchanged, and the receipt lists uploaded assets)", item.FileName, err, i, len(files))
+			failure := fmt.Errorf("upload %s: %w (%d of %d file(s) uploaded, 0 placed; the localization is unchanged, and the receipt lists uploaded assets)", item.FileName, err, i, len(files))
+			hint := "No placements were created. Inspect existing assets using the IDs in the receipt. Reuse verified assets and perform only missing uploads, then create the intended placements."
+			if errors.Is(err, shared.ErrUploadDeadline) {
+				hint += " For a slow upload, allow more time with ASC_UPLOAD_TIMEOUT=45m after verifying its current state."
+			}
+			return shared.WithJSONRecoveryHint(failure, hint)
 		}
 		item.State = "uploaded"
 	}

@@ -721,7 +721,7 @@ func TestWebReviewSubscriptionsGroupMutationsReportRefreshedState(t *testing.T) 
 	}
 }
 
-func TestWebReviewSubscriptionGroupPartialStateRecovery(t *testing.T) {
+func TestWebReviewSubscriptionPartialStateRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
 		command         func(*shared.Deps) *ffcli.Command
@@ -729,15 +729,18 @@ func TestWebReviewSubscriptionGroupPartialStateRecovery(t *testing.T) {
 		failedRequest   string
 		wantRequests    []string
 		wantProgress    string
+		selector        []string
 	}{
-		{"attach partial", newWebReviewSubscriptionsAttachGroupCommand, false, "POST sub-2", []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2"}, "1 subscription change"},
-		{"remove partial", newWebReviewSubscriptionsRemoveGroupCommand, true, "DELETE sub-2", []string{reviewSubscriptionsListRequest, "DELETE sub-1", "DELETE sub-2"}, "1 subscription change"},
-		{"refresh after attach", newWebReviewSubscriptionsAttachGroupCommand, false, reviewSubscriptionsListRequest, []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2", reviewSubscriptionsListRequest}, "2 subscription change"},
+		{"attach partial", newWebReviewSubscriptionsAttachGroupCommand, false, "POST sub-2", []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2"}, "1 subscription change", []string{"--group-id", "group-1"}},
+		{"remove partial", newWebReviewSubscriptionsRemoveGroupCommand, true, "DELETE sub-2", []string{reviewSubscriptionsListRequest, "DELETE sub-1", "DELETE sub-2"}, "1 subscription change", []string{"--group-id", "group-1"}},
+		{"refresh after attach", newWebReviewSubscriptionsAttachGroupCommand, false, reviewSubscriptionsListRequest, []string{reviewSubscriptionsListRequest, "POST sub-1", "POST sub-2", reviewSubscriptionsListRequest}, "2 subscription change", []string{"--group-id", "group-1"}},
+		{"refresh after one attach", newWebReviewSubscriptionsAttachCommand, false, reviewSubscriptionsListRequest, []string{reviewSubscriptionsListRequest, "POST sub-1", reviewSubscriptionsListRequest}, "1 subscription change", []string{"--subscription-id", "sub-1"}},
+		{"refresh after one removal", newWebReviewSubscriptionsRemoveCommand, true, reviewSubscriptionsListRequest, []string{reviewSubscriptionsListRequest, "DELETE sub-1", reviewSubscriptionsListRequest}, "1 subscription change", []string{"--subscription-id", "sub-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := stubReviewSubscriptions(t, premiumTrioBody(t, tc.initialAttached, tc.initialAttached))
 			fake.failedRequest = tc.failedRequest
-			stdout, _, err := runReviewSubscriptionsCommand(t, tc.command, "--app", "app-1", "--group-id", "group-1", "--confirm", "--output", "json")
+			stdout, _, err := runReviewSubscriptionsCommand(t, tc.command, append([]string{"--app", "app-1", "--confirm", "--output", "json"}, tc.selector...)...)
 			fake.assertRequests(t, tc.wantRequests...)
 			if api, ok := errors.AsType[*webcore.APIError](err); !ok || api.Status != http.StatusServiceUnavailable || stdout != "" {
 				t.Fatalf("expected original status and empty stdout, got err=%v stdout=%q", err, stdout)

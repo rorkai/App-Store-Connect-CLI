@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestPublishTestflightBindsCollectionPagesAndResourceTypes(t *testing.T) {
@@ -222,6 +223,10 @@ func TestPublishTestflightReportsLocaleCreationBeforeBoundedNotesFailure(t *test
 		"publish", "testflight", "--app", "123", "--build-id", "b1", "--group", "g1", "--test-notes", "Original instructions", "--locale", "en-US")
 	if err == nil || !localeCreated || noteWrites != 1 || groupWrites != 0 {
 		t.Fatalf("locale=%t notes=%d groups=%d stdout=%s stderr=%s err=%v", localeCreated, noteWrites, groupWrites, stdout, stderr, err)
+	}
+	hint := shared.JSONRecoveryHint(err)
+	if !strings.Contains(hint, "Retry only the notes") || strings.Contains(hint, "upload succeeded") || strings.Contains(hint, "PRIVATE-CANARY") {
+		t.Fatalf("incorrect recovery for existing build: %q", hint)
 	}
 	var result asc.TestFlightPublishResult
 	if decodeErr := json.Unmarshal([]byte(stdout), &result); decodeErr != nil {

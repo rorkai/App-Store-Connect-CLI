@@ -153,6 +153,7 @@ Examples:
 			client := newWebClientFn(session)
 
 			var receipt *asc.WebAppMotionResult
+			acknowledged := false
 			err = withWebSpinnerWith(d, "Setting App Motion Information", func() error {
 				before, err := readWebAppsMotion(requestCtx, client, version)
 				if err != nil {
@@ -172,6 +173,7 @@ Examples:
 				if err := client.UpdateAppStoreVersionHighMotionLabel(requestCtx, version, want); err != nil {
 					return err
 				}
+				acknowledged = true
 				after, err := client.GetAppStoreVersionMotion(requestCtx, version)
 				if err != nil {
 					return fmt.Errorf("could not verify the App Motion Information: %w", err)
@@ -183,7 +185,15 @@ Examples:
 				return nil
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps motion set")
+				err = withWebAuthHint(err, "web apps motion set")
+				if acknowledged {
+					hint := "Apple acknowledged the update. Read the current answer with asc web apps motion view --version-id VERSION_ID. Rerun the original set command only if the answer differs."
+					if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+						hint += " " + causeHint
+					}
+					err = shared.WithJSONRecoveryHint(err, hint)
+				}
+				return err
 			}
 			return d.PrintOutput(receipt, *output.Output, *output.Pretty)
 		},

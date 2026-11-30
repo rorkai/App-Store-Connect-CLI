@@ -1,6 +1,7 @@
 package productpages
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -401,5 +404,82 @@ func TestExecuteExperimentTreatmentLocalizationScreenshotUpload_UsesRequestTimeo
 
 	if metadataRemaining <= 0 || metadataRemaining > 5*time.Second {
 		t.Fatalf("expected metadata request timeout near ASC_TIMEOUT, got %s remaining", metadataRemaining)
+	}
+}
+
+func TestProductPageScreenshotWriteFailureKeepsReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		command   func(*shared.Deps) *ffcli.Command
+		ownerPath string
+		lookup    string
+		replace   bool
+	}{
+		{"treatment sync", newExperimentTreatmentLocalizationScreenshotSetsSyncCommand, "/v1/appStoreVersionExperimentTreatmentLocalizations/fixture-localization/appScreenshotSets", treatmentScreenshotSetsListCommand, true},
+		{"custom page upload", newCustomPageLocalizationsScreenshotSetsUploadCommand, "/v1/appCustomProductPageLocalizations/fixture-localization/appScreenshotSets", customPageScreenshotSetsListCommand, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "0")
+			dir := t.TempDir()
+			writeCustomPageTestPNG(t, dir, "fixture-file.png")
+			var mutations []string
+			transport := customPageUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == tc.ownerPath:
+					return customPageJSONResponse(200, `{"data":[{"type":"appScreenshotSets","id":"fixture-set","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/fixture-set/appScreenshots":
+					return customPageJSONResponse(200, `{"data":[{"type":"appScreenshots","id":"fixture-old","attributes":{"fileName":"fixture-old.png"}}]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/fixture-set/relationships/appScreenshots":
+					return customPageJSONResponse(200, `{"data":[{"type":"appScreenshots","id":"fixture-old"}]}`)
+				case req.Method == http.MethodDelete && req.URL.Path == "/v1/appScreenshots/fixture-old":
+					mutations = append(mutations, "delete")
+					return customPageJSONResponse(204, "")
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+					mutations = append(mutations, "upload")
+					return customPageJSONResponse(503, `{"errors":[{"status":"503","detail":"fixture-provider-failure"}]}`)
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+					return nil, nil
+				}
+			})
+			client := newCustomPageTestClientWithHTTPClient(t, &http.Client{Transport: transport})
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			cmd := tc.command(d)
+			opts := []string{"--localization-id", "fixture-localization", "--path", dir, "--device-type", "IPHONE_65", "--output", "json"}
+			if tc.replace {
+				opts = append(opts, "--confirm")
+			}
+			if err := cmd.Parse(opts); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Run(context.Background())
+			if err == nil {
+				t.Fatal("expected failed upload")
+			}
+			want := []string{"upload"}
+			if tc.replace {
+				want = []string{"delete", "upload"}
+			}
+			if !reflect.DeepEqual(mutations, want) {
+				t.Fatalf("mutations = %v, want %v", mutations, want)
+			}
+			var receipt struct {
+				SetID   string                      `json:"setId"`
+				Results []asc.AssetUploadResultItem `json:"results"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &receipt); err != nil || receipt.SetID != "fixture-set" {
+				t.Fatalf("missing partial receipt: %q (%v)", stdout.String(), err)
+			}
+			if tc.replace && (len(receipt.Results) == 0 || receipt.Results[0].AssetID != "fixture-old" || receipt.Results[0].State != "deleted") {
+				t.Fatalf("receipt loses the acknowledged deletion: %+v", receipt)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, tc.lookup) || !strings.Contains(hint, "before retrying") || strings.Contains(hint, "fixture-") {
+				t.Fatalf("missing owner-scoped recovery: %q", hint)
+			}
+		})
 	}
 }
