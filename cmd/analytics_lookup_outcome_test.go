@@ -18,16 +18,19 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 	const segmentURL = "https://example.com/segment.csv.gz"
 
 	tests := []struct {
-		name          string
-		args          []string
-		instances     string
-		segments      string
-		noInstance    bool
-		wantExit      int
-		wantStderr    string
-		wantOutcome   telemetry.OutcomeKind
-		wantDiagnosis shared.DiagnosticCode
-		wantParameter string
+		name           string
+		args           []string
+		instances      string
+		segments       string
+		noInstance     bool
+		wantExit       int
+		wantStderr     string
+		wantOutcome    telemetry.OutcomeKind
+		wantDiagnosis  shared.DiagnosticCode
+		wantParameter  string
+		nextReportPage bool
+		wantJSONHint   []string
+		avoidJSONHint  []string
 	}{
 		{
 			name:          "download instance not found",
@@ -76,6 +79,8 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantOutcome:   telemetry.OutcomeNotFound,
 			wantDiagnosis: shared.DiagnosticResourceNotFound,
 			wantParameter: "--instance-id",
+			wantJSONHint:  []string{"List available instances", "asc analytics view --request-id REQUEST_ID --paginate --output json"},
+			avoidJSONHint: []string{"Add --paginate"},
 		},
 		{
 			name:          "view processing date has no instances",
@@ -86,6 +91,20 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 			wantOutcome:   telemetry.OutcomeNotFound,
 			wantDiagnosis: shared.DiagnosticResourceNotFound,
 			wantParameter: "--processing-date",
+			wantJSONHint:  []string{"List available instances", "asc analytics view --request-id REQUEST_ID --paginate --output json"},
+			avoidJSONHint: []string{"Add --paginate"},
+		},
+		{
+			name:           "view processing date has more report pages",
+			args:           []string{"analytics", "view", "--request-id", requestID, "--processing-date", "2026-01-15"},
+			instances:      `[]`,
+			wantExit:       ExitNotFound,
+			wantStderr:     fmt.Sprintf("Error: analytics view: no instances found for processing date %q in the first page of reports (use --paginate or --next)", "2026-01-15"),
+			wantOutcome:    telemetry.OutcomeNotFound,
+			wantDiagnosis:  shared.DiagnosticResourceNotFound,
+			wantParameter:  "--processing-date",
+			nextReportPage: true,
+			wantJSONHint:   []string{"Add --paginate", "remaining report pages"},
 		},
 	}
 	for _, test := range tests {
@@ -97,7 +116,11 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReportRequests/"+requestID+"/reports":
-					fmt.Fprint(w, `{"data":[{"type":"analyticsReports","id":"report-1","attributes":{"name":"App Downloads"}}],"links":{}}`)
+					links := "{}"
+					if test.nextReportPage {
+						links = fmt.Sprintf(`{"next":%q}`, "https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/"+requestID+"/reports?cursor=private-fixture-cursor")
+					}
+					fmt.Fprintf(w, `{"data":[{"type":"analyticsReports","id":"report-1","attributes":{"name":"App Downloads"}}],"links":%s}`, links)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReports/report-1/instances":
 					fmt.Fprintf(w, `{"data":%s,"links":{}}`, test.instances)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/analyticsReportInstances/inst-1/segments" && test.noInstance:
@@ -145,6 +168,16 @@ func TestRunAnalyticsLookupFailureOutcome(t *testing.T) {
 				t.Fatalf("telemetry exit=%d outcome=%q diagnostic=%q parameter=%q, want exit=%d outcome=%q diagnostic=%q parameter=%q",
 					gotExitCode, gotContext.OutcomeKind, gotContext.DiagnosticCode, gotContext.FailureParameter,
 					test.wantExit, test.wantOutcome, test.wantDiagnosis, test.wantParameter)
+			}
+			if len(test.wantJSONHint) != 0 {
+				stdout, stderr := captureCommandOutput(t, func() {
+					args := append([]string{"--error-format", "json"}, test.args...)
+					if code := Run(args, "5.15.0"); code != test.wantExit {
+						t.Fatalf("JSON exit %d, want %d", code, test.wantExit)
+					}
+				})
+				private := append([]string{requestID, "2026-01-15", "private-fixture-cursor", "inst-1"}, test.avoidJSONHint...)
+				checkCatalogRunnerHint(t, stdout, stderr, test.wantExit, 0, "resource_not_found", test.wantJSONHint, private)
 			}
 		})
 	}

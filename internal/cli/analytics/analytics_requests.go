@@ -530,18 +530,26 @@ Examples:
 			}
 
 			if targetInstanceID != "" && len(result.Data) == 0 {
-				return analyticsNotFoundError(fmt.Errorf("analytics view: instance %q not found for request %q", targetInstanceID, strings.TrimSpace(*requestID)), "--instance-id")
+				return analyticsViewLookupMiss(fmt.Errorf("analytics view: instance %q not found for request %q", targetInstanceID, strings.TrimSpace(*requestID)), "--instance-id", result.Links.Next != "")
 			}
 			if processingDateFilter != "" && len(result.Data) == 0 {
 				if strings.TrimSpace(*next) == "" && !*paginate {
-					return analyticsNotFoundError(fmt.Errorf("analytics view: no instances found for processing date %q in the first page of reports (use --paginate or --next)", processingDateFilter), "--processing-date")
+					return analyticsViewLookupMiss(fmt.Errorf("analytics view: no instances found for processing date %q in the first page of reports (use --paginate or --next)", processingDateFilter), "--processing-date", result.Links.Next != "")
 				}
-				return analyticsNotFoundError(fmt.Errorf("analytics view: no instances found for processing date %q", processingDateFilter), "--processing-date")
+				return analyticsViewLookupMiss(fmt.Errorf("analytics view: no instances found for processing date %q", processingDateFilter), "--processing-date", result.Links.Next != "")
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func analyticsViewLookupMiss(err error, parameter string, moreReports bool) error {
+	hint := "List available instances and their processing dates with asc analytics view --request-id REQUEST_ID --paginate --output json."
+	if moreReports {
+		hint = "Add --paginate to the same command to search the remaining report pages."
+	}
+	return shared.WithJSONRecoveryHint(analyticsNotFoundError(err, parameter), hint)
 }
 
 // newAnalyticsDownloadCommand downloads analytics report data.
