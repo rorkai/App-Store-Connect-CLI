@@ -274,9 +274,9 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		if !strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), attrs.Locale) {
 			continue
 		}
-		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuoteOr(attrs.Name, "NAME"))
+		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(attrs.Name, "NAME"))
 		if attrs.Description != nil && attrs.Description.Value != nil {
-			update += " --description " + shellQuoteOr(*attrs.Description.Value, "DESCRIPTION")
+			update += " --description " + shellQuotedRemediationArgument(*attrs.Description.Value, "DESCRIPTION")
 		}
 		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, attrs.Locale, update)
 		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
@@ -286,13 +286,4 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 		}, recovery)
 	}
 	return createErr
-}
-
-// shellQuoteOr renders value as one shell word, or placeholder when no safe
-// rendering exists.
-func shellQuoteOr(value, placeholder string) string {
-	if quoted, ok := shared.ShellQuote(value); ok {
-		return quoted
-	}
-	return placeholder
 }
