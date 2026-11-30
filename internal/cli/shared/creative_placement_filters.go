@@ -55,12 +55,14 @@ type PlacementFilters struct {
 	bound []boundPlacementFilter
 }
 
-// BindPlacementFilters binds the filter and sort flags resource's placement list accepts.
+// BindPlacementFilters binds the filter and sort flags resource's placement
+// list accepts; an empty resource binds only the parent-independent ones.
 func BindPlacementFilters(fs *flag.FlagSet, resource string) *PlacementFilters {
 	isAsset := resource == "appAssetLibraryImages" || resource == "appAssetLibraryVideos"
 	filters := &PlacementFilters{fs: fs}
 	for _, filter := range placementFilterTable {
-		if filter.omittedFor == resource || (filter.assetOnly && !isAsset) {
+		// The canonical list names its parent with one flag, so it binds no other parent filters.
+		if (filter.omittedFor != "" && (filter.omittedFor == resource || resource == "")) || (filter.assetOnly && !isAsset) {
 			continue
 		}
 		filters.bound = append(filters.bound, boundPlacementFilter{filter, fs.String(filter.name, "", filter.usage)})

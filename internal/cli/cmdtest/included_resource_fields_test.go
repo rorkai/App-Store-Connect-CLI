@@ -350,7 +350,7 @@ func includedFieldsCases() []includedFieldsCase {
 		},
 		{
 			name: "localization placements list", operation: "appStoreVersionLocalizations_placements_getToManyRelated",
-			command: []string{"localizations", "placements", "list"}, selector: []string{"--localization-id", "localization-1"},
+			command: []string{"asset-library", "placements", "list"}, selector: []string{"--version-localization-id", "localization-1"},
 			include: "image,video,retentionMessageVersion", path: "/v1/appStoreVersionLocalizations/localization-1/placements",
 			flags: map[string]string{"asset-image-fields": "appAssetLibraryImages", "asset-video-fields": "appAssetLibraryVideos", "retention-message-version-fields": "retentionMessageVersions"},
 			deps:  true,

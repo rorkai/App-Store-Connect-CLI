@@ -17,36 +17,47 @@ import (
 
 var placementLocalizationID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// CreativePlacementsCommand manages reusable library placements for a
-// localization, with every subcommand built on d.
+// CreativePlacementsCommand is the deprecated placements group of one
+// localization type. It keeps the --localization-id shape and prints a
+// warning that names the asc asset-library placements replacement.
 func (d *Deps) CreativePlacementsCommand(resource, prefix, label string) *ffcli.Command {
-	subcommands := []*ffcli.Command{creativePlacementsListCommand(d, resource, prefix, label), creativePlacementViewCommand(d, prefix), creativePlacementCreateCommand(d, resource, prefix, label)}
+	parents := []placementParent{{"localization-id", resource, label}}
+	subcommands := []*ffcli.Command{creativePlacementsListCommand(d, parents, prefix, label), creativePlacementViewCommand(d, prefix), creativePlacementCreateCommand(d, parents, prefix, label)}
 	// Official ordering requests accept version, CPP, and PPO parents only.
 	if resource != "appEventLocalizations" {
-		subcommands = append(subcommands, creativePlacementReorderCommand(d, resource, prefix, label))
+		subcommands = append(subcommands, creativePlacementReorderCommand(d, parents, prefix, label))
 	}
-	subcommands = append(subcommands, creativePlacementSwapCommand(d, resource, prefix, label), creativePlacementDeleteCommand(d, prefix))
-	return &ffcli.Command{Name: "placements", ShortHelp: "Manage localized asset library placements.", FlagSet: d.NewFlagSet("placements", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc, Subcommands: subcommands, Exec: func(context.Context, []string) error { return flag.ErrHelp }}
+	subcommands = append(subcommands, creativePlacementSwapCommand(d, parents, prefix, label), creativePlacementDeleteCommand(d, prefix))
+	group := &ffcli.Command{Name: "placements", ShortHelp: "Manage localized asset library placements.", FlagSet: d.NewFlagSet("placements", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc, Subcommands: subcommands, Exec: func(context.Context, []string) error { return flag.ErrHelp }}
+	return d.deprecatePlacementsGroup(group, prefix, "--"+placementParentFor(resource).flag)
 }
 
-func creativePlacementsListCommand(d *Deps, resource, prefix, label string) *ffcli.Command {
+func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, prefix, label string) *ffcli.Command {
 	fs := d.NewFlagSet("placements list", flag.ExitOnError)
-	id := BindResourceIDFlag(fs, "localization-id", resource, label+" ID or API self-link")
-	listTypes := creativePlacementFilterTypes(resource)
+	parents := bindPlacementParents(fs, parentOptions)
+	legacy := len(parentOptions) == 1
+	filterResource, listTypes := "", assetPlacementTypes
+	if legacy {
+		filterResource, listTypes = parentOptions[0].resource, creativePlacementFilterTypes(parentOptions[0].resource)
+	}
 	kind := fs.String("placement-type", "", "Filter by placement types, comma-separated: "+strings.Join(listTypes, ", "))
 	group := fs.String("placement-group", "", "Filter by placement group IDs, comma-separated")
 	includeValues := []string{"image", "video", "appEventLocalization", "appStoreVersionLocalization", "appCustomProductPageLocalization", "appStoreVersionExperimentTreatmentLocalization", "retentionMessageVersion"}
 	include := fs.String("include", "", "Include related resources, comma-separated: "+strings.Join(includeValues, ", "))
 	includedFields := BindIncludedFieldFlags(fs, map[string]string{"image": "appAssetLibraryImages", "video": "appAssetLibraryVideos", "retentionMessageVersion": "retentionMessageVersions"})
-	filters := BindPlacementFilters(fs, resource)
+	filters := BindPlacementFilters(fs, filterResource)
 	limit := fs.Int("limit", 0, "Maximum results per page (1-200; 0 uses server default)")
 	next := fs.String("next", "", NextFlagUsage)
 	paginate := fs.Bool("paginate", false, PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
+	shortUsage, longHelp := "asc "+prefix+" placements list [flags]", "List asset placements for "+label+". These placement reads are documented in Apple's published OpenAPI 4.5.1. Apple enforces availability and permissions for the selected localization. Empty data means no matching asset is assigned. JSON preserves Apple's full envelope and included media. Filter and sort flags cannot be combined with --next.\n\nExamples:\n  asc "+prefix+" placements list --localization-id ID --placement-type "+listTypes[0]+"\n  asc "+prefix+" placements list --localization-id ID --placement-type "+listTypes[1]+" --include image,video\n  asc "+prefix+" placements list --localization-id ID --paginate --output table\n  asc "+prefix+" placements list --localization-id ID --state FAILED --sort -lastModifiedDate"
+	if !legacy {
+		shortUsage = "asc " + prefix + " placements list " + parents.usage() + " [flags]"
+		longHelp = canonicalPlacementsListHelp
+	}
 	return &ffcli.Command{
 		Name: "list", ShortHelp: "List asset placements for " + label + ".",
-		ShortUsage: "asc " + prefix + " placements list [flags]", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		LongHelp: "List asset placements for " + label + ". These placement reads are documented in Apple's published OpenAPI 4.5.1. Apple enforces availability and permissions for the selected localization. Empty data means no matching asset is assigned. JSON preserves Apple's full envelope and included media. Filter and sort flags cannot be combined with --next.\n\nExamples:\n  asc " + prefix + " placements list --localization-id ID --placement-type " + listTypes[0] + "\n  asc " + prefix + " placements list --localization-id ID --placement-type " + listTypes[1] + " --include image,video\n  asc " + prefix + " placements list --localization-id ID --paginate --output table\n  asc " + prefix + " placements list --localization-id ID --state FAILED --sort -lastModifiedDate",
+		ShortUsage: shortUsage, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, LongHelp: longHelp,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
 				return d.UsageErrorf(prefix+" placements list: %v", err)
@@ -54,12 +65,24 @@ func creativePlacementsListCommand(d *Deps, resource, prefix, label string) *ffc
 			if err := d.ValidatePaginationFlags(ctx, fs, prefix+" placements list", 200, append([]string{"placement-type", "placement-group", "include", "limit"}, filters.Names()...)...); err != nil {
 				return err
 			}
-			localizationID := strings.TrimSpace(*id)
-			if *next == "" && localizationID == "" {
-				return d.UsageError(prefix + " placements list: --localization-id is required")
-			}
-			kinds, err := validatedPlacementCSV(*kind, listTypes)
+			parent, localizationID, assetFilter, err := parents.listParent(*next != "")
 			if err != nil {
+				return d.UsageError(prefix + " placements list: " + err.Error())
+			}
+			if parent.resource == "retentionMessageVersions" {
+				if name := firstSetFlag(fs, "placement-type", "placement-group", "state", "placement-id", "sort", "limit", "next", "paginate"); name != "" {
+					return d.UsageErrorf(prefix+" placements list: --%s is not supported with --%s; a retention message version has at most one placement", name, parent.flag)
+				}
+			}
+			allowedTypes := listTypes
+			if !legacy && parent.resource != "" && parent.resource != "appAssetLibraryImages" && parent.resource != "appAssetLibraryVideos" {
+				allowedTypes = creativePlacementFilterTypes(parent.resource)
+			}
+			kinds, err := validatedPlacementCSV(*kind, allowedTypes)
+			if err != nil {
+				if !legacy {
+					return d.UsageErrorf(prefix+" placements list: --placement-type %v; allowed with --%s: %s", err, parent.flag, strings.Join(allowedTypes, ", "))
+				}
 				return d.UsageErrorf(prefix+" placements list: --placement-type %v", err)
 			}
 			groups, err := placementIDsCSV(*group)
@@ -81,9 +104,15 @@ func creativePlacementsListCommand(d *Deps, resource, prefix, label string) *ffc
 			target := *next
 			if target == "" {
 				if !placementLocalizationID.MatchString(localizationID) {
-					return d.UsageError(prefix + " placements list: --localization-id must be a resource ID")
+					return d.UsageError(prefix + " placements list: --" + parent.flag + " must be a resource ID")
 				}
-				target = "/v1/" + resource + "/" + url.PathEscape(localizationID) + "/placements"
+				target = "/v1/" + parent.resource + "/" + url.PathEscape(localizationID) + "/placements"
+				if parent.resource == "retentionMessageVersions" {
+					target = strings.TrimSuffix(target, "s")
+				}
+				if assetFilter.flag != "" {
+					q.Set("filter["+strings.TrimSuffix(assetFilter.flag, "-id")+"]", assetFilter.id)
+				}
 				if kinds != "" {
 					q.Set("filter[placementType]", kinds)
 				}
@@ -120,11 +149,15 @@ func creativePlacementsListCommand(d *Deps, resource, prefix, label string) *ffc
 			if err != nil {
 				return fmt.Errorf(prefix+" placements list: %w", err)
 			}
-			headers, rows, err := asc.CreativePlacementRows(response)
+			rows := asc.CreativePlacementRows
+			if parent.resource == "retentionMessageVersions" {
+				rows = asc.CreativePlacementResourceRows
+			}
+			headers, tableRows, err := rows(response)
 			if err != nil {
 				return err
 			}
-			return d.PrintOutputRows(json.RawMessage(response), *output.Output, *output.Pretty, headers, rows)
+			return d.PrintOutputRows(json.RawMessage(response), *output.Output, *output.Pretty, headers, tableRows)
 		},
 	}
 }

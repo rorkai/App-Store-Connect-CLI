@@ -519,8 +519,8 @@ Every file is uploaded before any is placed, so a failed upload leaves the
 localization unchanged. If a later step fails, the command exits non-zero and
 the receipt keeps each file's `assetId`, `placementId` and `state`, with
 `complete: false`. Uploaded media is never deleted automatically. Inspect with
-`asc localizations placements list`, then finish with
-`asc localizations placements create` and `reorder`.
+`asc asset-library placements list`, then finish with
+`asc asset-library placements create` and `reorder`.
 
 ### Download Screenshots
 
@@ -570,7 +570,7 @@ asc screenshots delete --id "SCREENSHOT_ID" --confirm --prune-library
 
 `kept` means Apple still lists a placement for the image. Right after the
 delete that can be the placement just removed; check again later with
-`asc asset-library images placements --id "SCREENSHOT_ID"` before deleting the
+`asc asset-library placements list --image-id "SCREENSHOT_ID"` before deleting the
 image with `asc asset-library images delete`.
 
 ## Complete Example Workflow

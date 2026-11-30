@@ -112,7 +112,7 @@ func TestScreenshotsDeletePruneLibraryReportsImageDeleteFailure(t *testing.T) {
 	if machineCode != code || out != stdout || len(reg.Requests()) != 8 {
 		t.Fatalf("JSON mode changed outcome: exit %d, stdout %q, requests %v", machineCode, out, reg.Requests())
 	}
-	if hint := envelope.Error.Hint; !strings.Contains(hint, "asc asset-library images placements --id IMAGE_ID --paginate") ||
+	if hint := envelope.Error.Hint; !strings.Contains(hint, "asc asset-library placements list --image-id IMAGE_ID --paginate") ||
 		!strings.Contains(hint, "asc asset-library images delete --id IMAGE_ID --confirm") || strings.Contains(machine, "shot-1") {
 		t.Fatalf("missing safe image-only recovery: %s", machine)
 	}
@@ -153,12 +153,12 @@ func TestScreenshotsDeletePruneLibraryKeepsImageOnUnclearAnswer(t *testing.T) {
 			if err == nil {
 				t.Fatalf("screenshots delete succeeded, want it to keep the image and fail; stdout: %s", stdout)
 			}
-			if !strings.Contains(err.Error(), `asc asset-library images placements --id "shot-1"`) {
+			if !strings.Contains(err.Error(), `asc asset-library placements list --image-id "shot-1"`) {
 				t.Fatalf("error = %q, want it to point at the placements check", err.Error())
 			}
 
 			hint := shared.JSONRecoveryHint(err)
-			if !strings.Contains(hint, "asc asset-library images placements --id IMAGE_ID --paginate") || strings.Contains(hint, "images delete") || strings.Contains(hint, "shot-1") {
+			if !strings.Contains(hint, "asc asset-library placements list --image-id IMAGE_ID --paginate") || strings.Contains(hint, "images delete") || strings.Contains(hint, "shot-1") {
 				t.Fatalf("missing safe inspect-only recovery %q", hint)
 			}
 			if strings.Contains(err.Error(), `images delete --id "shot-1" --confirm`) {

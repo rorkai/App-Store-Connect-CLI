@@ -71,7 +71,7 @@ func uploadToLocalization(ctx context.Context, d *shared.Deps, client *asc.Clien
 		return nil, err
 	}
 	if total := len(existing) + len(upload.Files); total > maxCount {
-		return nil, fmt.Errorf("placement group %s allows %d placement(s) for %s; the localization has %d and this upload adds %d. Remove placements with asc localizations placements delete, or upload fewer files", group, maxCount, upload.PlacementType, len(existing), len(upload.Files))
+		return nil, fmt.Errorf("placement group %s allows %d placement(s) for %s; the localization has %d and this upload adds %d. Remove placements with asc asset-library placements delete, or upload fewer files", group, maxCount, upload.PlacementType, len(existing), len(upload.Files))
 	}
 	files, err := prepareLibraryFiles(ctx, d, upload, group, reference)
 	defer func() {
@@ -110,8 +110,8 @@ func uploadToLocalization(ctx context.Context, d *shared.Deps, client *asc.Clien
 	if len(placementIDs) > 1 {
 		result.OrderingRequestID, err = d.OrderLibraryPlacements(ctx, client, localizationResource, upload.LocalizationID, group, placementIDs)
 		if err != nil {
-			failure := fmt.Errorf("%d placed in %s, but they could not be put in order: %w. Inspect with %s, then use asc localizations placements reorder", len(result.Items), group, err, placementInspection(result))
-			return result, shared.WithJSONRecoveryHint(failure, "The assets were placed. Inspect their order with asc localizations placements list --localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Correct only the order with asc localizations placements reorder --localization-id LOCALIZATION_ID --placement-group GROUP --placement-ids PLACEMENT_IDS.")
+			failure := fmt.Errorf("%d placed in %s, but they could not be put in order: %w. Inspect with %s, then use asc asset-library placements reorder", len(result.Items), group, err, placementInspection(result))
+			return result, shared.WithJSONRecoveryHint(failure, "The assets were placed. Inspect their order with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Correct only the order with asc asset-library placements reorder --version-localization-id LOCALIZATION_ID --placement-group GROUP --placement-ids PLACEMENT_IDS.")
 		}
 	}
 	result.Ordered, result.Complete = true, true
@@ -147,8 +147,8 @@ func placeLibraryFiles(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		placementID, state, err := d.CreateLibraryPlacement(ctx, client, localizationResource, upload.LocalizationID, relationship, item.AssetID, upload.PlacementType, result.PlacementGroup)
 		if err != nil {
 			item.State, item.Error = "placement-failed", err.Error()
-			failure := fmt.Errorf("place %s: %w (%d of %d file(s) uploaded, %d placed; the receipt lists every asset. Inspect with %s before retrying, then place the rest with asc localizations placements create)", item.FileName, err, len(result.Items), len(result.Items), i, placementInspection(result))
-			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded. Inspect the existing placements with asc localizations placements list --localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc localizations placements create --localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id.")
+			failure := fmt.Errorf("place %s: %w (%d of %d file(s) uploaded, %d placed; the receipt lists every asset. Inspect with %s before retrying, then place the rest with asc asset-library placements create)", item.FileName, err, len(result.Items), len(result.Items), i, placementInspection(result))
+			return shared.WithJSONRecoveryHint(failure, "The assets were uploaded. Inspect the existing placements with asc asset-library placements list --version-localization-id LOCALIZATION_ID --placement-group GROUP --paginate. Using the receipt, create only missing placements with asc asset-library placements create --version-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type TYPE --placement-group GROUP. For a video use --video-id VIDEO_ID instead of --image-id.")
 		}
 		item.PlacementID, item.PlacementState, item.State = placementID, state, "placed"
 	}
@@ -156,7 +156,7 @@ func placeLibraryFiles(ctx context.Context, d *shared.Deps, client *asc.Client, 
 }
 
 func placementInspection(result *asc.AssetLibraryLocalizationUploadResult) string {
-	return fmt.Sprintf("asc localizations placements list --localization-id %s --placement-group %s --sort placementGroupPosition", result.VersionLocalizationID, result.PlacementGroup)
+	return fmt.Sprintf("asc asset-library placements list --version-localization-id %s --placement-group %s --sort placementGroupPosition", result.VersionLocalizationID, result.PlacementGroup)
 }
 
 func prepareLibraryFiles(ctx context.Context, d *shared.Deps, upload LocalizationUpload, group string, reference []byte) ([]libraryFile, error) {

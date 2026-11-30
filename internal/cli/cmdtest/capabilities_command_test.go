@@ -70,13 +70,10 @@ func TestRun_CapabilitiesJSONReportsKnownGaps(t *testing.T) {
 		assertCapability(t, resp, "Asset Library media and specifications", "cli-supported", command)
 	}
 	for _, command := range []string{
-		"asc localizations placements list",
-		"asc localizations placements view",
-		"asc localizations placements reorder",
-		"asc localizations placements swap --confirm",
-		"asc product-pages custom-pages localizations placements",
-		"asc product-pages experiments treatments localizations placements",
-		"asc app-events localizations placements",
+		"asc asset-library placements list",
+		"asc asset-library placements view",
+		"asc asset-library placements reorder",
+		"asc asset-library placements swap --confirm",
 	} {
 		assertCapability(t, resp, "Localized header and search image assignment", "cli-supported", command)
 	}

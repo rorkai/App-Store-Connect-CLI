@@ -15,11 +15,11 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
-var libraryReuseContexts = []struct{ path, resource, relationship string }{
-	{"localizations", "appStoreVersionLocalizations", "appStoreVersionLocalization"},
-	{"product-pages custom-pages localizations", "appCustomProductPageLocalizations", "appCustomProductPageLocalization"},
-	{"product-pages experiments treatments localizations", "appStoreVersionExperimentTreatmentLocalizations", "appStoreVersionExperimentTreatmentLocalization"},
-	{"app-events localizations", "appEventLocalizations", "appEventLocalization"},
+var libraryReuseContexts = []struct{ flag, resource, relationship string }{
+	{"--version-localization-id", "appStoreVersionLocalizations", "appStoreVersionLocalization"},
+	{"--custom-page-localization-id", "appCustomProductPageLocalizations", "appCustomProductPageLocalization"},
+	{"--treatment-localization-id", "appStoreVersionExperimentTreatmentLocalizations", "appStoreVersionExperimentTreatmentLocalization"},
+	{"--event-localization-id", "appEventLocalizations", "appEventLocalization"},
 }
 
 func libraryReuseJSON(t *testing.T, value any) string {
@@ -50,27 +50,40 @@ func libraryReuseDeletedIDs(reg *asctest.Registry) []string {
 }
 
 func TestLibraryReuseCreateContexts(t *testing.T) {
-	for _, c := range libraryReuseContexts {
+	contexts := append(libraryReuseContexts, struct{ flag, resource, relationship string }{"--retention-message-version-id", "retentionMessageVersions", "retentionMessageVersion"})
+	for _, c := range contexts {
 		t.Run(c.resource, func(t *testing.T) {
 			setupAuth(t)
-			kind := "APP_PREVIEW"
+			kind, media, mediaType := "APP_PREVIEW", "video", "appAssetLibraryVideos"
 			group := "IPHONE_DUO_PROFILE"
-			if c.resource == "appEventLocalizations" {
+			switch c.resource {
+			case "appEventLocalizations":
 				kind = "EVENT_DETAILS_PAGE_ASSET"
 				group = "DEFAULT_PROFILE"
+			case "retentionMessageVersions":
+				kind, media, mediaType = "RETENTION_MESSAGE_ASSET", "image", "appAssetLibraryImages"
+				group = "DEFAULT_PROFILE"
 			}
-			want := map[string]any{"data": map[string]any{"type": "appAssetLibraryPlacements", "attributes": map[string]any{"placementType": kind, "placementGroup": group}, "relationships": map[string]any{"video": map[string]any{"data": map[string]any{"type": "appAssetLibraryVideos", "id": "video"}}, c.relationship: map[string]any{"data": map[string]any{"type": c.resource, "id": "loc"}}}}}
+			want := map[string]any{"data": map[string]any{"type": "appAssetLibraryPlacements", "attributes": map[string]any{"placementType": kind, "placementGroup": group}, "relationships": map[string]any{media: map[string]any{"data": map[string]any{"type": mediaType, "id": media}}, c.relationship: map[string]any{"data": map[string]any{"type": c.resource, "id": "loc"}}}}}
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(asctest.POST("/v1/appAssetLibraryPlacements").JSONBody(libraryReuseJSON(t, want)),
 				asctest.JSON(201, `{"data":{"id":"placement","type":"appAssetLibraryPlacements","attributes":{"state":"ACTIVE"}}}`))
-			args := append(strings.Fields(c.path), "placements", "create", "--localization-id", "loc", "--video-id", "video", "--placement-type", kind)
+			args := append([]string{"asset-library", "placements"}, "create", c.flag, "loc", "--"+media+"-id", media, "--placement-type", kind)
 			if group != "DEFAULT_PROFILE" {
 				args = append(args, "--placement-group", group)
 			}
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			var receipt map[string]any
-			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt["videoId"] != "video" || receipt["placementGroup"] != group || receipt["created"] != true {
+			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt[media+"Id"] != media || receipt["placementGroup"] != group || receipt["created"] != true {
+				t.Fatalf("output=%s stderr=%s error=%v", stdout, stderr, err)
+			}
+			// A retention receipt matches the retention-messages command and names no localization.
+			parentKey, otherKey := "localizationId", "retentionMessageVersionId"
+			if c.resource == "retentionMessageVersions" {
+				parentKey, otherKey = otherKey, parentKey
+			}
+			if _, mislabeled := receipt[otherKey]; receipt[parentKey] != "loc" || mislabeled {
 				t.Fatalf("output=%s stderr=%s error=%v", stdout, stderr, err)
 			}
 		})
@@ -87,7 +100,7 @@ func TestLibraryReuseOrderContexts(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.POST("/v1/appAssetLibraryPlacementOrderingRequests").JSONBody(libraryReuseJSON(t, want)),
 				asctest.JSON(201, `{"data":{"type":"appAssetLibraryPlacementOrderingRequests","id":"order"},"included":[{"type":"appAssetLibraryPlacements","id":"second"}]}`))
-			args := append(strings.Fields(c.path), "placements", "reorder", "--localization-id", "loc", "--placement-group", group, "--placement-ids", "second,first")
+			args := append([]string{"asset-library", "placements"}, "reorder", c.flag, "loc", "--placement-group", group, "--placement-ids", "second,first")
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			var receipt map[string]any
 			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt["id"] != "order" || receipt["reordered"] != true || !reflect.DeepEqual(receipt["placementIds"], []any{"second", "first"}) {
@@ -99,16 +112,16 @@ func TestLibraryReuseOrderContexts(t *testing.T) {
 
 func TestLibraryReuseUsageBeforeAuth(t *testing.T) {
 	for _, args := range [][]string{
-		{"create", "--localization-id", "loc", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
-		{"create", "--localization-id", "loc", "--video-id", "video", "--placement-type", "APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE"},
-		{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_PREVIEW", "--placement-group", "IPHONE_DUO_PROFILE"},
-		{"create", "--localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
-		{"reorder", "--localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "a,a"},
-		{"reorder", "--localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "a,"},
-		{"reorder", "--localization-id", "loc", "--placement-ids", "a,b"},
+		{"create", "--version-localization-id", "loc", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+		{"create", "--version-localization-id", "loc", "--video-id", "video", "--placement-type", "APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE"},
+		{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_PREVIEW", "--placement-group", "IPHONE_DUO_PROFILE"},
+		{"create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "APP_SCREENSHOT"},
+		{"reorder", "--version-localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "a,a"},
+		{"reorder", "--version-localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "a,"},
+		{"reorder", "--version-localization-id", "loc", "--placement-ids", "a,b"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			stdout, stderr, err := runLibraryReuse(t, append([]string{"localizations", "placements"}, args...)...)
+			stdout, stderr, err := runLibraryReuse(t, append([]string{"asset-library", "placements"}, args...)...)
 			if !isUsageClassError(err) || stdout != "" || stderr == "" {
 				t.Fatalf("expected usage: %s %s %v", stdout, stderr, err)
 			}
@@ -154,7 +167,7 @@ func TestLibraryReuseNewReadsPreserveEnvelope(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.GET("/v1/"+c.resource+"/loc/placements", "filter[placementGroup]="+group, "filter[placementType]="+kind, "include=image,video"),
 				asctest.JSON(200, body))
-			args := append(strings.Fields(c.path), "placements", "list", "--localization-id", "loc", "--placement-type", kind, "--placement-group", group, "--include", "image,video")
+			args := append([]string{"asset-library", "placements"}, "list", c.flag, "loc", "--placement-type", kind, "--placement-group", group, "--include", "image,video")
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			var got, want any
 			_ = json.Unmarshal([]byte(stdout), &got)
@@ -184,7 +197,7 @@ func TestLibraryReuseScreenshotImageAndCreativeVideo(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.POST("/v1/appAssetLibraryPlacements").JSONBody(libraryReuseJSON(t, want)),
 				asctest.JSON(201, `{"data":{"type":"appAssetLibraryPlacements","id":"placement"}}`))
-			stdout, stderr, err := runLibraryReuse(t, "localizations", "placements", "create", "--localization-id", "loc", tc.mediaFlag, "asset", "--placement-type", tc.kind, "--placement-group", tc.group)
+			stdout, stderr, err := runLibraryReuse(t, "asset-library", "placements", "create", "--version-localization-id", "loc", tc.mediaFlag, "asset", "--placement-type", tc.kind, "--placement-group", tc.group)
 			if err != nil || stderr != "" || stdout == "" {
 				t.Fatalf("failed=%s %s %v", stdout, stderr, err)
 			}
@@ -202,56 +215,51 @@ func TestLibraryReuseOrderRefusesFalseSuccess(t *testing.T) {
 	}{{403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Denied"}]}`}, {201, `{"data":{}}`}, {201, `{"data":{"type":"appAssetLibraryPlacements","id":"wrong"}}`}} {
 		reg.Register(asctest.POST("/v1/appAssetLibraryPlacementOrderingRequests").JSONBody(`{"data":{"type":"appAssetLibraryPlacementOrderingRequests","attributes":{"placementGroup":"IPHONE_DUO_PROFILE"},"relationships":{"appStoreVersionLocalization":{"data":{"type":"appStoreVersionLocalizations","id":"loc"}},"orderedPlacements":{"data":[{"type":"appAssetLibraryPlacements","id":"first"},{"type":"appAssetLibraryPlacements","id":"second"}]}}}}`),
 			asctest.JSON(response.status, response.body))
-		stdout, _, err := runLibraryReuse(t, "localizations", "placements", "reorder", "--localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "first,second")
+		stdout, _, err := runLibraryReuse(t, "asset-library", "placements", "reorder", "--version-localization-id", "loc", "--placement-group", "IPHONE_DUO_PROFILE", "--placement-ids", "first,second")
 		if err == nil || stdout != "" {
 			t.Fatalf("false ordering success: %s %v", stdout, err)
 		}
 	}
 }
 
-// Event examples must be runnable for the event contract, including its group.
-func TestLibraryReuseEventHelpExamples(t *testing.T) {
+// Agents copy list examples verbatim, so every one must run as written.
+func TestLibraryReuseListHelpExamplesRun(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	for _, query := range [][]string{
-		{"filter[placementType]=EVENT_CARD_ASSET"},
-		{"filter[placementType]=EVENT_DETAILS_PAGE_ASSET", "include=image,video"},
-		{"limit=200"},
-		{"filter[state]=FAILED", "sort=-lastModifiedDate"},
+	for _, route := range []struct {
+		path  string
+		query []string
+	}{
+		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"filter[placementType]=PRODUCT_PAGE_HEADER_ASSET"}},
+		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"include=image,video", "limit=200"}},
+		{"/v1/appCustomProductPageLocalizations/LOCALIZATION_ID/placements", []string{"filter[state]=FAILED", "sort=-lastModifiedDate"}},
+		{"/v1/appEventLocalizations/LOCALIZATION_ID/placements", []string{"filter[placementType]=EVENT_CARD_ASSET"}},
+		{"/v1/retentionMessageVersions/VERSION_ID/placement", []string{"include=image"}},
+		{"/v1/appAssetLibraryImages/IMAGE_ID/placements", []string{"limit=200"}},
+		{"/v1/appStoreVersionLocalizations/LOCALIZATION_ID/placements", []string{"filter[image]=IMAGE_ID"}},
 	} {
-		reg.Register(asctest.GET("/v1/appEventLocalizations/ID/placements", query...), asctest.JSON(200, `{"data":[]}`))
+		body := `{"data":[]}`
+		if strings.HasSuffix(route.path, "/placement") {
+			body = `{"data":null}`
+		}
+		reg.Register(asctest.GET(route.path, route.query...), asctest.JSON(200, body))
 	}
-	for _, operation := range []string{"list"} {
-		command := RootCommand("dev")
-		for _, name := range []string{"app-events", "localizations", "placements", operation} {
-			var found *ffcli.Command
-			for _, child := range command.Subcommands {
-				if child.Name == name {
-					found = child
-					break
-				}
-			}
-			if found == nil {
-				t.Fatalf("missing command %s", name)
-			}
-			command = found
+	command := findSubcommand(RootCommand("dev"), "asset-library", "placements", "list")
+	examples := 0
+	for _, line := range strings.Split(command.LongHelp, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "asc ") {
+			continue
 		}
-		examples := 0
-		for _, line := range strings.Split(command.LongHelp, "\n") {
-			line = strings.TrimSpace(line)
-			if !strings.HasPrefix(line, "asc ") {
-				continue
-			}
-			examples++
-			_, stderr, err := runLibraryReuse(t, strings.Fields(line)[1:]...)
-			if err != nil || stderr != "" {
-				t.Errorf("unusable help example %q: %s %v", line, stderr, err)
-			}
+		examples++
+		_, stderr, err := runLibraryReuse(t, strings.Fields(line)[1:]...)
+		if err != nil || stderr != "" {
+			t.Errorf("unusable help example %q: %s %v", line, stderr, err)
 		}
-		if examples == 0 {
-			t.Fatalf("%s help has no runnable examples", operation)
-		}
+	}
+	if examples != 7 || len(reg.Requests()) != 7 {
+		t.Fatalf("examples=%d requests=%d", examples, len(reg.Requests()))
 	}
 }
 
@@ -274,7 +282,7 @@ func TestLibraryReuseAtomicSwapContexts(t *testing.T) {
 				asctest.JSON(200, `{"data":{"type":"appAssetLibraryPlacements","id":"old","attributes":{"placementType":"`+kind+`","placementGroup":"`+group+`"}}}`))
 			reg.Register(asctest.POST("/v1/appAssetLibraryPlacements").JSONBody(libraryReuseJSON(t, want)),
 				asctest.JSON(201, `{"data":{"type":"appAssetLibraryPlacements","id":"new","attributes":{"state":"ACTIVE"}}}`))
-			args := append(strings.Fields(c.path), "placements", "swap", "--localization-id", "loc", "--placement-id", "old", "--video-id", "video", "--placement-type", kind, "--confirm")
+			args := append([]string{"asset-library", "placements"}, "swap", c.flag, "loc", "--placement-id", "old", "--video-id", "video", "--placement-type", kind, "--confirm")
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			var receipt map[string]any
 			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt["id"] != "new" || receipt["swapped"] != true || receipt["previousPlacementId"] != "old" || receipt["videoId"] != "video" || receipt["placementGroup"] != group {
@@ -293,7 +301,7 @@ func TestLibraryReuseSwapStopsWhenExistingPlacementCannotBeRead(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/appAssetLibraryPlacements/old"),
 		asctest.JSON(404, `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"missing"}]}`))
-	stdout, _, err := runLibraryReuse(t, "localizations", "placements", "swap", "--localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "APP_SCREENSHOT", "--confirm")
+	stdout, _, err := runLibraryReuse(t, "asset-library", "placements", "swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "APP_SCREENSHOT", "--confirm")
 	if err == nil || stdout != "" || !strings.Contains(err.Error(), "placements swap: read placement old") {
 		t.Fatalf("stdout=%q err=%v", stdout, err)
 	}
@@ -307,7 +315,7 @@ func TestLibraryReuseBulkRemovalContexts(t *testing.T) {
 			reg.Install()
 			reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/first"), asctest.JSON(204, ""))
 			reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/second"), asctest.JSON(204, ""))
-			args := append(strings.Fields(c.path), "placements", "delete", "--placement-ids", "first,second", "--confirm")
+			args := append([]string{"asset-library", "placements"}, "delete", "--placement-ids", "first,second", "--confirm")
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			calls := libraryReuseDeletedIDs(reg)
 			var receipt map[string]any
@@ -325,7 +333,7 @@ func TestLibraryReuseSequentialRemovalPartialReceipt(t *testing.T) {
 	reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/first"), asctest.JSON(204, ""))
 	reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/second"),
 		asctest.JSON(403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Denied"}]}`))
-	stdout, stderr, err := runLibraryReuse(t, "localizations", "placements", "delete", "--placement-ids", "first,second,third", "--confirm")
+	stdout, stderr, err := runLibraryReuse(t, "asset-library", "placements", "delete", "--placement-ids", "first,second,third", "--confirm")
 	calls := libraryReuseDeletedIDs(reg)
 	var receipt map[string]any
 	if err == nil || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt["deleted"] != false || receipt["failedPlacementId"] != "second" || !reflect.DeepEqual(receipt["deletedPlacementIds"], []any{"first"}) || !reflect.DeepEqual(calls, []string{"first", "second"}) {
@@ -337,17 +345,17 @@ func TestLibraryReuseSwapBulkUsageBeforeHTTP(t *testing.T) {
 	setupAuth(t)
 	asctest.NewRegistry(t).Install()
 	for _, args := range [][]string{
-		{"swap", "--localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
-		{"swap", "--localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
-		{"swap", "--localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
-		{"swap", "--localization-id", "loc", "--placement-id", "../old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+		{"swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--video-id", "video", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+		{"swap", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+		{"swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+		{"swap", "--version-localization-id", "loc", "--placement-id", "../old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
 		{"delete", "--id", "one", "--placement-ids", "first,second", "--confirm"},
 		{"delete", "--placement-ids", "first,first", "--confirm"},
 		{"delete", "--placement-ids", "first,", "--confirm"},
 		{"delete", "--placement-ids", "first,second"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			stdout, stderr, err := runLibraryReuse(t, append([]string{"localizations", "placements"}, args...)...)
+			stdout, stderr, err := runLibraryReuse(t, append([]string{"asset-library", "placements"}, args...)...)
 			if !isUsageClassError(err) || stdout != "" || stderr == "" {
 				t.Fatalf("usage=%s %s %v", stdout, stderr, err)
 			}
@@ -381,9 +389,9 @@ func TestLibraryReuseSwapBulkFailureDoesNotFallBack(t *testing.T) {
 			} else {
 				reg.Register(asctest.DELETE("/v1/appAssetLibraryPlacements/one"), asctest.JSON(response.status, response.body))
 			}
-			args := []string{"localizations", "placements", operation}
+			args := []string{"asset-library", "placements", operation}
 			if operation == "swap" {
-				args = append(args, "--localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm")
+				args = append(args, "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm")
 			} else {
 				args = append(args, "--placement-ids", "one,two", "--confirm")
 			}
@@ -426,10 +434,10 @@ func TestLibraryReuseSwapAndBulkHumanReceipts(t *testing.T) {
 	}
 	for _, format := range []string{"table", "markdown"} {
 		for _, args := range [][]string{
-			{"swap", "--localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
+			{"swap", "--version-localization-id", "loc", "--placement-id", "old", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--confirm"},
 			{"delete", "--placement-ids", "one,two", "--confirm"},
 		} {
-			args = append(append([]string{"localizations", "placements"}, args...), "--output", format)
+			args = append(append([]string{"asset-library", "placements"}, args...), "--output", format)
 			stdout, stderr, err := runLibraryReuse(t, args...)
 			if err != nil || stderr != "" || !strings.Contains(stdout, "true") {
 				t.Fatalf("human receipt=%s %s %v", stdout, stderr, err)
@@ -444,7 +452,7 @@ func TestLibraryReuseEventReorderRejectedBeforeHTTP(t *testing.T) {
 	setupAuth(t)
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	_, _, err := runLibraryReuse(t, "app-events", "localizations", "placements", "reorder", "--localization-id", "loc", "--placement-group", "DEFAULT_PROFILE", "--placement-ids", "one,two")
+	_, _, err := runLibraryReuse(t, "asset-library", "placements", "reorder", "--event-localization-id", "loc", "--placement-group", "DEFAULT_PROFILE", "--placement-ids", "one,two")
 	requests := len(reg.Requests())
 	if err == nil || requests != 0 {
 		t.Fatalf("event reorder must be unavailable before HTTP: err=%v requests=%d", err, requests)

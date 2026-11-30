@@ -206,7 +206,7 @@ func mediaPlacementCheck(placement MediaPlacement) (CheckResult, bool) {
 		check.ID = CheckMediaDeliveryFailed
 		check.Severity = SeverityError
 		check.Message = subject + " failed processing" + details
-		check.Remediation = "Replace the failed placement, or remove it with `asc localizations placements delete --id \"PLACEMENT_ID\" --confirm`"
+		check.Remediation = "Replace the failed placement, or remove it with `asc asset-library placements delete --id \"PLACEMENT_ID\" --confirm`"
 	case mediaDeliveryPending:
 		check.ID = CheckMediaDeliveryPending
 		check.Severity = SeverityWarning

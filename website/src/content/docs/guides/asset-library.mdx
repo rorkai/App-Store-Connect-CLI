@@ -20,7 +20,7 @@ asc asset-library videos list --library-id LIBRARY_ID --paginate
 asc asset-library specs
 ```
 
-Use `images view --id IMAGE_ID` or `videos view --id VIDEO_ID` to inspect one asset. Use `images placements --id IMAGE_ID` or `videos placements --id VIDEO_ID` to inspect its usage; both accept `--placement-type`, `--placement-group`, `--state`, `--placement-id`, the four localization filters, `--sort`, and the other media type's ID filter (`--video-id` on images, `--image-id` on videos). JSON reads preserve Apple's resource envelope, including unknown fields. Collection commands support `--limit`, `--next`, and `--paginate`; `--output table` or `--output markdown` provides human-readable output.
+Use `images view --id IMAGE_ID` or `videos view --id VIDEO_ID` to inspect one asset. Use `placements list --image-id IMAGE_ID` or `placements list --video-id VIDEO_ID` to see where an asset is placed; see [Reuse media in localized placements](#reuse-media-in-localized-placements). JSON reads preserve Apple's resource envelope, including unknown fields. Collection commands support `--limit`, `--next`, and `--paginate`; `--output table` or `--output markdown` provides human-readable output.
 
 ### Filter and sort collections
 
@@ -102,40 +102,60 @@ Apple validates lifecycle eligibility. These commands do not submit assets for r
 
 ## Reuse media in localized placements
 
-Placement reads, creation, swaps, and deletion are available under four command groups. Reordering is available only for version, CPP, and PPO localizations:
+All placement commands live under `asc asset-library placements`. Each `list`, `create`, `swap`, and `reorder` call takes exactly one parent flag, named after the resource that owns the placement:
 
-| Context | Command group |
-| --- | --- |
-| App version localization | `asc localizations placements` |
-| Custom product page localization | `asc product-pages custom-pages localizations placements` |
-| Product page optimization treatment localization | `asc product-pages experiments treatments localizations placements` |
-| In-App Event localization | `asc app-events localizations placements` |
+| Parent | Flag | list | create | swap | reorder |
+| --- | --- | --- | --- | --- | --- |
+| App version localization | `--version-localization-id` | yes | yes | yes | yes |
+| Custom product page localization | `--custom-page-localization-id` | yes | yes | yes | yes |
+| Product page optimization treatment localization | `--treatment-localization-id` | yes | yes | yes | yes |
+| In-App Event localization | `--event-localization-id` | yes | yes | yes | no |
+| Retention message version | `--retention-message-version-id` | yes | yes | no | no |
+| Asset Library image or video ("where is this asset placed") | `--image-id` / `--video-id` | yes | | | |
 
-Use the localization ID for the selected context, not its parent page, treatment, event, or version ID. `view` is the exception: it reads one placement by `--id` and accepts `--include` and `--fields`, printing Apple's full envelope in JSON. Because Apple's endpoint has no localization parent, it does not check which localization owns the placement.
+Use the localization ID, not its parent page, treatment, event, or version ID. Zero or two parent flags is a usage error that lists every option. On `list`, `--image-id` or `--video-id` next to a localization parent narrows that localization's placements to the asset. `view` and `delete` take placement IDs only; because Apple's placement endpoint has no localization parent, they do not check which localization owns a placement.
 
 ```bash
-asc localizations placements list --localization-id LOCALIZATION_ID \
+asc asset-library placements list --version-localization-id LOCALIZATION_ID \
   --include image,video --sort placementGroupPosition --paginate
-asc localizations placements view --id PLACEMENT_ID --include image,video
-asc localizations placements create --localization-id LOCALIZATION_ID \
+asc asset-library placements list --image-id IMAGE_ID --paginate
+asc asset-library placements view --id PLACEMENT_ID --include image,video
+asc asset-library placements create --version-localization-id LOCALIZATION_ID \
   --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET
-asc localizations placements create --localization-id LOCALIZATION_ID \
+asc asset-library placements create --version-localization-id LOCALIZATION_ID \
   --video-id VIDEO_ID --placement-type APP_PREVIEW --placement-group IPHONE_DUO_PROFILE
-asc app-events localizations placements create --localization-id EVENT_LOCALIZATION_ID \
+asc asset-library placements create --event-localization-id EVENT_LOCALIZATION_ID \
   --image-id IMAGE_ID --placement-type EVENT_CARD_ASSET
+asc asset-library placements create --retention-message-version-id VERSION_ID \
+  --image-id IMAGE_ID --placement-type RETENTION_MESSAGE_ASSET
 ```
 
-The `list` and `view` commands for these localizations also accept `--include placements` and `--placements-limit` (1-50), which return placements in Apple's `included` array with the localization. Use the `placements` command groups to filter, sort, or paginate placements.
+The localization `list` and `view` commands also accept `--include placements` and `--placements-limit` (1-50), which return placements in Apple's `included` array with the localization. Use `asc asset-library placements list` to filter, sort, or paginate placements.
 
-Supply exactly one `--image-id` or `--video-id`. Screenshots require images; app previews require videos and an explicit device `--placement-group`. Header, search, and event creative media use `DEFAULT_PROFILE`. Header/search types are `PRODUCT_PAGE_HEADER_ASSET` and `APP_STORE_SEARCH_RESULTS_ASSET`. Events accept only `EVENT_CARD_ASSET` and `EVENT_DETAILS_PAGE_ASSET`.
+Supply exactly one `--image-id` or `--video-id` on `create` and `swap`. Screenshots require images; app previews require videos and an explicit device `--placement-group`. Header, search, event, and retention media use `DEFAULT_PROFILE`. Allowed `--placement-type` values depend on the parent, and `create --help` lists them: version localizations accept `PRODUCT_PAGE_HEADER_ASSET`, `APP_STORE_SEARCH_RESULTS_ASSET`, `APP_SCREENSHOT`, `APP_PREVIEW`, and `IMESSAGE_APP_SCREENSHOT`; CPP and PPO localizations accept the same without `IMESSAGE_APP_SCREENSHOT`; events accept `EVENT_CARD_ASSET` and `EVENT_DETAILS_PAGE_ASSET`; retention message versions accept only an image with `RETENTION_MESSAGE_ASSET`. Apple validates media compatibility and available slots.
 
-Version localizations also support `IMESSAGE_APP_SCREENSHOT`. CPP and PPO creation do not support iMessage screenshot assignments. Apple validates media compatibility and available slots. Placement lists accept comma-separated `--placement-type`, `--placement-group`, `--state`, `--image-id`, `--video-id`, and `--placement-id` filters, related `image`, `video`, `appEventLocalization`, `appStoreVersionLocalization`, `appCustomProductPageLocalization`, and `appStoreVersionExperimentTreatmentLocalization` inclusion, and pagination. Each list also filters by the other three localization parents with `--version-localization`, `--custom-page-localization`, `--treatment-localization`, or `--event-localization`. `--sort` accepts `createdDate`, `lastModifiedDate`, and `placementGroupPosition`, with a leading `-` for descending order. Apple validates `--state` values. Filter and sort flags cannot be combined with `--next`. List filters accept the same placement types in all four contexts, including `SEARCH_RESULTS_ADS_ASSET` and `TODAY_TAB_ADS_ASSET`. Apple's spec also lists `RETENTION_MESSAGE_ASSET`, but Apple rejects it as a filter value, so the CLI does too. A value that can be filtered is not necessarily one that `create` or `swap` accepts.
+Placement lists accept comma-separated `--placement-type`, `--placement-group`, `--state`, and `--placement-id` filters, related `image`, `video`, `appEventLocalization`, `appStoreVersionLocalization`, `appCustomProductPageLocalization`, `appStoreVersionExperimentTreatmentLocalization`, and `retentionMessageVersion` inclusion, and pagination. `--sort` accepts `createdDate`, `lastModifiedDate`, and `placementGroupPosition`, with a leading `-` for descending order. Apple validates `--state` values. Filter and sort flags cannot be combined with `--next`. Localization lists accept every placement type Apple's spec lists except `RETENTION_MESSAGE_ASSET`, which Apple rejects as a filter value; an invalid value lists the ones allowed for that parent. A value that can be filtered is not necessarily one that `create` or `swap` accepts. A retention message version has at most one placement, so its list accepts only `--include` and the included-field flags.
+
+### Migrate from the deprecated placement commands
+
+The commands below still work and print the same output, plus a one-line stderr warning naming the replacement. Replace `--localization-id` with the parent flag; other flags are unchanged.
+
+| Old command | Use |
+| --- | --- |
+| `asc localizations placements <cmd> --localization-id ID` (deprecated) | `asc asset-library placements <cmd> --version-localization-id ID` |
+| `asc product-pages custom-pages localizations placements <cmd> --localization-id ID` (deprecated) | `asc asset-library placements <cmd> --custom-page-localization-id ID` |
+| `asc product-pages experiments treatments localizations placements <cmd> --localization-id ID` (deprecated) | `asc asset-library placements <cmd> --treatment-localization-id ID` |
+| `asc app-events localizations placements <cmd> --localization-id ID` (deprecated) | `asc asset-library placements <cmd> --event-localization-id ID` |
+| `asc asset-library images placements --id ID` (deprecated) | `asc asset-library placements list --image-id ID` |
+| `asc asset-library videos placements --id ID` (deprecated) | `asc asset-library placements list --video-id ID` |
+
+`view` and `delete` move to `asc asset-library placements view` and `delete` with the same flags. The deprecated localization lists also accepted cross-parent filters such as `--event-localization` on a version localization; the canonical list drops them because a placement belongs to one parent.
 
 ### Replace an existing placement
 
 ```bash
-asc product-pages custom-pages localizations placements swap \
-  --localization-id CPP_LOCALIZATION_ID --placement-id OLD_PLACEMENT_ID \
+asc asset-library placements swap \
+  --custom-page-localization-id CPP_LOCALIZATION_ID --placement-id OLD_PLACEMENT_ID \
   --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET --confirm
 ```
 
@@ -146,17 +166,17 @@ For an already-live version, Apple's website guides users through **Next → Pub
 ### Reorder and remove placements
 
 ```bash
-asc localizations placements reorder --localization-id LOCALIZATION_ID \
+asc asset-library placements reorder --version-localization-id LOCALIZATION_ID \
   --placement-group IPHONE_DUO_PROFILE --placement-ids FIRST_ID,SECOND_ID
-asc localizations placements delete --id PLACEMENT_ID --confirm
-asc localizations placements delete --placement-ids FIRST_ID,SECOND_ID --confirm
+asc asset-library placements delete --id PLACEMENT_ID --confirm
+asc asset-library placements delete --placement-ids FIRST_ID,SECOND_ID --confirm
 ```
 
 Reordering sends unique placement IDs in the requested order for version, CPP, or PPO localizations. Apple validates membership in the localization and group. Omitted placements are not deleted by the CLI. Event placement reordering is not supported.
 
 Multiple removal uses sequential public DELETE requests. It is not atomic: processing stops at the first failure, prints a partial receipt with `deletedPlacementIds` and `failedPlacementId`, and returns a nonzero error. Earlier successful removals are not rolled back. Inspect current state before retrying an uncertain failure.
 
-Placement deletion keeps the library media. IDs control removal; the command does not check that an ID belongs to the command group's localization or placement type.
+Placement deletion keeps the library media. IDs control removal; the command does not check that an ID belongs to a given localization or placement type.
 
 ## Review and publication
 

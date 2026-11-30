@@ -240,6 +240,7 @@
 --custom-code-id
 --custom-page-id
 --custom-page-localization
+--custom-page-localization-id
 --custom-page-version-id
 --custom-product-page-version-fields
 --customer-consented
@@ -328,6 +329,7 @@
 --error-format
 --event-id
 --event-localization
+--event-localization-id
 --event-state
 --event-type
 --events
@@ -839,6 +841,7 @@
 --retention-message-fields
 --retention-message-localization-fields
 --retention-message-version-fields
+--retention-message-version-id
 --retention-offer-fields
 --retention-offer-id
 --retry-backoff
@@ -1049,6 +1052,7 @@
 --transaction-id
 --treatment-id
 --treatment-localization
+--treatment-localization-id
 --trend-months
 --ttl
 --tv-os-privacy-policy
@@ -1091,6 +1095,7 @@
 --version-limit
 --version-localization
 --version-localization-fields
+--version-localization-id
 --version-state
 --version-submission-fields
 --versions-limit

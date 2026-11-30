@@ -12,8 +12,11 @@ import (
 )
 
 func creativePlacementTypes(resource string) []string {
-	if resource == "appEventLocalizations" {
+	switch resource {
+	case "appEventLocalizations":
 		return []string{"EVENT_CARD_ASSET", "EVENT_DETAILS_PAGE_ASSET"}
+	case "retentionMessageVersions":
+		return []string{"RETENTION_MESSAGE_ASSET"}
 	}
 	kinds := []string{"PRODUCT_PAGE_HEADER_ASSET", "APP_STORE_SEARCH_RESULTS_ASSET", "APP_SCREENSHOT", "APP_PREVIEW"}
 	if resource == "appStoreVersionLocalizations" {
@@ -59,23 +62,27 @@ func placementIDsCSV(raw string) ([]string, error) {
 	return values, nil
 }
 
-func creativePlacementReorderCommand(d *Deps, resource, prefix, label string) *ffcli.Command {
+func creativePlacementReorderCommand(d *Deps, parentOptions []placementParent, prefix, label string) *ffcli.Command {
 	fs := d.NewFlagSet("placements reorder", flag.ExitOnError)
-	localization := BindResourceIDFlag(fs, "localization-id", resource, label+" ID or API self-link")
+	parents := bindPlacementParents(fs, parentOptions)
 	group := fs.String("placement-group", "", "Placement group whose assets will be ordered")
 	ids := fs.String("placement-ids", "", "Placement IDs in desired order, comma-separated")
 	output := d.BindOutputFlags(fs)
 	exampleGroup := "IPHONE_DUO_PROFILE"
 	return &ffcli.Command{
-		Name: "reorder", ShortHelp: "Order existing asset library placements within a localization and group.", ShortUsage: "asc " + prefix + " placements reorder --localization-id ID --placement-group GROUP --placement-ids ID1,ID2", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		LongHelp: "Order existing placements for " + label + " using a placement ordering request. Supply unique placement IDs in the desired order and their placement group. Apple validates localization/group membership and whether the resource is editable. This command does not delete media, submit assets for review, or promise publication.\n\nExample:\n  asc " + prefix + " placements reorder --localization-id ID --placement-group " + exampleGroup + " --placement-ids FIRST_ID,SECOND_ID",
+		Name: "reorder", ShortHelp: "Order existing asset library placements within a localization and group.", ShortUsage: "asc " + prefix + " placements reorder " + parents.usage() + " --placement-group GROUP --placement-ids ID1,ID2", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		LongHelp: "Order existing placements for " + label + " using a placement ordering request. Supply unique placement IDs in the desired order and their placement group. Apple validates localization/group membership and whether the resource is editable. This command does not delete media, submit assets for review, or promise publication.\n\nExample:\n  asc " + prefix + " placements reorder " + parents.example() + " --placement-group " + exampleGroup + " --placement-ids FIRST_ID,SECOND_ID",
 		Exec: func(ctx context.Context, args []string) error {
 			if err := ValidateBoundOutputFlags(fs); err != nil {
 				return d.UsageErrorf("placements reorder: %v", err)
 			}
-			locID, placementGroup := strings.TrimSpace(*localization), strings.TrimSpace(*group)
+			parent, locID, given := parents.chosen()
+			if len(parentOptions) > 1 && given != 1 {
+				return d.UsageError("placements reorder: supply exactly one of " + parents.choices(", "))
+			}
+			placementGroup := strings.TrimSpace(*group)
 			if !creativePlacementID.MatchString(locID) {
-				return d.UsageError("placements reorder: --localization-id requires a resource ID")
+				return d.UsageError("placements reorder: --" + parent.flag + " requires a resource ID")
 			}
 			if !creativePlacementID.MatchString(placementGroup) {
 				return d.UsageError("placements reorder: --placement-group is required and must be a group ID")
@@ -91,7 +98,7 @@ func creativePlacementReorderCommand(d *Deps, resource, prefix, label string) *f
 			if err != nil {
 				return fmt.Errorf("placements reorder: %w", err)
 			}
-			requestID, err := d.OrderLibraryPlacements(ctx, client, resource, locID, placementGroup, placementIDs)
+			requestID, err := d.OrderLibraryPlacements(ctx, client, parent.resource, locID, placementGroup, placementIDs)
 			if err != nil {
 				return fmt.Errorf("placements reorder: %w", err)
 			}

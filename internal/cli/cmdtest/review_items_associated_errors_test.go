@@ -77,7 +77,7 @@ func reviewItemsAddAssociatedBody(resource, detail string) string {
 }
 
 func TestReviewItemsAddConflictHintNamesTheNextStep(t *testing.T) {
-	const embeddedAssetHint = "App Store Connect locks an asset that is placed on an app version (`asc localizations placements create`) while that version is in, or goes into, a review submission; the asset is then reviewed with the version, not as its own item. Submit the version with `asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm`, and the assets placed on it go with it."
+	const embeddedAssetHint = "App Store Connect locks an asset that is placed on an app version (`asc asset-library placements create`) while that version is in, or goes into, a review submission; the asset is then reviewed with the version, not as its own item. Submit the version with `asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm`, and the assets placed on it go with it."
 	submission := func(state string) string {
 		return fmt.Sprintf(`{"data":{"type":"reviewSubmissions","id":"submission-1","attributes":{"platform":"IOS","state":%q},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`, state)
 	}

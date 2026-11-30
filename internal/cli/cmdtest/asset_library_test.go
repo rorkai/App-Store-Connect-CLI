@@ -33,7 +33,7 @@ func TestAssetLibraryReads(t *testing.T) {
 		{[]string{"view", "--app", "app-1"}, "/v1/apps/app-1/assetLibrary", `{"data":{"type":"appAssetLibraries","id":"lib-1","relationships":{"images":{"links":{"related":"new"}}}},"future":null}`, nil},
 		{[]string{"images", "list", "--library-id", "lib-1", "--limit", "1"}, "/v1/appAssetLibraries/lib-1/images", `{"data":[{"type":"appAssetLibraryImages","id":"img-1","attributes":{"referenceName":"Header","state":"APPROVED","future":{"new":true}}}],"links":{},"meta":{"paging":{"total":1}}}`, []string{"limit=1"}},
 		{[]string{"images", "view", "--id", "img-1"}, "/v1/appAssetLibraryImages/img-1", `{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"imageAsset":null}}}`, nil},
-		{[]string{"images", "placements", "--id", "img-1"}, "/v1/appAssetLibraryImages/img-1/placements", `{"data":[{"type":"appAssetLibraryPlacements","id":"place-1","attributes":{"placementType":"PRODUCT_PAGE_HEADER_ASSET"}}]}`, nil},
+		{[]string{"placements", "list", "--image-id", "img-1"}, "/v1/appAssetLibraryImages/img-1/placements", `{"data":[{"type":"appAssetLibraryPlacements","id":"place-1","attributes":{"placementType":"PRODUCT_PAGE_HEADER_ASSET"}}]}`, nil},
 		{[]string{"videos", "list", "--library-id", "lib-1"}, "/v1/appAssetLibraries/lib-1/videos", `{"data":[]}`, nil},
 		{[]string{"specs"}, "/v1/appAssetLibraryRefData", `{"data":[{"type":"appAssetLibraryRefData","id":"1","attributes":{"imageSpecs":[],"videoSpecs":[],"future":1}}]}`, nil},
 	} {

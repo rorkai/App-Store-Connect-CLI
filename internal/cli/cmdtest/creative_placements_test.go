@@ -39,7 +39,7 @@ func TestCreativePlacementsPublicRead(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc/placements", "filter[placementType]=PRODUCT_PAGE_HEADER_ASSET,APP_STORE_SEARCH_RESULTS_ASSET", "include=image,video", "limit=1", "sort=placementGroupPosition"),
 				asctest.JSON(200, body))
-			stdout, stderr, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "list", "--localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET,APP_STORE_SEARCH_RESULTS_ASSET", "--include", "image,video", "--sort", "placementGroupPosition", "--limit", "1", "--output", output)
+			stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--version-localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET,APP_STORE_SEARCH_RESULTS_ASSET", "--include", "image,video", "--sort", "placementGroupPosition", "--limit", "1", "--output", output)
 			if err != nil || stderr != "" {
 				t.Fatalf("error=%v stderr=%q", err, stderr)
 			}
@@ -62,32 +62,32 @@ func TestCreativePlacementsPublicRead(t *testing.T) {
 func TestCreativePlacementsUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{},
-		{"--localization-id", "loc", "--placement-type", "HEADER"},
-		{"--localization-id", "loc", "--include", "app"},
-		{"--localization-id", "loc", "--sort", "name"},
-		{"--localization-id", "loc", "--sort", "referenceName"},
-		{"--localization-id", "loc", "--sort", ""},
-		{"--localization-id", "loc", "--state", ""},
-		{"--localization-id", "loc", "--state", "active"},
-		{"--localization-id", "loc", "--image-id", "img,"},
-		{"--localization-id", "loc", "--video-id", "../apps"},
-		{"--localization-id", "loc", "--placement-id", "a b"},
-		{"--localization-id", "loc", "--event-localization", "a/b"},
-		{"--localization-id", "loc", "--limit", "-1"},
-		{"--localization-id", "../apps"},
+		{"--version-localization-id", "loc", "--placement-type", "HEADER"},
+		{"--version-localization-id", "loc", "--include", "app"},
+		{"--version-localization-id", "loc", "--sort", "name"},
+		{"--version-localization-id", "loc", "--sort", "referenceName"},
+		{"--version-localization-id", "loc", "--sort", ""},
+		{"--version-localization-id", "loc", "--state", ""},
+		{"--version-localization-id", "loc", "--state", "active"},
+		{"--version-localization-id", "loc", "--image-id", "img,"},
+		{"--version-localization-id", "loc", "--video-id", "../apps"},
+		{"--version-localization-id", "loc", "--placement-id", "a b"},
+		{"--version-localization-id", "loc", "--limit", "-1"},
+		{"--version-localization-id", "../apps"},
+		{"--version-localization-id", "loc", "--custom-page-localization-id", "page"},
+		{"--version-localization-id", "loc", "--image-id", "img", "--video-id", "vid"},
+		{"--image-id", "img", "--video-id", "vid"},
+		{"--retention-message-version-id", "version", "--paginate"},
+		{"--retention-message-version-id", "version", "--state", "FAILED"},
+		{"--retention-message-version-id", "version", "--image-id", "img"},
 		{"--next", "https://evil.example/v1/apps"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--state", "ASSET_PROCESSING"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--sort", "createdDate"},
-		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--image-id", "img"},
-		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--video-id", "vid"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--placement-id", "place"},
-		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--event-localization", "event"},
-		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--custom-page-localization", "page"},
-		{"--next", "https://api.appstoreconnect.apple.com/v1/apps", "--treatment-localization", "treatment"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			full := append([]string{"localizations", "placements", "list"}, args...)
+			full := append([]string{"asset-library", "placements", "list"}, args...)
 			_, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), full...)
 			if !isUsageClassError(err) || stderr == "" {
 				t.Fatalf("expected usage before auth, got %v %q", err, stderr)
@@ -99,17 +99,17 @@ func TestCreativePlacementsUsage(t *testing.T) {
 // Every placement read shares Apple's enums, so a value must reach the server
 // in any localization context rather than stop as a usage error.
 func TestCreativePlacementsListSendsAppleEnumValues(t *testing.T) {
-	for _, tc := range []struct{ name, command, resource, flag, value, query string }{
-		{"ad types", "localizations", "appStoreVersionLocalizations", "--placement-type", "SEARCH_RESULTS_ADS_ASSET,TODAY_TAB_ADS_ASSET", "filter%5BplacementType%5D=SEARCH_RESULTS_ADS_ASSET%2CTODAY_TAB_ADS_ASSET"},
-		{"event type outside events", "localizations", "appStoreVersionLocalizations", "--placement-type", "EVENT_CARD_ASSET", "filter%5BplacementType%5D=EVENT_CARD_ASSET"},
-		{"store type on events", "app-events localizations", "appEventLocalizations", "--placement-type", "APP_SCREENSHOT", "filter%5BplacementType%5D=APP_SCREENSHOT"},
-		{"iMessage type on treatments", "product-pages experiments treatments localizations", "appStoreVersionExperimentTreatmentLocalizations", "--placement-type", "IMESSAGE_APP_SCREENSHOT", "filter%5BplacementType%5D=IMESSAGE_APP_SCREENSHOT"},
-		{"parent includes", "localizations", "appStoreVersionLocalizations", "--include", "appEventLocalization,appStoreVersionLocalization,appCustomProductPageLocalization,appStoreVersionExperimentTreatmentLocalization,retentionMessageVersion", "include=appEventLocalization%2CappStoreVersionLocalization%2CappCustomProductPageLocalization%2CappStoreVersionExperimentTreatmentLocalization%2CretentionMessageVersion"},
+	for _, tc := range []struct{ name, parent, resource, flag, value, query string }{
+		{"ad types", "--version-localization-id", "appStoreVersionLocalizations", "--placement-type", "SEARCH_RESULTS_ADS_ASSET,TODAY_TAB_ADS_ASSET", "filter%5BplacementType%5D=SEARCH_RESULTS_ADS_ASSET%2CTODAY_TAB_ADS_ASSET"},
+		{"event type outside events", "--version-localization-id", "appStoreVersionLocalizations", "--placement-type", "EVENT_CARD_ASSET", "filter%5BplacementType%5D=EVENT_CARD_ASSET"},
+		{"store type on events", "--event-localization-id", "appEventLocalizations", "--placement-type", "APP_SCREENSHOT", "filter%5BplacementType%5D=APP_SCREENSHOT"},
+		{"iMessage type on treatments", "--treatment-localization-id", "appStoreVersionExperimentTreatmentLocalizations", "--placement-type", "IMESSAGE_APP_SCREENSHOT", "filter%5BplacementType%5D=IMESSAGE_APP_SCREENSHOT"},
+		{"parent includes", "--version-localization-id", "appStoreVersionLocalizations", "--include", "appEventLocalization,appStoreVersionLocalization,appCustomProductPageLocalization,appStoreVersionExperimentTreatmentLocalization,retentionMessageVersion", "include=appEventLocalization%2CappStoreVersionLocalization%2CappCustomProductPageLocalization%2CappStoreVersionExperimentTreatmentLocalization%2CretentionMessageVersion"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/"+tc.resource+"/loc/placements", tc.query), asctest.JSON(200, `{"data":[]}`))
-			args := append(strings.Fields(tc.command), "placements", "list", "--localization-id", "loc", tc.flag, tc.value)
+			args := []string{"asset-library", "placements", "list", tc.parent, "loc", tc.flag, tc.value}
 			stdout, stderr, err := runCreativePlacementsFor(t, reg, args...)
 			requests := reg.Requests()
 			if len(requests) == 1 && requests[0].URL.RawQuery != tc.query {
@@ -123,34 +123,26 @@ func TestCreativePlacementsListSendsAppleEnumValues(t *testing.T) {
 }
 
 func TestPlacementListsSendEachFilterAndSortTheirOperationAllows(t *testing.T) {
-	version := []string{"localizations", "placements", "list", "--localization-id", "loc"}
-	customPage := []string{"product-pages", "custom-pages", "localizations", "placements", "list", "--localization-id", "loc"}
-	treatment := []string{"product-pages", "experiments", "treatments", "localizations", "placements", "list", "--localization-id", "loc"}
-	event := []string{"app-events", "localizations", "placements", "list", "--localization-id", "loc"}
-	image := []string{"asset-library", "images", "placements", "--id", "asset"}
-	video := []string{"asset-library", "videos", "placements", "--id", "asset"}
 	for _, tc := range []struct {
-		base  []string
-		path  string
 		flags []string
+		path  string
 		query url.Values
 	}{
-		{version, "/v1/appStoreVersionLocalizations/loc/placements", nil, url.Values{}},
-		{version, "/v1/appStoreVersionLocalizations/loc/placements", []string{"--state", "ASSET_PROCESSING, FAILED", "--image-id", "i1,i2", "--video-id", "v1", "--placement-id", "p1,p2", "--sort", "-createdDate,lastModifiedDate"}, url.Values{"filter[state]": {"ASSET_PROCESSING,FAILED"}, "filter[image]": {"i1,i2"}, "filter[video]": {"v1"}, "filter[id]": {"p1,p2"}, "sort": {"-createdDate,lastModifiedDate"}}},
-		{version, "/v1/appStoreVersionLocalizations/loc/placements", []string{"--state", "ACTIVE"}, url.Values{"filter[state]": {"ACTIVE"}}},
-		{version, "/v1/appStoreVersionLocalizations/loc/placements", []string{"--event-localization", "e", "--custom-page-localization", "c", "--treatment-localization", "t"}, url.Values{"filter[appEventLocalization]": {"e"}, "filter[appCustomProductPageLocalization]": {"c"}, "filter[appStoreVersionExperimentTreatmentLocalization]": {"t"}}},
-		{customPage, "/v1/appCustomProductPageLocalizations/loc/placements", []string{"--event-localization", "e", "--version-localization", "s", "--treatment-localization", "t", "--sort", "-placementGroupPosition"}, url.Values{"filter[appEventLocalization]": {"e"}, "filter[appStoreVersionLocalization]": {"s"}, "filter[appStoreVersionExperimentTreatmentLocalization]": {"t"}, "sort": {"-placementGroupPosition"}}},
-		{treatment, "/v1/appStoreVersionExperimentTreatmentLocalizations/loc/placements", []string{"--event-localization", "e", "--version-localization", "s", "--custom-page-localization", "c"}, url.Values{"filter[appEventLocalization]": {"e"}, "filter[appStoreVersionLocalization]": {"s"}, "filter[appCustomProductPageLocalization]": {"c"}}},
-		{event, "/v1/appEventLocalizations/loc/placements", []string{"--version-localization", "s", "--custom-page-localization", "c", "--treatment-localization", "t"}, url.Values{"filter[appStoreVersionLocalization]": {"s"}, "filter[appCustomProductPageLocalization]": {"c"}, "filter[appStoreVersionExperimentTreatmentLocalization]": {"t"}}},
-		{image, "/v1/appAssetLibraryImages/asset/placements", nil, url.Values{}},
-		{image, "/v1/appAssetLibraryImages/asset/placements", []string{"--placement-type", "RETENTION_MESSAGE_ASSET,APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE", "--state", "FAILED", "--video-id", "v", "--placement-id", "p", "--sort", "placementGroupPosition"}, url.Values{"filter[placementType]": {"RETENTION_MESSAGE_ASSET,APP_SCREENSHOT"}, "filter[placementGroup]": {"IPHONE_DUO_PROFILE"}, "filter[state]": {"FAILED"}, "filter[video]": {"v"}, "filter[id]": {"p"}, "sort": {"placementGroupPosition"}}},
-		{image, "/v1/appAssetLibraryImages/asset/placements", []string{"--event-localization", "e", "--version-localization", "s", "--custom-page-localization", "c", "--treatment-localization", "t"}, url.Values{"filter[appEventLocalization]": {"e"}, "filter[appStoreVersionLocalization]": {"s"}, "filter[appCustomProductPageLocalization]": {"c"}, "filter[appStoreVersionExperimentTreatmentLocalization]": {"t"}}},
-		{video, "/v1/appAssetLibraryVideos/asset/placements", []string{"--placement-type", "TODAY_TAB_ADS_ASSET", "--image-id", "i", "--sort", "-lastModifiedDate"}, url.Values{"filter[placementType]": {"TODAY_TAB_ADS_ASSET"}, "filter[image]": {"i"}, "sort": {"-lastModifiedDate"}}},
+		{[]string{"--version-localization-id", "loc"}, "/v1/appStoreVersionLocalizations/loc/placements", url.Values{}},
+		{[]string{"--version-localization-id", "loc", "--state", "ASSET_PROCESSING, FAILED", "--placement-id", "p1,p2", "--sort", "-createdDate,lastModifiedDate"}, "/v1/appStoreVersionLocalizations/loc/placements", url.Values{"filter[state]": {"ASSET_PROCESSING,FAILED"}, "filter[id]": {"p1,p2"}, "sort": {"-createdDate,lastModifiedDate"}}},
+		{[]string{"--version-localization-id", "loc", "--state", "ACTIVE"}, "/v1/appStoreVersionLocalizations/loc/placements", url.Values{"filter[state]": {"ACTIVE"}}},
+		{[]string{"--version-localization-id", "loc", "--image-id", "img"}, "/v1/appStoreVersionLocalizations/loc/placements", url.Values{"filter[image]": {"img"}}},
+		{[]string{"--custom-page-localization-id", "loc", "--video-id", "vid", "--sort", "-placementGroupPosition"}, "/v1/appCustomProductPageLocalizations/loc/placements", url.Values{"filter[video]": {"vid"}, "sort": {"-placementGroupPosition"}}},
+		{[]string{"--treatment-localization-id", "loc"}, "/v1/appStoreVersionExperimentTreatmentLocalizations/loc/placements", url.Values{}},
+		{[]string{"--event-localization-id", "loc", "--placement-type", "EVENT_CARD_ASSET"}, "/v1/appEventLocalizations/loc/placements", url.Values{"filter[placementType]": {"EVENT_CARD_ASSET"}}},
+		{[]string{"--image-id", "asset"}, "/v1/appAssetLibraryImages/asset/placements", url.Values{}},
+		{[]string{"--image-id", "asset", "--placement-type", "RETENTION_MESSAGE_ASSET,APP_SCREENSHOT", "--placement-group", "IPHONE_DUO_PROFILE", "--state", "FAILED", "--placement-id", "p", "--sort", "placementGroupPosition"}, "/v1/appAssetLibraryImages/asset/placements", url.Values{"filter[placementType]": {"RETENTION_MESSAGE_ASSET,APP_SCREENSHOT"}, "filter[placementGroup]": {"IPHONE_DUO_PROFILE"}, "filter[state]": {"FAILED"}, "filter[id]": {"p"}, "sort": {"placementGroupPosition"}}},
+		{[]string{"--video-id", "asset", "--placement-type", "TODAY_TAB_ADS_ASSET", "--sort", "-lastModifiedDate"}, "/v1/appAssetLibraryVideos/asset/placements", url.Values{"filter[placementType]": {"TODAY_TAB_ADS_ASSET"}, "sort": {"-lastModifiedDate"}}},
 	} {
-		t.Run(strings.Join(append(tc.base[:len(tc.base)-2:len(tc.base)-2], tc.flags...), " "), func(t *testing.T) {
+		t.Run(strings.Join(tc.flags, " "), func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET(tc.path, tc.query.Encode()), asctest.JSON(200, `{"data":[]}`))
-			_, stderr, err := runCreativePlacementsFor(t, reg, append(tc.base[:len(tc.base):len(tc.base)], tc.flags...)...)
+			_, stderr, err := runCreativePlacementsFor(t, reg, append([]string{"asset-library", "placements", "list"}, tc.flags...)...)
 			if calls := len(reg.Requests()); err != nil || stderr != "" || calls != 1 {
 				t.Fatalf("error=%v stderr=%q calls=%d", err, stderr, calls)
 			}
@@ -158,14 +150,33 @@ func TestPlacementListsSendEachFilterAndSortTheirOperationAllows(t *testing.T) {
 	}
 }
 
+// A retention message version owns at most one placement, read from a to-one
+// endpoint whose JSON must stay Apple's envelope, including null data.
+func TestPlacementListReadsRetentionVersionPlacement(t *testing.T) {
+	for _, body := range []string{
+		`{"data":{"type":"appAssetLibraryPlacements","id":"placement-1","attributes":{"placementType":"RETENTION_MESSAGE_ASSET","placementGroup":"DEFAULT_PROFILE"}},"included":[{"type":"appAssetLibraryImages","id":"img"}],"links":{"self":"x"}}`,
+		`{"data":null,"links":{"self":"x"}}`,
+	} {
+		reg := asctest.NewRegistry(t)
+		reg.Register(asctest.GET("/v1/retentionMessageVersions/version/placement", "include=image"), asctest.JSON(200, body))
+		stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--retention-message-version-id", "version", "--include", "image")
+		var got, want any
+		_ = json.Unmarshal([]byte(stdout), &got)
+		_ = json.Unmarshal([]byte(body), &want)
+		if err != nil || stderr != "" || !reflect.DeepEqual(got, want) {
+			t.Fatalf("stdout=%s stderr=%q err=%v", stdout, stderr, err)
+		}
+	}
+}
+
 // Apple's spec lists RETENTION_MESSAGE_ASSET, but production rejects it as a
 // placements filter with HTTP 400, so it must stop as a usage error locally.
 func TestCreativePlacementsListRejectsRetentionMessageType(t *testing.T) {
-	for _, command := range []string{"localizations", "app-events localizations", "product-pages custom-pages localizations", "product-pages experiments treatments localizations"} {
-		t.Run(command, func(t *testing.T) {
-			args := append(strings.Fields(command), "placements", "list", "--localization-id", "loc", "--placement-type", "APP_SCREENSHOT,RETENTION_MESSAGE_ASSET")
+	for _, parent := range []string{"--version-localization-id", "--event-localization-id", "--custom-page-localization-id", "--treatment-localization-id"} {
+		t.Run(parent, func(t *testing.T) {
+			args := []string{"asset-library", "placements", "list", parent, "loc", "--placement-type", "APP_SCREENSHOT,RETENTION_MESSAGE_ASSET"}
 			stdout, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), args...)
-			if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, "--placement-type") {
+			if !isUsageClassError(err) || stdout != "" || !strings.Contains(stderr, "allowed with "+parent+": ") {
 				t.Fatalf("expected placement type usage error: %s %s %v", stdout, stderr, err)
 			}
 		})
@@ -184,6 +195,7 @@ func TestPlacementListsOmitFiltersTheirOperationRejects(t *testing.T) {
 		{[]string{"app-events", "localizations", "placements", "list"}, []string{"event-localization"}},
 		{[]string{"asset-library", "images", "placements"}, []string{"image-id"}},
 		{[]string{"asset-library", "videos", "placements"}, []string{"video-id"}},
+		{[]string{"asset-library", "placements", "list"}, []string{"version-localization", "custom-page-localization", "treatment-localization", "event-localization"}},
 	} {
 		command := findSubcommand(root, tc.path...)
 		if command == nil {
@@ -219,12 +231,12 @@ func TestCreativePlacementsPaginateEmptyAndAPIError(t *testing.T) {
 	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc/placements", "cursor=2"), asctest.JSON(200, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/loc/placements"),
 		asctest.JSON(403, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Denied"}]}`))
-	stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "list", "--localization-id", "loc", "--paginate")
+	stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--version-localization-id", "loc", "--paginate")
 	calls := len(reg.Requests())
 	if err != nil || calls != 2 || !strings.Contains(stdout, `"data":[]`) {
 		t.Fatalf("empty pages failed %s %v %d", stdout, err, calls)
 	}
-	stdout, _, err = runCreativePlacementsFor(t, reg, "localizations", "placements", "list", "--localization-id", "loc")
+	stdout, _, err = runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--version-localization-id", "loc")
 	if err == nil || stdout != "" {
 		t.Fatalf("API error accepted: %s %v", stdout, err)
 	}
@@ -233,23 +245,16 @@ func TestCreativePlacementsPaginateEmptyAndAPIError(t *testing.T) {
 func TestCustomPageCreativePlacements(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/appCustomProductPageLocalizations/loc/placements", "filter[placementType]=PRODUCT_PAGE_HEADER_ASSET"), asctest.JSON(200, `{"data":[]}`))
-	stdout, stderr, err := runCreativePlacementsFor(t, reg, "product-pages", "custom-pages", "localizations", "placements", "list", "--localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET")
+	stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "list", "--custom-page-localization-id", "loc", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET")
 	if err != nil || stderr != "" || !strings.Contains(stdout, `"data":[]`) {
 		t.Fatalf("failed: %s %s %v", stdout, stderr, err)
 	}
 }
 
-var creativePlacementGroups = []string{
-	"localizations placements",
-	"product-pages custom-pages localizations placements",
-	"product-pages experiments treatments localizations placements",
-	"app-events localizations placements",
-}
-
-// Regression: a group loses view, the query params drift from the spec, or JSON stops being Apple's envelope.
-func TestCreativePlacementViewReadsOneResourceInEveryContext(t *testing.T) {
+// Regression: view drops a query param from the spec, or JSON stops being Apple's envelope.
+func TestCreativePlacementViewReadsOneResource(t *testing.T) {
 	const body = `{"data":{"type":"appAssetLibraryPlacements","id":"placement-1","attributes":{"mediaType":"IMAGE","placementType":"PRODUCT_PAGE_HEADER_ASSET","placementGroup":"DEFAULT_PROFILE","state":"READY","unknown":null}},"included":[{"type":"appAssetLibraryImages","id":"img","attributes":{"future":true}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/appAssetLibraryPlacements/placement-1"},"newTopLevel":{"retain":true}}`
-	for _, group := range creativePlacementGroups {
+	for _, group := range []string{"asset-library placements"} {
 		for _, output := range []string{"json", "table"} {
 			t.Run(group+" "+output, func(t *testing.T) {
 				reg := asctest.NewRegistry(t)
@@ -293,7 +298,7 @@ func TestCreativePlacementViewRefusesFalseSuccess(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/appAssetLibraryPlacements/placement-1"), asctest.JSON(response.status, response.body))
-			stdout, _, err := runCreativePlacementsFor(t, reg, "localizations", "placements", "view", "--id", "placement-1")
+			stdout, _, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "view", "--id", "placement-1")
 			if err == nil || isUsageClassError(err) || stdout != "" {
 				t.Fatalf("stdout=%q err=%v", stdout, err)
 			}
@@ -312,9 +317,9 @@ func TestCreativePlacementViewUsage(t *testing.T) {
 		{"--id", "placement-1", "--fields", "placementGroupPosition"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			full := append([]string{"localizations", "placements", "view"}, args...)
+			full := append([]string{"asset-library", "placements", "view"}, args...)
 			_, stderr, err := runCreativePlacementsFor(t, asctest.NewRegistry(t), full...)
-			if !isUsageClassError(err) || !strings.Contains(stderr, "localizations placements view: ") {
+			if !isUsageClassError(err) || !strings.Contains(stderr, "asset-library placements view: ") {
 				t.Fatalf("expected usage before auth, got %v %q", err, stderr)
 			}
 		})
