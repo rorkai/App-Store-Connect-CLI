@@ -101,7 +101,7 @@ At least one field flag must be provided.`,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationIDValue := strings.TrimSpace(*localizationID)
-			if localizationIDValue != "" && (strings.TrimSpace(*versionID) != "" || strings.TrimSpace(*appID) != "" || strings.TrimSpace(*appInfoID) != "" || strings.TrimSpace(*locale) != "" || flagProvided(fs, "platform")) {
+			if conflicting := idSelectorConflict(fs, localizationIDValue, *versionID, *appID, *appInfoID, *locale); conflicting != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id cannot be combined with --version, --app, --app-info, --locale, or --platform")
 				fmt.Fprintln(d.IO.ErrOut, "A localization ID names the record on its own. Either drop the other selectors:")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --type app-info --id APP_INFO_LOCALIZATION_ID --name TEXT")
@@ -109,14 +109,14 @@ At least one field flag must be provided.`,
 				fmt.Fprintln(d.IO.ErrOut, "or drop --id and name the parent and locale:")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --app APP_ID --type app-info --locale LOCALE --name TEXT")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --version VERSION_ID --locale LOCALE --description TEXT")
-				return flag.ErrHelp
+				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, conflicting)
 			}
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("localizations update: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
 			}
 			if flagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
-				return d.UsageError("--platform must not be empty")
+				return shared.WithDiagnostic(d.UsageError("--platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
 			if len(versionFields) > 0 && len(appInfoFields) > 0 {
@@ -136,19 +136,19 @@ At least one field flag must be provided.`,
 			}
 
 			if normalizedType == shared.LocalizationTypeAppInfo && flagProvided(fs, "platform") {
-				return d.UsageError("--platform requires --type version")
+				return shared.WithDiagnostic(d.UsageError("--platform requires --type version"), shared.DiagnosticConflictingInput, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && flagProvided(fs, "version") {
-				return d.UsageError("--version requires --type version")
+				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
 			}
 			if normalizedType == shared.LocalizationTypeVersion && flagProvided(fs, "app-info") {
-				return d.UsageError("--app-info requires --type app-info")
+				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
 			}
 			if err := validateClearFlags(d, fs, normalizedType); err != nil {
 				return err
 			}
 			if (*clearSubtitle || *clearPrivacyPolicyURL || *clearPromotionalText) && !*confirm {
-				return d.UsageError("--confirm is required to clear localization fields")
+				return shared.WithDiagnostic(d.UsageError("--confirm is required to clear localization fields"), shared.DiagnosticRequiredInputMissing, "--confirm")
 			}
 
 			localeValue := ""
@@ -160,7 +160,7 @@ At least one field flag must be provided.`,
 				}
 				localeValue, err = shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return shared.WithDiagnostic(d.UsageError("--locale: "+err.Error()), shared.DiagnosticInvalidInput, "--locale")
 				}
 			}
 
@@ -244,21 +244,44 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 			continue
 		}
 		if normalizedType != rule.supportedLocType {
-			return d.UsageErrorf(
+			return shared.WithDiagnostic(d.UsageErrorf(
 				"localizations update: --%s requires --type %s",
 				rule.clearFlag,
 				rule.supportedTypeLabel,
-			)
+			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
 		if flagProvided(fs, rule.setFlag) {
-			return d.UsageErrorf(
-				"localizations update: --%s and --%s are mutually exclusive",
+			return shared.WithDiagnostic(d.UsageErrorf(
+				"localizations update: --%s and --%s are mutually exclusive; pass --%s to set a value or --%s --confirm to clear it",
 				rule.setFlag,
 				rule.clearFlag,
-			)
+				rule.setFlag,
+				rule.clearFlag,
+			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
 	}
 	return nil
+}
+
+// idSelectorConflict returns the first parent selector passed with --id.
+func idSelectorConflict(fs *flag.FlagSet, localizationID, versionID, appID, appInfoID, locale string) string {
+	if localizationID == "" {
+		return ""
+	}
+	for _, selector := range []struct{ flag, value string }{
+		{"--version", versionID},
+		{"--app", appID},
+		{"--app-info", appInfoID},
+		{"--locale", locale},
+	} {
+		if strings.TrimSpace(selector.value) != "" {
+			return selector.flag
+		}
+	}
+	if flagProvided(fs, "platform") {
+		return "--platform"
+	}
+	return ""
 }
 
 func flagProvided(fs *flag.FlagSet, name string) bool {
@@ -527,8 +550,20 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		SupportURL:      p.supportURL,
 		MarketingURL:    p.marketingURL,
 	}
-	if err := shared.ValidateVersionLocalizationAttributes(attrs); err != nil {
-		return d.UsageError(err.Error())
+	for _, field := range []struct {
+		flag  string
+		attrs asc.AppStoreVersionLocalizationAttributes
+	}{
+		{"--description", asc.AppStoreVersionLocalizationAttributes{Description: attrs.Description}},
+		{"--keywords", asc.AppStoreVersionLocalizationAttributes{Keywords: attrs.Keywords}},
+		{"--whats-new", asc.AppStoreVersionLocalizationAttributes{WhatsNew: attrs.WhatsNew}},
+		{"--promotional-text", asc.AppStoreVersionLocalizationAttributes{PromotionalText: attrs.PromotionalText}},
+		{"--support-url", asc.AppStoreVersionLocalizationAttributes{SupportURL: attrs.SupportURL}},
+		{"--marketing-url", asc.AppStoreVersionLocalizationAttributes{MarketingURL: attrs.MarketingURL}},
+	} {
+		if err := shared.ValidateVersionLocalizationAttributes(field.attrs); err != nil {
+			return shared.WithDiagnostic(d.UsageErrorf("%s: %v", field.flag, err), shared.DiagnosticInvalidInput, field.flag)
+		}
 	}
 
 	client, err := d.Client()
