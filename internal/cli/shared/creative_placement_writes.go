@@ -192,6 +192,9 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			if swap {
 				return d.PrintOutput(&asc.CreativePlacementSwapResult{ID: placementID, Swapped: true, PreviousPlacementID: previousID, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
 			}
+			if resource == "retentionMessageVersions" {
+				return d.PrintOutput(&asc.RetentionMessagePlacementCreateResult{ID: placementID, Created: true, RetentionMessageVersionID: localizationID, ImageID: imageID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
+			}
 			return d.PrintOutput(&asc.CreativePlacementCreateResult{ID: placementID, Created: true, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
 		},
 	}

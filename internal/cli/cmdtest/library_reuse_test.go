@@ -78,6 +78,14 @@ func TestLibraryReuseCreateContexts(t *testing.T) {
 			if err != nil || stderr != "" || json.Unmarshal([]byte(stdout), &receipt) != nil || receipt[media+"Id"] != media || receipt["placementGroup"] != group || receipt["created"] != true {
 				t.Fatalf("output=%s stderr=%s error=%v", stdout, stderr, err)
 			}
+			// A retention receipt matches the retention-messages command and names no localization.
+			parentKey, otherKey := "localizationId", "retentionMessageVersionId"
+			if c.resource == "retentionMessageVersions" {
+				parentKey, otherKey = otherKey, parentKey
+			}
+			if _, mislabeled := receipt[otherKey]; receipt[parentKey] != "loc" || mislabeled {
+				t.Fatalf("output=%s stderr=%s error=%v", stdout, stderr, err)
+			}
 		})
 	}
 }
