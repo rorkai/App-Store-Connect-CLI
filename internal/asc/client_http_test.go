@@ -1540,7 +1540,7 @@ func TestGetApps_RateLimitedIncludesRetryAfter(t *testing.T) {
 }
 
 func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
-	const hint = "hourly request limit of 3500 is used up; requests free up over the next hour, so wait before retrying"
+	const hint = "hourly request limit of 3500 is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour"
 	tests := []struct {
 		name      string
 		rateLimit string

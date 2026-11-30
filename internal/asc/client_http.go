@@ -484,7 +484,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			if limit, ok := exhaustedHourlyRequestLimit(resp.Header.Get("X-Rate-Limit")); ok && resp.StatusCode == http.StatusTooManyRequests {
-				statusErr.message += fmt.Sprintf(" (hourly request limit of %s is used up; requests free up over the next hour, so wait before retrying)", limit)
+				statusErr.message += fmt.Sprintf(" (hourly request limit of %s is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour)", limit)
 			}
 			return nil, &RetryableError{
 				Err:        statusErr,
