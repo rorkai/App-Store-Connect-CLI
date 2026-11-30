@@ -218,6 +218,8 @@ var conflictNextSteps = map[string]string{
 	"asc review items-add":          "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
 	"asc review items remove":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
 	"asc review items update":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review items-remove":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
+	"asc review items-update":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
 	"asc review submissions-submit": "Check the submission's state and items with " + submissionStateRead + ", and what blocks review with `asc review doctor --app APP_ID`.",
 	"asc review submit":             "Check the app's review state and blockers with `asc review status --app APP_ID` and `asc review doctor --app APP_ID`.",
 	"asc age-rating edit":           "Read the stored declaration with `asc age-rating view --app APP_ID` (or --app-info-id or --version-id), then retry with the rejected flag's prerequisites: --social-media true needs --user-generated-content true, and --social-media-age-restricted true needs --age-assurance, --social-media, and --user-generated-content true. Content levels take NONE, INFREQUENT, or FREQUENT.",
