@@ -65,12 +65,15 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 			if err := d.ValidatePaginationFlags(ctx, fs, prefix+" placements list", 200, append([]string{"placement-type", "placement-group", "include", "limit"}, filters.Names()...)...); err != nil {
 				return err
 			}
-			parent, localizationID, assetFilter, err := parents.listParent(*next != "")
+			parent, localizationID, assetFilters, err := parents.listParent(*next != "")
 			if err != nil {
 				return d.UsageError(prefix + " placements list: " + err.Error())
 			}
+			if name := filters.rejectedBy(parent.resource); name != "" {
+				return d.UsageErrorf(prefix+" placements list: --%s cannot be combined with --%s", name, parent.flag)
+			}
 			if parent.resource == "retentionMessageVersions" {
-				if name := firstSetFlag(fs, "placement-type", "placement-group", "state", "placement-id", "sort", "limit", "next", "paginate"); name != "" {
+				if name := firstSetFlag(fs, "placement-type", "placement-group", "state", "version-localization", "custom-page-localization", "treatment-localization", "event-localization", "placement-id", "sort", "limit", "next", "paginate"); name != "" {
 					return d.UsageErrorf(prefix+" placements list: --%s is not supported with --%s; a retention message version has at most one placement", name, parent.flag)
 				}
 			}
@@ -110,8 +113,8 @@ func creativePlacementsListCommand(d *Deps, parentOptions []placementParent, pre
 				if parent.resource == "retentionMessageVersions" {
 					target = strings.TrimSuffix(target, "s")
 				}
-				if assetFilter.flag != "" {
-					q.Set("filter["+strings.TrimSuffix(assetFilter.flag, "-id")+"]", assetFilter.id)
+				for param, ids := range assetFilters {
+					q.Set(param, ids)
 				}
 				if kinds != "" {
 					q.Set("filter[placementType]", kinds)

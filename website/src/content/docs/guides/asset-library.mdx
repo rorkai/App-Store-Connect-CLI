@@ -115,7 +115,7 @@ All placement commands live under `asc asset-library placements`. Each `list`, `
 | Retention message version | `--retention-message-version-id` | yes | yes | no | no |
 | Asset Library image or video ("where is this asset placed") | `--image-id` / `--video-id` | yes | | | |
 
-Use the localization ID, not its parent page, treatment, event, or version ID. Zero or two parent flags is a usage error that lists every option. On `list`, `--image-id` or `--video-id` next to a localization parent narrows that localization's placements to the asset. `view` and `delete` take placement IDs only; because Apple's placement endpoint has no localization parent, they do not check which localization owns a placement.
+Use the localization ID, not its parent page, treatment, event, or version ID. Zero or two parent flags is a usage error that lists every option. On `list`, `--image-id` or `--video-id` next to a localization parent narrows that localization's placements to those assets (comma-separated IDs; both flags may be given). `view` and `delete` take placement IDs only; because Apple's placement endpoint has no localization parent, they do not check which localization owns a placement.
 
 ```bash
 asc asset-library placements list --version-localization-id LOCALIZATION_ID \
@@ -151,7 +151,7 @@ The commands below still work and print the same output, plus a one-line stderr 
 | `asc asset-library images placements --id ID` (deprecated) | `asc asset-library placements list --image-id ID` |
 | `asc asset-library videos placements --id ID` (deprecated) | `asc asset-library placements list --video-id ID` |
 
-`view` and `delete` move to `asc asset-library placements view` and `delete` with the same flags. The deprecated localization lists also accepted cross-parent filters such as `--event-localization` on a version localization; the canonical list drops them because a placement belongs to one parent.
+`view` and `delete` move to `asc asset-library placements view` and `delete` with the same flags. Cross-parent `list` filters such as `--event-localization` carry over, and next to a localization parent `--image-id` and `--video-id` take comma-separated IDs, so the replacement sends the same request. The one exception is `--video-id` on `images placements` (or `--image-id` on `videos placements`): an image's placements never hold a video, so drop that filter.
 
 ### Replace an existing placement
 

@@ -52,11 +52,17 @@ asc asset-library placements create --custom-page-localization-id "LOCALIZATION_
 asc asset-library placements list --image-id "IMAGE_ID"
 ```
 
-The deprecated localization lists also accepted cross-parent filters, such as
-`--event-localization` on a version localization. The canonical list does not,
-because a placement belongs to one parent. To check whether an asset is placed
-on a localization, pass both flags:
+Replace the parent flag and keep the others: `list` sends the same request.
+Cross-parent filters such as `--event-localization` carry over, and next to a
+localization parent `--image-id` and `--video-id` take comma-separated IDs and
+may be combined:
 
 ```bash
-asc asset-library placements list --version-localization-id "LOCALIZATION_ID" --image-id "IMAGE_ID"
+asc asset-library placements list --version-localization-id "LOCALIZATION_ID" \
+  --image-id "IMAGE_ID,OTHER_IMAGE_ID" --event-localization "EVENT_LOCALIZATION_ID"
+asc asset-library placements list --image-id "IMAGE_ID" --version-localization "LOCALIZATION_ID"
 ```
+
+One filter has no replacement: `--video-id` on `asc asset-library images
+placements`, and `--image-id` on `asc asset-library videos placements`. An
+image's placements never hold a video, so that filter matches nothing; drop it.

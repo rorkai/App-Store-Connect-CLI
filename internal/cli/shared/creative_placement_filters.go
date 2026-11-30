@@ -56,13 +56,15 @@ type PlacementFilters struct {
 }
 
 // BindPlacementFilters binds the filter and sort flags resource's placement
-// list accepts; an empty resource binds only the parent-independent ones.
+// list accepts. An empty resource binds the canonical list's filters: its
+// --image-id and --video-id are parent flags, and rejectedBy checks the rest
+// against the chosen parent.
 func BindPlacementFilters(fs *flag.FlagSet, resource string) *PlacementFilters {
 	isAsset := resource == "appAssetLibraryImages" || resource == "appAssetLibraryVideos"
 	filters := &PlacementFilters{fs: fs}
 	for _, filter := range placementFilterTable {
-		// The canonical list names its parent with one flag, so it binds no other parent filters.
-		if (filter.omittedFor != "" && (filter.omittedFor == resource || resource == "")) || (filter.assetOnly && !isAsset) {
+		canonicalAsset := resource == "" && (filter.omittedFor == "appAssetLibraryImages" || filter.omittedFor == "appAssetLibraryVideos")
+		if (filter.omittedFor != "" && filter.omittedFor == resource) || canonicalAsset || (filter.assetOnly && !isAsset) {
 			continue
 		}
 		filters.bound = append(filters.bound, boundPlacementFilter{filter, fs.String(filter.name, "", filter.usage)})
@@ -77,6 +79,19 @@ func (filters *PlacementFilters) Names() []string {
 		names[i] = filter.name
 	}
 	return names
+}
+
+// rejectedBy returns the first provided filter that resource's placement
+// operation does not accept, or "".
+func (filters *PlacementFilters) rejectedBy(resource string) string {
+	provided := map[string]bool{}
+	filters.fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
+	for _, filter := range filters.bound {
+		if provided[filter.name] && filter.omittedFor != "" && filter.omittedFor == resource {
+			return filter.name
+		}
+	}
+	return ""
 }
 
 // Apply validates the provided flags and adds them to query. Omitted flags add nothing.

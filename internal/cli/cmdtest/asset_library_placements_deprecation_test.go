@@ -117,6 +117,56 @@ func TestDeprecatedPlacementPathsWarnAndKeepBehavior(t *testing.T) {
 	}
 }
 
+// Replacing the old parent flag with its asset-library placements parent flag
+// and keeping every other flag must send the old command's exact request.
+func TestDeprecatedPlacementListFiltersCarryOverToReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		old, replacement []string
+		route            asctest.Matcher
+	}{
+		{
+			[]string{"product-pages", "custom-pages", "localizations", "placements", "list", "--localization-id", "loc", "--version-localization", "v"},
+			[]string{"asset-library", "placements", "list", "--custom-page-localization-id", "loc", "--version-localization", "v"},
+			asctest.GET("/v1/appCustomProductPageLocalizations/loc/placements", "filter[appStoreVersionLocalization]=v"),
+		},
+		{
+			[]string{"localizations", "placements", "list", "--localization-id", "loc", "--event-localization", "e1,e2", "--treatment-localization", "t", "--custom-page-localization", "c"},
+			[]string{"asset-library", "placements", "list", "--version-localization-id", "loc", "--event-localization", "e1,e2", "--treatment-localization", "t", "--custom-page-localization", "c"},
+			asctest.GET("/v1/appStoreVersionLocalizations/loc/placements", "filter[appEventLocalization]=e1,e2", "filter[appStoreVersionExperimentTreatmentLocalization]=t", "filter[appCustomProductPageLocalization]=c"),
+		},
+		{
+			[]string{"app-events", "localizations", "placements", "list", "--localization-id", "loc", "--image-id", "i1,i2", "--video-id", "v1"},
+			[]string{"asset-library", "placements", "list", "--event-localization-id", "loc", "--image-id", "i1,i2", "--video-id", "v1"},
+			asctest.GET("/v1/appEventLocalizations/loc/placements", "filter[image]=i1,i2", "filter[video]=v1"),
+		},
+		{
+			[]string{"asset-library", "images", "placements", "--id", "img", "--version-localization", "v1,v2", "--custom-page-localization", "c"},
+			[]string{"asset-library", "placements", "list", "--image-id", "img", "--version-localization", "v1,v2", "--custom-page-localization", "c"},
+			asctest.GET("/v1/appAssetLibraryImages/img/placements", "filter[appStoreVersionLocalization]=v1,v2", "filter[appCustomProductPageLocalization]=c"),
+		},
+		{
+			[]string{"asset-library", "videos", "placements", "--id", "vid", "--event-localization", "e", "--treatment-localization", "t", "--placement-type", "APP_PREVIEW"},
+			[]string{"asset-library", "placements", "list", "--video-id", "vid", "--event-localization", "e", "--treatment-localization", "t", "--placement-type", "APP_PREVIEW"},
+			asctest.GET("/v1/appAssetLibraryVideos/vid/placements", "filter[appEventLocalization]=e", "filter[appStoreVersionExperimentTreatmentLocalization]=t", "filter[placementType]=APP_PREVIEW"),
+		},
+	} {
+		t.Run(strings.Join(tc.replacement, " "), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(tc.route, asctest.JSON(200, `{"data":[]}`))
+			reg.Register(tc.route, asctest.JSON(200, `{"data":[]}`))
+			if _, stderr, err := runCreativePlacementsFor(t, reg, tc.old...); err != nil || !strings.HasPrefix(stderr, "Warning: ") {
+				t.Fatalf("old: err=%v stderr=%q", err, stderr)
+			}
+			if _, stderr, err := runCreativePlacementsFor(t, reg, tc.replacement...); err != nil || stderr != "" {
+				t.Fatalf("replacement: err=%v stderr=%q", err, stderr)
+			}
+			if requests := reg.Requests(); len(requests) != 2 || requests[0].Method != requests[1].Method || requests[0].URL.String() != requests[1].URL.String() {
+				t.Fatalf("requests differ: %+v", requests)
+			}
+		})
+	}
+}
+
 func countFlagArgs(args []string) int {
 	for i, arg := range args {
 		if strings.HasPrefix(arg, "--") {
