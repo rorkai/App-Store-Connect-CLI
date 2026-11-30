@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
 const (
@@ -59,6 +61,11 @@ func (store spoolStore) append(record spoolRecord) error {
 		return errSpoolRecordTooLarge
 	}
 
+	appended, err := store.appendLine(encoded)
+	if err != nil || appended {
+		return err
+	}
+
 	unlock, err := lockTelemetryFile(store.path, store.lockWait, "spool")
 	if err != nil {
 		return err
@@ -78,6 +85,60 @@ func (store spoolStore) append(record spoolRecord) error {
 		return err
 	}
 	return store.writeUnlocked(records)
+}
+
+// appendLine adds one encoded record with a single O_APPEND write under a
+// shared lock, so concurrent writers never wait on each other; rewrites hold
+// the exclusive lock. It reports false, leaving the file untouched, when the
+// record would exceed maxBytes or the file does not end in a newline.
+func (store spoolStore) appendLine(encoded []byte) (bool, error) {
+	unlock, err := lockTelemetryFileMode(store.path, store.lockWait, "spool", true)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+
+	file, err := secureopen.OpenAppendNoFollow(store.path, 0o600)
+	if err != nil {
+		return false, fmt.Errorf("telemetry: failed to open spool: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return false, fmt.Errorf("telemetry: failed to stat spool: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("telemetry: spool is not a regular file")
+	}
+	if err := file.Chmod(0o600); err != nil {
+		return false, fmt.Errorf("telemetry: failed to secure spool: %w", err)
+	}
+	if info.Size()+int64(len(encoded)) > int64(store.maxBytes) {
+		return false, nil
+	}
+	if info.Size() > 0 {
+		endsWithNewline, err := spoolEndsWithNewline(store.path, info.Size())
+		if err != nil || !endsWithNewline {
+			return false, err
+		}
+	}
+	if _, err := file.Write(encoded); err != nil {
+		return false, fmt.Errorf("telemetry: failed to write spool: %w", err)
+	}
+	return true, nil
+}
+
+func spoolEndsWithNewline(path string, size int64) (bool, error) {
+	file, err := openTelemetryFileForRead(path)
+	if err != nil {
+		return false, fmt.Errorf("telemetry: failed to read spool: %w", err)
+	}
+	defer file.Close()
+	var last [1]byte
+	if _, err := file.ReadAt(last[:], size-1); err != nil {
+		return false, fmt.Errorf("telemetry: failed to read spool: %w", err)
+	}
+	return last[0] == '\n', nil
 }
 
 func (store spoolStore) snapshot(limit int) ([]spoolRecord, error) {
