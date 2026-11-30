@@ -57,7 +57,7 @@ func TestRunScreenshotDeleteNotFoundGuidance(t *testing.T) {
 				}
 				guidance = envelope.Error.Hint
 			}
-			if !strings.Contains(guidance, "asc screenshots list --version-localization LOCALIZATION_ID") || !strings.Contains(guidance, "asc screenshots list --set-id SET_ID --paginate --output json") || !strings.Contains(guidance, "data[].id") {
+			if !strings.Contains(guidance, "asc product-pages custom-pages localizations screenshot-sets list") || !strings.Contains(guidance, "asc product-pages experiments treatments localizations screenshot-sets list") || !strings.Contains(guidance, "asc screenshots list --version-localization LOCALIZATION_ID") || !strings.Contains(guidance, "asc screenshots list --set-id SET_ID --paginate --output json") || !strings.Contains(guidance, "Verify the screenshot ID from the matching set") {
 				t.Fatalf("missing current screenshot ID guidance: %s", guidance)
 			}
 		})

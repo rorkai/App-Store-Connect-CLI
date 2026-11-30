@@ -360,7 +360,10 @@ func executeExperimentTreatmentLocalizationScreenshotUpload(
 	trimmedPath := strings.TrimSpace(path)
 	trimmedDeviceType := strings.TrimSpace(deviceType)
 	return assets.ExecuteScreenshotSetUpload(ctx, d, assets.ScreenshotSetUploadOptions[*asc.ExperimentTreatmentLocalizationScreenshotUploadResult]{
-		InspectJSONCommand: treatmentScreenshotSetsListCommand + " --output json",
+		JSONRecovery: assets.ScreenshotSetJSONRecovery{
+			Inspect:     treatmentScreenshotSetsListCommand + " --output json",
+			Replacement: "Only if you intend to replace the verified treatment set, use `asc product-pages experiments treatments localizations screenshot-sets sync --localization-id LOCALIZATION_ID --device-type DEVICE_TYPE --path SCREENSHOT_PATH --confirm`.",
+		},
 
 		LocalizationID:           localizationID,
 		Path:                     path,

@@ -284,7 +284,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			return screenshotUploadPreparedState{}, filterErr
 		}
 	}
-	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, false, set.ID, cfg.InspectCommand, cfg.ReplaceCommand, cfg.InspectJSONCommand)
+	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, false, set.ID, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
 	if err != nil {
 		return screenshotUploadPreparedState{}, err
 	}

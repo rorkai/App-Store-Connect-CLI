@@ -2378,6 +2378,12 @@ func TestResolveSessionAutoReauthRestoresCachedProvider(t *testing.T) {
 				if !strings.Contains(hint, wantMode) || strings.Contains(hint, otherMode) {
 					t.Fatalf("refusal hint %q must name the mode that is set (%q), not %q", hint, wantMode, otherMode)
 				}
+				if test.dryRun {
+					jsonHint := shared.JSONRecoveryHint(err)
+					if !strings.Contains(jsonHint, "asc web auth login --public-provider-id TEAM_ID") || (test.provider != "" && strings.Contains(jsonHint, test.provider)) {
+						t.Fatalf("invalid public-provider recovery: %q", jsonHint)
+					}
+				}
 				return
 			}
 			if test.dryRun {
