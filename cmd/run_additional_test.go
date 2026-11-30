@@ -1422,6 +1422,12 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			without: "must appear before the command name",
 		},
 		{
+			name:    "IAP base territory",
+			args:    []string{"iap", "pricing", "schedules", "base-territory", "--iap-id", "DO_NOT_PRINT"},
+			want:    []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules base-territory --schedule-id SCHEDULE_ID"},
+			without: "must appear before the command name",
+		},
+		{
 			name:    "IAP manual prices",
 			args:    []string{"iap", "pricing", "schedules", "manual-prices", "--iap-id", "DO_NOT_PRINT"},
 			want:    []string{"asc iap pricing schedules view --iap-id IAP_ID --output json", "data.id", "asc iap pricing schedules manual-prices --schedule-id SCHEDULE_ID"},
