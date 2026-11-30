@@ -70,6 +70,10 @@ var generatedQueries = map[string]generatedQuery{
 		build:   buildAppCustomProductPageLocalizationPreviewSetsQuery,
 		options: map[string]any{},
 	},
+	"appCustomProductPageLocalizations_searchKeywords_getToManyRelated": {
+		build:   buildAppCustomProductPageLocalizationSearchKeywordsQuery,
+		options: map[string]any{},
+	},
 	"appCustomProductPages_appCustomProductPageVersions_getToManyRelated": {
 		build:   buildAppCustomProductPageVersionsQuery,
 		options: map[string]any{},
