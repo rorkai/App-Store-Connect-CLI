@@ -777,11 +777,12 @@ func newWebReviewSubscriptionsAttachCommand(d *shared.Deps) *ffcli.Command {
 
 				refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 				if err != nil {
-					return withWebAuthHint(err, "web review subscriptions attach")
+					return reviewSubscriptionProgressError(err, "web review subscriptions attach", 1)
 				}
 				refreshed, err := findReviewSubscription(refreshedSubscriptions, trimmedSubscriptionID)
 				if err != nil {
-					return fmt.Errorf("subscription %q was not found for app %q after attach: %w", trimmedSubscriptionID, trimmedAppID, err)
+					failure := fmt.Errorf("subscription %q was not found for app %q after attach: %w", trimmedSubscriptionID, trimmedAppID, err)
+					return reviewSubscriptionProgressError(failure, "web review subscriptions attach", 1)
 				}
 				payload.SubmissionID = strings.TrimSpace(submission.ID)
 				payload.Changed = reviewSubscriptionChangedAfterRefresh(*refreshed, true)
@@ -895,13 +896,13 @@ func newWebReviewSubscriptionsAttachGroupCommand(d *shared.Deps) *ffcli.Command 
 					if refusal := reviewSubscriptionBrokerRefusalError("attach-group", err, attachIDs[attached:], attachIDs[:attached]); refusal != nil {
 						return refusal
 					}
-					return reviewSubscriptionGroupProgressError(err, "web review subscriptions attach-group", attached)
+					return reviewSubscriptionProgressError(err, "web review subscriptions attach-group", attached)
 				}
 			}
 
 			refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 			if err != nil {
-				return reviewSubscriptionGroupProgressError(err, "web review subscriptions attach-group", attached)
+				return reviewSubscriptionProgressError(err, "web review subscriptions attach-group", attached)
 			}
 			refreshedGroup := findReviewSubscriptionsByGroup(refreshedSubscriptions, trimmedGroupID)
 
@@ -999,11 +1000,12 @@ func newWebReviewSubscriptionsRemoveCommand(d *shared.Deps) *ffcli.Command {
 
 				refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 				if err != nil {
-					return withWebAuthHint(err, "web review subscriptions remove")
+					return reviewSubscriptionProgressError(err, "web review subscriptions remove", 1)
 				}
 				refreshed, err := findReviewSubscription(refreshedSubscriptions, trimmedSubscriptionID)
 				if err != nil {
-					return fmt.Errorf("subscription %q was not found for app %q after remove: %w", trimmedSubscriptionID, trimmedAppID, err)
+					failure := fmt.Errorf("subscription %q was not found for app %q after remove: %w", trimmedSubscriptionID, trimmedAppID, err)
+					return reviewSubscriptionProgressError(failure, "web review subscriptions remove", 1)
 				}
 				payload.Changed = reviewSubscriptionChangedAfterRefresh(*refreshed, false)
 				payload.Subscription = *refreshed
@@ -1095,13 +1097,13 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 					return nil
 				})
 				if err != nil {
-					return reviewSubscriptionGroupProgressError(err, "web review subscriptions remove-group", removed)
+					return reviewSubscriptionProgressError(err, "web review subscriptions remove-group", removed)
 				}
 			}
 
 			refreshedSubscriptions, err := loadReviewSubscriptionsWithLabelWith(requestCtx, d, client, trimmedAppID, "Refreshing review subscriptions")
 			if err != nil {
-				return reviewSubscriptionGroupProgressError(err, "web review subscriptions remove-group", removed)
+				return reviewSubscriptionProgressError(err, "web review subscriptions remove-group", removed)
 			}
 			refreshedGroup := findReviewSubscriptionsByGroup(refreshedSubscriptions, trimmedGroupID)
 
@@ -1135,7 +1137,7 @@ func newWebReviewSubscriptionsRemoveGroupCommand(d *shared.Deps) *ffcli.Command 
 	}
 }
 
-func reviewSubscriptionGroupProgressError(err error, operation string, acknowledged int) error {
+func reviewSubscriptionProgressError(err error, operation string, acknowledged int) error {
 	err = withWebAuthHint(err, operation)
 	if acknowledged == 0 {
 		return err

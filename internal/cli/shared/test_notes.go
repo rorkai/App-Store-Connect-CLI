@@ -360,20 +360,21 @@ func containsBetaAppLocalizationLocale(localizations []asc.Resource[asc.BetaAppL
 // TestNotesRecoveryError preserves a discovered build and the exact retry
 // arguments while keeping its human-facing diagnostic terminal-safe.
 type TestNotesRecoveryError struct {
-	buildID string
-	locale  string
-	notes   string
-	cause   error
+	buildID  string
+	locale   string
+	notes    string
+	uploaded bool
+	cause    error
 }
 
-// NewTestNotesRecoveryError returns recovery context for a failed post-upload
-// What to Test request.
-func NewTestNotesRecoveryError(buildID, locale, notes string, cause error) *TestNotesRecoveryError {
+// NewTestNotesRecoveryError returns recovery context for a failed What to Test request.
+func NewTestNotesRecoveryError(buildID, locale, notes string, uploaded bool, cause error) *TestNotesRecoveryError {
 	return &TestNotesRecoveryError{
-		buildID: buildID,
-		locale:  locale,
-		notes:   notes,
-		cause:   cause,
+		buildID:  buildID,
+		locale:   locale,
+		notes:    notes,
+		uploaded: uploaded,
+		cause:    cause,
 	}
 }
 
@@ -480,7 +481,11 @@ func (e *TestNotesRecoveryError) Unwrap() error {
 }
 
 func (e *TestNotesRecoveryError) jsonRecoveryHint() string {
-	return "The build upload succeeded. Locate the uploaded build with asc builds list --app APP_ID --version VERSION --build-number BUILD_NUMBER and verify its platform. Retry only the notes with asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new NOTES."
+	prefix := "The build was resolved, but the notes write failed. Use its known build ID or locate the build with"
+	if e.uploaded {
+		prefix = "The build upload succeeded. Locate the uploaded build with"
+	}
+	return prefix + " asc builds list --app APP_ID --version VERSION --build-number BUILD_NUMBER and verify its platform. Retry only the notes with asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new NOTES."
 }
 
 // Recovery returns exact, shell-neutral retry data for structured output.

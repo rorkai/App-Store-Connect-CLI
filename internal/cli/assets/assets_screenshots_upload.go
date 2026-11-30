@@ -223,9 +223,14 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	uploadCtx, cancel := cfg.UploadContext(withAssetUploadWork(ctx, files))
 	defer cancel()
 
+	var deleted []asc.AssetUploadResultItem
 	if cfg.Replace {
-		if err := deleteExistingScreenshots(uploadCtx, cfg.Client, existingScreenshots); err != nil {
-			return zero, err
+		deleted, err = deleteExistingScreenshots(uploadCtx, cfg.Client, existingScreenshots)
+		if err != nil {
+			if cfg.JSONRecovery.Inspect == "" {
+				return zero, err
+			}
+			return cfg.BuildResult(cfg.LocalizationID, set, false, deleted), screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
 		}
 	}
 
@@ -235,6 +240,10 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 		results = append(results, uploadedResults...)
 		if err != nil {
 			results = append(skippedResults, results...)
+			if cfg.JSONRecovery.Inspect != "" {
+				results = append(deleted, results...)
+				err = screenshotWriteRecovery(err, cfg.JSONRecovery.Inspect)
+			}
 			return cfg.BuildResult(cfg.LocalizationID, set, false, results), err
 		}
 	}
@@ -249,13 +258,24 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	return cfg.BuildResult(cfg.LocalizationID, set, false, results), nil
 }
 
-func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screenshots []asc.Resource[asc.AppScreenshotAttributes]) error {
+func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screenshots []asc.Resource[asc.AppScreenshotAttributes]) ([]asc.AssetUploadResultItem, error) {
+	deleted := make([]asc.AssetUploadResultItem, 0, len(screenshots))
 	for _, screenshot := range screenshots {
 		if err := client.DeleteAppScreenshot(ctx, screenshot.ID); err != nil {
-			return err
+			return deleted, err
 		}
+		deleted = append(deleted, asc.AssetUploadResultItem{FileName: screenshot.Attributes.FileName, AssetID: screenshot.ID, State: "deleted"})
 	}
-	return nil
+	return deleted, nil
+}
+
+func screenshotWriteRecovery(err error, inspectCommand string) error {
+	hint := "The screenshot set may have changed. Check the receipt for acknowledged changes and " +
+		"inspect the original set with `" + inspectCommand + "` before retrying. Upload only missing files after verifying the current set."
+	if causeHint := shared.JSONRecoveryHint(err); causeHint != "" {
+		hint += " " + causeHint
+	}
+	return shared.WithJSONRecoveryHint(err, hint)
 }
 
 func filterExistingScreenshotFiles(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand string) ([]string, []asc.AssetUploadResultItem, error) {

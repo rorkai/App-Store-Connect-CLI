@@ -55,10 +55,15 @@ Examples:
 				return err
 			}
 			result, err := executeCustomPageScreenshotUpload(ctx, d, *localizationID, *path, *deviceType, customPageScreenshotSyncOptions{})
+			if result != nil {
+				if printErr := d.PrintOutput(result, *output.Output, *output.Pretty); printErr != nil {
+					return printErr
+				}
+			}
 			if err != nil {
 				return fmt.Errorf("custom-pages localizations screenshot-sets upload: %w", err)
 			}
-			return d.PrintOutput(result, *output.Output, *output.Pretty)
+			return nil
 		},
 	}
 }

@@ -113,7 +113,11 @@ func TestNewTestNotesRecoveryErrorSeparatesHumanAndMachineRecovery(t *testing.T)
 	locale := `en-US; touch locale`
 	notes := "First line; $(touch notes)\nIt's still quoted\x1b[0m"
 
-	err := NewTestNotesRecoveryError(buildID, locale, notes, cause)
+	err := NewTestNotesRecoveryError(buildID, locale, notes, false, cause)
+	hint := JSONRecoveryHint(err)
+	if !strings.Contains(hint, "Retry only the notes") || strings.Contains(hint, "upload succeeded") || strings.Contains(hint, "uploaded build") {
+		t.Fatalf("notes recovery must work for a selected existing build: %q", hint)
+	}
 	if !errors.Is(err, cause) {
 		t.Fatalf("expected recovery error to wrap cause, got %v", err)
 	}
@@ -161,7 +165,7 @@ func TestNewTestNotesRecoveryErrorDoesNotEchoNotesFromServerDetail(t *testing.T)
 	notes := "First line\nSecond line\x1b[31m"
 	cause := errors.New("server rejected value: " + notes)
 
-	err := NewTestNotesRecoveryError("build-1", "en-US", notes, cause)
+	err := NewTestNotesRecoveryError("build-1", "en-US", notes, true, cause)
 	human := err.Error()
 	if !strings.Contains(human, "server rejected value: (original notes omitted)") {
 		t.Fatalf("human recovery error lost the non-sensitive server diagnostic: %q", human)
@@ -204,7 +208,7 @@ func TestNewTestNotesRecoveryErrorRedactsExactEchoesWithoutCorruptingDiagnostics
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := NewTestNotesRecoveryError("build-1", "en-US", tt.notes, errors.New(tt.cause))
+			err := NewTestNotesRecoveryError("build-1", "en-US", tt.notes, false, errors.New(tt.cause))
 			human := err.Error()
 			gotRedaction := strings.Contains(human, "(original notes omitted)")
 			if gotRedaction != tt.redact {

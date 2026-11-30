@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -25,7 +26,8 @@ type appMotionFixture struct {
 	omitLabel bool
 	writes    []string
 	// dropWrites models a PATCH that Apple acknowledges without storing it.
-	dropWrites bool
+	dropWrites       bool
+	failVerification bool
 }
 
 func newAppMotionFixture(t *testing.T) *appMotionFixture {
@@ -64,6 +66,11 @@ func (f *appMotionFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if f.failVerification && len(f.writes) != 0 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"errors":[{"status":"503","detail":"private-motion"}]}`)
+			return
+		}
 		if r.URL.Query().Get("fields[appStoreVersions]") != "platform,hasHighMotionLabel" {
 			f.asserter.Respond(w, "unexpected version query: %s", r.URL.RawQuery)
 			return
@@ -173,16 +180,24 @@ func TestWebAppsMotionSetRefusesBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestWebAppsMotionSetReportsAWriteAppleDidNotKeep(t *testing.T) {
-	fixture := newAppMotionFixture(t)
-	fixture.dropWrites = true
-	stdout, err := runSandboxEntitlementsCommand(t, newWebAppsMotionSetCommand,
-		"--version-id", "version-1", "--high-motion", "true", "--confirm", "--output", "json")
-	if err == nil || !strings.Contains(err.Error(), "rerun the command") {
-		t.Fatalf("error = %v, want it to ask for a rerun", err)
-	}
-	if stdout != "" || strings.Join(fixture.writes, ",") != "PATCH /appStoreVersions/version-1" {
-		t.Fatalf("stdout = %q, writes = %v; want no receipt and exactly one PATCH", stdout, fixture.writes)
+func TestWebAppsMotionSetRecoversAfterAcknowledgedWrite(t *testing.T) {
+	for _, name := range []string{"different answer", "verification failed"} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newAppMotionFixture(t)
+			fixture.dropWrites = name == "different answer"
+			fixture.failVerification = name == "verification failed"
+			stdout, err := runSandboxEntitlementsCommand(t, newWebAppsMotionSetCommand,
+				"--version-id", "version-1", "--high-motion", "true", "--confirm", "--output", "json")
+			if err == nil || stdout != "" || strings.Join(fixture.writes, ",") != "PATCH /appStoreVersions/version-1" {
+				t.Fatalf("error=%v stdout=%q writes=%v, want one PATCH and no receipt", err, stdout, fixture.writes)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, "Apple acknowledged the update") ||
+				!strings.Contains(hint, "asc web apps motion view --version-id VERSION_ID") ||
+				strings.Contains(hint, "version-1") || strings.Contains(hint, "private-motion") {
+				t.Fatalf("missing safe acknowledgement recovery: %q", hint)
+			}
+		})
 	}
 }
 
