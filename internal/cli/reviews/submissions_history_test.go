@@ -10,11 +10,14 @@ import (
 	"encoding/pem"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -911,5 +914,159 @@ func TestReviewSubmissionItemHistoryFieldsAreUnique(t *testing.T) {
 			t.Fatalf("duplicate review submission item history field %q", field)
 		}
 		seen[field] = struct{}{}
+	}
+}
+
+func historyFixture(count int, versionOf func(i int) string) ([]asc.ReviewSubmissionResource, map[string]submissionVersionContext) {
+	subs := make([]asc.ReviewSubmissionResource, 0, count)
+	contexts := make(map[string]submissionVersionContext, count)
+	for i := range count {
+		id := fmt.Sprintf("sub-%02d", i)
+		subs = append(subs, asc.ReviewSubmissionResource{
+			ID: id,
+			Attributes: asc.ReviewSubmissionAttributes{
+				Platform:        asc.Platform("IOS"),
+				SubmissionState: asc.ReviewSubmissionState("COMPLETE"),
+				SubmittedDate:   fmt.Sprintf("2026-01-%02dT00:00:00Z", i+1),
+			},
+		})
+		if version := versionOf(i); version != "" {
+			contexts[id] = submissionVersionContext{VersionString: version, Platform: "IOS"}
+		}
+	}
+	return subs, contexts
+}
+
+func historyItemsResponse(submissionID string) *http.Response {
+	return testJSONResponse(200, fmt.Sprintf(`{
+		"data": [{"type": "reviewSubmissionItems", "id": "item-%[1]s", "attributes": {"state": "APPROVED"},
+			"relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": "ver-%[1]s"}}}}],
+		"links": {"self": "/v1/reviewSubmissions/%[1]s/items"}
+	}`, submissionID))
+}
+
+func submissionIDFromItemsPath(path string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(path, "/v1/reviewSubmissions/"), "/items")
+}
+
+func TestEnrichSubmissions_FetchesItemsOnlyForMatchingSubmissions(t *testing.T) {
+	tests := []struct {
+		name          string
+		versionFilter string
+		wantRequests  int
+		wantIDs       []string
+	}{
+		{name: "version matches two of thirty", versionFilter: "2.0.0", wantRequests: 2, wantIDs: []string{"sub-20", "sub-10"}},
+		{name: "unknown version matches submissions without context", versionFilter: "unknown", wantRequests: 1, wantIDs: []string{"sub-29"}},
+		{name: "version matches nothing", versionFilter: "9.9.9", wantRequests: 0, wantIDs: []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var requests atomic.Int32
+			client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+				requests.Add(1)
+				return historyItemsResponse(submissionIDFromItemsPath(req.URL.Path)), nil
+			}))
+			subs, contexts := historyFixture(30, func(i int) string {
+				switch i {
+				case 10, 20:
+					return "2.0.0"
+				case 29:
+					return ""
+				default:
+					return "1.0.0"
+				}
+			})
+
+			entries, err := enrichSubmissions(context.Background(), client, subs, contexts, tt.versionFilter)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := int(requests.Load()); got != tt.wantRequests {
+				t.Fatalf("item requests = %d, want %d", got, tt.wantRequests)
+			}
+			gotIDs := make([]string, 0, len(entries))
+			for _, entry := range entries {
+				gotIDs = append(gotIDs, entry.SubmissionID)
+			}
+			if strings.Join(gotIDs, ",") != strings.Join(tt.wantIDs, ",") {
+				t.Fatalf("entries = %v, want %v", gotIDs, tt.wantIDs)
+			}
+		})
+	}
+}
+
+func TestEnrichSubmissions_ConcurrentItemFetchesKeepEntryItemsAndOrder(t *testing.T) {
+	const count = 12
+	var inFlight, maxInFlight atomic.Int32
+	var arrived atomic.Int32
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+		current := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			observed := maxInFlight.Load()
+			if current <= observed || maxInFlight.CompareAndSwap(observed, current) {
+				break
+			}
+		}
+		if arrived.Add(1) == submissionItemsConcurrency {
+			releaseOnce.Do(func() { close(release) })
+		}
+		<-release
+		return historyItemsResponse(submissionIDFromItemsPath(req.URL.Path)), nil
+	}))
+	subs, contexts := historyFixture(count, func(int) string { return "1.0.0" })
+
+	entries, err := enrichSubmissions(context.Background(), client, subs, contexts, "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := maxInFlight.Load(); got != submissionItemsConcurrency {
+		t.Fatalf("max in-flight item requests = %d, want %d", got, submissionItemsConcurrency)
+	}
+	if len(entries) != count {
+		t.Fatalf("entries = %d, want %d", len(entries), count)
+	}
+	for i, entry := range entries {
+		wantID := fmt.Sprintf("sub-%02d", count-1-i)
+		if entry.SubmissionID != wantID {
+			t.Fatalf("entries[%d] = %q, want %q", i, entry.SubmissionID, wantID)
+		}
+		if len(entry.Items) != 1 || entry.Items[0].ID != "item-"+wantID || entry.Items[0].ResourceID != "ver-"+wantID {
+			t.Fatalf("entries[%d] items = %+v, want item-%s/ver-%s", i, entry.Items, wantID, wantID)
+		}
+	}
+}
+
+func TestEnrichSubmissions_ItemFetchFailureReportsEarliestSubmission(t *testing.T) {
+	tests := []struct {
+		name    string
+		failing map[string]bool
+		wantErr string
+	}{
+		{name: "single failure", failing: map[string]bool{"sub-05": true}, wantErr: "failed to fetch items for submission sub-05"},
+		{name: "earliest of several failures", failing: map[string]bool{"sub-02": true, "sub-03": true, "sub-07": true}, wantErr: "failed to fetch items for submission sub-02"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+				id := submissionIDFromItemsPath(req.URL.Path)
+				if tt.failing[id] {
+					return testJSONResponse(403, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"forbidden"}]}`), nil
+				}
+				return historyItemsResponse(id), nil
+			}))
+			subs, contexts := historyFixture(10, func(int) string { return "1.0.0" })
+
+			entries, err := enrichSubmissions(context.Background(), client, subs, contexts, "")
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+			if entries != nil {
+				t.Fatalf("entries = %v, want nil on failure", entries)
+			}
+		})
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -32,6 +34,8 @@ type SubmissionHistoryItem struct {
 	Type       string `json:"type"`
 	ResourceID string `json:"resourceId"`
 }
+
+const submissionItemsConcurrency = 4
 
 type submissionVersionContext struct {
 	VersionString string
@@ -248,43 +252,18 @@ func enrichSubmissions(ctx context.Context, client *asc.Client, submissions []as
 				entry.Platform = strings.TrimSpace(versionCtx.Platform)
 			}
 		}
-
-		items, err := fetchAllSubmissionItems(ctx, client, sub.ID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch items for submission %s: %w", sub.ID, err)
-		}
-
-		itemStates := make([]string, 0, len(items))
-		entry.Items = make([]SubmissionHistoryItem, 0, len(items))
-		for _, item := range items {
-			histItem := SubmissionHistoryItem{
-				ID:    item.ID,
-				State: item.Attributes.State,
-			}
-			populateSubmissionHistoryItem(&histItem, item)
-
-			itemStates = append(itemStates, item.Attributes.State)
-			entry.Items = append(entry.Items, histItem)
-		}
-
-		entry.Outcome = deriveOutcome(entry.State, itemStates)
-
 		if entry.VersionString == "" {
 			entry.VersionString = "unknown"
+		}
+		if versionFilter != "" && entry.VersionString != versionFilter {
+			continue
 		}
 
 		entries = append(entries, entry)
 	}
 
-	// Client-side version filter
-	if versionFilter != "" {
-		filtered := make([]SubmissionHistoryEntry, 0, len(entries))
-		for _, e := range entries {
-			if e.VersionString == versionFilter {
-				filtered = append(filtered, e)
-			}
-		}
-		entries = filtered
+	if err := fetchSubmissionHistoryItems(ctx, client, entries); err != nil {
+		return nil, err
 	}
 
 	// Sort by submittedDate descending
@@ -297,6 +276,57 @@ func enrichSubmissions(ctx context.Context, client *asc.Client, submissions []as
 	})
 
 	return entries, nil
+}
+
+func fetchSubmissionHistoryItems(ctx context.Context, client *asc.Client, entries []SubmissionHistoryEntry) error {
+	errs := make([]error, len(entries))
+	next := make(chan int)
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	for range min(submissionItemsConcurrency, len(entries)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				entry := &entries[i]
+				items, err := fetchAllSubmissionItems(ctx, client, entry.SubmissionID)
+				if err != nil {
+					errs[i] = fmt.Errorf("failed to fetch items for submission %s: %w", entry.SubmissionID, err)
+					stop.Store(true)
+					continue
+				}
+
+				itemStates := make([]string, 0, len(items))
+				entry.Items = make([]SubmissionHistoryItem, 0, len(items))
+				for _, item := range items {
+					histItem := SubmissionHistoryItem{
+						ID:    item.ID,
+						State: item.Attributes.State,
+					}
+					populateSubmissionHistoryItem(&histItem, item)
+
+					itemStates = append(itemStates, item.Attributes.State)
+					entry.Items = append(entry.Items, histItem)
+				}
+				entry.Outcome = deriveOutcome(entry.State, itemStates)
+			}
+		}()
+	}
+	for i := range entries {
+		if stop.Load() {
+			break
+		}
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func fetchAllSubmissionItems(ctx context.Context, client *asc.Client, submissionID string) ([]asc.ReviewSubmissionItemResource, error) {
