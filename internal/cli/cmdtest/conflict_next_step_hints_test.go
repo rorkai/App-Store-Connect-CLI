@@ -38,6 +38,11 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint: "Hint: Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
 		},
 		{
+			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
+			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
+			wantHint: "Hint: Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
+		},
+		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
 			request:  asctest.POST("/v1/reviewSubmissionItems").JSONBody(reviewItemBody),
 			wantHint: "Hint: Check the submission's state and items with `asc review submissions-get --id SUBMISSION_ID --include items`. If the item is already on it, `--if-exists skip` accepts it.",
