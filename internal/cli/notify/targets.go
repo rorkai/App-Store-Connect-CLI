@@ -227,8 +227,12 @@ func postWebhook(ctx context.Context, d *shared.Deps, name, webhookURL string, p
 		message := redactWebhookSecretFromText(asc.SanitizeTerminalText(strings.TrimSpace(string(respBody))), webhookURL)
 		for _, values := range headers {
 			for _, value := range values {
-				if len(value) >= 4 {
-					message = strings.ReplaceAll(message, value, urlsanitize.RedactedPlaceholder)
+				// Servers often echo only the credential, such as the token
+				// after "Bearer", so each part of the value is a secret too.
+				for _, secret := range append([]string{value}, strings.Fields(value)...) {
+					if len(secret) >= 4 {
+						message = strings.ReplaceAll(message, secret, urlsanitize.RedactedPlaceholder)
+					}
 				}
 			}
 		}
