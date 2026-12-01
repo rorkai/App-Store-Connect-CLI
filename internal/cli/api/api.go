@@ -694,7 +694,7 @@ var firstClassCommands = map[string]string{
 	"GET /v1/builds/{id}":                  "asc builds info --build-id {id}",
 	"GET /v1/betaGroups":                   "asc testflight groups list --app APP_ID",
 	"GET /v1/reviewSubmissions":            "asc review submissions list --app APP_ID",
-	"POST /v1/reviewSubmissionItems":       "asc review items add --submission SUBMISSION_ID --item-type appStoreVersions --item-id VERSION_ID",
+	"POST /v1/reviewSubmissionItems":       "asc review items add --submission SUBMISSION_ID --item-type ITEM_TYPE --item-id ITEM_ID",
 	"PATCH /v1/ageRatingDeclarations/{id}": "asc age-rating edit --id {id}",
 	"PATCH /v1/appInfoLocalizations/{id}":  "asc localizations update --type app-info --id {id}",
 
