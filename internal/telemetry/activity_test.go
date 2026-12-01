@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -73,7 +74,7 @@ func TestEmitCountsUpgradesAndDailyActivityWithoutAnIdentifier(t *testing.T) {
 	assertMarkers(t, 3, false, true, false, true)
 	assertMarkers(t, 4, false, true, true, false)
 
-	got := loadActivity(mustActivityPath(t))
+	got, _ := loadActivity(mustActivityPath(t))
 	want := activityState{
 		Day:           "2026-12-02",
 		Versions:      []string{"7.10.0", "7.11.0"},
@@ -153,8 +154,39 @@ func TestDisableDeletesActivity(t *testing.T) {
 		t.Fatalf("SetEnabled(false) error = %v", err)
 	}
 
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("activity stat error = %v, want deleted by disable", err)
+	for _, leftover := range []string{path, path + ".lock"} {
+		if _, err := os.Stat(leftover); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s stat error = %v, want deleted by disable", leftover, err)
+		}
+	}
+}
+
+func TestRecordActivityDoesNotCountAnUpgradeFromADamagedFile(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		data []byte
+	}{
+		{name: "corrupt", data: []byte("{not json")},
+		{name: "oversized", data: []byte(`{"versions":["` + strings.Repeat("x", maxActivityFileBytes) + `"]}`)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setTelemetryTestHome(t)
+			setActivityDay(t, "2026-12-01")
+			path := mustActivityPath(t)
+			if err := writeTelemetryFile(path, tt.data, 0); err != nil {
+				t.Fatal(err)
+			}
+
+			got := recordActivity("7.10.0", "asc builds list", OutcomeSuccess, true)
+
+			want := countingMarkers{firstTodayOnVersion: true, firstTodayForOutcome: true}
+			if got != want {
+				t.Fatalf("markers = %+v, want %+v", got, want)
+			}
+			if st, _ := loadActivity(path); !reflect.DeepEqual(st.Versions, []string{"7.10.0"}) {
+				t.Fatalf("activity = %+v, want the damaged file replaced", st)
+			}
+		})
 	}
 }
 
@@ -206,7 +238,7 @@ func TestRecordActivityConcurrentWritersKeepOneValidState(t *testing.T) {
 	if firstToday == 0 {
 		t.Fatal("no writer marked the first event of the day")
 	}
-	st := loadActivity(mustActivityPath(t))
+	st, _ := loadActivity(mustActivityPath(t))
 	if st.Day != "2026-12-01" || !reflect.DeepEqual(st.Versions, []string{"7.10.0"}) ||
 		!reflect.DeepEqual(st.TodayVersions, []string{"7.10.0"}) {
 		t.Fatalf("activity = %+v, want one version recorded once", st)
