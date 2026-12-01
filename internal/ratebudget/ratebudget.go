@@ -115,7 +115,15 @@ func Record(keyID, header string, now time.Time) error {
 	throttle.written[keyID] = now
 	delete(throttle.pending, keyID)
 	throttle.Unlock()
-	return write(keyID, obs)
+	err := write(keyID, obs)
+	if errors.Is(err, errLockBusy) {
+		throttle.Lock()
+		if pending, found := throttle.pending[keyID]; !found || obs.at.After(pending.at) {
+			throttle.pending[keyID] = obs
+		}
+		throttle.Unlock()
+	}
+	return err
 }
 
 // Flush writes the newest observation of every key that Record held back.
