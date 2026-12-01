@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
@@ -465,6 +466,8 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	}
 	defer resp.Body.Close()
 	observeRequestStatus(ctx, resp.StatusCode)
+	rateLimit := resp.Header.Get("X-Rate-Limit")
+	_ = ratebudget.Record(c.keyID, rateLimit, time.Now())
 
 	if debugSettings.verboseHTTP {
 		debugLogger.Info(
@@ -473,7 +476,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			"elapsed", elapsed.String(),
 			"content-type", resp.Header.Get("Content-Type"),
 			"content-length", resp.Header.Get("Content-Length"),
-			"x-rate-limit", resp.Header.Get("X-Rate-Limit"),
+			"x-rate-limit", rateLimit,
 		)
 	}
 
@@ -483,8 +486,8 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
-			if limit, ok := exhaustedHourlyRequestLimit(resp.Header.Get("X-Rate-Limit")); ok && resp.StatusCode == http.StatusTooManyRequests {
-				statusErr.message += fmt.Sprintf(" (hourly request limit of %s is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour)", limit)
+			if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 && resp.StatusCode == http.StatusTooManyRequests {
+				statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
 			}
 			return nil, &RetryableError{
 				Err:        statusErr,
@@ -657,25 +660,6 @@ func shouldLimitMutatingMethod(method string) bool {
 
 func buildRetryableError(statusCode int, retryAfter time.Duration, respBody []byte) *retryableStatusError {
 	return buildRetryableErrorWithSource(statusCode, retryAfter, respBody, "App Store Connect")
-}
-
-// exhaustedHourlyRequestLimit returns the hourly limit from an X-Rate-Limit
-// value such as "user-hour-lim:3500;user-hour-rem:0;" when none remain.
-func exhaustedHourlyRequestLimit(header string) (string, bool) {
-	var limit, remaining string
-	for part := range strings.SplitSeq(header, ";") {
-		key, value, ok := strings.Cut(part, ":")
-		if !ok {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "user-hour-lim":
-			limit = strings.TrimSpace(value)
-		case "user-hour-rem":
-			remaining = strings.TrimSpace(value)
-		}
-	}
-	return limit, limit != "" && remaining == "0"
 }
 
 func buildRetryableErrorWithSource(statusCode int, retryAfter time.Duration, respBody []byte, source string) *retryableStatusError {

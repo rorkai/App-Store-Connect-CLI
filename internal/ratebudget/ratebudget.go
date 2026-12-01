@@ -1,0 +1,169 @@
+// Package ratebudget records the App Store Connect hourly request budget that
+// responses report, so every asc process using an API key can read what is
+// left of the budget they share.
+package ratebudget
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+)
+
+const (
+	stateFileName = "rate-limit.json"
+	lockFileName  = "rate-limit.lock"
+	// Window is how long App Store Connect counts a request against the
+	// hourly limit.
+	Window = time.Hour
+)
+
+var stateDir = defaultStateDir
+
+func defaultStateDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".asc"), nil
+}
+
+// Entry is the latest budget App Store Connect reported for one API key.
+type Entry struct {
+	KeyID      string    `json:"-"`
+	Limit      int       `json:"limit"`
+	Remaining  int       `json:"remaining"`
+	ObservedAt time.Time `json:"observedAt"`
+}
+
+type state struct {
+	Keys map[string]Entry `json:"keys"`
+}
+
+// Parse reads an X-Rate-Limit value such as
+// "user-hour-lim:3600;user-hour-rem:3412;".
+func Parse(header string) (limit, remaining int, ok bool) {
+	var haveLimit, haveRemaining bool
+	for part := range strings.SplitSeq(header, ";") {
+		key, value, found := strings.Cut(part, ":")
+		if !found {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || n < 0 {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "user-hour-lim":
+			limit, haveLimit = n, true
+		case "user-hour-rem":
+			remaining, haveRemaining = n, true
+		}
+	}
+	return limit, remaining, haveLimit && haveRemaining
+}
+
+// Record stores the budget from an X-Rate-Limit header for keyID. Headers
+// without a budget and empty key IDs are ignored. An older observation never
+// replaces a newer one written by another process.
+func Record(keyID, header string, now time.Time) error {
+	keyID = strings.TrimSpace(keyID)
+	limit, remaining, ok := Parse(header)
+	if keyID == "" || !ok {
+		return nil
+	}
+	return withState(true, func(st *state) bool {
+		if existing, found := st.Keys[keyID]; found && existing.ObservedAt.After(now) {
+			return false
+		}
+		st.Keys[keyID] = Entry{Limit: limit, Remaining: remaining, ObservedAt: now.UTC()}
+		return true
+	})
+}
+
+// Load returns every recorded budget sorted by key ID.
+func Load() ([]Entry, error) {
+	var entries []Entry
+	err := withState(false, func(st *state) bool {
+		for keyID, entry := range st.Keys {
+			entry.KeyID = keyID
+			entries = append(entries, entry)
+		}
+		return false
+	})
+	sort.Slice(entries, func(i, j int) bool { return entries[i].KeyID < entries[j].KeyID })
+	return entries, err
+}
+
+func withState(create bool, update func(*state) bool) error {
+	dir, err := stateDir()
+	if err != nil {
+		return fmt.Errorf("resolve rate limit state directory: %w", err)
+	}
+	var root rootfs.Root
+	if create {
+		root, err = rootfs.New(dir)
+		if err == nil {
+			err = root.MkdirAll(".", 0o700)
+		}
+	} else {
+		root, err = rootfs.NewExisting(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	osRoot, err := root.OpenRoot()
+	if err != nil {
+		return err
+	}
+	defer osRoot.Close()
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE
+	}
+	lockFile, err := osRoot.OpenFile(lockFileName, flags, 0o600)
+	if err != nil {
+		if !create && errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer lockFile.Close()
+	if err := lock(lockFile); err != nil {
+		return err
+	}
+	defer func() { _ = unlock(lockFile) }()
+
+	st := state{Keys: map[string]Entry{}}
+	data, found, err := root.ReadFileOptional(stateFileName)
+	if err != nil {
+		return err
+	}
+	if found {
+		// A damaged file is replaced by the next observation.
+		_ = json.Unmarshal(data, &st)
+		if st.Keys == nil {
+			st.Keys = map[string]Entry{}
+		}
+	}
+	if !update(&st) {
+		return nil
+	}
+	data, err = json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return root.WriteFile(stateFileName, append(data, '\n'), 0o600)
+}
