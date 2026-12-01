@@ -176,13 +176,19 @@ Examples:
 				return fmt.Errorf("review submit: %w", err)
 			}
 
-			submitOnce := func() (reviewSubmitResult, error) {
+			submitOnce := func(afterReplace bool) (reviewSubmitResult, error) {
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
-				if err != nil {
-					return reviewSubmitResult{}, err
+				existingSubmissionID := ""
+				// After a replace, the legacy submission can still name the
+				// canceled build, so the open review submissions decide.
+				if !afterReplace {
+					var err error
+					existingSubmissionID, err = submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
+					if err != nil {
+						return reviewSubmitResult{}, err
+					}
 				}
 				if existingSubmissionID != "" {
 					return reviewSubmitResult{
@@ -238,18 +244,24 @@ Examples:
 				}, nil
 			}
 
-			result, err := submitOnce()
+			result, err := submitOnce(false)
 			if err != nil {
 				err = fmt.Errorf("review submit: %w", err)
 			}
-			if holder := submitcli.SubmissionHoldingVersion(err); holder != "" {
+			holderCtx, holderCancel := d.Timeout(ctx)
+			holder, holderErr := submitcli.ReplaceableSubmissionHoldingVersion(holderCtx, client, err, resolvedAppID, effectivePlatform, resolvedVersionID)
+			holderCancel()
+			if holderErr != nil && *replaceInReview {
+				return fmt.Errorf("%w; find the review submission to replace: %w", err, holderErr)
+			}
+			if holder != "" {
 				if !*replaceInReview {
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
 				if err := cancelSubmissionForReplace(ctx, d, client, holder, resolvedVersionID); err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
-				result, err = submitOnce()
+				result, err = submitOnce(true)
 				if err != nil {
 					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder, err)
 				}

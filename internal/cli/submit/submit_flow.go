@@ -151,7 +151,7 @@ func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, a
 func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string) error {
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
-			&submittedWithOtherBuild{submissionID: submissionID, err: fmt.Errorf(
+			&submittedWithOtherBuild{err: fmt.Errorf(
 				"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
 				versionID,
 				submissionID,
@@ -561,24 +561,42 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 }
 
 // submittedWithOtherBuild marks a submit refused because the version is
-// already submitted, in submissionID, with another build.
+// already submitted with another build.
 type submittedWithOtherBuild struct {
-	submissionID string
-	err          error
+	err error
 }
 
 func (e *submittedWithOtherBuild) Error() string { return e.err.Error() }
 func (e *submittedWithOtherBuild) Unwrap() error { return e.err }
 
-// SubmissionHoldingVersion returns the ID of the review submission that holds
-// the version when err reports that the version is already submitted with
-// another build, or still in another submission in progress. It returns ""
-// for any other error.
-func SubmissionHoldingVersion(err error) string {
-	if other, ok := errors.AsType[*submittedWithOtherBuild](err); ok {
-		return other.submissionID
+// versionHeldByOtherSubmission reports whether err refuses a submit because
+// the version is already submitted with another build, or still in another
+// submission in progress.
+func versionHeldByOtherSubmission(err error) bool {
+	if _, ok := errors.AsType[*submittedWithOtherBuild](err); ok {
+		return true
 	}
-	return strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)
+	return strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID) != ""
+}
+
+// ReplaceableSubmissionHoldingVersion returns the ID of the WAITING_FOR_REVIEW
+// or IN_REVIEW review submission that holds versionID when err reports that
+// the version is held by another submission, and "" otherwise. The holder is
+// read from the app's review submissions, not from err: a legacy
+// appStoreVersionSubmission ID is not a review submission ID, and a submission
+// named by a still-in-progress conflict may be a draft that cannot be canceled.
+func ReplaceableSubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error, appID, platform, versionID string) (string, error) {
+	if !versionHeldByOtherSubmission(err) {
+		return "", nil
+	}
+	open, lookupErr := findOpenSubmissionForVersion(ctx, client, appID, platform, versionID)
+	if lookupErr != nil {
+		return "", lookupErr
+	}
+	if open.state != asc.ReviewSubmissionStateWaitingForReview && open.state != asc.ReviewSubmissionStateInReview {
+		return "", nil
+	}
+	return open.id, nil
 }
 
 // submittedWithOtherBuildError stops a submit whose version is already waiting
@@ -587,7 +605,7 @@ func SubmissionHoldingVersion(err error) string {
 func submittedWithOtherBuildError(submission openReviewSubmission, versionID, currentBuildID, buildID string) error {
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
-			&submittedWithOtherBuild{submissionID: submission.id, err: fmt.Errorf(
+			&submittedWithOtherBuild{err: fmt.Errorf(
 				"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
 				strings.TrimSpace(versionID),
 				submission.id,

@@ -1503,7 +1503,7 @@ func TestExtractExistingSubmissionID(t *testing.T) {
 	})
 }
 
-func TestSubmissionHoldingVersion(t *testing.T) {
+func TestVersionHeldByOtherSubmission(t *testing.T) {
 	stillInProgress := &asc.APIError{
 		Code:   "ENTITY_ERROR",
 		Detail: "An attribute value is not valid.",
@@ -1514,18 +1514,18 @@ func TestSubmissionHoldingVersion(t *testing.T) {
 	tests := []struct {
 		name string
 		err  error
-		want string
+		want bool
 	}{
-		{name: "legacy submission with another build", err: fmt.Errorf("review submit: %w", submittedVersionWithOtherBuildError("app-1", "version-1", "legacy-1", "build-0", "build-1")), want: "legacy-1"},
-		{name: "review submission with another build", err: fmt.Errorf("review submit: %w", submittedWithOtherBuildError(openReviewSubmission{id: "sub-1", state: asc.ReviewSubmissionStateInReview}, "version-1", "build-0", "build-1")), want: "sub-1"},
-		{name: "version still in another submission", err: fmt.Errorf("review submit: add version to submission: %w", stillInProgress), want: "active-1"},
-		{name: "unresolved issues", err: unresolvedSubmissionError("sub-1", "version-1", "build-1"), want: ""},
-		{name: "no error", err: nil, want: ""},
+		{name: "legacy submission with another build", err: fmt.Errorf("review submit: %w", submittedVersionWithOtherBuildError("app-1", "version-1", "legacy-1", "build-0", "build-1")), want: true},
+		{name: "review submission with another build", err: fmt.Errorf("review submit: %w", submittedWithOtherBuildError(openReviewSubmission{id: "sub-1", state: asc.ReviewSubmissionStateInReview}, "version-1", "build-0", "build-1")), want: true},
+		{name: "version still in another submission", err: fmt.Errorf("review submit: add version to submission: %w", stillInProgress), want: true},
+		{name: "unresolved issues", err: unresolvedSubmissionError("sub-1", "version-1", "build-1"), want: false},
+		{name: "no error", err: nil, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := SubmissionHoldingVersion(tt.err); got != tt.want {
-				t.Fatalf("SubmissionHoldingVersion() = %q, want %q", got, tt.want)
+			if got := versionHeldByOtherSubmission(tt.err); got != tt.want {
+				t.Fatalf("versionHeldByOtherSubmission() = %t, want %t", got, tt.want)
 			}
 		})
 	}
