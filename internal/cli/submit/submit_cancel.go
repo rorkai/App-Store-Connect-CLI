@@ -2,6 +2,7 @@ package submit
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -76,7 +77,7 @@ Examples:
 					if asc.IsNotFound(err) {
 						return fmt.Errorf("submit cancel: no review submission found for ID %q", resolvedSubmissionID)
 					}
-					return fmt.Errorf("submit cancel: %w", d.ExplainReviewSubmissionNotCancellable(ctx, client, resolvedSubmissionID, err))
+					return cancelErrorOrCanceling(ctx, d, client, resolvedSubmissionID, err, output)
 				}
 			} else {
 				resolvedVersionID := strings.TrimSpace(*versionID)
@@ -108,6 +109,7 @@ Examples:
 							result := &asc.AppStoreVersionSubmissionCancelResult{
 								ID:        resolvedSubmissionID,
 								Cancelled: true,
+								State:     string(asc.ReviewSubmissionStateCanceling),
 							}
 							return d.PrintOutput(result, *output.Output, *output.Pretty)
 						}
@@ -127,6 +129,7 @@ Examples:
 										result := &asc.AppStoreVersionSubmissionCancelResult{
 											ID:        resolvedSubmissionID,
 											Cancelled: true,
+											State:     string(asc.ReviewSubmissionStateCanceling),
 										}
 										return d.PrintOutput(result, *output.Output, *output.Pretty)
 									}
@@ -180,7 +183,7 @@ Examples:
 					return d.PrintOutput(result, *output.Output, *output.Pretty)
 				}
 				if !asc.IsNotFound(err) {
-					return fmt.Errorf("submit cancel: %w", d.ExplainReviewSubmissionNotCancellable(ctx, client, resolvedSubmissionID, err))
+					return cancelErrorOrCanceling(ctx, d, client, resolvedSubmissionID, err, output)
 				}
 
 				if err := client.DeleteAppStoreVersionSubmission(requestCtx, resolvedSubmissionID); err != nil {
@@ -199,4 +202,19 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// cancelErrorOrCanceling treats a refused cancel as success when the
+// submission is already CANCELING, matching the --version-id modern path.
+func cancelErrorOrCanceling(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string, cancelErr error, output shared.OutputFlags) error {
+	explained := d.ExplainReviewSubmissionNotCancellable(ctx, client, submissionID, cancelErr)
+	if notCancellable, ok := errors.AsType[*shared.ReviewSubmissionNotCancellableError](explained); ok && notCancellable.State == asc.ReviewSubmissionStateCanceling {
+		result := &asc.AppStoreVersionSubmissionCancelResult{
+			ID:        submissionID,
+			Cancelled: true,
+			State:     string(asc.ReviewSubmissionStateCanceling),
+		}
+		return d.PrintOutput(result, *output.Output, *output.Pretty)
+	}
+	return fmt.Errorf("submit cancel: %w", explained)
 }
