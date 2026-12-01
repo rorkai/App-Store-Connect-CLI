@@ -827,6 +827,7 @@
 --repair
 --repeatable
 --replace
+--replace-in-review
 --repo
 --repo-id
 --report

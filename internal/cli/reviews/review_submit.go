@@ -16,17 +16,19 @@ import (
 )
 
 type reviewSubmitResult struct {
-	AppID            string                           `json:"appId"`
-	Version          string                           `json:"version,omitempty"`
-	VersionID        string                           `json:"versionId"`
-	BuildID          string                           `json:"buildId"`
-	Platform         string                           `json:"platform"`
-	DryRun           bool                             `json:"dryRun,omitempty"`
-	SubmissionID     string                           `json:"submissionId,omitempty"`
-	SubmittedDate    string                           `json:"submittedDate,omitempty"`
-	AlreadySubmitted bool                             `json:"alreadySubmitted,omitempty"`
-	WouldSubmit      bool                             `json:"wouldSubmit,omitempty"`
-	BuildAttachment  *submitcli.BuildAttachmentResult `json:"buildAttachment,omitempty"`
+	AppID            string `json:"appId"`
+	Version          string `json:"version,omitempty"`
+	VersionID        string `json:"versionId"`
+	BuildID          string `json:"buildId"`
+	Platform         string `json:"platform"`
+	DryRun           bool   `json:"dryRun,omitempty"`
+	SubmissionID     string `json:"submissionId,omitempty"`
+	SubmittedDate    string `json:"submittedDate,omitempty"`
+	AlreadySubmitted bool   `json:"alreadySubmitted,omitempty"`
+	// ReplacedSubmissionID is the submission --replace-in-review canceled.
+	ReplacedSubmissionID string                           `json:"replacedSubmissionId,omitempty"`
+	WouldSubmit          bool                             `json:"wouldSubmit,omitempty"`
+	BuildAttachment      *submitcli.BuildAttachmentResult `json:"buildAttachment,omitempty"`
 	// ReviewItems lists every item submitted (or, with --dry-run, to be
 	// submitted) to App Review, the version first.
 	ReviewItems []asc.ReviewSubmissionReceiptItem `json:"reviewItems,omitempty"`
@@ -43,6 +45,7 @@ func newReviewSubmitCommand(d *shared.Deps) *ffcli.Command {
 	build := builds.BindVersionBuildSelectorWith(d, fs)
 	confirm := fs.Bool("confirm", false, "Confirm submission (required unless --dry-run)")
 	dryRun := fs.Bool("dry-run", false, "Preview the review submission flow without mutating")
+	replaceInReview := fs.Bool("replace-in-review", false, "Cancel the submission that already holds the version in review with another build, wait for the cancel, then submit (requires --confirm)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -65,6 +68,14 @@ Rerunning the command is safe: when the version is already waiting for or in
 review with the selected build, it creates nothing and reports the existing
 submission with alreadySubmitted true.
 
+When the version is already waiting for or in review with another build,
+the command stops without changing anything and names the rerun with
+--replace-in-review. That flag cancels the existing submission, waits up to
+10 minutes until it is no longer CANCELING, then submits the selected build;
+the receipt names the canceled submission in replacedSubmissionId. It cancels
+nothing when that submission also holds other review items, such as in-app
+purchases or in-app events, because canceling would withdraw them too.
+
 When the version is already in a draft review submission that also holds
 subscription or subscription group versions (for example staged with
 ` + "`asc web review subscriptions attach --review-items`" + `), submitting the draft
@@ -77,7 +88,8 @@ Examples:
   asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --confirm
   asc review submit --app "123456789" --version "1.2.3" --build-number "45" --confirm
   asc review submit --app "123456789" --version "1.2.3" --build-number "46" --wait --confirm
-  asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --dry-run`,
+  asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --dry-run
+  asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --replace-in-review --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -99,6 +111,9 @@ Examples:
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
+			}
+			if *replaceInReview && *dryRun {
+				return shared.WithDiagnostic(d.UsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "")
 			}
 
 			visited := map[string]bool{}
@@ -161,65 +176,87 @@ Examples:
 				return fmt.Errorf("review submit: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
+			submitOnce := func() (reviewSubmitResult, error) {
+				requestCtx, cancel := d.Timeout(ctx)
+				defer cancel()
 
-			existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
-			if err != nil {
-				return fmt.Errorf("review submit: %w", err)
-			}
-			if existingSubmissionID != "" {
-				result := reviewSubmitResult{
+				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
+				if err != nil {
+					return reviewSubmitResult{}, err
+				}
+				if existingSubmissionID != "" {
+					return reviewSubmitResult{
+						AppID:            resolvedAppID,
+						Version:          versionString,
+						VersionID:        resolvedVersionID,
+						BuildID:          buildID,
+						Platform:         effectivePlatform,
+						DryRun:           *dryRun,
+						SubmissionID:     existingSubmissionID,
+						AlreadySubmitted: true,
+					}, nil
+				}
+
+				if err := submitcli.SubmissionLocalizationPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, "asc review submit"); err != nil {
+					return reviewSubmitResult{}, err
+				}
+				if err := submitcli.SubmissionAgeRatingPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, 0, "asc review submit"); err != nil {
+					return reviewSubmitResult{}, err
+				}
+				submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
+
+				submitResult, err := submitcli.SubmitResolvedVersionWith(requestCtx, d, client, submitcli.SubmitResolvedVersionOptions{
+					AppID:                    resolvedAppID,
+					VersionID:                resolvedVersionID,
+					BuildID:                  buildID,
+					Platform:                 effectivePlatform,
+					EnsureBuildAttached:      true,
+					LookupExistingSubmission: false,
+					DryRun:                   *dryRun,
+					Emit: func(message string) {
+						fmt.Fprintln(d.IO.ErrOut, message)
+					},
+				})
+				if err != nil {
+					return reviewSubmitResult{}, err
+				}
+
+				return reviewSubmitResult{
 					AppID:            resolvedAppID,
 					Version:          versionString,
 					VersionID:        resolvedVersionID,
 					BuildID:          buildID,
 					Platform:         effectivePlatform,
 					DryRun:           *dryRun,
-					SubmissionID:     existingSubmissionID,
-					AlreadySubmitted: true,
-				}
-				return printReviewSubmitResult(d, result, *output.Output, *output.Pretty)
+					SubmissionID:     submitResult.SubmissionID,
+					SubmittedDate:    submitResult.SubmittedDate,
+					AlreadySubmitted: submitResult.AlreadySubmitted,
+					WouldSubmit:      submitResult.WouldSubmit,
+					BuildAttachment:  submitResult.BuildAttachment,
+					ReviewItems:      submitResult.ReviewItems,
+					Messages:         submitResult.Messages,
+				}, nil
 			}
 
-			if err := submitcli.SubmissionLocalizationPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, "asc review submit"); err != nil {
-				return fmt.Errorf("review submit: %w", err)
-			}
-			if err := submitcli.SubmissionAgeRatingPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, 0, "asc review submit"); err != nil {
-				return fmt.Errorf("review submit: %w", err)
-			}
-			submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
-
-			submitResult, err := submitcli.SubmitResolvedVersionWith(requestCtx, d, client, submitcli.SubmitResolvedVersionOptions{
-				AppID:                    resolvedAppID,
-				VersionID:                resolvedVersionID,
-				BuildID:                  buildID,
-				Platform:                 effectivePlatform,
-				EnsureBuildAttached:      true,
-				LookupExistingSubmission: false,
-				DryRun:                   *dryRun,
-				Emit: func(message string) {
-					fmt.Fprintln(d.IO.ErrOut, message)
-				},
-			})
+			result, err := submitOnce()
 			if err != nil {
-				return fmt.Errorf("review submit: %w", err)
+				err = fmt.Errorf("review submit: %w", err)
 			}
-
-			result := reviewSubmitResult{
-				AppID:            resolvedAppID,
-				Version:          versionString,
-				VersionID:        resolvedVersionID,
-				BuildID:          buildID,
-				Platform:         effectivePlatform,
-				DryRun:           *dryRun,
-				SubmissionID:     submitResult.SubmissionID,
-				SubmittedDate:    submitResult.SubmittedDate,
-				AlreadySubmitted: submitResult.AlreadySubmitted,
-				WouldSubmit:      submitResult.WouldSubmit,
-				BuildAttachment:  submitResult.BuildAttachment,
-				ReviewItems:      submitResult.ReviewItems,
-				Messages:         submitResult.Messages,
+			if holder := submitcli.SubmissionHoldingVersion(err); holder != "" {
+				if !*replaceInReview {
+					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
+				}
+				if err := cancelSubmissionForReplace(ctx, d, client, holder, resolvedVersionID); err != nil {
+					return fmt.Errorf("review submit: %w", err)
+				}
+				result, err = submitOnce()
+				if err != nil {
+					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder, err)
+				}
+				result.ReplacedSubmissionID = holder
+			}
+			if err != nil {
+				return err
 			}
 
 			return printReviewSubmitResult(d, result, *output.Output, *output.Pretty)
