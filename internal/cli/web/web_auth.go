@@ -1356,6 +1356,13 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 		if errors.Is(err, webcore.ErrSessionKeychainBypassed) {
 			return nil, "", false, d.UsageError(err.Error())
 		}
+		if errors.Is(err, webcore.ErrCachedSessionUnverified) {
+			if d.IO.ErrOut != nil {
+				_, _ = fmt.Fprintf(d.IO.ErrOut, "Warning: %v; signing in again with the cached session.\n", err)
+			}
+			cacheExpired, err = true, nil
+			expiredNoticePrinted = true
+		}
 		if err != nil {
 			printCacheLookupWarning(d.IO.ErrOut, err)
 			return nil, "", false, nil

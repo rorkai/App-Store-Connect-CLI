@@ -1731,6 +1731,61 @@ func TestResolveSessionAutoReauthsExpiredCachedSessionUsingEnvPassword(t *testin
 	}
 }
 
+// A failed check of a cached session (an Apple 5xx or a dropped connection)
+// says nothing about the session, so the sign-in that follows must keep the
+// cached cookie jar and its trusted-device cookie instead of starting from a
+// fresh jar that always needs a new 2FA code.
+func TestResolveSessionReusesCachedJarWhenSessionCheckIsInconclusive(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	origTryResume := tryResumeSessionFn
+	origLoadCachedSession := loadCachedSessionFn
+	origWebLogin := webLoginFn
+	origPersistWebSession := persistWebSessionFn
+	origWebLoginWithClient := webLoginWithClientFn
+	t.Cleanup(func() {
+		tryResumeSessionFn = origTryResume
+		loadCachedSessionFn = origLoadCachedSession
+		webLoginFn = origWebLogin
+		persistWebSessionFn = origPersistWebSession
+		webLoginWithClientFn = origWebLoginWithClient
+	})
+
+	t.Setenv(webPasswordEnv, "env-secret")
+	var notice bytes.Buffer
+	d.IO.ErrOut = &notice
+
+	cachedClient := &http.Client{}
+	expected := &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}
+	tryResumeSessionFn = func(context.Context, string) (*webcore.AuthSession, bool, error) {
+		return &webcore.AuthSession{UserEmail: "user@example.com"}, false, fmt.Errorf("%w: %w", webcore.ErrCachedSessionUnverified, errors.New("session info status 503"))
+	}
+	loadCachedSessionFn = func(string) (*webcore.AuthSession, bool, error) {
+		return &webcore.AuthSession{Client: cachedClient, UserEmail: "user@example.com"}, true, nil
+	}
+	webLoginFn = func(context.Context, webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		t.Fatal("did not expect a fresh cookie jar after an inconclusive session check")
+		return nil, nil
+	}
+	persistWebSessionFn = func(*webcore.AuthSession) error { return nil }
+	webLoginWithClientFn = func(_ context.Context, client *http.Client, _ webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		if client != cachedClient {
+			t.Fatal("expected the cached cookie jar to be reused for sign-in")
+		}
+		return expected, nil
+	}
+
+	session, source, err := resolveSession(context.Background(), d, "user@example.com", "", "")
+	if err != nil {
+		t.Fatalf("resolveSession returned error: %v", err)
+	}
+	if session != expected || source != "auto-reauth" {
+		t.Fatalf("resolveSession = (%p, %q), want cached-jar sign-in %p via auto-reauth", session, source, expected)
+	}
+	if got := notice.String(); !strings.Contains(got, "session info status 503") || strings.Contains(got, "fresh login") {
+		t.Fatalf("stderr = %q, want the check failure without a fresh-login claim", got)
+	}
+}
+
 // A cached cookie jar can carry Apple's trusted-device cookie, so a sign-in
 // without any 2FA code source must still try it, and stop only once Apple asks
 // for a code, before the challenge is requested.
