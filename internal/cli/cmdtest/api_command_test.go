@@ -601,10 +601,28 @@ func TestAPIAcceptsCommonArgumentShapes(t *testing.T) {
 	}
 }
 
-func TestAPIGetPrintsEnvelopeUnmodified(t *testing.T) {
+func TestAPIGetPrintsEnvelopeMinified(t *testing.T) {
 	const body = `{"data":[{"type":"apps","id":"123","attributes":{"name":"Demo"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps?limit=1"},"meta":{"paging":{"total":1,"limit":1}}}`
+	const appleBody = `{
+  "data" : [ {
+    "type" : "apps",
+    "id" : "123",
+    "attributes" : {
+      "name" : "Demo"
+    }
+  } ],
+  "links" : {
+    "self" : "https://api.appstoreconnect.apple.com/v1/apps?limit=1"
+  },
+  "meta" : {
+    "paging" : {
+      "total" : 1,
+      "limit" : 1
+    }
+  }
+}`
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps", "fields[apps]=name", "limit=1"), asctest.JSON(http.StatusOK, body))
+	reg.Register(asctest.GET("/v1/apps", "fields[apps]=name", "limit=1"), asctest.JSON(http.StatusOK, appleBody))
 
 	args := []string{"api", "get", "/v1/apps", "--query", "limit=1", "--query", "fields[apps]=name"}
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
@@ -615,7 +633,7 @@ func TestAPIGetPrintsEnvelopeUnmodified(t *testing.T) {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 	if stdout != body+"\n" {
-		t.Fatalf("stdout = %q, want unmodified envelope", stdout)
+		t.Fatalf("stdout = %q, want Apple's envelope as minified JSON", stdout)
 	}
 	want := []string{"GET /v1/apps?fields%5Bapps%5D=name&limit=1"}
 	var got []string
