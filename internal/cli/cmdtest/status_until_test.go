@@ -410,13 +410,15 @@ func TestStatusSuggestsReviewSubmissionOnlyForEligibleBuildAudience(t *testing.T
 
 func TestStatusUntilNotifySendsOneMessageWhenWaitEnds(t *testing.T) {
 	tests := []struct {
-		name     string
-		final    string
-		wantCode int
-		outcome  string
+		name      string
+		final     string
+		wantCode  int
+		outcome   string
+		sendFails bool
 	}{
 		{name: "approved", final: "PENDING_DEVELOPER_RELEASE", wantCode: cmd.ExitSuccess, outcome: "approved"},
 		{name: "rejected", final: "REJECTED", wantCode: cmd.ExitError, outcome: "rejected"},
+		{name: "failed send keeps exit code", final: "PENDING_DEVELOPER_RELEASE", wantCode: cmd.ExitSuccess, outcome: "approved", sendFails: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -431,9 +433,12 @@ func TestStatusUntilNotifySendsOneMessageWhenWaitEnds(t *testing.T) {
 				mu.Lock()
 				bodies = append(bodies, body)
 				mu.Unlock()
+				if test.sendFails {
+					http.Error(w, "no route for "+r.URL.Path, http.StatusInternalServerError)
+				}
 			}))
 			defer server.Close()
-			t.Setenv("ASC_NOTIFY_WEBHOOK", server.URL+"/hook")
+			t.Setenv("ASC_NOTIFY_WEBHOOK", server.URL+"/hook-secret-token")
 			client := statusUntilClient(t, map[string][]string{
 				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody("IN_REVIEW"), statusUntilVersionsBody(test.final)},
 			})
@@ -442,6 +447,14 @@ func TestStatusUntilNotifySendsOneMessageWhenWaitEnds(t *testing.T) {
 
 			if code != test.wantCode {
 				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, test.wantCode, stdout, stderr)
+			}
+			if test.sendFails {
+				if !strings.Contains(stderr, "Warning: status: --notify webhook: notify webhook: unexpected response 500") {
+					t.Fatalf("stderr = %q, want the failed-send warning", stderr)
+				}
+				if strings.Contains(stderr, "secret-token") {
+					t.Fatalf("stderr leaked the webhook path: %q", stderr)
+				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -461,5 +474,25 @@ func TestStatusUntilNotifySendsOneMessageWhenWaitEnds(t *testing.T) {
 				t.Fatalf("notification = %v, want %v", bodies[0], want)
 			}
 		})
+	}
+}
+
+func TestStatusUntilNotifyRefusedInReadOnlyModeBeforePolling(t *testing.T) {
+	setupStatusUntilTest(t)
+	t.Setenv("ASC_READ_ONLY", "1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("webhook received a request under read-only mode: %s", r.URL.Path)
+	}))
+	defer server.Close()
+	t.Setenv("ASC_NOTIFY_WEBHOOK", server.URL+"/hook-secret-token")
+	client := statusUntilClient(t, map[string][]string{})
+
+	_, stderr, code := runStatusUntil(t, client, "--include", "appstore", "--until", "review-done", "--notify", "webhook")
+
+	if code != cmd.ExitReadOnly {
+		t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitReadOnly, stderr)
+	}
+	if !strings.Contains(stderr, "ASC_READ_ONLY is set; refusing POST "+server.URL) || strings.Contains(stderr, "secret-token") {
+		t.Fatalf("stderr = %q, want a refusal naming only the webhook host", stderr)
 	}
 }

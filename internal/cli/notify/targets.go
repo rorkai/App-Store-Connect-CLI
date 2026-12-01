@@ -107,11 +107,14 @@ func TargetNames() []string {
 	return names
 }
 
-// CheckTarget reports whether target is known and its environment variable
-// holds a webhook URL that target accepts.
+// CheckTarget reports whether target is known, its environment variable
+// holds a webhook URL that target accepts, and read-only mode allows the send.
 func CheckTarget(target string) error {
-	_, _, err := resolveSendTarget(target)
-	return err
+	_, webhookURL, err := resolveSendTarget(target)
+	if err != nil {
+		return err
+	}
+	return readonly.Check(context.Background(), http.MethodPost, urlsanitize.RedactURLHostForError(webhookURL))
 }
 
 // Send posts n to target, reading the webhook URL from the target's

@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/notify"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 type includeSet struct {
@@ -272,6 +273,9 @@ errors field; the other rows still print and the command then exits 1.`,
 					return d.UsageError("--notify requires --until")
 				}
 				if err := notify.CheckTarget(*notifyTarget); err != nil {
+					if errors.Is(err, readonly.ErrRefused) {
+						return fmt.Errorf("status: --notify: %w", err)
+					}
 					return d.UsageError("--notify: " + err.Error())
 				}
 			}

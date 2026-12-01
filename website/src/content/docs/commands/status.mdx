@@ -92,7 +92,9 @@ asc status --app "123456789" --until review-done --timeout 48h --notify slack
 `--notify` sends one message when the `--until` wait ends, whether the condition
 was reached, failed, or is still pending after `--timeout` or `--max-polls`.
 It accepts `slack`, `discord`, `teams`, or `webhook` and reads the URL from the
-matching [`asc notify`](/commands/notify) environment variable.
+matching [`asc notify`](/commands/notify) environment variable. It is not sent
+after an interrupt, and a failed send prints a warning without changing the exit
+code.
 
 ### Feed structured output into CI or automation
 
