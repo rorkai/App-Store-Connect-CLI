@@ -164,7 +164,8 @@ func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(c
 			case "COMPLETE":
 				return struct{}{}, true, nil
 			case "FAILED":
-				return struct{}{}, false, fmt.Errorf("asset %s delivery failed: %s", assetID, formatAssetErrors(state.Errors))
+				err := fmt.Errorf("asset %s delivery failed: %s", assetID, formatAssetErrors(state.Errors))
+				return struct{}{}, false, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "")
 			}
 		}
 		return struct{}{}, false, nil
@@ -185,12 +186,16 @@ func formatAssetErrors(errors []asc.ErrorDetail) string {
 	}
 	parts := make([]string, 0, len(errors))
 	for _, item := range errors {
-		if item.Code != "" && item.Message != "" {
-			parts = append(parts, fmt.Sprintf("%s: %s", item.Code, item.Message))
+		message := item.Message
+		if message == "" {
+			message = item.Description
+		}
+		if item.Code != "" && message != "" {
+			parts = append(parts, fmt.Sprintf("%s: %s", item.Code, message))
 			continue
 		}
-		if item.Message != "" {
-			parts = append(parts, item.Message)
+		if message != "" {
+			parts = append(parts, message)
 			continue
 		}
 		if item.Code != "" {
