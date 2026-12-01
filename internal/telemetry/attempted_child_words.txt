@@ -119,6 +119,7 @@ enable
 enabled-versions
 encryption
 end
+ensure
 eula
 experiments
 experiments-v2
@@ -192,6 +193,7 @@ metadata
 metrics
 migrate
 negative-keywords
+next
 next-build-number
 nominations
 notarization
