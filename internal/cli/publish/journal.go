@@ -179,6 +179,15 @@ func (r *publishRun) finish(step string, verified bool, redoReason string) {
 	}
 }
 
+// recordedPath is the journal path, or "" once the journal could not be
+// written.
+func (r *publishRun) recordedPath() string {
+	if r.unrecorded {
+		return ""
+	}
+	return r.path
+}
+
 func (r *publishRun) fail(step, fix string) {
 	r.steps = append(r.steps, asc.AppStorePublishStepReceipt{
 		Step:         step,

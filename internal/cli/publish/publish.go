@@ -915,7 +915,7 @@ Examples:
 						BuildNumber:  buildNumberValue,
 						BuildID:      run.journal.BuildID,
 						VersionID:    run.journal.VersionID,
-						Journal:      run.path,
+						Journal:      run.recordedPath(),
 						Steps:        run.steps,
 					}
 					_ = d.PrintOutput(receipt, *output.Output, *output.Pretty)
@@ -1080,7 +1080,7 @@ Examples:
 						run.journal.SubmissionID = existingSubmissionID
 						run.finish(publishPlanStepAttachBuild, true, "")
 						run.finish(publishPlanStepSubmitReview, true, "")
-						result.Journal, result.Steps = run.path, run.steps
+						result.Journal, result.Steps = run.recordedPath(), run.steps
 					}
 					attachLocalPublishResult()
 					result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
@@ -1163,7 +1163,7 @@ Examples:
 				result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
 			}
 			if run != nil {
-				result.Journal, result.Steps = run.path, run.steps
+				result.Journal, result.Steps = run.recordedPath(), run.steps
 			}
 			attachLocalPublishResult()
 

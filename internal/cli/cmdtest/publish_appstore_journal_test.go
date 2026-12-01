@@ -232,8 +232,12 @@ func TestPublishAppStoreUnwritableJournalWarnsOnceAndSucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected the publish to succeed without a journal, got %v", err)
 	}
-	if got := parsePublishJournalReceipt(t, stdout).statuses(); got != "upload_build=done,ensure_version=done,attach_build=done" {
+	receipt := parsePublishJournalReceipt(t, stdout)
+	if got := receipt.statuses(); got != "upload_build=done,ensure_version=done,attach_build=done" {
 		t.Fatalf("receipt steps = %s", got)
+	}
+	if receipt.Journal != "" {
+		t.Fatalf("expected no journal in the receipt when none was written, got %q", receipt.Journal)
 	}
 	warning := "this run cannot be resumed from a journal"
 	if strings.Count(stderr, warning) != 1 || !strings.Contains(stderr, publishJournalRelPath) {
