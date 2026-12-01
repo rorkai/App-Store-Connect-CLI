@@ -128,6 +128,9 @@ Examples:
 
 			match := matches[0]
 			result.WebhookID = match.ID
+			if secret != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Note: webhook %s already exists, so --secret-env was not sent; to rotate its secret run: asc webhooks update --webhook-id %q --secret \"$%s\"\n", match.ID, match.ID, strings.TrimSpace(*secretEnv))
+			}
 			attrs := asc.WebhookUpdateAttributes{}
 			changed := false
 			if !match.Attributes.Enabled {
