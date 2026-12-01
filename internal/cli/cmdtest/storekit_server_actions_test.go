@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,6 +24,8 @@ import (
 // endpoint, preserve false/zero/omitted values, and print receipts only on success.
 func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 	const requestID = "11111111-2222-4333-8444-555555555555"
+	lineItemReport := `{"requestIdentifier":"` + requestID + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[{"lineItemId":"L1","futureField":1}]}`
+	lineItemReportPath := writeStoreKitTestFile(t, "report.json", lineItemReport)
 	tests := []struct {
 		name, method, path, body, response string
 		status                             int
@@ -81,6 +85,14 @@ func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 		{
 			name: "bulk incomplete status", method: "GET", path: "/inApps/v1/subscriptions/extend/mass/com.example.monthly/" + requestID, response: `{"requestIdentifier":"` + requestID + `","complete":false}`, status: 200,
 			args: []string{"subscriptions", "extension-status", "--product-id", "com.example.monthly", "--request-id", requestID}, want: map[string]any{"requestIdentifier": requestID, "complete": false},
+		},
+		{
+			name: "external purchase send report", method: "PUT", path: "/externalPurchase/v1/reports", body: lineItemReport, response: `{"requestIdentifier":"` + requestID + `"}`, status: 200, production: true,
+			args: []string{"external-purchase", "send-report", "--file", lineItemReportPath, "--confirm"}, want: map[string]any{"requestIdentifier": requestID},
+		},
+		{
+			name: "external purchase view report", method: "GET", path: "/externalPurchase/v1/reports/" + requestID, response: `{"report":{"requestIdentifier":"` + requestID + `","externalPurchaseId":"EP-1","status":"NO_LINE_ITEM"}}`, status: 200,
+			args: []string{"external-purchase", "view-report", "--request-id", strings.ToUpper(requestID)}, want: map[string]any{"report": map[string]any{"requestIdentifier": requestID, "externalPurchaseId": "EP-1", "status": "NO_LINE_ITEM"}},
 		},
 		{
 			name: "advanced commerce bundle items", method: "GET", path: "/advancedCommerce/v2/bundleItems/details/123", response: `{"items":[{"SKU":"BUNDLE","isUnbundleable":true,"bundleItems":[]}]}`, status: 200,
@@ -189,6 +201,8 @@ func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 // Regression: invalid or unconfirmed writes must fail before credentials or HTTP.
 func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 	const id = "11111111-2222-4333-8444-555555555555"
+	report := func(body string) string { return writeStoreKitTestFile(t, "report.json", body) }
+	validReport := report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"NO_LINE_ITEM"}`)
 	tests := []struct {
 		name string
 		args []string
@@ -218,6 +232,15 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"bulk country", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "US", "--confirm"}, "--storefront-country-codes must contain three-letter country codes"},
 		{"bulk country before confirm", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "US"}, "--storefront-country-codes must contain three-letter country codes"},
 		{"bulk empty countries", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "", "--confirm"}, "--storefront-country-codes must not be empty"},
+		{"external file required", []string{"external-purchase", "send-report", "--confirm"}, "--file is required"},
+		{"external confirm", []string{"external-purchase", "send-report", "--file", validReport}, "--confirm is required"},
+		{"external single object", []string{"external-purchase", "send-report", "--file", report(`{"status":"NO_LINE_ITEM"} {}`), "--confirm"}, "--file must contain exactly one JSON object"},
+		{"external request identifier", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"bad","externalPurchaseId":"EP-1","status":"NO_LINE_ITEM"}`), "--confirm"}, "requestIdentifier must be a UUID"},
+		{"external purchase id", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","status":"NO_LINE_ITEM"}`), "--confirm"}, "externalPurchaseId is required"},
+		{"external status", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"DONE"}`), "--confirm"}, "status must be one of: LINE_ITEM, NO_LINE_ITEM, UNRECOGNIZED_TOKEN, DUPLICATE_TOKEN"},
+		{"external line items required", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[]}`), "--confirm"}, "LINE_ITEM reports require a non-empty lineItems array"},
+		{"external line items forbidden", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"DUPLICATE_TOKEN","lineItems":[{}]}`), "--confirm"}, "lineItems is allowed only with status LINE_ITEM"},
+		{"external view request id", []string{"external-purchase", "view-report", "--request-id", "bad"}, "--request-id must be a UUID"},
 		{"advanced bundle transaction required", []string{"advanced-commerce", "bundle-items"}, "--transaction-id is required"},
 		{"advanced reference required", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--confirm"}, "--request-reference-id is required"},
 		{"advanced reference uuid", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", "bad", "--confirm"}, "--request-reference-id must be a UUID"},
@@ -258,6 +281,7 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 // table and markdown rows.
 func TestStoreKitServerActionsHumanOutput(t *testing.T) {
 	const id = "11111111-2222-4333-8444-555555555555"
+	unrecognizedReport := writeStoreKitTestFile(t, "report.json", `{"requestIdentifier":"`+id+`","externalPurchaseId":"EP-1","status":"UNRECOGNIZED_TOKEN"}`)
 	tests := []struct {
 		name, format, response string
 		args, want             []string
@@ -271,6 +295,8 @@ func TestStoreKitServerActionsHumanOutput(t *testing.T) {
 		{"submission", "markdown", `{"requestIdentifier":"` + id + `"}`, []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--confirm"}, []string{"|" + id + "|"}, false},
 		{"completed status", "markdown", `{"requestIdentifier":"` + id + `","complete":true,"completeDate":1788220800000,"succeededCount":12,"failedCount":0}`, []string{"subscriptions", "extension-status", "--product-id", "p", "--request-id", id}, []string{"| " + id + " | true | 2026-09-01T00:00:00Z | 12 | 0 |"}, false},
 		{"incomplete status", "markdown", `{"requestIdentifier":"` + id + `","complete":false}`, []string{"subscriptions", "extension-status", "--product-id", "p", "--request-id", id}, []string{"| " + id + " | false |  |  |  |"}, false},
+		{"external send report", "markdown", `{"requestIdentifier":"` + id + `"}`, []string{"external-purchase", "send-report", "--file", unrecognizedReport, "--confirm"}, []string{"|" + id + "|"}, false},
+		{"external view report", "markdown", `{"report":{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[{},{}]}}`, []string{"external-purchase", "view-report", "--request-id", id}, []string{"|" + id + "|EP-1|LINE_ITEM|2|"}, false},
 		{"advanced bundle items", "markdown", `{"items":[{"SKU":"BUNDLE","isUnbundleable":false,"bundleItems":[{"SKU":"A"},{"SKU":"B"}]}]}`, []string{"advanced-commerce", "bundle-items", "--transaction-id", "123"}, []string{"|BUNDLE|false|2|"}, false},
 		{"advanced revoke", "table", `{"signedTransactionInfo":"` + storeKitTestJWS(`{"transactionId":"123","originalTransactionId":"100","productId":"com.example.base","revocationDate":1788220800000}`) + `","transactions":[{"signedTransactionInfo":"` + storeKitTestJWS(`{"transactionId":"124","productId":"com.example.item"}`) + `"}]}`, []string{"advanced-commerce", "revoke", "--transaction-id", "123", "--refund-type", "FULL", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--request-reference-id", id, "--confirm"}, []string{"com.example.base", "2026-09-01T00:00:00Z", "124", "com.example.item"}, true},
 	}
@@ -371,4 +397,13 @@ func normalizeStoreKitMarkdown(value string) string {
 		lines[i] = strings.Join(cells, "|")
 	}
 	return strings.Join(lines, "\n")
+}
+
+func writeStoreKitTestFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
