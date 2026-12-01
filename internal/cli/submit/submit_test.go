@@ -1531,6 +1531,32 @@ func TestVersionHeldByOtherSubmission(t *testing.T) {
 	}
 }
 
+// A still-in-progress conflict can name a submission that is not open, such
+// as one that is CANCELING; its ID must reach --replace-in-review's report.
+func TestSubmissionHoldingVersionNamesConflictSubmissionWithoutOpenHolder(t *testing.T) {
+	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions" {
+			return submitJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+		}
+		t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+		return nil, nil
+	}))
+	conflict := &asc.APIError{
+		Code: "ENTITY_ERROR",
+		AssociatedErrors: map[string][]asc.APIAssociatedError{
+			"/v1/reviewSubmissionItems": {{Detail: "appStoreVersions with id version-1 is already in another reviewSubmission with id active-1 still in progress"}},
+		},
+	}
+
+	holder, err := SubmissionHoldingVersion(context.Background(), client, conflict, "app-1", "IOS", "version-1")
+	if err != nil {
+		t.Fatalf("SubmissionHoldingVersion() error: %v", err)
+	}
+	if want := (VersionHolder{ID: "active-1"}); holder != want || holder.Replaceable() {
+		t.Fatalf("holder = %+v (replaceable %t), want %+v and not replaceable", holder, holder.Replaceable(), want)
+	}
+}
+
 func TestExtractSubmissionConflict(t *testing.T) {
 	t.Run("captures still-in-progress submission ID", func(t *testing.T) {
 		err := &asc.APIError{

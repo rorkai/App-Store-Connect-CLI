@@ -249,23 +249,25 @@ Examples:
 				err = fmt.Errorf("review submit: %w", err)
 			}
 			holderCtx, holderCancel := d.Timeout(ctx)
-			holder, holderErr := submitcli.ReplaceableSubmissionHoldingVersion(holderCtx, client, err, resolvedAppID, effectivePlatform, resolvedVersionID)
+			holder, holderErr := submitcli.SubmissionHoldingVersion(holderCtx, client, err, resolvedAppID, effectivePlatform, resolvedVersionID)
 			holderCancel()
 			if holderErr != nil && *replaceInReview {
 				return fmt.Errorf("%w; find the review submission to replace: %w", err, holderErr)
 			}
-			if holder != "" {
+			if holder.Replaceable() {
 				if !*replaceInReview {
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
-				if err := cancelSubmissionForReplace(ctx, d, client, holder, resolvedVersionID); err != nil {
+				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID); err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
 				result, err = submitOnce(true)
 				if err != nil {
-					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder, err)
+					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder.ID, err)
 				}
-				result.ReplacedSubmissionID = holder
+				result.ReplacedSubmissionID = holder.ID
+			} else if holder.ID != "" && *replaceInReview {
+				return fmt.Errorf("%w; %s", err, replaceNotAppliedReason(holder))
 			}
 			if err != nil {
 				return err
@@ -288,4 +290,12 @@ func printReviewSubmitResult(d *shared.Deps, result reviewSubmitResult, format s
 		strconv.FormatBool(result.DryRun),
 	}}
 	return d.PrintOutputRows(result, format, pretty, headers, rows)
+}
+
+// replaceNotAppliedReason says why --replace-in-review left holder alone.
+func replaceNotAppliedReason(holder submitcli.VersionHolder) string {
+	if holder.State == "" {
+		return fmt.Sprintf("--replace-in-review was not applied: review submission %s is not WAITING_FOR_REVIEW or IN_REVIEW, the only states that can be replaced; if `asc submit status --id %q` shows CANCELING, wait for the cancel to finish and rerun", holder.ID, holder.ID)
+	}
+	return fmt.Sprintf("--replace-in-review was not applied: review submission %s is %s, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", holder.ID, holder.State)
 }
