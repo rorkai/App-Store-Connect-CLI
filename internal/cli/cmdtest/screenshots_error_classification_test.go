@@ -98,6 +98,37 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantExit:    rootcmd.ExitError,
 			wantCode:    shared.DiagnosticFileInvalidFormat,
 		},
+		{
+			name: "preview delivery failed",
+			args: []string{"video-previews", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--output", "json"},
+			responses: func(t *testing.T) ([]string, roundTripFunc) {
+				dir := t.TempDir()
+				size := writePreviewFile(t, filepath.Join(dir, "01-first.mov"))
+				return []string{"--path", dir}, func(req *http.Request) (*http.Response, error) {
+					switch {
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"IPHONE_65"}}],"links":{}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviewSets/set-1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+					case req.Method == http.MethodPost && req.URL.Path == "/v1/appPreviews":
+						return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/preview-1","length":%d,"offset":0}]}}}`, size))
+					case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+					case req.Method == http.MethodPatch && req.URL.Path == "/v1/appPreviews/preview-1":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+					case req.Method == http.MethodGet && req.URL.Path == "/v1/appPreviews/preview-1":
+						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_ERROR","description":"video could not be processed"}]}}}}`)
+					case req.Method == http.MethodDelete && req.URL.Path == "/v1/appPreviews/preview-1":
+						return screenshotsUploadJSONResponse(http.StatusNoContent, ``)
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+				}
+			},
+			wantMessage: "asset preview-1 delivery failed: VIDEO_ERROR: video could not be processed",
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticFileInvalidFormat,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
