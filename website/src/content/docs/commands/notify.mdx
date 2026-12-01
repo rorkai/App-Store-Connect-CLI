@@ -1,6 +1,6 @@
 ---
 title: notify
-description: Send notifications to external services (Slack, etc.)
+description: Send notifications to Slack, Discord, Microsoft Teams, or any HTTP endpoint
 ---
 Send notifications to external services like Slack to integrate App Store Connect CLI into your CI/CD workflows.
 
@@ -15,6 +15,9 @@ asc notify slack --message "Release ready" --channel "#deployments"
 ## Subcommands
 
 * `slack` - Send a message to Slack via webhook
+* `discord` - Send a message to a Discord channel via webhook
+* `teams` - Send a message to Microsoft Teams via webhook
+* `webhook` - Send a JSON POST to any HTTP endpoint
 
 ## Commands
 
@@ -46,6 +49,40 @@ streams (including process substitution, FIFOs and `/dev/stdin`), descriptor
 paths, outside-directory files and symlinks still work, with a warning on stderr.
 Copy the content into a regular project file or use `--blocks-json` and
 `--payload-json` before a future release refuses the deprecated inputs.
+
+### notify discord
+
+```bash
+asc notify discord --webhook "https://discord.com/api/webhooks/..." --message "Build uploaded"
+ASC_DISCORD_WEBHOOK=$WEBHOOK asc notify discord --message "Review approved"
+```
+
+Sends `{"content": "...", "allowed_mentions": {"parse": []}}`, so @everyone, @here,
+role, and user mentions in the message never ping anyone. The URL must be a
+`discord.com` webhook URL.
+
+### notify teams
+
+```bash
+ASC_TEAMS_WEBHOOK=$WEBHOOK asc notify teams --message "Review approved"
+```
+
+Sends the message as an Adaptive Card to a Teams Workflows webhook ("Post to a
+channel when a webhook request is received") or an incoming webhook URL.
+
+### notify webhook
+
+```bash
+asc notify webhook --webhook "https://example.com/hooks/asc" --message "Build uploaded"
+ASC_NOTIFY_WEBHOOK=$URL asc notify webhook --message "Done" --header "Authorization: Bearer $TOKEN"
+```
+
+Sends `{"message": "..."}` with `Content-Type: application/json`. `--header` is
+repeatable. Plain `http://` is accepted only for loopback hosts.
+
+For every target, any 2xx response counts as delivered, redirects are not
+followed, and error output names only the webhook host: the URL path, query, and
+header values are treated as secrets.
 
 ## Basic Usage
 

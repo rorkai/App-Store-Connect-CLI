@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -34,7 +32,7 @@ const (
 
 var slackThreadTSPattern = regexp.MustCompile(`^\d+\.\d+$`)
 
-func slackClientWithoutRedirects(d *shared.Deps) *http.Client {
+func webhookClientWithoutRedirects(d *shared.Deps) *http.Client {
 	return &http.Client{
 		Timeout:   d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout),
 		Transport: d.HTTPTransport(),
@@ -83,11 +81,17 @@ func NewNotifyCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc notify slack --webhook $WEBHOOK --message "Build uploaded"
-  ASC_SLACK_WEBHOOK=$WEBHOOK asc notify slack --message "Done"`,
+  ASC_SLACK_WEBHOOK=$WEBHOOK asc notify slack --message "Done"
+  ASC_DISCORD_WEBHOOK=$WEBHOOK asc notify discord --message "Done"
+  ASC_TEAMS_WEBHOOK=$WEBHOOK asc notify teams --message "Done"
+  asc notify webhook --webhook "https://example.com/hooks/asc" --message "Done"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
 			newSlackCommand(d),
+			newDiscordCommand(d),
+			newTeamsCommand(d),
+			newWebhookCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
@@ -128,7 +132,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			webhookURL := resolveWebhook(*webhook)
+			webhookURL := resolveWebhook(*webhook, slackWebhookEnvVar)
 			if webhookURL == "" {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --webhook is required or set %s env var\n", slackWebhookEnvVar)
 				return shared.MissingRequiredUsageError("--webhook")
@@ -194,45 +198,8 @@ Examples:
 				}
 			}
 
-			body, err := json.Marshal(payload)
-			if err != nil {
-				return fmt.Errorf("notify slack: failed to marshal payload: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			// Name only the host: Slack webhook paths are the secret.
-			if err := readonly.Check(requestCtx, http.MethodPost, urlsanitize.RedactURLHostForError(webhookURL)); err != nil {
+			if err := postWebhook(ctx, d, "slack", webhookURL, payload, nil); err != nil {
 				return err
-			}
-			req, err := http.NewRequestWithContext(requestCtx, "POST", webhookURL, bytes.NewReader(body))
-			if err != nil {
-				return fmt.Errorf("notify slack: failed to create request: %w", newSanitizedWebhookError("request creation", webhookURL, err))
-			}
-			req.Header.Set("Content-Type", "application/json")
-
-			client := slackClientWithoutRedirects(d)
-			resp, err := client.Do(req)
-			if err != nil {
-				return fmt.Errorf("notify slack: failed to send: %w", newSanitizedWebhookError("webhook POST", webhookURL, err))
-			}
-			defer resp.Body.Close()
-
-			if resp.StatusCode != http.StatusOK {
-				limited := io.LimitReader(resp.Body, slackWebhookMaxResponseBodyBytes)
-				respBody, readErr := io.ReadAll(limited)
-				if readErr != nil {
-					return fmt.Errorf("notify slack: failed to read response: %w", readErr)
-				}
-				message := redactWebhookSecretFromText(
-					asc.SanitizeTerminalText(strings.TrimSpace(string(respBody))),
-					webhookURL,
-				)
-				if message == "" {
-					return fmt.Errorf("notify slack: unexpected response %d", resp.StatusCode)
-				}
-				return fmt.Errorf("notify slack: unexpected response %d: %s", resp.StatusCode, message)
 			}
 
 			fmt.Fprintln(d.IO.ErrOut, "Message sent to Slack successfully")
@@ -258,6 +225,16 @@ func redactWebhookSecretFromText(text, webhookURL string) string {
 		return sanitized
 	}
 	secrets := make([]string, 0, 8)
+	if parsed.RawQuery != "" {
+		secrets = append(secrets, parsed.RawQuery)
+		for _, values := range parsed.Query() {
+			for _, value := range values {
+				if len(value) >= 4 {
+					secrets = append(secrets, value, url.QueryEscape(value))
+				}
+			}
+		}
+	}
 	if escaped := parsed.EscapedPath(); len(escaped) > 1 {
 		secrets = append(secrets, escaped)
 	}
@@ -283,11 +260,11 @@ func newSanitizedWebhookError(operation, webhookURL string, err error) error {
 	return urlsanitize.NewTransportError(operation, urlsanitize.RedactURLHostForError(webhookURL), err)
 }
 
-func resolveWebhook(flagValue string) string {
+func resolveWebhook(flagValue, envVar string) string {
 	if v := strings.TrimSpace(flagValue); v != "" {
 		return v
 	}
-	if v := strings.TrimSpace(os.Getenv(slackWebhookEnvVar)); v != "" {
+	if v := strings.TrimSpace(os.Getenv(envVar)); v != "" {
 		return v
 	}
 	return ""
