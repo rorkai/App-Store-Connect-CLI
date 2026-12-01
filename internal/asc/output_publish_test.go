@@ -69,3 +69,27 @@ func TestPublishExportStageRowsUsesPKGPath(t *testing.T) {
 		t.Fatalf("expected pkg_path row, got %v", rows)
 	}
 }
+
+func TestAppStorePublishResultTableShowsStepReceipts(t *testing.T) {
+	result := &AppStorePublishResult{
+		BuildID: "build-42",
+		Steps: []AppStorePublishStepReceipt{
+			{Step: "upload_build", Status: "skipped-verified"},
+			{Step: "attach_build", Status: "failed", Fix: `asc publish appstore --app "1"`},
+		},
+	}
+	var failed []string
+	err := renderByRegistry(result, func(_ []string, rows [][]string) {
+		for _, row := range rows {
+			if len(row) > 0 && row[0] == "attach_build" {
+				failed = row
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("renderByRegistry() error: %v", err)
+	}
+	if len(failed) == 0 || failed[1] != "failed" || failed[len(failed)-1] != `asc publish appstore --app "1"` {
+		t.Fatalf("expected the table to show the failed step and its fix, got %v", failed)
+	}
+}

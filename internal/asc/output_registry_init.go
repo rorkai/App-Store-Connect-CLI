@@ -564,6 +564,10 @@ func registerAllOutputRenderers() {
 			ph, pr := publishPlanRows(v.Plan)
 			render(ph, pr)
 		}
+		if len(v.Steps) > 0 {
+			sh, sr := publishStepRows(v.Steps)
+			render(sh, sr)
+		}
 		return nil
 	})
 	registerRows(salesReportResultRows)
