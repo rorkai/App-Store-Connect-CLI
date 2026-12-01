@@ -130,6 +130,27 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 	return nil, false, nil
 }
 
+// webAppsCreateSkipRerun renders the --if-exists skip rerun of a create with
+// the selectors skip reads back, or "" when a value has no shell-neutral
+// rendering.
+func webAppsCreateSkipRerun(opts AppsCreateRunOptions) string {
+	parts := []string{"asc web apps create"}
+	for _, flag := range [][2]string{{"--name", opts.Name}, {"--bundle-id", opts.BundleID}, {"--sku", opts.SKU}, {"--apple-id", opts.AppleID}} {
+		if flag[1] == "" {
+			continue
+		}
+		quoted, ok := shared.ShellQuote(flag[1])
+		if !ok {
+			return ""
+		}
+		parts = append(parts, flag[0], quoted)
+	}
+	if !opts.AutoRename {
+		parts = append(parts, "--auto-rename=false")
+	}
+	return strings.Join(append(parts, "--if-exists", "skip"), " ")
+}
+
 func findAppByBundleID(resp *asc.AppsResponse, bundleID string) *asc.Resource[asc.AppAttributes] {
 	if resp == nil {
 		return nil

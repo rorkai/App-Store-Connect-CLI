@@ -190,7 +190,9 @@ the API cannot create, even when that capability is already enabled.`,
 					return findExistingBundleIDCapability(requestCtx, client, bundleValue, capabilityValue)
 				})
 				if resolveErr != nil {
-					return withCapabilitiesAddConflictHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", resolveErr), bundleValue, capabilityValue)
+					resolveErr = shared.WithIfExistsSkipHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", resolveErr), ifExistsMode, capabilitiesAddExistsCodes,
+						fmt.Sprintf("capability %s is already enabled on bundle ID %s", capabilityValue, bundleValue), shared.IfExistsSkipRerun("asc bundle-ids capabilities add", fs))
+					return withCapabilitiesAddConflictHint(resolveErr, bundleValue, capabilityValue)
 				}
 				if !handled {
 					return withCapabilitiesAddConflictHint(fmt.Errorf("bundle-ids capabilities add: failed to create: %w", err), bundleValue, capabilityValue)
