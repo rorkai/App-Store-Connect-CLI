@@ -108,12 +108,12 @@ trailing `--paginate GET` is never rewritten into `--paginate=GET`.
 
 ## Output
 
-- `GET` responses print Apple's JSON envelope unmodified. `--pretty` re-indents
-  the same document. A non-empty body that is not valid JSON is an error on
+- `GET` responses print Apple's JSON envelope as minified JSON, since Apple
+  sends indented bodies. `--pretty` indents the same document. A non-empty body that is not valid JSON is an error on
   both paths, since `json` is the only output format.
 - A malformed `links.next` (a non-string value) fails the paginated read.
   An absent key and an explicit `null` are both the terminal case.
-- Mutation responses print Apple's response body unmodified. An empty body
+- Mutation responses print Apple's response body the same way. An empty body
   (HTTP 204, for example from `DELETE`) prints nothing and exits 0.
 - `--paginate` requires a `data` array. A to-one linkage or a `null` data
   member fails with `ErrRawPaginationNotCollection` instead of being coerced

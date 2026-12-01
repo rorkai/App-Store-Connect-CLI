@@ -65,8 +65,8 @@ METHOD is GET, POST, PATCH, or DELETE, and defaults to GET when only PATH is
 given. PATH is a versioned API path such as /v1/apps/{id}/builds or a full
 https://api.appstoreconnect.apple.com URL; v1/apps/{id}/builds works too, and
 apps/{id}/builds when exactly one API version has that operation.
-Responses print Apple's JSON envelope unmodified; an empty response body
-prints nothing.
+Responses print Apple's JSON envelope as minified JSON, or indented with
+--pretty; an empty response body prints nothing.
 
 METHOD and PATH are checked against the embedded schema index (see asc schema).
 An unknown operation is a usage error unless --allow-unknown-path is set. The
@@ -1097,25 +1097,25 @@ func readBody(d *shared.Deps, body, bodyFile string) ([]byte, error) {
 	}
 }
 
-// printResponse writes Apple's response body to stdout unmodified, or
-// re-indented when --pretty is set. Empty bodies print nothing. `json` is the
+// printResponse writes Apple's response body to stdout as minified JSON, or
+// indented when --pretty is set. Empty bodies print nothing. `json` is the
 // only output format, so a non-empty body that is not JSON fails on both
 // paths rather than handing machine consumers invalid bytes.
 func printResponse(w io.Writer, response []byte, pretty bool) error {
 	if len(bytes.TrimSpace(response)) == 0 {
 		return nil
 	}
-	if !json.Valid(response) {
-		return errors.New("api: response is not valid JSON")
-	}
-	out := response
+	var formatted bytes.Buffer
+	var err error
 	if pretty {
-		var indented bytes.Buffer
-		if err := json.Indent(&indented, response, "", "  "); err != nil {
-			return fmt.Errorf("api: response is not valid JSON: %w", err)
-		}
-		out = indented.Bytes()
+		err = json.Indent(&formatted, response, "", "  ")
+	} else {
+		err = json.Compact(&formatted, response)
 	}
+	if err != nil {
+		return fmt.Errorf("api: response is not valid JSON: %w", err)
+	}
+	out := formatted.Bytes()
 	if _, err := w.Write(out); err != nil {
 		return err
 	}
