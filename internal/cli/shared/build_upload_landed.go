@@ -8,10 +8,12 @@ import (
 )
 
 // LandedBuildUpload identifies a build upload that App Store Connect accepted
-// for an app, marketing version, build number, and platform. BuildID is empty
-// until App Store Connect links the build it created from the upload.
+// for an app, marketing version, build number, and platform. State is
+// PROCESSING or COMPLETE. BuildID is empty until App Store Connect links the
+// build it created from the upload.
 type LandedBuildUpload struct {
 	UploadID string
+	State    string
 	BuildID  string
 }
 
@@ -40,12 +42,11 @@ func FindLandedBuildUpload(ctx context.Context, client *asc.Client, appID, versi
 			!strings.EqualFold(strings.TrimSpace(string(upload.Attributes.Platform)), string(platform)) {
 			continue
 		}
-		switch buildUploadState(&asc.BuildUploadResponse{Data: upload}) {
-		case "PROCESSING", "COMPLETE":
-		default:
+		state := buildUploadState(&asc.BuildUploadResponse{Data: upload})
+		if state != "PROCESSING" && state != "COMPLETE" {
 			continue
 		}
-		landed := &LandedBuildUpload{UploadID: uploadID}
+		landed := &LandedBuildUpload{UploadID: uploadID, State: state}
 		if linked, err := getBuildUploadWithLinkedBuild(ctx, client, uploadID); err == nil {
 			landed.BuildID, _ = buildIDForUpload(linked)
 		}

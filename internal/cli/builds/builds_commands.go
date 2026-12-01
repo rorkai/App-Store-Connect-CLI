@@ -313,10 +313,11 @@ Examples:
 				if landed == nil {
 					return false, nil
 				}
-				identity := fmt.Sprintf("version %s build %s for %s is already uploaded as build upload %q", versionValue, buildNumberValue, platformValue, landed.UploadID)
+				identity := fmt.Sprintf("version %s build %s for %s is already uploaded as build upload %q (state %s", versionValue, buildNumberValue, platformValue, landed.UploadID, landed.State)
 				if landed.BuildID != "" {
-					identity += fmt.Sprintf(" (build %q)", landed.BuildID)
+					identity += fmt.Sprintf(", build %q", landed.BuildID)
 				}
+				identity += ")"
 				if ifExistsMode != shared.IfExistsSkip {
 					return false, fmt.Errorf("builds upload: %s; rerun with --if-exists skip to treat it as success: %w", identity, cause)
 				}

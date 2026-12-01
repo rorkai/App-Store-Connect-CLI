@@ -63,7 +63,7 @@ func TestBuildsUploadDetectsAlreadyLandedUpload(t *testing.T) {
 			landedAfterLookups: 0,
 			createStatus:       http.StatusConflict,
 			wantCreates:        1,
-			wantErr:            []string{`version 1.0.0 build 42 for IOS is already uploaded as build upload "upload-old" (build "build-old")`, "--if-exists skip"},
+			wantErr:            []string{`version 1.0.0 build 42 for IOS is already uploaded as build upload "upload-old" (state COMPLETE, build "build-old")`, "--if-exists skip"},
 		},
 	}
 
