@@ -19,6 +19,7 @@ import (
 const (
 	publishDefaultTimeout    = 30 * time.Minute
 	publishPlanStatusPlanned = "planned"
+	publishPlanStatusVerify  = "verify"
 
 	publishPlanStepArchiveLocalBuild      = "archive_local_build"
 	publishPlanStepExportLocalBuild       = "export_local_build"
@@ -641,6 +642,7 @@ func newPublishAppStoreCommand(d *shared.Deps) *ffcli.Command {
 	wait := fs.Bool("wait", false, "Wait for build processing")
 	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and build discovery")
 	timeout := fs.Duration("timeout", 0, "Override upload + processing timeout; also applies to submission with --submit (e.g., 30m)")
+	restart := fs.Bool("restart", false, "Ignore the journal of an earlier run of this publish and start from the first step")
 	localBuild := bindPublishLocalBuildFlags(fs)
 	output := d.BindOutputFlags(fs)
 
@@ -663,6 +665,16 @@ subscription items, --submit sends them to App Review with the version: it
 names each one on stderr before submitting, and the JSON receipt lists every
 submitted item in reviewItems.
 
+Runs with --ipa or --pkg are resumable. Each completed step and the IDs it
+produced are recorded in .asc/publish/journals/ under the working directory.
+Rerunning the same command (same app, version, platform, and build number)
+resumes from that journal: each recorded step is re-verified in App Store
+Connect and skipped only if it still holds, otherwise it runs again. Pass
+--restart to ignore the journal. The JSON receipt lists each step in steps
+with status done, skipped-verified, redone, or failed; a failed step carries
+the command that resumes the run. After --submit, the receipt's next field
+names the command that waits for App Review; this command does not wait.
+
 Use ` + "`asc release stage`" + ` when you want metadata-driven preparation without
 submission. Use ` + "`asc validate`" + ` to run readiness checks before you add
 ` + "`--submit`" + `. Use ` + "`--dry-run`" + ` to preview the planned mutation
@@ -679,7 +691,7 @@ Examples:
   asc publish appstore --app "123" --ipa app.ipa --version 1.2.3 --submit --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
+		Exec: func(ctx context.Context, args []string) (retErr error) {
 			if *submit && !*confirm && !*dryRun {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required with --submit")
 				return shared.MissingRequiredUsageError("--confirm")
@@ -711,6 +723,9 @@ Examples:
 			}
 			if setFlags["metadata-dir"] && metadataDirValue == "" {
 				return d.UsageError("--metadata-dir cannot be empty")
+			}
+			if *restart && localBuildMode {
+				return d.UsageError("--restart applies to --ipa and --pkg runs, which keep a journal")
 			}
 			if ipaValue != "" && pkgValue != "" {
 				return d.UsageError("--ipa and --pkg are mutually exclusive")
@@ -843,13 +858,74 @@ Examples:
 				}
 			}
 
+			var run *publishRun
+			if !localBuildMode && publishJournalsEnabled() {
+				run = &publishRun{
+					d:    d,
+					path: publishJournalPath(resolvedPublishAppID, versionValue, normalizedPlatform),
+					journal: publishJournal{
+						SchemaVersion: publishJournalSchemaVersion,
+						AppID:         resolvedPublishAppID,
+						Version:       versionValue,
+						Platform:      normalizedPlatform,
+						BuildNumber:   buildNumberValue,
+						Completed:     []string{},
+					},
+				}
+				run.prior, err = loadPublishJournal(d, run.path, buildNumberValue, *restart)
+				if err != nil {
+					return fmt.Errorf("publish appstore: %w", err)
+				}
+				if run.prior == nil {
+					run.prior = &publishJournal{}
+				}
+			}
+
 			if *dryRun {
 				result := plannedAppStorePublishResult(mode, versionValue, buildNumberValue, *wait, *submit, metadataDirValue != "", localBuildMode, localBuildConfig)
+				for i, step := range result.Plan {
+					if run != nil && run.prior.done(step.Name) {
+						result.Plan[i].Status = publishPlanStatusVerify
+						result.Plan[i].Message = "Completed by an earlier run (journal " + run.path + "); re-verified in App Store Connect and skipped if it still holds."
+					}
+				}
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
+			}
+
+			currentStep := ""
+			if run != nil {
+				if len(run.prior.Completed) > 0 {
+					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
+				}
+				artifactFlag, artifactPath := "ipa", ipaValue
+				if pkgValue != "" {
+					artifactFlag, artifactPath = "pkg", pkgValue
+				}
+				rerun := publishAppStoreRerunCommand(resolvedPublishAppID, artifactFlag, artifactPath, versionValue, buildNumberValue, normalizedPlatform, metadataDirValue, *wait, *submit)
+				if timeoutOverride && rerun != "" {
+					rerun += " --timeout " + timeout.String()
+				}
+				defer func() {
+					if retErr == nil || currentStep == "" {
+						return
+					}
+					run.fail(currentStep, rerun)
+					receipt := &asc.AppStorePublishResult{
+						Mode:         mode,
+						BuildVersion: versionValue,
+						BuildNumber:  buildNumberValue,
+						BuildID:      run.journal.BuildID,
+						VersionID:    run.journal.VersionID,
+						Journal:      run.path,
+						Steps:        run.steps,
+					}
+					_ = d.PrintOutput(receipt, *output.Output, *output.Pretty)
+				}()
 			}
 
 			var buildResp *asc.BuildResponse
 			uploaded := false
+			reuploadReason := ""
 			var localBuildResult *publishLocalBuildExecutionResult
 			if localBuildMode {
 				localBuildResult, err = runPublishLocalBuild(ctx, d, client, resolvedPublishAppID, normalizedPlatform, versionValue, buildNumberValue, *pollInterval, timeoutValue, timeoutOverride, localBuildConfig)
@@ -861,6 +937,20 @@ Examples:
 				buildNumberValue = localBuildResult.BuildNumber
 				uploaded = localBuildResult.Uploaded
 			} else {
+				currentStep = publishPlanStepUploadBuild
+				if run.priorDone(publishPlanStepUploadBuild) {
+					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
+					switch {
+					case getErr == nil && strings.TrimSpace(existing.Data.Attributes.Version) == buildNumberValue:
+						buildResp = existing
+					case getErr == nil || asc.IsNotFound(getErr):
+						reuploadReason = fmt.Sprintf("journaled build %s is no longer build %s in App Store Connect", run.prior.BuildID, buildNumberValue)
+					default:
+						return fmt.Errorf("publish appstore: verify journaled build %s: %w", run.prior.BuildID, getErr)
+					}
+				}
+			}
+			if !localBuildMode && buildResp == nil {
 				uploadArtifact := uploadBuildAndWaitForIDFn
 				artifactPath := d.OSPath(ipaValue)
 				if pkgValue != "" {
@@ -876,23 +966,47 @@ Examples:
 				buildNumberValue = uploadResult.BuildNumber
 				uploaded = true
 			}
-
-			if *wait {
-				cancel()
-				requestCtx, cancel = newPublishRequestCtx()
-				defer cancel()
-				buildResp, err = waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
-				if err != nil {
-					return fmt.Errorf("publish appstore: %w", err)
+			if run != nil {
+				run.journal.BuildID = buildResp.Data.ID
+				if err := run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason); err != nil {
+					return err
 				}
 			}
 
+			if *wait {
+				currentStep = publishPlanStepWaitForBuildProcessing
+				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
+				if !processed {
+					cancel()
+					requestCtx, cancel = newPublishRequestCtx()
+					defer cancel()
+					buildResp, err = waitForPublishBuildProcessingFn(d, requestCtx, client, "", buildResp.Data.ID, *pollInterval)
+					if err != nil {
+						return fmt.Errorf("publish appstore: %w", err)
+					}
+				}
+				if run != nil {
+					if err := run.finish(publishPlanStepWaitForBuildProcessing, processed, fmt.Sprintf("build %s was not processed", buildResp.Data.ID)); err != nil {
+						return err
+					}
+				}
+			}
+
+			currentStep = publishPlanStepEnsureVersion
 			versionResp, err := findOrCreatePublishAppStoreVersion(ctx, d, client, resolvedPublishAppID, versionValue, platformValue)
 			if err != nil {
 				return fmt.Errorf("publish appstore: %w", err)
 			}
+			if run != nil {
+				run.journal.VersionID = versionResp.Data.ID
+				sameVersion := run.prior.done(publishPlanStepEnsureVersion) && run.prior.VersionID == versionResp.Data.ID
+				if err := run.finish(publishPlanStepEnsureVersion, sameVersion, fmt.Sprintf("journaled version %s is now %s", run.prior.VersionID, versionResp.Data.ID)); err != nil {
+					return err
+				}
+			}
 
 			if metadataDirValue != "" {
+				currentStep = publishPlanStepApplyMetadata
 				_, metadataErr := applyPublishVersionMetadataFn(ctx, d, client, publishVersionMetadataOptions{
 					VersionID:      versionResp.Data.ID,
 					Version:        versionValue,
@@ -904,6 +1018,11 @@ Examples:
 						return d.UsageErrorf("--metadata-dir %q: %v", metadataDirValue, metadataErr)
 					}
 					return fmt.Errorf("publish appstore: apply metadata: %w", metadataErr)
+				}
+				if run != nil {
+					if err := run.finish(publishPlanStepApplyMetadata, false, "metadata is reapplied on every run"); err != nil {
+						return err
+					}
 				}
 			}
 
@@ -950,6 +1069,7 @@ Examples:
 			}
 
 			if *submit {
+				currentStep = publishPlanStepSubmitReview
 				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(
 					submitCtx,
 					client,
@@ -965,17 +1085,34 @@ Examples:
 					result.SubmissionID = existingSubmissionID
 					result.Attached = true
 					result.Submitted = true
+					if run != nil {
+						run.journal.SubmissionID = existingSubmissionID
+						if err := run.finish(publishPlanStepAttachBuild, true, ""); err != nil {
+							return err
+						}
+						if err := run.finish(publishPlanStepSubmitReview, true, ""); err != nil {
+							return err
+						}
+						result.Journal, result.Steps = run.path, run.steps
+					}
 					attachLocalPublishResult()
+					result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
 					return d.PrintOutput(result, *output.Output, *output.Pretty)
 				}
 			}
 
 			if !*submit {
+				currentStep = publishPlanStepAttachBuild
 				attachResult, err := submitcli.EnsureBuildAttachedWith(ctx, d, client, versionResp.Data.ID, buildResp.Data.ID, false)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				result.Attached = attachResult.Attached || attachResult.AlreadyAttached
+				if run != nil {
+					if err := run.finish(publishPlanStepAttachBuild, attachResult.AlreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID)); err != nil {
+						return err
+					}
+				}
 			}
 
 			if *submit {
@@ -1032,6 +1169,20 @@ Examples:
 				}
 				result.SubmissionID = submitResult.SubmissionID
 				result.Submitted = submitResult.SubmissionID != ""
+				if run != nil {
+					run.journal.SubmissionID = submitResult.SubmissionID
+					alreadyAttached := submitResult.BuildAttachment != nil && submitResult.BuildAttachment.AlreadyAttached
+					if err := run.finish(publishPlanStepAttachBuild, alreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID)); err != nil {
+						return err
+					}
+					if err := run.finish(publishPlanStepSubmitReview, submitResult.AlreadySubmitted, fmt.Sprintf("journaled submission %s no longer held the version", run.prior.SubmissionID)); err != nil {
+						return err
+					}
+				}
+				result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
+			}
+			if run != nil {
+				result.Journal, result.Steps = run.path, run.steps
 			}
 			attachLocalPublishResult()
 

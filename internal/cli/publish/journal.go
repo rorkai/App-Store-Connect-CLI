@@ -1,0 +1,214 @@
+package publish
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+)
+
+const (
+	publishJournalSchemaVersion = 1
+
+	publishStepDone            = "done"
+	publishStepSkippedVerified = "skipped-verified"
+	publishStepRedone          = "redone"
+	publishStepFailed          = "failed"
+)
+
+// publishJournal records the steps `publish appstore` completed for one app,
+// version, and platform, with the IDs they produced, so the next run of the
+// same publish resumes after them.
+type publishJournal struct {
+	SchemaVersion int      `json:"schemaVersion"`
+	AppID         string   `json:"appId"`
+	Version       string   `json:"version"`
+	Platform      string   `json:"platform"`
+	BuildNumber   string   `json:"buildNumber"`
+	BuildID       string   `json:"buildId,omitempty"`
+	VersionID     string   `json:"versionId,omitempty"`
+	SubmissionID  string   `json:"submissionId,omitempty"`
+	Completed     []string `json:"completed"`
+	UpdatedAt     string   `json:"updatedAt,omitempty"`
+}
+
+func (j *publishJournal) done(step string) bool {
+	return j != nil && slices.Contains(j.Completed, step)
+}
+
+func publishJournalPath(appID, version, platform string) string {
+	clean := func(value string) string {
+		return strings.Map(func(r rune) rune {
+			if r == '.' || r == '-' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				return r
+			}
+			return '_'
+		}, strings.TrimSpace(value))
+	}
+	return filepath.Join(".asc", "publish", "journals", fmt.Sprintf("appstore_%s_%s_%s.json", clean(appID), clean(version), clean(platform)))
+}
+
+// publishJournalRootOverride replaces the working directory as the journal
+// root in tests; publishJournalsDisabled turns journals off.
+var publishJournalRootOverride string
+
+const publishJournalsDisabled = "-"
+
+// SetJournalRootForTest roots publish journals at dir, or turns them off when
+// dir is "-", until the returned restore function runs.
+func SetJournalRootForTest(dir string) func() {
+	previous := publishJournalRootOverride
+	publishJournalRootOverride = dir
+	return func() { publishJournalRootOverride = previous }
+}
+
+func publishJournalRoot(d *shared.Deps) (rootfs.Root, error) {
+	if publishJournalRootOverride != "" {
+		return rootfs.New(publishJournalRootOverride)
+	}
+	cwd, err := d.Getwd()
+	if err != nil {
+		return rootfs.Root{}, err
+	}
+	return rootfs.New(cwd)
+}
+
+// loadPublishJournal returns the journal of an earlier run of the same
+// publish, or nil when there is none, it was written for another build, or
+// restart is set. The caller still re-verifies every step it records.
+func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) (*publishJournal, error) {
+	if restart {
+		return nil, nil
+	}
+	root, err := publishJournalRoot(d)
+	if err != nil {
+		return nil, fmt.Errorf("read journal: %w", err)
+	}
+	data, err := root.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read journal %s: %w", path, err)
+	}
+	var journal publishJournal
+	if err := json.Unmarshal(data, &journal); err != nil || journal.SchemaVersion != publishJournalSchemaVersion {
+		return nil, fmt.Errorf("journal %s is not a publish journal; rerun with --restart to replace it", path)
+	}
+	if journal.BuildNumber != buildNumber {
+		fmt.Fprintf(d.IO.ErrOut, "Journal %s is for build %s; starting a new run for build %s.\n", path, journal.BuildNumber, buildNumber)
+		return nil, nil
+	}
+	return &journal, nil
+}
+
+func savePublishJournal(d *shared.Deps, path string, journal *publishJournal) error {
+	journal.UpdatedAt = d.Now().UTC().Format(time.RFC3339)
+	data, err := json.MarshalIndent(journal, "", "  ")
+	if err != nil {
+		return fmt.Errorf("record journal: %w", err)
+	}
+	root, err := publishJournalRoot(d)
+	if err != nil {
+		return fmt.Errorf("record journal: %w", err)
+	}
+	if err := root.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("record journal %s: %w", path, err)
+	}
+	return nil
+}
+
+// publishRun tracks one `publish appstore` run against its journal: the
+// journal from an earlier run (prior), the journal this run writes, and the
+// per-step receipts.
+type publishRun struct {
+	d       *shared.Deps
+	path    string
+	prior   *publishJournal
+	journal publishJournal
+	steps   []asc.AppStorePublishStepReceipt
+}
+
+// finish records step: skipped-verified when App Store Connect already shows
+// it done, redone with redoReason when an earlier run completed it but it no
+// longer holds, and done otherwise.
+func (r *publishRun) finish(step string, verified bool, redoReason string) error {
+	receipt := asc.AppStorePublishStepReceipt{
+		Step:         step,
+		Status:       publishStepDone,
+		BuildID:      r.journal.BuildID,
+		VersionID:    r.journal.VersionID,
+		SubmissionID: r.journal.SubmissionID,
+	}
+	switch {
+	case verified:
+		receipt.Status = publishStepSkippedVerified
+	case r.prior.done(step):
+		receipt.Status = publishStepRedone
+		receipt.Reason = redoReason
+	}
+	r.steps = append(r.steps, receipt)
+	if !slices.Contains(r.journal.Completed, step) {
+		r.journal.Completed = append(r.journal.Completed, step)
+	}
+	if err := savePublishJournal(r.d, r.path, &r.journal); err != nil {
+		return fmt.Errorf("publish appstore: %w", err)
+	}
+	return nil
+}
+
+func (r *publishRun) fail(step, fix string) {
+	r.steps = append(r.steps, asc.AppStorePublishStepReceipt{
+		Step:         step,
+		Status:       publishStepFailed,
+		BuildID:      r.journal.BuildID,
+		VersionID:    r.journal.VersionID,
+		SubmissionID: r.journal.SubmissionID,
+		Fix:          fix,
+	})
+}
+
+func (r *publishRun) priorDone(step string) bool {
+	return r != nil && r.prior.done(step)
+}
+
+// publishAppStoreNextCommand names the command that waits for App Review
+// after a submission; publish appstore stops after submitting.
+func publishAppStoreNextCommand(d *shared.Deps, appID, platform string) string {
+	next := fmt.Sprintf("asc status --app %q --platform %s --until review-done", appID, platform)
+	fmt.Fprintf(d.IO.ErrOut, "Submitted for review. To wait for App Review, run: %s\n", next)
+	return next
+}
+
+func publishJournalsEnabled() bool {
+	return publishJournalRootOverride != publishJournalsDisabled
+}
+
+// publishAppStoreRerunCommand is the command that resumes this publish from
+// its journal, or "" when a root flag value cannot be rendered.
+func publishAppStoreRerunCommand(appID, artifactFlag, artifactPath, version, buildNumber, platform, metadataDir string, wait, submit bool) string {
+	rootFlags, ok := shared.RootFlagsForReinvocation()
+	if !ok {
+		return ""
+	}
+	command := strings.Join(append([]string{"asc"}, rootFlags...), " ")
+	command += fmt.Sprintf(" publish appstore --app %q --%s %q --version %q --build-number %q --platform %s", appID, artifactFlag, artifactPath, version, buildNumber, platform)
+	if metadataDir != "" {
+		command += fmt.Sprintf(" --metadata-dir %q", metadataDir)
+	}
+	if wait {
+		command += " --wait"
+	}
+	if submit {
+		command += " --submit --confirm"
+	}
+	return command
+}

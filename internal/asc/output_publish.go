@@ -105,6 +105,14 @@ func publishPlanRows(plan []PublishPlanStep) ([]string, [][]string) {
 	return []string{"Step", "Status", "Message"}, rows
 }
 
+func publishStepRows(steps []AppStorePublishStepReceipt) ([]string, [][]string) {
+	rows := make([][]string, 0, len(steps))
+	for _, step := range steps {
+		rows = append(rows, []string{step.Step, step.Status, step.Reason, step.Fix})
+	}
+	return []string{"Step", "Status", "Reason", "Fix"}, rows
+}
+
 func publishPlanContainsStep(plan []PublishPlanStep, name string) bool {
 	for _, step := range plan {
 		if step.Name == name {
