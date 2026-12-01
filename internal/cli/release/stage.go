@@ -51,6 +51,8 @@ func newReleaseStageCommand(d *shared.Deps) *ffcli.Command {
 
 Stops before creating a review submission.
 Supports dry-run planning, step-level structured output, and checkpointed resume.
+Before planning to create the version, --dry-run reads the platform's versions
+and, when one is not live yet, fails with exit code 5 as the real create would.
 
 After staging succeeds, submit the existing version and build with:
   asc review submit --app "APP_ID" --version-id "VERSION_ID" --build-id "BUILD_ID" --platform "IOS" --confirm

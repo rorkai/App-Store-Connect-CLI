@@ -406,6 +406,12 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				return stepOutcome{}, fmt.Errorf("ensure version: %w", shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppStoreVersionError(opts.Version, opts.Platform, versionResp.Data, "", "")))
 			}
 			if opts.DryRun {
+				// App Store Connect usually refuses a create while the
+				// platform has a version that is not live yet; fail the plan
+				// as the real run would rather than plan a create.
+				if conflict := shared.PlannedAppStoreVersionCreateConflict(requestCtx, client, opts.AppID, opts.Version, opts.Platform); conflict != nil {
+					return stepOutcome{}, fmt.Errorf("ensure version: %w", conflict)
+				}
 				versionPlannedCreate = true
 				return stepOutcome{
 					Status:  "dry-run",

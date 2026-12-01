@@ -13,8 +13,8 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-// Version-resolution diagnostics run only after a lookup or create has
-// already failed. They read the app's versions, every page within a fixed
+// Version-resolution diagnostics run after a lookup or create has already
+// failed, and before a dry run plans to create a version. They read the app's versions, every page within a fixed
 // time budget, so the error can name what exists instead of leaving the
 // caller to guess. The read is best effort: when any page fails or the budget
 // runs out, the original error is returned unchanged.
@@ -204,15 +204,40 @@ func WithAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 // commands such as release stage that can rerun to reuse an editable version.
 // Settled duplicates need a new version number; other states require inspection.
 func WithAppStoreVersionCreateConflictRerunDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, createErr error) error {
-	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, func(state string) string {
-		if _, settled := appStoreVersionSettledStates[state]; settled {
-			return "Choose a new version number, or inspect it"
-		}
-		if _, editable := appStoreVersionEditableStates[state]; editable {
-			return "Run the command again to use it, or inspect it"
-		}
+	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, rerunDuplicateGuidance, createErr)
+}
+
+// PlannedAppStoreVersionCreateConflict is the dry-run counterpart of
+// WithAppStoreVersionCreateConflictRerunDiagnostics, for a plan that would
+// create the version: it reads the platform's versions and, when one is not
+// live yet, returns an error classified as asc.ErrConflict that names them
+// with the same lines a refused create gets. It returns nil when no
+// unreleased version is listed, or when the read fails, so the plan stands.
+func PlannedAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, appID, version, platform string) error {
+	conflict, ok := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, func(string) string {
 		return "Inspect it"
-	}, createErr)
+	})
+	if !ok || !conflict.unreleased {
+		return nil
+	}
+	refusal := NewErrorWithCause(
+		fmt.Errorf("would create version %q on %s, which App Store Connect usually refuses while another version is not live yet", conflict.version, conflict.platform),
+		asc.ErrConflict,
+	)
+	return appendAppStoreVersionDiagnostics(refusal, conflict.lines)
+}
+
+// rerunDuplicateGuidance tells a command that can rerun what to do with the
+// version that already has the requested string. Settled duplicates need a
+// new version number; other states require inspection.
+func rerunDuplicateGuidance(state string) string {
+	if _, settled := appStoreVersionSettledStates[state]; settled {
+		return "Choose a new version number, or inspect it"
+	}
+	if _, editable := appStoreVersionEditableStates[state]; editable {
+		return "Run the command again to use it, or inspect it"
+	}
+	return "Inspect it"
 }
 
 // WithAppStoreVersionCreateConflictInspectDiagnostics explains the same 409
@@ -231,15 +256,36 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	if createErr == nil || !errors.As(createErr, &apiErr) || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
 		return createErr
 	}
+	conflict, ok := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, duplicateGuidance)
+	if !ok {
+		return createErr
+	}
+	return appendAppStoreVersionDiagnostics(createErr, conflict.lines)
+}
+
+// appStoreVersionCreateConflict is what the platform's versions say about
+// creating a version: the lines naming the version that already has the
+// requested string and those not live yet, and whether any is not live yet.
+type appStoreVersionCreateConflict struct {
+	version, platform string
+	lines             []string
+	unreleased        bool
+}
+
+// readAppStoreVersionCreateConflict reads the platform's versions and explains
+// them for a create of version. ok is false without a platform or when the
+// read fails. duplicateGuidance returns, for the state of the version that
+// already has the requested string, what to do with that version.
+func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, appID, version, platform string, duplicateGuidance func(state string) string) (appStoreVersionCreateConflict, bool) {
 	appID = strings.TrimSpace(appID)
 	version = strings.TrimSpace(version)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	if platform == "" {
-		return createErr
+		return appStoreVersionCreateConflict{}, false
 	}
 	listing, ok := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
 	if !ok {
-		return createErr
+		return appStoreVersionCreateConflict{}, false
 	}
 
 	safeAppID := sanitizeAmbiguousText(appID)
@@ -271,7 +317,12 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	} else if duplicateID == "" {
 		lines = append(lines, fmt.Sprintf("No unreleased %s version was found; review every version: asc versions list --app %q --platform %s", safePlatform, safeAppID, safePlatform))
 	}
-	return appendAppStoreVersionDiagnostics(createErr, lines)
+	return appStoreVersionCreateConflict{
+		version:    safeVersion,
+		platform:   safePlatform,
+		lines:      lines,
+		unreleased: len(unreleased) > 0,
+	}, true
 }
 
 func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Client, appID, platform string) (appStoreVersionDiagnosticListing, bool) {
