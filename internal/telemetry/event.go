@@ -92,16 +92,29 @@ const (
 	schemaVersionV9 uint8 = 9
 )
 
+// attemptedChildWords holds every first- and second-level command name in the
+// command tree, so attempted_child can carry a real command word and never
+// user input.
+//
+//go:embed attempted_child_words.txt
+var attemptedChildWords string
+
 // attemptedChildAllowlist is the only set of unknown-subcommand tokens that
 // may appear on the wire. Anything else, including IDs, paths, and flags, is
 // recorded as "other".
-var attemptedChildAllowlist = map[string]struct{}{
-	"list": {}, "get": {}, "view": {}, "show": {}, "create": {}, "add": {},
-	"update": {}, "edit": {}, "set": {}, "delete": {}, "remove": {}, "rm": {},
-	"download": {}, "upload": {}, "push": {}, "pull": {}, "sync": {}, "fetch": {},
-	"status": {}, "info": {}, "run": {}, "start": {}, "stop": {}, "install": {},
-	"help": {},
-}
+var attemptedChildAllowlist = func() map[string]struct{} {
+	allowlist := map[string]struct{}{
+		"list": {}, "get": {}, "view": {}, "show": {}, "create": {}, "add": {},
+		"update": {}, "edit": {}, "set": {}, "delete": {}, "remove": {}, "rm": {},
+		"download": {}, "upload": {}, "push": {}, "pull": {}, "sync": {}, "fetch": {},
+		"status": {}, "info": {}, "run": {}, "start": {}, "stop": {}, "install": {},
+		"help": {},
+	}
+	for _, word := range strings.Fields(attemptedChildWords) {
+		allowlist[word] = struct{}{}
+	}
+	return allowlist
+}()
 
 type ErrorKind string
 
@@ -212,17 +225,10 @@ func BuildEventWithContext(
 }
 
 // ClassifyAttemptedChild maps an unknown subcommand token to an allowlisted
-// verb or "other". It never returns the raw token.
+// verb or command word, or "other". It never returns a token outside the
+// allowlist.
 func ClassifyAttemptedChild(token string) string {
 	token = strings.ToLower(strings.TrimSpace(token))
-	if token == "" || strings.HasPrefix(token, "-") || strings.ContainsAny(token, "/\\.= ") {
-		return "other"
-	}
-	for _, r := range token {
-		if r < 'a' || r > 'z' {
-			return "other"
-		}
-	}
 	if _, ok := attemptedChildAllowlist[token]; !ok {
 		return "other"
 	}

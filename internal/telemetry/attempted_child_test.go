@@ -14,6 +14,7 @@ func TestClassifyAttemptedChild(t *testing.T) {
 	}{
 		{token: "List", want: "list"},
 		{token: " push ", want: "push"},
+		{token: "Xcode-Cloud", want: "xcode-cloud"},
 		{token: "my-secret-app", want: "other"},
 		{token: "6759231657", want: "other"},
 		{token: "--help", want: "other"},
