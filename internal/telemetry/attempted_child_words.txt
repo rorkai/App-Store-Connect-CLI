@@ -83,6 +83,7 @@ config
 content
 content-rights
 count
+coverage
 crashes
 creatives
 csr
@@ -105,6 +106,7 @@ diagnostics
 diff
 digest
 disable
+discord
 distribute
 distribution
 docs
@@ -126,6 +128,7 @@ export
 export-options
 export-to-config
 external-beta-releases
+external-purchase
 feedback
 file-sizes
 finance
@@ -228,6 +231,7 @@ public
 publish
 published
 push-keys
+quota
 rating-reset
 ratings
 recommendations
@@ -336,6 +340,7 @@ visible-apps
 wait
 wall
 web
+webhook
 webhooks
 website-push-ids
 weekly

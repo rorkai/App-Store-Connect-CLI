@@ -34,7 +34,7 @@ type Event struct {
 	DiagnosticCode   *string          `json:"diagnostic_code,omitempty"`
 	OutcomeKind      OutcomeKind      `json:"outcome_kind,omitempty"`
 	HTTPStatus       *int             `json:"http_status,omitempty"`
-	// AttemptedChild is an allowlisted verb or "other", never the raw token.
+	// AttemptedChild is an allowlisted verb or command word, or "other", never the raw token.
 	AttemptedChild *string `json:"attempted_child,omitempty"`
 	// APIMethod, APIPathTemplate and APIQueryParams are set from schema v6 on,
 	// for `asc api` only: the HTTP method, the request path reduced to an
