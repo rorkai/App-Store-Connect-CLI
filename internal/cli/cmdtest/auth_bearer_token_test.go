@@ -264,8 +264,8 @@ func TestBearerTokenRejectsSelectionsItCannotHonorBeforeAnyRequest(t *testing.T)
 			asctest.NewRegistry(t).Install()
 
 			_, stderr := captureOutput(t, func() {
-				if code := cmd.Run(test.args, "1.2.3"); code != cmd.ExitError {
-					t.Fatalf("exit code = %d, want %d", code, cmd.ExitError)
+				if code := cmd.Run(test.args, "1.2.3"); code != cmd.ExitAuth {
+					t.Fatalf("exit code = %d, want %d", code, cmd.ExitAuth)
 				}
 			})
 
