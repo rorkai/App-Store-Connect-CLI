@@ -20,6 +20,8 @@ const (
 	buildWaitReportPendingHint = "add --report-pending to print this state on stdout and exit 7"
 )
 
+const buildWaitNothingVisibleState = "no build or build upload matching the selector is visible yet"
+
 // buildsWaitTimeout turns an expired builds wait --timeout into either the
 // default failure, which now carries the last known state and a resume
 // command, or, with --report-pending, a pending result on stdout that exits
@@ -49,7 +51,7 @@ func (t *buildsWaitTimeout) discoveryTimeout() error {
 	result := t.newResult(buildWaitPhaseDiscovery)
 	result.AppID = t.selector.AppID
 	result.BuildNumber = t.selector.BuildNumber
-	state := "no build or build upload matching the selector is visible yet"
+	state := buildWaitNothingVisibleState
 	if upload != nil {
 		result.Upload = buildWaitPendingUpload(upload)
 		state = describeBuildWaitPendingUpload(result.Upload)

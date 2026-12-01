@@ -102,6 +102,18 @@ func TestBuildsInvalidInputFailsBeforeNetwork(t *testing.T) {
 			wantErr:  processingStateErr,
 		},
 		{
+			name:     "info wait with build id",
+			args:     []string{"builds", "info", "--build-id", "build-1", "--wait"},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --wait requires --app with --latest or --build-number",
+		},
+		{
+			name:     "info timeout without wait",
+			args:     []string{"builds", "info", "--app", "123456789", "--latest", "--timeout", "1m"},
+			wantExit: rootcmd.ExitUsage,
+			wantErr:  "Error: --timeout and --poll-interval require --wait",
+		},
+		{
 			name:     "update invalid uses-non-exempt-encryption",
 			args:     []string{"builds", "update", "--build-id", "build-99", "--uses-non-exempt-encryption=maybe"},
 			wantExit: rootcmd.ExitUsage,
