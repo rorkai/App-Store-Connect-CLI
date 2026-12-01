@@ -327,6 +327,19 @@ check-collector-flags:
 		exit 1; \
 	fi
 
+# Fail when the CLI can report unknown-subcommand words the telemetry collector records as "other"
+.PHONY: check-collector-words
+check-collector-words:
+	@new="$$(grep -Fxv -f internal/telemetry/collector_attempted_child_words.txt internal/telemetry/attempted_child_words.txt)"; \
+	status=$$?; \
+	if [ $$status -gt 1 ]; then exit $$status; fi; \
+	if [ -n "$$new" ]; then \
+		echo "Words missing from the telemetry collector's attempted_child allowlist:" >&2; \
+		echo "$$new" >&2; \
+		echo "Add them to the collector's attempted_child allowlist and database check, deploy it, then add them to internal/telemetry/collector_attempted_child_words.txt." >&2; \
+		exit 1; \
+	fi
+
 # Clean build artifacts
 .PHONY: clean
 clean:
@@ -406,6 +419,7 @@ help:
 	@echo "  check-openapi  Validate generated OpenAPI indexes and client code"
 	@echo "  check-docs     Run all documentation checks"
 	@echo "  check-collector-flags Check flags against the telemetry collector allowlist"
+	@echo "  check-collector-words Check unknown-subcommand words against the telemetry collector allowlist"
 	@echo "  release-guardrails Run non-publishing release checks"
 	@echo "  clean          Clean build artifacts"
 	@echo "  install        Install binary"
