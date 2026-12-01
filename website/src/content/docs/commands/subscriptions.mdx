@@ -1396,6 +1396,18 @@ asc storekit advanced-commerce refund --transaction-id "TRANSACTION_ID" --sku "S
 
 Responses are Apple's JSON with signed transactions. Add `--decode --output json` to see the payloads, decoded without signature verification.
 
+## External Purchase Reports
+
+Report external purchase tokens with `asc storekit external-purchase`, using the same In-App Purchase API key and `--environment` as the other `asc storekit` commands. The `--file` holds Apple's `ExternalPurchaseReport` object for one token; the CLI checks `requestIdentifier`, `externalPurchaseId`, `status`, and `lineItems` before sending it unchanged.
+
+```bash
+# Send a report; use a new requestIdentifier unless you resend a rejected report
+asc storekit external-purchase send-report --file ./report.json --environment production --confirm
+
+# Read a report Apple accepted
+asc storekit external-purchase view-report --request-id "UUID" --environment production
+```
+
 ## Promoted Subscriptions
 
 Promote subscriptions on your App Store product page.
