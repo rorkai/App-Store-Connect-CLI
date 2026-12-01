@@ -46,6 +46,11 @@ func TestReviewSubmitValidationErrors(t *testing.T) {
 			wantErr: "--confirm is required unless --dry-run is set",
 		},
 		{
+			name:    "replace in review with dry run",
+			args:    []string{"review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--replace-in-review", "--dry-run"},
+			wantErr: "--replace-in-review cannot be combined with --dry-run",
+		},
+		{
 			name:    "invalid platform",
 			args:    []string{"review", "submit", "--app", "app-1", "--version", "1.2.3", "--build-id", "build-1", "--platform", "watchos", "--confirm"},
 			wantErr: "--platform must be one of",

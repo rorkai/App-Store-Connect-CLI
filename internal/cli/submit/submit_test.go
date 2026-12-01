@@ -1503,6 +1503,34 @@ func TestExtractExistingSubmissionID(t *testing.T) {
 	})
 }
 
+func TestSubmissionHoldingVersion(t *testing.T) {
+	stillInProgress := &asc.APIError{
+		Code:   "ENTITY_ERROR",
+		Detail: "An attribute value is not valid.",
+		AssociatedErrors: map[string][]asc.APIAssociatedError{
+			"/v1/reviewSubmissionItems": {{Detail: "appStoreVersions with id version-1 is already in another reviewSubmission with id active-1 still in progress"}},
+		},
+	}
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "legacy submission with another build", err: fmt.Errorf("review submit: %w", submittedVersionWithOtherBuildError("app-1", "version-1", "legacy-1", "build-0", "build-1")), want: "legacy-1"},
+		{name: "review submission with another build", err: fmt.Errorf("review submit: %w", submittedWithOtherBuildError(openReviewSubmission{id: "sub-1", state: asc.ReviewSubmissionStateInReview}, "version-1", "build-0", "build-1")), want: "sub-1"},
+		{name: "version still in another submission", err: fmt.Errorf("review submit: add version to submission: %w", stillInProgress), want: "active-1"},
+		{name: "unresolved issues", err: unresolvedSubmissionError("sub-1", "version-1", "build-1"), want: ""},
+		{name: "no error", err: nil, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := SubmissionHoldingVersion(tt.err); got != tt.want {
+				t.Fatalf("SubmissionHoldingVersion() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestExtractSubmissionConflict(t *testing.T) {
 	t.Run("captures still-in-progress submission ID", func(t *testing.T) {
 		err := &asc.APIError{

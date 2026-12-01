@@ -151,14 +151,14 @@ func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, a
 func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string) error {
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
-			fmt.Errorf(
+			&submittedWithOtherBuild{submissionID: submissionID, err: fmt.Errorf(
 				"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
 				versionID,
 				submissionID,
 				currentBuildID,
 				buildID,
 				buildID,
-			),
+			)},
 			shared.DiagnosticResourceConflict,
 			"",
 		),
@@ -560,20 +560,41 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 	return openReviewSubmission{}, nil
 }
 
+// submittedWithOtherBuild marks a submit refused because the version is
+// already submitted, in submissionID, with another build.
+type submittedWithOtherBuild struct {
+	submissionID string
+	err          error
+}
+
+func (e *submittedWithOtherBuild) Error() string { return e.err.Error() }
+func (e *submittedWithOtherBuild) Unwrap() error { return e.err }
+
+// SubmissionHoldingVersion returns the ID of the review submission that holds
+// the version when err reports that the version is already submitted with
+// another build, or still in another submission in progress. It returns ""
+// for any other error.
+func SubmissionHoldingVersion(err error) string {
+	if other, ok := errors.AsType[*submittedWithOtherBuild](err); ok {
+		return other.submissionID
+	}
+	return strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)
+}
+
 // submittedWithOtherBuildError stops a submit whose version is already waiting
 // for or in review with another build. App Store Connect does not change the
 // build of a submitted version, so that submission has to be canceled first.
 func submittedWithOtherBuildError(submission openReviewSubmission, versionID, currentBuildID, buildID string) error {
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
-			fmt.Errorf(
+			&submittedWithOtherBuild{submissionID: submission.id, err: fmt.Errorf(
 				"submit review: version %s is already in review submission %s (%s) with build %q, not %q; no new submission was created",
 				strings.TrimSpace(versionID),
 				submission.id,
 				submission.state,
 				currentBuildID,
 				buildID,
-			),
+			)},
 			shared.DiagnosticResourceConflict,
 			"",
 		),
