@@ -137,6 +137,9 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 		territoriesGet   = "GET /v1/territories"
 		availabilityPost = "POST /v2/appAvailabilities"
 		availabilityGet  = "GET /v1/apps/app-1/appAvailabilityV2"
+		iapLocPost       = "POST /v2/inAppPurchaseLocalizations"
+		iapLocGet        = "GET /v1/inAppPurchaseVersions/ver-1/localizations"
+		subLocPost       = "POST /v2/subscriptionLocalizations"
 		placementPost    = "POST /v1/appAssetLibraryPlacements"
 		placementGet     = "GET /v1/appStoreVersionLocalizations/loc/placements"
 	)
@@ -144,6 +147,9 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 	reviewItemArgs := []string{"review", "items-add", "--submission", "submission-1", "--item-type", "appStoreVersions", "--item-id", "version-1", "--output", "json"}
 	reviewDetailArgs := []string{"review", "details-create", "--version-id", "version-1", "--notes", "new notes", "--output", "json"}
 	localizationArgs := []string{"localizations", "create", "--version", "version-1", "--locale", "ja", "--description", "new description", "--whats-new", "new notes", "--output", "json"}
+	versionLocalizationArgs := func(command string) []string {
+		return []string{command, "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "New", "--if-exists", "skip", "--output", "json"}
+	}
 	placementArgs := []string{"asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--if-exists", "skip"}
 	with := func(base []string, extra ...string) []string {
 		return append(append([]string{}, base...), extra...)
@@ -331,6 +337,25 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 				availabilityGet:  {http.StatusNotFound, availabilityNotFound404},
 			},
 			wantRequests: []string{territoriesGet, availabilityPost, availabilityGet},
+		},
+		{
+			name:         "subscriptions versions localizations create skip does not read back a state conflict",
+			deps:         true,
+			args:         versionLocalizationArgs("subscriptions"),
+			replies:      map[string]ifExistsReply{subLocPost: {http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Version is not in modifiable state."}]}`}},
+			wantErr:      "Version is not in modifiable state.",
+			wantRequests: []string{subLocPost},
+		},
+		{
+			name: "iap versions localizations create skip read-back finds another locale",
+			deps: true,
+			args: versionLocalizationArgs("iap"),
+			replies: map[string]ifExistsReply{
+				iapLocPost: {http.StatusConflict, iapLocalizationDuplicate409},
+				iapLocGet:  {http.StatusOK, `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR"}}]}`},
+			},
+			wantErr:      "already exists for version ver-1",
+			wantRequests: []string{iapLocPost, iapLocGet, iapLocGet},
 		},
 		{
 			name:         "placements create skip does not read back a state conflict",

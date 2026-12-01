@@ -94,9 +94,16 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	name := fs.String("name", "", "Localization name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
 	description := fs.String("description", "", "Description")
+	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.", LongHelp: "Create a localization for an IAP version.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.",
+		LongHelp: `Create a localization for an IAP version.
+
+--if-exists controls what happens when App Store Connect answers 409 because
+the locale already exists on that version. fail (default) returns the error.
+skip reads the existing localization back, prints it unchanged, and exits 0.
+Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
 			if vid == "" {
@@ -110,6 +117,10 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 			if localeValue == "" {
 				return d.RequiredFlag("--locale")
 			}
+			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
+			if err != nil {
+				return err
+			}
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions localizations create: %w", err)
@@ -122,7 +133,20 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			resp, err := client.CreateInAppPurchaseLocalizationV2(requestCtx, vid, attrs)
 			if err != nil {
-				return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, attrs, fmt.Errorf("iap versions localizations create: failed to create: %w", err))
+				existingID, _, resolveErr := shared.ResolveIfExistsConflict(ifExistsMode, err, iapLocalizationCreateExistsCodes, func() (string, bool, error) {
+					return findIAPVersionLocalization(requestCtx, client, vid, localeValue)
+				})
+				if resolveErr != nil {
+					rerun := ""
+					if ifExistsMode == shared.IfExistsFail && shared.IsIfExistsConflict(resolveErr, iapLocalizationCreateExistsCodes) {
+						rerun = shared.IfExistsSkipRerun("asc iap versions localizations create", fs)
+					}
+					return withIAPVersionLocalizationExistsHint(requestCtx, client, vid, attrs, fmt.Errorf("iap versions localizations create: failed to create: %w", resolveErr), rerun)
+				}
+				if resp, err = client.GetInAppPurchaseLocalizationV2(requestCtx, existingID); err != nil {
+					return fmt.Errorf("iap versions localizations create: read existing localization %s: %w", existingID, err)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "iap versions localizations create: locale %s already exists on version %s as %s; left unchanged (--if-exists %s)\n", localeValue, vid, existingID, ifExistsMode)
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -262,7 +286,8 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 // withIAPVersionLocalizationExistsHint names the update command when a 409 on
 // create meets a locale the version already has. The read is best effort; when
 // it fails or finds no such locale, createErr is returned unchanged.
-func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error) error {
+// A non-empty skipRerun is appended as the rerun that keeps it unchanged.
+func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error, skipRerun string) error {
 	if !errors.Is(createErr, asc.ErrConflict) {
 		return createErr
 	}
@@ -279,11 +304,34 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 			update += " --description " + shellQuotedRemediationArgument(*attrs.Description.Value, "DESCRIPTION")
 		}
 		hint := fmt.Sprintf("Version %s already has localization %s for %s. Change it with `%s`.", versionID, localization.ID, attrs.Locale, update)
+		if skipRerun != "" {
+			hint += fmt.Sprintf(" To keep it unchanged and exit 0, rerun with `%s`.", skipRerun)
+		}
 		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
+		if skipRerun != "" {
+			recovery += " To keep it unchanged and exit 0, rerun the same command with --if-exists skip."
+		}
 		return shared.WithJSONRecoveryHint(&shared.HintedError{
 			Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
 			Hint: hint,
 		}, recovery)
 	}
 	return createErr
+}
+
+// iapLocalizationCreateExistsCodes lists the Apple 409 code for a locale the
+// IAP version already has, verified live against app 6759231657 on 2026-12-02.
+var iapLocalizationCreateExistsCodes = []string{"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"}
+
+func findIAPVersionLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (string, bool, error) {
+	localizations, err := client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))
+	if err != nil {
+		return "", false, err
+	}
+	for _, localization := range localizations.Data {
+		if strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), locale) && localization.ID != "" {
+			return localization.ID, true, nil
+		}
+	}
+	return "", false, nil
 }
