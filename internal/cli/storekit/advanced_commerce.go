@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -107,7 +109,7 @@ Examples:
 				if err := validateEnumFlag(d, "--refund-type", request.RefundType, []string{"FULL", "PRORATED"}); err != nil {
 					return err
 				}
-				if err := validateEnumFlag(d, "--refund-reason", request.RefundReason, advancedCommerceRefundReasons); err != nil {
+				if err := flags.validateRefundReason(d, request.RefundReason); err != nil {
 					return err
 				}
 				if !risking.IsSet() {
@@ -117,6 +119,9 @@ Examples:
 				if flagWasSet(fs, "revoke-seat-quantity") {
 					if *seats < 1 {
 						return d.UsageError("--revoke-seat-quantity must be at least 1")
+					}
+					if *seats > math.MaxInt32 {
+						return d.UsageError("--revoke-seat-quantity must be at most 2147483647")
 					}
 					request.RevokeSeatQuantity = seats
 				}
@@ -158,13 +163,13 @@ Examples:
 				RefundItem: storekitapi.AdvancedCommerceRefundItem{SKU: strings.TrimSpace(*sku), RefundType: upperFlag(*refundType), RefundReason: upperFlag(*reason)},
 			}
 			if err := flags.validate(d, func() (err error) {
-				if len(request.RefundItem.SKU) > 128 {
+				if utf8.RuneCountInString(request.RefundItem.SKU) > 128 {
 					return d.UsageError("--sku must be at most 128 characters")
 				}
 				if err := validateEnumFlag(d, "--refund-type", request.RefundItem.RefundType, []string{"FULL", "PRORATED", "CUSTOM"}); err != nil {
 					return err
 				}
-				if err := validateEnumFlag(d, "--refund-reason", request.RefundItem.RefundReason, advancedCommerceRefundReasons); err != nil {
+				if err := flags.validateRefundReason(d, request.RefundItem.RefundReason); err != nil {
 					return err
 				}
 				if !revoke.IsSet() {
@@ -236,6 +241,18 @@ func (f advancedCommerceWriteFlags) validate(d *shared.Deps, check func() error,
 		}
 		return nil
 	}, required...)
+}
+
+func (f advancedCommerceWriteFlags) validateRefundReason(d *shared.Deps, reason string) error {
+	if err := validateEnumFlag(d, "--refund-reason", reason, advancedCommerceRefundReasons); err != nil {
+		return err
+	}
+	if reason == "SIMULATE_REFUND_DECLINE" {
+		if environment, err := resolveEnvironment(f.common.Environment); err == nil && environment == storekitapi.Production {
+			return d.UsageError("--refund-reason SIMULATE_REFUND_DECLINE requires --environment sandbox")
+		}
+	}
+	return nil
 }
 
 func (f advancedCommerceWriteFlags) requestInfo(d *shared.Deps) (storekitapi.AdvancedCommerceRequestInfo, string, error) {
