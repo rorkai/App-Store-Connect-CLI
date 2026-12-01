@@ -24,7 +24,7 @@ import (
 // endpoint, preserve false/zero/omitted values, and print receipts only on success.
 func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 	const requestID = "11111111-2222-4333-8444-555555555555"
-	lineItemReport := `{"requestIdentifier":"` + requestID + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[{"lineItemId":"L1","futureField":1}]}`
+	lineItemReport := `{"requestIdentifier":"` + requestID + `","externalPurchaseId":"EP-1","status":"LINE_ITEM","lineItems":[{"lineItemId":"L1","futureField":1,"description":"` + strings.Repeat("x", 1<<20) + `"}]}`
 	lineItemReportPath := writeStoreKitTestFile(t, "report.json", lineItemReport)
 	tests := []struct {
 		name, method, path, body, response string
@@ -234,7 +234,7 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"bulk empty countries", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "", "--confirm"}, "--storefront-country-codes must not be empty"},
 		{"external file required", []string{"external-purchase", "send-report", "--confirm"}, "--file is required"},
 		{"external confirm", []string{"external-purchase", "send-report", "--file", validReport}, "--confirm is required"},
-		{"external single object", []string{"external-purchase", "send-report", "--file", report(`{"status":"NO_LINE_ITEM"} {}`), "--confirm"}, "--file must contain exactly one JSON object"},
+		{"external single object", []string{"external-purchase", "send-report", "--file", report(`{"status":"NO_LINE_ITEM"} {}`), "--confirm"}, "--file: invalid JSON"},
 		{"external request identifier", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"bad","externalPurchaseId":"EP-1","status":"NO_LINE_ITEM"}`), "--confirm"}, "requestIdentifier must be a UUID"},
 		{"external purchase id", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","status":"NO_LINE_ITEM"}`), "--confirm"}, "externalPurchaseId is required"},
 		{"external status", []string{"external-purchase", "send-report", "--file", report(`{"requestIdentifier":"` + id + `","externalPurchaseId":"EP-1","status":"DONE"}`), "--confirm"}, "status must be one of: LINE_ITEM, NO_LINE_ITEM, UNRECOGNIZED_TOKEN, DUPLICATE_TOKEN"},

@@ -4,11 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,7 +52,7 @@ Examples:
   asc storekit external-purchase send-report --file ./sandbox-report.json --environment sandbox --confirm`, fs, func(ctx context.Context, args []string) error {
 			var report json.RawMessage
 			if err := flags.validate(d, func() (err error) {
-				if report, err = readExternalPurchaseReport(*file); err != nil {
+				if report, err = readExternalPurchaseReport(d, *file); err != nil {
 					return d.UsageError(err.Error())
 				}
 				return nil
@@ -98,20 +95,10 @@ Examples:
 		})
 }
 
-func readExternalPurchaseReport(path string) (json.RawMessage, error) {
-	file, err := os.Open(strings.TrimSpace(path))
+func readExternalPurchaseReport(d *shared.Deps, path string) (json.RawMessage, error) {
+	raw, err := d.ReadJSONFilePayload(strings.TrimSpace(path))
 	if err != nil {
 		return nil, fmt.Errorf("--file: %w", err)
-	}
-	defer file.Close()
-	decoder := json.NewDecoder(io.LimitReader(file, 1<<20))
-	var raw json.RawMessage
-	if err := decoder.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("--file must contain a valid JSON object: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("--file must contain exactly one JSON object")
 	}
 	var report struct {
 		RequestIdentifier  string           `json:"requestIdentifier"`
