@@ -182,12 +182,11 @@ func IfExistsSkipHint(err error, condition, rerun string) error {
 	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, "If the resource already exists, "+recovery)
 }
 
-// IfExistsSkipRerun renders the command at path with the flags set on fs and
-// --if-exists skip in place of any --if-exists value. It returns "" when a
-// value has no shell-neutral rendering (see ShellQuote).
+// IfExistsSkipRerun renders the command at path with the root flags and the
+// flags set on fs, and --if-exists skip in place of any --if-exists value. It
+// returns "" when a value has no shell-neutral rendering (see ShellQuote).
 func IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
-	parts := []string{path}
-	ok := true
+	parts, ok := IfExistsRerunCommand(path)
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == ifExistsFlagName {
 			return
@@ -204,4 +203,17 @@ func IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
 		return ""
 	}
 	return strings.Join(append(parts, "--if-exists", "skip"), " ")
+}
+
+// IfExistsRerunCommand splits path ("asc <command>") and inserts the root
+// flags the caller set, such as --profile, so the rerun reaches the same
+// account. ok is false when a root flag value cannot be rendered.
+func IfExistsRerunCommand(path string) (parts []string, ok bool) {
+	rootFlags, ok := RootFlagsForReinvocation()
+	if !ok {
+		return nil, false
+	}
+	command := strings.TrimPrefix(path, "asc ")
+	parts = append([]string{"asc"}, rootFlags...)
+	return append(parts, command), true
 }

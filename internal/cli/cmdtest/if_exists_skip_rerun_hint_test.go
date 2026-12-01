@@ -12,7 +12,7 @@ import (
 
 // TestIfExistsFailNamesSkipRerun covers the create commands whose existence
 // 409 under the default --if-exists fail gave no next step: the conflict keeps
-// exit 6 and Apple's detail, and the hint names the resource and the exact
+// exit 5 and Apple's detail, and the hint names the resource and the exact
 // rerun with --if-exists skip, which reads it back before accepting it.
 func TestIfExistsFailNamesSkipRerun(t *testing.T) {
 	tests := []struct {
@@ -45,6 +45,12 @@ func TestIfExistsFailNamesSkipRerun(t *testing.T) {
 			request:  asctest.POST("/v1/appStoreVersionLocalizations"),
 			body:     localizationDuplicate409,
 			wantHint: `Hint: If locale ja already exists on version version-1, rerun with --if-exists skip to read it back and exit 0 without changing it: asc localizations create --description 'It'\''s new' --locale ja --version version-1 --if-exists skip`,
+		},
+		{
+			args:     []string{"--profile", "team b", "localizations", "create", "--version", "version-1", "--locale", "ja"},
+			request:  asctest.POST("/v1/appStoreVersionLocalizations"),
+			body:     localizationDuplicate409,
+			wantHint: "Hint: If locale ja already exists on version version-1, rerun with --if-exists skip to read it back and exit 0 without changing it: asc --profile 'team b' localizations create --locale ja --version version-1 --if-exists skip",
 		},
 		{
 			args:     availabilityCreateArgs(),

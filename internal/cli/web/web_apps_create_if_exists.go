@@ -134,7 +134,10 @@ func resolveWebAppCreateConflict(ctx context.Context, d *shared.Deps, client *as
 // the selectors skip reads back, or "" when a value has no shell-neutral
 // rendering.
 func webAppsCreateSkipRerun(opts AppsCreateRunOptions) string {
-	parts := []string{"asc web apps create"}
+	parts, ok := shared.IfExistsRerunCommand("asc web apps create")
+	if !ok {
+		return ""
+	}
 	for _, flag := range [][2]string{{"--name", opts.Name}, {"--bundle-id", opts.BundleID}, {"--sku", opts.SKU}, {"--apple-id", opts.AppleID}} {
 		if flag[1] == "" {
 			continue
