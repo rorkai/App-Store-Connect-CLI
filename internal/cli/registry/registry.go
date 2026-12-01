@@ -62,6 +62,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/productpages"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/profiles"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/quota"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/release"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/releasenotes"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/reviews"
@@ -147,6 +148,9 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		}),
 		commandFactory("system-status", "Check Apple Developer service health.", func() *ffcli.Command {
 			return systemstatus.NewCommand(d)
+		}),
+		commandFactory("quota", "Show the App Store Connect hourly request budget per API key.", func() *ffcli.Command {
+			return quota.NewCommand(d)
 		}),
 		commandFactory("status", "Show a release pipeline dashboard for an app.", func() *ffcli.Command {
 			return status.NewStatusCommand(d)

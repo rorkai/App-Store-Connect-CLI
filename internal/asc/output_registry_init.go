@@ -34,6 +34,7 @@ func registerAllOutputRenderers() {
 		render(sh, sr)
 		return nil
 	})
+	registerRows(rateLimitQuotaRows)
 	registerRows(xcodeInstallResultRows)
 	registerRows(xcodeDevicesResultRows)
 	registerRows(xcodeSimulatorInstallResultRows)

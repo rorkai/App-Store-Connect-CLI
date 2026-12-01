@@ -21,6 +21,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
@@ -55,6 +56,7 @@ func Run(args []string, versionInfo string) int {
 // Calls must be serialized because root flags and other invocation state are process-wide.
 func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode int) {
 	defer shared.CleanupTempPrivateKeys()
+	defer func() { _ = ratebudget.Flush() }()
 	// --read-only is per invocation: clear it on return so an embedded or
 	// test caller's next Run starts from the environment alone.
 	defer readonly.SetFlagEnabled(false)
