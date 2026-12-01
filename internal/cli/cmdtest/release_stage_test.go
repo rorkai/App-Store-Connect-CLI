@@ -32,14 +32,19 @@ func TestReleaseStageUsageErrors(t *testing.T) {
 // TestReleaseStage_DryRunCopyMetadataFromVersion: with no version of the
 // requested string, the plan creates one. Before planning that, it reads the
 // platform's versions; a live version does not block a create, and a failed
-// read leaves the plan as it was.
+// read leaves the plan as it was but warns on stderr that the check did not run.
 func TestReleaseStage_DryRunCopyMetadataFromVersion(t *testing.T) {
 	tests := []struct {
-		name    string
-		listing asctest.Responder
+		name       string
+		listing    asctest.Responder
+		wantStderr string
 	}{
 		{name: "live version", listing: asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_122","attributes":{"platform":"IOS","versionString":"1.2.2","appVersionState":"READY_FOR_DISTRIBUTION","appStoreState":"READY_FOR_SALE","createdDate":"2026-10-03T18:45:51-08:00"}}]}`)},
-		{name: "failed read", listing: asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)},
+		{
+			name:       "failed read",
+			listing:    asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`),
+			wantStderr: "Warning: could not read the IOS versions to check that creating version \"1.2.3\" would not be refused; the plan to create it is unchecked: App Store Connect internal server error (status 500): An unexpected error occurred.\n",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -66,8 +71,8 @@ func TestReleaseStage_DryRunCopyMetadataFromVersion(t *testing.T) {
 				t.Fatalf("run error: %v", err)
 			}
 
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 			if !strings.Contains(stdout, `"status":"dry-run"`) {
 				t.Fatalf("expected dry-run status, got %q", stdout)

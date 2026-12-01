@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"sort"
@@ -92,8 +93,8 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	appID = strings.TrimSpace(appID)
 	version = strings.TrimSpace(version)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
-	listing, ok := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
-	if !ok {
+	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
+	if err != nil {
 		return notFound
 	}
 
@@ -212,12 +213,18 @@ func WithAppStoreVersionCreateConflictRerunDiagnostics(ctx context.Context, clie
 // create the version: it reads the platform's versions and, when one is not
 // live yet, returns an error classified as asc.ErrConflict that names them
 // with the same lines a refused create gets. It returns nil when no
-// unreleased version is listed, or when the read fails, so the plan stands.
-func PlannedAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, appID, version, platform string) error {
-	conflict, ok := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, func(string) string {
+// unreleased version is listed, or when the read fails, so the plan stands;
+// a failed read is reported on stderr so the unchecked plan is visible.
+func PlannedAppStoreVersionCreateConflict(ctx context.Context, stderr io.Writer, client *asc.Client, appID, version, platform string) error {
+	conflict, err := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, func(string) string {
 		return "Inspect it"
 	})
-	if !ok || !conflict.unreleased {
+	if err != nil {
+		fmt.Fprintf(stderr, "Warning: could not read the %s versions to check that creating version %q would not be refused; the plan to create it is unchecked: %s\n",
+			sanitizeAmbiguousText(strings.ToUpper(platform)), sanitizeAmbiguousText(version), sanitizeAmbiguousText(err.Error(), AmbiguousDiagnosticTextLimit))
+		return nil
+	}
+	if !conflict.unreleased {
 		return nil
 	}
 	refusal := NewErrorWithCause(
@@ -256,8 +263,8 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	if createErr == nil || !errors.As(createErr, &apiErr) || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
 		return createErr
 	}
-	conflict, ok := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, duplicateGuidance)
-	if !ok {
+	conflict, err := readAppStoreVersionCreateConflict(ctx, client, appID, version, platform, duplicateGuidance)
+	if err != nil {
 		return createErr
 	}
 	return appendAppStoreVersionDiagnostics(createErr, conflict.lines)
@@ -273,19 +280,19 @@ type appStoreVersionCreateConflict struct {
 }
 
 // readAppStoreVersionCreateConflict reads the platform's versions and explains
-// them for a create of version. ok is false without a platform or when the
+// them for a create of version. It fails without a platform or when the
 // read fails. duplicateGuidance returns, for the state of the version that
 // already has the requested string, what to do with that version.
-func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, appID, version, platform string, duplicateGuidance func(state string) string) (appStoreVersionCreateConflict, bool) {
+func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, appID, version, platform string, duplicateGuidance func(state string) string) (appStoreVersionCreateConflict, error) {
 	appID = strings.TrimSpace(appID)
 	version = strings.TrimSpace(version)
 	platform = strings.ToUpper(strings.TrimSpace(platform))
 	if platform == "" {
-		return appStoreVersionCreateConflict{}, false
+		return appStoreVersionCreateConflict{}, errors.New("platform is required")
 	}
-	listing, ok := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
-	if !ok {
-		return appStoreVersionCreateConflict{}, false
+	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, platform)
+	if err != nil {
+		return appStoreVersionCreateConflict{}, err
 	}
 
 	safeAppID := sanitizeAmbiguousText(appID)
@@ -322,12 +329,15 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 		platform:   safePlatform,
 		lines:      lines,
 		unreleased: len(unreleased) > 0,
-	}, true
+	}, nil
 }
 
-func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Client, appID, platform string) (appStoreVersionDiagnosticListing, bool) {
-	if client == nil || appID == "" || ctx.Err() != nil {
-		return appStoreVersionDiagnosticListing{}, false
+func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Client, appID, platform string) (appStoreVersionDiagnosticListing, error) {
+	if client == nil || appID == "" {
+		return appStoreVersionDiagnosticListing{}, errors.New("app ID is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return appStoreVersionDiagnosticListing{}, err
 	}
 	diagnosticCtx, cancel := context.WithTimeout(ctx, appStoreVersionDiagnosticBudget)
 	defer cancel()
@@ -337,8 +347,11 @@ func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Clien
 		opts = append(opts, asc.WithAppStoreVersionsPlatforms([]string{platform}))
 	}
 	firstPage, err := client.GetAppStoreVersions(diagnosticCtx, appID, opts...)
-	if err != nil || firstPage == nil {
-		return appStoreVersionDiagnosticListing{}, false
+	if err != nil {
+		return appStoreVersionDiagnosticListing{}, err
+	}
+	if firstPage == nil {
+		return appStoreVersionDiagnosticListing{}, errors.New("empty app store versions response")
 	}
 	// "Newest" guidance is only sound over every version: one page of an
 	// unordered collection can miss the newest or the matching version. Read
@@ -352,11 +365,11 @@ func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Clien
 		return client.GetAppStoreVersions(pageCtx, appID, asc.NextURL[asc.AppStoreVersionsOption](continuation))
 	})
 	if err != nil {
-		return appStoreVersionDiagnosticListing{}, false
+		return appStoreVersionDiagnosticListing{}, err
 	}
 	resp, ok := allPages.(*asc.AppStoreVersionsResponse)
 	if !ok || resp == nil {
-		return appStoreVersionDiagnosticListing{}, false
+		return appStoreVersionDiagnosticListing{}, fmt.Errorf("unexpected app store versions response %T", allPages)
 	}
 
 	rows := make([]appStoreVersionDiagnosticRow, 0, len(resp.Data))
@@ -383,7 +396,7 @@ func readAppStoreVersionDiagnosticListing(ctx context.Context, client *asc.Clien
 		}
 		return rows[i].createdAt.After(rows[j].createdAt)
 	})
-	return appStoreVersionDiagnosticListing{Rows: rows}, true
+	return appStoreVersionDiagnosticListing{Rows: rows}, nil
 }
 
 func formatAppStoreVersionDiagnosticRows(listing appStoreVersionDiagnosticListing, safeAppID, safePlatform string) []string {
@@ -454,9 +467,9 @@ func unreleasedAppStoreVersionGuidance(row appStoreVersionDiagnosticRow, safeVer
 // app has versions on other platforms, point at --platform first.
 func noAppStoreVersionsOnPlatformLine(ctx context.Context, client *asc.Client, appID, safeAppID, safeVersion, safePlatform string) string {
 	createCommand := versionsCreateCommand(safeAppID, safeVersion, safePlatform)
-	listing, ok := readAppStoreVersionDiagnosticListing(ctx, client, appID, "")
+	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, "")
 	var withVersion, others []string
-	if ok {
+	if err == nil {
 		for _, row := range listing.Rows {
 			if row.Platform == "" || row.Platform == safePlatform {
 				continue
