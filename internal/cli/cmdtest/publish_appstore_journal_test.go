@@ -1,0 +1,280 @@
+package cmdtest
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
+)
+
+const publishJournalRelPath = ".asc/publish/journals/appstore_app-1_1.2.3_IOS.json"
+
+type publishJournalReceipt struct {
+	Uploaded  bool   `json:"uploaded"`
+	Attached  bool   `json:"attached"`
+	Submitted bool   `json:"submitted"`
+	Journal   string `json:"journal"`
+	Next      string `json:"next"`
+	Steps     []struct {
+		Step   string `json:"step"`
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+		Fix    string `json:"fix"`
+	} `json:"steps"`
+}
+
+func (r publishJournalReceipt) statuses() string {
+	parts := make([]string, 0, len(r.Steps))
+	for _, step := range r.Steps {
+		parts = append(parts, step.Step+"="+step.Status)
+	}
+	return strings.Join(parts, ",")
+}
+
+func parsePublishJournalReceipt(t *testing.T, stdout string) publishJournalReceipt {
+	t.Helper()
+	var receipt publishJournalReceipt
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdout)
+	}
+	return receipt
+}
+
+// publishJournalServer serves one app, version-1 (1.2.3, IOS), and build-42.
+// versionBuild is the build version-1 carries ("" for none); a failing build
+// read returns 403. legacySubmission, when set, is the version's legacy
+// submission.
+type publishJournalServer struct {
+	t                *testing.T
+	uploads          int
+	versionBuild     string
+	buildReadFails   bool
+	legacySubmission string
+}
+
+func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, error) {
+	t := s.t
+	if resp, err, ok := respondToPublishAppLookup(t, req); ok {
+		return resp, err
+	}
+	switch {
+	case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
+		s.uploads++
+		return jsonResponse(http.StatusCreated, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"}}}`)
+	case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
+		return publishBuildUploadFileResponse(publishJournalIPASize)
+	case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+	case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
+		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
+		return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"},"relationships":{"build":{"data":{"type":"builds","id":"build-42"}}}}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-42":
+		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
+		return jsonResponse(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/builds":
+		return jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}],"links":{"next":""}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
+		return jsonResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionSubmission":
+		if s.legacySubmission == "" {
+			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+		}
+		return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"`+s.legacySubmission+`"}}`)
+	case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
+		if s.buildReadFails {
+			return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+		}
+		if s.versionBuild == "" {
+			return jsonResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+		}
+		return jsonResponse(http.StatusOK, `{"data":{"type":"builds","id":"`+s.versionBuild+`"}}`)
+	case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
+		s.versionBuild = "build-42"
+		return jsonResponse(http.StatusNoContent, "")
+	default:
+		t.Fatalf("unexpected request: %s %s?%s", req.Method, req.URL.Path, req.URL.RawQuery)
+		return nil, nil
+	}
+}
+
+var publishJournalIPASize int64
+
+func setupPublishJournalTest(t *testing.T, server *publishJournalServer) (string, []string) {
+	t.Helper()
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	journalRoot := t.TempDir()
+	t.Cleanup(publish.SetJournalRootForTest(journalRoot))
+
+	ipaPath := filepath.Join(t.TempDir(), "app.ipa")
+	publishJournalIPASize = writeBuildUploadReconciliationIPA(t, ipaPath)
+	server.t = t
+	installDefaultTransport(t, server)
+	return filepath.Join(journalRoot, publishJournalRelPath), []string{
+		"publish", "appstore",
+		"--app", "app-1",
+		"--ipa", ipaPath,
+		"--version", "1.2.3",
+		"--build-number", "42",
+		"--output", "json",
+		"--poll-interval", "1ms",
+	}
+}
+
+func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
+	server := &publishJournalServer{buildReadFails: true}
+	_, args := setupPublishJournalTest(t, server)
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err == nil {
+		t.Fatal("expected the first run to fail at attach_build")
+	}
+	failed := parsePublishJournalReceipt(t, stdout)
+	if got := failed.statuses(); got != "upload_build=done,ensure_version=done,attach_build=failed" {
+		t.Fatalf("failure receipt steps = %s", got)
+	}
+	wantFix := `asc publish appstore --app "app-1" --ipa "`
+	if fix := failed.Steps[2].Fix; !strings.HasPrefix(fix, wantFix) || !strings.Contains(fix, `--build-number "42" --platform IOS`) {
+		t.Fatalf("expected the failed step to carry the resume command, got %q", fix)
+	}
+
+	server.buildReadFails = false
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err != nil {
+		t.Fatalf("resume run error: %v", err)
+	}
+	if server.uploads != 1 {
+		t.Fatalf("expected the resumed run not to upload again, got %d uploads", server.uploads)
+	}
+	if !strings.Contains(stderr, "Resuming after step ensure_version, journal "+publishJournalRelPath) {
+		t.Fatalf("expected a resume notice on stderr, got %q", stderr)
+	}
+	resumed := parsePublishJournalReceipt(t, stdout)
+	if got := resumed.statuses(); got != "upload_build=skipped-verified,ensure_version=skipped-verified,attach_build=done" {
+		t.Fatalf("resume receipt steps = %s", got)
+	}
+	if resumed.Uploaded || !resumed.Attached {
+		t.Fatalf("expected the resumed run to attach the journaled build without uploading, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreResumeRedoesStepThatNoLongerHolds(t *testing.T) {
+	server := &publishJournalServer{}
+	journalPath, args := setupPublishJournalTest(t, server)
+	if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := `{"schemaVersion":1,"appId":"app-1","version":"1.2.3","platform":"IOS","buildNumber":"42","buildId":"build-42","versionId":"version-1","completed":["upload_build","ensure_version","attach_build"]}`
+	if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	receipt := parsePublishJournalReceipt(t, stdout)
+	if got := receipt.statuses(); got != "upload_build=skipped-verified,ensure_version=skipped-verified,attach_build=redone" {
+		t.Fatalf("receipt steps = %s", got)
+	}
+	if reason := receipt.Steps[2].Reason; reason != "version version-1 no longer carried build build-42" {
+		t.Fatalf("expected the redone step to say why, got %q", reason)
+	}
+	if server.uploads != 0 || server.versionBuild != "build-42" {
+		t.Fatalf("expected the build to be attached again without uploading, uploads=%d versionBuild=%q", server.uploads, server.versionBuild)
+	}
+}
+
+func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) {
+	server := &publishJournalServer{versionBuild: "build-42", legacySubmission: "legacy-sub-1"}
+	_, args := setupPublishJournalTest(t, server)
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), append(args, "--submit", "--confirm")...)
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	receipt := parsePublishJournalReceipt(t, stdout)
+	want := `asc status --app "app-1" --platform IOS --until review-done`
+	if receipt.Next != want || !strings.Contains(stderr, want) {
+		t.Fatalf("expected next command %q in receipt and stderr, got next=%q stderr=%q", want, receipt.Next, stderr)
+	}
+	if !receipt.Submitted || !strings.HasSuffix(receipt.statuses(), "submit_review=skipped-verified") {
+		t.Fatalf("expected a verified submission receipt, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreDryRunMarksJournaledStepsWithoutSideEffects(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	ipaPath := filepath.Join(t.TempDir(), "app.ipa")
+	writeBuildUploadReconciliationIPA(t, ipaPath)
+
+	const journal = `{"schemaVersion":1,"appId":"123456789","version":"1.2.3","platform":"IOS","buildNumber":"42","buildId":"build-42","completed":["upload_build","wait_for_build_processing"]}`
+	tests := []struct {
+		name  string
+		extra []string
+		want  string
+	}{
+		{name: "resume", want: "upload_build=verify,wait_for_build_processing=verify,ensure_version=planned,attach_build=planned,submit_review=planned"},
+		{name: "restart", extra: []string{"--restart"}, want: "upload_build=planned,wait_for_build_processing=planned,ensure_version=planned,attach_build=planned,submit_review=planned"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			journalRoot := t.TempDir()
+			t.Cleanup(publish.SetJournalRootForTest(journalRoot))
+			journalPath := filepath.Join(journalRoot, ".asc/publish/journals/appstore_123456789_1.2.3_IOS.json")
+			if err := os.MkdirAll(filepath.Dir(journalPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), append([]string{
+				"publish", "appstore",
+				"--app", "123456789",
+				"--ipa", ipaPath,
+				"--version", "1.2.3",
+				"--build-number", "42",
+				"--wait",
+				"--submit",
+				"--dry-run",
+				"--output", "json",
+			}, test.extra...)...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if data, readErr := os.ReadFile(journalPath); readErr != nil || string(data) != journal {
+				t.Fatalf("dry-run must not rewrite the journal, got %q (%v)", data, readErr)
+			}
+			var payload struct {
+				Plan []struct {
+					Name   string `json:"name"`
+					Status string `json:"status"`
+				} `json:"plan"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdout)
+			}
+			steps := make([]string, 0, len(payload.Plan))
+			for _, step := range payload.Plan {
+				steps = append(steps, step.Name+"="+step.Status)
+			}
+			if got := strings.Join(steps, ","); got != test.want {
+				t.Fatalf("plan = %s, want %s", got, test.want)
+			}
+		})
+	}
+}

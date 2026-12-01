@@ -843,6 +843,7 @@
 --response
 --response-fields
 --response-state
+--restart
 --result-bundle-path
 --resume
 --retention-message-fields

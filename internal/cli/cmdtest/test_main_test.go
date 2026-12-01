@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	publishcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
 	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/uploadlock"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -41,6 +42,9 @@ func TestMain(m *testing.M) {
 	restoreAssetLibraryPoll := asc.SetMediaPollIntervalsForTest(time.Millisecond, time.Millisecond)
 	// The upload lock lives under the OS account's home, not HOME.
 	restoreUploadLockDir := uploadlock.SetDirForTest(filepath.Join(tempDir, "upload-lock"))
+	// Publish journals live under the working directory and would let one
+	// test resume another's run. Tests that cover them root them per test.
+	restorePublishJournals := publishcli.SetJournalRootForTest("-")
 
 	_ = os.Setenv(testTempDirVariable, tempDir)
 	_ = os.Setenv("ASC_CONFIG_PATH", testConfigPath)
@@ -57,6 +61,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 
 	restoreUploadLockDir()
+	restorePublishJournals()
 	restoreAssetLibraryPoll()
 	restorePacing()
 	restoreControllingTTY()

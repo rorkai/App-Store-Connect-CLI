@@ -129,6 +129,26 @@ type AppStorePublishResult struct {
 	Archive     *PublishArchiveStageResult    `json:"archive,omitempty"`
 	Export      *PublishExportStageResult     `json:"export,omitempty"`
 	Publish     *AppStorePublishStageResult   `json:"publish,omitempty"`
+	// Journal is the journal file a resumable run records its steps in.
+	Journal string                       `json:"journal,omitempty"`
+	Steps   []AppStorePublishStepReceipt `json:"steps,omitempty"`
+	// Next is the command that follows this one, such as waiting for App
+	// Review after a submission.
+	Next string `json:"next,omitempty"`
+}
+
+// AppStorePublishStepReceipt reports one step of a resumable publish run.
+// Status is done, skipped-verified (an earlier run or App Store Connect
+// already had it done), redone (an earlier run did it but it no longer held,
+// see Reason), or failed (Fix is the command that resumes the run).
+type AppStorePublishStepReceipt struct {
+	Step         string `json:"step"`
+	Status       string `json:"status"`
+	Reason       string `json:"reason,omitempty"`
+	BuildID      string `json:"buildId,omitempty"`
+	VersionID    string `json:"versionId,omitempty"`
+	SubmissionID string `json:"submissionId,omitempty"`
+	Fix          string `json:"fix,omitempty"`
 }
 
 // Build processing states to poll for.
