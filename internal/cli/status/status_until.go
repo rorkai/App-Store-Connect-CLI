@@ -1,11 +1,13 @@
 package status
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/notify"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
@@ -105,7 +107,7 @@ func isApprovedAppStoreState(state string) bool {
 	return shared.IsLiveAppStoreVersionState(state)
 }
 
-func finishUntil(d *shared.Deps, until string, check untilCheck, polls int, output string, pretty bool) error {
+func finishUntil(d *shared.Deps, until string, check untilCheck, polls int, output string, pretty bool) (*asc.StatusUntilResult, error) {
 	result := &asc.StatusUntilResult{
 		Until:   until,
 		Reached: check.outcome != "",
@@ -125,10 +127,10 @@ func finishUntil(d *shared.Deps, until string, check untilCheck, polls int, outp
 		fmt.Fprintln(d.IO.Out)
 	}
 	if err := d.PrintOutput(result, format, pretty); err != nil {
-		return err
+		return result, err
 	}
 	if check.positive {
-		return nil
+		return result, nil
 	}
 
 	state := ""
@@ -138,11 +140,37 @@ func finishUntil(d *shared.Deps, until string, check untilCheck, polls int, outp
 	if result.Reached {
 		message := fmt.Sprintf("status: --until %s ended with outcome %s%s", until, result.Outcome, state)
 		fmt.Fprintln(d.IO.ErrOut, message)
-		return shared.NewStderrReportedError(shared.NewValidationError(errors.New(message)))
+		return result, shared.NewStderrReportedError(shared.NewValidationError(errors.New(message)))
 	}
 	message := fmt.Sprintf("status: --until %s not reached after %d polls%s", until, polls, state)
 	fmt.Fprintln(d.IO.ErrOut, message)
-	return shared.NewPendingError(message)
+	return result, shared.NewPendingError(message)
+}
+
+// notifyUntil sends the --notify message for a finished wait. result is nil
+// when the wait stopped on waitErr. The send ignores the wait's deadline so a
+// --timeout result still goes out, and its failure only warns so the exit code
+// keeps reporting the wait.
+func notifyUntil(ctx context.Context, d *shared.Deps, target, appID, until string, result *asc.StatusUntilResult, waitErr error) {
+	fields := map[string]any{"app": appID, "until": until}
+	var message string
+	if result == nil {
+		message = fmt.Sprintf("asc status --until %s for app %s failed: %v", until, appID, waitErr)
+		fields["error"] = fmt.Sprint(waitErr)
+	} else {
+		message = fmt.Sprintf("asc status --until %s for app %s: %s", until, appID, result.Outcome)
+		if result.State != "" {
+			message += fmt.Sprintf(" (state %s)", result.State)
+		}
+		message += fmt.Sprintf(" after %d polls", result.Polls)
+		fields["reached"] = result.Reached
+		fields["outcome"] = result.Outcome
+		fields["state"] = result.State
+		fields["polls"] = result.Polls
+	}
+	if err := notify.Send(context.WithoutCancel(ctx), d, target, notify.Notification{Message: message, Fields: fields}); err != nil {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: status: --notify %s: %v\n", target, err)
+	}
 }
 
 // resolveNextCommands omits a command whose values cannot be shell-quoted

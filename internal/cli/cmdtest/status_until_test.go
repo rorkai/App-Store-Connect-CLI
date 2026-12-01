@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +55,9 @@ func setupStatusUntilTest(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_READ_ONLY", "")
+	for _, name := range []string{"ASC_SLACK_WEBHOOK", "ASC_DISCORD_WEBHOOK", "ASC_TEAMS_WEBHOOK", "ASC_NOTIFY_WEBHOOK"} {
+		t.Setenv(name, "")
+	}
 }
 
 func statusUntilVersionsBody(state string) string {
@@ -307,6 +312,21 @@ func TestStatusUntilUsageErrors(t *testing.T) {
 			args: []string{"--watch", "--timeout", "1m"},
 			want: "--timeout requires --until",
 		},
+		{
+			name: "notify without until",
+			args: []string{"--watch", "--notify", "webhook"},
+			want: "--notify requires --until",
+		},
+		{
+			name: "notify unknown target",
+			args: []string{"--until", "review-done", "--notify", "pager"},
+			want: `--notify: unknown target "pager" (want one of: slack, discord, teams, webhook)`,
+		},
+		{
+			name: "notify target without webhook",
+			args: []string{"--until", "review-done", "--notify", "discord"},
+			want: "--notify: discord target requires ASC_DISCORD_WEBHOOK",
+		},
 	}
 
 	for _, test := range tests {
@@ -383,6 +403,62 @@ func TestStatusSuggestsReviewSubmissionOnlyForEligibleBuildAudience(t *testing.T
 			}
 			if !slices.Equal(payload.Summary.NextCommands, want) {
 				t.Fatalf("nextCommands = %+v, want %+v", payload.Summary.NextCommands, want)
+			}
+		})
+	}
+}
+
+func TestStatusUntilNotifySendsOneMessageWhenWaitEnds(t *testing.T) {
+	tests := []struct {
+		name     string
+		final    string
+		wantCode int
+		outcome  string
+	}{
+		{name: "approved", final: "PENDING_DEVELOPER_RELEASE", wantCode: cmd.ExitSuccess, outcome: "approved"},
+		{name: "rejected", final: "REJECTED", wantCode: cmd.ExitError, outcome: "rejected"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupStatusUntilTest(t)
+			var mu sync.Mutex
+			var bodies []map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("decode notification: %v", err)
+				}
+				mu.Lock()
+				bodies = append(bodies, body)
+				mu.Unlock()
+			}))
+			defer server.Close()
+			t.Setenv("ASC_NOTIFY_WEBHOOK", server.URL+"/hook")
+			client := statusUntilClient(t, map[string][]string{
+				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody("IN_REVIEW"), statusUntilVersionsBody(test.final)},
+			})
+
+			stdout, stderr, code := runStatusUntil(t, client, "--include", "appstore", "--until", "review-done", "--notify", "webhook", "--output", "json")
+
+			if code != test.wantCode {
+				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, test.wantCode, stdout, stderr)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(bodies) != 1 {
+				t.Fatalf("notifications = %d, want 1: %v", len(bodies), bodies)
+			}
+			want := map[string]any{
+				"message": fmt.Sprintf("asc status --until review-done for app 123456789: %s (state %s) after 2 polls", test.outcome, test.final),
+				"app":     "123456789",
+				"until":   "review-done",
+				"reached": true,
+				"outcome": test.outcome,
+				"state":   test.final,
+				"polls":   float64(2),
+			}
+			if !reflect.DeepEqual(bodies[0], want) {
+				t.Fatalf("notification = %v, want %v", bodies[0], want)
 			}
 		})
 	}
