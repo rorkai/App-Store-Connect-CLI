@@ -233,6 +233,25 @@ var conflictNextSteps = map[string]string{
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 }
 
+// conflictCodeNextSteps replaces a command's conflictNextSteps entry when
+// Apple's 409 carries an error code whose recovery differs from the usual one.
+var conflictCodeNextSteps = map[string]map[string]string{
+	"asc product-pages custom-pages localizations search-keywords add": {
+		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+	},
+}
+
+func conflictNextStep(path string, err error) string {
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+		for _, code := range apiErr.AllCodes {
+			if hint := conflictCodeNextSteps[path][code]; hint != "" {
+				return hint
+			}
+		}
+	}
+	return conflictNextSteps[path]
+}
+
 // goneNextSteps names, per command path, what an HTTP 410 from App Store
 // Connect means and how to ask for something still available, so a caller
 // does not repeat a request for data Apple has permanently dropped.
@@ -268,7 +287,7 @@ func JSONRecoveryHint(path string, err error) string {
 	case status == http.StatusForbidden:
 		return asc.RequiredAgreementRecoveryHint(err)
 	case status == http.StatusConflict:
-		return conflictNextSteps[path]
+		return conflictNextStep(path, err)
 	case status == http.StatusGone:
 		return goneNextSteps[path]
 	case status >= http.StatusInternalServerError:
@@ -289,7 +308,7 @@ func FormatStderr(err error) string {
 func FormatCommandStderr(path string, err error) string {
 	ce := Classify(err)
 	if ce.Hint == "" && errors.Is(err, asc.ErrConflict) {
-		ce.Hint = conflictNextSteps[path]
+		ce.Hint = conflictNextStep(path, err)
 	}
 	if ce.Message == "" {
 		return ""
