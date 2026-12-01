@@ -314,6 +314,17 @@ check-wall-of-apps:
 	@echo "$(BLUE)Checking Wall of Apps source...$(NC)"
 	$(GO) test ./internal/cli/apps -run TestCommunityWallSourceFileIsCanonical -count=1
 
+# Fail when the CLI can report flag names the telemetry collector does not accept yet
+.PHONY: check-collector-flags
+check-collector-flags:
+	@new="$$(LC_ALL=C sort -u internal/telemetry/failure_parameters.txt | LC_ALL=C comm -23 - internal/telemetry/collector_failure_parameters.txt)"; \
+	if [ -n "$$new" ]; then \
+		echo "Flags missing from the telemetry collector allowlist:" >&2; \
+		echo "$$new" >&2; \
+		echo "Add them to the collector's failure-parameter allowlist and deploy it, then add them to internal/telemetry/collector_failure_parameters.txt." >&2; \
+		exit 1; \
+	fi
+
 # Clean build artifacts
 .PHONY: clean
 clean:
@@ -392,6 +403,7 @@ help:
 	@echo "  check-agent-skills Validate repository-scoped Codex skills"
 	@echo "  check-openapi  Validate generated OpenAPI indexes and client code"
 	@echo "  check-docs     Run all documentation checks"
+	@echo "  check-collector-flags Check flags against the telemetry collector allowlist"
 	@echo "  release-guardrails Run non-publishing release checks"
 	@echo "  clean          Clean build artifacts"
 	@echo "  install        Install binary"
