@@ -139,6 +139,7 @@
 --build-pre-release-version
 --build-upload-fields
 --builds-limit
+--bump
 --bundle
 --bundle-dir
 --bundle-id

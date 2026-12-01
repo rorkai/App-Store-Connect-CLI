@@ -29,6 +29,7 @@ func NewVersionsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc versions list --app "123456789"
   asc versions list --app "123456789" --platform IOS --state READY_FOR_REVIEW
+  asc versions next --app "123456789" --platform IOS
   asc versions view --version-id "VERSION_ID" --include-build --include-submission
   asc versions create --app "123456789" --version "2.0.0" --platform IOS
   asc versions create --app "123456789" --version "2.4.0" --copy-metadata-from "2.3.2"
@@ -41,6 +42,7 @@ Examples:
 		UsageFunc: d.VisibleUsageFunc,
 		Subcommands: []*ffcli.Command{
 			newVersionsListCommand(d),
+			newVersionsNextCommand(d),
 			viewCmd,
 			newVersionsRelationshipsCommand(d),
 			newVersionsExperimentsV2Command(d),
