@@ -118,7 +118,7 @@ func savePublishJournal(d *shared.Deps, path string, journal *publishJournal) er
 	}
 	root, err := publishJournalRoot(d)
 	if err != nil {
-		return fmt.Errorf("record journal: %w", err)
+		return fmt.Errorf("record journal %s: %w", path, err)
 	}
 	if err := root.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("record journal %s: %w", path, err)
@@ -128,19 +128,29 @@ func savePublishJournal(d *shared.Deps, path string, journal *publishJournal) er
 
 // publishRun tracks one `publish appstore` run against its journal: the
 // journal from an earlier run (prior), the journal this run writes, and the
-// per-step receipts.
+// per-step receipts. current is the step in progress, and unrecorded is set
+// once the journal could not be written.
 type publishRun struct {
-	d       *shared.Deps
-	path    string
-	prior   *publishJournal
-	journal publishJournal
-	steps   []asc.AppStorePublishStepReceipt
+	d          *shared.Deps
+	path       string
+	prior      *publishJournal
+	journal    publishJournal
+	steps      []asc.AppStorePublishStepReceipt
+	current    string
+	unrecorded bool
+}
+
+func (r *publishRun) start(step string) {
+	if r != nil {
+		r.current = step
+	}
 }
 
 // finish records step: skipped-verified when App Store Connect already shows
 // it done, redone with redoReason when an earlier run completed it but it no
-// longer holds, and done otherwise.
-func (r *publishRun) finish(step string, verified bool, redoReason string) error {
+// longer holds, and done otherwise. A journal that cannot be written warns once
+// and leaves the step done.
+func (r *publishRun) finish(step string, verified bool, redoReason string) {
 	receipt := asc.AppStorePublishStepReceipt{
 		Step:         step,
 		Status:       publishStepDone,
@@ -159,10 +169,14 @@ func (r *publishRun) finish(step string, verified bool, redoReason string) error
 	if !slices.Contains(r.journal.Completed, step) {
 		r.journal.Completed = append(r.journal.Completed, step)
 	}
-	if err := savePublishJournal(r.d, r.path, &r.journal); err != nil {
-		return fmt.Errorf("publish appstore: %w", err)
+	r.current = ""
+	if r.unrecorded {
+		return
 	}
-	return nil
+	if err := savePublishJournal(r.d, r.path, &r.journal); err != nil {
+		r.unrecorded = true
+		fmt.Fprintf(r.d.IO.ErrOut, "Warning: %v; this run cannot be resumed from a journal.\n", err)
+	}
 }
 
 func (r *publishRun) fail(step, fix string) {

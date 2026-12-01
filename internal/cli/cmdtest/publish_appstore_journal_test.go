@@ -1,7 +1,9 @@
 package cmdtest
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/publish"
 )
@@ -210,6 +213,57 @@ func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) 
 	}
 	if !receipt.Submitted || !strings.HasSuffix(receipt.statuses(), "submit_review=skipped-verified") {
 		t.Fatalf("expected a verified submission receipt, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreUnwritableJournalWarnsOnceAndSucceeds(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	server := &publishJournalServer{}
+	journalPath, args := setupPublishJournalTest(t, server)
+	journalRoot := strings.TrimSuffix(journalPath, publishJournalRelPath)
+	if err := os.Chmod(journalRoot, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(journalRoot, 0o700) })
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err != nil {
+		t.Fatalf("expected the publish to succeed without a journal, got %v", err)
+	}
+	if got := parsePublishJournalReceipt(t, stdout).statuses(); got != "upload_build=done,ensure_version=done,attach_build=done" {
+		t.Fatalf("receipt steps = %s", got)
+	}
+	warning := "this run cannot be resumed from a journal"
+	if strings.Count(stderr, warning) != 1 || !strings.Contains(stderr, publishJournalRelPath) {
+		t.Fatalf("expected one warning naming %s, got %q", publishJournalRelPath, stderr)
+	}
+}
+
+type failingWriter struct{ writes int }
+
+func (w *failingWriter) Write([]byte) (int, error) {
+	w.writes++
+	return 0, errors.New("broken pipe")
+}
+
+func TestPublishAppStoreOutputFailureAfterLastStepPrintsNoFailureReceipt(t *testing.T) {
+	server := &publishJournalServer{}
+	_, args := setupPublishJournalTest(t, server)
+	d, _, _ := newTestDeps(t, stubClient(t, server))
+	out := &failingWriter{}
+	d.IO.Out = out
+	root := rootcmd.RootCommandWithDeps("1.2.3", d)
+	if err := root.Parse(args); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+
+	if err := root.Run(context.Background()); err == nil {
+		t.Fatal("expected the output write error")
+	}
+	if out.writes != 1 {
+		t.Fatalf("expected only the success receipt to be written, got %d writes", out.writes)
 	}
 }
 

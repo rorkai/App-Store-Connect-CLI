@@ -892,7 +892,6 @@ Examples:
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
-			currentStep := ""
 			if run != nil {
 				if len(run.prior.Completed) > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Resuming after step %s, journal %s.\n", run.prior.Completed[len(run.prior.Completed)-1], run.path)
@@ -906,10 +905,10 @@ Examples:
 					rerun += " --timeout " + timeout.String()
 				}
 				defer func() {
-					if retErr == nil || currentStep == "" {
+					if retErr == nil || run.current == "" {
 						return
 					}
-					run.fail(currentStep, rerun)
+					run.fail(run.current, rerun)
 					receipt := &asc.AppStorePublishResult{
 						Mode:         mode,
 						BuildVersion: versionValue,
@@ -937,7 +936,7 @@ Examples:
 				buildNumberValue = localBuildResult.BuildNumber
 				uploaded = localBuildResult.Uploaded
 			} else {
-				currentStep = publishPlanStepUploadBuild
+				run.start(publishPlanStepUploadBuild)
 				if run.priorDone(publishPlanStepUploadBuild) {
 					existing, getErr := client.GetBuild(requestCtx, run.prior.BuildID)
 					switch {
@@ -968,13 +967,11 @@ Examples:
 			}
 			if run != nil {
 				run.journal.BuildID = buildResp.Data.ID
-				if err := run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason); err != nil {
-					return err
-				}
+				run.finish(publishPlanStepUploadBuild, !uploaded, reuploadReason)
 			}
 
 			if *wait {
-				currentStep = publishPlanStepWaitForBuildProcessing
+				run.start(publishPlanStepWaitForBuildProcessing)
 				processed := run.priorDone(publishPlanStepWaitForBuildProcessing) && !uploaded && isPublishBuildProcessed(buildResp)
 				if !processed {
 					cancel()
@@ -986,13 +983,11 @@ Examples:
 					}
 				}
 				if run != nil {
-					if err := run.finish(publishPlanStepWaitForBuildProcessing, processed, fmt.Sprintf("build %s was not processed", buildResp.Data.ID)); err != nil {
-						return err
-					}
+					run.finish(publishPlanStepWaitForBuildProcessing, processed, fmt.Sprintf("build %s was not processed", buildResp.Data.ID))
 				}
 			}
 
-			currentStep = publishPlanStepEnsureVersion
+			run.start(publishPlanStepEnsureVersion)
 			versionResp, err := findOrCreatePublishAppStoreVersion(ctx, d, client, resolvedPublishAppID, versionValue, platformValue)
 			if err != nil {
 				return fmt.Errorf("publish appstore: %w", err)
@@ -1000,13 +995,11 @@ Examples:
 			if run != nil {
 				run.journal.VersionID = versionResp.Data.ID
 				sameVersion := run.prior.done(publishPlanStepEnsureVersion) && run.prior.VersionID == versionResp.Data.ID
-				if err := run.finish(publishPlanStepEnsureVersion, sameVersion, fmt.Sprintf("journaled version %s is now %s", run.prior.VersionID, versionResp.Data.ID)); err != nil {
-					return err
-				}
+				run.finish(publishPlanStepEnsureVersion, sameVersion, fmt.Sprintf("journaled version %s is now %s", run.prior.VersionID, versionResp.Data.ID))
 			}
 
 			if metadataDirValue != "" {
-				currentStep = publishPlanStepApplyMetadata
+				run.start(publishPlanStepApplyMetadata)
 				_, metadataErr := applyPublishVersionMetadataFn(ctx, d, client, publishVersionMetadataOptions{
 					VersionID:      versionResp.Data.ID,
 					Version:        versionValue,
@@ -1020,9 +1013,7 @@ Examples:
 					return fmt.Errorf("publish appstore: apply metadata: %w", metadataErr)
 				}
 				if run != nil {
-					if err := run.finish(publishPlanStepApplyMetadata, false, "metadata is reapplied on every run"); err != nil {
-						return err
-					}
+					run.finish(publishPlanStepApplyMetadata, false, "metadata is reapplied on every run")
 				}
 			}
 
@@ -1069,7 +1060,7 @@ Examples:
 			}
 
 			if *submit {
-				currentStep = publishPlanStepSubmitReview
+				run.start(publishPlanStepSubmitReview)
 				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(
 					submitCtx,
 					client,
@@ -1087,12 +1078,8 @@ Examples:
 					result.Submitted = true
 					if run != nil {
 						run.journal.SubmissionID = existingSubmissionID
-						if err := run.finish(publishPlanStepAttachBuild, true, ""); err != nil {
-							return err
-						}
-						if err := run.finish(publishPlanStepSubmitReview, true, ""); err != nil {
-							return err
-						}
+						run.finish(publishPlanStepAttachBuild, true, "")
+						run.finish(publishPlanStepSubmitReview, true, "")
 						result.Journal, result.Steps = run.path, run.steps
 					}
 					attachLocalPublishResult()
@@ -1102,16 +1089,14 @@ Examples:
 			}
 
 			if !*submit {
-				currentStep = publishPlanStepAttachBuild
+				run.start(publishPlanStepAttachBuild)
 				attachResult, err := submitcli.EnsureBuildAttachedWith(ctx, d, client, versionResp.Data.ID, buildResp.Data.ID, false)
 				if err != nil {
 					return fmt.Errorf("publish appstore: %w", err)
 				}
 				result.Attached = attachResult.Attached || attachResult.AlreadyAttached
 				if run != nil {
-					if err := run.finish(publishPlanStepAttachBuild, attachResult.AlreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID)); err != nil {
-						return err
-					}
+					run.finish(publishPlanStepAttachBuild, attachResult.AlreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID))
 				}
 			}
 
@@ -1172,12 +1157,8 @@ Examples:
 				if run != nil {
 					run.journal.SubmissionID = submitResult.SubmissionID
 					alreadyAttached := submitResult.BuildAttachment != nil && submitResult.BuildAttachment.AlreadyAttached
-					if err := run.finish(publishPlanStepAttachBuild, alreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID)); err != nil {
-						return err
-					}
-					if err := run.finish(publishPlanStepSubmitReview, submitResult.AlreadySubmitted, fmt.Sprintf("journaled submission %s no longer held the version", run.prior.SubmissionID)); err != nil {
-						return err
-					}
+					run.finish(publishPlanStepAttachBuild, alreadyAttached, fmt.Sprintf("version %s no longer carried build %s", versionResp.Data.ID, buildResp.Data.ID))
+					run.finish(publishPlanStepSubmitReview, submitResult.AlreadySubmitted, fmt.Sprintf("journaled submission %s no longer held the version", run.prior.SubmissionID))
 				}
 				result.Next = publishAppStoreNextCommand(d, resolvedPublishAppID, normalizedPlatform)
 			}
