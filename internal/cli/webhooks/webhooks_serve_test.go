@@ -160,7 +160,7 @@ func TestWebhooksServeSecretRejectsUnsignedAndIgnoresDuplicates(t *testing.T) {
 		t.Fatalf("unsigned status = %d, want %d", got, http.StatusUnauthorized)
 	}
 
-	signed := `{"data":{"type":"buildUploadStateUpdated","id":"evt-signed"}}`
+	signed := `{ "data": { "type": "buildUploadStateUpdated", "id": "evt-signed" } }`
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(signed))
 	signature := "hmacsha256=" + hex.EncodeToString(mac.Sum(nil))
@@ -177,7 +177,7 @@ func TestWebhooksServeSecretRejectsUnsignedAndIgnoresDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read exec output: %v", err)
 	}
-	if got, want := string(data), signed; got != want {
+	if got, want := string(data), `{"data":{"type":"buildUploadStateUpdated","id":"evt-signed"}}`; got != want {
 		t.Fatalf("exec received %q, want only the signed payload once %q", got, want)
 	}
 	if strings.Contains(stderr.String(), secret) || strings.Contains(stderr.String(), "unverified") {
