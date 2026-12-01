@@ -533,10 +533,25 @@ Examples:
 			}
 
 			fmt.Fprintf(d.IO.ErrOut, "Successfully assigned %d build(s) to declaration %s\n", len(buildIDs), declarationValue)
+			verified := true
+			for _, buildID := range buildIDs {
+				requestCtx, cancel := d.Timeout(ctx)
+				resp, err := client.GetBuildAppEncryptionDeclaration(requestCtx, buildID)
+				cancel()
+				switch {
+				case err != nil && !asc.IsNotFound(err):
+					verified = false
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not read back the encryption declaration of build %s: %v\n", buildID, err)
+				case err != nil || resp.Data.ID != declarationValue:
+					verified = false
+					fmt.Fprintf(d.IO.ErrOut, "Warning: App Store Connect does not yet show declaration %s on build %s; check it later with `asc builds app-encryption-declaration view --build-id %s`\n", declarationValue, buildID, buildID)
+				}
+			}
 			result := &asc.AppEncryptionDeclarationBuildsUpdateResult{
 				DeclarationID: declarationValue,
 				BuildIDs:      buildIDs,
 				Action:        "assigned",
+				Verified:      verified,
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
