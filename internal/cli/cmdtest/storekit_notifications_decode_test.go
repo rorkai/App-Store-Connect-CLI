@@ -73,3 +73,9 @@ func TestStoreKitNotificationsListenRequiresAllowRemoteForNonLoopback(t *testing
 		[]string{"storekit", "notifications", "listen", "--host", "0.0.0.0", "--port", "0"},
 		`binding to non-loopback host "0.0.0.0" requires --allow-remote`)
 }
+
+func TestStoreKitNotificationsListenRefusesUnverifiedExecOnRemoteHost(t *testing.T) {
+	assertUsageExitWithDeps(t, unexpectedStoreKitASCClient(t),
+		[]string{"storekit", "notifications", "listen", "--host", "0.0.0.0", "--port", "0", "--allow-remote", "--no-verify", "--exec", "true"},
+		`--no-verify with --exec requires a loopback host, not "0.0.0.0"`)
+}
