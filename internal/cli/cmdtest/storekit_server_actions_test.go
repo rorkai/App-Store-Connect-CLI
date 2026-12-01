@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,10 @@ func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 		{
 			name: "advanced commerce full refund", method: "POST", path: "/advancedCommerce/v2/transaction/requestRefund/123", body: `{"refundItem":{"SKU":"GOLD","refundReason":"FULFILLMENT_ISSUE","refundType":"FULL","revoke":true},"requestInfo":{"requestReferenceId":"` + requestID + `"}}`, response: `{"transactions":[]}`, status: 200,
 			args: []string{"advanced-commerce", "refund", "--transaction-id", "123", "--sku", "GOLD", "--refund-type", "FULL", "--refund-reason", "FULFILLMENT_ISSUE", "--revoke", "true", "--request-reference-id", requestID, "--confirm"}, want: map[string]any{"transactions": []any{}},
+		},
+		{
+			name: "advanced commerce multibyte sku at limit", method: "POST", path: "/advancedCommerce/v2/transaction/requestRefund/123", body: `{"refundItem":{"SKU":"` + strings.Repeat("é", 128) + `","refundReason":"OTHER","refundType":"FULL","revoke":true},"requestInfo":{"requestReferenceId":"` + requestID + `"}}`, response: `{"transactions":[]}`, status: 200,
+			args: []string{"advanced-commerce", "refund", "--transaction-id", "123", "--sku", strings.Repeat("é", 128), "--refund-type", "FULL", "--refund-reason", "OTHER", "--revoke", "true", "--request-reference-id", requestID, "--confirm"}, want: map[string]any{"transactions": []any{}},
 		},
 	}
 	for _, tt := range tests {
@@ -224,18 +229,23 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"revoke reason enum", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "BAD", "--refund-risking-preference", "true", "--request-reference-id", id, "--confirm"}, "--refund-reason must be one of"},
 		{"revoke risking required", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "OTHER", "--request-reference-id", id, "--confirm"}, "--refund-risking-preference is required"},
 		{"revoke seats", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--revoke-seat-quantity", "0", "--request-reference-id", id, "--confirm"}, "--revoke-seat-quantity must be at least 1"},
+		{"revoke seats above int32", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--revoke-seat-quantity", "2147483648", "--request-reference-id", id, "--confirm"}, "--revoke-seat-quantity must be at most 2147483647"},
+		{"revoke simulate decline in production", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "SIMULATE_REFUND_DECLINE", "--refund-risking-preference", "true", "--request-reference-id", id, "--environment", "production", "--confirm"}, "--refund-reason SIMULATE_REFUND_DECLINE requires --environment sandbox"},
 		{"refund revoke required", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--confirm"}, "--revoke is required"},
 		{"refund amount without custom", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--revoke", "true", "--refund-amount", "100", "--confirm"}, "--refund-amount is required for --refund-type CUSTOM and allowed only with it"},
 		{"refund custom without amount before confirm", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "CUSTOM", "--revoke", "false"}, "--refund-amount is required for --refund-type CUSTOM and allowed only with it"},
 		{"refund negative amount", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "CUSTOM", "--revoke", "false", "--refund-amount", "-1", "--confirm"}, "--refund-amount must not be negative"},
 		{"refund currency", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--revoke", "true", "--currency", "dollars", "--confirm"}, "--currency must be a three-letter ISO 4217 code"},
+		{"refund simulate decline in production", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "simulate_refund_decline", "--request-reference-id", id, "--refund-type", "FULL", "--revoke", "true", "--environment", "production", "--confirm"}, "--refund-reason SIMULATE_REFUND_DECLINE requires --environment sandbox"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setupStoreKitAuth(t)
 			transport := stubStoreKitTransport(t, func(r *http.Request) string { t.Errorf("unexpected HTTP %s", r.URL); return `{}` })
 			args := append([]string{"storekit"}, tt.args...)
-			args = append(args, "--environment", "sandbox")
+			if !slices.Contains(args, "--environment") {
+				args = append(args, "--environment", "sandbox")
+			}
 			stdout, stderr, err := runRootWithHTTPTransport(t, unexpectedStoreKitASCClient(t), transport, args...)
 			if !errors.Is(err, flag.ErrHelp) || stdout != "" || !strings.Contains(stderr, tt.want) {
 				t.Fatalf("stdout=%q stderr=%q err=%v want=%q", stdout, stderr, err, tt.want)
