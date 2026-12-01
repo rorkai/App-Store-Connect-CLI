@@ -33,6 +33,7 @@ type AppStoreVersionSubmissionStatusResult struct {
 type AppStoreVersionSubmissionCancelResult struct {
 	ID        string `json:"id"`
 	Cancelled bool   `json:"cancelled"`
+	State     string `json:"state,omitempty"`
 }
 
 // AppStoreVersionDetailResult represents CLI output for version details.
@@ -254,8 +255,12 @@ func appStoreVersionSubmissionStatusRows(result *AppStoreVersionSubmissionStatus
 
 func appStoreVersionSubmissionCancelRows(result *AppStoreVersionSubmissionCancelResult) ([]string, [][]string) {
 	headers := []string{"Submission ID", "Cancelled"}
-	rows := [][]string{{result.ID, fmt.Sprintf("%t", result.Cancelled)}}
-	return headers, rows
+	row := []string{result.ID, fmt.Sprintf("%t", result.Cancelled)}
+	if result.State != "" {
+		headers = append(headers, "State")
+		row = append(row, result.State)
+	}
+	return headers, [][]string{row}
 }
 
 func appStoreVersionDetailRows(result *AppStoreVersionDetailResult) ([]string, [][]string) {
