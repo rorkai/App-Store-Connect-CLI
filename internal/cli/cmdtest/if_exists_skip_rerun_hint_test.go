@@ -59,6 +59,12 @@ func TestIfExistsFailNamesSkipRerun(t *testing.T) {
 			body:     availabilityExists409,
 			wantHint: "Hint: If app app-1 already has availability, rerun with --if-exists skip to read it back and exit 0 without changing it: asc pricing availability create --app app-1 --available true --available-in-new-territories true --output json --territory 'USA,GBR' --if-exists skip",
 		},
+		{
+			args:     []string{"asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET"},
+			request:  placementCreateRequest("PRODUCT_PAGE_HEADER_ASSET"),
+			body:     placementGroupFull409,
+			wantHint: "Hint: If image image is already placed as PRODUCT_PAGE_HEADER_ASSET in DEFAULT_PROFILE on loc, rerun with --if-exists skip to read it back and exit 0 without changing it: asc asset-library placements create --image-id image --placement-type PRODUCT_PAGE_HEADER_ASSET --version-localization-id loc --if-exists skip",
+		},
 	}
 
 	for _, test := range tests {
