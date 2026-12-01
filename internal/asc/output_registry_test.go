@@ -112,6 +112,7 @@ func TestCommandOutputTypesHaveTableRenderers(t *testing.T) {
 		typeKey[GameCenterLeaderboardSetMemberLocalizationsResponse](),
 		typeKey[GameCenterLeaderboardSetMemberLocalizationResponse](),
 		typeKey[DeleteResult](),
+		typeKey[WebhookEnsureResult](),
 		typeKey[GameCenterLeaderboardSetMembersUpdateResult](),
 		typeKey[RetentionMessagesResponse](),
 		typeKey[RetentionMessageVersionResponse](),

@@ -60,6 +60,11 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			wantErr: `invalid --events value "SUBSCRIPTION.CREATED"`,
 		},
 		{
+			name:    "ensure missing confirm",
+			args:    []string{"webhooks", "ensure", "--app", "APP_ID", "--url", "https://example.com/webhook", "--events", "BUILD_UPLOAD_STATE_UPDATED"},
+			wantErr: "--confirm is required",
+		},
+		{
 			name:    "update missing webhook id",
 			args:    []string{"webhooks", "update", "--url", "https://example.com/webhook"},
 			wantErr: "--webhook-id is required",
