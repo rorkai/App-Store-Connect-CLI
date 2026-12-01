@@ -34,6 +34,8 @@ The full `make test` suite includes the canonical Wall of Apps source check; a s
 
 Run `make check-collector-flags`. If it lists flags, the telemetry collector would drop them from `failure_parameter`: extend and deploy the collector allowlist first, then add the names to `internal/telemetry/collector_failure_parameters.txt` through a normal PR before tagging.
 
+Run `make check-collector-words`. If it lists words, the collector would record those unknown subcommands as `other`: extend its attempted_child allowlist and database check, deploy it, then add the words to `internal/telemetry/collector_attempted_child_words.txt` through a normal PR before tagging.
+
 If formatting changes files, inspect the diff and stop the release gate. Prepare necessary corrections on a branch only when authorized; they must pass repository review and validation and merge through the normal PR process before selecting and recording the corrected release SHA and rerunning affected checks. Never tag a correction committed only in the detached release worktree. Stop on unexplained failures; do not tag around a broken gate.
 
 ## Publish
