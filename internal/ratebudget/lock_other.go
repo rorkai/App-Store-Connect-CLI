@@ -4,6 +4,6 @@ package ratebudget
 
 import "os"
 
-func lock(*os.File) error { return nil }
+func tryLock(*os.File) (bool, error) { return true, nil }
 
 func unlock(*os.File) error { return nil }

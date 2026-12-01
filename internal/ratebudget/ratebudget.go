@@ -25,7 +25,15 @@ const (
 	Window = time.Hour
 )
 
-var stateDir = defaultStateDir
+var (
+	stateDir = defaultStateDir
+	// lockWait bounds how long a process waits for another one to finish
+	// with the state file before skipping, so a stopped process cannot stall
+	// every API request.
+	lockWait = 250 * time.Millisecond
+)
+
+var errLockBusy = errors.New("rate limit state is locked by another asc process")
 
 func defaultStateDir() (string, error) {
 	home, err := os.UserHomeDir()
@@ -146,7 +154,7 @@ func withState(create bool, update func(*state) bool) error {
 		return err
 	}
 	defer lockFile.Close()
-	if err := lock(lockFile); err != nil {
+	if err := acquire(lockFile); err != nil {
 		return err
 	}
 	defer func() { _ = unlock(lockFile) }()
@@ -171,4 +179,18 @@ func withState(create bool, update func(*state) bool) error {
 		return err
 	}
 	return root.WriteFile(stateFileName, append(data, '\n'), 0o600)
+}
+
+func acquire(file *os.File) error {
+	deadline := time.Now().Add(lockWait)
+	for {
+		locked, err := tryLock(file)
+		if err != nil || locked {
+			return err
+		}
+		if !time.Now().Before(deadline) {
+			return errLockBusy
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
