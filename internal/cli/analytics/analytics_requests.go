@@ -590,8 +590,8 @@ subdirectory per instance. It never creates a request unless --create-request
 is set. On failure, nothing is saved.
 
 Examples:
-  asc analytics download --app "APP_ID" --report "App Store Discovery and Engagement" --since 30d --output-dir "./discovery"
-  asc analytics download --app "APP_ID" --report "App Sessions" --granularity WEEKLY --since 2026-11-01 --output-dir "./sessions" --decompress
+  asc analytics download --app "APP_ID" --report "App Store Discovery and Engagement Standard" --since 30d --output-dir "./discovery"
+  asc analytics download --app "APP_ID" --report "App Sessions Standard" --granularity WEEKLY --since 2026-11-01 --output-dir "./sessions" --decompress
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID"
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --decompress
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --segment-id "SEGMENT_ID"
