@@ -67,3 +67,9 @@ func TestStoreKitNotificationsDecodeRequiresOneInput(t *testing.T) {
 		[]string{"storekit", "notifications", "decode", "--signed-payload", "a.b.c", "--file", "-"},
 		"exactly one of --signed-payload or --file is required")
 }
+
+func TestStoreKitNotificationsListenRequiresAllowRemoteForNonLoopback(t *testing.T) {
+	assertUsageExitWithDeps(t, unexpectedStoreKitASCClient(t),
+		[]string{"storekit", "notifications", "listen", "--host", "0.0.0.0", "--port", "0"},
+		`binding to non-loopback host "0.0.0.0" requires --allow-remote`)
+}
