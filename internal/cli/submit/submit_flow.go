@@ -579,24 +579,39 @@ func versionHeldByOtherSubmission(err error) bool {
 	return strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID) != ""
 }
 
-// ReplaceableSubmissionHoldingVersion returns the ID of the WAITING_FOR_REVIEW
-// or IN_REVIEW review submission that holds versionID when err reports that
-// the version is held by another submission, and "" otherwise. The holder is
-// read from the app's review submissions, not from err: a legacy
+// VersionHolder is the review submission that holds a version. State is empty
+// when only App Store Connect's still-in-progress conflict named it.
+type VersionHolder struct {
+	ID    string
+	State asc.ReviewSubmissionState
+}
+
+// Replaceable reports whether the holder is WAITING_FOR_REVIEW or IN_REVIEW,
+// the only states a replace may cancel.
+func (h VersionHolder) Replaceable() bool {
+	return h.State == asc.ReviewSubmissionStateWaitingForReview || h.State == asc.ReviewSubmissionStateInReview
+}
+
+// SubmissionHoldingVersion returns the review submission that holds versionID
+// when err reports that the version is held by another submission, and the
+// zero VersionHolder otherwise. The holder and its state are read from the
+// app's open review submissions, not from err: a legacy
 // appStoreVersionSubmission ID is not a review submission ID, and a submission
-// named by a still-in-progress conflict may be a draft that cannot be canceled.
-func ReplaceableSubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error, appID, platform, versionID string) (string, error) {
+// named by a still-in-progress conflict may be a draft or CANCELING. When no
+// open submission holds the version, the ID named by that conflict is returned
+// without a state.
+func SubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error, appID, platform, versionID string) (VersionHolder, error) {
 	if !versionHeldByOtherSubmission(err) {
-		return "", nil
+		return VersionHolder{}, nil
 	}
 	open, lookupErr := findOpenSubmissionForVersion(ctx, client, appID, platform, versionID)
 	if lookupErr != nil {
-		return "", lookupErr
+		return VersionHolder{}, lookupErr
 	}
-	if open.state != asc.ReviewSubmissionStateWaitingForReview && open.state != asc.ReviewSubmissionStateInReview {
-		return "", nil
+	if open.id != "" {
+		return VersionHolder{ID: open.id, State: open.state}, nil
 	}
-	return open.id, nil
+	return VersionHolder{ID: strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)}, nil
 }
 
 // submittedWithOtherBuildError stops a submit whose version is already waiting

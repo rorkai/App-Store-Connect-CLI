@@ -228,6 +228,25 @@ func TestReviewSubmitReplaceInReviewKeepsSubmissionWithOtherItems(t *testing.T) 
 	}
 }
 
+func TestReviewSubmitReplaceInReviewSaysWhyHolderWasNotReplaced(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	registerReviewSubmitInReviewWithOtherBuild(reg)
+	registerReviewSubmitOpenSubmissions(reg, "UNRESOLVED_ISSUES")
+
+	_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !strings.Contains(err.Error(), "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, request := range reviewSubmitRequests(reg) {
+		if strings.HasPrefix(request, "PATCH ") {
+			t.Fatalf("sent %s, want no mutation", request)
+		}
+	}
+}
+
 func TestReviewSubmitReplaceInReviewNamesCancelWhenResubmitFails(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	registerReviewSubmitInReviewWithOtherBuild(reg)
