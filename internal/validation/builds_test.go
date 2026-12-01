@@ -96,3 +96,17 @@ func TestValidate_DoesNotDuplicateBuildChecks(t *testing.T) {
 		t.Fatalf("expected one build.encryption.declaration_missing check, got %d (%v)", got, report.Checks)
 	}
 }
+
+func TestBuildChecks_TerminalProcessingStateDoesNotOfferWait(t *testing.T) {
+	for _, state := range []string{"INVALID", "FAILED"} {
+		t.Run(state, func(t *testing.T) {
+			checks := buildChecks(&Build{ID: "build-1", ProcessingState: state})
+			attachFixCommands("app-1", "version-1", checks)
+			for _, check := range checks {
+				if check.ID == "build.invalid.processing_state" && check.Resolution != nil {
+					t.Fatalf("%s build got resolution %+v; builds wait cannot make it valid", state, check.Resolution)
+				}
+			}
+		})
+	}
+}

@@ -169,7 +169,7 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 			return knownFix(fmt.Sprintf("asc versions attach-build --app %q --version-id %q --latest", appID, versionID))
 		}
 	case "build.invalid.processing_state":
-		if resourceID != "" {
+		if resourceID != "" && check.buildProcessing {
 			return knownFix(fmt.Sprintf("asc builds wait --build-id %q --fail-on-invalid", resourceID))
 		}
 	case "build.encryption.missing":
