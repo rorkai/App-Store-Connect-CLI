@@ -159,3 +159,61 @@ func ResolveIfExistsConflict[T any](mode IfExistsMode, createErr error, existsCo
 	}
 	return existing, true, nil
 }
+
+// WithIfExistsSkipHint adds the --if-exists skip rerun to err when mode is fail
+// and err is an existence conflict (see IsIfExistsConflict). The conflict alone
+// does not prove existence, so the hint is conditional; skip reads the resource
+// back before accepting it. Every other error is returned unchanged.
+func WithIfExistsSkipHint(err error, mode IfExistsMode, existsCodes []string, condition, rerun string) error {
+	if mode != IfExistsFail || !IsIfExistsConflict(err, existsCodes) {
+		return err
+	}
+	return IfExistsSkipHint(err, condition, rerun)
+}
+
+// IfExistsSkipHint wraps err with a hint to rerun with --if-exists skip when
+// condition holds. An empty rerun names no command line.
+func IfExistsSkipHint(err error, condition, rerun string) error {
+	const recovery = "rerun the same command with --if-exists skip to read it back and exit 0 without changing it."
+	hint := fmt.Sprintf("If %s, %s", condition, recovery)
+	if rerun != "" {
+		hint = fmt.Sprintf("If %s, rerun with --if-exists skip to read it back and exit 0 without changing it: %s", condition, rerun)
+	}
+	return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, "If the resource already exists, "+recovery)
+}
+
+// IfExistsSkipRerun renders the command at path with the root flags and the
+// flags set on fs, and --if-exists skip in place of any --if-exists value. It
+// returns "" when a value has no shell-neutral rendering (see ShellQuote).
+func IfExistsSkipRerun(path string, fs *flag.FlagSet) string {
+	parts, ok := IfExistsRerunCommand(path)
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == ifExistsFlagName {
+			return
+		}
+		if b, isBool := f.Value.(interface{ IsBoolFlag() bool }); isBool && b.IsBoolFlag() {
+			parts = append(parts, "--"+f.Name+"="+f.Value.String())
+			return
+		}
+		quoted, quotable := ShellQuote(f.Value.String())
+		ok = ok && quotable
+		parts = append(parts, "--"+f.Name, quoted)
+	})
+	if !ok {
+		return ""
+	}
+	return strings.Join(append(parts, "--if-exists", "skip"), " ")
+}
+
+// IfExistsRerunCommand splits path ("asc <command>") and inserts the root
+// flags the caller set, such as --profile, so the rerun reaches the same
+// account. ok is false when a root flag value cannot be rendered.
+func IfExistsRerunCommand(path string) (parts []string, ok bool) {
+	rootFlags, ok := RootFlagsForReinvocation()
+	if !ok {
+		return nil, false
+	}
+	command := strings.TrimPrefix(path, "asc ")
+	parts = append([]string{"asc"}, rootFlags...)
+	return append(parts, command), true
+}

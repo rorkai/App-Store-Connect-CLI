@@ -1,0 +1,149 @@
+package cmdtest
+
+import (
+	"encoding/json"
+	"io"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+)
+
+// coverageSets builds an appScreenshotSets response whose sets include n
+// screenshots each, keyed by display type.
+func coverageSets(counts map[string]int) string {
+	var sets, included []string
+	for _, displayType := range slices.Sorted(maps.Keys(counts)) {
+		var linkage []string
+		for i := range counts[displayType] {
+			id := displayType + "-" + string(rune('a'+i))
+			linkage = append(linkage, `{"type":"appScreenshots","id":"`+id+`"}`)
+			included = append(included, `{"type":"appScreenshots","id":"`+id+`","attributes":{"fileName":"`+id+`.png"}}`)
+		}
+		sets = append(sets, `{"type":"appScreenshotSets","id":"set-`+displayType+`","attributes":{"screenshotDisplayType":"`+displayType+`"},"relationships":{"appScreenshots":{"data":[`+strings.Join(linkage, ",")+`]}}}`)
+	}
+	return `{"data":[` + strings.Join(sets, ",") + `],"included":[` + strings.Join(included, ",") + `],"links":{}}`
+}
+
+func runScreenshotsCoverage(t *testing.T, setsByLocale map[string]map[string]int, args ...string) (asc.ScreenshotCoverageResult, error) {
+	t.Helper()
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+
+	locales := slices.Sorted(maps.Keys(setsByLocale))
+	client := newAppEventsTestClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := ""
+		switch path := req.URL.Path; {
+		case path == "/v1/apps/123456789/appStoreVersions":
+			body = `{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.0","platform":"IOS"}}],"links":{}}`
+		case path == "/v1/appStoreVersions/ver-1":
+			body = `{"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`
+		case path == "/v1/apps/123456789":
+			body = `{"data":{"type":"apps","id":"123456789","attributes":{"bundleId":"` + validateIPABundleID + `","primaryLocale":"en-US"}}}`
+		case path == "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+			var items []string
+			for _, locale := range locales {
+				items = append(items, `{"type":"appStoreVersionLocalizations","id":"loc-`+locale+`","attributes":{"locale":"`+locale+`"}}`)
+			}
+			body = `{"data":[` + strings.Join(items, ",") + `],"links":{}}`
+		case strings.HasPrefix(path, "/v1/appStoreVersionLocalizations/loc-") && strings.HasSuffix(path, "/appScreenshotSets"):
+			locale := strings.TrimSuffix(strings.TrimPrefix(path, "/v1/appStoreVersionLocalizations/loc-"), "/appScreenshotSets")
+			body = coverageSets(setsByLocale[locale])
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(`{"errors":[]}`)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": []string{"application/json"}}}, nil
+	}))
+
+	stdout, _, err := runRootWithDeps(t, func() (*asc.Client, error) { return client, nil },
+		append([]string{"screenshots", "coverage", "--app", "123456789", "--version", "1.0", "--output", "json"}, args...)...)
+	var result asc.ScreenshotCoverageResult
+	if strings.TrimSpace(stdout) != "" {
+		if jsonErr := json.Unmarshal([]byte(stdout), &result); jsonErr != nil {
+			t.Fatalf("parse JSON output %q: %v", stdout, jsonErr)
+		}
+	}
+	return result, err
+}
+
+func TestScreenshotsCoverageRequirementsFromIPA(t *testing.T) {
+	tests := []struct {
+		name         string
+		families     []int
+		sets         map[string]map[string]int
+		wantMissing  []string
+		wantByLocale map[string][]string
+	}{
+		{
+			name:         "iPhone-only build needs no iPad set",
+			families:     []int{1},
+			sets:         map[string]map[string]int{"en-US": {"APP_IPHONE_67": 3}},
+			wantMissing:  []string{},
+			wantByLocale: map[string][]string{"en-US": {}},
+		},
+		{
+			name:         "universal build with iPhone and iPad sets",
+			families:     []int{1, 2},
+			sets:         map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2, "APP_IPAD_PRO_3GEN_129": 1}},
+			wantMissing:  []string{},
+			wantByLocale: map[string][]string{"en-US": {}},
+		},
+		{
+			name:         "universal build missing the iPad set in a secondary locale",
+			families:     []int{1, 2},
+			sets:         map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2, "APP_IPAD_PRO_3GEN_129": 1}, "fr-FR": {"APP_IPHONE_65": 2}},
+			wantMissing:  []string{},
+			wantByLocale: map[string][]string{"en-US": {}, "fr-FR": {"APP_IPAD_PRO_3GEN_129"}},
+		},
+		{
+			name:         "universal build missing the iPad set in the primary locale",
+			families:     []int{1, 2},
+			sets:         map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2, "APP_IPAD_PRO_3GEN_129": 0}, "de-DE": {"APP_IPHONE_65": 2, "APP_IPAD_PRO_3GEN_129": 1}},
+			wantMissing:  []string{"APP_IPAD_PRO_3GEN_129"},
+			wantByLocale: map[string][]string{"de-DE": {}, "en-US": {"APP_IPAD_PRO_3GEN_129"}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ipa := writeValidateIPA(t, validateIPAInfo(test.families))
+
+			result, err := runScreenshotsCoverage(t, test.sets, "--ipa", ipa)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if result.DeviceFamilySource != "ipa" || !slices.Equal(result.Missing, test.wantMissing) || result.Complete != (len(test.wantMissing) == 0) {
+				t.Fatalf("result = %+v, want missing %v from ipa", result, test.wantMissing)
+			}
+			if len(result.Localizations) != len(test.wantByLocale) {
+				t.Fatalf("localizations = %+v, want %v", result.Localizations, test.wantByLocale)
+			}
+			for _, localization := range result.Localizations {
+				if want := test.wantByLocale[localization.Locale]; !slices.Equal(localization.Missing, want) {
+					t.Fatalf("%s missing = %v, want %v", localization.Locale, localization.Missing, want)
+				}
+			}
+		})
+	}
+}
+
+func TestScreenshotsCoverageStrictExitsWhenPrimaryLocaleMissesRequiredSet(t *testing.T) {
+	ipa := writeValidateIPA(t, validateIPAInfo([]int{1, 2}))
+	sets := map[string]map[string]int{"en-US": {"APP_IPHONE_65": 2}}
+
+	result, err := runScreenshotsCoverage(t, sets, "--ipa", ipa, "--strict")
+	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitError {
+		t.Fatalf("exit code = %d, want %d; err=%v", got, rootcmd.ExitError, err)
+	}
+	if !slices.Equal(result.Missing, []string{"APP_IPAD_PRO_3GEN_129"}) {
+		t.Fatalf("missing = %v, want APP_IPAD_PRO_3GEN_129", result.Missing)
+	}
+
+	if _, err := runScreenshotsCoverage(t, sets, "--ipa", ipa); err != nil {
+		t.Fatalf("without --strict, run error = %v, want nil", err)
+	}
+}

@@ -141,14 +141,14 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 	required := errors.New("supply exactly one of " + p.choices(", "))
 	switch {
 	case len(owners) > 1:
-		return placementParent{}, "", nil, required
+		return placementParent{}, "", nil, WithDiagnostic(required, DiagnosticConflictingInput, "")
 	case len(owners) == 0 && len(assets) > 1:
-		return placementParent{}, "", nil, errors.New("supply at most one of --image-id or --video-id")
+		return placementParent{}, "", nil, WithDiagnostic(errors.New("supply at most one of --image-id or --video-id"), DiagnosticConflictingInput, "")
 	case len(owners) == 0 && len(assets) == 0:
 		if next {
 			return placementParent{}, "", nil, nil
 		}
-		return placementParent{}, "", nil, required
+		return placementParent{}, "", nil, WithDiagnostic(required, DiagnosticRequiredInputMissing, "")
 	case len(owners) == 0:
 		return p.options[assets[0]], strings.TrimSpace(*p.ids[assets[0]]), nil, nil
 	}
@@ -158,14 +158,14 @@ func (p placementParents) listParent(next bool) (placementParent, string, placem
 		asset := p.options[i]
 		switch {
 		case parent == retentionVersionParent:
-			return placementParent{}, "", nil, fmt.Errorf("--%s cannot be combined with --%s", asset.flag, parent.flag)
+			return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("--%s cannot be combined with --%s", asset.flag, parent.flag), DiagnosticConflictingInput, "--"+asset.flag)
 		case next:
 			return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("--next cannot be combined with --%s", asset.flag), DiagnosticConflictingInput, "--"+asset.flag)
 		}
 		ids := strings.Split(*p.ids[i], ",")
 		for j, assetID := range ids {
 			if ids[j] = strings.TrimSpace(assetID); !creativePlacementID.MatchString(ids[j]) {
-				return placementParent{}, "", nil, fmt.Errorf("--%s contains an empty or unsupported token %q", asset.flag, ids[j])
+				return placementParent{}, "", nil, WithDiagnostic(fmt.Errorf("--%s contains an empty or unsupported token %q", asset.flag, ids[j]), DiagnosticInvalidInput, "--"+asset.flag)
 			}
 		}
 		filters["filter["+strings.TrimSuffix(asset.flag, "-id")+"]"] = strings.Join(ids, ",")

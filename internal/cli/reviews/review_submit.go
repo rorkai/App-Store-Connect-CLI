@@ -164,9 +164,9 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			existingSubmissionID, err := submitcli.LookupExistingSubmissionForVersion(requestCtx, client, resolvedVersionID, 0)
+			existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
 			if err != nil {
-				return fmt.Errorf("review submit: failed to lookup existing submission: %w", err)
+				return fmt.Errorf("review submit: %w", err)
 			}
 			if existingSubmissionID != "" {
 				result := reviewSubmitResult{

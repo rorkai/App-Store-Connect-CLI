@@ -181,6 +181,10 @@ func TestRunAppsCreateIfExistsFailKeepsCaptured409(t *testing.T) {
 			if err.Error() != capturedDuplicateAppCreateError {
 				t.Fatalf("error = %q\nwant    %q", err.Error(), capturedDuplicateAppCreateError)
 			}
+			const wantHint = "If this account already has the app with bundle ID " + ifExistsTestBundleID + " and SKU " + ifExistsTestSKU + ", rerun with --if-exists skip to read it back and exit 0 without changing it: asc web apps create --name 'ASC Test 20260216074703' --bundle-id " + ifExistsTestBundleID + " --sku " + ifExistsTestSKU + " --apple-id 'user@example.com' --if-exists skip"
+			if hinted, ok := errors.AsType[*shared.HintedError](err); !ok || hinted.Hint != wantHint {
+				t.Fatalf("hint = %+v\nwant %q", hinted, wantHint)
+			}
 			var apiErr *webcore.APIError
 			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
 				t.Fatalf("expected wrapped web 409, got %T %v", err, err)

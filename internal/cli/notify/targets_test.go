@@ -52,7 +52,7 @@ func targetCases() []targetCase {
 			newCmd:  newDiscordCommand,
 			webhook: "https://discord.com/api/webhooks/123/" + targetSecret + "?thread_id=9",
 			status:  http.StatusNoContent,
-			want:    `{"content":"Review approved"}`,
+			want:    `{"content":"Review approved","allowed_mentions":{"parse":[]}}`,
 			label:   "Discord",
 		},
 		{

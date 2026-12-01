@@ -2,7 +2,11 @@ package webhooks
 
 import (
 	"bytes"
+	"container/list"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -32,6 +36,9 @@ const (
 	webhooksServeDefaultQueueSize    = 64
 	webhooksServeDefaultWorkerCount  = 4
 	webhooksServeDefaultExecTimeout  = 30 * time.Second
+	webhooksServeSeenEventLimit      = 1024
+	webhooksServeSignatureHeader     = "X-Apple-Signature"
+	webhooksServeSignaturePrefix     = "hmacsha256="
 )
 
 var errWebhookPayloadTooLarge = errors.New("payload exceeds max body size")
@@ -70,6 +77,10 @@ type webhookServeRuntime struct {
 	queueMu      sync.RWMutex
 	workersWG    sync.WaitGroup
 	fileCounter  uint64
+	secret       []byte
+	seenMu       sync.Mutex
+	seenIDs      map[string]*list.Element
+	seenOrder    *list.List
 }
 
 // newWebhooksServeCommand returns the webhooks serve subcommand.
@@ -83,6 +94,7 @@ func newWebhooksServeCommand(d *shared.Deps) *ffcli.Command {
 	execCommand := fs.String("exec", "", "Optional command to execute per event (payload JSON is piped on stdin)")
 	output := fs.String("output", "text", "Output format: text (default), json")
 	maxBodyBytes := fs.Int64("max-body-bytes", webhooksServeDefaultMaxBodyBytes, "Maximum accepted request body size in bytes")
+	secretEnv := fs.String("secret-env", "", "Environment variable holding the webhook secret; rejects deliveries without a valid x-apple-signature")
 
 	return &ffcli.Command{
 		Name:       "serve",
@@ -94,9 +106,12 @@ Security note:
   The default host is loopback-only.
   Binding to non-loopback hosts requires --allow-remote.
   If you expose this server remotely, treat --exec like local automation with network trigger access.
+  With --secret-env, deliveries without a valid x-apple-signature get 401 and
+  repeated notification IDs are acknowledged without running --dir or --exec again.
 
 Examples:
   asc webhooks serve --port 8787
+  ASC_WEBHOOK_SECRET=... asc webhooks serve --port 8787 --secret-env ASC_WEBHOOK_SECRET --exec "./scripts/on-webhook.sh"
   asc webhooks serve --port 8787 --dir ./webhook-events
   asc webhooks serve --port 8787 --exec "./scripts/on-webhook.sh"`,
 		FlagSet:   fs,
@@ -125,6 +140,20 @@ Examples:
 			if outputFormat != "text" && outputFormat != "json" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --output must be one of: text, json")
 				return flag.ErrHelp
+			}
+
+			var secret []byte
+			secretEnvSet := false
+			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
+			if name := strings.TrimSpace(*secretEnv); secretEnvSet {
+				if name == "" {
+					return d.UsageError("--secret-env requires an environment variable name")
+				}
+				value := d.Getenv(name)
+				if value == "" {
+					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", name)
+				}
+				secret = []byte(value)
 			}
 
 			eventsDir, err := prepareWebhookServeDirectory(d, *dir)
@@ -162,6 +191,10 @@ Examples:
 				eventQueue:   make(chan webhookServeEvent, webhooksServeDefaultQueueSize),
 				workerCount:  webhooksServeDefaultWorkerCount,
 				execTimeout:  webhooksServeDefaultExecTimeout,
+				secret:       secret,
+			}
+			if secret == nil {
+				fmt.Fprintln(d.IO.ErrOut, "Warning: deliveries are unverified; pass --secret-env to check x-apple-signature")
 			}
 			runtime.startWorkers(ctx)
 			server := &http.Server{
@@ -221,14 +254,25 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 			return
 		}
 
-		payload, err := readWebhookServeJSONPayload(req.Body, r.maxBodyBytes)
+		raw, err := readWebhookServeBody(req.Body, r.maxBodyBytes)
+		if errors.Is(err, errWebhookPayloadTooLarge) {
+			writeWebhookServeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
+				"error": "payload too large",
+			})
+			return
+		}
+		if err == nil && r.secret != nil && !validWebhookSignature(r.secret, raw, req.Header.Get(webhooksServeSignatureHeader)) {
+			r.logf("webhooks serve: rejected delivery with missing or invalid signature\n")
+			writeWebhookServeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": "invalid signature",
+			})
+			return
+		}
+		var payload []byte
+		if err == nil {
+			payload, err = compactWebhookServeJSON(raw)
+		}
 		if err != nil {
-			if errors.Is(err, errWebhookPayloadTooLarge) {
-				writeWebhookServeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
-					"error": "payload too large",
-				})
-				return
-			}
 			writeWebhookServeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "invalid JSON payload",
 			})
@@ -250,7 +294,16 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 			len(payload),
 		)
 
-		if !r.enqueueEvent(event) {
+		enqueued, duplicate := r.enqueueUnseenEvent(event)
+		if duplicate {
+			r.logf("webhooks serve: ignored duplicate event id=%s\n", firstNonEmpty(event.EventID, "unknown"))
+			writeWebhookServeJSON(w, http.StatusOK, map[string]any{
+				"accepted":  true,
+				"duplicate": true,
+			})
+			return
+		}
+		if !enqueued {
 			writeWebhookServeJSON(w, http.StatusServiceUnavailable, map[string]any{
 				"error": "event queue full",
 			})
@@ -306,6 +359,49 @@ func (r *webhookServeRuntime) enqueueEvent(event webhookServeEvent) bool {
 	default:
 		return false
 	}
+}
+
+// enqueueUnseenEvent enqueues the event unless signature checking is on and
+// its signed payload ID was already enqueued, remembering the most recent IDs.
+func (r *webhookServeRuntime) enqueueUnseenEvent(event webhookServeEvent) (enqueued, duplicate bool) {
+	_, id := extractWebhookServeEventMetadata(nil, event.Payload)
+	if r.secret == nil || id == "" {
+		return r.enqueueEvent(event), false
+	}
+	r.seenMu.Lock()
+	defer r.seenMu.Unlock()
+	if r.seenIDs == nil {
+		r.seenIDs = make(map[string]*list.Element)
+		r.seenOrder = list.New()
+	}
+	if elem, ok := r.seenIDs[id]; ok {
+		r.seenOrder.MoveToFront(elem)
+		return false, true
+	}
+	if !r.enqueueEvent(event) {
+		return false, false
+	}
+	r.seenIDs[id] = r.seenOrder.PushFront(id)
+	if r.seenOrder.Len() > webhooksServeSeenEventLimit {
+		oldest := r.seenOrder.Back()
+		r.seenOrder.Remove(oldest)
+		delete(r.seenIDs, oldest.Value.(string))
+	}
+	return true, false
+}
+
+func validWebhookSignature(secret, body []byte, header string) bool {
+	digest, ok := strings.CutPrefix(strings.TrimSpace(header), webhooksServeSignaturePrefix)
+	if !ok {
+		return false
+	}
+	got, err := hex.DecodeString(digest)
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write(body)
+	return hmac.Equal(got, mac.Sum(nil))
 }
 
 func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
@@ -379,7 +475,7 @@ func prepareWebhookServeDirectory(d *shared.Deps, value string) (string, error) 
 	return cleaned, nil
 }
 
-func readWebhookServeJSONPayload(body io.ReadCloser, maxBodyBytes int64) ([]byte, error) {
+func readWebhookServeBody(body io.ReadCloser, maxBodyBytes int64) ([]byte, error) {
 	defer body.Close()
 
 	limited := &io.LimitedReader{R: body, N: maxBodyBytes}
@@ -398,6 +494,10 @@ func readWebhookServeJSONPayload(body io.ReadCloser, maxBodyBytes int64) ([]byte
 		}
 	}
 
+	return raw, nil
+}
+
+func compactWebhookServeJSON(raw []byte) ([]byte, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("empty request body")

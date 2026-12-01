@@ -57,7 +57,9 @@ asc notify discord --webhook "https://discord.com/api/webhooks/..." --message "B
 ASC_DISCORD_WEBHOOK=$WEBHOOK asc notify discord --message "Review approved"
 ```
 
-Sends `{"content": "..."}`. The URL must be a `discord.com` webhook URL.
+Sends `{"content": "...", "allowed_mentions": {"parse": []}}`, so @everyone, @here,
+role, and user mentions in the message never ping anyone. The URL must be a
+`discord.com` webhook URL.
 
 ### notify teams
 

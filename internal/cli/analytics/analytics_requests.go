@@ -563,7 +563,13 @@ func newAnalyticsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	decompress := fs.Bool("decompress", false, "Decompress gzip output to .csv")
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 	allSegments := fs.Bool("all-segments", false, "Download every segment of the report instance")
-	outputDir := fs.String("output-dir", "", "New output directory with an existing parent (required with --all-segments)")
+	outputDir := fs.String("output-dir", "", "New output directory with an existing parent (required with --all-segments or --report)")
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); with --report, find the app's request instead of --request-id")
+	report := fs.String("report", "", "Report name or ID to download from the app's active ONGOING (else ONE_TIME_SNAPSHOT) request")
+	category := fs.String("category", "", "With --report, the report category: "+strings.Join(analyticsReportCategories, ", "))
+	granularity := fs.String("granularity", "DAILY", "With --report, the instance granularity: DAILY, WEEKLY, or MONTHLY")
+	since := fs.String("since", "", "With --report, download instances processed on or after this UTC date: a number of days such as 30d, or YYYY-MM-DD")
+	createRequest := fs.Bool("create-request", false, "With --report, create an ONGOING request when the app has no active request")
 
 	return &ffcli.Command{
 		Name:       "download",
@@ -576,7 +582,16 @@ This mode uses .txt.gz files, with a .txt copy per segment when --decompress is
 set. The directory is published after all segments are saved, so --output-dir
 must be on a filesystem that supports an atomic no-replace rename.
 
+Use --report with --app, --since, and --output-dir to resolve the request,
+report, and instances yourself. It reads the app's active ONGOING request (else
+its ONE_TIME_SNAPSHOT request), matches the report by name or ID, and saves
+every segment of each instance processed on or after --since into one
+subdirectory per instance. It never creates a request unless --create-request
+is set. On failure, nothing is saved.
+
 Examples:
+  asc analytics download --app "APP_ID" --report "App Store Discovery and Engagement Standard" --since 30d --output-dir "./discovery"
+  asc analytics download --app "APP_ID" --report "App Sessions Standard" --granularity WEEKLY --since 2026-11-01 --output-dir "./sessions" --decompress
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID"
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --decompress
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID" --segment-id "SEGMENT_ID"
@@ -585,6 +600,18 @@ Examples:
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			if err := d.RejectOutputFormatAsPath(*output, "--output-format"); err != nil {
+				return err
+			}
+			if resolving, err := analyticsResolveRequested(d, fs); err != nil {
+				return err
+			} else if resolving {
+				err := runAnalyticsResolvedDownload(ctx, d, analyticsResolvedDownload{
+					app: *appID, report: *report, category: *category, granularity: *granularity, since: *since, outputDir: *outputDir,
+					createRequest: *createRequest, decompress: *decompress, outputFormat: *outputFlags.OutputFormat, pretty: *outputFlags.Pretty,
+				})
+				if err != nil && !errors.Is(err, flag.ErrHelp) {
+					return fmt.Errorf("analytics download: %w", err)
+				}
 				return err
 			}
 			if strings.TrimSpace(*requestID) == "" {

@@ -139,6 +139,7 @@
 --build-pre-release-version
 --build-upload-fields
 --builds-limit
+--bump
 --bundle
 --bundle-dir
 --bundle-id
@@ -229,6 +230,7 @@
 --create-missing
 --create-missing-certificate
 --create-missing-groups
+--create-request
 --created-after
 --created-before
 --creative
@@ -871,6 +873,7 @@
 --review-submission-state
 --review-territory
 --review-type
+--reviews-since
 --revision
 --revoke
 --revoke-seat-quantity
@@ -909,6 +912,7 @@
 --secondary-subcategory-one
 --secondary-subcategory-two
 --secret
+--secret-env
 --seed-id
 --segment-id
 --serial-number
@@ -929,6 +933,7 @@
 --short-description
 --show-before-earned
 --side-data-report-file
+--signed-payload
 --signing-style
 --since
 --since-ref

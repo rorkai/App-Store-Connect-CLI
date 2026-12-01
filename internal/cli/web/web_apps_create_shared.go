@@ -490,6 +490,9 @@ func RunAppsCreate(ctx context.Context, d *shared.Deps, opts AppsCreateRunOption
 			const hint = "Apple reports that the app name is already in use. Choose a different --name before retrying."
 			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 		}
+		if opts.IfExists != shared.IfExistsSkip && isWebAppCreateExistsConflict(err) {
+			return shared.IfExistsSkipHint(err, fmt.Sprintf("this account already has the app with bundle ID %s and SKU %s", opts.BundleID, opts.SKU), webAppsCreateSkipRerun(opts))
+		}
 		return err
 	}
 

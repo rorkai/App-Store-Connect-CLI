@@ -61,7 +61,7 @@ var (
 		webhookUsage: "Discord webhook URL (https://discord.com/api/webhooks/...; or set " + discordWebhookEnvVar + " env var)",
 		validate:     validateDiscordWebhookURL,
 		payload: func(n Notification) any {
-			return map[string]any{"content": n.Message}
+			return map[string]any{"content": n.Message, "allowed_mentions": map[string]any{"parse": []string{}}}
 		},
 	}
 	teamsTarget = webhookTarget{

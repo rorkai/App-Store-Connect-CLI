@@ -944,12 +944,18 @@ func storedCredentialsError(profile string, err error) error {
 		return missingAuthError{msg: fmt.Sprintf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %v", err), cause: err}
 	case errors.Is(err, config.ErrParse):
 		return missingAuthError{msg: err.Error(), cause: err}
+	case errors.Is(err, config.ErrInvalidConfig):
+		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)
+	case errors.Is(err, auth.ErrIncompleteCredentials):
+		return unusableCredentialsError(err, DiagnosticRequiredInputMissing)
 	case errors.Is(err, os.ErrPermission):
 		return unusableCredentialsError(err, DiagnosticFilePermissionDenied)
 	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableCredentialsError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err), DiagnosticDependencyFailed)
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):
 		return missingAuthError{msg: profileNotFoundMessage(profile), cause: err}
+	case errors.Is(err, auth.ErrProfileNotFound):
+		return missingAuthError{msg: err.Error(), cause: err}
 	}
 	return err
 }
@@ -987,7 +993,7 @@ func bearerTokenClient(timeout time.Duration) (client *asc.Client, ok bool, err 
 		return nil, false, nil
 	}
 	if err := BearerTokenSelectionError(); err != nil {
-		return nil, true, err
+		return nil, true, unusableCredentialsError(err, DiagnosticConflictingInput)
 	}
 	ApplyRootLoggingOverrides()
 	var renew asc.BearerTokenRenewer

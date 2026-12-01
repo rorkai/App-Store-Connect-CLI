@@ -207,6 +207,38 @@ func TestCreativePlacementWriteDiagnosticsBeforeClient(t *testing.T) {
 			parameter: "--placement-id",
 			message:   "--placement-id requires a resource ID",
 		},
+		{
+			name:    "list missing parent",
+			args:    []string{"list"},
+			code:    shared.DiagnosticRequiredInputMissing,
+			message: "supply exactly one of --version-localization-id,",
+		},
+		{
+			name:    "list two parents",
+			args:    []string{"list", "--version-localization-id", "loc", "--custom-page-localization-id", "page"},
+			code:    shared.DiagnosticConflictingInput,
+			message: "supply exactly one of --version-localization-id,",
+		},
+		{
+			name:    "list two assets",
+			args:    []string{"list", "--image-id", "image", "--video-id", "video"},
+			code:    shared.DiagnosticConflictingInput,
+			message: "supply at most one of --image-id or --video-id",
+		},
+		{
+			name:      "list retention with asset",
+			args:      []string{"list", "--retention-message-version-id", "version", "--image-id", "image"},
+			code:      shared.DiagnosticConflictingInput,
+			parameter: "--image-id",
+			message:   "--image-id cannot be combined with --retention-message-version-id",
+		},
+		{
+			name:      "list invalid asset token",
+			args:      []string{"list", "--version-localization-id", "loc", "--image-id", "image,,other"},
+			code:      shared.DiagnosticInvalidInput,
+			parameter: "--image-id",
+			message:   "--image-id contains an empty or unsupported token",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)

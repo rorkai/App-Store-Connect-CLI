@@ -42,6 +42,7 @@ func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
 	wait := fs.Bool("wait", false, "Wait for build processing to complete")
 	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and --test-notes")
 	verifyTimeout := fs.Duration("verify-timeout", 0, "How long to watch for immediate post-commit upload failures (0 to disable)")
+	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
 
@@ -61,6 +62,11 @@ ends before the build is visible, a notice on stderr explains how to look it up.
 When --test-notes is set, the command waits only until the build appears, then
 creates or updates the requested localization. Add --wait when the invocation
 must also wait for processing to complete.
+Use --if-exists skip to make reruns safe: when App Store Connect already accepted
+an upload with the same version, build number, and platform, the command sends
+nothing and prints that upload's receipt with alreadyUploaded set; --wait,
+--test-notes, and --verify-timeout do not run for it. Without --if-exists skip,
+a duplicate rejection names the upload that already landed.
 Use --reserve-only to create the build upload in App Store Connect and print its
 upload operations without sending the file. --dry-run does the same and prints
 a warning on stderr, because it creates the build upload in App Store Connect.
@@ -75,6 +81,7 @@ its platform is automatically set to MAC_OS.
 Examples:
   asc builds upload --app "123456789" --ipa "path/to/app.ipa"
   asc builds upload --app "123456789" --ipa "app.ipa" --version "1.0.0" --build-number "123"
+  asc builds upload --app "123456789" --ipa "app.ipa" --if-exists skip
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only --include-sensitive
   asc builds upload --app "123456789" --ipa "app.ipa" --test-notes "Test flow" --locale "en-US"
@@ -99,6 +106,10 @@ Examples:
 			if hasIPA && hasPKG {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --ipa and --pkg are mutually exclusive\n\n")
 				return flag.ErrHelp
+			}
+			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
+			if err != nil {
+				return err
 			}
 			if *dryRun && *reserveOnly {
 				return d.UsageError("builds upload: --dry-run and --reserve-only are mutually exclusive")
@@ -130,7 +141,6 @@ Examples:
 			var (
 				artifactFile *os.File
 				fileInfo     os.FileInfo
-				err          error
 			)
 			if hasIPA {
 				artifactFile, fileInfo, err = shared.OpenValidatedIPAPath(filePath)
@@ -291,8 +301,51 @@ Examples:
 				}
 			}
 
+			// resolveLanded looks for an upload of this artifact identity that
+			// App Store Connect already accepted. With --if-exists skip it
+			// prints that upload's receipt; otherwise it names the upload in
+			// cause. handled is false when no landed upload was found.
+			resolveLanded := func(cause error) (handled bool, err error) {
+				landed, lookupErr := shared.FindLandedBuildUpload(requestCtx, client, resolvedAppID, versionValue, buildNumberValue, platformValue)
+				if lookupErr != nil && cause == nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not check for an existing upload, uploading anyway: %v\n", lookupErr)
+				}
+				if landed == nil {
+					return false, nil
+				}
+				identity := fmt.Sprintf("version %s build %s for %s is already uploaded as build upload %q (state %s", versionValue, buildNumberValue, platformValue, landed.UploadID, landed.State)
+				if landed.BuildID != "" {
+					identity += fmt.Sprintf(", build %q", landed.BuildID)
+				}
+				identity += ")"
+				if ifExistsMode != shared.IfExistsSkip {
+					return false, fmt.Errorf("builds upload: %s; rerun with --if-exists skip to treat it as success: %w", identity, cause)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Skipping upload: %s.\n", identity)
+				uploaded := true
+				return true, d.PrintOutput(&asc.BuildUploadResult{
+					UploadID:        landed.UploadID,
+					FileName:        fileInfo.Name(),
+					FileSize:        fileInfo.Size(),
+					Uploaded:        &uploaded,
+					BuildID:         landed.BuildID,
+					AlreadyUploaded: true,
+				}, *output.Output, *output.Pretty)
+			}
+
+			if ifExistsMode == shared.IfExistsSkip {
+				if handled, err := resolveLanded(nil); handled || err != nil {
+					return err
+				}
+			}
+
 			uploadResp, fileResp, err := shared.PrepareBuildUpload(requestCtx, client, resolvedAppID, fileInfo, versionValue, buildNumberValue, platformValue, fileUTI)
 			if err != nil {
+				if errors.Is(err, asc.ErrConflict) {
+					if handled, landedErr := resolveLanded(err); handled || landedErr != nil {
+						return landedErr
+					}
+				}
 				return fmt.Errorf("builds upload: %w", err)
 			}
 
@@ -876,6 +929,9 @@ func newBuildsInfoCommand(d *shared.Deps) *ffcli.Command {
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
+	wait := fs.Bool("wait", false, "Wait until a build matching the --app selector is visible in App Store Connect (does not wait for processing; with --latest an existing older build matches, so use --build-number or asc builds wait for a new upload)")
+	timeout := fs.Duration("timeout", buildsWaitDefaultTimeout, "Maximum time to wait with --wait")
+	pollInterval := fs.Duration("poll-interval", buildsWaitDefaultPollInterval, "Polling interval for --wait")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -891,6 +947,12 @@ Selector modes:
                      [--exclude-expired | --not-expired]
   --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION]
 
+A just-uploaded build can take several minutes to become visible. With --app
+selectors, --wait polls until a matching build appears instead of returning
+not found, then shows it; it does not wait for processing to finish.
+With --latest, an existing older build satisfies the wait; use --build-number
+(or asc builds wait) to wait for a specific upload.
+
 Examples:
   asc builds info --build-id "BUILD_ID"
   asc builds info --app "123456789" --latest
@@ -898,6 +960,7 @@ Examples:
   asc builds info --app "123456789" --latest --processing-state "PROCESSING,VALID"
   asc builds info --app "123456789" --build-number "42" --platform IOS
   asc builds info --app "123456789" --build-number "42" --version "1.2.3" --platform IOS
+  asc builds info --app "123456789" --build-number "42" --platform IOS --wait --timeout 20m
   asc builds info --build-id "BUILD_ID" --include buildBetaDetail,betaAppReviewSubmission,betaGroups`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -921,6 +984,27 @@ Examples:
 			if err := validateResolveBuildOptions(d, resolveOpts); err != nil {
 				return err
 			}
+			if *wait {
+				if resolveOpts.BuildID != "" {
+					return d.UsageError("--wait requires --app with --latest or --build-number")
+				}
+				if *timeout <= 0 {
+					return d.UsageError("--timeout must be greater than 0")
+				}
+				if *pollInterval <= 0 {
+					return d.UsageError("--poll-interval must be greater than 0")
+				}
+			} else {
+				waitFlagSet := false
+				fs.Visit(func(f *flag.Flag) {
+					if f.Name == "timeout" || f.Name == "poll-interval" {
+						waitFlagSet = true
+					}
+				})
+				if waitFlagSet {
+					return d.UsageError("--timeout and --poll-interval require --wait")
+				}
+			}
 			var includeValues []string
 			if strings.TrimSpace(*include) != "" {
 				includeValues, err = resolveBuildsListInclude(d, *include)
@@ -938,12 +1022,22 @@ Examples:
 				return fmt.Errorf("builds info: %w", err)
 			}
 
+			var waited *asc.BuildResponse
+			if *wait {
+				waited, err = waitForBuildInfo(ctx, d, client, resolveOpts, *timeout, *pollInterval)
+				if err != nil {
+					return fmt.Errorf("builds info: %w", err)
+				}
+			}
+
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if len(includeValues) > 0 {
 				buildIDValue := resolveOpts.BuildID
-				if buildIDValue == "" {
+				if waited != nil {
+					buildIDValue = waited.Data.ID
+				} else if buildIDValue == "" {
 					resolved, err := ResolveBuild(requestCtx, d, client, resolveOpts)
 					if err != nil {
 						return fmt.Errorf("builds info: %w", err)
@@ -957,9 +1051,12 @@ Examples:
 				return d.PrintOutput(build, *output.Output, *output.Pretty)
 			}
 
-			build, err := ResolveBuild(requestCtx, d, client, resolveOpts)
-			if err != nil {
-				return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
+			build := waited
+			if build == nil {
+				build, err = ResolveBuild(requestCtx, d, client, resolveOpts)
+				if err != nil {
+					return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
+				}
 			}
 			if err := attachBuildInfoPreReleaseVersion(requestCtx, client, build); err != nil {
 				return fmt.Errorf("builds info: %w", err)

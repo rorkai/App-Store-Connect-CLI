@@ -1,6 +1,9 @@
 package asc
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 type appEncryptionDeclarationField struct {
 	Name  string
@@ -94,11 +97,12 @@ func appEncryptionDeclarationDocumentFields(resp *AppEncryptionDeclarationDocume
 }
 
 func appEncryptionDeclarationBuildsUpdateResultRows(result *AppEncryptionDeclarationBuildsUpdateResult) ([]string, [][]string) {
-	headers := []string{"Declaration ID", "Build IDs", "Action"}
+	headers := []string{"Declaration ID", "Build IDs", "Action", "Verified"}
 	rows := [][]string{{
 		SanitizeTerminalText(result.DeclarationID),
 		SanitizeTerminalText(strings.Join(result.BuildIDs, ",")),
 		SanitizeTerminalText(result.Action),
+		strconv.FormatBool(result.Verified),
 	}}
 	return headers, rows
 }
