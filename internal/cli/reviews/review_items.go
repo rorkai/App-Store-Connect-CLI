@@ -337,7 +337,9 @@ Examples:
 					resolveErr = err
 				}
 				if resolveErr != nil {
-					return withReviewItemsAddConflictHint(requestCtx, client, submissionValue, normalizedType, itemValue, fmt.Errorf("%s: %w", errorPrefix, resolveErr))
+					resolveErr = shared.WithIfExistsSkipHint(fmt.Errorf("%s: %w", errorPrefix, resolveErr), ifExistsMode, codes,
+						fmt.Sprintf("%s %s is already on submission %s", normalizedType, itemValue, submissionValue), shared.IfExistsSkipRerun("asc "+errorPrefix, fs))
+					return withReviewItemsAddConflictHint(requestCtx, client, submissionValue, normalizedType, itemValue, resolveErr)
 				}
 				resp = existing
 				fmt.Fprintf(d.IO.ErrOut, "%s: %s %s is already on submission %s as item %s; left unchanged (--if-exists %s)\n",
