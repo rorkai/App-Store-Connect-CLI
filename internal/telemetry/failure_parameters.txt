@@ -872,6 +872,7 @@
 --review-submission-state
 --review-territory
 --review-type
+--reviews-since
 --revision
 --revoke
 --revoke-seat-quantity
@@ -930,6 +931,7 @@
 --short-description
 --show-before-earned
 --side-data-report-file
+--signed-payload
 --signing-style
 --since
 --since-ref

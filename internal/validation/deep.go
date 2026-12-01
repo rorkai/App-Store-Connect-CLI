@@ -168,6 +168,14 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 		if appID != "" && versionID != "" {
 			return knownFix(fmt.Sprintf("asc versions attach-build --app %q --version-id %q --latest", appID, versionID))
 		}
+	case "build.invalid.processing_state":
+		if resourceID != "" && check.buildProcessing {
+			return knownFix(fmt.Sprintf("asc builds wait --build-id %q --fail-on-invalid", resourceID))
+		}
+	case "build.encryption.missing":
+		if resourceID != "" {
+			return userFix(fmt.Sprintf("asc builds update --build-id %q --uses-non-exempt-encryption %q", resourceID, "TRUE_OR_FALSE"))
+		}
 	case "age_rating.missing_field":
 		appID := strings.TrimSpace(report.AppID)
 		appInfoID := strings.TrimSpace(check.ageRatingAppInfoID)

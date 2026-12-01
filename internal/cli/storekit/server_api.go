@@ -82,15 +82,17 @@ Examples:
 
 func notificationsCommand(d *shared.Deps) *ffcli.Command {
 	return groupCommand(d, "notifications",
-		"Read App Store Server Notifications history and send test notifications.",
-		`Read App Store Server Notifications history and send test notifications.
+		"Read App Store Server Notifications history, send test notifications, and decode signed payloads.",
+		`Read App Store Server Notifications history, send test notifications, and
+verify and decode notification signedPayloads.
 
 Examples:
   asc storekit notifications history --start 2026-09-01 --end 2026-09-08 --environment production
   asc storekit notifications history --start 2026-09-01 --end 2026-09-08 --type SUBSCRIBED --only-failures --environment production --paginate
   asc storekit notifications test --environment sandbox --confirm
-  asc storekit notifications test-status --token TOKEN --environment sandbox`,
-		notificationsHistoryCommand(d), notificationsTestCommand(d), notificationsTestStatusCommand(d))
+  asc storekit notifications test-status --token TOKEN --environment sandbox
+  asc storekit notifications decode --file ./notification.json`,
+		notificationsHistoryCommand(d), notificationsTestCommand(d), notificationsTestStatusCommand(d), notificationsDecodeCommand(d))
 }
 
 func groupsCommand(d *shared.Deps) *ffcli.Command {

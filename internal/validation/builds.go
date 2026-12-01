@@ -42,6 +42,8 @@ func buildChecks(build *Build) []CheckResult {
 			ResourceID:   buildID,
 			Message:      fmt.Sprintf("build processing state is %s", state),
 			Remediation:  "Wait for build processing to complete or select a different build",
+
+			buildProcessing: strings.EqualFold(state, "PROCESSING"),
 		})
 	}
 

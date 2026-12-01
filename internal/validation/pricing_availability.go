@@ -36,6 +36,15 @@ func pricingChecks(appID string, priceScheduleID string, basePriceMissing bool, 
 			ResourceID:   strings.TrimSpace(priceScheduleID),
 			Message:      message,
 			Remediation:  fmt.Sprintf("Set a price (Free counts): asc pricing schedule create --app %s --free --base-territory %q", strings.TrimSpace(appID), remediationTerritory),
+			Resolution: &Resolution{
+				Fixability: FixabilityAPIFixable,
+				Commands: []string{
+					fmt.Sprintf("asc pricing schedule create --app %q --price-point %q --base-territory %q", strings.TrimSpace(appID), "PRICE_POINT_ID", remediationTerritory),
+					fmt.Sprintf("asc pricing schedule create --app %q --free --base-territory %q", strings.TrimSpace(appID), remediationTerritory),
+				},
+				NeedsUserInput:     true,
+				AppStoreConnectURL: appStoreConnectAppURL(appID, "appstore/pricing"),
+			},
 		}}
 	}
 	return []CheckResult{

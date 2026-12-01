@@ -1,6 +1,9 @@
 package asc
 
-import "strconv"
+import (
+	"encoding/json"
+	"strconv"
+)
 
 // StoreKitAccountTokenResult acknowledges a successful account association.
 type StoreKitAccountTokenResult struct {
@@ -20,6 +23,26 @@ type StoreKitConsumptionResult struct {
 type StoreKitFinishResult struct {
 	TransactionID string `json:"transactionId"`
 	Finished      bool   `json:"finished"`
+}
+
+// StoreKitNotification is a decoded App Store Server Notifications V2
+// signedPayload. Verified is false when signatures were not checked.
+type StoreKitNotification struct {
+	Verified         bool            `json:"verified"`
+	NotificationType string          `json:"notificationType"`
+	Subtype          string          `json:"subtype,omitempty"`
+	NotificationUUID string          `json:"notificationUUID,omitempty"`
+	Environment      string          `json:"environment,omitempty"`
+	BundleID         string          `json:"bundleId,omitempty"`
+	Payload          json.RawMessage `json:"payload"`
+	Transaction      json.RawMessage `json:"transaction,omitempty"`
+	RenewalInfo      json.RawMessage `json:"renewalInfo,omitempty"`
+	AppTransaction   json.RawMessage `json:"appTransaction,omitempty"`
+}
+
+func storeKitNotificationRows(result *StoreKitNotification) ([]string, [][]string) {
+	return []string{"Verified", "Notification Type", "Subtype", "Environment", "Bundle ID", "Notification UUID"},
+		[][]string{{strconv.FormatBool(result.Verified), result.NotificationType, result.Subtype, result.Environment, result.BundleID, result.NotificationUUID}}
 }
 
 func storeKitAccountTokenRows(result *StoreKitAccountTokenResult) ([]string, [][]string) {
