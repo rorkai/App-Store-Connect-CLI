@@ -42,6 +42,7 @@ func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
 	wait := fs.Bool("wait", false, "Wait for build processing to complete")
 	pollInterval := fs.Duration("poll-interval", shared.PublishDefaultPollInterval, "Polling interval for --wait and --test-notes")
 	verifyTimeout := fs.Duration("verify-timeout", 0, "How long to watch for immediate post-commit upload failures (0 to disable)")
+	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	includeSensitive := shared.BindIncludeSensitiveFlag(fs)
 
@@ -61,6 +62,11 @@ ends before the build is visible, a notice on stderr explains how to look it up.
 When --test-notes is set, the command waits only until the build appears, then
 creates or updates the requested localization. Add --wait when the invocation
 must also wait for processing to complete.
+Use --if-exists skip to make reruns safe: when App Store Connect already accepted
+an upload with the same version, build number, and platform, the command sends
+nothing and prints that upload's receipt with alreadyUploaded set; --wait,
+--test-notes, and --verify-timeout do not run for it. Without --if-exists skip,
+a duplicate rejection names the upload that already landed.
 Use --reserve-only to create the build upload in App Store Connect and print its
 upload operations without sending the file. --dry-run does the same and prints
 a warning on stderr, because it creates the build upload in App Store Connect.
@@ -75,6 +81,7 @@ its platform is automatically set to MAC_OS.
 Examples:
   asc builds upload --app "123456789" --ipa "path/to/app.ipa"
   asc builds upload --app "123456789" --ipa "app.ipa" --version "1.0.0" --build-number "123"
+  asc builds upload --app "123456789" --ipa "app.ipa" --if-exists skip
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only
   asc builds upload --app "123456789" --ipa "app.ipa" --reserve-only --include-sensitive
   asc builds upload --app "123456789" --ipa "app.ipa" --test-notes "Test flow" --locale "en-US"
@@ -99,6 +106,10 @@ Examples:
 			if hasIPA && hasPKG {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --ipa and --pkg are mutually exclusive\n\n")
 				return flag.ErrHelp
+			}
+			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
+			if err != nil {
+				return err
 			}
 			if *dryRun && *reserveOnly {
 				return d.UsageError("builds upload: --dry-run and --reserve-only are mutually exclusive")
@@ -130,7 +141,6 @@ Examples:
 			var (
 				artifactFile *os.File
 				fileInfo     os.FileInfo
-				err          error
 			)
 			if hasIPA {
 				artifactFile, fileInfo, err = shared.OpenValidatedIPAPath(filePath)
@@ -291,8 +301,51 @@ Examples:
 				}
 			}
 
+			// resolveLanded looks for an upload of this artifact identity that
+			// App Store Connect already accepted. With --if-exists skip it
+			// prints that upload's receipt; otherwise it names the upload in
+			// cause. handled is false when no landed upload was found.
+			resolveLanded := func(cause error) (handled bool, err error) {
+				landed, lookupErr := shared.FindLandedBuildUpload(requestCtx, client, resolvedAppID, versionValue, buildNumberValue, platformValue)
+				if lookupErr != nil && cause == nil {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not check for an existing upload, uploading anyway: %v\n", lookupErr)
+				}
+				if landed == nil {
+					return false, nil
+				}
+				identity := fmt.Sprintf("version %s build %s for %s is already uploaded as build upload %q (state %s", versionValue, buildNumberValue, platformValue, landed.UploadID, landed.State)
+				if landed.BuildID != "" {
+					identity += fmt.Sprintf(", build %q", landed.BuildID)
+				}
+				identity += ")"
+				if ifExistsMode != shared.IfExistsSkip {
+					return false, fmt.Errorf("builds upload: %s; rerun with --if-exists skip to treat it as success: %w", identity, cause)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "Skipping upload: %s.\n", identity)
+				uploaded := true
+				return true, d.PrintOutput(&asc.BuildUploadResult{
+					UploadID:        landed.UploadID,
+					FileName:        fileInfo.Name(),
+					FileSize:        fileInfo.Size(),
+					Uploaded:        &uploaded,
+					BuildID:         landed.BuildID,
+					AlreadyUploaded: true,
+				}, *output.Output, *output.Pretty)
+			}
+
+			if ifExistsMode == shared.IfExistsSkip {
+				if handled, err := resolveLanded(nil); handled || err != nil {
+					return err
+				}
+			}
+
 			uploadResp, fileResp, err := shared.PrepareBuildUpload(requestCtx, client, resolvedAppID, fileInfo, versionValue, buildNumberValue, platformValue, fileUTI)
 			if err != nil {
+				if errors.Is(err, asc.ErrConflict) {
+					if handled, landedErr := resolveLanded(err); handled || landedErr != nil {
+						return landedErr
+					}
+				}
 				return fmt.Errorf("builds upload: %w", err)
 			}
 

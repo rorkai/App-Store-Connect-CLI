@@ -19,6 +19,10 @@ type BuildUploadResult struct {
 	// BuildID is the build resource created from this upload, set once the
 	// command resolves it (--wait, --test-notes, or --verify-timeout).
 	BuildID string `json:"buildId,omitempty"`
+	// AlreadyUploaded reports that App Store Connect had already accepted an
+	// upload with the same version, build number, and platform, so nothing
+	// was sent.
+	AlreadyUploaded bool `json:"alreadyUploaded,omitempty"`
 }
 
 // BuildBetaGroupsUpdateResult represents CLI output for build beta group updates.
@@ -373,6 +377,10 @@ func buildUploadResultRows(result *BuildUploadResult) ([]string, [][]string) {
 	if result.BuildID != "" {
 		headers = append(headers, "Build ID")
 		values = append(values, result.BuildID)
+	}
+	if result.AlreadyUploaded {
+		headers = append(headers, "Already Uploaded")
+		values = append(values, "true")
 	}
 	return headers, [][]string{values}
 }
