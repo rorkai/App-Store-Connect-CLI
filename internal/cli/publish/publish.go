@@ -902,7 +902,7 @@ Examples:
 					artifactFlag, artifactPath = "pkg", pkgValue
 				}
 				rerun := publishAppStoreRerunCommand(resolvedPublishAppID, artifactFlag, artifactPath, versionValue, buildNumberValue, normalizedPlatform, metadataDirValue, *wait, *submit)
-				if timeoutOverride {
+				if timeoutOverride && rerun != "" {
 					rerun += " --timeout " + timeout.String()
 				}
 				defer func() {
