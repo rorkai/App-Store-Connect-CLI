@@ -1,6 +1,7 @@
 package ratebudget
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,7 +50,7 @@ func TestRecordKeepsEveryKeyAndTheNewestObservation(t *testing.T) {
 	}
 }
 
-func TestRecordSkipsWhenAnotherProcessHoldsTheLock(t *testing.T) {
+func TestRecordKeepsTheObservationForFlushWhenAnotherProcessHoldsTheLock(t *testing.T) {
 	dir := t.TempDir()
 	t.Cleanup(SetDirForTest(dir))
 	previousWait := lockWait
@@ -65,12 +66,8 @@ func TestRecordSkipsWhenAnotherProcessHoldsTheLock(t *testing.T) {
 		t.Fatalf("tryLock() = %v, %v", ok, err)
 	}
 
-	done := make(chan error, 1)
-	go func() { done <- Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", time.Now()) }()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("Record blocked while another process held the lock")
+	if err := Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", time.Now()); !errors.Is(err, errLockBusy) {
+		t.Fatalf("Record() error = %v, want errLockBusy", err)
 	}
 
 	if err := unlock(holder); err != nil {
@@ -81,7 +78,13 @@ func TestRecordSkipsWhenAnotherProcessHoldsTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(entries) != 0 {
-		t.Fatalf("expected the contended observation to be skipped, got %+v", entries)
+		t.Fatalf("expected the contended observation to be held back, got %+v", entries)
+	}
+	if err := Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := Load(); err != nil || len(entries) != 1 || entries[0].Remaining != 1 {
+		t.Fatalf("expected Flush to write the contended observation, got %+v, %v", entries, err)
 	}
 }
 
