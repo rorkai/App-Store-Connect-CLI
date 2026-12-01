@@ -51,6 +51,26 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			wantStderr:    "mixed authentication sources detected: ASC_KEY_ID ignored",
 			wantDiagnosis: shared.DiagnosticConflictingInput,
 		},
+		{
+			name:          "default profile without a private key",
+			config:        `{"default_key_name":"main","keys":[{"name":"main","key_id":"KEY123","issuer_id":"ISSUER123"}]}`,
+			configMode:    0o600,
+			wantStderr:    `incomplete credentials for profile "main"`,
+			wantDiagnosis: shared.DiagnosticRequiredInputMissing,
+		},
+		{
+			name:          "invalid config value",
+			config:        `{"timeout":"soon"}`,
+			configMode:    0o600,
+			wantStderr:    "failed to validate config: invalid configuration: timeout",
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
+		},
+		{
+			name:          "bearer token with a profile",
+			env:           map[string]string{"ASC_BEARER_TOKEN": "header.payload.signature", "ASC_PROFILE": "main"},
+			wantStderr:    `ASC_BEARER_TOKEN cannot be combined with profile "main"`,
+			wantDiagnosis: shared.DiagnosticConflictingInput,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -67,7 +87,7 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			}
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 			t.Setenv("ASC_CONFIG_PATH", configPath)
-			for _, name := range []string{"ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_STRICT_AUTH"} {
+			for _, name := range []string{"ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_STRICT_AUTH", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"} {
 				t.Setenv(name, test.env[name])
 			}
 

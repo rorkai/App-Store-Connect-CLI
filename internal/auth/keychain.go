@@ -70,6 +70,10 @@ var ErrDefaultCredentialsNotFound = errors.New("default credentials not found")
 // profile name.
 var ErrProfileNotFound = errors.New("credentials not found")
 
+// ErrIncompleteCredentials indicates that the selected config credential lacks
+// a field it needs, such as its private key path.
+var ErrIncompleteCredentials = errors.New("incomplete credentials")
+
 // PrivateKeyErrorKind classifies private-key failures without exposing key
 // material or filesystem paths to callers that only need recovery metadata.
 type PrivateKeyErrorKind string
@@ -2590,7 +2594,7 @@ func selectConfigCredential(cfg *config.Config, profile string) (*config.Config,
 			return nil, fmt.Errorf("%w for profile %q", ErrProfileNotFound, profile)
 		}
 		if !complete {
-			return nil, fmt.Errorf("incomplete credentials for profile %q", profile)
+			return nil, fmt.Errorf("%w for profile %q", ErrIncompleteCredentials, profile)
 		}
 		return applyConfigCredential(cfg, cred), nil
 	}
@@ -2602,7 +2606,7 @@ func selectConfigCredential(cfg *config.Config, profile string) (*config.Config,
 			return nil, ErrDefaultCredentialsNotFound
 		}
 		if !complete {
-			return nil, fmt.Errorf("incomplete credentials for profile %q", defaultName)
+			return nil, fmt.Errorf("%w for profile %q", ErrIncompleteCredentials, defaultName)
 		}
 		return applyConfigCredential(cfg, cred), nil
 	}

@@ -1951,6 +1951,28 @@ func TestResolveCredentials_KeychainGenericErrorStopsEnvFallback(t *testing.T) {
 	}
 }
 
+func TestResolveCredentials_StaleDefaultProfileIsMissingAuth(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv("ASC_PROFILE", "")
+	t.Setenv("ASC_KEY_ID", "")
+	previousProfile := selectedProfile
+	selectedProfile = ""
+	t.Cleanup(func() { selectedProfile = previousProfile })
+
+	// A default_key_name that names neither a keychain item nor a config
+	// credential surfaces from the keychain lookup as a missing profile.
+	previous := getCredentialsWithSourceFn
+	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
+		return nil, "", fmt.Errorf("%w for profile %q", auth.ErrProfileNotFound, "gone")
+	}
+	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
+
+	_, err := resolveCredentials()
+	if !errors.Is(err, ErrMissingAuth) || err.Error() != `credentials not found for profile "gone"` {
+		t.Fatalf("resolveCredentials() error = %v, want missing authentication naming the stale default profile", err)
+	}
+}
+
 func TestResolveAuthCredentialsMetadata_UsesKeychainMetadataDefault(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
