@@ -53,7 +53,8 @@ not document its order, so one page could miss the newest or matching version.
 
 The read has a 5-second budget. If any page fails or the budget runs out, the
 original error is returned unchanged; a dry run whose read fails plans the
-create as before. Ambiguity errors, successful lookups other than a dry run's planned create,
+create as before and prints one stderr warning that the check did not run,
+with the read error. Ambiguity errors, successful lookups other than a dry run's planned create,
 other create failures, and a failed `--if-exists` read-back make no extra
 request.
 
@@ -77,4 +78,4 @@ check exit codes, empty stdout, and stderr for `review submit` not-found and
 `versions create` 409. `release stage` and `publish appstore` each have a test
 that a refused create carries the lines; `release stage --dry-run` has one
 that its plan refuses the same way, and that a live version or a failed read
-leaves the planned create.
+leaves the planned create, the failed read with its stderr warning.
