@@ -176,6 +176,8 @@ func NewStatusCommand(d *shared.Deps) *ffcli.Command {
 	maxPolls := fs.Int("max-polls", 0, "Maximum polls for --watch (0 = unlimited)")
 	until := fs.String("until", "", "Wait until a condition is reached, then exit (implies --watch): "+strings.Join(untilConditions, ", "))
 	timeout := fs.Duration("timeout", 0, "Maximum time to wait for --until (0 = no limit)")
+	allApps := fs.Bool("all-apps", false, "Summarize every app in the account, one row per app (use with --platform, --reviews-since)")
+	reviewsSince := fs.String("reviews-since", "", "With --all-apps, count 1-2 star reviews created after this RFC3339 timestamp or YYYY-MM-DD date (UTC)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -196,6 +198,8 @@ Examples:
   asc status --app "123456789" --watch --poll-interval 15s
   asc status --app "123456789" --until review-done --timeout 2h
   asc status --app "123456789" --output table
+  asc status --all-apps
+  asc status --all-apps --platform IOS --reviews-since 2026-10-01 --output table
 
 --until polls like --watch, then prints a final result after the snapshots
 ({"until","reached","outcome","state","polls"}) and exits:
@@ -215,10 +219,18 @@ and the command exits 7.
 
 summary.nextCommands lists runnable asc commands for common states, with a
 reason and whether each command mutates App Store Connect. Read-only mode
-omits mutating commands.`,
+omits mutating commands.
+
+--all-apps lists every app and reads each app's open App Store versions, latest
+build, open review submission, and, with --reviews-since, new 1-2 star reviews,
+four apps at a time. A facet that cannot be read is reported in that app's
+errors field; the other rows still print and the command then exits 1.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if *allApps || *reviewsSince != "" {
+				return runAllApps(ctx, d, fs, *allApps, *platform, *reviewsSince, output)
+			}
 			resolvedAppID := d.ResolveAppID(*appID)
 			if resolvedAppID == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")

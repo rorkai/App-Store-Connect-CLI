@@ -311,6 +311,7 @@ func registerAllOutputRenderers() {
 	registerRows(buildWaitResultRows)
 	registerRows(buildWaitPendingResultRows)
 	registerRows(statusUntilResultRows)
+	registerRows(statusAllAppsReportRows)
 	registerRows(xcodeJUnitResultRows)
 	registerRows(xcodeTestDestinationsRows)
 	registerRowsWithSingleResourceAdapter(buildUploadFilesRows)
