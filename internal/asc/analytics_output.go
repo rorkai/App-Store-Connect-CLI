@@ -61,6 +61,29 @@ type AnalyticsReportInstanceDownloadResult struct {
 	Segments   []AnalyticsReportSegmentDownload `json:"segments"`
 }
 
+// AnalyticsReportResolvedDownloadResult lists the instances saved for a report
+// resolved from an app, report name, and date window.
+type AnalyticsReportResolvedDownloadResult struct {
+	AppID       string                            `json:"appId"`
+	RequestID   string                            `json:"requestId"`
+	AccessType  string                            `json:"accessType"`
+	ReportID    string                            `json:"reportId"`
+	ReportName  string                            `json:"reportName"`
+	Category    string                            `json:"category,omitempty"`
+	Granularity string                            `json:"granularity"`
+	Since       string                            `json:"since"`
+	OutputDir   string                            `json:"outputDir"`
+	Instances   []AnalyticsReportInstanceDownload `json:"instances"`
+}
+
+// AnalyticsReportInstanceDownload lists the files saved for one instance.
+type AnalyticsReportInstanceDownload struct {
+	InstanceID     string                           `json:"instanceId"`
+	ProcessingDate string                           `json:"processingDate"`
+	OutputDir      string                           `json:"outputDir"`
+	Segments       []AnalyticsReportSegmentDownload `json:"segments"`
+}
+
 // AnalyticsReportSegmentDownload identifies the files saved for one segment.
 type AnalyticsReportSegmentDownload struct {
 	SegmentID        string `json:"segmentId"`
@@ -221,6 +244,24 @@ func analyticsReportInstanceDownloadResultRows(result *AnalyticsReportInstanceDo
 			result.RequestID, result.InstanceID, segment.SegmentID, segment.FilePath,
 			fmt.Sprintf("%d", segment.FileSize), segment.DecompressedPath, decompressedSize,
 		})
+	}
+	return headers, rows
+}
+
+func analyticsReportResolvedDownloadResultRows(result *AnalyticsReportResolvedDownloadResult) ([]string, [][]string) {
+	headers := []string{"Instance ID", "Processing Date", "Segment ID", "Compressed File", "Compressed Size", "Decompressed File", "Decompressed Size"}
+	var rows [][]string
+	for _, instance := range result.Instances {
+		for _, segment := range instance.Segments {
+			decompressedSize := ""
+			if segment.DecompressedPath != "" {
+				decompressedSize = fmt.Sprintf("%d", segment.DecompressedSize)
+			}
+			rows = append(rows, []string{
+				instance.InstanceID, instance.ProcessingDate, segment.SegmentID, segment.FilePath,
+				fmt.Sprintf("%d", segment.FileSize), segment.DecompressedPath, decompressedSize,
+			})
+		}
 	}
 	return headers, rows
 }

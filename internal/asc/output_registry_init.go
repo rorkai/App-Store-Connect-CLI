@@ -573,6 +573,7 @@ func registerAllOutputRenderers() {
 	registerRowsWithSingleToListAdapter[AnalyticsReportRequestResponse, AnalyticsReportRequestsResponse](analyticsReportRequestsRows)
 	registerRows(analyticsReportDownloadResultRows)
 	registerRows(analyticsReportInstanceDownloadResultRows)
+	registerRows(analyticsReportResolvedDownloadResultRows)
 	registerRows(analyticsReportGetResultRows)
 	registerRowsWithSingleToListAdapter[AnalyticsReportResponse, AnalyticsReportsResponse](analyticsReportsRows)
 	registerRowsWithSingleToListAdapter[AnalyticsReportInstanceResponse, AnalyticsReportInstancesResponse](analyticsReportInstancesRows)

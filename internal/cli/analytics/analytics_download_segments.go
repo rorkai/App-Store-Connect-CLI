@@ -55,35 +55,50 @@ func analyticsDownloadSegments(ctx context.Context, d *shared.Deps, client *asc.
 	return segments, nil
 }
 
-func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
-	outputDir = filepath.Clean(outputDir)
+// openAnalyticsOutputParent opens the parent of a new --output-dir and checks
+// that the directory itself does not exist yet. The caller closes both roots.
+func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *os.Root, string, string, error) {
 	absolute, err := d.Abs(outputDir)
 	if err != nil {
-		return nil, fmt.Errorf("resolve output directory: %w", err)
+		return rootfs.Root{}, nil, "", "", fmt.Errorf("resolve output directory: %w", err)
 	}
 	parentPath, destination := filepath.Dir(absolute), filepath.Base(absolute)
 	if absolute == parentPath {
-		return nil, analyticsOutputDirExists(outputDir)
+		return rootfs.Root{}, nil, "", "", analyticsOutputDirExists(outputDir)
 	}
 	root, err := rootfs.New(parentPath)
 	if err != nil {
-		return nil, shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
+		return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
 	}
-	defer root.Close()
 	parent, err := root.OpenRoot()
 	if err != nil {
+		root.Close()
 		if _, statErr := os.Lstat(parentPath); errors.Is(statErr, os.ErrNotExist) {
 			missing := fmt.Errorf("parent directory of --output-dir does not exist: %q", filepath.Dir(outputDir))
-			return nil, shared.ClassifyLocalFileError(shared.NewErrorWithCause(missing, statErr), "--output-dir", "")
+			return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(shared.NewErrorWithCause(missing, statErr), "--output-dir", "")
 		}
-		return nil, shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
+		return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
 	}
+	if _, err = parent.Lstat(destination); err == nil {
+		err = analyticsOutputDirExists(outputDir)
+	} else if errors.Is(err, os.ErrNotExist) {
+		return root, parent, parentPath, destination, nil
+	} else {
+		err = fmt.Errorf("inspect output directory %q: %w", outputDir, err)
+	}
+	parent.Close()
+	root.Close()
+	return rootfs.Root{}, nil, "", "", err
+}
+
+func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
+	outputDir = filepath.Clean(outputDir)
+	root, parent, parentPath, destination, err := openAnalyticsOutputParent(d, outputDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	defer parent.Close()
-	if _, err := parent.Lstat(destination); err == nil {
-		return nil, analyticsOutputDirExists(outputDir)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("inspect output directory %q: %w", outputDir, err)
-	}
 
 	client, err := d.Client()
 	if err != nil {
