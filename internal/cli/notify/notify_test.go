@@ -720,7 +720,7 @@ func TestResolveWebhook(t *testing.T) {
 			} else {
 				t.Setenv(slackWebhookEnvVar, "")
 			}
-			got := resolveWebhook(test.flagValue)
+			got := resolveWebhook(test.flagValue, slackWebhookEnvVar)
 			if got != test.want {
 				t.Errorf("resolveWebhook(%q) = %q, want %q", test.flagValue, got, test.want)
 			}
