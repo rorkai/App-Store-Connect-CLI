@@ -115,6 +115,65 @@ func LookupExistingSubmissionForVersion(ctx context.Context, client *asc.Client,
 	return strings.TrimSpace(legacySubmission.Data.ID), nil
 }
 
+// LookupExistingSubmissionForBuild returns the existing legacy submission ID
+// for an App Store version, if one exists, once the submitted version is shown
+// to carry buildID. A version submitted with another build is an error: buildID
+// was not submitted, and App Store Connect does not change the build of a
+// submitted version.
+func LookupExistingSubmissionForBuild(ctx context.Context, client *asc.Client, appID, versionID, buildID string, requestTimeout time.Duration) (string, error) {
+	submissionID, err := LookupExistingSubmissionForVersion(ctx, client, versionID, requestTimeout)
+	if err != nil {
+		return "", fmt.Errorf("failed to lookup existing submission: %w", err)
+	}
+	buildID = strings.TrimSpace(buildID)
+	if submissionID == "" || buildID == "" {
+		return submissionID, nil
+	}
+
+	versionID = strings.TrimSpace(versionID)
+	buildCtx, buildCancel := submitResolvedVersionPhaseContext(ctx, requestTimeout)
+	current, err := client.GetAppStoreVersionBuild(buildCtx, versionID)
+	buildCancel()
+	currentBuildID := ""
+	if err != nil {
+		if !asc.IsNotFound(err) {
+			return "", fmt.Errorf("read build of submitted version %s: %w", versionID, err)
+		}
+	} else if current != nil {
+		currentBuildID = strings.TrimSpace(current.Data.ID)
+	}
+	if currentBuildID != buildID {
+		return "", submittedVersionWithOtherBuildError(strings.TrimSpace(appID), versionID, submissionID, currentBuildID, buildID)
+	}
+	return submissionID, nil
+}
+
+func submittedVersionWithOtherBuildError(appID, versionID, submissionID, currentBuildID, buildID string) error {
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err: shared.WithDiagnostic(
+			fmt.Errorf(
+				"version %s is already submitted (submission %s) with build %q, not %q; build %q was not submitted",
+				versionID,
+				submissionID,
+				currentBuildID,
+				buildID,
+				buildID,
+			),
+			shared.DiagnosticResourceConflict,
+			"",
+		),
+		Hint: fmt.Sprintf(
+			"To submit build %q instead, cancel the submission with `asc submit cancel --version-id %q --confirm`, wait until `asc submit status --version-id %q` no longer shows CANCELING, then resume with `asc review submit --app %q --version-id %q --build-id %q --confirm`.",
+			buildID,
+			versionID,
+			versionID,
+			appID,
+			versionID,
+			buildID,
+		),
+	}, "To submit the requested build instead, cancel the submission with asc submit cancel --version-id VERSION_ID --confirm, wait until asc submit status --version-id VERSION_ID no longer shows CANCELING, then resume with asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --confirm.")
+}
+
 // EnsureBuildAttachedWith ensures the target build is attached to the resolved
 // App Store version, on d. In dry-run mode it reports the planned change
 // without mutating.
@@ -219,9 +278,13 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 
 	if opts.LookupExistingSubmission {
-		existingSubmissionID, err := LookupExistingSubmissionForVersion(ctx, client, versionID, opts.RequestTimeout)
+		buildToVerify := ""
+		if opts.EnsureBuildAttached {
+			buildToVerify = opts.BuildID
+		}
+		existingSubmissionID, err := LookupExistingSubmissionForBuild(ctx, client, appID, versionID, buildToVerify, opts.RequestTimeout)
 		if err != nil {
-			return result, fmt.Errorf("submit review: failed to lookup existing submission: %w", err)
+			return result, fmt.Errorf("submit review: %w", err)
 		}
 		if existingSubmissionID != "" {
 			result.AlreadySubmitted = true

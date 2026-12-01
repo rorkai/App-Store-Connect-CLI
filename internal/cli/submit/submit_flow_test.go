@@ -417,7 +417,7 @@ func TestSubmitResolvedVersionSkipsBuildAttachmentWhenAlreadySubmitted(t *testin
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
 			buildLookup = true
-			return submitJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-current"}}`)
+			return submitJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-target"}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 			buildAttach = true
 			return submitJSONResponse(http.StatusNoContent, "")
@@ -446,8 +446,8 @@ func TestSubmitResolvedVersionSkipsBuildAttachmentWhenAlreadySubmitted(t *testin
 	if got.SubmissionID != "legacy-sub-1" {
 		t.Fatalf("expected submission ID legacy-sub-1, got %#v", got)
 	}
-	if buildLookup {
-		t.Fatal("did not expect build lookup before existing-submission short-circuit")
+	if !buildLookup {
+		t.Fatal("expected the submitted version's build to be read back before reporting it submitted")
 	}
 	if buildAttach {
 		t.Fatal("did not expect build attachment before existing-submission short-circuit")
