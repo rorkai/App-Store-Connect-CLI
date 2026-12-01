@@ -37,13 +37,14 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 	image := BindResourceIDFlag(fs, "image-id", "appAssetLibraryImages", "Uploaded asset library image ID or API self-link")
 	video := BindResourceIDFlag(fs, "video-id", "appAssetLibraryVideos", "Uploaded asset library video ID or API self-link")
 	kind := fs.String("placement-type", "", "Placement type: "+parents.placementTypesUsage())
-	var group, previous *string
+	var group, previous, ifExists *string
 	var confirm *bool
 	if swap {
 		previous = BindResourceIDFlag(fs, "placement-id", "appAssetLibraryPlacements", "Existing placement ID or API self-link to replace")
 		confirm = fs.Bool("confirm", false, "Confirm replacement of the existing placement")
 	} else {
 		group = fs.String("placement-group", "", "Device placement group for screenshots/previews; creative assets use DEFAULT_PROFILE")
+		ifExists = BindIfExistsFlag(fs, IfExistsSkip)
 	}
 	output := d.BindOutputFlags(fs)
 	usage := "asc " + prefix + " placements " + operation + " " + parents.usage() + " (--image-id ID | --video-id ID) --placement-type TYPE"
@@ -57,6 +58,7 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 		exampleSuffix = " --placement-id OLD_PLACEMENT_ID --confirm"
 	} else {
 		usage += " [--placement-group GROUP]"
+		longHelp += "\n\n--if-exists controls what happens when Apple answers 409 because the placement group is full. fail (default) returns the error. skip reads the parent's placements back and exits 0 without changing anything only when this media is already placed with the same type and group; any other 409 keeps failing. Screenshots and previews can hold the same media more than once, so a repeat Apple accepts adds another placement."
 	}
 	example := parents.example()
 	longHelp += "\n\nExamples:\n  asc " + prefix + " placements " + operation + " " + example + " --image-id IMAGE_ID --placement-type " + creativePlacementTypes(parentOptions[0].resource)[0] + exampleSuffix + "\n  asc " + prefix + " placements " + operation + " " + example + " --video-id VIDEO_ID --placement-type " + creativePlacementTypes(parentOptions[0].resource)[0] + exampleSuffix
@@ -142,6 +144,12 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			} else {
 				placementGroup = strings.TrimSpace(*group)
 			}
+			ifExistsMode := IfExistsFail
+			if !swap {
+				if ifExistsMode, err = d.ParseIfExistsMode(*ifExists, IfExistsSkip); err != nil {
+					return err
+				}
+			}
 			if !swap && native {
 				groupMessage := "placements " + operation + ": screenshots/previews require a device --placement-group (not DEFAULT_PROFILE); inspect accepted groups with: asc asset-library specs --placement-type " + placementType
 				if placementGroup == "" {
@@ -186,6 +194,18 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 				return err
 			}
 			placementID, state, err := postLibraryPlacement(ctx, d.Timeout, client, payload)
+			created := err == nil
+			if err != nil && !swap {
+				existing, _, resolveErr := ResolveIfExistsConflict(ifExistsMode, err, creativePlacementCreateExistsCodes, func() (existingLibraryPlacement, bool, error) {
+					return findExistingLibraryPlacement(ctx, d.Timeout, client, resource, localizationID, mediaRelationship, mediaID, placementType, placementGroup)
+				})
+				if resolveErr != nil {
+					return WithIfExistsSkipHint(fmt.Errorf("placements create: %w", resolveErr), ifExistsMode, creativePlacementCreateExistsCodes,
+						fmt.Sprintf("%s %s is already placed as %s in %s on %s", mediaRelationship, mediaID, placementType, placementGroup, localizationID), IfExistsSkipRerun("asc "+prefix+" placements create", fs))
+				}
+				placementID, state, err = existing.id, existing.state, nil
+				fmt.Fprintf(d.IO.ErrOut, "placements create: %s %s is already placed as %s in %s on %s as %s; left unchanged (--if-exists %s)\n", mediaRelationship, mediaID, placementType, placementGroup, localizationID, placementID, ifExistsMode)
+			}
 			if err != nil {
 				return fmt.Errorf("placements %s: %w", operation, err)
 			}
@@ -193,9 +213,9 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 				return d.PrintOutput(&asc.CreativePlacementSwapResult{ID: placementID, Swapped: true, PreviousPlacementID: previousID, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
 			}
 			if resource == "retentionMessageVersions" {
-				return d.PrintOutput(&asc.RetentionMessagePlacementCreateResult{ID: placementID, Created: true, RetentionMessageVersionID: localizationID, ImageID: imageID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
+				return d.PrintOutput(&asc.RetentionMessagePlacementCreateResult{ID: placementID, Created: created, RetentionMessageVersionID: localizationID, ImageID: imageID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
 			}
-			return d.PrintOutput(&asc.CreativePlacementCreateResult{ID: placementID, Created: true, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
+			return d.PrintOutput(&asc.CreativePlacementCreateResult{ID: placementID, Created: created, LocalizationID: localizationID, ImageID: imageID, VideoID: videoID, PlacementType: placementType, PlacementGroup: placementGroup, State: state}, *output.Output, *output.Pretty)
 		},
 	}
 }

@@ -34,6 +34,11 @@ const versionsRelationship409 = `{"errors":[{"id":"7c2d9e1f-4b3a-4c6d-8e5f-1a2b3
 // A 409 that is not an existence conflict and must keep failing.
 const versionsState409 = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"You cannot create a new version while another version is in review."}]}`
 
+// Apple's 409 on POST /v1/appAssetLibraryPlacements when the placement group is
+// full, captured live against app 6759231657 on 2026-12-02. Apple returns it
+// whether the slot holds the same media or different media.
+const placementGroupFull409 = `{"errors":[{"status":"409","code":"STATE_ERROR.ASSETS_PER_PLACEMENT_LIMIT_EXCEEDED","title":"The request cannot be fulfilled because of the state of another resource.","detail":"This placement group allows at most 1 PRODUCT_PAGE_HEADER_ASSET placements. Delete a placement from the group, then try again."}]}`
+
 const existingVersionsList = `{"data":[{"type":"appStoreVersions","id":"version-existing","attributes":{"versionString":"2.0.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION","copyright":"old"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions"}}`
 
 const existingReviewDetail = `{"data":{"type":"appStoreReviewDetails","id":"detail-existing","attributes":{"contactFirstName":"Old","notes":"old notes","demoAccountRequired":false}}}`
@@ -132,11 +137,14 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 		territoriesGet   = "GET /v1/territories"
 		availabilityPost = "POST /v2/appAvailabilities"
 		availabilityGet  = "GET /v1/apps/app-1/appAvailabilityV2"
+		placementPost    = "POST /v1/appAssetLibraryPlacements"
+		placementGet     = "GET /v1/appStoreVersionLocalizations/loc/placements"
 	)
 	capabilityArgs := []string{"bundle-ids", "capabilities", "add", "--bundle", "bundle-1", "--capability", "ICLOUD", "--output", "json"}
 	reviewItemArgs := []string{"review", "items-add", "--submission", "submission-1", "--item-type", "appStoreVersions", "--item-id", "version-1", "--output", "json"}
 	reviewDetailArgs := []string{"review", "details-create", "--version-id", "version-1", "--notes", "new notes", "--output", "json"}
 	localizationArgs := []string{"localizations", "create", "--version", "version-1", "--locale", "ja", "--description", "new description", "--whats-new", "new notes", "--output", "json"}
+	placementArgs := []string{"asset-library", "placements", "create", "--version-localization-id", "loc", "--image-id", "image", "--placement-type", "PRODUCT_PAGE_HEADER_ASSET", "--if-exists", "skip"}
 	with := func(base []string, extra ...string) []string {
 		return append(append([]string{}, base...), extra...)
 	}
@@ -323,6 +331,24 @@ func TestIfExistsConflictsWithoutAMatchKeepFailing(t *testing.T) {
 				availabilityGet:  {http.StatusNotFound, availabilityNotFound404},
 			},
 			wantRequests: []string{territoriesGet, availabilityPost, availabilityGet},
+		},
+		{
+			name:         "placements create skip does not read back a state conflict",
+			deps:         true,
+			args:         placementArgs,
+			replies:      map[string]ifExistsReply{placementPost: {http.StatusConflict, versionsState409}},
+			wantRequests: []string{placementPost},
+		},
+		{
+			name: "placements create skip keeps failing when other media fills the group",
+			deps: true,
+			args: placementArgs,
+			replies: map[string]ifExistsReply{
+				placementPost: {http.StatusConflict, placementGroupFull409},
+				placementGet:  {http.StatusOK, `{"data":[{"type":"appAssetLibraryPlacements","id":"placement-other","attributes":{"placementType":"PRODUCT_PAGE_HEADER_ASSET","placementGroup":"DEFAULT_PROFILE","state":"ACTIVE"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"other-image"}}}}]}`},
+			},
+			wantErr:      "allows at most 1 PRODUCT_PAGE_HEADER_ASSET placements",
+			wantRequests: []string{placementPost, placementGet},
 		},
 	}
 

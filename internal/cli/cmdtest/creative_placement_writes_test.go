@@ -42,6 +42,54 @@ func placementCreateRequest(kind string) asctest.Matcher {
 	return asctest.POST("/v1/appAssetLibraryPlacements").JSONBody(`{"data":{"attributes":{"placementGroup":"DEFAULT_PROFILE","placementType":"` + kind + `"},"relationships":{"appStoreVersionLocalization":{"data":{"id":"loc","type":"appStoreVersionLocalizations"}},"image":{"data":{"id":"image","type":"appAssetLibraryImages"}}},"type":"appAssetLibraryPlacements"}}`)
 }
 
+// TestCreativePlacementCreateIfExistsSkipReturnsExistingPlacement covers a
+// rerun whose media already fills the slot: Apple answers 409, and --if-exists
+// skip reads the parent's placements back and reports the existing placement.
+func TestCreativePlacementCreateIfExistsSkipReturnsExistingPlacement(t *testing.T) {
+	tests := []struct {
+		name, parentFlag, parentType, relationship, placementType, read string
+		readQuery                                                       []string
+		readBody                                                        string
+	}{
+		{
+			name: "version localization", parentFlag: "--version-localization-id", parentType: "appStoreVersionLocalizations", relationship: "appStoreVersionLocalization", placementType: "PRODUCT_PAGE_HEADER_ASSET",
+			read:      "/v1/appStoreVersionLocalizations/loc/placements",
+			readQuery: []string{"filter[image]=image", "filter[placementGroup]=DEFAULT_PROFILE", "filter[placementType]=PRODUCT_PAGE_HEADER_ASSET", "include=image", "limit=200"},
+			readBody:  `{"data":[{"type":"appAssetLibraryPlacements","id":"placement-existing","attributes":{"placementType":"PRODUCT_PAGE_HEADER_ASSET","placementGroup":"DEFAULT_PROFILE","state":"ACTIVE"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"image"}}}}]}`,
+		},
+		{
+			name: "retention message version", parentFlag: "--retention-message-version-id", parentType: "retentionMessageVersions", relationship: "retentionMessageVersion", placementType: "RETENTION_MESSAGE_ASSET",
+			read:      "/v1/retentionMessageVersions/loc/placement",
+			readQuery: []string{"include=image"},
+			readBody:  `{"data":{"type":"appAssetLibraryPlacements","id":"placement-existing","attributes":{"placementType":"RETENTION_MESSAGE_ASSET","placementGroup":"DEFAULT_PROFILE","state":"ACTIVE"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"image"}}}}}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.POST("/v1/appAssetLibraryPlacements").JSONBody(`{"data":{"attributes":{"placementGroup":"DEFAULT_PROFILE","placementType":"`+test.placementType+`"},"relationships":{"`+test.relationship+`":{"data":{"id":"loc","type":"`+test.parentType+`"}},"image":{"data":{"id":"image","type":"appAssetLibraryImages"}}},"type":"appAssetLibraryPlacements"}}`),
+				asctest.JSON(409, placementGroupFull409))
+			reg.Register(asctest.GET(test.read, test.readQuery...), asctest.JSON(200, test.readBody))
+
+			stdout, stderr, err := runCreativePlacementsFor(t, reg, "asset-library", "placements", "create", test.parentFlag, "loc", "--image-id", "image", "--placement-type", test.placementType, "--if-exists", "skip")
+			if err != nil {
+				t.Fatalf("error = %v, stderr = %q", err, stderr)
+			}
+			var receipt map[string]any
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("stdout = %q: %v", stdout, err)
+			}
+			if receipt["id"] != "placement-existing" || receipt["created"] != false || receipt["state"] != "ACTIVE" {
+				t.Fatalf("receipt = %v, want the existing placement with created=false", receipt)
+			}
+			want := "placements create: image image is already placed as " + test.placementType + " in DEFAULT_PROFILE on loc as placement-existing; left unchanged (--if-exists skip)\n"
+			if stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
 func TestCreativePlacementCreateRefusesFalseSuccess(t *testing.T) {
 	reg := asctest.NewRegistry(t)
 	for _, response := range []struct {
