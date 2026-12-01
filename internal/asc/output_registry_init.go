@@ -299,6 +299,7 @@ func registerAllOutputRenderers() {
 	registerRowsWithSingleResourceAdapter(appStoreVersionsRows)
 	registerRows(appStoreVersionDeleteResultRows)
 	registerRows(appStoreVersionsLatestRows)
+	registerRows(appStoreVersionNextRows)
 	registerRowsWithSingleToListAdapter[PreReleaseVersionResponse, PreReleaseVersionsResponse](preReleaseVersionsRows)
 	registerRows(buildIconsRows)
 	registerRowsWithSingleResourceAdapter(buildUploadsRows)

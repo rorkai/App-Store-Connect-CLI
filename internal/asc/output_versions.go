@@ -366,3 +366,27 @@ type AppStoreVersionDeleteResult struct {
 func appStoreVersionDeleteResultRows(result *AppStoreVersionDeleteResult) ([]string, [][]string) {
 	return []string{"Version ID", "Deleted"}, [][]string{{result.VersionID, fmt.Sprintf("%t", result.Deleted)}}
 }
+
+// AppStoreVersionNextResult is the computed version string for a new App
+// Store version, or the unreleased version App Store Connect requires to be
+// finished first.
+type AppStoreVersionNextResult struct {
+	AppID             string  `json:"appId"`
+	Platform          string  `json:"platform"`
+	CurrentHighest    *string `json:"currentHighest"`
+	NextVersion       string  `json:"nextVersion"`
+	Bump              string  `json:"bump"`
+	Existing          bool    `json:"existing"`
+	ExistingVersionID string  `json:"existingVersionId,omitempty"`
+	ExistingState     string  `json:"existingState,omitempty"`
+	Reason            string  `json:"reason"`
+}
+
+func appStoreVersionNextRows(result *AppStoreVersionNextResult) ([]string, [][]string) {
+	highest := ""
+	if result.CurrentHighest != nil {
+		highest = *result.CurrentHighest
+	}
+	headers := []string{"Platform", "Current Highest", "Next Version", "Existing", "Existing Version ID", "Existing State", "Reason"}
+	return headers, [][]string{{result.Platform, highest, result.NextVersion, fmt.Sprintf("%t", result.Existing), result.ExistingVersionID, result.ExistingState, result.Reason}}
+}
