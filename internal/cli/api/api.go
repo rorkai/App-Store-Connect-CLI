@@ -147,11 +147,17 @@ Examples:
 				defer cancel()
 				response, err = client.RawRequestWithQuery(requestCtx, request.method, request.target, request.query, request.body)
 			}
+			command, hasCommand := matchCommand(firstClassCommands, request.method, request.path)
 			if err != nil {
-				return fmt.Errorf("api: %w", err)
+				return requestError(fmt.Errorf("api: %w", err), request.method, request.path, command)
 			}
-
-			return printResponse(d.IO.Out, response, *output.Pretty)
+			if err := printResponse(d.IO.Out, response, *output.Pretty); err != nil {
+				return err
+			}
+			if hasCommand {
+				fmt.Fprintf(d.IO.ErrOut, "Hint: next time, use `%s`.\n", command)
+			}
+			return nil
 		},
 	}
 }
@@ -189,6 +195,7 @@ func followsJSONOutput(before []string) bool {
 
 type rawRequest struct {
 	method   string
+	path     string
 	target   string
 	query    url.Values
 	body     []byte
@@ -322,7 +329,7 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 	if parsed, err := url.Parse(strings.TrimSpace(positional[1])); err == nil && parsed.Host != "" {
 		target = "https://" + parsed.Host + target
 	}
-	return rawRequest{method: method, target: target, query: values, body: payload, paginate: paginate}, nil
+	return rawRequest{method: method, path: path, target: target, query: values, body: payload, paginate: paginate}, nil
 }
 
 // paginationCursor is the query parameter Apple adds to links.next. The
@@ -669,11 +676,97 @@ var nativeCommands = map[string]string{
 	"GET /v1/appStoreVersions/{version}/appStoreVersionLocalizations/{id}/appStoreVersionScreenshotSets": "asc screenshots list --version-localization {id}",
 }
 
-// nativeCommand returns the command nativeCommands names for an unindexed
-// request, with the request's path IDs filled in.
-func nativeCommand(method, path string) (string, bool) {
+// firstClassCommands maps indexed operations that an asc command serves to
+// that command, in the same key
+// and placeholder form as nativeCommands. TestFirstClassCommandsResolve keeps
+// every key indexed and every command and flag defined.
+var firstClassCommands = map[string]string{
+	"GET /v1/apps":                         "asc apps list",
+	"GET /v1/apps/{id}":                    "asc apps view --id {id}",
+	"GET /v1/apps/{id}/appInfos":           "asc apps info list --app {id}",
+	"GET /v1/apps/{id}/appStoreVersions":   "asc versions list --app {id}",
+	"GET /v1/apps/{id}/builds":             "asc builds list --app {id}",
+	"GET /v1/apps/{id}/betaGroups":         "asc testflight groups list --app {id}",
+	"GET /v1/apps/{id}/customerReviews":    "asc reviews list --app {id}",
+	"GET /v1/apps/{id}/inAppPurchasesV2":   "asc iap list --app {id}",
+	"GET /v1/apps/{id}/subscriptionGroups": "asc subscriptions groups list --app {id}",
+	"GET /v1/builds":                       "asc builds list --app APP_ID",
+	"GET /v1/builds/{id}":                  "asc builds info --build-id {id}",
+	"GET /v1/betaGroups":                   "asc testflight groups list --app APP_ID",
+	"GET /v1/reviewSubmissions":            "asc review submissions list --app APP_ID",
+	"POST /v1/reviewSubmissionItems":       "asc review items add --submission SUBMISSION_ID --item-type appStoreVersions --item-id VERSION_ID",
+	"PATCH /v1/ageRatingDeclarations/{id}": "asc age-rating edit --id {id}",
+	"PATCH /v1/appInfoLocalizations/{id}":  "asc localizations update --type app-info --id {id}",
+
+	"GET /v1/appInfos/{id}/ageRatingDeclaration":                  "asc age-rating view --app-info-id {id}",
+	"GET /v1/appStoreVersions/{id}":                               "asc versions view --version-id {id}",
+	"GET /v1/appStoreVersions/{id}/appStoreVersionLocalizations":  "asc localizations list --version {id}",
+	"PATCH /v1/appStoreVersionLocalizations/{id}":                 "asc localizations update --id {id}",
+	"GET /v1/appStoreVersionLocalizations/{id}/appScreenshotSets": "asc screenshots list --version-localization {id}",
+}
+
+// requestError adds one next step to an App Store Connect rejection of the
+// request itself: for a 409, the members Apple names in each error's
+// source.pointer and code, because resending the same document conflicts
+// again; and the asc command that serves the operation, when there is one.
+// Other statuses (auth, missing resources, rate limits, outages) keep their
+// own guidance.
+func requestError(err error, method, path, command string) error {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok {
+		return err
+	}
+	status := apiErr.HTTPStatusCode()
+	if status != http.StatusBadRequest && status != http.StatusConflict && status != http.StatusUnprocessableEntity {
+		return err
+	}
+	// The JSON envelope's hint carries no Apple text or request values.
+	var hint, recovery []string
+	if status == http.StatusConflict {
+		var rejected []string
+		for _, entry := range apiErr.Entries {
+			pointer := strings.TrimSpace(asc.SanitizeTerminalText(entry.Pointer))
+			code := strings.TrimSpace(asc.SanitizeTerminalText(entry.Code))
+			switch {
+			case pointer != "" && code != "":
+				rejected = append(rejected, pointer+" ("+code+")")
+			case pointer != "" || code != "":
+				rejected = append(rejected, pointer+code)
+			}
+		}
+		if len(rejected) > 0 {
+			hint = append(hint, "Apple rejected "+strings.Join(rejected, ", ")+".")
+		}
+		const resend = "Resending the same request conflicts again; read the resource's current state and fix the request first."
+		hint = append(hint, resend)
+		recovery = append(recovery, resend)
+	}
+	if command != "" {
+		hint = append(hint, fmt.Sprintf("Use `%s`.", command))
+		template, _ := matchCommand(firstClassCommands, method, placeholderIDs(path))
+		recovery = append(recovery, fmt.Sprintf("Use `%s`.", template))
+	}
+	if len(hint) == 0 {
+		return err
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: strings.Join(hint, " ")}, strings.Join(recovery, " "))
+}
+
+// placeholderIDs replaces each ID segment of a /{version}/{type}/{id}/...
+// path with ID.
+func placeholderIDs(path string) string {
 	segments := strings.Split(strings.Trim(path, "/"), "/")
-	for key, command := range nativeCommands {
+	for i := 2; i < len(segments); i += 2 {
+		segments[i] = "ID"
+	}
+	return "/" + strings.Join(segments, "/")
+}
+
+// matchCommand returns the command commands names for a request, with the
+// request's path IDs filled in.
+func matchCommand(commands map[string]string, method, path string) (string, bool) {
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	for key, command := range commands {
 		keyMethod, template, _ := strings.Cut(key, " ")
 		if keyMethod != method {
 			continue
@@ -728,7 +821,7 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 
 	var message strings.Builder
 	fmt.Fprintf(&message, "api: %s %s is not in the embedded schema index.", method, shown)
-	command, hasCommand := nativeCommand(method, path)
+	command, hasCommand := matchCommand(nativeCommands, method, path)
 	if hasCommand {
 		fmt.Fprintf(&message, " Use `%s`.", command)
 	}

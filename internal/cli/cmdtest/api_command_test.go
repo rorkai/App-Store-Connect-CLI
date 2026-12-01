@@ -478,6 +478,10 @@ func TestAPIUnknownPathAnswersWithWhatToSend(t *testing.T) {
 
 var apiNativeCommandAdvice = regexp.MustCompile("Use `(asc [^`]+)`\\.")
 
+// apiCommandHintOnly matches the stderr of a request that succeeds: nothing, or
+// the one line naming the asc command that serves it.
+var apiCommandHintOnly = regexp.MustCompile("\\A(Hint: next time, use `asc [^`\\n]+`\\.\\n)?\\z")
+
 // TestAPIUnknownPathNamesTheNativeCommand sends each unindexed request that
 // `asc api` answers with a native command and resolves that command, flags
 // included, through the real root, so the advice cannot rot into an unknown
@@ -587,7 +591,7 @@ func TestAPIAcceptsCommonArgumentShapes(t *testing.T) {
 			reg.Register(test.matcher, asctest.JSON(http.StatusOK, `{"data":[]}`))
 
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
-			if code != rootcmd.ExitSuccess || stderr != "" || stdout != `{"data":[]}`+"\n" {
+			if code != rootcmd.ExitSuccess || !apiCommandHintOnly.MatchString(stderr) || stdout != `{"data":[]}`+"\n" {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q, want success and Apple's envelope", code, stdout, stderr)
 			}
 			if got := reg.Requests(); len(got) != 1 || got[0].Method+" "+got[0].URL.RequestURI() != test.want {
@@ -607,7 +611,7 @@ func TestAPIGetPrintsEnvelopeUnmodified(t *testing.T) {
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitSuccess)
 	}
-	if stderr != "" {
+	if !apiCommandHintOnly.MatchString(stderr) {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 	if stdout != body+"\n" {
@@ -637,7 +641,7 @@ func TestAPIGetAcceptsFullURLWithQueryAndPretty(t *testing.T) {
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitSuccess)
 	}
-	if stderr != "" {
+	if !apiCommandHintOnly.MatchString(stderr) {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 	if stdout != "{\n  \"data\": []\n}\n" {
@@ -660,7 +664,7 @@ func TestAPIPaginateMergesCollectionPages(t *testing.T) {
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitSuccess)
 	}
-	if stderr != "" {
+	if !apiCommandHintOnly.MatchString(stderr) {
 		t.Fatalf("stderr = %q, want empty", stderr)
 	}
 	if got := reg.Requests(); len(got) != 2 {
@@ -858,7 +862,7 @@ func TestAPIAllowUnknownPathSkipsSchemaCheck(t *testing.T) {
 			if code != rootcmd.ExitSuccess {
 				t.Fatalf("exit code = %d, want %d (stderr %q)", code, rootcmd.ExitSuccess, stderr)
 			}
-			if stderr != "" {
+			if !apiCommandHintOnly.MatchString(stderr) {
 				t.Fatalf("stderr = %q, want empty", stderr)
 			}
 			if got := reg.Requests(); len(got) != 1 || got[0].URL.Path != test.path {
@@ -882,7 +886,7 @@ func TestAPIAllowUnknownPathSendsBodyNewerThanSnapshot(t *testing.T) {
 	}
 
 	_, stderr, code = runWithDeps(t, stubClient(t, reg), append(args, "--allow-unknown-path")...)
-	if code != rootcmd.ExitSuccess || stderr != "" {
+	if code != rootcmd.ExitSuccess || !apiCommandHintOnly.MatchString(stderr) {
 		t.Fatalf("exit = %d, stderr = %q, want the body sent", code, stderr)
 	}
 	if got := reg.Requests(); len(got) != 1 {
@@ -920,5 +924,70 @@ func TestAPIFullURLStaysOnItsHost(t *testing.T) {
 	}
 	if got := reg.Requests(); len(got) != 0 {
 		t.Fatalf("requests = %v, want none", got)
+	}
+}
+
+// TestAPINamesTheFirstClassCommand checks that a request an asc command
+// serves names that command on stderr, after Apple's envelope on success and
+// after Apple's error on a rejection, and that a 409 names the members Apple
+// rejected, so a caller stops resending the same document.
+func TestAPINamesTheFirstClassCommand(t *testing.T) {
+	const declaration = `{"data":{"type":"ageRatingDeclarations","id":"D1","attributes":{"socialMedia":true}}}`
+	const conflict = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"socialMedia requires userGeneratedContent.","source":{"pointer":"/data/attributes/socialMedia"}}]}`
+	patch := []string{"api", "PATCH", "/v1/ageRatingDeclarations/D1", "--confirm", "--body", declaration}
+	tests := []struct {
+		name       string
+		args       []string
+		matcher    asctest.Matcher
+		response   asctest.Responder
+		wantCode   int
+		wantStdout string
+		wantStderr string
+	}{
+		{
+			name:       "success",
+			args:       []string{"api", "apps/123/appInfos"},
+			matcher:    asctest.GET("/v1/apps/123/appInfos"),
+			response:   asctest.JSON(http.StatusOK, `{"data":[]}`),
+			wantStdout: `{"data":[]}` + "\n",
+			wantStderr: "Hint: next time, use `asc apps info list --app 123`.\n",
+		},
+		{
+			name:       "conflict",
+			args:       patch,
+			matcher:    asctest.PATCH("/v1/ageRatingDeclarations/D1").JSONBody(declaration),
+			response:   asctest.JSON(http.StatusConflict, conflict),
+			wantCode:   rootcmd.ExitConflict,
+			wantStderr: "Error: api: An attribute value is invalid.: socialMedia requires userGeneratedContent.\nHint: Apple rejected /data/attributes/socialMedia (ENTITY_ERROR.ATTRIBUTE.INVALID). Resending the same request conflicts again; read the resource's current state and fix the request first. Use `asc age-rating edit --id D1`.\n",
+		},
+		{
+			name:       "conflict as JSON carries no request values",
+			args:       append([]string{"--error-format", "json"}, patch...),
+			matcher:    asctest.PATCH("/v1/ageRatingDeclarations/D1").JSONBody(declaration),
+			response:   asctest.JSON(http.StatusConflict, conflict),
+			wantCode:   rootcmd.ExitConflict,
+			wantStderr: `"hint":"Resending the same request conflicts again; read the resource's current state and fix the request first. Use ` + "`asc age-rating edit --id ID`" + `."`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(test.matcher, test.response)
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
+			if code != test.wantCode || stdout != test.wantStdout {
+				t.Fatalf("exit = %d, stdout = %q, want %d and %q (stderr %q)", code, stdout, test.wantCode, test.wantStdout, stderr)
+			}
+			if strings.HasPrefix(test.wantStderr, `"hint"`) {
+				if !strings.Contains(stderr, test.wantStderr) {
+					t.Fatalf("stderr = %q, want %s", stderr, test.wantStderr)
+				}
+			} else if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+			if got := reg.Requests(); len(got) != 1 {
+				t.Fatalf("requests = %v, want one", got)
+			}
+		})
 	}
 }
