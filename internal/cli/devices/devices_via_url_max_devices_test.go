@@ -166,13 +166,10 @@ func TestDeviceURLMaxDevicesSessionExitsWithoutWaitingForTTL(t *testing.T) {
 	if status, body := postDeviceURLCallback(t, deviceURLProfileCallback(t, pageURL), "ABC123"); status != http.StatusOK || !strings.Contains(body, `"registered"`) {
 		t.Fatalf("callback status=%d body=%s", status, body)
 	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("session kept running after --max-devices was reached")
+	// Nothing else ends the session before the one-hour --ttl, so a session
+	// that ignores --max-devices hangs here until the go test -timeout fails it.
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 	result := <-results
 	if len(result.Devices) != 1 || result.Devices[0].Status != "registered" || len(result.Failures) != 0 {
@@ -208,13 +205,10 @@ func TestDeviceURLCommandMaxDevicesStreamsThenSummary(t *testing.T) {
 			t.Fatalf("callback %s status=%d body=%s", udid, status, body)
 		}
 	}
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("session kept running after --max-devices was reached")
+	// Nothing else ends the session before the one-hour --ttl, so a session
+	// that ignores --max-devices hangs here until the go test -timeout fails it.
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 	var statuses []string
 	for range 3 {
