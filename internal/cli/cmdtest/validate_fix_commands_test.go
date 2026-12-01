@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -186,4 +187,43 @@ func TestValidateEmptyScreenshotSetOffersUploadOrDelete(t *testing.T) {
 		return
 	}
 	t.Fatalf("no screenshots.required.set_nonempty check in report: %+v", report.Checks)
+}
+
+// TestValidateUnreadyBuildAndBasePriceCarryFixCommands covers blockers on a
+// version that already has a build and a price schedule: each must name its
+// fix command, and the blocking exit must carry the state_not_ready
+// diagnostic.
+func TestValidateUnreadyBuildAndBasePriceCarryFixCommands(t *testing.T) {
+	fixture := validValidateFixture()
+	fixture.build = `{"data":{"type":"builds","id":"build-1","attributes":{"version":"1.0","processingState":"PROCESSING","expired":false,"usesNonExemptEncryption":null}}}`
+	fixture.manualPrices = `{"data":[],"links":{"next":""}}`
+
+	report, runErr := runValidateReport(t, fixture)
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("diagnostic = %+v (ok=%v) for %v, want %s", diagnostic, ok, runErr, shared.DiagnosticStateNotReady)
+	}
+
+	tests := []struct {
+		checkID   string
+		want      []string
+		userInput bool
+	}{
+		{checkID: "build.invalid.processing_state", want: []string{`asc builds wait --build-id "build-1" --fail-on-invalid`}},
+		{checkID: "build.encryption.missing", userInput: true, want: []string{`asc builds update --build-id "build-1" --uses-non-exempt-encryption "TRUE_OR_FALSE"`}},
+		{checkID: "pricing.base_price.missing", userInput: true, want: []string{
+			`asc pricing schedule create --app "app-1" --price-point "PRICE_POINT_ID" --base-territory "USA"`,
+			`asc pricing schedule create --app "app-1" --free --base-territory "USA"`,
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.checkID, func(t *testing.T) {
+			check, ok := findCheck(report.Checks, test.checkID)
+			if !ok || check.Severity != validation.SeverityError {
+				t.Fatalf("no blocking %s in report: %+v", test.checkID, report.Checks)
+			}
+			if check.Resolution == nil || check.Resolution.Fixability != validation.FixabilityAPIFixable || !slices.Equal(check.Resolution.Commands, test.want) || check.Resolution.NeedsUserInput != test.userInput {
+				t.Fatalf("resolution = %+v, want api-fixable commands %q with needsUserInput=%v", check.Resolution, test.want, test.userInput)
+			}
+		})
+	}
 }

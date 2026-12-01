@@ -109,6 +109,9 @@ type CheckResult struct {
 	// about, so its fix command can name the set's device type.
 	displayType        string
 	ageRatingAppInfoID string
+	// buildProcessing marks a build still processing, the only state that
+	// asc builds wait can carry to VALID.
+	buildProcessing bool
 }
 
 // Summary aggregates check counts by severity.
