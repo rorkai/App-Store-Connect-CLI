@@ -1371,6 +1371,31 @@ Things Apple enforces that the API schema doesn't show:
 - **Review:** Apple accepts a submission containing a retention message version only when the app already has an approved App Store version, or when the submission also includes one.
 - **Assignment:** there is no unassign request; deleting the message clears it. Assign a message before presenting retention offers with it.
 
+## Advanced Commerce API
+
+If Apple approved your app for the Advanced Commerce API, manage those purchases from your server with `asc storekit advanced-commerce`. It uses the same In-App Purchase API key and `--environment` as the other `asc storekit` commands. Every write needs a new `--request-reference-id` UUID; reuse a value only to retry a request whose outcome is unknown.
+
+```bash
+# Read the items of a bundle transaction
+asc storekit advanced-commerce bundle-items --transaction-id "TRANSACTION_ID" --environment production
+
+# Turn off automatic renewal; access continues until the period ends
+asc storekit advanced-commerce cancel --transaction-id "TRANSACTION_ID" \
+  --request-reference-id "UUID" --environment production --confirm
+
+# End a subscription now with a full or prorated refund
+asc storekit advanced-commerce revoke --transaction-id "TRANSACTION_ID" \
+  --refund-type PRORATED --refund-reason FULFILLMENT_ISSUE --refund-risking-preference true \
+  --request-reference-id "UUID" --environment production --confirm
+
+# Request a refund for one SKU of a one-time charge or subscription transaction
+asc storekit advanced-commerce refund --transaction-id "TRANSACTION_ID" --sku "SKU" \
+  --refund-type FULL --refund-reason UNSATISFIED_WITH_PURCHASE --revoke true \
+  --request-reference-id "UUID" --environment production --confirm
+```
+
+Responses are Apple's JSON with signed transactions. Add `--decode --output json` to see the payloads, decoded without signature verification.
+
 ## Promoted Subscriptions
 
 Promote subscriptions on your App Store product page.

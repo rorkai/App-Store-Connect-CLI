@@ -81,6 +81,26 @@ func TestStoreKitServerActionsRequestContracts(t *testing.T) {
 			name: "bulk incomplete status", method: "GET", path: "/inApps/v1/subscriptions/extend/mass/com.example.monthly/" + requestID, response: `{"requestIdentifier":"` + requestID + `","complete":false}`, status: 200,
 			args: []string{"subscriptions", "extension-status", "--product-id", "com.example.monthly", "--request-id", requestID}, want: map[string]any{"requestIdentifier": requestID, "complete": false},
 		},
+		{
+			name: "advanced commerce bundle items", method: "GET", path: "/advancedCommerce/v2/bundleItems/details/123", response: `{"items":[{"SKU":"BUNDLE","isUnbundleable":true,"bundleItems":[]}]}`, status: 200,
+			args: []string{"advanced-commerce", "bundle-items", "--transaction-id", "123"}, want: map[string]any{"items": []any{map[string]any{"SKU": "BUNDLE", "isUnbundleable": true, "bundleItems": []any{}}}},
+		},
+		{
+			name: "advanced commerce cancel", method: "POST", path: "/advancedCommerce/v1/subscription/cancel/123", body: `{"requestInfo":{"requestReferenceId":"` + requestID + `"},"storefront":"USA"}`, response: `{"signedTransactionInfo":"a.b.c","signedRenewalInfo":"d.e.f"}`, status: 200, production: true,
+			args: []string{"advanced-commerce", "cancel", "--transaction-id", "123", "--request-reference-id", requestID, "--storefront", "usa", "--confirm"}, want: map[string]any{"signedTransactionInfo": "a.b.c", "signedRenewalInfo": "d.e.f"},
+		},
+		{
+			name: "advanced commerce revoke seats", method: "POST", path: "/advancedCommerce/v1/subscription/revoke/123", body: `{"refundReason":"OTHER","refundRiskingPreference":false,"refundType":"PRORATED","requestInfo":{"requestReferenceId":"` + requestID + `","consistencyToken":"1.2.3"},"revokeSeatQuantity":2}`, response: `{"signedTransactionInfo":"a.b.c"}`, status: 200,
+			args: []string{"advanced-commerce", "revoke", "--transaction-id", "123", "--refund-type", "prorated", "--refund-reason", "other", "--refund-risking-preference", "false", "--revoke-seat-quantity", "2", "--consistency-token", "1.2.3", "--request-reference-id", requestID, "--confirm"}, want: map[string]any{"signedTransactionInfo": "a.b.c"},
+		},
+		{
+			name: "advanced commerce custom refund", method: "POST", path: "/advancedCommerce/v2/transaction/requestRefund/123", body: `{"currency":"USD","refundItem":{"SKU":"GOLD","refundAmount":0,"refundReason":"LEGAL","refundType":"CUSTOM","revoke":false},"refundRiskingPreference":true,"requestInfo":{"requestReferenceId":"` + requestID + `","appAccountToken":"` + requestID + `"}}`, response: `{"transactions":[]}`, status: 200,
+			args: []string{"advanced-commerce", "refund", "--transaction-id", "123", "--sku", "GOLD", "--refund-type", "CUSTOM", "--refund-amount", "0", "--currency", "usd", "--refund-reason", "LEGAL", "--revoke", "false", "--refund-risking-preference", "true", "--app-account-token", requestID, "--request-reference-id", requestID, "--confirm"}, want: map[string]any{"transactions": []any{}},
+		},
+		{
+			name: "advanced commerce full refund", method: "POST", path: "/advancedCommerce/v2/transaction/requestRefund/123", body: `{"refundItem":{"SKU":"GOLD","refundReason":"FULFILLMENT_ISSUE","refundType":"FULL","revoke":true},"requestInfo":{"requestReferenceId":"` + requestID + `"}}`, response: `{"transactions":[]}`, status: 200,
+			args: []string{"advanced-commerce", "refund", "--transaction-id", "123", "--sku", "GOLD", "--refund-type", "FULL", "--refund-reason", "FULFILLMENT_ISSUE", "--revoke", "true", "--request-reference-id", requestID, "--confirm"}, want: map[string]any{"transactions": []any{}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,6 +213,22 @@ func TestStoreKitServerActionsUsageErrors(t *testing.T) {
 		{"bulk country", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "US", "--confirm"}, "--storefront-country-codes must contain three-letter country codes"},
 		{"bulk country before confirm", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "US"}, "--storefront-country-codes must contain three-letter country codes"},
 		{"bulk empty countries", []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--storefront-country-codes", "", "--confirm"}, "--storefront-country-codes must not be empty"},
+		{"advanced bundle transaction required", []string{"advanced-commerce", "bundle-items"}, "--transaction-id is required"},
+		{"advanced reference required", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--confirm"}, "--request-reference-id is required"},
+		{"advanced reference uuid", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", "bad", "--confirm"}, "--request-reference-id must be a UUID"},
+		{"advanced account token uuid", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", id, "--app-account-token", "bad", "--confirm"}, "--app-account-token must be a UUID"},
+		{"advanced storefront", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", id, "--storefront", "US", "--confirm"}, "--storefront must be a three-letter country code"},
+		{"advanced cancel confirm", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", id}, "--confirm is required"},
+		{"advanced decode table", []string{"advanced-commerce", "cancel", "--transaction-id", "1", "--request-reference-id", id, "--decode", "--output", "table", "--confirm"}, "--decode requires --output json"},
+		{"revoke custom type", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "CUSTOM", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--request-reference-id", id, "--confirm"}, "--refund-type must be one of: FULL, PRORATED"},
+		{"revoke reason enum", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "BAD", "--refund-risking-preference", "true", "--request-reference-id", id, "--confirm"}, "--refund-reason must be one of"},
+		{"revoke risking required", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "OTHER", "--request-reference-id", id, "--confirm"}, "--refund-risking-preference is required"},
+		{"revoke seats", []string{"advanced-commerce", "revoke", "--transaction-id", "1", "--refund-type", "FULL", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--revoke-seat-quantity", "0", "--request-reference-id", id, "--confirm"}, "--revoke-seat-quantity must be at least 1"},
+		{"refund revoke required", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--confirm"}, "--revoke is required"},
+		{"refund amount without custom", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--revoke", "true", "--refund-amount", "100", "--confirm"}, "--refund-amount is required for --refund-type CUSTOM and allowed only with it"},
+		{"refund custom without amount before confirm", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "CUSTOM", "--revoke", "false"}, "--refund-amount is required for --refund-type CUSTOM and allowed only with it"},
+		{"refund negative amount", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "CUSTOM", "--revoke", "false", "--refund-amount", "-1", "--confirm"}, "--refund-amount must not be negative"},
+		{"refund currency", []string{"advanced-commerce", "refund", "--transaction-id", "1", "--sku", "S", "--refund-reason", "OTHER", "--request-reference-id", id, "--refund-type", "FULL", "--revoke", "true", "--currency", "dollars", "--confirm"}, "--currency must be a three-letter ISO 4217 code"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -225,6 +261,8 @@ func TestStoreKitServerActionsHumanOutput(t *testing.T) {
 		{"submission", "markdown", `{"requestIdentifier":"` + id + `"}`, []string{"subscriptions", "extend-all", "--product-id", "p", "--days", "7", "--reason", "3", "--request-id", id, "--confirm"}, []string{"|" + id + "|"}, false},
 		{"completed status", "markdown", `{"requestIdentifier":"` + id + `","complete":true,"completeDate":1788220800000,"succeededCount":12,"failedCount":0}`, []string{"subscriptions", "extension-status", "--product-id", "p", "--request-id", id}, []string{"| " + id + " | true | 2026-09-01T00:00:00Z | 12 | 0 |"}, false},
 		{"incomplete status", "markdown", `{"requestIdentifier":"` + id + `","complete":false}`, []string{"subscriptions", "extension-status", "--product-id", "p", "--request-id", id}, []string{"| " + id + " | false |  |  |  |"}, false},
+		{"advanced bundle items", "markdown", `{"items":[{"SKU":"BUNDLE","isUnbundleable":false,"bundleItems":[{"SKU":"A"},{"SKU":"B"}]}]}`, []string{"advanced-commerce", "bundle-items", "--transaction-id", "123"}, []string{"|BUNDLE|false|2|"}, false},
+		{"advanced revoke", "table", `{"signedTransactionInfo":"` + storeKitTestJWS(`{"transactionId":"123","originalTransactionId":"100","productId":"com.example.base","revocationDate":1788220800000}`) + `","transactions":[{"signedTransactionInfo":"` + storeKitTestJWS(`{"transactionId":"124","productId":"com.example.item"}`) + `"}]}`, []string{"advanced-commerce", "revoke", "--transaction-id", "123", "--refund-type", "FULL", "--refund-reason", "OTHER", "--refund-risking-preference", "true", "--request-reference-id", id, "--confirm"}, []string{"com.example.base", "2026-09-01T00:00:00Z", "124", "com.example.item"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
