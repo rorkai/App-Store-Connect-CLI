@@ -2802,9 +2802,10 @@ func TestTryResumeSessionRetainsProviderWhenCacheCannotResume(t *testing.T) {
 		name           string
 		cookieDeadline time.Time
 		wantValidation bool
+		wantErr        error
 	}{
 		{name: "all cookies are expired", cookieDeadline: time.Unix(1, 0)},
-		{name: "Olympus validation is inconclusive", wantValidation: true},
+		{name: "Olympus validation is inconclusive", wantValidation: true, wantErr: ErrCachedSessionUnverified},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv(webSessionBackendEnv, "file")
@@ -2831,8 +2832,8 @@ func TestTryResumeSessionRetainsProviderWhenCacheCannotResume(t *testing.T) {
 			if validated != test.wantValidation {
 				t.Errorf("validated cached cookies = %t, want %t", validated, test.wantValidation)
 			}
-			if err != nil || ok || session == nil || session.Client != nil || session.UserEmail != appleID || session.ProviderID != 42 || session.DeveloperTeamID != "TEAM42" {
-				t.Fatalf("resume = (%+v, %t, %v), want only same-account provider metadata", session, ok, err)
+			if !errors.Is(err, test.wantErr) || (test.wantErr == nil && err != nil) || ok || session == nil || session.Client != nil || session.UserEmail != appleID || session.ProviderID != 42 || session.DeveloperTeamID != "TEAM42" {
+				t.Fatalf("resume = (%+v, %t, %v), want only same-account provider metadata and error %v", session, ok, err, test.wantErr)
 			}
 		})
 	}
