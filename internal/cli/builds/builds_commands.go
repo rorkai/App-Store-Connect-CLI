@@ -876,7 +876,7 @@ func newBuildsInfoCommand(d *shared.Deps) *ffcli.Command {
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
-	wait := fs.Bool("wait", false, "Wait until a build matching the --app selector is visible in App Store Connect (does not wait for processing; use asc builds wait for that)")
+	wait := fs.Bool("wait", false, "Wait until a build matching the --app selector is visible in App Store Connect (does not wait for processing; with --latest an existing older build matches, so use --build-number or asc builds wait for a new upload)")
 	timeout := fs.Duration("timeout", buildsWaitDefaultTimeout, "Maximum time to wait with --wait")
 	pollInterval := fs.Duration("poll-interval", buildsWaitDefaultPollInterval, "Polling interval for --wait")
 	output := d.BindOutputFlags(fs)
@@ -897,6 +897,8 @@ Selector modes:
 A just-uploaded build can take several minutes to become visible. With --app
 selectors, --wait polls until a matching build appears instead of returning
 not found, then shows it; it does not wait for processing to finish.
+With --latest, an existing older build satisfies the wait; use --build-number
+(or asc builds wait) to wait for a specific upload.
 
 Examples:
   asc builds info --build-id "BUILD_ID"
