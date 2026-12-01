@@ -214,7 +214,8 @@ const submissionStateRead = "`asc review submissions-get --id SUBMISSION_ID --in
 // state an App Store Connect 409 conflicted with, so a caller inspects that
 // state instead of repeating the same request.
 var conflictNextSteps = map[string]string{
-	"asc product-pages experiments treatments localizations create": "Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
+	"asc product-pages experiments treatments localizations create":    "Check which locales the treatment already has with `asc product-pages experiments treatments localizations list --treatment-id TREATMENT_ID` before creating another.",
+	"asc product-pages custom-pages localizations search-keywords add": "Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
 	"asc review items add":          "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
 	"asc review items-add":          "Check the submission's state and items with " + submissionStateRead + ". If the item is already on it, `--if-exists skip` accepts it.",
 	"asc review items remove":       "Check the submission's state and items with " + submissionStateRead + " before changing the item again.",
