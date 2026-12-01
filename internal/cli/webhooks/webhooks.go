@@ -29,6 +29,7 @@ Examples:
   asc webhooks view --webhook-id "WEBHOOK_ID"
   asc webhooks create --app "APP_ID" --name "Build Updates" --url "https://example.com/webhook" --secret "secret123" --events "BUILD_UPLOAD_STATE_UPDATED" --enabled true
   asc webhooks update --webhook-id "WEBHOOK_ID" --url "https://new-url.com/webhook" --enabled false
+  asc webhooks ensure --app "APP_ID" --url "https://example.com/webhook" --events "BUILD_UPLOAD_STATE_UPDATED" --secret-env ASC_WEBHOOK_SECRET --confirm
   asc webhooks delete --webhook-id "WEBHOOK_ID" --confirm
   asc webhooks serve --port 8787 --dir ./webhook-events
   asc webhooks deliveries --webhook-id "WEBHOOK_ID"
@@ -42,6 +43,7 @@ Examples:
 			newWebhooksGetCommand(d),
 			newWebhooksCreateCommand(d),
 			newWebhooksUpdateCommand(d),
+			newWebhooksEnsureCommand(d),
 			newWebhooksDeleteCommand(d),
 			newWebhooksServeCommand(d),
 			newWebhookDeliveriesCommand(d),

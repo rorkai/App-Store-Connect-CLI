@@ -910,6 +910,7 @@
 --secondary-subcategory-one
 --secondary-subcategory-two
 --secret
+--secret-env
 --seed-id
 --segment-id
 --serial-number

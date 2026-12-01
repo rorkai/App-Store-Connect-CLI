@@ -19,6 +19,7 @@ func registerAllOutputRenderers() {
 	registerRows(assetLibraryMutationRows)
 	registerRows(creativePlacementCreateResultRows)
 	registerRows(deleteResultRows)
+	registerRows(webhookEnsureResultRows)
 	registerRows(creativePlacementReorderResultRows)
 	registerRows(appScreenshotReorderResultRows)
 	registerRows(creativePlacementSwapResultRows)
