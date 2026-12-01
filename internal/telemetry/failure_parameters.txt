@@ -929,6 +929,7 @@
 --short-description
 --show-before-earned
 --side-data-report-file
+--signed-payload
 --signing-style
 --since
 --since-ref
