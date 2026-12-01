@@ -317,7 +317,9 @@ check-wall-of-apps:
 # Fail when the CLI can report flag names the telemetry collector does not accept yet
 .PHONY: check-collector-flags
 check-collector-flags:
-	@new="$$(LC_ALL=C sort -u internal/telemetry/failure_parameters.txt | LC_ALL=C comm -23 - internal/telemetry/collector_failure_parameters.txt)"; \
+	@new="$$(grep -Fxv -f internal/telemetry/collector_failure_parameters.txt internal/telemetry/failure_parameters.txt)"; \
+	status=$$?; \
+	if [ $$status -gt 1 ]; then exit $$status; fi; \
 	if [ -n "$$new" ]; then \
 		echo "Flags missing from the telemetry collector allowlist:" >&2; \
 		echo "$$new" >&2; \
