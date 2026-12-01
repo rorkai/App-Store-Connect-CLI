@@ -32,7 +32,8 @@ func newWebhooksEnsureCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Create or update the app's webhook for a URL.",
 		LongHelp: `Create or update the app's webhook for a URL.
 
-Lists the app's webhooks and matches one by URL. Creates it when none matches,
+Lists the app's webhooks and matches one by URL (scheme and host case are
+ignored; path and query must match exactly). Creates it when none matches,
 otherwise enables it and sets its event types (and --name when given). Prints
 action created, updated, or unchanged. The secret is only sent on create; use
 "asc webhooks update --secret" to rotate it.
@@ -93,7 +94,7 @@ Examples:
 
 			var matches []asc.Resource[asc.WebhookAttributes]
 			for _, webhook := range existing.Data {
-				if webhook.Attributes.URL == trimmedURL {
+				if sameWebhookURL(webhook.Attributes.URL, trimmedURL) {
 					matches = append(matches, webhook)
 				}
 			}
@@ -161,6 +162,22 @@ func sameWebhookEventTypes(current, want []asc.WebhookEventType) bool {
 	slices.Sort(a)
 	slices.Sort(b)
 	return slices.Equal(slices.Compact(a), slices.Compact(b))
+}
+
+func sameWebhookURL(a, b string) bool {
+	if a == b {
+		return true
+	}
+	pa, errA := url.Parse(a)
+	pb, errB := url.Parse(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	for _, parsed := range []*url.URL{pa, pb} {
+		parsed.Scheme = strings.ToLower(parsed.Scheme)
+		parsed.Host = strings.ToLower(parsed.Host)
+	}
+	return pa.String() == pb.String()
 }
 
 func webhookNameFromURL(raw string) string {

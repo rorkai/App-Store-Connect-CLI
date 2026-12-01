@@ -45,6 +45,14 @@ func TestWebhooksEnsure(t *testing.T) {
 			},
 			wantStdout: `{"action":"unchanged","webhookId":"wh-1","appId":"APP_ID","url":"https://example.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}`,
 		},
+		{
+			name: "unchanged when only the scheme and host case differ",
+			list: `{"data":[{"type":"webhooks","id":"wh-1","attributes":{"url":"HTTPS://EXAMPLE.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}}],"links":{}}`,
+			wantRequests: []string{
+				"GET /v1/apps/APP_ID/webhooks?limit=200",
+			},
+			wantStdout: `{"action":"unchanged","webhookId":"wh-1","appId":"APP_ID","url":"https://example.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}`,
+		},
 	}
 
 	for _, test := range tests {
