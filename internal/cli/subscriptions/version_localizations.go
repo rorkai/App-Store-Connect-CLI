@@ -227,10 +227,16 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 	name := fs.String("name", "", "Localized display name")
 	var description optionalString
 	fs.Var(&description, "description", "Localized description (may be empty)")
+	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name: "create", ShortUsage: "asc subscriptions versions localizations create [flags]", ShortHelp: "Create a version-scoped localization.",
-		LongHelp: "Create a localization associated with a subscription version.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		LongHelp: `Create a localization associated with a subscription version.
+
+--if-exists controls what happens when App Store Connect answers 409 because
+the locale already exists on that version. fail (default) returns the error.
+skip reads the existing localization back, prints it unchanged, and exits 0.
+Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id, localeValue, nameValue := strings.TrimSpace(*versionID), strings.TrimSpace(*locale), strings.TrimSpace(*name)
 			if id == "" {
@@ -241,6 +247,10 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 			}
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
+			}
+			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
+			if err != nil {
+				return err
 			}
 			attrs := asc.SubscriptionLocalizationV2CreateAttributes{Name: nameValue, Locale: localeValue}
 			if description.set {
@@ -254,7 +264,17 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 			defer cancel()
 			resp, err := client.CreateSubscriptionLocalizationV2(requestCtx, id, attrs)
 			if err != nil {
-				return fmt.Errorf("subscriptions versions localizations create: failed to create: %w", err)
+				existingID, _, resolveErr := shared.ResolveIfExistsConflict(ifExistsMode, err, subscriptionLocalizationCreateExistsCodes, func() (string, bool, error) {
+					return findSubscriptionVersionLocalization(requestCtx, client, id, localeValue)
+				})
+				if resolveErr != nil {
+					return shared.WithIfExistsSkipHint(fmt.Errorf("subscriptions versions localizations create: failed to create: %w", resolveErr), ifExistsMode, subscriptionLocalizationCreateExistsCodes,
+						fmt.Sprintf("locale %s already exists on subscription version %s", localeValue, id), shared.IfExistsSkipRerun("asc subscriptions versions localizations create", fs))
+				}
+				if resp, err = client.GetSubscriptionLocalizationV2(requestCtx, existingID); err != nil {
+					return fmt.Errorf("subscriptions versions localizations create: read existing localization %s: %w", existingID, err)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "subscriptions versions localizations create: locale %s already exists on subscription version %s as %s; left unchanged (--if-exists %s)\n", localeValue, id, existingID, ifExistsMode)
 			}
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
@@ -371,4 +391,23 @@ func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, cli
 		return "", fmt.Errorf("subscription %s has no versions; create one with: asc subscriptions versions create --subscription-id %q", subscriptionID, subscriptionID)
 	}
 	return newestID, nil
+}
+
+// subscriptionLocalizationCreateExistsCodes lists the Apple 409 code for a
+// locale the subscription version already has, verified live against app
+// 6759231657 on 2026-12-02. Apple can add STATE_ERROR codes to the same
+// response; the read-back by locale decides.
+var subscriptionLocalizationCreateExistsCodes = []string{"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE"}
+
+func findSubscriptionVersionLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (string, bool, error) {
+	localizations, err := client.GetSubscriptionVersionLocalizations(ctx, versionID, asc.Limit[asc.SubscriptionVersionLocalizationsOption](200))
+	if err != nil {
+		return "", false, err
+	}
+	for _, localization := range localizations.Data {
+		if strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), locale) && localization.ID != "" {
+			return localization.ID, true, nil
+		}
+	}
+	return "", false, nil
 }

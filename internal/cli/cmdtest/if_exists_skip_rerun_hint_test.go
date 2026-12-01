@@ -59,6 +59,12 @@ func TestIfExistsFailNamesSkipRerun(t *testing.T) {
 			body:     availabilityExists409,
 			wantHint: "Hint: If app app-1 already has availability, rerun with --if-exists skip to read it back and exit 0 without changing it: asc pricing availability create --app app-1 --available true --available-in-new-territories true --output json --territory 'USA,GBR' --if-exists skip",
 		},
+		{
+			args:     []string{"subscriptions", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Pro Plus"},
+			request:  asctest.POST("/v2/subscriptionLocalizations"),
+			body:     subscriptionLocalizationDuplicate409,
+			wantHint: "Hint: If locale en-US already exists on subscription version ver-1, rerun with --if-exists skip to read it back and exit 0 without changing it: asc subscriptions versions localizations create --locale en-US --name 'Pro Plus' --version-id ver-1 --if-exists skip",
+		},
 	}
 
 	for _, test := range tests {

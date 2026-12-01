@@ -25,16 +25,19 @@ func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T
 		name       string
 		gemName    string
 		wantUpdate string
+		wantRerun  string
 	}{
 		{
 			name:       "plain name",
 			gemName:    "Gem Pack",
 			wantUpdate: "--name 'Gem Pack' --description '100 gems'",
+			wantRerun:  "--description '100 gems' --locale en-US --name 'Gem Pack' --version-id ver-1",
 		},
 		{
 			name:       "name with shell expansions",
 			gemName:    "Gem $HOME `id`",
 			wantUpdate: "--name 'Gem $HOME `id`' --description '100 gems'",
+			wantRerun:  "--description '100 gems' --locale en-US --name 'Gem $HOME `id`' --version-id ver-1",
 		},
 	}
 	for _, test := range tests {
@@ -53,7 +56,7 @@ func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T
 			if code != cmd.ExitConflict || stdout != "" {
 				t.Fatalf("exit code = %d, stdout = %q, want %d and empty (stderr %q)", code, stdout, cmd.ExitConflict, stderr)
 			}
-			want := "Hint: Version ver-1 already has localization loc-en for en-US. Change it with `asc iap versions localizations update --localization-id loc-en " + test.wantUpdate + "`.\n"
+			want := "Hint: Version ver-1 already has localization loc-en for en-US. Change it with `asc iap versions localizations update --localization-id loc-en " + test.wantUpdate + "`. To keep it unchanged and exit 0, rerun with `asc iap versions localizations create " + test.wantRerun + " --if-exists skip`.\n"
 			if !strings.Contains(stderr, "Apple conflict detail.") || !strings.HasSuffix(stderr, want) || strings.Count(stderr, "Hint:") != 1 {
 				t.Fatalf("stderr = %q, want Apple's detail and to end with the one hint %q", stderr, want)
 			}

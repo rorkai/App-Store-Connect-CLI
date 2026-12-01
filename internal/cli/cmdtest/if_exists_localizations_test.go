@@ -188,3 +188,69 @@ func TestLocalizationsCreateConflictReadbackRefusesRedirectBeforeDetailRead(t *t
 		t.Fatalf("requests=%v, want create conflict then one refused collection read", seen)
 	}
 }
+
+// Apple's 409 bodies for a locale an IAP or subscription version already has,
+// captured live against app 6759231657 on 2026-12-02. On a subscription version
+// that is no longer editable, Apple adds a state error after the duplicate.
+const (
+	iapLocalizationDuplicate409          = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"An attribute has a duplicate value","detail":"Localization with locale code 'en-US' already exists for version ver-1.","source":{"pointer":"/data/attributes/locale"}}]}`
+	subscriptionLocalizationDuplicate409 = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"An attribute has a duplicate value","detail":"Localization with locale code 'en-US' already exists for version ver-1.","source":{"pointer":"/data/attributes/locale"}},{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Version is not in modifiable state."}]}`
+)
+
+// TestVersionLocalizationsCreateIfExistsSkipReturnsExistingLocalization covers
+// a rerun of an IAP or subscription version localization create: Apple's
+// duplicate 409 is resolved by reading the locale back, and Apple's own
+// envelope for the existing localization is printed unchanged.
+func TestVersionLocalizationsCreateIfExistsSkipReturnsExistingLocalization(t *testing.T) {
+	tests := []struct {
+		name, command, post, conflict, list, listBody, detail, detailBody, wantStderr string
+	}{
+		{
+			name: "iap", command: "iap",
+			post: "/v2/inAppPurchaseLocalizations", conflict: iapLocalizationDuplicate409,
+			list:       "/v1/inAppPurchaseVersions/ver-1/localizations",
+			listBody:   `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR"}},{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Old"}}]}`,
+			detail:     "/v2/inAppPurchaseLocalizations/loc-en",
+			detailBody: `{"data":{"type":"inAppPurchaseLocalizations","id":"loc-en","attributes":{"name":"Old","locale":"en-US"}},"links":{"self":"https://api.appstoreconnect.apple.com/v2/inAppPurchaseLocalizations/loc-en"}}`,
+			wantStderr: "iap versions localizations create: locale en-US already exists on version ver-1 as loc-en; left unchanged (--if-exists skip)\n",
+		},
+		{
+			name: "subscription", command: "subscriptions",
+			post: "/v2/subscriptionLocalizations", conflict: subscriptionLocalizationDuplicate409,
+			list:       "/v1/subscriptionVersions/ver-1/localizations",
+			listBody:   `{"data":[{"type":"subscriptionLocalizations","id":"loc-en","attributes":{"locale":"en-US","name":"Old"}}]}`,
+			detail:     "/v2/subscriptionLocalizations/loc-en",
+			detailBody: `{"data":{"type":"subscriptionLocalizations","id":"loc-en","attributes":{"name":"Old","locale":"en-US"}},"links":{"self":"https://api.appstoreconnect.apple.com/v2/subscriptionLocalizations/loc-en"}}`,
+			wantStderr: "subscriptions versions localizations create: locale en-US already exists on subscription version ver-1 as loc-en; left unchanged (--if-exists skip)\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			args := []string{test.command, "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "New", "--if-exists", "skip", "--output", "json"}
+			stdout, stderr, seen, runErr := runIfExistsCommandWithDeps(t, args, func(req ifExistsRequest) (*http.Response, error) {
+				switch req.Method + " " + req.Path {
+				case "POST " + test.post:
+					return jsonResponse(http.StatusConflict, test.conflict)
+				case "GET " + test.list:
+					return jsonResponse(http.StatusOK, test.listBody)
+				case "GET " + test.detail:
+					return jsonResponse(http.StatusOK, test.detailBody)
+				}
+				t.Fatalf("unexpected request %s %s", req.Method, req.Path)
+				return nil, nil
+			})
+			if runErr != nil {
+				t.Fatalf("run error = %v, stderr = %q", runErr, stderr)
+			}
+			if len(seen) != 3 || seen[1].Query != "limit=200" {
+				t.Fatalf("requests = %+v, want POST, the limit=200 locale read-back, then the detail read", seen)
+			}
+			if stdout != test.detailBody+"\n" {
+				t.Fatalf("stdout = %q, want Apple's detail envelope unchanged", stdout)
+			}
+			if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
+			}
+		})
+	}
+}
