@@ -308,7 +308,7 @@ Examples:
 			resolveLanded := func(cause error) (handled bool, err error) {
 				landed, lookupErr := shared.FindLandedBuildUpload(requestCtx, client, resolvedAppID, versionValue, buildNumberValue, platformValue)
 				if lookupErr != nil && cause == nil {
-					return false, fmt.Errorf("builds upload: check for an existing upload: %w", lookupErr)
+					fmt.Fprintf(d.IO.ErrOut, "Warning: could not check for an existing upload, uploading anyway: %v\n", lookupErr)
 				}
 				if landed == nil {
 					return false, nil

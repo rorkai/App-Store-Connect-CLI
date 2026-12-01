@@ -21,6 +21,7 @@ func TestBuildsUploadDetectsAlreadyLandedUpload(t *testing.T) {
 		// landedAfterLookups is how many buildUploads list reads return no
 		// landed upload before upload-old becomes visible; -1 never shows it.
 		landedAfterLookups int
+		lookupStatus       int
 		createStatus       int
 		wantCreates        int
 		wantPuts           int
@@ -40,6 +41,14 @@ func TestBuildsUploadDetectsAlreadyLandedUpload(t *testing.T) {
 			createStatus:       http.StatusCreated,
 			wantCreates:        1,
 			wantPuts:           1,
+		},
+		{
+			name:         "skip uploads when the landed lookup fails",
+			args:         []string{"--if-exists", "skip"},
+			lookupStatus: http.StatusForbidden,
+			createStatus: http.StatusCreated,
+			wantCreates:  1,
+			wantPuts:     1,
 		},
 		{
 			name:               "duplicate rejection with skip reports the landed upload",
@@ -77,6 +86,9 @@ func TestBuildsUploadDetectsAlreadyLandedUpload(t *testing.T) {
 						t.Errorf("unexpected landed lookup query: %s", req.URL.RawQuery)
 					}
 					lookups++
+					if test.lookupStatus != 0 {
+						return jsonResponse(test.lookupStatus, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+					}
 					if test.landedAfterLookups < 0 || lookups <= test.landedAfterLookups {
 						return jsonResponse(http.StatusOK, `{"data":[],"links":{}}`)
 					}
@@ -156,6 +168,9 @@ func TestBuildsUploadDetectsAlreadyLandedUpload(t *testing.T) {
 				}
 			} else if output.UploadID != "upload-new" {
 				t.Fatalf("expected the new upload receipt, got %#v", output)
+			}
+			if test.lookupStatus != 0 && !strings.Contains(stderr, "could not check for an existing upload") {
+				t.Fatalf("expected lookup failure warning on stderr, got %q", stderr)
 			}
 		})
 	}
