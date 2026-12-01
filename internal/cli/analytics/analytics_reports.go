@@ -107,7 +107,7 @@ Walk the report hierarchy from a request down to downloadable segments:
 Examples:
   asc analytics reports list --request-id "REQUEST_ID"
   asc analytics reports list --request-id "REQUEST_ID" --category "APP_USAGE,COMMERCE"
-  asc analytics reports list --request-id "REQUEST_ID" --name "App Sessions"
+  asc analytics reports list --request-id "REQUEST_ID" --name "App Sessions Standard"
   asc analytics reports list --request-id "REQUEST_ID" --paginate`,
 		ParentFlag:           "request-id",
 		ParentUsage:          "Analytics report request ID",
