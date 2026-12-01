@@ -126,12 +126,10 @@ func SetEnabled(enabled bool) error {
 		return err
 	}
 	if !enabled {
-		if err := removeActivity(); err != nil {
-			return err
-		}
 		if err := purgeDefaultSpool(); err != nil {
 			debugf("telemetry spool purge failed after state opt-out: %v", err)
 		}
+		return removeActivity()
 	}
 	return nil
 }

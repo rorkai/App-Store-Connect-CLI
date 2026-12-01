@@ -68,14 +68,14 @@ func recordActivity(version, commandPath string, outcome OutcomeKind, existingIn
 	unlock, err := lockTelemetryFile(path, activityLockWait, "activity")
 	if err != nil {
 		debugf("telemetry activity not recorded: %v", err)
-		st := loadActivity(path)
-		markers, _ := advanceActivity(&st, day, release, pair, existingInstall)
+		st, known := loadActivity(path)
+		markers, _ := advanceActivity(&st, day, release, pair, existingInstall && known)
 		return markers
 	}
 	defer unlock()
 
-	st := loadActivity(path)
-	markers, changed := advanceActivity(&st, day, release, pair, existingInstall)
+	st, known := loadActivity(path)
+	markers, changed := advanceActivity(&st, day, release, pair, existingInstall && known)
 	if changed {
 		if err := saveActivity(path, st); err != nil {
 			debugf("telemetry activity not recorded: %v", err)
@@ -126,23 +126,24 @@ func appendBounded(values []string, value string, limit int) []string {
 }
 
 // loadActivity returns an empty state for a missing, oversized, or corrupt
-// file, so a damaged file costs at most one double count.
-func loadActivity(path string) activityState {
+// file, so a damaged file costs at most one double count. known is false when
+// a file exists but cannot be read, so its lost versions are not taken for an
+// upgrade.
+func loadActivity(path string) (st activityState, known bool) {
 	file, err := openTelemetryFileForRead(path)
 	if err != nil {
-		return activityState{}
+		return activityState{}, errors.Is(err, os.ErrNotExist)
 	}
 	defer file.Close()
 
 	data, err := io.ReadAll(io.LimitReader(file, maxActivityFileBytes+1))
 	if err != nil || len(data) > maxActivityFileBytes {
-		return activityState{}
+		return activityState{}, false
 	}
-	var st activityState
 	if err := json.Unmarshal(data, &st); err != nil {
-		return activityState{}
+		return activityState{}, false
 	}
-	return st
+	return st, true
 }
 
 func saveActivity(path string, st activityState) error {
@@ -153,7 +154,9 @@ func saveActivity(path string, st activityState) error {
 	return writeTelemetryFile(path, append(data, '\n'), 0)
 }
 
-// removeActivity deletes the counting state when telemetry is turned off.
+// removeActivity deletes the counting state and its lock file when telemetry
+// is turned off. The lock file holds no data, so failing to remove it, such as
+// while another process holds it, does not fail the opt-out.
 func removeActivity() error {
 	path, err := activityPath()
 	if err != nil {
@@ -161,6 +164,9 @@ func removeActivity() error {
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("telemetry: failed to remove activity: %w", err)
+	}
+	if err := os.Remove(path + ".lock"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		debugf("telemetry activity lock not removed: %v", err)
 	}
 	return nil
 }

@@ -435,18 +435,15 @@ func (event Event) MarshalJSON() ([]byte, error) {
 		firstRun := event.FirstRun != nil && *event.FirstRun
 		return json.Marshal(struct {
 			eventAlias
-			HTTPStatus           *int      `json:"http_status"`
-			DiagnosticCode       *string   `json:"diagnostic_code"`
-			AttemptedChild       *string   `json:"attempted_child"`
-			APIMethod            *string   `json:"api_method"`
-			APIPathTemplate      *string   `json:"api_path_template"`
-			APIQueryParams       *[]string `json:"api_query_params"`
-			UploadPhase          *string   `json:"upload_phase"`
-			UploadSizeBucket     *string   `json:"upload_size_bucket"`
-			FirstRun             bool      `json:"first_run"`
-			FirstTodayOnVersion  *bool     `json:"-"`
-			FirstOnVersion       *bool     `json:"-"`
-			FirstTodayForOutcome *bool     `json:"-"`
+			HTTPStatus       *int      `json:"http_status"`
+			DiagnosticCode   *string   `json:"diagnostic_code"`
+			AttemptedChild   *string   `json:"attempted_child"`
+			APIMethod        *string   `json:"api_method"`
+			APIPathTemplate  *string   `json:"api_path_template"`
+			APIQueryParams   *[]string `json:"api_query_params"`
+			UploadPhase      *string   `json:"upload_phase"`
+			UploadSizeBucket *string   `json:"upload_size_bucket"`
+			FirstRun         bool      `json:"first_run"`
 		}{
 			eventAlias:       eventAlias(event),
 			HTTPStatus:       event.HTTPStatus,
