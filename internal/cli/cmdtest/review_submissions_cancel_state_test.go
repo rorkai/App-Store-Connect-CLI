@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"reflect"
@@ -80,12 +81,6 @@ func TestReviewSubmissionsCancelExplainsNonCancellableState(t *testing.T) {
 			},
 		},
 		{
-			name:  "cancel already canceling",
-			args:  []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm"},
-			state: "CANCELING",
-			want:  []string{"cannot be canceled in state CANCELING", "already being canceled"},
-		},
-		{
 			name:  "cancel complete",
 			args:  []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm"},
 			state: "COMPLETE",
@@ -132,6 +127,28 @@ func TestReviewSubmissionsCancelExplainsNonCancellableState(t *testing.T) {
 				t.Fatalf("stdout = %q, stderr = %q, want no command output", run.stdout, run.stderr)
 			}
 		})
+	}
+}
+
+func TestReviewSubmissionsCancelTreatsCancelingStateAsSuccess(t *testing.T) {
+	run := runReviewCancelStateCommand(t, []string{"review", "submissions-cancel", "--id", "sub-1", "--confirm"}, http.StatusConflict, reviewSubmissionNotCancellableBody, http.StatusOK, reviewSubmissionStateBody("sub-1", "CANCELING"))
+
+	if run.err != nil {
+		t.Fatalf("run error: %v", run.err)
+	}
+	var printed asc.ReviewSubmissionResponse
+	if err := json.Unmarshal([]byte(run.stdout), &printed); err != nil {
+		t.Fatalf("stdout %q is not a review submission: %v", run.stdout, err)
+	}
+	if printed.Data.ID != "sub-1" || printed.Data.Attributes.SubmissionState != asc.ReviewSubmissionStateCanceling {
+		t.Fatalf("stdout = %q, want the submission read back", run.stdout)
+	}
+	if !strings.Contains(run.stderr, "review submission sub-1 is already CANCELING") {
+		t.Fatalf("stderr = %q, want a note that the cancel is in progress", run.stderr)
+	}
+	wantRequests := []string{"PATCH /v1/reviewSubmissions/sub-1", "GET /v1/reviewSubmissions/sub-1"}
+	if !reflect.DeepEqual(run.requests, wantRequests) {
+		t.Fatalf("requests = %v, want %v", run.requests, wantRequests)
 	}
 }
 
