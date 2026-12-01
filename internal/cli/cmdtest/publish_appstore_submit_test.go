@@ -238,6 +238,51 @@ func TestPublishAppStoreSubmitUsesModernReviewSubmissionFlow(t *testing.T) {
 }
 
 func TestPublishAppStoreSubmitAlreadySubmittedSkipsPreflightAndBuildAttachment(t *testing.T) {
+	runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42"}}}`, func(t *testing.T, stdout, stderr string, runErr error) {
+		if runErr != nil {
+			t.Fatalf("run error: %v", runErr)
+		}
+		var payload struct {
+			BuildID      string `json:"buildId"`
+			VersionID    string `json:"versionId"`
+			SubmissionID string `json:"submissionId"`
+			Uploaded     bool   `json:"uploaded"`
+			Attached     bool   `json:"attached"`
+			Submitted    bool   `json:"submitted"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+			t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdout)
+		}
+		if payload.BuildID != "build-42" || payload.VersionID != "version-1" || payload.SubmissionID != "legacy-sub-1" {
+			t.Fatalf("unexpected IDs: %s", stdout)
+		}
+		if !payload.Uploaded || !payload.Attached || !payload.Submitted {
+			t.Fatalf("expected uploaded, attached, and submitted true when the submitted version carries the build, got %s", stdout)
+		}
+	})
+}
+
+func TestPublishAppStoreSubmitAlreadySubmittedWithOtherBuildFails(t *testing.T) {
+	runPublishAppStoreAlreadySubmitted(t, `{"data":{"type":"builds","id":"build-41","attributes":{"version":"41"}}}`, func(t *testing.T, stdout, stderr string, runErr error) {
+		if runErr == nil {
+			t.Fatalf("expected an error when the submitted version carries another build, stdout=%s", stdout)
+		}
+		if strings.Contains(stdout, `"submitted":true`) {
+			t.Fatalf("did not expect a submitted receipt, got %s", stdout)
+		}
+		want := `version version-1 is already submitted (submission legacy-sub-1) with build "build-41", not "build-42"`
+		if !strings.Contains(runErr.Error(), want) {
+			t.Fatalf("expected error %q, got %v", want, runErr)
+		}
+		wantHint := `asc review submit --app "app-1" --version-id "version-1" --build-id "build-42" --confirm`
+		if hint := errorHint(runErr); !strings.Contains(hint, wantHint) {
+			t.Fatalf("expected resume hint %q, got %q", wantHint, hint)
+		}
+	})
+}
+
+func runPublishAppStoreAlreadySubmitted(t *testing.T, versionBuildBody string, check func(t *testing.T, stdout, stderr string, runErr error)) {
+	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
@@ -288,8 +333,7 @@ func TestPublishAppStoreSubmitAlreadySubmittedSkipsPreflightAndBuildAttachment(t
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionSubmission":
 			return jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"legacy-sub-1"}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/build":
-			t.Fatalf("did not expect build lookup when version is already submitted")
-			return nil, nil
+			return jsonResponse(http.StatusOK, versionBuildBody)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersions/version-1/relationships/build":
 			t.Fatalf("did not expect build attachment mutation when version is already submitted")
 			return nil, nil
@@ -329,51 +373,11 @@ func TestPublishAppStoreSubmitAlreadySubmittedSkipsPreflightAndBuildAttachment(t
 		"--output", "json",
 		"--poll-interval", "1ms",
 	}...)
-	if runErr != nil {
-		t.Fatalf("run error: %v", runErr)
-	}
-
-	if stderr == "" {
-		t.Fatalf("expected upload progress output on stderr, got empty string")
-	}
-
-	var payload struct {
-		BuildID      string `json:"buildId"`
-		VersionID    string `json:"versionId"`
-		SubmissionID string `json:"submissionId"`
-		Uploaded     bool   `json:"uploaded"`
-		Attached     bool   `json:"attached"`
-		Submitted    bool   `json:"submitted"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdout)
-	}
-
-	if payload.BuildID != "build-42" {
-		t.Fatalf("expected buildId build-42, got %q", payload.BuildID)
-	}
-	if payload.VersionID != "version-1" {
-		t.Fatalf("expected versionId version-1, got %q", payload.VersionID)
-	}
-	if payload.SubmissionID != "legacy-sub-1" {
-		t.Fatalf("expected submissionId legacy-sub-1, got %q", payload.SubmissionID)
-	}
-	if !payload.Uploaded {
-		t.Fatal("expected uploaded=true")
-	}
-	if payload.Attached {
-		t.Fatalf("expected attached=false when rerun short-circuits before build attachment, got %s", stdout)
-	}
-	if !payload.Submitted {
-		t.Fatalf("expected submitted=true when existing submission is found, got %s", stdout)
-	}
+	check(t, stdout, stderr, runErr)
 
 	recordedRequests := strings.Join(requests.Snapshot(), "\n")
 	if !strings.Contains(recordedRequests, "GET /v1/appStoreVersions/version-1/appStoreVersionSubmission") {
 		t.Fatalf("expected existing submission lookup, got requests: %s", recordedRequests)
-	}
-	if strings.Contains(recordedRequests, "/relationships/build") {
-		t.Fatalf("did not expect build mutation requests, got requests: %s", recordedRequests)
 	}
 }
 

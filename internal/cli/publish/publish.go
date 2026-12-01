@@ -950,17 +950,20 @@ Examples:
 			}
 
 			if *submit {
-				existingSubmissionID, err := submitcli.LookupExistingSubmissionForVersion(
+				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(
 					submitCtx,
 					client,
+					resolvedPublishAppID,
 					versionResp.Data.ID,
+					buildResp.Data.ID,
 					submitRequestTimeout,
 				)
 				if err != nil {
-					return fmt.Errorf("publish appstore: failed to lookup existing submission: %w", err)
+					return fmt.Errorf("publish appstore: %w", err)
 				}
 				if existingSubmissionID != "" {
 					result.SubmissionID = existingSubmissionID
+					result.Attached = true
 					result.Submitted = true
 					attachLocalPublishResult()
 					return d.PrintOutput(result, *output.Output, *output.Pretty)

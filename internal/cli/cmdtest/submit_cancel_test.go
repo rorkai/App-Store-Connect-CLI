@@ -137,7 +137,7 @@ func TestSubmitCancelByVersionIDTreatsCancelingModernSubmissionAsSuccess(t *test
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
 		t.Fatalf("failed to parse JSON output: %v (stdout=%q)", err, stdout)
 	}
-	if result.ID != "review-submission-456" || !result.Cancelled {
+	if result.ID != "review-submission-456" || !result.Cancelled || result.State != "CANCELING" {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 
@@ -246,7 +246,7 @@ func TestSubmitCancelByVersionIDModernConflictRefreshesCancelingStateToSuccess(t
 	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
 		t.Fatalf("failed to parse JSON output: %v (stdout=%q)", err, stdout)
 	}
-	if result.ID != "review-submission-456" || !result.Cancelled {
+	if result.ID != "review-submission-456" || !result.Cancelled || result.State != "CANCELING" {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 
@@ -600,6 +600,70 @@ func TestSubmitCancelByVersionIDLegacyLookupConflictExplainsState(t *testing.T) 
 	}
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+}
+
+func TestSubmitCancelTreatsCancelingStateAsSuccessForEachSelector(t *testing.T) {
+	conflict := asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"CONFLICT","title":"Resource state is invalid.","detail":"Resource is not in cancellable state"}]}`)
+	canceling := func(id string) asctest.Responder {
+		return asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"`+id+`","attributes":{"state":"CANCELING"}}}`)
+	}
+	cancelPatch := func(id string) asctest.Matcher {
+		return asctest.PATCH("/v1/reviewSubmissions/" + id).JSONBody(`{"data":{"type":"reviewSubmissions","id":"` + id + `","attributes":{"canceled":true}}}`)
+	}
+
+	tests := []struct {
+		name     string
+		args     []string
+		register func(reg *asctest.Registry)
+		wantID   string
+	}{
+		{
+			name: "id",
+			args: []string{"--id", "review-submission-456"},
+			register: func(reg *asctest.Registry) {
+				reg.Register(cancelPatch("review-submission-456"), conflict)
+				reg.Register(asctest.GET("/v1/reviewSubmissions/review-submission-456"), canceling("review-submission-456"))
+			},
+			wantID: "review-submission-456",
+		},
+		{
+			name: "version-id legacy lookup",
+			args: []string{"--version-id", "version-456"},
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-456", "include=app"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-456","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+				reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
+				reg.Register(asctest.GET("/v1/appStoreVersions/version-456/appStoreVersionSubmission"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionSubmissions","id":"submission-456"}}`))
+				reg.Register(cancelPatch("submission-456"), conflict)
+				reg.Register(asctest.GET("/v1/reviewSubmissions/submission-456"), canceling("submission-456"))
+			},
+			wantID: "submission-456",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupSubmitCancelAuth(t)
+			reg := asctest.NewRegistry(t)
+			tt.register(reg)
+
+			args := append([]string{"submit", "cancel"}, tt.args...)
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), append(args, "--confirm")...)
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			var result asc.AppStoreVersionSubmissionCancelResult
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("failed to parse JSON output: %v (stdout=%q)", err, stdout)
+			}
+			want := asc.AppStoreVersionSubmissionCancelResult{ID: tt.wantID, Cancelled: true, State: "CANCELING"}
+			if result != want {
+				t.Fatalf("unexpected result: got %+v want %+v", result, want)
+			}
+		})
 	}
 }
 

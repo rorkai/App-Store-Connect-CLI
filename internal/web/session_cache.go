@@ -43,6 +43,7 @@ const (
 var (
 	ErrCachedSessionExpired          = errors.New("cached web session expired")
 	ErrCachedSessionValidationFailed = errors.New("cached web session could not be validated")
+	ErrCachedSessionUnverified       = errors.New("cached web session could not be verified")
 	errMalformedSessionFile          = errors.New("web session cache is malformed")
 	errUnsafeSessionCacheFile        = errors.New("web session cache file is unsafe")
 	// errMalformedSessionStore identifies malformed aggregate keychain data.
@@ -2513,7 +2514,10 @@ func resumeFromPersistedSession(ctx context.Context, sess persistedSession) (*Au
 			// directly instead of burying it inside transport-specific context.
 			return nil, false, ErrCachedSessionExpired
 		}
-		return cachedProviderMetadata(sess), false, nil
+		if ctx.Err() != nil {
+			return cachedProviderMetadata(sess), false, nil
+		}
+		return cachedProviderMetadata(sess), false, fmt.Errorf("%w: %w", ErrCachedSessionUnverified, err)
 	}
 	if err := validateCachedSessionAccount(sess.UserEmail, info); err != nil {
 		return nil, false, err
