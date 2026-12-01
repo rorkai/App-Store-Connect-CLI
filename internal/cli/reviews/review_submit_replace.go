@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 const (
@@ -26,20 +27,48 @@ var replaceInReviewWaitStates = []asc.ReviewSubmissionState{
 
 // cancelSubmissionForReplace cancels the review submission that holds the
 // version and waits until it is no longer CANCELING, so a new submission can
-// take the version. A submission App Store Connect already cancels counts as
-// canceled.
-func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID string) error {
-	cancelCtx, cancel := d.Timeout(ctx)
-	_, err := client.CancelReviewSubmission(cancelCtx, submissionID)
-	cancel()
+// take the version. It cancels only a submission waiting for or in review
+// that holds nothing but the version; one already CANCELING is only waited on.
+func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc.Client, submissionID, versionID string) error {
+	readCtx, readCancel := d.Timeout(ctx)
+	current, err := client.GetReviewSubmissionStrict(readCtx, submissionID)
+	readCancel()
 	if err != nil {
-		explained := d.ExplainReviewSubmissionNotCancellable(ctx, client, submissionID, err)
-		notCancellable, ok := errors.AsType[*shared.ReviewSubmissionNotCancellableError](explained)
-		if !ok || notCancellable.State != asc.ReviewSubmissionStateCanceling {
-			return fmt.Errorf("cancel review submission %s to replace it: %w", submissionID, explained)
-		}
+		return fmt.Errorf("read review submission %s before canceling it: %w", submissionID, err)
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Canceled review submission %s to replace it; waiting until it is no longer CANCELING.\n", submissionID)
+	switch state := current.Data.Attributes.SubmissionState; state {
+	case asc.ReviewSubmissionStateCanceling:
+		fmt.Fprintf(d.IO.ErrOut, "Review submission %s is already CANCELING; waiting until it finishes.\n", submissionID)
+	case asc.ReviewSubmissionStateWaitingForReview, asc.ReviewSubmissionStateInReview:
+		itemsCtx, itemsCancel := d.Timeout(ctx)
+		others, err := submitcli.OtherActiveReviewItems(itemsCtx, client, submissionID, versionID)
+		itemsCancel()
+		if err != nil {
+			return fmt.Errorf("list items of review submission %s before canceling it: %w", submissionID, err)
+		}
+		if others > 0 {
+			return shared.WithDiagnostic(fmt.Errorf(
+				"review submission %s also holds %d other review item(s) that canceling it would withdraw from App Review, so nothing was canceled; list them with `asc review items list --submission %s`, and to withdraw them too, cancel it with `asc submit cancel --id %s --confirm` and rerun this command",
+				submissionID, others, submissionID, submissionID,
+			), shared.DiagnosticResourceConflict, "")
+		}
+		cancelCtx, cancel := d.Timeout(ctx)
+		_, err = client.CancelReviewSubmission(cancelCtx, submissionID)
+		cancel()
+		if err != nil {
+			explained := d.ExplainReviewSubmissionNotCancellable(ctx, client, submissionID, err)
+			notCancellable, ok := errors.AsType[*shared.ReviewSubmissionNotCancellableError](explained)
+			if !ok || notCancellable.State != asc.ReviewSubmissionStateCanceling {
+				return fmt.Errorf("cancel review submission %s to replace it: %w", submissionID, explained)
+			}
+		}
+		fmt.Fprintf(d.IO.ErrOut, "Canceled review submission %s to replace it; waiting until it is no longer CANCELING.\n", submissionID)
+	default:
+		return shared.WithDiagnostic(fmt.Errorf(
+			"review submission %s is %s, not WAITING_FOR_REVIEW or IN_REVIEW, so --replace-in-review did not cancel it; check it with `asc submit status --id %s`",
+			submissionID, state, submissionID,
+		), shared.DiagnosticStateNotReady, "")
+	}
 
 	deadline := d.Now().Add(replaceInReviewCancelTimeout)
 	for {
@@ -61,7 +90,7 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("canceled review submission %s, but stopped waiting for the cancel, so nothing was submitted: %w", submissionID, ctx.Err())
 		case <-d.After(replaceInReviewCancelPollInterval):
 		}
 	}

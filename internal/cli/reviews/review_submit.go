@@ -72,7 +72,9 @@ When the version is already waiting for or in review with another build,
 the command stops without changing anything and names the rerun with
 --replace-in-review. That flag cancels the existing submission, waits up to
 10 minutes until it is no longer CANCELING, then submits the selected build;
-the receipt names the canceled submission in replacedSubmissionId.
+the receipt names the canceled submission in replacedSubmissionId. It cancels
+nothing when that submission also holds other review items, such as in-app
+purchases or in-app events, because canceling would withdraw them too.
 
 When the version is already in a draft review submission that also holds
 subscription or subscription group versions (for example staged with
@@ -180,7 +182,7 @@ Examples:
 
 				existingSubmissionID, err := submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
 				if err != nil {
-					return reviewSubmitResult{}, fmt.Errorf("review submit: %w", err)
+					return reviewSubmitResult{}, err
 				}
 				if existingSubmissionID != "" {
 					return reviewSubmitResult{
@@ -196,10 +198,10 @@ Examples:
 				}
 
 				if err := submitcli.SubmissionLocalizationPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, "asc review submit"); err != nil {
-					return reviewSubmitResult{}, fmt.Errorf("review submit: %w", err)
+					return reviewSubmitResult{}, err
 				}
 				if err := submitcli.SubmissionAgeRatingPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, 0, "asc review submit"); err != nil {
-					return reviewSubmitResult{}, fmt.Errorf("review submit: %w", err)
+					return reviewSubmitResult{}, err
 				}
 				submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
 
@@ -216,7 +218,7 @@ Examples:
 					},
 				})
 				if err != nil {
-					return reviewSubmitResult{}, fmt.Errorf("review submit: %w", err)
+					return reviewSubmitResult{}, err
 				}
 
 				return reviewSubmitResult{
@@ -237,14 +239,20 @@ Examples:
 			}
 
 			result, err := submitOnce()
+			if err != nil {
+				err = fmt.Errorf("review submit: %w", err)
+			}
 			if holder := submitcli.SubmissionHoldingVersion(err); holder != "" {
 				if !*replaceInReview {
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
-				if err := cancelSubmissionForReplace(ctx, d, client, holder); err != nil {
+				if err := cancelSubmissionForReplace(ctx, d, client, holder, resolvedVersionID); err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}
 				result, err = submitOnce()
+				if err != nil {
+					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder, err)
+				}
 				result.ReplacedSubmissionID = holder
 			}
 			if err != nil {

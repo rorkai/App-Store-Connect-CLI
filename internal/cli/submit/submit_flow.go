@@ -610,6 +610,19 @@ func submittedWithOtherBuildError(submission openReviewSubmission, versionID, cu
 // reviewSubmissionHoldsActiveVersion reports whether submissionID has an item
 // for versionID that is not REMOVED.
 func reviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client, submissionID, versionID string) (bool, error) {
+	holdsVersion, _, err := scanActiveReviewSubmissionItems(ctx, client, submissionID, versionID)
+	return holdsVersion, err
+}
+
+// OtherActiveReviewItems counts the items of submissionID that are not
+// REMOVED and are not versionID: in-app purchases, events, and anything else
+// that canceling the submission would withdraw from App Review too.
+func OtherActiveReviewItems(ctx context.Context, client *asc.Client, submissionID, versionID string) (int, error) {
+	_, others, err := scanActiveReviewSubmissionItems(ctx, client, submissionID, versionID)
+	return others, err
+}
+
+func scanActiveReviewSubmissionItems(ctx context.Context, client *asc.Client, submissionID, versionID string) (bool, int, error) {
 	resp, err := client.GetReviewSubmissionItemsStrict(
 		ctx,
 		submissionID,
@@ -617,21 +630,27 @@ func reviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client,
 		asc.Limit[asc.ReviewSubmissionItemsOption](200),
 	)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	if resp == nil || resp.Data == nil {
-		return false, fmt.Errorf("review submission items response data is required")
+		return false, 0, fmt.Errorf("review submission items response data is required")
 	}
 
 	holdsVersion := false
+	others := 0
 	consume := func(pageResponse asc.PaginatedResponse) error {
 		page, ok := pageResponse.(*asc.ReviewSubmissionItemsResponse)
 		if !ok || page == nil {
 			return fmt.Errorf("unexpected review submission items response type %T", pageResponse)
 		}
 		for _, item := range page.Data {
-			if reviewSubmissionItemVersionID(item) == versionID && !strings.EqualFold(strings.TrimSpace(item.Attributes.State), "REMOVED") {
+			if strings.EqualFold(strings.TrimSpace(item.Attributes.State), "REMOVED") {
+				continue
+			}
+			if reviewSubmissionItemVersionID(item) == versionID {
 				holdsVersion = true
+			} else {
+				others++
 			}
 		}
 		return nil
@@ -640,9 +659,9 @@ func reviewSubmissionHoldsActiveVersion(ctx context.Context, client *asc.Client,
 		return client.GetReviewSubmissionItemsStrict(fetchCtx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](strings.TrimSpace(nextURL)))
 	}
 	if err := asc.PaginateEachWithMaxPages(ctx, resp, fetchNext, consume, reviewSubmissionItemsMaxPages); err != nil {
-		return false, err
+		return false, 0, err
 	}
-	return holdsVersion, nil
+	return holdsVersion, others, nil
 }
 
 // unresolvedSubmissionError stops a submit before it creates a review
