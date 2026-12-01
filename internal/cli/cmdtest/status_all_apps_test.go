@@ -173,7 +173,7 @@ func TestStatusAllAppsTableShowsFacetErrorInRow(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected partial-failure error")
 	}
-	for _, want := range []string{"Alpha", "1.0 PENDING_DEVELOPER_RELEASE", "reviewSubmission: ", "Submissions are forbidden"} {
+	for _, want := range []string{"Alpha", "app-1", "1.0 PENDING_DEVELOPER_RELEASE", "reviewSubmission: ", "Submissions are forbidden"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("table output missing %q:\n%s", want, stdout)
 		}

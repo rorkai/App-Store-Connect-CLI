@@ -68,7 +68,7 @@ type StatusAppFacetError struct {
 }
 
 func statusAllAppsReportRows(report *StatusAllAppsReport) ([]string, [][]string) {
-	headers := []string{"App", "Platform", "Next Version", "Live Version", "Latest Build", "Review Submission"}
+	headers := []string{"App", "App ID", "Platform", "Next Version", "Live Version", "Latest Build", "Review Submission"}
 	if report.ReviewsSince != "" {
 		headers = append(headers, "1-2 Star Reviews")
 	}
@@ -78,6 +78,7 @@ func statusAllAppsReportRows(report *StatusAllAppsReport) ([]string, [][]string)
 	for _, app := range report.Apps {
 		row := []string{
 			app.Name,
+			app.ID,
 			app.Platform,
 			statusAppVersionCell(app.NextVersion),
 			statusAppVersionCell(app.LiveVersion),
