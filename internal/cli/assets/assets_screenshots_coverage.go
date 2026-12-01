@@ -28,7 +28,7 @@ import (
 // and Apple Vision Pro each have one required slot. iPhone Duo
 // (APP_IPHONE_DUO) is required only from April 2027, for iOS 27.1 SDK builds.
 var (
-	coverageIPhone = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPHONE", DisplayTypes: []string{"APP_IPHONE_65", "APP_IPHONE_67"}}
+	coverageIPhone = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPHONE", DisplayTypes: []string{"APP_IPHONE_67", "APP_IPHONE_65"}}
 	coverageIPad   = asc.ScreenshotCoverageRequirement{DeviceFamily: "IPAD", DisplayTypes: []string{"APP_IPAD_PRO_3GEN_129"}}
 
 	coverageRequirementsByPlatform = map[string][]asc.ScreenshotCoverageRequirement{
@@ -70,7 +70,7 @@ func NewAssetsScreenshotsCoverageCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Report required screenshot sets that a version is missing, per locale.
 
 Required display types follow Apple's screenshot specifications:
-  iPhone            APP_IPHONE_65 or APP_IPHONE_67 (6.9")
+  iPhone            APP_IPHONE_67 (6.9") or APP_IPHONE_65 (6.5")
   iPad              APP_IPAD_PRO_3GEN_129
   Mac               APP_DESKTOP
   Apple TV          APP_APPLE_TV

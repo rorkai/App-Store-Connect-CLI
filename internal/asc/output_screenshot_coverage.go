@@ -2,6 +2,7 @@ package asc
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -49,20 +50,34 @@ type ScreenshotCoverageSet struct {
 	ScreenshotCount int    `json:"screenshotCount"`
 }
 
-func screenshotCoverageRows(result *ScreenshotCoverageResult) ([]string, [][]string) {
-	headers := []string{"Locale", "Primary", "Uploaded", "Missing"}
+func screenshotCoverageTables(result *ScreenshotCoverageResult, render func([]string, [][]string)) error {
+	render([]string{"Version", "Platform", "Complete", "Missing"}, [][]string{{
+		SanitizeTerminalText(result.VersionString),
+		SanitizeTerminalText(result.Platform),
+		strconv.FormatBool(result.Complete),
+		SanitizeTerminalText(strings.Join(result.Missing, ", ")),
+	}})
+
 	rows := make([][]string, 0, len(result.Localizations))
 	for _, item := range result.Localizations {
 		uploaded := make([]string, 0, len(item.Uploaded))
 		for _, set := range item.Uploaded {
 			uploaded = append(uploaded, fmt.Sprintf("%s (%d)", set.DisplayType, set.ScreenshotCount))
 		}
+		missing := make([]string, 0, len(item.Missing))
+		for _, displayType := range item.Missing {
+			if !item.Primary && !slices.Contains(result.Missing, displayType) {
+				displayType += " (uses primary)"
+			}
+			missing = append(missing, displayType)
+		}
 		rows = append(rows, []string{
 			SanitizeTerminalText(item.Locale),
 			strconv.FormatBool(item.Primary),
 			SanitizeTerminalText(strings.Join(uploaded, ", ")),
-			SanitizeTerminalText(strings.Join(item.Missing, ", ")),
+			SanitizeTerminalText(strings.Join(missing, ", ")),
 		})
 	}
-	return headers, rows
+	render([]string{"Locale", "Primary", "Uploaded", "Missing"}, rows)
+	return nil
 }

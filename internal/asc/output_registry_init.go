@@ -443,7 +443,7 @@ func registerAllOutputRenderers() {
 	registerRows(matrixReviewResultRows)
 	registerDirect(matrixReviewManifestTables)
 	registerRows(screenshotSizesRows)
-	registerRows(screenshotCoverageRows)
+	registerDirect(screenshotCoverageTables)
 	registerRows(appPreviewListResultRows)
 	registerDirect(func(v *AppScreenshotUploadResult, render func([]string, [][]string)) error {
 		h, r := appScreenshotUploadResultMainRows(v)
