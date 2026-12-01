@@ -36,12 +36,18 @@ func notificationsListenCommand(d *shared.Deps) *ffcli.Command {
 	port := fs.Int("port", 8787, "Port to bind the local notification receiver (0-65535)")
 	execCommand := fs.String("exec", "", "Optional command to run per notification (decoded JSON is piped on stdin)")
 	noVerify := fs.Bool("no-verify", false, "Decode WITHOUT verifying Apple's signature and certificate chain")
+	bundleID := fs.String("bundle-id", "", "Reject notifications whose bundleId differs")
+	environment := fs.String("environment", "", "Reject notifications from another environment: production or sandbox")
 	return documentedLeafCommand(d, "listen", "asc storekit notifications listen [--port N] [flags]",
 		"Receive, verify, and decode App Store Server Notifications V2 locally.",
 		`Run a local HTTP receiver for App Store Server Notifications V2. Each POSTed
 {"signedPayload": ...} body is verified and decoded as by
 "asc storekit notifications decode", and printed to stdout as one JSON line.
 Notifications that fail verification get HTTP 400 and are reported on stderr.
+
+Verification proves Apple signed a notification, not that it is for your app.
+Set --bundle-id (and --environment) to answer 400 to notifications for any
+other app or environment without printing them or running --exec.
 
 --exec runs a shell command per verified notification with the decoded JSON on
 stdin. The receiver answers 200 only after the command succeeds, so the App
@@ -53,7 +59,7 @@ Security note:
 
 Examples:
   asc storekit notifications listen --port 8787
-  asc storekit notifications listen --port 8787 --exec "./scripts/on-notification.sh"
+  asc storekit notifications listen --port 8787 --bundle-id com.example.app --environment production --exec "./scripts/on-notification.sh"
   asc storekit notifications listen --port 8787 --no-verify`, fs,
 		func(ctx context.Context, args []string) error {
 			bindHost := strings.TrimSpace(*host)
@@ -69,6 +75,14 @@ Examples:
 			if *port < 0 || *port > 65535 {
 				return d.UsageError("--port must be between 0 and 65535")
 			}
+			var wantEnvironment storekitapi.Environment
+			if strings.TrimSpace(*environment) != "" {
+				parsed, err := storekitapi.ParseEnvironment(*environment)
+				if err != nil {
+					return d.UsageError("--environment must be one of: production, sandbox")
+				}
+				wantEnvironment = parsed
+			}
 			listener, err := net.Listen("tcp", net.JoinHostPort(bindHost, strconv.Itoa(*port)))
 			if err != nil {
 				return fmt.Errorf("storekit notifications listen: %w", err)
@@ -82,6 +96,7 @@ Examples:
 			receiver := &notificationReceiver{
 				out: d.IO.Out, errOut: d.IO.ErrOut, now: d.Now, roots: roots,
 				execCommand: strings.TrimSpace(*execCommand), execTimeout: notificationsListenExecTimeout,
+				bundleID: strings.TrimSpace(*bundleID), environment: wantEnvironment,
 			}
 			server := &http.Server{
 				Handler:           receiver,
@@ -118,6 +133,8 @@ type notificationReceiver struct {
 	roots       *x509.CertPool
 	execCommand string
 	execTimeout time.Duration
+	bundleID    string
+	environment storekitapi.Environment
 }
 
 func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -143,6 +160,16 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 	if err != nil {
 		r.logf("storekit notifications listen: rejected notification: %v\n", err)
 		http.Error(w, "notification failed verification", http.StatusBadRequest)
+		return
+	}
+	if r.bundleID != "" && notification.BundleID != r.bundleID {
+		r.logf("storekit notifications listen: rejected notification %s: bundleId %q is not %q\n", notification.NotificationUUID, notification.BundleID, r.bundleID)
+		http.Error(w, "notification is for another app", http.StatusBadRequest)
+		return
+	}
+	if r.environment != "" && !strings.EqualFold(notification.Environment, string(r.environment)) {
+		r.logf("storekit notifications listen: rejected notification %s: environment %q is not %q\n", notification.NotificationUUID, notification.Environment, r.environment)
+		http.Error(w, "notification is for another environment", http.StatusBadRequest)
 		return
 	}
 	line, err := json.Marshal(notification)

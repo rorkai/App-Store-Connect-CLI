@@ -79,3 +79,9 @@ func TestStoreKitNotificationsListenRefusesUnverifiedExecOnRemoteHost(t *testing
 		[]string{"storekit", "notifications", "listen", "--host", "0.0.0.0", "--port", "0", "--allow-remote", "--no-verify", "--exec", "true"},
 		`--no-verify with --exec requires a loopback host, not "0.0.0.0"`)
 }
+
+func TestStoreKitNotificationsListenRejectsUnknownEnvironment(t *testing.T) {
+	assertUsageExitWithDeps(t, unexpectedStoreKitASCClient(t),
+		[]string{"storekit", "notifications", "listen", "--port", "0", "--environment", "staging"},
+		"--environment must be one of: production, sandbox")
+}
