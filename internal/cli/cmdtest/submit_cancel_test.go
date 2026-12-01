@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
@@ -437,54 +438,75 @@ func TestSubmitCancelByVersionIDLegacyForbiddenSurfacesPermissionError(t *testin
 	}
 }
 
-func TestSubmitCancelByVersionIDIgnoresHistoricalCompleteReviewSubmission(t *testing.T) {
-	setupSubmitCancelAuth(t)
+func TestSubmitCancelByVersionIDReportsFinishedReviewSubmission(t *testing.T) {
+	tests := []struct {
+		state string
+		want  string
+	}{
+		{state: "COMPLETE", want: "nothing left to cancel"},
+		{state: "COMPLETING", want: "App Review is finishing it"},
+	}
 
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-456", "include=app"), asctest.JSON(http.StatusOK, `{
-		"data": {
-			"type": "appStoreVersions",
-			"id": "version-456",
-			"attributes": {"platform": "IOS", "versionString": "1.0"},
-			"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
-		}
-	}`))
-	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
-		"data": [{
-			"type": "reviewSubmissions",
-			"id": "historical-submission",
-			"attributes": {
-				"state": "COMPLETE",
-				"submittedDate": "2026-03-15T11:00:00Z"
-			},
-			"relationships": {
-				"appStoreVersionForReview": {
-					"data": {"type": "appStoreVersions", "id": "version-456"}
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			setupSubmitCancelAuth(t)
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-456", "include=app"), asctest.JSON(http.StatusOK, `{
+				"data": {
+					"type": "appStoreVersions",
+					"id": "version-456",
+					"attributes": {"platform": "IOS", "versionString": "1.0"},
+					"relationships": {"app": {"data": {"type": "apps", "id": "app-1"}}}
+				}
+			}`))
+			reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusOK, `{
+				"data": [{
+					"type": "reviewSubmissions",
+					"id": "historical-submission",
+					"attributes": {
+						"state": "`+tt.state+`",
+						"submittedDate": "2026-03-15T11:00:00Z"
+					},
+					"relationships": {
+						"appStoreVersionForReview": {
+							"data": {"type": "appStoreVersions", "id": "version-456"}
+						}
+					}
+				}]
+			}`))
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-456/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-456", "--confirm")
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			for _, want := range []string{
+				`submit cancel: version "version-456" has no active submission to cancel: review submission historical-submission is already ` + tt.state,
+				tt.want,
+				"asc review submissions-get --id historical-submission",
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("error %q does not contain %q", err, want)
 				}
 			}
-		}]
-	}`))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-456/appStoreVersionSubmission"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d", got, rootcmd.ExitConflict)
+			}
+			if stdout != "" {
+				t.Fatalf("expected empty stdout, got %q", stdout)
+			}
 
-	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "submit", "cancel", "--version-id", "version-456", "--confirm")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), `no active submission found for version "version-456"`) {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
-	}
-
-	wantRequests := []string{
-		"GET /v1/appStoreVersions/version-456?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
-		"GET /v1/appStoreVersions/version-456/appStoreVersionSubmission",
-	}
-	requests := submitCancelRequestURIs(reg)
-	if !reflect.DeepEqual(requests, wantRequests) {
-		t.Fatalf("unexpected requests: got %v want %v", requests, wantRequests)
+			wantRequests := []string{
+				"GET /v1/appStoreVersions/version-456?include=app",
+				"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+				"GET /v1/appStoreVersions/version-456/appStoreVersionSubmission",
+			}
+			requests := submitCancelRequestURIs(reg)
+			if !reflect.DeepEqual(requests, wantRequests) {
+				t.Fatalf("unexpected requests: got %v want %v", requests, wantRequests)
+			}
+		})
 	}
 }
 
