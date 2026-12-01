@@ -200,6 +200,7 @@
 --config
 --configuration
 --confirm
+--consistency-token
 --consumption-percentage
 --contact-email
 --contact-first-name
@@ -234,6 +235,7 @@
 --critical-at
 --csr
 --csr-out
+--currency
 --cursor
 --custom-app-name
 --custom-code
@@ -805,7 +807,11 @@
 --ref-name
 --reference-name
 --refresh
+--refund-amount
 --refund-preference
+--refund-reason
+--refund-risking-preference
+--refund-type
 --region
 --related-apps-limit
 --release-date
@@ -828,6 +834,7 @@
 --report-type
 --repro
 --request-id
+--request-reference-id
 --requirement
 --reserve-only
 --resolve-testers
@@ -865,6 +872,8 @@
 --review-territory
 --review-type
 --revision
+--revoke
+--revoke-seat-quantity
 --revoked
 --role
 --roles
@@ -964,6 +973,7 @@
 --status
 --storage
 --store-fronts
+--storefront
 --storefront-country-codes
 --storekit-profile
 --stream
