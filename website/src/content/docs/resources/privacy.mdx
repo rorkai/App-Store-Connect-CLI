@@ -24,7 +24,15 @@ bundle IDs, usernames, hostnames, or file paths.
 By default an event carries only a random event ID, a random session ID that
 lasts one process, and a `first_run` flag that is `true` on the first event
 from a new installation, so installations can be counted without an
-identifier. A random install ID is added only after you run
+identifier. Events from local runs also carry three flags,
+`first_today_on_version`, `first_on_version`, and `first_today_for_outcome`,
+that mark the first event of the day on a version, the first event on a newly
+installed version, and the first event of the day for a command and outcome, so
+active installations, version adoption, and the reach of a failure can be
+counted without an identifier. `asc` computes them from
+`~/.asc/telemetry-activity.json`, which holds only the versions run and today's
+commands and outcomes, is never sent, and is deleted by `asc telemetry disable`.
+A random install ID is added only after you run
 `asc telemetry enable --install-id`.
 
 ## Purpose and legal basis

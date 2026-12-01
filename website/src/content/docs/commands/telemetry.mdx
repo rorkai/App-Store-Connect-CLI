@@ -25,6 +25,15 @@ never from CI, Rork sandboxes, Rork GitHub workflows, or explicitly ephemeral
 environments. `asc telemetry enable --install-id=false` and
 `asc telemetry disable` delete it.
 
+To count active installations without an identifier, `asc` keeps a small file,
+`~/.asc/telemetry-activity.json`, on local runs only. It holds the current UTC
+date, the `asc` versions this installation has run, the versions run today, and
+today's pairs of command path and outcome, such as `asc builds list|success`.
+Today's lists are dropped when the date changes. The file holds no ID, hash,
+or timestamp beyond the date, is never sent, and is deleted by
+`asc telemetry disable`. Nothing is written to it when telemetry is turned off,
+or from CI, Rork sandboxes, Rork GitHub workflows, or ephemeral runtimes.
+
 Turn telemetry off with any of:
 
 - `asc telemetry disable` (alias `off`), stored per user
@@ -71,8 +80,8 @@ asc telemetry <subcommand>
 </ParamField>
 
 <ParamField path="disable">
-  Disable telemetry in local CLI state, delete queued events, and delete the
-  install ID. `off` is an alias.
+  Disable telemetry in local CLI state, delete queued events, the install ID,
+  and the local activity file. `off` is an alias.
 </ParamField>
 
 <ParamField path="reset-id">
@@ -121,7 +130,7 @@ The CLI sends a single best-effort JSON event after command completion:
 ```json
 {
   "event_id": "2d2f86dd-6d75-4a6f-b97f-a6ce15d4bc79",
-  "schema_version": 8,
+  "schema_version": 9,
   "asc_version": "1.13.0",
   "os": "darwin",
   "arch": "arm64",
@@ -148,7 +157,10 @@ The CLI sends a single best-effort JSON event after command completion:
   "api_query_params": null,
   "upload_phase": null,
   "upload_size_bucket": null,
-  "first_run": true
+  "first_run": true,
+  "first_today_on_version": true,
+  "first_on_version": false,
+  "first_today_for_outcome": true
 }
 ```
 
@@ -185,6 +197,24 @@ other event, including the first event after upgrading from an earlier version
 and every event from CI, ephemeral runtimes, and Rork sandboxes. Schema v8 also
 carries the schema v7 fields `upload_phase` and `upload_size_bucket`, which
 `asc` sends as `null`.
+
+Schema v9 adds three booleans, computed from the local activity file above and
+`false` on every event from CI, ephemeral runtimes, and Rork sandboxes:
+
+- `first_today_on_version` is `true` on the first event of the UTC day from
+  this installation on this `asc` version, so daily active installations can be
+  counted per version.
+- `first_on_version` is `true` on the first event from this installation on an
+  `asc` version it has not run before, when it has state from an earlier
+  version. It counts upgrades, so version adoption can be measured. A new
+  installation's first event sets `first_run` instead.
+- `first_today_for_outcome` is `true` the first time today this installation
+  sends an event with this `command_path` and `outcome_kind`, so the number of
+  installations a failure reaches can be counted.
+
+None of them links one event to another. When several `asc` processes finish
+at once, a marker can be `true` on more than one event; it is never sent as an
+identifier.
 
 `invocation_shape` is one of `leaf`, `bare_group`, `group_with_flags`, or
 `unknown_child`. Failed schema-v4 events also include an allowlisted

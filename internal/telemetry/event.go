@@ -50,6 +50,14 @@ type Event struct {
 	// FirstRun is set from schema v8 on: true only on the first event of a
 	// new local installation, so new installs can be counted without an ID.
 	FirstRun *bool `json:"first_run,omitempty"`
+	// FirstTodayOnVersion, FirstOnVersion and FirstTodayForOutcome are set from
+	// schema v9 on, for local runtimes only: true on the first event of the UTC
+	// day on this version, the first event ever on this version after an
+	// upgrade, and the first event of the UTC day with this command path and
+	// outcome. They let active installs be counted without an identifier.
+	FirstTodayOnVersion  *bool `json:"first_today_on_version,omitempty"`
+	FirstOnVersion       *bool `json:"first_on_version,omitempty"`
+	FirstTodayForOutcome *bool `json:"first_today_for_outcome,omitempty"`
 }
 
 type OutcomeKind string
@@ -81,6 +89,7 @@ const (
 	schemaVersionV5 uint8 = 5
 	schemaVersionV6 uint8 = 6
 	schemaVersionV8 uint8 = 8
+	schemaVersionV9 uint8 = 9
 )
 
 // attemptedChildAllowlist is the only set of unknown-subcommand tokens that
@@ -169,33 +178,36 @@ func BuildEventWithContext(
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, eventContext)
 
 	return Event{
-		EventID:          uuid.NewString(),
-		SchemaVersion:    schemaVersionV8,
-		ASCVersion:       strings.TrimSpace(version),
-		OS:               runtime.GOOS,
-		Arch:             runtime.GOARCH,
-		CommandPath:      commandPath,
-		CommandFamily:    family,
-		DurationMS:       durationMillis(duration),
-		DurationBucket:   durationBucket(duration),
-		ExitCode:         exitCode,
-		Success:          exitCode == 0,
-		RuntimeContext:   runtimeContext,
-		InvocationSource: invocationSource,
-		InstallID:        installID,
-		SessionID:        processSessionID,
-		InvocationShape:  eventContext.InvocationShape,
-		ErrorKind:        optionalErrorKind(eventContext.ErrorKind),
-		FailureStage:     optionalFailureStage(eventContext.FailureStage),
-		FailureParameter: optionalFailureParameter(eventContext.FailureParameter, exitCode),
-		DiagnosticCode:   optionalDiagnosticCode(eventContext.DiagnosticCode, exitCode),
-		OutcomeKind:      eventContext.OutcomeKind,
-		HTTPStatus:       optionalHTTPStatus(eventContext.HTTPStatus),
-		AttemptedChild:   attemptedChildForShape(eventContext.InvocationShape, eventContext.AttemptedChild),
-		APIMethod:        apiMethod,
-		APIPathTemplate:  apiPathTemplate,
-		APIQueryParams:   apiQueryParams,
-		FirstRun:         new(bool),
+		EventID:              uuid.NewString(),
+		SchemaVersion:        schemaVersionV9,
+		ASCVersion:           strings.TrimSpace(version),
+		OS:                   runtime.GOOS,
+		Arch:                 runtime.GOARCH,
+		CommandPath:          commandPath,
+		CommandFamily:        family,
+		DurationMS:           durationMillis(duration),
+		DurationBucket:       durationBucket(duration),
+		ExitCode:             exitCode,
+		Success:              exitCode == 0,
+		RuntimeContext:       runtimeContext,
+		InvocationSource:     invocationSource,
+		InstallID:            installID,
+		SessionID:            processSessionID,
+		InvocationShape:      eventContext.InvocationShape,
+		ErrorKind:            optionalErrorKind(eventContext.ErrorKind),
+		FailureStage:         optionalFailureStage(eventContext.FailureStage),
+		FailureParameter:     optionalFailureParameter(eventContext.FailureParameter, exitCode),
+		DiagnosticCode:       optionalDiagnosticCode(eventContext.DiagnosticCode, exitCode),
+		OutcomeKind:          eventContext.OutcomeKind,
+		HTTPStatus:           optionalHTTPStatus(eventContext.HTTPStatus),
+		AttemptedChild:       attemptedChildForShape(eventContext.InvocationShape, eventContext.AttemptedChild),
+		APIMethod:            apiMethod,
+		APIPathTemplate:      apiPathTemplate,
+		APIQueryParams:       apiQueryParams,
+		FirstRun:             new(bool),
+		FirstTodayOnVersion:  new(bool),
+		FirstOnVersion:       new(bool),
+		FirstTodayForOutcome: new(bool),
 	}, true
 }
 
@@ -423,15 +435,18 @@ func (event Event) MarshalJSON() ([]byte, error) {
 		firstRun := event.FirstRun != nil && *event.FirstRun
 		return json.Marshal(struct {
 			eventAlias
-			HTTPStatus       *int      `json:"http_status"`
-			DiagnosticCode   *string   `json:"diagnostic_code"`
-			AttemptedChild   *string   `json:"attempted_child"`
-			APIMethod        *string   `json:"api_method"`
-			APIPathTemplate  *string   `json:"api_path_template"`
-			APIQueryParams   *[]string `json:"api_query_params"`
-			UploadPhase      *string   `json:"upload_phase"`
-			UploadSizeBucket *string   `json:"upload_size_bucket"`
-			FirstRun         bool      `json:"first_run"`
+			HTTPStatus           *int      `json:"http_status"`
+			DiagnosticCode       *string   `json:"diagnostic_code"`
+			AttemptedChild       *string   `json:"attempted_child"`
+			APIMethod            *string   `json:"api_method"`
+			APIPathTemplate      *string   `json:"api_path_template"`
+			APIQueryParams       *[]string `json:"api_query_params"`
+			UploadPhase          *string   `json:"upload_phase"`
+			UploadSizeBucket     *string   `json:"upload_size_bucket"`
+			FirstRun             bool      `json:"first_run"`
+			FirstTodayOnVersion  *bool     `json:"-"`
+			FirstOnVersion       *bool     `json:"-"`
+			FirstTodayForOutcome *bool     `json:"-"`
 		}{
 			eventAlias:       eventAlias(event),
 			HTTPStatus:       event.HTTPStatus,
@@ -444,9 +459,43 @@ func (event Event) MarshalJSON() ([]byte, error) {
 			UploadSizeBucket: event.UploadSizeBucket,
 			FirstRun:         firstRun,
 		})
+	case schemaVersionV9:
+		return json.Marshal(struct {
+			eventAlias
+			HTTPStatus           *int      `json:"http_status"`
+			DiagnosticCode       *string   `json:"diagnostic_code"`
+			AttemptedChild       *string   `json:"attempted_child"`
+			APIMethod            *string   `json:"api_method"`
+			APIPathTemplate      *string   `json:"api_path_template"`
+			APIQueryParams       *[]string `json:"api_query_params"`
+			UploadPhase          *string   `json:"upload_phase"`
+			UploadSizeBucket     *string   `json:"upload_size_bucket"`
+			FirstRun             bool      `json:"first_run"`
+			FirstTodayOnVersion  bool      `json:"first_today_on_version"`
+			FirstOnVersion       bool      `json:"first_on_version"`
+			FirstTodayForOutcome bool      `json:"first_today_for_outcome"`
+		}{
+			eventAlias:           eventAlias(event),
+			HTTPStatus:           event.HTTPStatus,
+			DiagnosticCode:       event.DiagnosticCode,
+			AttemptedChild:       event.AttemptedChild,
+			APIMethod:            event.APIMethod,
+			APIPathTemplate:      event.APIPathTemplate,
+			APIQueryParams:       event.APIQueryParams,
+			UploadPhase:          event.UploadPhase,
+			UploadSizeBucket:     event.UploadSizeBucket,
+			FirstRun:             isTrue(event.FirstRun),
+			FirstTodayOnVersion:  isTrue(event.FirstTodayOnVersion),
+			FirstOnVersion:       isTrue(event.FirstOnVersion),
+			FirstTodayForOutcome: isTrue(event.FirstTodayForOutcome),
+		})
 	default:
 		return json.Marshal(eventAlias(event))
 	}
+}
+
+func isTrue(value *bool) bool {
+	return value != nil && *value
 }
 
 func sanitizeFailureParameter(parameter string) string {
