@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -32,6 +33,21 @@ var (
 	// every API request.
 	lockWait = 250 * time.Millisecond
 )
+
+// writeInterval is the shortest time between two writes of one key's budget
+// by a process. Newer observations in between are kept for Flush.
+const writeInterval = 2 * time.Second
+
+var throttle = struct {
+	sync.Mutex
+	written map[string]time.Time
+	pending map[string]observation
+}{written: map[string]time.Time{}, pending: map[string]observation{}}
+
+type observation struct {
+	limit, remaining int
+	at               time.Time
+}
 
 var errLockBusy = errors.New("rate limit state is locked by another asc process")
 
@@ -87,11 +103,43 @@ func Record(keyID, header string, now time.Time) error {
 	if keyID == "" || !ok {
 		return nil
 	}
+	obs := observation{limit: limit, remaining: remaining, at: now}
+	throttle.Lock()
+	if last, found := throttle.written[keyID]; found && now.Sub(last) < writeInterval {
+		if pending, found := throttle.pending[keyID]; !found || now.After(pending.at) {
+			throttle.pending[keyID] = obs
+		}
+		throttle.Unlock()
+		return nil
+	}
+	throttle.written[keyID] = now
+	delete(throttle.pending, keyID)
+	throttle.Unlock()
+	return write(keyID, obs)
+}
+
+// Flush writes the newest observation of every key that Record held back.
+func Flush() error {
+	throttle.Lock()
+	pending := throttle.pending
+	throttle.pending = map[string]observation{}
+	for keyID, obs := range pending {
+		throttle.written[keyID] = obs.at
+	}
+	throttle.Unlock()
+	var errs []error
+	for keyID, obs := range pending {
+		errs = append(errs, write(keyID, obs))
+	}
+	return errors.Join(errs...)
+}
+
+func write(keyID string, obs observation) error {
 	return withState(true, func(st *state) bool {
-		if existing, found := st.Keys[keyID]; found && existing.ObservedAt.After(now) {
+		if existing, found := st.Keys[keyID]; found && existing.ObservedAt.After(obs.at) {
 			return false
 		}
-		st.Keys[keyID] = Entry{Limit: limit, Remaining: remaining, ObservedAt: now.UTC()}
+		st.Keys[keyID] = Entry{Limit: obs.limit, Remaining: obs.remaining, ObservedAt: obs.at.UTC()}
 		return true
 	})
 }

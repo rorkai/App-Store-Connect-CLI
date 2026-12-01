@@ -84,3 +84,25 @@ func TestRecordSkipsWhenAnotherProcessHoldsTheLock(t *testing.T) {
 		t.Fatalf("expected the contended observation to be skipped, got %+v", entries)
 	}
 }
+
+func TestRecordThrottlesWritesAndFlushWritesTheNewest(t *testing.T) {
+	t.Cleanup(SetDirForTest(t.TempDir()))
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	for i, remaining := range []int{100, 99, 98} {
+		if err := Record("KEY", fmt.Sprintf("user-hour-lim:3600;user-hour-rem:%d;", remaining), base.Add(time.Duration(i)*time.Second/2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if entries, err := Load(); err != nil || len(entries) != 1 || entries[0].Remaining != 100 {
+		t.Fatalf("expected only the first observation inside the write interval, got %+v, %v", entries, err)
+	}
+
+	if err := Flush(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := Load()
+	if err != nil || len(entries) != 1 || entries[0].Remaining != 98 || !entries[0].ObservedAt.Equal(base.Add(time.Second)) {
+		t.Fatalf("expected Flush to write the newest held-back observation, got %+v, %v", entries, err)
+	}
+}

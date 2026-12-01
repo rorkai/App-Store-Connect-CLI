@@ -57,6 +57,7 @@ Examples:
 					return fmt.Errorf("quota: refresh: %w", err)
 				}
 			}
+			_ = ratebudget.Flush()
 			entries, err := ratebudget.Load()
 			if err != nil {
 				return fmt.Errorf("quota: read rate limit state: %w", err)
