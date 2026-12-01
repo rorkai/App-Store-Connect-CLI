@@ -40,6 +40,7 @@ type AppEncryptionDeclarationBuildsUpdateResult struct {
 	DeclarationID string   `json:"declarationId"`
 	BuildIDs      []string `json:"buildIds"`
 	Action        string   `json:"action"`
+	Verified      bool     `json:"verified"`
 }
 
 // AppEncryptionDeclarationDocumentAttributes describes document attributes.
