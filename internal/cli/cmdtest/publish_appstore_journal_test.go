@@ -133,6 +133,7 @@ func setupPublishJournalTest(t *testing.T, server *publishJournalServer) (string
 func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	server := &publishJournalServer{buildReadFails: true}
 	_, args := setupPublishJournalTest(t, server)
+	args = append(args, "--timeout", "90m")
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
 	if err == nil {
@@ -143,7 +144,7 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 		t.Fatalf("failure receipt steps = %s", got)
 	}
 	wantFix := `asc publish appstore --app "app-1" --ipa "`
-	if fix := failed.Steps[2].Fix; !strings.HasPrefix(fix, wantFix) || !strings.Contains(fix, `--build-number "42" --platform IOS`) {
+	if fix := failed.Steps[2].Fix; !strings.HasPrefix(fix, wantFix) || !strings.Contains(fix, `--build-number "42" --platform IOS`) || !strings.HasSuffix(fix, " --timeout 1h30m0s") {
 		t.Fatalf("expected the failed step to carry the resume command, got %q", fix)
 	}
 
