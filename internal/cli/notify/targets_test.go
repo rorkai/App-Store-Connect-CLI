@@ -145,7 +145,7 @@ func TestNotifyTargetsRedactWebhookSecretsFromErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			stderr, err := runTargetCommand(t, tc, func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusBadRequest)
-				_, _ = io.WriteString(w, "bad request for "+r.URL.String()+" auth="+r.Header.Get("Authorization"))
+				_, _ = io.WriteString(w, "bad request for "+r.URL.String()+" token="+strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 			})
 			if err == nil {
 				t.Fatal("expected an error for a 400 response")
