@@ -186,18 +186,32 @@ func TestWebhooksServeSecretRejectsUnsignedAndIgnoresDuplicates(t *testing.T) {
 }
 
 func TestWebhooksServeSecretEnvRequiresValue(t *testing.T) {
-	cmd, stdout, stderr := newServeTestCommand(time.Time{})
-	if err := cmd.Parse([]string{"--port", "0", "--secret-env", "MISSING_SECRET"}); err != nil {
-		t.Fatalf("parse error: %v", err)
+	tests := []struct {
+		name      string
+		secretEnv string
+		want      string
+	}{
+		{name: "unset variable", secretEnv: "MISSING_SECRET", want: "Error: --secret-env MISSING_SECRET: environment variable is not set or empty\n"},
+		{name: "blank name", secretEnv: " ", want: "Error: --secret-env requires an environment variable name\n"},
 	}
-	if err := cmd.Run(context.Background()); !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected ErrHelp, got %v", err)
-	}
-	if got := stdout.String(); got != "" {
-		t.Fatalf("stdout = %q, want empty", got)
-	}
-	if want := "Error: --secret-env MISSING_SECRET: environment variable is not set or empty\n"; !strings.HasPrefix(stderr.String(), want) {
-		t.Fatalf("stderr = %q, want prefix %q", stderr.String(), want)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cmd, stdout, stderr := newServeTestCommand(time.Time{})
+			if err := cmd.Parse([]string{"--port", "0", "--secret-env", test.secretEnv}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := cmd.Run(ctx); !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("expected ErrHelp, got %v", err)
+			}
+			if got := stdout.String(); got != "" {
+				t.Fatalf("stdout = %q, want empty", got)
+			}
+			if !strings.HasPrefix(stderr.String(), test.want) {
+				t.Fatalf("stderr = %q, want prefix %q", stderr.String(), test.want)
+			}
+		})
 	}
 }
 

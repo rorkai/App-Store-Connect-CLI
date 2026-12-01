@@ -143,7 +143,12 @@ Examples:
 			}
 
 			var secret []byte
-			if name := strings.TrimSpace(*secretEnv); name != "" {
+			secretEnvSet := false
+			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
+			if name := strings.TrimSpace(*secretEnv); secretEnvSet {
+				if name == "" {
+					return d.UsageError("--secret-env requires an environment variable name")
+				}
 				value := d.Getenv(name)
 				if value == "" {
 					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", name)
