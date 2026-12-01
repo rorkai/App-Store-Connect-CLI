@@ -67,6 +67,9 @@ func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T
 			}
 			checkCatalogCommandHint(t, out, machineErr, cmd.ExitConflict, http.StatusConflict,
 				"asc iap versions localizations update --localization-id LOCALIZATION_ID", []string{"ver-1", "loc-en", test.gemName})
+			if !strings.Contains(machineErr, "--if-exists skip") {
+				t.Fatalf("JSON stderr = %q, want the hint to name --if-exists skip", machineErr)
+			}
 
 			_, _, runErr := runRootWithDeps(t, stubClient(t, reg), args...)
 			diagnostic, ok := shared.DiagnosticFromError(runErr)

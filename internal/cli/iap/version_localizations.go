@@ -308,6 +308,9 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 			hint += fmt.Sprintf(" To keep it unchanged and exit 0, rerun with `%s`.", skipRerun)
 		}
 		recovery := "The locale already exists on this version. Find its ID with asc iap versions localizations list --version-id VERSION_ID and change it with asc iap versions localizations update --localization-id LOCALIZATION_ID."
+		if skipRerun != "" {
+			recovery += " To keep it unchanged and exit 0, rerun the same command with --if-exists skip."
+		}
 		return shared.WithJSONRecoveryHint(&shared.HintedError{
 			Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
 			Hint: hint,
