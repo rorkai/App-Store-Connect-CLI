@@ -229,6 +229,7 @@
 --create-missing
 --create-missing-certificate
 --create-missing-groups
+--create-request
 --created-after
 --created-before
 --creative
