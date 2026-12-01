@@ -876,6 +876,9 @@ func newBuildsInfoCommand(d *shared.Deps) *ffcli.Command {
 	notExpired := fs.Bool("not-expired", false, "Alias for --exclude-expired")
 	include := fs.String("include", "", "Include related resources, comma-separated ("+strings.Join(buildsListIncludeValues, ", ")+")")
 	includedFields := shared.BindIncludedFieldFlags(fs, buildsIncludedResources)
+	wait := fs.Bool("wait", false, "Wait until a build matching the --app selector is visible in App Store Connect (does not wait for processing; use asc builds wait for that)")
+	timeout := fs.Duration("timeout", buildsWaitDefaultTimeout, "Maximum time to wait with --wait")
+	pollInterval := fs.Duration("poll-interval", buildsWaitDefaultPollInterval, "Polling interval for --wait")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -891,6 +894,10 @@ Selector modes:
                      [--exclude-expired | --not-expired]
   --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION]
 
+A just-uploaded build can take several minutes to become visible. With --app
+selectors, --wait polls until a matching build appears instead of returning
+not found, then shows it; it does not wait for processing to finish.
+
 Examples:
   asc builds info --build-id "BUILD_ID"
   asc builds info --app "123456789" --latest
@@ -898,6 +905,7 @@ Examples:
   asc builds info --app "123456789" --latest --processing-state "PROCESSING,VALID"
   asc builds info --app "123456789" --build-number "42" --platform IOS
   asc builds info --app "123456789" --build-number "42" --version "1.2.3" --platform IOS
+  asc builds info --app "123456789" --build-number "42" --platform IOS --wait --timeout 20m
   asc builds info --build-id "BUILD_ID" --include buildBetaDetail,betaAppReviewSubmission,betaGroups`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -921,6 +929,27 @@ Examples:
 			if err := validateResolveBuildOptions(d, resolveOpts); err != nil {
 				return err
 			}
+			if *wait {
+				if resolveOpts.BuildID != "" {
+					return d.UsageError("--wait requires --app with --latest or --build-number")
+				}
+				if *timeout <= 0 {
+					return d.UsageError("--timeout must be greater than 0")
+				}
+				if *pollInterval <= 0 {
+					return d.UsageError("--poll-interval must be greater than 0")
+				}
+			} else {
+				waitFlagSet := false
+				fs.Visit(func(f *flag.Flag) {
+					if f.Name == "timeout" || f.Name == "poll-interval" {
+						waitFlagSet = true
+					}
+				})
+				if waitFlagSet {
+					return d.UsageError("--timeout and --poll-interval require --wait")
+				}
+			}
 			var includeValues []string
 			if strings.TrimSpace(*include) != "" {
 				includeValues, err = resolveBuildsListInclude(d, *include)
@@ -938,12 +967,22 @@ Examples:
 				return fmt.Errorf("builds info: %w", err)
 			}
 
+			var waited *asc.BuildResponse
+			if *wait {
+				waited, err = waitForBuildInfo(ctx, d, client, resolveOpts, *timeout, *pollInterval)
+				if err != nil {
+					return fmt.Errorf("builds info: %w", err)
+				}
+			}
+
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if len(includeValues) > 0 {
 				buildIDValue := resolveOpts.BuildID
-				if buildIDValue == "" {
+				if waited != nil {
+					buildIDValue = waited.Data.ID
+				} else if buildIDValue == "" {
 					resolved, err := ResolveBuild(requestCtx, d, client, resolveOpts)
 					if err != nil {
 						return fmt.Errorf("builds info: %w", err)
@@ -957,9 +996,12 @@ Examples:
 				return d.PrintOutput(build, *output.Output, *output.Pretty)
 			}
 
-			build, err := ResolveBuild(requestCtx, d, client, resolveOpts)
-			if err != nil {
-				return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
+			build := waited
+			if build == nil {
+				build, err = ResolveBuild(requestCtx, d, client, resolveOpts)
+				if err != nil {
+					return withBuildInfoIDRecovery(fmt.Errorf("builds info: %w", err), resolveOpts.BuildID != "")
+				}
 			}
 			if err := attachBuildInfoPreReleaseVersion(requestCtx, client, build); err != nil {
 				return fmt.Errorf("builds info: %w", err)

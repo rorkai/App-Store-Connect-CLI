@@ -221,6 +221,9 @@ type appBuildWaitSelector struct {
 	Platform          string
 	Since             *time.Time
 	BuildAudienceType asc.BuildAudienceType
+	// ProcessingStates narrows the lookup; nil matches every processing state.
+	ProcessingStates []string
+	ExcludeExpired   bool
 }
 
 // buildWaitObservation is the latest state a wait has seen, kept so a wait
@@ -286,12 +289,17 @@ func resolveBuildForAppWait(
 	selector appBuildWaitSelector,
 	allowEmpty bool,
 ) (*asc.BuildResponse, error) {
+	processingStates := selector.ProcessingStates
+	if processingStates == nil {
+		processingStates = buildsWaitProcessingStates()
+	}
 	if selector.Latest {
 		buildResp, err := d.ResolveLatestBuild(ctx, client, shared.LatestBuildSelectionOptions{
 			AppID:                 selector.AppID,
 			Version:               selector.Version,
 			Platform:              selector.Platform,
-			ProcessingStateValues: buildsWaitProcessingStates(),
+			ProcessingStateValues: processingStates,
+			ExcludeExpired:        selector.ExcludeExpired,
 			BuildAudienceType:     selector.BuildAudienceType,
 		}, allowEmpty)
 		if err != nil {
@@ -306,7 +314,7 @@ func resolveBuildForAppWait(
 		BuildNumber:           selector.BuildNumber,
 		Platform:              selector.Platform,
 		Since:                 selector.Since,
-		ProcessingStateValues: buildsWaitProcessingStates(),
+		ProcessingStateValues: processingStates,
 	}, allowEmpty)
 	if err != nil {
 		return nil, err
