@@ -80,8 +80,21 @@ func TestStoreKitNotificationsListenRefusesUnverifiedExecOnRemoteHost(t *testing
 		`--no-verify with --exec requires a loopback host, not "0.0.0.0"`)
 }
 
-func TestStoreKitNotificationsListenRejectsUnknownEnvironment(t *testing.T) {
-	assertUsageExitWithDeps(t, unexpectedStoreKitASCClient(t),
-		[]string{"storekit", "notifications", "listen", "--port", "0", "--environment", "staging"},
-		"--environment must be one of: production, sandbox")
+func TestStoreKitNotificationsListenRejectsInvalidFilters(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unknown environment", []string{"--environment", "staging"}, "--environment must be one of: production, sandbox"},
+		{"blank environment", []string{"--environment", " "}, "--environment must not be empty"},
+		{"blank bundle id", []string{"--bundle-id", ""}, "--bundle-id must not be empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertUsageExitWithDeps(t, unexpectedStoreKitASCClient(t),
+				append([]string{"storekit", "notifications", "listen", "--port", "0"}, tt.args...),
+				tt.want)
+		})
+	}
 }
