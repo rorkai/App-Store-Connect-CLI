@@ -18,6 +18,7 @@ func TestWebhooksEnsure(t *testing.T) {
 		list         string
 		wantRequests []string
 		wantStdout   string
+		wantNote     bool
 	}{
 		{
 			name: "created",
@@ -35,6 +36,7 @@ func TestWebhooksEnsure(t *testing.T) {
 				"GET /v1/apps/APP_ID/webhooks?limit=200",
 				`PATCH /v1/webhooks/wh-1 {"data":{"type":"webhooks","id":"wh-1","attributes":{"enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}}}`,
 			},
+			wantNote:   true,
 			wantStdout: `{"action":"updated","webhookId":"wh-1","appId":"APP_ID","url":"https://example.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}`,
 		},
 		{
@@ -43,6 +45,7 @@ func TestWebhooksEnsure(t *testing.T) {
 			wantRequests: []string{
 				"GET /v1/apps/APP_ID/webhooks?limit=200",
 			},
+			wantNote:   true,
 			wantStdout: `{"action":"unchanged","webhookId":"wh-1","appId":"APP_ID","url":"https://example.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}`,
 		},
 		{
@@ -51,6 +54,7 @@ func TestWebhooksEnsure(t *testing.T) {
 			wantRequests: []string{
 				"GET /v1/apps/APP_ID/webhooks?limit=200",
 			},
+			wantNote:   true,
 			wantStdout: `{"action":"unchanged","webhookId":"wh-1","appId":"APP_ID","url":"https://example.com/webhook","enabled":true,"eventTypes":["BUILD_UPLOAD_STATE_UPDATED"]}`,
 		},
 	}
@@ -91,6 +95,10 @@ func TestWebhooksEnsure(t *testing.T) {
 			}
 			if got := strings.TrimSpace(stdout); got != test.wantStdout {
 				t.Fatalf("stdout = %s, want %s", got, test.wantStdout)
+			}
+			note := `Note: webhook wh-1 already exists, so --secret-env was not sent; to rotate its secret run: asc webhooks update --webhook-id "wh-1" --secret "$TEST_WEBHOOK_SECRET"`
+			if strings.Contains(stderr, note) != test.wantNote {
+				t.Fatalf("stderr = %q, want rotate note %v", stderr, test.wantNote)
 			}
 			if strings.Contains(stdout+stderr, "s3cret") {
 				t.Fatalf("secret leaked to output: stdout %q stderr %q", stdout, stderr)
