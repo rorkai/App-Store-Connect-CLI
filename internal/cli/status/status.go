@@ -14,7 +14,9 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/notify"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 type includeSet struct {
@@ -176,6 +178,7 @@ func NewStatusCommand(d *shared.Deps) *ffcli.Command {
 	maxPolls := fs.Int("max-polls", 0, "Maximum polls for --watch (0 = unlimited)")
 	until := fs.String("until", "", "Wait until a condition is reached, then exit (implies --watch): "+strings.Join(untilConditions, ", "))
 	timeout := fs.Duration("timeout", 0, "Maximum time to wait for --until (0 = no limit)")
+	notifyTarget := fs.String("notify", "", "Send one message when --until ends: "+strings.Join(notify.TargetNames(), ", ")+" (webhook URL from the target's env var)")
 	allApps := fs.Bool("all-apps", false, "Summarize every app in the account, one row per app (use with --platform, --reviews-since)")
 	reviewsSince := fs.String("reviews-since", "", "With --all-apps, count 1-2 star reviews created after this RFC3339 timestamp or YYYY-MM-DD date (UTC)")
 	output := d.BindOutputFlags(fs)
@@ -197,6 +200,7 @@ Examples:
   asc status --app "123456789" --include builds,testflight,submission
   asc status --app "123456789" --watch --poll-interval 15s
   asc status --app "123456789" --until review-done --timeout 2h
+  ASC_SLACK_WEBHOOK=$WEBHOOK asc status --app "123456789" --until review-done --notify slack
   asc status --app "123456789" --output table
   asc status --all-apps
   asc status --all-apps --platform IOS --reviews-since 2026-10-01 --output table
@@ -216,6 +220,12 @@ Examples:
 Conditions are checked on every snapshot, including the first. When --max-polls,
 --timeout, or an interrupt ends the wait first, the result reports "pending"
 and the command exits 7.
+
+--notify sends one message when the --until wait ends: reached, failed, or
+pending after --max-polls or --timeout. It is not sent after an interrupt. The
+webhook URL comes from ASC_SLACK_WEBHOOK, ASC_DISCORD_WEBHOOK, ASC_TEAMS_WEBHOOK,
+or ASC_NOTIFY_WEBHOOK; the webhook target also receives the result fields next
+to "message". A failed notification prints a warning and keeps the exit code.
 
 summary.nextCommands lists runnable asc commands for common states, with a
 reason and whether each command mutates App Store Connect. Read-only mode
@@ -258,6 +268,17 @@ errors field; the other rows still print and the command then exits 1.`,
 			if *timeout > 0 && *until == "" {
 				return d.UsageError("--timeout requires --until")
 			}
+			if *notifyTarget != "" {
+				if *until == "" {
+					return d.UsageError("--notify requires --until")
+				}
+				if err := notify.CheckTarget(*notifyTarget); err != nil {
+					if errors.Is(err, readonly.ErrRefused) {
+						return fmt.Errorf("status: --notify: %w", err)
+					}
+					return d.UsageError("--notify: " + err.Error())
+				}
+			}
 			watching := *watch || *until != ""
 			if *maxPolls > 0 && !watching {
 				return d.UsageError("--max-polls requires --watch")
@@ -288,7 +309,11 @@ errors field; the other rows still print and the command then exits 1.`,
 					ctx, cancelWait = context.WithTimeout(ctx, *timeout)
 					defer cancelWait()
 				}
-				return watchDashboard(ctx, d, client, resolvedAppID, normalizedPlatform, includes, *output.Output, *output.Pretty, *pollInterval, *maxPolls, *until)
+				result, err := watchDashboard(ctx, d, client, resolvedAppID, normalizedPlatform, includes, *output.Output, *output.Pretty, *pollInterval, *maxPolls, *until)
+				if *notifyTarget != "" && !errors.Is(ctx.Err(), context.Canceled) {
+					notifyUntil(ctx, d, *notifyTarget, resolvedAppID, *until, result, err)
+				}
+				return err
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
@@ -310,13 +335,15 @@ errors field; the other rows still print and the command then exits 1.`,
 	}
 }
 
-func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, platform string, includes includeSet, output string, pretty bool, pollInterval time.Duration, maxPolls int, until string) error {
+// watchDashboard returns the --until result, or nil when the wait stopped on
+// an error before reaching one.
+func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, platform string, includes includeSet, output string, pretty bool, pollInterval time.Duration, maxPolls int, until string) (*asc.StatusUntilResult, error) {
 	seen := ""
 	polls := 0
 	var check untilCheck
-	finish := func() error {
+	finish := func() (*asc.StatusUntilResult, error) {
 		if until == "" {
-			return nil
+			return nil, nil
 		}
 		return finishUntil(d, until, check, polls, output, pretty)
 	}
@@ -329,18 +356,18 @@ func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, app
 			if watchContextDone(ctx) {
 				return finish()
 			}
-			return fmt.Errorf("status: %w", err)
+			return nil, fmt.Errorf("status: %w", err)
 		}
 		polls = poll
 
 		current, err := buildDashboardSnapshotSignature(resp)
 		if err != nil {
-			return fmt.Errorf("status: encode watch snapshot: %w", err)
+			return nil, fmt.Errorf("status: encode watch snapshot: %w", err)
 		}
 		changed := poll > 1 && current != seen
 		if poll == 1 || changed {
 			if err := printWatchSnapshot(d, resp, output, pretty, poll > 1); err != nil {
-				return err
+				return nil, err
 			}
 			seen = current
 		}
@@ -356,7 +383,7 @@ func watchDashboard(ctx context.Context, d *shared.Deps, client *asc.Client, app
 			if watchContextDone(ctx) {
 				return finish()
 			}
-			return err
+			return nil, err
 		}
 	}
 

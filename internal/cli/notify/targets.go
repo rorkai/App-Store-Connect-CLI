@@ -41,18 +41,27 @@ type webhookTarget struct {
 	envVar       string
 	webhookUsage string
 	validate     func(string) error
-	payload      func(message string) any
+	payload      func(Notification) any
 }
 
 var (
+	slackTarget = webhookTarget{
+		name:     "slack",
+		label:    "Slack",
+		envVar:   slackWebhookEnvVar,
+		validate: validateSlackWebhookURL,
+		payload: func(n Notification) any {
+			return map[string]any{"text": n.Message}
+		},
+	}
 	discordTarget = webhookTarget{
 		name:         "discord",
 		label:        "Discord",
 		envVar:       discordWebhookEnvVar,
 		webhookUsage: "Discord webhook URL (https://discord.com/api/webhooks/...; or set " + discordWebhookEnvVar + " env var)",
 		validate:     validateDiscordWebhookURL,
-		payload: func(message string) any {
-			return map[string]any{"content": message, "allowed_mentions": map[string]any{"parse": []string{}}}
+		payload: func(n Notification) any {
+			return map[string]any{"content": n.Message, "allowed_mentions": map[string]any{"parse": []string{}}}
 		},
 	}
 	teamsTarget = webhookTarget{
@@ -69,13 +78,73 @@ var (
 		envVar:       genericWebhookEnvVar,
 		webhookUsage: "HTTP endpoint that receives a JSON POST (https://..., or http:// on loopback; or set " + genericWebhookEnvVar + " env var)",
 		validate:     func(raw string) error { return validateHTTPWebhookURL(raw, true) },
-		payload: func(message string) any {
-			return map[string]any{"message": message}
+		payload: func(n Notification) any {
+			body := make(map[string]any, len(n.Fields)+1)
+			for key, value := range n.Fields {
+				body[key] = value
+			}
+			body["message"] = n.Message
+			return body
 		},
 	}
 )
 
-func teamsPayload(message string) any {
+var sendTargets = []webhookTarget{slackTarget, discordTarget, teamsTarget, genericTarget}
+
+// Notification is one message for Send. Fields are added next to "message"
+// in the generic webhook body; chat targets send Message only.
+type Notification struct {
+	Message string
+	Fields  map[string]any
+}
+
+// TargetNames lists the targets Send accepts.
+func TargetNames() []string {
+	names := make([]string, 0, len(sendTargets))
+	for _, target := range sendTargets {
+		names = append(names, target.name)
+	}
+	return names
+}
+
+// CheckTarget reports whether target is known, its environment variable
+// holds a webhook URL that target accepts, and read-only mode allows the send.
+func CheckTarget(target string) error {
+	_, webhookURL, err := resolveSendTarget(target)
+	if err != nil {
+		return err
+	}
+	return readonly.Check(context.Background(), http.MethodPost, urlsanitize.RedactURLHostForError(webhookURL))
+}
+
+// Send posts n to target, reading the webhook URL from the target's
+// environment variable.
+func Send(ctx context.Context, d *shared.Deps, target string, n Notification) error {
+	resolved, webhookURL, err := resolveSendTarget(target)
+	if err != nil {
+		return err
+	}
+	return postWebhook(ctx, d, resolved.name, webhookURL, resolved.payload(n), nil)
+}
+
+func resolveSendTarget(name string) (webhookTarget, string, error) {
+	for _, target := range sendTargets {
+		if target.name != name {
+			continue
+		}
+		webhookURL := resolveWebhook("", target.envVar)
+		if webhookURL == "" {
+			return target, "", fmt.Errorf("%s target requires %s", target.name, target.envVar)
+		}
+		if err := target.validate(webhookURL); err != nil {
+			return target, "", fmt.Errorf("%s %s", target.envVar, strings.TrimPrefix(err.Error(), "--webhook "))
+		}
+		return target, webhookURL, nil
+	}
+	return webhookTarget{}, "", fmt.Errorf("unknown target %q (want one of: %s)", name, strings.Join(TargetNames(), ", "))
+}
+
+func teamsPayload(n Notification) any {
 	return map[string]any{
 		"type": "message",
 		"attachments": []map[string]any{{
@@ -86,7 +155,7 @@ func teamsPayload(message string) any {
 				"version": "1.4",
 				"body": []map[string]any{{
 					"type": "TextBlock",
-					"text": message,
+					"text": n.Message,
 					"wrap": true,
 				}},
 			},
@@ -164,7 +233,7 @@ func newTargetCommand(d *shared.Deps, target webhookTarget, longHelp string) *ff
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
 				return shared.NewReportedUsageError(shared.UsageErrorInvalidValue, err.Error())
 			}
-			if err := postWebhook(ctx, d, target.name, webhookURL, target.payload(msg), headers); err != nil {
+			if err := postWebhook(ctx, d, target.name, webhookURL, target.payload(Notification{Message: msg}), headers); err != nil {
 				return err
 			}
 			fmt.Fprintf(d.IO.ErrOut, "Message sent to %s successfully\n", target.label)
