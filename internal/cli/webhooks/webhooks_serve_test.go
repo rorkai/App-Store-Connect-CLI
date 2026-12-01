@@ -3,6 +3,9 @@ package webhooks
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -73,7 +76,7 @@ func TestWebhooksServeReceivesAndWritesEvent(t *testing.T) {
 		t.Fatalf("stdout = %q, want %q", got, want)
 	}
 	compact := `{"id":"evt-123","eventType":"BUILD_UPLOAD_STATE_UPDATED","data":{"type":"webhookEvents"}}`
-	wantStderr := fmt.Sprintf("webhooks serve: received event type=BUILD_UPLOAD_STATE_UPDATED id=evt-123 bytes=%d\n", len(compact)) +
+	wantStderr := webhooksServeUnverifiedWarning + fmt.Sprintf("webhooks serve: received event type=BUILD_UPLOAD_STATE_UPDATED id=evt-123 bytes=%d\n", len(compact)) +
 		"webhooks serve: wrote event payload to " + filepath.Join(eventsDir, "20260102T030405.000000000Z-000001-build_upload_state_updated.json") + "\n"
 	if got := stderr.String(); got != wantStderr {
 		t.Fatalf("stderr = %q, want %q", got, wantStderr)
@@ -113,8 +116,114 @@ func TestWebhooksServeExecReceivesPayload(t *testing.T) {
 	if got, want := stdout.String(), fmt.Sprintf("Listening for webhook events on http://127.0.0.1:%d\n", port); got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
 	}
-	if got, want := stderr.String(), fmt.Sprintf("webhooks serve: received event type=TEST_EVENT id=evt-exec-1 bytes=%d\n", len(payload)); got != want {
+	if got, want := stderr.String(), webhooksServeUnverifiedWarning+fmt.Sprintf("webhooks serve: received event type=TEST_EVENT id=evt-exec-1 bytes=%d\n", len(payload)); got != want {
 		t.Fatalf("stderr = %q, want %q", got, want)
+	}
+}
+
+const webhooksServeUnverifiedWarning = "Warning: deliveries are unverified; pass --secret-env to check x-apple-signature\n"
+
+func TestWebhooksServeSecretRejectsUnsignedAndIgnoresDuplicates(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "payloads.log")
+	port := freeLocalPort(t)
+	secret := "test-webhook-secret"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errCh := make(chan error, 1)
+	stdout, stderr := &lockedBuffer{}, &lockedBuffer{}
+	cmd := newWebhooksServeCommand(&shared.Deps{
+		IO:    &shared.IO{Out: stdout, ErrOut: stderr},
+		Now:   time.Now,
+		Getwd: os.Getwd,
+		LookupEnv: func(name string) (string, bool) {
+			if name == "WEBHOOK_SECRET" {
+				return secret, true
+			}
+			return "", false
+		},
+	})
+	if err := cmd.Parse([]string{
+		"--port", fmt.Sprintf("%d", port),
+		"--secret-env", "WEBHOOK_SECRET",
+		"--exec", fmt.Sprintf("cat >> %q", outPath),
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	go func() {
+		errCh <- cmd.Run(ctx)
+	}()
+
+	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
+	unsigned := `{"data":{"type":"buildUploadStateUpdated","id":"evt-unsigned"}}`
+	if got := postWebhookWithRetry(t, baseURL, unsigned, ""); got != http.StatusUnauthorized {
+		t.Fatalf("unsigned status = %d, want %d", got, http.StatusUnauthorized)
+	}
+
+	signed := `{"data":{"type":"buildUploadStateUpdated","id":"evt-signed"}}`
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(signed))
+	signature := "hmacsha256=" + hex.EncodeToString(mac.Sum(nil))
+	if got := postWebhookWithRetry(t, baseURL, signed, signature); got != http.StatusAccepted {
+		t.Fatalf("signed status = %d, want %d", got, http.StatusAccepted)
+	}
+	waitForFileContains(t, outPath, `"id":"evt-signed"`)
+	if got := postWebhookWithRetry(t, baseURL, signed, signature); got != http.StatusOK {
+		t.Fatalf("duplicate status = %d, want %d", got, http.StatusOK)
+	}
+	shutdownServeCommand(t, cancel, errCh)
+
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read exec output: %v", err)
+	}
+	if got, want := string(data), signed; got != want {
+		t.Fatalf("exec received %q, want only the signed payload once %q", got, want)
+	}
+	if strings.Contains(stderr.String(), secret) || strings.Contains(stderr.String(), "unverified") {
+		t.Fatalf("stderr = %q, want no secret and no unverified warning", stderr.String())
+	}
+}
+
+func TestWebhooksServeSecretEnvRequiresValue(t *testing.T) {
+	cmd, stdout, stderr := newServeTestCommand(time.Time{})
+	if err := cmd.Parse([]string{"--port", "0", "--secret-env", "MISSING_SECRET"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	if err := cmd.Run(context.Background()); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected ErrHelp, got %v", err)
+	}
+	if got := stdout.String(); got != "" {
+		t.Fatalf("stdout = %q, want empty", got)
+	}
+	if want := "Error: --secret-env MISSING_SECRET: environment variable is not set or empty\n"; !strings.HasPrefix(stderr.String(), want) {
+		t.Fatalf("stderr = %q, want prefix %q", stderr.String(), want)
+	}
+}
+
+func TestValidWebhookSignature(t *testing.T) {
+	// Apple's documented example: secret "This is my secret", body "Hello, World!".
+	secret := []byte("This is my secret")
+	body := []byte("Hello, World!")
+	const digest = "7f062172b01cb00b53ca068614674a3d982a34062a0f5d37687d5e3377e54657"
+	tests := []struct {
+		name   string
+		body   []byte
+		header string
+		want   bool
+	}{
+		{name: "apple example", body: body, header: "hmacsha256=" + digest, want: true},
+		{name: "tampered body", body: []byte("Hello, World?"), header: "hmacsha256=" + digest},
+		{name: "missing header", body: body, header: ""},
+		{name: "missing prefix", body: body, header: digest},
+		{name: "not hex", body: body, header: "hmacsha256=zz"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := validWebhookSignature(secret, test.body, test.header); got != test.want {
+				t.Fatalf("validWebhookSignature() = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 
@@ -184,7 +293,7 @@ func TestWebhookServeRuntimeStopsWorkersImmediatelyAfterStart(t *testing.T) {
 }
 
 func TestReadWebhookServeJSONPayloadAllowsMaxInt64Limit(t *testing.T) {
-	payload, err := readWebhookServeJSONPayload(
+	payload, err := readWebhookServeBody(
 		io.NopCloser(strings.NewReader(`{"id":"evt-max-int","eventType":"TEST_EVENT"}`)),
 		math.MaxInt64,
 	)
@@ -192,24 +301,24 @@ func TestReadWebhookServeJSONPayloadAllowsMaxInt64Limit(t *testing.T) {
 		t.Fatalf("expected payload to be accepted with max int64 limit, got error: %v", err)
 	}
 	if got, want := string(payload), `{"id":"evt-max-int","eventType":"TEST_EVENT"}`; got != want {
-		t.Fatalf("expected compact payload %q, got %q", want, got)
+		t.Fatalf("expected payload %q, got %q", want, got)
 	}
 }
 
 func TestReadWebhookServeJSONPayloadAllowsExactLimit(t *testing.T) {
 	const rawPayload = `{"id":"evt-exact"}`
-	payload, err := readWebhookServeJSONPayload(io.NopCloser(strings.NewReader(rawPayload)), int64(len(rawPayload)))
+	payload, err := readWebhookServeBody(io.NopCloser(strings.NewReader(rawPayload)), int64(len(rawPayload)))
 	if err != nil {
 		t.Fatalf("expected exact-limit payload to be accepted, got %v", err)
 	}
 	if string(payload) != rawPayload {
-		t.Fatalf("expected compact payload %q, got %q", rawPayload, string(payload))
+		t.Fatalf("expected payload %q, got %q", rawPayload, string(payload))
 	}
 }
 
 func TestReadWebhookServeJSONPayloadRejectsOneByteOverLimit(t *testing.T) {
 	const rawPayload = `{"id":"evt-over"}`
-	_, err := readWebhookServeJSONPayload(io.NopCloser(strings.NewReader(rawPayload)), int64(len(rawPayload)-1))
+	_, err := readWebhookServeBody(io.NopCloser(strings.NewReader(rawPayload)), int64(len(rawPayload)-1))
 	if !errors.Is(err, errWebhookPayloadTooLarge) {
 		t.Fatalf("expected payload-too-large error, got %v", err)
 	}
@@ -421,6 +530,33 @@ func postJSONWithRetry(t *testing.T, baseURL string, payload string) int {
 	client := &http.Client{Timeout: 500 * time.Millisecond}
 	for time.Now().Before(deadline) {
 		resp, err := client.Post(baseURL, "application/json", strings.NewReader(payload))
+		if err != nil {
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
+	}
+
+	t.Fatalf("timed out posting webhook payload to %s", baseURL)
+	return 0
+}
+
+func postWebhookWithRetry(t *testing.T, baseURL, payload, signature string) int {
+	t.Helper()
+
+	deadline := time.Now().Add(5 * time.Second)
+	client := &http.Client{Timeout: 500 * time.Millisecond}
+	for time.Now().Before(deadline) {
+		req, err := http.NewRequest(http.MethodPost, baseURL, strings.NewReader(payload))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		if signature != "" {
+			req.Header.Set("x-apple-signature", signature)
+		}
+		resp, err := client.Do(req)
 		if err != nil {
 			time.Sleep(50 * time.Millisecond)
 			continue
