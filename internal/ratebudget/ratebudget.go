@@ -134,6 +134,11 @@ func withState(create bool, update func(*state) bool) error {
 		flags |= os.O_CREATE
 	}
 	lockFile, err := osRoot.OpenFile(lockFileName, flags, 0o600)
+	if create && errors.Is(err, os.ErrNotExist) {
+		// macOS can fail a create that races another process creating the
+		// same file; by now the file exists.
+		lockFile, err = osRoot.OpenFile(lockFileName, flags, 0o600)
+	}
 	if err != nil {
 		if !create && errors.Is(err, os.ErrNotExist) {
 			return nil
