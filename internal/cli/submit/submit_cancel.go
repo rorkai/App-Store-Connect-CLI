@@ -86,6 +86,7 @@ Examples:
 				// Prefer the app relationship on the version itself so a stale
 				// ASC_APP_ID/config value does not misdirect the modern lookup.
 				resolvedAppID := ""
+				var finished *asc.ReviewSubmissionResource
 				versionResp, ownerErr := client.GetAppStoreVersion(requestCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 				if ownerErr == nil {
 					resolvedAppID, ownerErr = resolveAppIDFromVersionResponse(versionResp)
@@ -113,7 +114,11 @@ Examples:
 							}
 							return d.PrintOutput(result, *output.Output, *output.Pretty)
 						}
-						if !isPotentiallyCancellableReviewSubmissionState(submission.Attributes.SubmissionState) {
+						switch state := submission.Attributes.SubmissionState; {
+						case state == asc.ReviewSubmissionStateComplete || state == asc.ReviewSubmissionStateCompleting:
+							finished = submission
+							submission = nil
+						case !isPotentiallyCancellableReviewSubmissionState(state):
 							submission = nil
 						}
 					}
@@ -164,6 +169,9 @@ Examples:
 				submissionResp, err := client.GetAppStoreVersionSubmissionForVersion(requestCtx, resolvedVersionID)
 				if err != nil {
 					if asc.IsNotFound(err) {
+						if finished != nil {
+							return fmt.Errorf("submit cancel: version %q has no active submission to cancel: %w", resolvedVersionID, shared.NewReviewSubmissionFinishedError(finished.ID, finished.Attributes.SubmissionState))
+						}
 						return fmt.Errorf("submit cancel: no active submission found for version %q (tried modern and legacy APIs)", resolvedVersionID)
 					}
 					return fmt.Errorf("submit cancel: %w", err)

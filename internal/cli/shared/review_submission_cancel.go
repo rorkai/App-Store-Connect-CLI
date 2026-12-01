@@ -41,6 +41,8 @@ type ReviewSubmissionNotCancellableError struct {
 	SubmissionID string
 	State        asc.ReviewSubmissionState
 	Err          error
+	// Submission is the submission read after the refusal, when there was one.
+	Submission *asc.ReviewSubmissionResponse
 }
 
 func (e *ReviewSubmissionNotCancellableError) Error() string {
@@ -118,7 +120,11 @@ func explainReviewSubmissionNotCancellable(ctx context.Context, timeout func(con
 	if err != nil || resp == nil {
 		return cancelErr
 	}
-	return NewReviewSubmissionNotCancellableError(submissionID, resp.Data.Attributes.SubmissionState, cancelErr)
+	explained := NewReviewSubmissionNotCancellableError(submissionID, resp.Data.Attributes.SubmissionState, cancelErr)
+	if notCancellable, ok := errors.AsType[*ReviewSubmissionNotCancellableError](explained); ok {
+		notCancellable.Submission = resp
+	}
+	return explained
 }
 
 // NewReviewSubmissionNotCancellableError explains a refused cancel from a
@@ -133,4 +139,14 @@ func NewReviewSubmissionNotCancellableError(submissionID string, state asc.Revie
 		State:        asc.ReviewSubmissionState(strings.TrimSpace(string(state))),
 		Err:          cancelErr,
 	}
+}
+
+// NewReviewSubmissionFinishedError reports a review submission that App Review
+// has finished or is finishing, so there is nothing left to cancel. It wraps
+// asc.ErrConflict so it exits like App Store Connect refusing the cancel.
+func NewReviewSubmissionFinishedError(submissionID string, state asc.ReviewSubmissionState) error {
+	return NewErrorWithCause(
+		fmt.Errorf("review submission %s is already %s: %s", submissionID, state, reviewSubmissionNotCancellableGuidance(submissionID, state)),
+		asc.ErrConflict,
+	)
 }

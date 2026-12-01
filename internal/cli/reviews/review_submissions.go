@@ -530,6 +530,9 @@ func newReviewSubmissionsCancelCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Cancel a review submission.",
 		LongHelp: `Cancel a review submission.
 
+When App Store Connect refuses the cancel because the submission is already
+CANCELING, the command prints the submission and exits 0.
+
 Examples:
   asc review submissions-cancel --id "SUBMISSION_ID" --confirm`,
 		FlagSet:   fs,
@@ -556,7 +559,13 @@ Examples:
 			trimmedID := strings.TrimSpace(*submissionID)
 			resp, err := client.CancelReviewSubmission(requestCtx, trimmedID)
 			if err != nil {
-				return fmt.Errorf("review submissions-cancel: %w", d.ExplainReviewSubmissionNotCancellable(ctx, client, trimmedID, err))
+				explained := d.ExplainReviewSubmissionNotCancellable(ctx, client, trimmedID, err)
+				notCancellable, ok := errors.AsType[*shared.ReviewSubmissionNotCancellableError](explained)
+				if !ok || notCancellable.State != asc.ReviewSubmissionStateCanceling || notCancellable.Submission == nil {
+					return fmt.Errorf("review submissions-cancel: %w", explained)
+				}
+				fmt.Fprintf(d.IO.ErrOut, "review submissions-cancel: review submission %s is already CANCELING; nothing more to cancel\n", trimmedID)
+				resp = notCancellable.Submission
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
