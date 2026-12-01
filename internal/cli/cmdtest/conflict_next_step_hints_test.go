@@ -30,6 +30,7 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 		// lookups answer the reads the command makes before the write.
 		lookups  []conflictLookup
 		request  asctest.Matcher
+		body     string
 		wantHint string
 	}{
 		{
@@ -41,6 +42,12 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			wantHint: "Hint: Check which keywords the localization already has with `asc product-pages custom-pages localizations search-keywords list --localization-id LOCALIZATION_ID` before adding more.",
+		},
+		{
+			args:     []string{"product-pages", "custom-pages", "localizations", "search-keywords", "add", "--localization-id", "loc-1", "--keywords", "alpha"},
+			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
+			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.NO_RELEASED_LOCALIZATION","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 		},
 		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
@@ -135,7 +142,11 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			for _, lookup := range test.lookups {
 				reg.Register(lookup.request, asctest.JSON(http.StatusOK, lookup.body))
 			}
-			reg.Register(test.request, asctest.JSON(http.StatusConflict, conflictBody))
+			body := conflictBody
+			if test.body != "" {
+				body = test.body
+			}
+			reg.Register(test.request, asctest.JSON(http.StatusConflict, body))
 			if test.readsBack.String() != "" {
 				reg.Register(test.readsBack, asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found","detail":"No such localization."}]}`))
 			}
