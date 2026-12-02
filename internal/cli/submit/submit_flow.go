@@ -561,9 +561,11 @@ func findOpenSubmissionForVersion(ctx context.Context, client *asc.Client, appID
 }
 
 // submittedWithOtherBuild marks a submit refused because the version is
-// already submitted with another build.
+// already submitted with another build. holder is the review submission that
+// holds the version when the submit read it from the open review submissions.
 type submittedWithOtherBuild struct {
-	err error
+	err    error
+	holder VersionHolder
 }
 
 func (e *submittedWithOtherBuild) Error() string { return e.err.Error() }
@@ -594,24 +596,29 @@ func (h VersionHolder) Replaceable() bool {
 
 // SubmissionHoldingVersion returns the review submission that holds versionID
 // when err reports that the version is held by another submission, and the
-// zero VersionHolder otherwise. The holder and its state are read from the
-// app's open review submissions, not from err: a legacy
-// appStoreVersionSubmission ID is not a review submission ID, and a submission
-// named by a still-in-progress conflict may be a draft or CANCELING. When no
-// open submission holds the version, the ID named by that conflict is returned
+// zero VersionHolder otherwise. A legacy appStoreVersionSubmission ID is not a
+// review submission ID, so for a version submitted on the legacy path the
+// holder is read from the app's open review submissions. The submit flow reads
+// those before it adds the version: a refusal from that read carries the
+// holder, and a still-in-progress conflict means none of them held the
+// version, so its submission, which may be a draft or CANCELING, is returned
 // without a state.
 func SubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error, appID, platform, versionID string) (VersionHolder, error) {
 	if !versionHeldByOtherSubmission(err) {
 		return VersionHolder{}, nil
 	}
+	held, ok := errors.AsType[*submittedWithOtherBuild](err)
+	if !ok {
+		return VersionHolder{ID: strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)}, nil
+	}
+	if held.holder.ID != "" {
+		return held.holder, nil
+	}
 	open, lookupErr := findOpenSubmissionForVersion(ctx, client, appID, platform, versionID)
 	if lookupErr != nil {
 		return VersionHolder{}, lookupErr
 	}
-	if open.id != "" {
-		return VersionHolder{ID: open.id, State: open.state}, nil
-	}
-	return VersionHolder{ID: strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)}, nil
+	return VersionHolder{ID: open.id, State: open.state}, nil
 }
 
 // submittedWithOtherBuildError stops a submit whose version is already waiting
@@ -627,7 +634,7 @@ func submittedWithOtherBuildError(submission openReviewSubmission, versionID, cu
 				submission.state,
 				currentBuildID,
 				buildID,
-			)},
+			), holder: VersionHolder{ID: submission.id, State: submission.state}},
 			shared.DiagnosticResourceConflict,
 			"",
 		),

@@ -107,3 +107,15 @@ func withReplaceInReviewHint(err error, appID, versionID, buildID string) error 
 		),
 	}, "To cancel that submission and submit the requested build instead, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm.")
 }
+
+// withUncheckedReplaceInReviewHint names the rerun with --replace-in-review
+// when the state of the submission holding the version could not be read.
+func withUncheckedReplaceInReviewHint(err error, appID, versionID, buildID string) error {
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err: err,
+		Hint: fmt.Sprintf(
+			"If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm` to cancel it and submit build %q instead; in any other state that rerun cancels nothing.",
+			appID, versionID, buildID, buildID,
+		),
+	}, "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm to cancel it and submit the requested build instead; in any other state that rerun cancels nothing.")
+}

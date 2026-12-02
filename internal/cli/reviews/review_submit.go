@@ -251,8 +251,11 @@ Examples:
 			holderCtx, holderCancel := d.Timeout(ctx)
 			holder, holderErr := submitcli.SubmissionHoldingVersion(holderCtx, client, err, resolvedAppID, effectivePlatform, resolvedVersionID)
 			holderCancel()
-			if holderErr != nil && *replaceInReview {
-				return fmt.Errorf("%w; find the review submission to replace: %w", err, holderErr)
+			if holderErr != nil {
+				if *replaceInReview {
+					return fmt.Errorf("%w; find the review submission to replace: %w", err, holderErr)
+				}
+				return withUncheckedReplaceInReviewHint(fmt.Errorf("%w; check whether --replace-in-review can replace it: %w", err, holderErr), resolvedAppID, resolvedVersionID, buildID)
 			}
 			if holder.Replaceable() {
 				if !*replaceInReview {

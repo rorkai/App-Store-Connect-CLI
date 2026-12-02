@@ -85,33 +85,54 @@ func runReviewSubmitWithClock(t *testing.T, reg *asctest.Registry, step time.Dur
 
 func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 	replace := `asc review submit --app "app-1" --version-id "version-1" --build-id "build-1" --replace-in-review --confirm`
+	cancel := `asc submit cancel --version-id "version-1" --confirm`
 	tests := []struct {
-		name      string
-		openState string
-		wantHint  string
+		name       string
+		openState  string
+		openFails  bool
+		replaceArg bool
+		wantErr    string
+		wantHint   string
 	}{
 		{name: "waiting for review", openState: "WAITING_FOR_REVIEW", wantHint: replace},
-		{name: "no submission waiting for or in review", openState: "", wantHint: `asc submit cancel --version-id "version-1" --confirm`},
+		{name: "no submission waiting for or in review", openState: "", wantHint: cancel},
+		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
+		{name: "replace of unresolved issues says why not", openState: "UNRESOLVED_ISSUES", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", wantHint: cancel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			registerReviewSubmitInReviewWithOtherBuild(reg)
-			registerReviewSubmitOpenSubmissions(reg, tt.openState)
+			if tt.openFails {
+				reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=UNRESOLVED_ISSUES,WAITING_FOR_REVIEW,IN_REVIEW", "include=appStoreVersionForReview", "limit=200"), asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden"}]}`))
+			} else {
+				registerReviewSubmitOpenSubmissions(reg, tt.openState)
+			}
+			args := []string{"--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--confirm"}
+			if tt.replaceArg {
+				args = append(args, "--replace-in-review")
+			}
 
-			_, _, err := runReviewSubmitWithClock(t, reg, 0, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--confirm")
+			_, _, err := runReviewSubmitWithClock(t, reg, 0, args...)
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
-			if !strings.Contains(err.Error(), `already submitted (submission legacy-sub-1) with build "build-0", not "build-1"`) {
-				t.Fatalf("unexpected error: %v", err)
+			for _, want := range []string{`already submitted (submission legacy-sub-1) with build "build-0", not "build-1"`, tt.wantErr} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("error %q does not contain %q", err, want)
+				}
 			}
 			hint := errorHint(err)
 			if !strings.Contains(hint, tt.wantHint) {
 				t.Fatalf("hint = %q, want it to contain %q", hint, tt.wantHint)
 			}
-			if tt.wantHint != replace && strings.Contains(hint, "--replace-in-review") {
-				t.Fatalf("hint = %q, want no --replace-in-review", hint)
+			if strings.Contains(hint, "--replace-in-review") != strings.Contains(tt.wantHint, "--replace-in-review") {
+				t.Fatalf("hint = %q, want --replace-in-review only as in %q", hint, tt.wantHint)
+			}
+			for _, request := range reviewSubmitRequests(reg) {
+				if strings.HasPrefix(request, "PATCH ") {
+					t.Fatalf("sent %s, want no mutation", request)
+				}
 			}
 		})
 	}
@@ -219,25 +240,6 @@ func TestReviewSubmitReplaceInReviewKeepsSubmissionWithOtherItems(t *testing.T) 
 		t.Fatal("expected error, got nil")
 	}
 	if !strings.Contains(err.Error(), "review submission review-sub-1 also holds 1 other review item(s) that canceling it would withdraw from App Review, so nothing was canceled") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	for _, request := range reviewSubmitRequests(reg) {
-		if strings.HasPrefix(request, "PATCH ") {
-			t.Fatalf("sent %s, want no mutation", request)
-		}
-	}
-}
-
-func TestReviewSubmitReplaceInReviewSaysWhyHolderWasNotReplaced(t *testing.T) {
-	reg := asctest.NewRegistry(t)
-	registerReviewSubmitInReviewWithOtherBuild(reg)
-	registerReviewSubmitOpenSubmissions(reg, "UNRESOLVED_ISSUES")
-
-	_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	for _, request := range reviewSubmitRequests(reg) {
