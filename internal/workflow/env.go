@@ -18,9 +18,22 @@ import (
 
 var shellWaitDelay = 5 * time.Second
 
-// bash evaluates BASH_ENV for non-interactive shells; never inherit or allow
-// callers to provide it because workflow params and env are untrusted input.
-const bashEnvKey = "BASH_ENV"
+// Shells evaluate startup/instrumentation variables for non-interactive runs;
+// never inherit or allow callers to provide them because workflow params and env
+// are untrusted input.
+const (
+	bashEnvKey        = "BASH_ENV"
+	bashFuncEnvPrefix = "BASH_FUNC_"
+)
+
+func isBlockedShellStartupEnvKey(key string) bool {
+	canonical := environmentKey(key)
+	switch canonical {
+	case "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4":
+		return true
+	}
+	return strings.HasPrefix(canonical, bashFuncEnvPrefix) || strings.HasPrefix(key, bashFuncEnvPrefix)
+}
 
 var (
 	lookPathFn       = exec.LookPath
@@ -140,9 +153,9 @@ func buildEnvSlice(env map[string]string) []string {
 	inherited := os.Environ()
 	result := make([]string, 0, len(inherited))
 	for _, entry := range inherited {
-		key, _, _ := strings.Cut(entry, "=")
-		key = environmentKey(key)
-		if key == bashEnvKey {
+		rawKey, _, _ := strings.Cut(entry, "=")
+		key := environmentKey(rawKey)
+		if isBlockedShellStartupEnvKey(rawKey) {
 			continue
 		}
 		if _, replaced := overrides[key]; !replaced {
@@ -150,7 +163,7 @@ func buildEnvSlice(env map[string]string) []string {
 		}
 	}
 	for key, value := range env {
-		if environmentKey(key) != bashEnvKey {
+		if !isBlockedShellStartupEnvKey(key) {
 			result = append(result, key+"="+value)
 		}
 	}
@@ -298,8 +311,8 @@ func LoadEnvFiles(paths []string) (map[string]string, error) {
 			if !stepIfName.MatchString(key) {
 				return nil, fmt.Errorf("env file %s:%d: invalid variable name", path, i+1)
 			}
-			if environmentKey(key) == bashEnvKey {
-				return nil, fmt.Errorf("env file %s:%d: %s cannot be set from an env file", path, i+1, bashEnvKey)
+			if isBlockedShellStartupEnvKey(key) {
+				return nil, fmt.Errorf("env file %s:%d: %s cannot be set from an env file", path, i+1, key)
 			}
 			value = strings.TrimSpace(value)
 			if n := len(value); n >= 2 && (value[0] == '"' || value[0] == '\'') && value[n-1] == value[0] {
@@ -341,6 +354,9 @@ func ParseParams(args []string) (map[string]string, error) {
 		key = strings.TrimSpace(key)
 		if key == "" {
 			return nil, fmt.Errorf("invalid parameter %q (key must not be empty or whitespace)", arg)
+		}
+		if !stepIfName.MatchString(key) {
+			return nil, fmt.Errorf("invalid parameter %q (invalid variable name)", arg)
 		}
 		setEnvironmentValue(params, names, key, value)
 	}
