@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"image"
-	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -181,7 +180,6 @@ func writeMinimalPNG(t *testing.T, path string, width, height int) {
 	for i := 3; i < len(img.Pix); i += 4 {
 		img.Pix[i] = 255
 	}
-	_ = color.Black
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode PNG: %v", err)
