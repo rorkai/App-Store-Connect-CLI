@@ -730,11 +730,11 @@ func unresolvedSubmissionError(submissionID, versionID, buildID string) error {
 	}
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err: shared.WithDiagnostic(
-			fmt.Errorf(
+			shared.NewErrorWithCause(fmt.Errorf(
 				"submit review: version %s is still in review submission %s, which App Review returned with unresolved issues; no new submission was created",
 				strings.TrimSpace(versionID),
 				submissionID,
-			),
+			), asc.ErrConflict),
 			shared.DiagnosticResourceConflict,
 			"",
 		),
