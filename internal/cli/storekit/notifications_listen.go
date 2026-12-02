@@ -109,13 +109,12 @@ Examples:
 				ReadTimeout:       15 * time.Second,
 				IdleTimeout:       60 * time.Second,
 			}
-			serveErr := make(chan error, 1)
-			go func() { serveErr <- server.Serve(listener) }()
-
 			fmt.Fprintf(d.IO.ErrOut, "Listening for App Store Server Notifications on http://%s\n", listener.Addr())
 			if roots == nil {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: decoded JWS payloads are not signature-verified")
 			}
+			serveErr := make(chan error, 1)
+			go func() { serveErr <- server.Serve(listener) }()
 			select {
 			case err := <-serveErr:
 				return fmt.Errorf("storekit notifications listen: %w", err)
