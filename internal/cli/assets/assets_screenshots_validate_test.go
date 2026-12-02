@@ -404,3 +404,89 @@ func writeAssetsScreenshotValidatePNG64(t *testing.T, dir, name string, width, h
 		t.Fatalf("encode png: %v", err)
 	}
 }
+
+func TestNormalizeScreenshotPixelRowMatchesNRGBA64ModelAcrossFormatsAndAlpha(t *testing.T) {
+	fullRect := image.Rect(0, 0, 6, 4)
+	subRect := image.Rect(2, 1, 5, 3)
+
+	nrgba := image.NewNRGBA(fullRect)
+	nrgba64 := image.NewNRGBA64(fullRect)
+	rgba := image.NewRGBA(fullRect)
+	rgba64 := image.NewRGBA64(fullRect)
+	paletted := image.NewPaletted(fullRect, color.Palette{color.Transparent, color.Black, color.White})
+
+	samples8 := []color.NRGBA{
+		{R: 0, G: 0, B: 0, A: 0},
+		{R: 255, G: 128, B: 64, A: 0},
+		{R: 17, G: 99, B: 201, A: 1},
+		{R: 120, G: 200, B: 45, A: 127},
+		{R: 250, G: 30, B: 180, A: 254},
+		{R: 12, G: 34, B: 56, A: 255},
+	}
+	samples16 := []color.NRGBA64{
+		{R: 0, G: 0, B: 0, A: 0},
+		{R: 65535, G: 32768, B: 1000, A: 0},
+		{R: 500, G: 12345, B: 54321, A: 1},
+		{R: 32000, G: 48000, B: 16000, A: 32768},
+		{R: 65000, G: 1024, B: 40000, A: 65534},
+		{R: 1111, G: 2222, B: 3333, A: 65535},
+	}
+
+	for y := fullRect.Min.Y; y < fullRect.Max.Y; y++ {
+		for x := fullRect.Min.X; x < fullRect.Max.X; x++ {
+			s8 := samples8[(x+y)%len(samples8)]
+			s16 := samples16[(x+y)%len(samples16)]
+			nrgba.SetNRGBA(x, y, s8)
+			nrgba64.SetNRGBA64(x, y, s16)
+			rgba.SetRGBA(x, y, color.RGBA(s8))
+			rgba64.SetRGBA64(x, y, color.RGBA64(s16))
+			paletted.SetColorIndex(x, y, uint8((x+y)%3))
+		}
+	}
+
+	cases := []struct {
+		name string
+		img  image.Image
+	}{
+		{name: "NRGBA", img: nrgba},
+		{name: "NRGBA-subimage", img: nrgba.SubImage(subRect)},
+		{name: "NRGBA64", img: nrgba64},
+		{name: "NRGBA64-subimage", img: nrgba64.SubImage(subRect)},
+		{name: "RGBA", img: rgba},
+		{name: "RGBA-subimage", img: rgba.SubImage(subRect)},
+		{name: "RGBA64", img: rgba64},
+		{name: "RGBA64-subimage", img: rgba64.SubImage(subRect)},
+		{name: "Paletted-fallback", img: paletted},
+	}
+
+	referenceRow := func(dst []byte, img image.Image, y int) {
+		bounds := img.Bounds()
+		for offsetX := 0; offsetX < bounds.Dx(); offsetX++ {
+			pixel := color.NRGBA64Model.Convert(img.At(bounds.Min.X+offsetX, y)).(color.NRGBA64)
+			index := offsetX * 8
+			dst[index] = byte(pixel.R >> 8)
+			dst[index+1] = byte(pixel.R)
+			dst[index+2] = byte(pixel.G >> 8)
+			dst[index+3] = byte(pixel.G)
+			dst[index+4] = byte(pixel.B >> 8)
+			dst[index+5] = byte(pixel.B)
+			dst[index+6] = byte(pixel.A >> 8)
+			dst[index+7] = byte(pixel.A)
+		}
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bounds := tc.img.Bounds()
+			got := make([]byte, bounds.Dx()*8)
+			want := make([]byte, bounds.Dx()*8)
+			for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+				normalizeScreenshotPixelRow(got, tc.img, y)
+				referenceRow(want, tc.img, y)
+				if !bytes.Equal(got, want) {
+					t.Fatalf("row %d mismatch:\n got=%x\nwant=%x", y, got, want)
+				}
+			}
+		})
+	}
+}

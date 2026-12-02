@@ -43,11 +43,31 @@ func legacySameSearchStem(left, right string) bool {
 	return left != "" && right != "" && legacySearchTokenFormsOverlap(legacySearchTokenForms(left), legacySearchTokenForms(right))
 }
 
+func legacyUniqueStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
+}
+
 func legacySearchTokenForms(token string) []string {
 	forms := []string{token}
 	if len(token) > 4 && strings.HasSuffix(token, "ies") {
 		forms = append(forms, strings.TrimSuffix(token, "ies")+"y")
-		return uniqueStrings(forms)
+		return legacyUniqueStrings(forms)
 	}
 	if len(token) > 3 && strings.HasSuffix(token, "es") {
 		forms = append(forms, strings.TrimSuffix(token, "es"))
@@ -58,7 +78,7 @@ func legacySearchTokenForms(token string) []string {
 		!strings.HasSuffix(token, "is") {
 		forms = append(forms, strings.TrimSuffix(token, "s"))
 	}
-	return uniqueStrings(forms)
+	return legacyUniqueStrings(forms)
 }
 
 func legacySearchTokenFormsOverlap(left, right []string) bool {

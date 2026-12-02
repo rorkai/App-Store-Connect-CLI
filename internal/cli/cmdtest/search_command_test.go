@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peterbourgon/ff/v3/ffcli"
-
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/registry"
 	searchcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/search"
@@ -246,14 +244,14 @@ func TestSearchDoesNotRankBroaderCommandFirst(t *testing.T) {
 func newSearchRunner(t *testing.T) func(*testing.T, ...string) searchResponse {
 	t.Helper()
 	allCommands := registry.NewCatalogWithDeps("1.2.3", shared.DefaultDeps()).All()
-	cachedCommands := func() []*ffcli.Command { return allCommands }
+	searchIndex := searchcmd.BuildIndex(allCommands)
 	return func(t *testing.T, args ...string) searchResponse {
 		t.Helper()
 		if len(args) == 0 || args[0] != "search" {
 			t.Fatalf("expected args starting with \"search\", got %v", args)
 		}
 		d, stdout, stderr := newTestDeps(t, nil)
-		cmd := searchcmd.NewSearchCommand(d, cachedCommands)
+		cmd := searchcmd.NewSearchCommandWithIndex(d, searchIndex)
 		if err := cmd.ParseAndRun(context.Background(), args[1:]); err != nil {
 			t.Fatalf("run error: %v (stderr=%q)", err, stderr.String())
 		}

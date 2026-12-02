@@ -2,6 +2,8 @@ package search
 
 import (
 	"flag"
+	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -317,5 +319,129 @@ func TestScopedCanonicalIntentLeavesTestFlightAgreementDownloadUnscoped(t *testi
 				t.Fatalf("expected TestFlight agreement scoring, got scoped target %q", target)
 			}
 		})
+	}
+}
+
+func TestUniqueTokensMatchesRegexReference(t *testing.T) {
+	re := regexp.MustCompile(`[a-z0-9][a-z0-9-]*`)
+	inputs := []string{
+		"",
+		"---",
+		"asc builds upload --app APP_ID",
+		"External-Testers & Beta_Groups v2",
+		"FOO--bar 123-abc -leading",
+		"Unicode Key İndex naïve test-flag",
+	}
+	for _, in := range inputs {
+		got := uniqueTokens(in)
+		raw := re.FindAllString(strings.ToLower(in), -1)
+		seen := make(map[string]struct{}, len(raw))
+		var want []string
+		for _, tok := range raw {
+			if _, ok := seen[tok]; ok {
+				continue
+			}
+			seen[tok] = struct{}{}
+			want = append(want, tok)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("uniqueTokens(%q) = %#v, want %#v", in, got, want)
+		}
+	}
+}
+
+func TestScoreCommandDocsMatchesPerDocScoring(t *testing.T) {
+	makeDocs := func() []commandDoc {
+		return []commandDoc{
+			{
+				Command:       "asc testflight testers list",
+				Summary:       "List TestFlight beta testers.",
+				Usage:         "asc testflight testers list [flags]",
+				PathTokens:    []string{"testflight", "testers", "list"},
+				SummaryTokens: []string{"list", "testflight", "beta", "testers"},
+				UsageTokens:   []string{"testflight", "testers", "list", "flags"},
+				FlagTokens:    []string{"app", "group"},
+				AllTokens:     []string{"testflight", "testers", "list", "beta", "flags", "app", "group"},
+				CommandRank:   4,
+			},
+			{
+				Command:       "asc builds upload",
+				Summary:       "Upload a binary build to App Store Connect.",
+				Usage:         "asc builds upload --ipa path/to/app.ipa",
+				PathTokens:    []string{"builds", "upload"},
+				SummaryTokens: []string{"upload", "binary", "build", "app", "store", "connect"},
+				UsageTokens:   []string{"builds", "upload", "ipa"},
+				ExampleTokens: []string{"builds", "upload", "ipa"},
+				AllTokens:     []string{"builds", "upload", "binary", "build", "app", "store", "connect", "ipa"},
+				CommandRank:   3,
+			},
+			{
+				Command:       "asc app-events create",
+				Summary:       "Create an in-app event.",
+				Usage:         "asc app-events create [flags]",
+				PathTokens:    []string{"app-events", "create"},
+				SummaryTokens: []string{"create", "in-app", "event"},
+				UsageTokens:   []string{"app-events", "create", "flags"},
+				AllTokens:     []string{"app-events", "create", "in-app", "event", "flags"},
+				CommandRank:   3,
+			},
+			{
+				Command:     "asc status",
+				Summary:     "Show release dashboard status.",
+				Usage:       "asc status [flags]",
+				PathTokens:  []string{"status"},
+				AllTokens:   []string{"status", "release", "dashboard"},
+				CommandRank: 2,
+			},
+		}
+	}
+
+	queries := []string{
+		"external testers",
+		"testfligth tsters",
+		"upload build",
+		"ship app",
+		"app-events",
+		"app-event",
+		"release status dashboard",
+	}
+
+	for _, q := range queries {
+		docs := makeDocs()
+		got := scoreCommandDocs(docs, q)
+
+		queryTokens := dropLeadingRootToken(uniqueTokens(q))
+		var want []SearchResult
+		for _, doc := range makeDocs() {
+			score, matched := scoreCommandDoc(doc, queryTokens)
+			if score <= 0 {
+				continue
+			}
+			want = append(want, SearchResult{
+				Command:  doc.Command,
+				Summary:  doc.Summary,
+				Usage:    doc.Usage,
+				Score:    score,
+				Matched:  matched,
+				Examples: doc.Examples,
+			})
+		}
+
+		if len(got) != len(want) {
+			t.Fatalf("query %q: got %d results, want %d", q, len(got), len(want))
+		}
+		gotByCmd := make(map[string]SearchResult, len(got))
+		for _, item := range got {
+			gotByCmd[item.result.Command] = item.result
+		}
+		for _, w := range want {
+			g, ok := gotByCmd[w.Command]
+			if !ok {
+				t.Fatalf("query %q: missing command %q", q, w.Command)
+			}
+			if !reflect.DeepEqual(g, w) {
+				t.Fatalf("query %q (%s):\n got=%#v\nwant=%#v", q, w.Command, g, w)
+			}
+		}
 	}
 }

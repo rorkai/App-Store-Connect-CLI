@@ -24,34 +24,9 @@ func Commands(input string, candidates []string) []string {
 	collected := make([]candidate, 0, len(candidates))
 	for _, raw := range candidates {
 		name := strings.ToLower(strings.TrimSpace(raw))
-		if name == "" || name == in {
-			continue
+		if score, d, ok := ScoreNormalizedCandidate(in, name); ok {
+			collected = append(collected, candidate{name: name, score: score, dist: d})
 		}
-
-		score := 2
-		// Strong matches admit arbitrary distance and still use the exact
-		// distance to rank candidates within their category.
-		if strings.HasPrefix(name, in) || strings.HasPrefix(in, name) {
-			score = 0
-		} else if isSubstringMatch(in, name) {
-			score = 1
-		} else {
-			// Insertions and deletions cannot close a length difference larger
-			// than the weak-match threshold, including with transpositions.
-			lengthDifference := len(in) - len(name)
-			if lengthDifference < 0 {
-				lengthDifference = -lengthDifference
-			}
-			if !withinThreshold(in, lengthDifference) {
-				continue
-			}
-		}
-
-		d := editDistance(in, name)
-		if score == 2 && !withinThreshold(in, d) {
-			continue
-		}
-		collected = append(collected, candidate{name: name, score: score, dist: d})
 	}
 
 	if len(collected) == 0 {
@@ -82,6 +57,40 @@ func Commands(input string, candidates []string) []string {
 		}
 	}
 	return out
+}
+
+// ScoreNormalizedCandidate classifies an already lowercased, trimmed candidate
+// against an already lowercased, trimmed input using the same matching and
+// threshold rules as Commands.
+func ScoreNormalizedCandidate(in, name string) (score, dist int, ok bool) {
+	if in == "" || name == "" || name == in {
+		return 0, 0, false
+	}
+
+	score = 2
+	// Strong matches admit arbitrary distance and still use the exact
+	// distance to rank candidates within their category.
+	if strings.HasPrefix(name, in) || strings.HasPrefix(in, name) {
+		score = 0
+	} else if isSubstringMatch(in, name) {
+		score = 1
+	} else {
+		// Insertions and deletions cannot close a length difference larger
+		// than the weak-match threshold, including with transpositions.
+		lengthDifference := len(in) - len(name)
+		if lengthDifference < 0 {
+			lengthDifference = -lengthDifference
+		}
+		if !withinThreshold(in, lengthDifference) {
+			return 0, 0, false
+		}
+	}
+
+	d := editDistance(in, name)
+	if score == 2 && !withinThreshold(in, d) {
+		return 0, 0, false
+	}
+	return score, d, true
 }
 
 // Flags returns likely flag-name suggestions, including command-specific
@@ -175,9 +184,19 @@ func editDistance(a, b string) int {
 		a, b = b, a
 	}
 
-	prev2 := make([]int, len(b)+1)
-	prev := make([]int, len(b)+1)
-	cur := make([]int, len(b)+1)
+	const maxStackRow = 64
+	rowLen := len(b) + 1
+	var stackBuf [3 * maxStackRow]int
+	var prev2, prev, cur []int
+	if rowLen <= maxStackRow {
+		prev2 = stackBuf[:rowLen:rowLen]
+		prev = stackBuf[rowLen : 2*rowLen : 2*rowLen]
+		cur = stackBuf[2*rowLen : 3*rowLen : 3*rowLen]
+	} else {
+		prev2 = make([]int, rowLen)
+		prev = make([]int, rowLen)
+		cur = make([]int, rowLen)
+	}
 	for j := 0; j <= len(b); j++ {
 		prev[j] = j
 	}
