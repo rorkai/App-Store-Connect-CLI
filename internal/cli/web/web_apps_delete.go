@@ -157,7 +157,7 @@ func resolveWebAppDeleteTarget(ctx context.Context, client *webcore.Client, sele
 		return "", nil, withWebAuthHint(err, "web apps delete")
 	}
 	if app == nil || strings.TrimSpace(app.Data.ID) == "" {
-		return "", nil, fmt.Errorf("web apps delete failed: app %q not found by exact bundle ID; pass the App Store Connect app ID", selector)
+		return "", nil, webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q not found by exact bundle ID; pass the App Store Connect app ID", selector), shared.DiagnosticResourceNotFound)
 	}
 	actualBundleID := webAppAttrString(app, "bundleId")
 	if actualBundleID == "" {
@@ -167,6 +167,12 @@ func resolveWebAppDeleteTarget(ctx context.Context, client *webcore.Client, sele
 		return "", nil, fmt.Errorf("web apps delete failed: exact bundle ID lookup for %q returned %q; pass the App Store Connect app ID", selector, actualBundleID)
 	}
 	return strings.TrimSpace(app.Data.ID), app, nil
+}
+
+// webAppDeleteRefusal marks an Apple removal prerequisite the app does not
+// meet, or a selector that names no app, as an expected outcome about --app.
+func webAppDeleteRefusal(err error, code shared.DiagnosticCode) error {
+	return shared.WithDiagnostic(shared.NewValidationError(err), code, "--app")
 }
 
 func validateWebAppDeleteGuards(app *webcore.AppResponse, expectedBundleID, expectedName string) error {
@@ -203,12 +209,12 @@ func validateWebAppDeleteRemovalState(state *webcore.AppRemovalState) error {
 	}
 	status := strings.ToUpper(strings.TrimSpace(state.AppStoreLegacyStatus))
 	if _, blocked := appRemovalBlockedStates[status]; blocked {
-		return fmt.Errorf("web apps delete failed: app %q is in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, status)
+		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, status), shared.DiagnosticStateNotReady)
 	}
 	for _, versionState := range state.VersionStates {
 		normalized := strings.ToUpper(strings.TrimSpace(versionState))
 		if _, blocked := appRemovalBlockedStates[normalized]; blocked {
-			return fmt.Errorf("web apps delete failed: app %q has a version in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, normalized)
+			return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q has a version in %s; Apple does not allow removal while an app is Ready for Review, Waiting for Review, In Review, Metadata Rejected, or Rejected", state.ID, normalized), shared.DiagnosticStateNotReady)
 		}
 	}
 	if !state.DisplayableVersionsLoaded {
@@ -219,7 +225,7 @@ func validateWebAppDeleteRemovalState(state *webcore.AppRemovalState) error {
 	}
 	marketplace := strings.ToUpper(strings.TrimSpace(state.Marketplace))
 	if marketplace != "" && marketplace != "APP_STORE" {
-		return fmt.Errorf("web apps delete failed: app %q is still distributed via marketplace %q; remove it from alternative marketplace distribution first", state.ID, strings.TrimSpace(state.Marketplace))
+		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is still distributed via marketplace %q; remove it from alternative marketplace distribution first", state.ID, strings.TrimSpace(state.Marketplace)), shared.DiagnosticStateNotReady)
 	}
 	return nil
 }
@@ -229,7 +235,7 @@ func validateWebAppDeleteAvailability(appID string, availability *webcore.AppAva
 		return nil
 	}
 	if len(availability.AvailableTerritories) > 0 {
-		return fmt.Errorf("web apps delete failed: app %q is still available in territories %s; remove it from sale in all territories first", appID, strings.Join(availability.AvailableTerritories, ", "))
+		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is still available in territories %s; remove it from sale in all territories first", appID, strings.Join(availability.AvailableTerritories, ", ")), shared.DiagnosticStateNotReady)
 	}
 	if !availability.AvailableTerritoriesLoaded {
 		return fmt.Errorf("web apps delete failed: could not confirm availableTerritories for app %q; Apple omitted or nulled the territory linkage", appID)
@@ -238,7 +244,7 @@ func validateWebAppDeleteAvailability(appID string, availability *webcore.AppAva
 		return fmt.Errorf("web apps delete failed: could not confirm availableInNewTerritories for app %q; Apple omitted or mistyped the new-territory setting", appID)
 	}
 	if availability.AvailableInNewTerritories {
-		return fmt.Errorf("web apps delete failed: app %q is still available in new territories; disable new-territory availability first", appID)
+		return webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q is still available in new territories; disable new-territory availability first", appID), shared.DiagnosticStateNotReady)
 	}
 	return nil
 }

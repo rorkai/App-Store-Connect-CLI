@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -115,6 +116,61 @@ func TestValidateWebAppDeleteRemovalStateBlocksMarketplace(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "ALT_MARKETPLACE") {
 		t.Fatalf("expected marketplace named, got %v", err)
+	}
+}
+
+func TestWebAppsDeletePreflightRefusalsAreExpectedNegatives(t *testing.T) {
+	restoreSession := SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{}, "cache", nil
+	})
+	origNewWebClient := newWebClientFn
+	origFindWebApp := findWebAppFn
+	t.Cleanup(func() {
+		restoreSession()
+		newWebClientFn = origNewWebClient
+		findWebAppFn = origFindWebApp
+	})
+	newWebClientFn = func(session *webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+	findWebAppFn = func(ctx context.Context, client *webcore.Client, bundleID string) (*webcore.AppResponse, error) {
+		return nil, nil
+	}
+	notFound := func() error {
+		d, depsStdout, depsStderr := newWebTestDeps()
+		cmd := newWebAppsDeleteCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app", "com.example.missing", "--dry-run"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		var err error
+		runWithWebTestDeps(depsStdout, depsStderr, func() { err = cmd.Exec(context.Background(), nil) })
+		return err
+	}
+	removable := webcore.AppRemovalState{ID: "1234567890", Marketplace: "APP_STORE", DisplayableVersionsLoaded: true, AppStoreLegacyStatus: "PREPARE_FOR_SUBMISSION"}
+	withState := func(change func(*webcore.AppRemovalState)) error {
+		state := removable
+		change(&state)
+		return validateWebAppDeleteRemovalState(&state)
+	}
+	tests := []struct {
+		name string
+		err  error
+		want shared.DiagnosticCode
+	}{
+		{"no app with the bundle ID", notFound(), shared.DiagnosticResourceNotFound},
+		{"app in review", withState(func(s *webcore.AppRemovalState) { s.AppStoreLegacyStatus = "IN_REVIEW" }), shared.DiagnosticStateNotReady},
+		{"version in review", withState(func(s *webcore.AppRemovalState) { s.VersionStates = []string{"WAITING_FOR_REVIEW"} }), shared.DiagnosticStateNotReady},
+		{"alternative marketplace", withState(func(s *webcore.AppRemovalState) { s.Marketplace = "ALT_MARKETPLACE" }), shared.DiagnosticStateNotReady},
+		{"still on sale", validateWebAppDeleteAvailability("1234567890", &webcore.AppAvailability{AvailableTerritories: []string{"USA"}}), shared.DiagnosticStateNotReady},
+		{"still on sale in new territories", validateWebAppDeleteAvailability("1234567890", &webcore.AppAvailability{
+			AvailableTerritoriesLoaded: true, AvailableInNewTerritoriesKnown: true, AvailableInNewTerritories: true,
+		}), shared.DiagnosticStateNotReady},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			diagnostic, ok := shared.DiagnosticFromError(test.err)
+			if !shared.IsValidationError(test.err) || !ok || diagnostic.Code != test.want || diagnostic.Parameter != "--app" {
+				t.Fatalf("error %v: validation=%t diagnostic=%+v, want validation %s on --app", test.err, shared.IsValidationError(test.err), diagnostic, test.want)
+			}
+		})
 	}
 }
 
