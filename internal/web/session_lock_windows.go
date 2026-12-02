@@ -24,3 +24,9 @@ func unlockSessionFile(file *os.File) error {
 	var overlapped windows.Overlapped
 	return windows.UnlockFileEx(windows.Handle(file.Fd()), 0, 1, 0, &overlapped)
 }
+
+// isRetryableSessionLockOpenError keeps retrying permission errors on Windows
+// because ERROR_ACCESS_DENIED can occur transiently on delete-pending files.
+func isRetryableSessionLockOpenError(err error) bool {
+	return os.IsNotExist(err) || os.IsPermission(err)
+}
