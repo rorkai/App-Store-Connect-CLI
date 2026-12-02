@@ -214,7 +214,7 @@ func getVersionLegacy(
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 6 {
-			return nil, fmt.Errorf("failed to read build number: %w: CURRENT_PROJECT_VERSION is missing or differs between targets; set one value with asc xcode version edit --build-number NUMBER", err)
+			return nil, inputErrorf("", "failed to read build number: %v: CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode", err)
 		}
 		return nil, fmt.Errorf("failed to read build number: %w", err)
 	}
@@ -436,7 +436,7 @@ func BumpVersion(ctx context.Context, opts BumpVersionOptions) (*BumpVersionResu
 	}
 	err = fmt.Errorf("%w: selected Xcode configurations do not resolve both MARKETING_VERSION and CURRENT_PROJECT_VERSION", errStructuredVersionUnavailable)
 	if strings.TrimSpace(opts.Target) != "" || strings.TrimSpace(opts.Configuration) != "" {
-		return nil, fmt.Errorf("scoped bumps require structured Xcode build settings: %w", err)
+		return nil, inputErrorf(scopeFlag(opts.Target), "scoped bumps require structured Xcode build settings: %v", err)
 	}
 	if project.xcproj != nil {
 		return nil, errXCProjAgvtoolUnsupported
@@ -472,7 +472,7 @@ func ValidateBumpVersion(ctx context.Context, opts BumpVersionOptions) error {
 	}
 	structuredErr := fmt.Errorf("%w: selected Xcode configurations do not resolve both MARKETING_VERSION and CURRENT_PROJECT_VERSION", errStructuredVersionUnavailable)
 	if strings.TrimSpace(opts.Target) != "" || strings.TrimSpace(opts.Configuration) != "" {
-		return fmt.Errorf("scoped bumps require structured Xcode build settings: %w", structuredErr)
+		return inputErrorf(scopeFlag(opts.Target), "scoped bumps require structured Xcode build settings: %v", structuredErr)
 	}
 	if project.xcproj != nil {
 		return errXCProjAgvtoolUnsupported

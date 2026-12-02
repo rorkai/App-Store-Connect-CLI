@@ -202,14 +202,19 @@ func openStructuredVersionProjectWithPolicy(projectInput string, signingSafety b
 		pbxprojPath := filepath.Join(projectPath, pbxprojFileName)
 		_, statErr := os.Stat(pbxprojPath)
 		selectionErr := &ProjectSelectionError{
-			Flag:      "--project",
+			Flag:      "--project-dir",
 			Malformed: statErr == nil && !errors.Is(err, os.ErrPermission),
 			message:   fmt.Sprintf("parse %s: %v", pbxprojPath, err),
 			err:       err,
 		}
+		remedy := "--project-dir with a directory containing a complete .xcodeproj"
+		if strings.HasSuffix(trimTrailingPathSeparators(projectInput), ".xcodeproj") {
+			selectionErr.Flag = "--project"
+			remedy = "--project with a complete .xcodeproj"
+		}
 		if errors.Is(statErr, os.ErrNotExist) {
 			selectionErr.Missing = true
-			selectionErr.message = fmt.Sprintf("%s has no %s; pass --project with a complete .xcodeproj", projectPath, pbxprojFileName)
+			selectionErr.message = fmt.Sprintf("%s has no %s; pass %s", projectPath, pbxprojFileName, remedy)
 		}
 		return nil, selectionErr
 	}
@@ -284,41 +289,63 @@ func (project *structuredVersionProject) hasStructuredSettingsForMutation(target
 	if err != nil {
 		return false, err
 	}
-	scope, scopeKind := "--target", "targets"
-	if strings.TrimSpace(target) != "" {
-		scope, scopeKind = "--configuration", "configurations"
-	}
 	anyDefined := false
 	allDefined := len(settings) > 0
-	missing := make(map[string]struct{})
+	selectedByTarget := make(map[string]int)
+	incompleteByTarget := make(map[string][]string)
 	for _, candidate := range effectiveMutationConfigurations(selected) {
+		selectedByTarget[candidate.target]++
+		complete := true
 		for _, setting := range settings {
 			defined, err := project.configurationDefinesSetting(candidate, setting)
 			if err != nil {
 				return false, err
 			}
 			anyDefined = anyDefined || defined
-			allDefined = allDefined && defined
-			if !defined {
-				name := candidate.target
-				if scope == "--configuration" || name == "" {
-					name = candidate.name
-				}
-				missing[name] = struct{}{}
-			}
+			complete = complete && defined
+		}
+		allDefined = allDefined && complete
+		if !complete {
+			incompleteByTarget[candidate.target] = append(incompleteByTarget[candidate.target], candidate.name)
 		}
 	}
 	if anyDefined && !allDefined {
-		return false, inputErrorf(
-			scope,
-			"selected Xcode configurations only partially define structured build settings (%s): not defined in %s %s; use %s to narrow the scope or edit structured and legacy settings separately",
-			strings.Join(settings, ", "),
-			scopeKind,
-			strings.Join(slices.Sorted(maps.Keys(missing)), ", "),
-			scope,
-		)
+		return false, partialStructuredSettingsError(target, configuration, settings, selectedByTarget, incompleteByTarget)
 	}
 	return allDefined, nil
+}
+
+// partialStructuredSettingsError points to the scope flag that can exclude
+// the configurations lacking the requested settings: --target when whole
+// targets lack them, otherwise --configuration. When every selected
+// configuration lacks one of several settings, no scope flag helps, so it
+// names the narrowest scope flag the caller set.
+func partialStructuredSettingsError(target, configuration string, settings []string, selectedByTarget map[string]int, incompleteByTarget map[string][]string) error {
+	var missingTargets, missingConfigurations []string
+	for targetName, names := range incompleteByTarget {
+		if len(names) < selectedByTarget[targetName] {
+			missingConfigurations = append(missingConfigurations, names...)
+		} else if targetName != "" {
+			missingTargets = append(missingTargets, targetName)
+		}
+	}
+	slices.Sort(missingTargets)
+	slices.Sort(missingConfigurations)
+	missingConfigurations = slices.Compact(missingConfigurations)
+	prefix := fmt.Sprintf("selected Xcode configurations only partially define structured build settings (%s)", strings.Join(settings, ", "))
+	switch {
+	case len(missingTargets) > 0 && len(missingTargets) < len(selectedByTarget):
+		return inputErrorf("--target", "%s: not defined in targets %s; use --target to select targets that define them", prefix, strings.Join(missingTargets, ", "))
+	case len(missingConfigurations) > 0:
+		return inputErrorf("--configuration", "%s: not defined in configurations %s; use --configuration to select configurations that define them", prefix, strings.Join(missingConfigurations, ", "))
+	}
+	flag := ""
+	if strings.TrimSpace(configuration) != "" {
+		flag = "--configuration"
+	} else if strings.TrimSpace(target) != "" {
+		flag = "--target"
+	}
+	return inputErrorf(flag, "%s: no selected configuration defines all of them; edit structured and legacy settings separately", prefix)
 }
 
 func (project *structuredVersionProject) hasAnyStructuredSetting(settings ...string) (bool, error) {
