@@ -47,10 +47,10 @@ func cancelSubmissionForReplace(ctx context.Context, d *shared.Deps, client *asc
 			return fmt.Errorf("list items of review submission %s before canceling it: %w", submissionID, err)
 		}
 		if others > 0 {
-			return shared.WithDiagnostic(fmt.Errorf(
+			return shared.WithDiagnostic(shared.NewErrorWithCause(fmt.Errorf(
 				"review submission %s also holds %d other review item(s) that canceling it would withdraw from App Review, so nothing was canceled; list them with `asc review items list --submission %s`, and to withdraw them too, cancel it with `asc submit cancel --id %s --confirm` and rerun this command",
 				submissionID, others, submissionID, submissionID,
-			), shared.DiagnosticResourceConflict, "")
+			), asc.ErrConflict), shared.DiagnosticResourceConflict, "")
 		}
 		cancelCtx, cancel := d.Timeout(ctx)
 		_, err = client.CancelReviewSubmission(cancelCtx, submissionID)

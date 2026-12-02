@@ -120,6 +120,7 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 		openFails     bool
 		unresolved    bool
 		conflictState string
+		holderItems   []string
 		replaceArg    bool
 		wantErr       string
 		wantHint      string
@@ -129,6 +130,7 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 		{name: "review submissions unreadable", openFails: true, wantErr: "check whether --replace-in-review can replace it", wantHint: "then resume with `asc review submit --app \"app-1\" --version-id \"version-1\" --build-id \"build-1\" --confirm`. If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `" + replace + "`"},
 		{name: "replace of unresolved issues says why not", openState: "UNRESOLVED_ISSUES", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission review-sub-1 is UNRESOLVED_ISSUES, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", wantHint: cancel},
 		{name: "version in a submission with unresolved issues", unresolved: true, wantHint: resubmit},
+		{name: "replace of a submission holding other items keeps it", holderItems: []string{`{"type":"reviewSubmissionItems","id":"item-iap","attributes":{"state":"READY_FOR_REVIEW"}}`, `{"type":"reviewSubmissionItems","id":"item-old","attributes":{"state":"REMOVED"}}`}, replaceArg: true, wantErr: "asc submit cancel --id review-sub-1 --confirm"},
 		{name: "replace of a canceling submission says to wait", conflictState: "CANCELING", replaceArg: true, wantErr: "--replace-in-review was not applied: review submission active-1 is still CANCELING; rerun this command once `asc submit status --id \"active-1\"` no longer shows CANCELING"},
 	}
 	for _, tt := range tests {
@@ -139,6 +141,10 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 			case tt.conflictState != "":
 				registerReviewSubmitStillInProgress(reg, tt.conflictState)
 				refusal = "reviewSubmission with id active-1 still in progress"
+			case tt.holderItems != nil:
+				registerReviewSubmitInReviewWithOtherBuild(reg)
+				registerReviewSubmitReplaceHolder(reg, tt.holderItems...)
+				refusal = "review submission review-sub-1 also holds 1 other review item(s) that canceling it would withdraw from App Review, so nothing was canceled"
 			case tt.unresolved:
 				registerReviewSubmitUnsubmittedVersion(reg)
 				registerReviewSubmitOpenSubmissions(reg, "UNRESOLVED_ISSUES")
@@ -269,28 +275,6 @@ func TestReviewSubmitReplaceInReviewStopsWhenCancelDoesNotFinish(t *testing.T) {
 	}
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want nothing", stdout)
-	}
-}
-
-func TestReviewSubmitReplaceInReviewKeepsSubmissionWithOtherItems(t *testing.T) {
-	reg := asctest.NewRegistry(t)
-	registerReviewSubmitInReviewWithOtherBuild(reg)
-	registerReviewSubmitReplaceHolder(reg,
-		`{"type":"reviewSubmissionItems","id":"item-iap","attributes":{"state":"READY_FOR_REVIEW"}}`,
-		`{"type":"reviewSubmissionItems","id":"item-old","attributes":{"state":"REMOVED"}}`,
-	)
-
-	_, _, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--replace-in-review", "--confirm")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "review submission review-sub-1 also holds 1 other review item(s) that canceling it would withdraw from App Review, so nothing was canceled") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	for _, request := range reviewSubmitRequests(reg) {
-		if strings.HasPrefix(request, "PATCH ") {
-			t.Fatalf("sent %s, want no mutation", request)
-		}
 	}
 }
 
