@@ -154,6 +154,86 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 	}
 }
 
+func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps", "limit=200", "sort=name"), asctest.JSON(http.StatusOK, `{
+		"data":[{"type":"apps","id":"app-1","attributes":{"name":"Alpha","bundleId":"com.example.alpha"}}]
+	}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", statusAllAppsOpenVersionStates, "limit=200"), asctest.JSON(http.StatusOK, `{"data":[
+		{"type":"appStoreVersions","id":"v-mac-next","attributes":{"versionString":"2.1","platform":"MAC_OS","appVersionState":"WAITING_FOR_REVIEW","createdDate":"2026-03-01T00:00:00Z"}},
+		{"type":"appStoreVersions","id":"v-ios-live","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-01-01T00:00:00Z"}},
+		{"type":"appStoreVersions","id":"v-ios-next","attributes":{"versionString":"1.1","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION","createdDate":"2026-02-01T00:00:00Z"}}
+	]}`))
+	for _, platform := range []struct{ name, build, version string }{
+		{name: "IOS", build: "42", version: "1.1"},
+		{name: "MAC_OS", build: "7", version: "2.1"},
+	} {
+		reg.Register(asctest.GET("/v1/builds",
+			"filter[app]=app-1",
+			"filter[preReleaseVersion.platform]="+platform.name,
+			"sort=-uploadedDate",
+			"limit=1",
+			"include=preReleaseVersion",
+			"fields[builds]=version,processingState,uploadedDate,preReleaseVersion",
+			"fields[preReleaseVersions]=version,platform",
+		), asctest.JSON(http.StatusOK, fmt.Sprintf(`{
+			"data":[{"type":"builds","id":"b-%[1]s","attributes":{"version":"%[2]s","processingState":"VALID","uploadedDate":"2026-02-01T00:00:00Z"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"pre-%[1]s"}}}}],
+			"included":[{"type":"preReleaseVersions","id":"pre-%[1]s","attributes":{"version":"%[3]s","platform":"%[1]s"}}]
+		}`, platform.name, platform.build, platform.version)))
+	}
+	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", statusAllAppsOpenSubmissionStates, "limit=50"), asctest.JSON(http.StatusOK, `{"data":[
+		{"type":"reviewSubmissions","id":"rs-mac","attributes":{"state":"WAITING_FOR_REVIEW","platform":"MAC_OS","submittedDate":"2026-03-02T00:00:00Z"}}
+	]}`))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "status", "--all-apps", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+
+	type facet struct {
+		ID       string `json:"id"`
+		Platform string `json:"platform"`
+	}
+	var report struct {
+		AppCount int `json:"appCount"`
+		Apps     []struct {
+			ID               string `json:"id"`
+			Platform         string `json:"platform"`
+			NextVersion      *facet `json:"nextVersion"`
+			LiveVersion      *facet `json:"liveVersion"`
+			LatestBuild      *facet `json:"latestBuild"`
+			ReviewSubmission *facet `json:"reviewSubmission"`
+		} `json:"apps"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("decode output %q: %v", stdout, err)
+	}
+	if report.AppCount != 1 || len(report.Apps) != 2 {
+		t.Fatalf("expected one app reported as an IOS row and a MAC_OS row, got %s", stdout)
+	}
+	ios, mac := report.Apps[0], report.Apps[1]
+	if ios.ID != "app-1" || ios.Platform != "IOS" ||
+		ios.NextVersion == nil || ios.NextVersion.ID != "v-ios-next" ||
+		ios.LiveVersion == nil || ios.LiveVersion.ID != "v-ios-live" ||
+		ios.LatestBuild == nil || ios.LatestBuild.ID != "b-IOS" ||
+		ios.ReviewSubmission != nil {
+		t.Fatalf("unexpected IOS row: %s", stdout)
+	}
+	if mac.ID != "app-1" || mac.Platform != "MAC_OS" ||
+		mac.NextVersion == nil || mac.NextVersion.ID != "v-mac-next" ||
+		mac.LiveVersion != nil ||
+		mac.LatestBuild == nil || mac.LatestBuild.ID != "b-MAC_OS" ||
+		mac.ReviewSubmission == nil || mac.ReviewSubmission.ID != "rs-mac" {
+		t.Fatalf("unexpected MAC_OS row: %s", stdout)
+	}
+	if got := len(reg.Requests()); got != 5 {
+		t.Fatalf("expected apps, versions, one build request per platform, and submissions (5 requests), got %d", got)
+	}
+}
+
 func TestStatusAllAppsTableShowsFacetErrorInRow(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")

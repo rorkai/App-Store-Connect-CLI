@@ -98,18 +98,19 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 	report := asc.StatusAllAppsReport{
 		AppCount: len(apps),
 		Platform: normalizedPlatform,
-		Apps:     make([]asc.StatusAppRow, len(apps)),
+		Apps:     make([]asc.StatusAppRow, 0, len(apps)),
 	}
 	if !since.IsZero() {
 		report.ReviewsSince = since.UTC().Format(time.RFC3339)
 	}
 
+	appRows := make([][]asc.StatusAppRow, len(apps))
 	jobs := make(chan int)
 	var workers sync.WaitGroup
 	for range min(allAppsWorkers, len(apps)) {
 		workers.Go(func() {
 			for index := range jobs {
-				report.Apps[index] = collectAppRow(requestCtx, client, apps[index], normalizedPlatform, since)
+				appRows[index] = collectAppRows(requestCtx, client, apps[index], normalizedPlatform, since)
 			}
 		})
 	}
@@ -119,14 +120,15 @@ func runAllApps(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, allApps b
 	close(jobs)
 	workers.Wait()
 
-	if err := d.PrintOutput(&report, *output.Output, *output.Pretty); err != nil {
-		return err
-	}
 	failed := 0
-	for _, row := range report.Apps {
-		if len(row.Errors) > 0 {
+	for _, rows := range appRows {
+		if slices.ContainsFunc(rows, func(row asc.StatusAppRow) bool { return len(row.Errors) > 0 }) {
 			failed++
 		}
+		report.Apps = append(report.Apps, rows...)
+	}
+	if err := d.PrintOutput(&report, *output.Output, *output.Pretty); err != nil {
+		return err
 	}
 	if failed > 0 {
 		return fmt.Errorf("status: %d of %d apps have facets that could not be read", failed, len(apps))
@@ -152,35 +154,77 @@ func fetchAllApps(ctx context.Context, client *asc.Client) ([]asc.Resource[asc.A
 	return response.Data, nil
 }
 
-func collectAppRow(ctx context.Context, client *asc.Client, app asc.Resource[asc.AppAttributes], platform string, since time.Time) asc.StatusAppRow {
-	row := asc.StatusAppRow{
-		ID:       app.ID,
-		Name:     app.Attributes.Name,
-		BundleID: app.Attributes.BundleID,
-		Platform: platform,
-	}
-	fail := func(facet string, err error) {
-		row.Errors = append(row.Errors, asc.StatusAppFacetError{Facet: facet, Error: err.Error()})
+// collectAppRows returns one row per platform when no platform is requested
+// and the app has open versions on several, so the newest platform's version
+// does not hide the others. Every other app keeps a single row.
+func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[asc.AppAttributes], platform string, since time.Time) []asc.StatusAppRow {
+	versions, versionsErr := fetchOpenAppVersions(ctx, client, app.ID, platform)
+	submissions, submissionsErr := fetchOpenReviewSubmissions(ctx, client, app.ID, platform)
+	var lowStarReviews *asc.StatusAppLowStarReviews
+	var lowStarReviewsErr error
+	if !since.IsZero() {
+		lowStarReviews, lowStarReviewsErr = fetchAppLowStarReviews(ctx, client, app.ID, since)
 	}
 
-	if err := fillAppVersions(ctx, client, app.ID, platform, &row); err != nil {
-		fail("versions", err)
+	platforms := []string{platform}
+	if platform == "" {
+		platforms = openVersionPlatforms(versions)
 	}
-	if err := fillAppLatestBuild(ctx, client, app.ID, platform, &row); err != nil {
-		fail("builds", err)
-	}
-	if err := fillAppReviewSubmission(ctx, client, app.ID, platform, &row); err != nil {
-		fail("reviewSubmission", err)
-	}
-	if !since.IsZero() {
-		if err := fillAppLowStarReviews(ctx, client, app.ID, since, &row); err != nil {
-			fail("lowStarReviews", err)
+	rows := make([]asc.StatusAppRow, 0, len(platforms))
+	for _, rowPlatform := range platforms {
+		match := ""
+		if len(platforms) > 1 {
+			match = rowPlatform
 		}
+		row := asc.StatusAppRow{
+			ID:             app.ID,
+			Name:           app.Attributes.Name,
+			BundleID:       app.Attributes.BundleID,
+			Platform:       rowPlatform,
+			LowStarReviews: lowStarReviews,
+		}
+		fail := func(facet string, err error) {
+			row.Errors = append(row.Errors, asc.StatusAppFacetError{Facet: facet, Error: err.Error()})
+		}
+
+		if versionsErr != nil {
+			fail("versions", versionsErr)
+		} else {
+			fillAppVersions(versions, match, &row)
+		}
+		if err := fillAppLatestBuild(ctx, client, app.ID, rowPlatform, &row); err != nil {
+			fail("builds", err)
+		}
+		if submissionsErr != nil {
+			fail("reviewSubmission", submissionsErr)
+		} else {
+			fillAppReviewSubmission(submissions, match, &row)
+		}
+		if lowStarReviewsErr != nil {
+			fail("lowStarReviews", lowStarReviewsErr)
+		}
+		rows = append(rows, row)
 	}
-	return row
+	return rows
 }
 
-func fillAppVersions(ctx context.Context, client *asc.Client, appID, platform string, row *asc.StatusAppRow) error {
+// openVersionPlatforms returns the sorted platforms of the open versions when
+// there are at least two, and one unfiltered entry otherwise.
+func openVersionPlatforms(versions []asc.Resource[asc.AppStoreVersionAttributes]) []string {
+	var platforms []string
+	for _, version := range versions {
+		if platform := string(version.Attributes.Platform); platform != "" && !slices.Contains(platforms, platform) {
+			platforms = append(platforms, platform)
+		}
+	}
+	if len(platforms) < 2 {
+		return []string{""}
+	}
+	slices.Sort(platforms)
+	return platforms
+}
+
+func fetchOpenAppVersions(ctx context.Context, client *asc.Client, appID, platform string) ([]asc.Resource[asc.AppStoreVersionAttributes], error) {
 	opts := []asc.AppStoreVersionsOption{
 		asc.WithAppStoreVersionsVersionStates(openVersionStates),
 		asc.Limit[asc.AppStoreVersionsOption](200),
@@ -190,11 +234,17 @@ func fillAppVersions(ctx context.Context, client *asc.Client, appID, platform st
 	}
 	resp, err := client.GetAppStoreVersions(ctx, appID, opts...)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return resp.Data, nil
+}
 
+func fillAppVersions(versions []asc.Resource[asc.AppStoreVersionAttributes], match string, row *asc.StatusAppRow) {
 	var live, next []asc.Resource[asc.AppStoreVersionAttributes]
-	for _, version := range resp.Data {
+	for _, version := range versions {
+		if match != "" && string(version.Attributes.Platform) != match {
+			continue
+		}
 		if shared.ResolveAppStoreVersionState(version.Attributes) == "READY_FOR_DISTRIBUTION" {
 			live = append(live, version)
 		} else {
@@ -211,7 +261,6 @@ func fillAppVersions(ctx context.Context, client *asc.Client, appID, platform st
 			}
 		}
 	}
-	return nil
 }
 
 func statusAppVersion(version *asc.Resource[asc.AppStoreVersionAttributes]) *asc.StatusAppVersion {
@@ -259,7 +308,7 @@ func fillAppLatestBuild(ctx context.Context, client *asc.Client, appID, platform
 	return nil
 }
 
-func fillAppReviewSubmission(ctx context.Context, client *asc.Client, appID, platform string, row *asc.StatusAppRow) error {
+func fetchOpenReviewSubmissions(ctx context.Context, client *asc.Client, appID, platform string) ([]asc.ReviewSubmissionResource, error) {
 	opts := []asc.ReviewSubmissionsOption{
 		asc.WithReviewSubmissionsStates(openSubmissionStates),
 		asc.Limit[asc.ReviewSubmissionsOption](50),
@@ -269,11 +318,20 @@ func fillAppReviewSubmission(ctx context.Context, client *asc.Client, appID, pla
 	}
 	resp, err := client.GetReviewSubmissions(ctx, appID, opts...)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	latest := selectLatestReviewSubmission(resp.Data)
+	return resp.Data, nil
+}
+
+func fillAppReviewSubmission(submissions []asc.ReviewSubmissionResource, match string, row *asc.StatusAppRow) {
+	if match != "" {
+		submissions = slices.DeleteFunc(slices.Clone(submissions), func(submission asc.ReviewSubmissionResource) bool {
+			return string(submission.Attributes.Platform) != match
+		})
+	}
+	latest := selectLatestReviewSubmission(submissions)
 	if latest == nil {
-		return nil
+		return
 	}
 	row.ReviewSubmission = &asc.StatusAppReviewSubmission{
 		ID:            latest.ID,
@@ -281,10 +339,9 @@ func fillAppReviewSubmission(ctx context.Context, client *asc.Client, appID, pla
 		Platform:      string(latest.Attributes.Platform),
 		SubmittedDate: latest.Attributes.SubmittedDate,
 	}
-	return nil
 }
 
-func fillAppLowStarReviews(ctx context.Context, client *asc.Client, appID string, since time.Time, row *asc.StatusAppRow) error {
+func fetchAppLowStarReviews(ctx context.Context, client *asc.Client, appID string, since time.Time) (*asc.StatusAppLowStarReviews, error) {
 	resp, err := client.GetReviews(ctx, appID,
 		asc.WithRatings([]int{1, 2}),
 		asc.WithReviewSort("-createdDate"),
@@ -292,14 +349,14 @@ func fillAppLowStarReviews(ctx context.Context, client *asc.Client, appID string
 		asc.Limit[asc.ReviewOption](200),
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	reviews := &asc.StatusAppLowStarReviews{}
 	reachedCursor := false
 	for _, review := range resp.Data {
 		created, ok := shared.ParseRFC3339Date(review.Attributes.CreatedDate)
 		if !ok {
-			return fmt.Errorf("review %q has invalid createdDate %q", review.ID, review.Attributes.CreatedDate)
+			return nil, fmt.Errorf("review %q has invalid createdDate %q", review.ID, review.Attributes.CreatedDate)
 		}
 		if !created.After(since) {
 			reachedCursor = true
@@ -308,6 +365,5 @@ func fillAppLowStarReviews(ctx context.Context, client *asc.Client, appID string
 		reviews.Count++
 	}
 	reviews.Capped = !reachedCursor && strings.TrimSpace(resp.Links.Next) != ""
-	row.LowStarReviews = reviews
-	return nil
+	return reviews, nil
 }
