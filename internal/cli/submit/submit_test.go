@@ -1531,15 +1531,16 @@ func TestVersionHeldByOtherSubmission(t *testing.T) {
 	}
 }
 
-// The submit flow read the open review submissions before it failed, so the
-// holder comes from the error without another read. A still-in-progress
-// conflict can name a submission that is not open, such as one that is
-// CANCELING; its ID must reach --replace-in-review's report.
-func TestSubmissionHoldingVersionWithoutAnotherRead(t *testing.T) {
+// The submit flow read the open review submissions before it failed, so a
+// refusal from that read carries the holder without another read. A
+// still-in-progress conflict can come from a submission submitted after that
+// read, so only the submission it names is read for its state.
+func TestSubmissionHoldingVersionReadsOnlyNamedSubmission(t *testing.T) {
 	tests := []struct {
-		name string
-		err  error
-		want VersionHolder
+		name  string
+		err   error
+		reads map[string]string
+		want  VersionHolder
 	}{
 		{
 			name: "review submission with another build",
@@ -1554,12 +1555,16 @@ func TestSubmissionHoldingVersionWithoutAnotherRead(t *testing.T) {
 					"/v1/reviewSubmissionItems": {{Detail: "appStoreVersions with id version-1 is already in another reviewSubmission with id active-1 still in progress"}},
 				},
 			},
-			want: VersionHolder{ID: "active-1"},
+			reads: map[string]string{"/v1/reviewSubmissions/active-1": `{"data":{"type":"reviewSubmissions","id":"active-1","attributes":{"state":"WAITING_FOR_REVIEW"}}}`},
+			want:  VersionHolder{ID: "active-1", State: asc.ReviewSubmissionStateWaitingForReview},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if body, ok := tt.reads[req.URL.Path]; ok && req.Method == http.MethodGet {
+					return submitJSONResponse(http.StatusOK, body)
+				}
 				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
 				return nil, nil
 			}))
