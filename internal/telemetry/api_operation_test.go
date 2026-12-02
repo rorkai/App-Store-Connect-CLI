@@ -293,7 +293,7 @@ func TestSpoolReadsBackSchemaV5Records(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	records, err := testSpoolStore(path).snapshot(0)
+	records, err := testSpoolStore(path).snapshot()
 	if err != nil {
 		t.Fatalf("snapshot() error = %v", err)
 	}
