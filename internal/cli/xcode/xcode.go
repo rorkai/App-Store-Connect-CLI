@@ -698,8 +698,9 @@ func xcodeInterruptionReason(err error) error {
 
 // classifyXcodeLocalFailure reports failures of the local Xcode toolchain or
 // project selection as validation outcomes instead of asc defects: a project
-// that does not compile or sign, or project flags that do not resolve to one
-// .xcodeproj. Other errors, including timeouts, are returned unchanged.
+// that does not compile or sign, project flags that do not resolve to one
+// .xcodeproj, or a flag value the project cannot accept. Other errors,
+// including timeouts, are returned unchanged.
 func classifyXcodeLocalFailure(err error) error {
 	if err == nil || shared.IsValidationError(err) {
 		return err
@@ -711,6 +712,10 @@ func classifyXcodeLocalFailure(err error) error {
 			code = shared.DiagnosticFileNotFound
 		}
 		return shared.WithDiagnostic(shared.NewValidationError(err), code, project.Flag)
+	}
+	var input *localxcode.InputError
+	if errors.As(err, &input) {
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, input.Flag)
 	}
 	var toolFailure *localxcode.CommandFailureError
 	if errors.As(err, &toolFailure) {

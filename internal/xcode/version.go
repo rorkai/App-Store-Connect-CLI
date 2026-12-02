@@ -381,7 +381,7 @@ func validateLegacyVersionValue(flagName, value string) error {
 		if (char >= '0' && char <= '9') || (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || char == '.' || char == '-' || char == '_' {
 			continue
 		}
-		return fmt.Errorf("%s must contain only ASCII letters, digits, periods, hyphens, and underscores when using agvtool", flagName)
+		return inputErrorf(flagName, "%s must contain only ASCII letters, digits, periods, hyphens, and underscores when using agvtool", flagName)
 	}
 	return nil
 }
@@ -718,7 +718,7 @@ func readBuildSettings(
 	if strings.TrimSpace(target) == "" {
 		targets := buildSettingsTargetNames(buildSettingsOutput)
 		if len(targets) > 1 {
-			return nil, fmt.Errorf("multiple Xcode targets found in build settings (%s); use --target", strings.Join(targets, ", "))
+			return nil, inputErrorf("--target", "multiple Xcode targets found in build settings (%s); use --target", strings.Join(targets, ", "))
 		}
 	}
 
@@ -777,6 +777,18 @@ type ProjectSelectionError struct {
 func (e *ProjectSelectionError) Error() string { return e.message }
 
 func (e *ProjectSelectionError) Unwrap() error { return e.err }
+
+// InputError reports a flag value that the selected project cannot accept.
+type InputError struct {
+	Flag    string
+	message string
+}
+
+func (e *InputError) Error() string { return e.message }
+
+func inputErrorf(flag, format string, args ...any) error {
+	return &InputError{Flag: flag, message: fmt.Sprintf(format, args...)}
+}
 
 // findXcodeproj resolves an explicit .xcodeproj path or finds one in a project dir.
 // Returns an error if zero or multiple .xcodeproj directories are found.

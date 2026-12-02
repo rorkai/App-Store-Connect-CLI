@@ -460,7 +460,7 @@ func (project *structuredVersionProject) selectViewConfiguration(targetName, con
 				targetName = targetNames[0]
 			} else {
 				sort.Strings(targetNames)
-				return nil, fmt.Errorf("multiple Xcode targets found (%s); use --target", strings.Join(targetNames, ", "))
+				return nil, inputErrorf("--target", "multiple Xcode targets found (%s); use --target", strings.Join(targetNames, ", "))
 			}
 		}
 	}
@@ -473,7 +473,7 @@ func (project *structuredVersionProject) selectViewConfiguration(targetName, con
 		candidates = append(candidates, configuration)
 	}
 	if len(candidates) == 0 {
-		return nil, fmt.Errorf("target %q not found", targetName)
+		return nil, inputErrorf("--target", "target %q not found", targetName)
 	}
 	if configurationName == "" {
 		configurationName = candidates[0].defaultName
@@ -481,7 +481,7 @@ func (project *structuredVersionProject) selectViewConfiguration(targetName, con
 			configurationName = candidates[0].name
 		}
 		if configurationName == "" {
-			return nil, fmt.Errorf("multiple configurations found for target %q; use --configuration", targetName)
+			return nil, inputErrorf("--configuration", "multiple configurations found for target %q; use --configuration", targetName)
 		}
 	}
 	for _, configuration := range candidates {
@@ -489,7 +489,7 @@ func (project *structuredVersionProject) selectViewConfiguration(targetName, con
 			return configuration, nil
 		}
 	}
-	return nil, fmt.Errorf("configuration %q not found for target %q", configurationName, targetName)
+	return nil, inputErrorf("--configuration", "configuration %q not found for target %q", configurationName, targetName)
 }
 
 func (project *structuredVersionProject) selectMutationConfigurations(targetName, configurationName string) ([]*versionConfiguration, error) {
@@ -504,7 +504,7 @@ func (project *structuredVersionProject) selectMutationConfigurations(targetName
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("target %q not found", targetName)
+			return nil, inputErrorf("--target", "target %q not found", targetName)
 		}
 	}
 
@@ -520,9 +520,9 @@ func (project *structuredVersionProject) selectMutationConfigurations(targetName
 	}
 	if len(selected) == 0 {
 		if targetName != "" {
-			return nil, fmt.Errorf("configuration %q not found for target %q", configurationName, targetName)
+			return nil, inputErrorf("--configuration", "configuration %q not found for target %q", configurationName, targetName)
 		}
-		return nil, fmt.Errorf("configuration %q not found", configurationName)
+		return nil, inputErrorf("--configuration", "configuration %q not found", configurationName)
 	}
 	return selected, nil
 }
@@ -1306,16 +1306,16 @@ func validateVersionMutationValue(flagName, value string) error {
 		return nil
 	}
 	if strings.ContainsAny(value, "\r\n") {
-		return fmt.Errorf("%s must not contain a newline", flagName)
+		return inputErrorf(flagName, "%s must not contain a newline", flagName)
 	}
 	if strings.ContainsRune(value, '\x00') {
-		return fmt.Errorf("%s must not contain NUL", flagName)
+		return inputErrorf(flagName, "%s must not contain NUL", flagName)
 	}
 	if strings.Contains(value, "//") || strings.Contains(value, "/*") || strings.Contains(value, "*/") {
-		return fmt.Errorf("%s must not contain comment syntax", flagName)
+		return inputErrorf(flagName, "%s must not contain comment syntax", flagName)
 	}
 	if strings.Contains(value, "$(") || strings.Contains(value, "${") {
-		return fmt.Errorf("%s must be a static value without build-setting references", flagName)
+		return inputErrorf(flagName, "%s must be a static value without build-setting references", flagName)
 	}
 	return nil
 }
