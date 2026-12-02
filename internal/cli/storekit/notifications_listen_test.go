@@ -2,6 +2,7 @@ package storekit
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -101,5 +104,98 @@ func TestNotificationReceiverFiltersExternalPurchaseTokenEnvironment(t *testing.
 				t.Fatalf("stdout = %q, want %s", stdout.String(), test.want)
 			}
 		})
+	}
+}
+
+func TestNotificationReceiverDeduplicatesVerifiedReplayAndSanitizesLogs(t *testing.T) {
+	t.Setenv("ASC_PRIVATE_KEY", "secret-key")
+	t.Setenv("ASC_STOREKIT_PRIVATE_KEY", "storekit-secret")
+	t.Setenv("CUSTOM_HOOK_TOKEN", "keep-custom")
+
+	var stdout, stderr bytes.Buffer
+	receiver := &notificationReceiver{
+		out: &stdout, errOut: &stderr, now: time.Now,
+		roots: storekitapi.AppleRootCertPool(),
+		decodeNotification: func(signedPayload string, roots *x509.CertPool, now time.Time) (*asc.StoreKitNotification, error) {
+			return &asc.StoreKitNotification{
+				Verified:         true,
+				NotificationType: "CONSUMPTION_REQUEST",
+				NotificationUUID: "uuid-replay\x1b]52;c;ZmlsZQ==\x07\nforged",
+				BundleID:         "com.example.app",
+				Environment:      "Sandbox",
+			}, nil
+		},
+		execTimeout: time.Minute,
+	}
+
+	envCapturePath := filepath.Join(t.TempDir(), "env.txt")
+	body := `{"signedPayload":"ignored-by-stub"}`
+
+	// First run: fail exec -> UUID must be forgotten so Apple retry still runs, and log must strip ANSI/newlines.
+	receiver.execCommand = "printf '%s\\n' \"$ASC_PRIVATE_KEY|$ASC_STOREKIT_PRIVATE_KEY|$CUSTOM_HOOK_TOKEN\" > '" + envCapturePath + "'; echo '\x1b[31mbad' 1>&2; exit 2"
+	rec1 := httptest.NewRecorder()
+	receiver.ServeHTTP(rec1, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	if rec1.Code != http.StatusInternalServerError {
+		t.Fatalf("first status = %d, want 500", rec1.Code)
+	}
+	envData, err := os.ReadFile(envCapturePath)
+	if err != nil {
+		t.Fatalf("read exec env: %v", err)
+	}
+	if string(envData) != "||keep-custom\n" {
+		t.Fatalf("exec leaked ASC secrets or dropped custom var: %q", string(envData))
+	}
+	if strings.ContainsAny(stderr.String(), "\x1b\x07") || strings.Contains(stderr.String(), "\nforged") {
+		t.Fatalf("stderr contained unsanitized control sequences or forged newline: %q", stderr.String())
+	}
+
+	// Second run: succeeds -> records UUID, stdout emits second line.
+	stdout.Reset()
+	stderr.Reset()
+	countFile := filepath.Join(t.TempDir(), "count")
+	receiver.execCommand = "printf x >> '" + countFile + "'"
+	rec2 := httptest.NewRecorder()
+	receiver.ServeHTTP(rec2, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("second status = %d, want 200 (stderr %q)", rec2.Code, stderr.String())
+	}
+
+	// Third run (replay): acknowledged 200 without re-running exec or re-printing stdout.
+	stdout.Reset()
+	rec3 := httptest.NewRecorder()
+	receiver.ServeHTTP(rec3, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("replay status = %d, want 200", rec3.Code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected duplicate replay not to print stdout, got %q", stdout.String())
+	}
+	countBytes, err := os.ReadFile(countFile)
+	if err != nil || string(countBytes) != "x" {
+		t.Fatalf("expected exec to run once on replay, got %q (%v)", string(countBytes), err)
+	}
+}
+
+func TestPrintServerPageQuotesPaginationToken(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	d := &shared.Deps{IO: &shared.IO{Out: &stdout, ErrOut: &stderr}}
+	outFormat := "json"
+	pretty := false
+	flags := serverReadFlags{output: shared.OutputFlags{Output: &outFormat, Pretty: &pretty}}
+
+	// Safe token with shell metacharacters gets shell-quoted; unsafe control token is omitted.
+	if err := printServerPage(d, []byte(`{"hasMore":true,"revision":"abc;id"}`), flags, transactionInfoTable, false, storekitapi.SignedTransactionPages, "--revision"); err != nil {
+		t.Fatalf("printServerPage(metachar) error: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "--revision 'abc;id'") {
+		t.Fatalf("expected quoted token in stderr, got %q", stderr.String())
+	}
+
+	stderr.Reset()
+	if err := printServerPage(d, []byte(`{"hasMore":true,"revision":"bad\u001b[2Jtoken"}`), flags, transactionInfoTable, false, storekitapi.SignedTransactionPages, "--revision"); err != nil {
+		t.Fatalf("printServerPage(control) error: %v", err)
+	}
+	if strings.Contains(stderr.String(), "\x1b") || strings.Contains(stderr.String(), "--revision") {
+		t.Fatalf("expected unsafe control token to be omitted from stderr, got %q", stderr.String())
 	}
 }

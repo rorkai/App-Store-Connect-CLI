@@ -19,11 +19,18 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
-const notificationsListenExecTimeout = 30 * time.Second
+const (
+	notificationsListenExecTimeout        = 30 * time.Second
+	notificationsListenSeenLimit          = 16384
+	notificationsListenMaxConcurrentExec  = 4
+	notificationsListenMaxExecStderrBytes = 64 << 10
+	notificationsListenExecWaitDelay      = 5 * time.Second
+)
 
 var notificationExecCommand = func(ctx context.Context, command string) *exec.Cmd {
 	return exec.CommandContext(ctx, "sh", "-c", command)
@@ -102,6 +109,7 @@ Examples:
 				out: d.IO.Out, errOut: d.IO.ErrOut, now: d.Now, roots: roots,
 				execCommand: strings.TrimSpace(*execCommand), execTimeout: notificationsListenExecTimeout,
 				bundleID: strings.TrimSpace(*bundleID), environment: wantEnvironment,
+				execSem: make(chan struct{}, notificationsListenMaxConcurrentExec),
 			}
 			server := &http.Server{
 				Handler:           receiver,
@@ -131,14 +139,27 @@ Examples:
 }
 
 type notificationReceiver struct {
-	mu          sync.Mutex
-	out, errOut io.Writer
-	now         func() time.Time
-	roots       *x509.CertPool
-	execCommand string
-	execTimeout time.Duration
-	bundleID    string
-	environment storekitapi.Environment
+	mu                 sync.Mutex
+	out, errOut        io.Writer
+	now                func() time.Time
+	roots              *x509.CertPool
+	decodeNotification func(signedPayload string, roots *x509.CertPool, now time.Time) (*asc.StoreKitNotification, error)
+	execCommand        string
+	execTimeout        time.Duration
+	bundleID           string
+	environment        storekitapi.Environment
+	seen               shared.RecentIDSet
+	execSemOnce        sync.Once
+	execSem            chan struct{}
+}
+
+func (r *notificationReceiver) execSemaphore() chan struct{} {
+	r.execSemOnce.Do(func() {
+		if r.execSem == nil {
+			r.execSem = make(chan struct{}, notificationsListenMaxConcurrentExec)
+		}
+	})
+	return r.execSem
 }
 
 func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -156,28 +177,43 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 		err = fmt.Errorf("request body must be JSON with a signedPayload")
 	}
 	if err != nil {
-		r.logf("storekit notifications listen: rejected request: %v\n", err)
+		r.logf("storekit notifications listen: rejected request: %s\n", asc.SanitizeTerminalText(err.Error()))
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	notification, err := storekitapi.DecodeNotification(token, r.roots, r.now())
+	decodeFn := r.decodeNotification
+	if decodeFn == nil {
+		decodeFn = storekitapi.DecodeNotification
+	}
+	notification, err := decodeFn(token, r.roots, r.now())
 	if err != nil {
-		r.logf("storekit notifications listen: rejected notification: %v\n", err)
+		r.logf("storekit notifications listen: rejected notification: %s\n", asc.SanitizeTerminalText(err.Error()))
 		http.Error(w, "notification failed verification", http.StatusBadRequest)
 		return
 	}
+	safeUUID := asc.SanitizeTerminalText(notification.NotificationUUID)
 	if r.bundleID != "" && notification.BundleID != r.bundleID {
-		r.logf("storekit notifications listen: rejected notification %s: bundleId %q is not %q\n", notification.NotificationUUID, notification.BundleID, r.bundleID)
+		r.logf("storekit notifications listen: rejected notification %s: bundleId %q is not %q\n", safeUUID, asc.SanitizeTerminalText(notification.BundleID), asc.SanitizeTerminalText(r.bundleID))
 		http.Error(w, "notification is for another app", http.StatusBadRequest)
 		return
 	}
 	if r.environment != "" && !strings.EqualFold(notification.Environment, string(r.environment)) {
-		r.logf("storekit notifications listen: rejected notification %s: environment %q is not %q\n", notification.NotificationUUID, notification.Environment, r.environment)
+		r.logf("storekit notifications listen: rejected notification %s: environment %q is not %q\n", safeUUID, asc.SanitizeTerminalText(notification.Environment), r.environment)
 		http.Error(w, "notification is for another environment", http.StatusBadRequest)
 		return
 	}
+	trackReplay := r.roots != nil && notification.NotificationUUID != ""
+	if trackReplay {
+		if _, duplicate := r.seen.Reserve(notification.NotificationUUID, notificationsListenSeenLimit, nil); duplicate {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
 	line, err := json.Marshal(notification)
 	if err != nil {
+		if trackReplay {
+			r.seen.Forget(notification.NotificationUUID)
+		}
 		http.Error(w, "encode notification", http.StatusInternalServerError)
 		return
 	}
@@ -185,11 +221,25 @@ func (r *notificationReceiver) ServeHTTP(w http.ResponseWriter, req *http.Reques
 	fmt.Fprintf(r.out, "%s\n", line)
 	r.mu.Unlock()
 	if r.execCommand != "" {
+		sem := r.execSemaphore()
+		select {
+		case sem <- struct{}{}:
+		case <-req.Context().Done():
+			if trackReplay {
+				r.seen.Forget(notification.NotificationUUID)
+			}
+			http.Error(w, "request canceled", http.StatusServiceUnavailable)
+			return
+		}
 		ctx, cancel := context.WithTimeout(req.Context(), r.execTimeout)
 		err := runNotificationExec(ctx, r.execCommand, line)
 		cancel()
+		<-sem
 		if err != nil {
-			r.logf("storekit notifications listen: exec failed for notification %s: %v\n", notification.NotificationUUID, err)
+			if trackReplay {
+				r.seen.Forget(notification.NotificationUUID)
+			}
+			r.logf("storekit notifications listen: exec failed for notification %s: %s\n", safeUUID, asc.SanitizeTerminalText(err.Error()))
 			http.Error(w, "exec failed", http.StatusInternalServerError)
 			return
 		}
@@ -205,12 +255,14 @@ func (r *notificationReceiver) logf(format string, args ...any) {
 
 func runNotificationExec(ctx context.Context, command string, payload []byte) error {
 	cmd := notificationExecCommand(ctx, command)
+	cmd.Env = shared.SanitizedExecEnvironment()
 	cmd.Stdin = bytes.NewReader(payload)
 	cmd.Stdout = io.Discard
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	cmd.WaitDelay = notificationsListenExecWaitDelay
+	stderr := shared.NewLimitedOutputBuffer(notificationsListenMaxExecStderrBytes)
+	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		if message := strings.TrimSpace(stderr.String()); message != "" {
+		if message := stderr.String(); message != "" {
 			return fmt.Errorf("%w: %s", err, message)
 		}
 		return err

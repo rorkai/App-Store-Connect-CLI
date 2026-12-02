@@ -541,6 +541,63 @@ func TestRunWebhookExecCommandReturnsStderrOnFailure(t *testing.T) {
 	}
 }
 
+func TestRunWebhookExecCommandStripsSecretEnvAndBoundsStderr(t *testing.T) {
+	t.Setenv("WEBHOOK_SECRET", "top-secret-hmac")
+	t.Setenv("ASC_PRIVATE_KEY", "top-secret-key")
+	t.Setenv("HOOK_CUSTOM", "keep-me")
+
+	outPath := filepath.Join(t.TempDir(), "env.txt")
+	cmd := fmt.Sprintf("printf '%%s|%%s|%%s' \"$WEBHOOK_SECRET\" \"$ASC_PRIVATE_KEY\" \"$HOOK_CUSTOM\" > %q", outPath)
+	if err := runWebhookExecCommand(context.Background(), cmd, []byte(`{"id":"evt-1"}`), "WEBHOOK_SECRET"); err != nil {
+		t.Fatalf("runWebhookExecCommand: %v", err)
+	}
+	got, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read env file: %v", err)
+	}
+	if string(got) != "||keep-me" {
+		t.Fatalf("exec env = %q, want ||keep-me", string(got))
+	}
+}
+
+func TestWebhooksServeSanitizesLoggedMetadataAndPrefersSignedBody(t *testing.T) {
+	secret := []byte("signed-secret")
+	var stderr lockedBuffer
+	serveRuntime := &webhookServeRuntime{
+		stderr:        &stderr,
+		now:           time.Now,
+		maxBodyBytes:  webhooksServeDefaultMaxBodyBytes,
+		eventQueue:    make(chan webhookServeEvent, 2),
+		secret:        secret,
+		secretEnvName: "WEBHOOK_SECRET",
+	}
+	handler := serveRuntime.newHandler()
+	body := `{"eventType":"signed\u001b]52;c;abc\u0007Type","id":"signed\nforgedId"}`
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(body))
+
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req.Header.Set(webhooksServeSignatureHeader, webhooksServeSignaturePrefix+hex.EncodeToString(mac.Sum(nil)))
+	req.Header.Set("X-Apple-Event-Type", "unsigned-header-type")
+	req.Header.Set("X-Request-ID", "unsigned-header-id")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", rec.Code)
+	}
+	logged := stderr.String()
+	if strings.ContainsAny(logged, "\x1b\x07") || strings.Contains(logged, "forgedId") && strings.Contains(logged, "\nforged") {
+		t.Fatalf("stderr contained unsanitized escapes/newlines: %q", logged)
+	}
+	if strings.Contains(logged, "unsigned-header") {
+		t.Fatalf("signed mode logged unsigned header metadata: %q", logged)
+	}
+	if !strings.Contains(logged, "signed]52;c;abcType") || !strings.Contains(logged, "signed forgedId") {
+		t.Fatalf("expected sanitized signed metadata in log, got %q", logged)
+	}
+}
+
 // lockedBuffer is a bytes.Buffer that the serve goroutines can write to while
 // the test reads it.
 type lockedBuffer struct {

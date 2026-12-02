@@ -2,7 +2,6 @@ package webhooks
 
 import (
 	"bytes"
-	"container/list"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -36,7 +35,9 @@ const (
 	webhooksServeDefaultQueueSize    = 64
 	webhooksServeDefaultWorkerCount  = 4
 	webhooksServeDefaultExecTimeout  = 30 * time.Second
-	webhooksServeSeenEventLimit      = 1024
+	webhooksServeSeenEventLimit      = 16384
+	webhooksServeMaxExecStderrBytes  = 64 << 10
+	webhooksServeExecWaitDelay       = 5 * time.Second
 	webhooksServeSignatureHeader     = "X-Apple-Signature"
 	webhooksServeSignaturePrefix     = "hmacsha256="
 )
@@ -64,23 +65,23 @@ type webhookServeEvent struct {
 }
 
 type webhookServeRuntime struct {
-	stderrMu     sync.Mutex
-	stderr       io.Writer
-	now          func() time.Time
-	dir          string
-	writeFile    func(path string, reader io.Reader) (int64, error)
-	execCommand  string
-	maxBodyBytes int64
-	eventQueue   chan webhookServeEvent
-	workerCount  int
-	execTimeout  time.Duration
-	queueMu      sync.RWMutex
-	workersWG    sync.WaitGroup
-	fileCounter  uint64
-	secret       []byte
-	seenMu       sync.Mutex
-	seenIDs      map[string]*list.Element
-	seenOrder    *list.List
+	stderrMu      sync.Mutex
+	stderr        io.Writer
+	now           func() time.Time
+	dir           string
+	writeFile     func(path string, reader io.Reader) (int64, error)
+	execCommand   string
+	maxBodyBytes  int64
+	eventQueue    chan webhookServeEvent
+	workerCount   int
+	execTimeout   time.Duration
+	queueMu       sync.RWMutex
+	workerCtx     context.Context
+	workersWG     sync.WaitGroup
+	fileCounter   uint64
+	secret        []byte
+	secretEnvName string
+	seen          shared.RecentIDSet
 }
 
 // newWebhooksServeCommand returns the webhooks serve subcommand.
@@ -144,6 +145,7 @@ Examples:
 			}
 
 			var secret []byte
+			var secretEnvName string
 			secretEnvSet := false
 			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
 			if name := strings.TrimSpace(*secretEnv); secretEnvSet {
@@ -155,6 +157,7 @@ Examples:
 					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", name)
 				}
 				secret = []byte(value)
+				secretEnvName = name
 			}
 
 			eventsDir, err := prepareWebhookServeDirectory(d, *dir)
@@ -183,16 +186,17 @@ Examples:
 			}
 
 			runtime := &webhookServeRuntime{
-				stderr:       d.IO.ErrOut,
-				now:          d.Now,
-				dir:          eventsDir,
-				writeFile:    d.WriteStreamToFile,
-				execCommand:  strings.TrimSpace(*execCommand),
-				maxBodyBytes: *maxBodyBytes,
-				eventQueue:   make(chan webhookServeEvent, webhooksServeDefaultQueueSize),
-				workerCount:  webhooksServeDefaultWorkerCount,
-				execTimeout:  webhooksServeDefaultExecTimeout,
-				secret:       secret,
+				stderr:        d.IO.ErrOut,
+				now:           d.Now,
+				dir:           eventsDir,
+				writeFile:     d.WriteStreamToFile,
+				execCommand:   strings.TrimSpace(*execCommand),
+				maxBodyBytes:  *maxBodyBytes,
+				eventQueue:    make(chan webhookServeEvent, webhooksServeDefaultQueueSize),
+				workerCount:   webhooksServeDefaultWorkerCount,
+				execTimeout:   webhooksServeDefaultExecTimeout,
+				secret:        secret,
+				secretEnvName: secretEnvName,
 			}
 			if secret == nil {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: deliveries are unverified; pass --secret-env to check x-apple-signature")
@@ -280,7 +284,11 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 			return
 		}
 
-		eventType, eventID := extractWebhookServeEventMetadata(req.Header, payload)
+		var headerSource http.Header
+		if r.secret == nil {
+			headerSource = req.Header
+		}
+		eventType, eventID := extractWebhookServeEventMetadata(headerSource, payload)
 		event := webhookServeEvent{
 			ReceivedAt: r.now().UTC(),
 			Payload:    payload,
@@ -288,16 +296,18 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 			EventID:    eventID,
 		}
 
+		safeType := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventType), "unknown"))
+		safeID := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
 		r.logf(
 			"webhooks serve: received event type=%s id=%s bytes=%d\n",
-			firstNonEmpty(strings.TrimSpace(event.EventType), "unknown"),
-			firstNonEmpty(strings.TrimSpace(event.EventID), "unknown"),
+			safeType,
+			safeID,
 			len(payload),
 		)
 
 		enqueued, duplicate := r.enqueueUnseenEvent(event)
 		if duplicate {
-			r.logf("webhooks serve: ignored duplicate event id=%s\n", firstNonEmpty(event.EventID, "unknown"))
+			r.logf("webhooks serve: ignored duplicate event id=%s\n", safeID)
 			writeWebhookServeJSON(w, http.StatusOK, map[string]any{
 				"accepted":  true,
 				"duplicate": true,
@@ -317,11 +327,12 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 	})
 }
 
-func (r *webhookServeRuntime) startWorkers(_ context.Context) {
+func (r *webhookServeRuntime) startWorkers(ctx context.Context) {
 	eventQueue := r.eventQueue
 	if eventQueue == nil {
 		return
 	}
+	r.workerCtx = ctx
 
 	workerCount := r.workerCount
 	if workerCount < 1 {
@@ -369,26 +380,9 @@ func (r *webhookServeRuntime) enqueueUnseenEvent(event webhookServeEvent) (enque
 	if r.secret == nil || id == "" {
 		return r.enqueueEvent(event), false
 	}
-	r.seenMu.Lock()
-	defer r.seenMu.Unlock()
-	if r.seenIDs == nil {
-		r.seenIDs = make(map[string]*list.Element)
-		r.seenOrder = list.New()
-	}
-	if elem, ok := r.seenIDs[id]; ok {
-		r.seenOrder.MoveToFront(elem)
-		return false, true
-	}
-	if !r.enqueueEvent(event) {
-		return false, false
-	}
-	r.seenIDs[id] = r.seenOrder.PushFront(id)
-	if r.seenOrder.Len() > webhooksServeSeenEventLimit {
-		oldest := r.seenOrder.Back()
-		r.seenOrder.Remove(oldest)
-		delete(r.seenIDs, oldest.Value.(string))
-	}
-	return true, false
+	return r.seen.Reserve(id, webhooksServeSeenEventLimit, func() bool {
+		return r.enqueueEvent(event)
+	})
 }
 
 func validWebhookSignature(secret, body []byte, header string) bool {
@@ -407,27 +401,32 @@ func validWebhookSignature(secret, body []byte, header string) bool {
 
 func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
 	failed := false
+	safeID := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
 	if r.dir != "" {
 		path, err := r.writeEventFile(event)
 		if err != nil {
 			failed = true
-			r.logf("webhooks serve: failed to persist event id=%s: %v\n", firstNonEmpty(event.EventID, "unknown"), err)
+			r.logf("webhooks serve: failed to persist event id=%s: %s\n", safeID, asc.SanitizeTerminalText(err.Error()))
 		} else {
-			r.logf("webhooks serve: wrote event payload to %s\n", path)
+			r.logf("webhooks serve: wrote event payload to %s\n", asc.SanitizeTerminalText(path))
 		}
 	}
 
 	if r.execCommand != "" {
-		execCtx := context.Background()
+		baseCtx := r.workerCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		execCtx := baseCtx
 		cancel := func() {}
 		if r.execTimeout > 0 {
-			execCtx, cancel = context.WithTimeout(context.Background(), r.execTimeout)
+			execCtx, cancel = context.WithTimeout(baseCtx, r.execTimeout)
 		}
-		err := runWebhookExecCommand(execCtx, r.execCommand, event.Payload)
+		err := runWebhookExecCommand(execCtx, r.execCommand, event.Payload, r.secretEnvName)
 		cancel()
 		if err != nil {
 			failed = true
-			r.logf("webhooks serve: exec failed for event id=%s: %v\n", firstNonEmpty(event.EventID, "unknown"), err)
+			r.logf("webhooks serve: exec failed for event id=%s: %s\n", safeID, asc.SanitizeTerminalText(err.Error()))
 		}
 	}
 	if failed {
@@ -438,12 +437,7 @@ func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
 // forgetSeenEvent lets a redelivery of an event that failed processing run again.
 func (r *webhookServeRuntime) forgetSeenEvent(event webhookServeEvent) {
 	_, id := extractWebhookServeEventMetadata(nil, event.Payload)
-	r.seenMu.Lock()
-	defer r.seenMu.Unlock()
-	if elem, ok := r.seenIDs[id]; ok {
-		r.seenOrder.Remove(elem)
-		delete(r.seenIDs, id)
-	}
+	r.seen.Forget(id)
 }
 
 func (r *webhookServeRuntime) logf(format string, args ...any) {
@@ -562,16 +556,17 @@ func extractWebhookServeEventMetadata(header http.Header, payload []byte) (strin
 	return eventType, eventID
 }
 
-func runWebhookExecCommand(ctx context.Context, command string, payload []byte) error {
+func runWebhookExecCommand(ctx context.Context, command string, payload []byte, extraStripKeys ...string) error {
 	cmd := webhookExecCommand(ctx, command)
+	cmd.Env = shared.SanitizedExecEnvironment(extraStripKeys...)
 	cmd.Stdin = bytes.NewReader(payload)
 	cmd.Stdout = io.Discard
+	cmd.WaitDelay = webhooksServeExecWaitDelay
 
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderr := shared.NewLimitedOutputBuffer(webhooksServeMaxExecStderrBytes)
+	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message != "" {
+		if message := stderr.String(); message != "" {
 			return fmt.Errorf("%w: %s", err, message)
 		}
 		return err

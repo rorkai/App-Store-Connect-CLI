@@ -59,7 +59,11 @@ func printServerPage(d *shared.Deps, raw json.RawMessage, flags serverReadFlags,
 		return nil
 	}
 	if hasMore, token, err := cursor.HasMore(raw); err == nil && hasMore && token != "" {
-		fmt.Fprintf(d.IO.ErrOut, "Warning: more pages exist (use --paginate or %s %s)\n", tokenFlag, token)
+		if quoted, ok := shared.ShellQuote(token); ok {
+			fmt.Fprintf(d.IO.ErrOut, "Warning: more pages exist (use --paginate or %s %s)\n", tokenFlag, quoted)
+		} else {
+			fmt.Fprintln(d.IO.ErrOut, "Warning: more pages exist (use --paginate)")
+		}
 	}
 	return nil
 }
