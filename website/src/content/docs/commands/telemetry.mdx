@@ -208,13 +208,17 @@ format of upper-case words joined by dots and underscores. The error message,
 detail, title, identifiers, and query values are never sent. `api_error_code`
 is `null` on a successful run and when Apple's response carried no error code,
 and `api_query_params` stays `null` for every command other than `asc api`.
+When Apple Ads or the web session API rejects a request, `api_method` and
+`api_error_code` are recorded the same way and `api_path_template` is always
+`other`, because those paths are not App Store Connect API paths; a request
+sent with `PUT` records none of the three.
 When a request to the App Store Connect API fails without an answer, for
 example because the connection dropped or timed out, `api_method` and
 `api_path_template` name that request the same way and `api_error_code` is
-`null`; the host is never sent, and requests to any other host, such as Apple
-Ads or the web session API, are not recorded. Apart from `asc api`, which
-records its own request as before, a run that succeeds, or fails before any
-App Store Connect API request, sends `api_method`, `api_path_template`, and
+`null`; the host is never sent, and an unanswered request to any other host,
+such as Apple Ads or the web session API, is not recorded. Apart from `asc api`,
+which records its own request as before, a run that succeeds, or fails without
+one of those requests, sends `api_method`, `api_path_template`, and
 `api_error_code` as `null`.
 
 Schema v8 adds `first_run`, which is `true` only on the first event from a new

@@ -18,6 +18,8 @@ type APIError struct {
 	Code        string
 	Details     []APIErrorDetail
 	RateLimit   RateLimit
+
+	requestMethod string
 }
 
 // APIErrorDetail describes one Apple Ads Platform API error detail.
@@ -109,6 +111,20 @@ func formatAPIErrorDetails(details []APIErrorDetail, surfacedCode, surfacedMessa
 	return strings.Join(formatted, "; ")
 }
 
+// RejectedRequest returns the method of the request Apple Ads rejected and the
+// error code it sent. The path is left out: it is not an App Store Connect API
+// path, and it holds campaign, ad group, and ad IDs.
+func (e *APIError) RejectedRequest() (method, code string) {
+	if e == nil {
+		return "", ""
+	}
+	code = strings.TrimSpace(e.MessageCode)
+	if code == "" {
+		code = strings.TrimSpace(e.Code)
+	}
+	return e.requestMethod, code
+}
+
 func (e *APIError) HTTPStatusCode() int {
 	if e == nil {
 		return 0
@@ -120,7 +136,7 @@ func parseError(body []byte, statusCode int) error {
 	return parseErrorForVersion(body, statusCode, nil, "")
 }
 
-func parseErrorForVersion(body []byte, statusCode int, headers http.Header, version APIVersion) error {
+func parseErrorForVersion(body []byte, statusCode int, headers http.Header, version APIVersion) *APIError {
 	if version == APIVersionPlatformV1 {
 		if parsed := parsePlatformError(body, statusCode, headers); parsed != nil {
 			return parsed

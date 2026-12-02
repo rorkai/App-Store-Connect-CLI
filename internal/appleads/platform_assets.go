@@ -94,7 +94,9 @@ func (c *Client) UploadPlatformAsset(ctx context.Context, file *os.File, fileSiz
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, parseErrorForVersion(responseBody, resp.StatusCode, resp.Header, APIVersionPlatformV1)
+		apiErr := parseErrorForVersion(responseBody, resp.StatusCode, resp.Header, APIVersionPlatformV1)
+		apiErr.requestMethod = req.Method
+		return nil, apiErr
 	}
 	if len(strings.TrimSpace(string(responseBody))) == 0 {
 		return RawResponse(`{}`), nil

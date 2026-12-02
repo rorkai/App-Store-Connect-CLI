@@ -247,7 +247,8 @@ type APIError struct {
 	// endpoints return the actionable refusal reason in errors[].detail, while
 	// the general web API error contract intentionally keeps response details
 	// redacted.
-	portalReason string
+	portalReason  string
+	requestMethod string
 }
 
 type sessionInfoStatusError struct {
@@ -350,6 +351,19 @@ func (e *APIError) HTTPStatusCode() int {
 		return 0
 	}
 	return e.Status
+}
+
+// RejectedRequest returns the method of the request Apple rejected and the
+// first error code it sent. The path is left out: it is not an App Store
+// Connect API path, and it holds app and resource IDs.
+func (e *APIError) RejectedRequest() (method, code string) {
+	if e == nil {
+		return "", ""
+	}
+	if codes := extractServiceErrorCodes(e.rawBody); len(codes) > 0 {
+		code = codes[0]
+	}
+	return e.requestMethod, code
 }
 
 // rawResponseBody exposes the body to package-internal helpers only.
@@ -2130,6 +2144,7 @@ func (c *Client) doRequestBaseWithHTTPClient(client *http.Client, ctx context.Co
 			AppleRequestID: appleRequestID,
 			CorrelationKey: correlationKey,
 			rawBody:        respBody,
+			requestMethod:  method,
 		}
 		if isReviewAttachmentMutation(method, path) {
 			apiErr.portalReason = extractWebPortalErrorReason(respBody)
