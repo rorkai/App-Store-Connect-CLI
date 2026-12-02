@@ -252,7 +252,9 @@ Examples:
 
 			if err := writeProfileFile(destPath, content, *force); err != nil {
 				if errors.Is(err, os.ErrExist) {
-					return fmt.Errorf("profiles local install: output file already exists: %w", err)
+					exists := fmt.Errorf("profiles local install: output file %q already exists; pass --force to replace it", destPath)
+					exists = shared.WithJSONRecoveryHint(exists, "A profile with this UUID is already installed. Pass --force only if you intend to replace it.")
+					return shared.WithDiagnostic(shared.NewValidationError(exists), shared.DiagnosticResourceConflict, "--install-dir")
 				}
 				return fmt.Errorf("profiles local install: %w", err)
 			}
