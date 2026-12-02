@@ -107,7 +107,8 @@ Security note:
   Binding to non-loopback hosts requires --allow-remote.
   If you expose this server remotely, treat --exec like local automation with network trigger access.
   With --secret-env, deliveries without a valid x-apple-signature get 401 and
-  repeated notification IDs are acknowledged without running --dir or --exec again.
+  repeated notification IDs are acknowledged without running --dir or --exec again,
+  unless writing to --dir or running --exec failed for the earlier delivery.
 
 Examples:
   asc webhooks serve --port 8787
