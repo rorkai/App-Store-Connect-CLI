@@ -232,3 +232,52 @@ func TestPaginateAllPlatformChangeHistoryMergesNestedChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestPaginateAllPlatformChangeHistoryKeepsDistinctDetailIDsSeparate(t *testing.T) {
+	spec, ok := PlatformEndpointByCommandPath("change-history", "view")
+	if !ok {
+		t.Fatal("missing change-history view endpoint")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Query().Get("offset") {
+		case "0":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"transactionId":"txn-1","changes":[{"field":"name"}]}]}]}`))
+		case "1":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":1,"pageSize":1},"result":[{"detailId":"Campaign.2.txn","details":[{"transactionId":"txn-2","changes":[{"field":"status"}]}]}]}`))
+		case "2":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":2,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"transactionId":"txn-1","changes":[{"field":"dailyBudget"}]}]}]}`))
+		default:
+			t.Fatalf("unexpected offset %q", req.URL.Query().Get("offset"))
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
+	if err != nil {
+		t.Fatalf("PaginateAll() error: %v", err)
+	}
+	var got struct {
+		Result []struct {
+			DetailID string `json:"detailId"`
+			Details  []struct {
+				Changes []json.RawMessage `json:"changes"`
+			} `json:"details"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("Unmarshal() error: %v", err)
+	}
+	if len(got.Result) != 2 {
+		t.Fatalf("result count = %d, want 2: %+v", len(got.Result), got.Result)
+	}
+	if got.Result[0].DetailID != "Campaign.1.txn" || len(got.Result[0].Details[0].Changes) != 2 {
+		t.Fatalf("result[0] = %+v, want Campaign.1.txn with 2 merged changes", got.Result[0])
+	}
+	if got.Result[1].DetailID != "Campaign.2.txn" || len(got.Result[1].Details[0].Changes) != 1 {
+		t.Fatalf("result[1] = %+v, want Campaign.2.txn with 1 change", got.Result[1])
+	}
+}

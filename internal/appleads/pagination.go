@@ -122,7 +122,12 @@ func mergeChangeHistoryResults(dst, src []json.RawMessage) ([]json.RawMessage, e
 		if err != nil {
 			return nil, err
 		}
-		dstIndex := matchingRawObject(dst, "detailId", rawString(srcObject["detailId"]), srcIndex)
+		detailID := rawString(srcObject["detailId"])
+		fallback := srcIndex
+		if detailID != "" {
+			fallback = -1
+		}
+		dstIndex := matchingRawObject(dst, "detailId", detailID, fallback)
 		if dstIndex < 0 {
 			dst = append(dst, srcResult)
 			continue
