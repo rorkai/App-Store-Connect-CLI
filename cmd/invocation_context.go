@@ -218,7 +218,7 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 		fmt.Fprintf(stderr, "Try:\n  %s\nFor help:\n  %s --help\n", suggested, commandName)
 		return "Use " + canonical + ". Run " + canonical + " --help for supported flags."
 	}
-	if name, ok := flagLookupName(flagName); ok && root != nil && root.FlagSet != nil && root.FlagSet.Lookup(name) != nil {
+	if name, ok := flagLookupName(flagName); ok && name != "version" && root != nil && root.FlagSet != nil && root.FlagSet.Lookup(name) != nil {
 		fmt.Fprintf(
 			stderr,
 			"`%s` is a global flag; the flag and any required valid value must appear before the command name.\nFor help:\n  asc --help\n",

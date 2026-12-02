@@ -73,6 +73,39 @@ func TestMisplacedGlobalFlagExplainsRootPlacement(t *testing.T) {
 	}
 }
 
+func TestMisplacedVersionFlagStaysOnTheCommand(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{args: []string{"review", "details-for-version", "--version", "1.0"}, want: "Try:\n  --version-id\n"},
+		{args: []string{"review", "details", "plan", "--version", "1.0"}, want: "Try:\n  --version-id\n"},
+		{args: []string{"status", "--version", "1.0"}, want: "For help:\n  asc status --help\n"},
+	}
+
+	for _, test := range tests {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			var code int
+			stdout, stderr := captureOutput(t, func() {
+				code = rootcmd.Run(test.args, "1.2.3")
+			})
+
+			if code != rootcmd.ExitUsage {
+				t.Fatalf("exit code = %d, want %d", code, rootcmd.ExitUsage)
+			}
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if !strings.Contains(stderr, test.want) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.want)
+			}
+			if strings.Contains(stderr, "global flag") {
+				t.Fatalf("stderr = %q, want no advice to move --version before the command", stderr)
+			}
+		})
+	}
+}
+
 func TestNonGlobalFlagSuggestionIsUnchanged(t *testing.T) {
 	var code int
 	stdout, stderr := captureOutput(t, func() {
