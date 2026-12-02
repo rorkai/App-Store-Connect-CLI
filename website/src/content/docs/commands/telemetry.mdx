@@ -181,8 +181,8 @@ IDs, paths, and flags, is recorded as `other`.
 Leaf and group events set `attempted_child` to `null`. `session_id` is reused only within one CLI
 process and changes the next time `asc` starts.
 
-Schema v6 adds three fields that only `asc api` sets; every other command sends
-them as `null`. `api_method` is `GET`, `POST`, `PATCH`, or `DELETE`.
+Schema v6 adds three fields that only `asc api` set before schema v10; every
+other command sent them as `null`. `api_method` is `GET`, `POST`, `PATCH`, or `DELETE`.
 `api_path_template` is the request path matched against the path templates of
 the App Store Connect API schema embedded in the CLI, with every path parameter
 written `{id}` (for example `/v1/apps/{id}/builds`), or `other` when no template

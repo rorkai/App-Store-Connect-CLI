@@ -9789,3 +9789,32 @@ func TestRejectedRequestIsKeptOnTheAPIError(t *testing.T) {
 		})
 	}
 }
+
+func TestRejectedRequestNamesTheRequestSentBeforeRedirects(t *testing.T) {
+	const sentPath = "/v1/builds/BUILD-ID/relationships/betaGroups"
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == sentPath {
+					http.Redirect(w, r, "/v1/elsewhere", status)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, `{"errors":[{"code":"ENTITY_ERROR.RELATIONSHIP.INVALID","detail":"detail text"}]}`)
+			}))
+			defer server.Close()
+			client := newTestClient(t, nil, jsonResponse(http.StatusOK, "{}"))
+			client.httpClient = server.Client()
+
+			_, err := client.do(context.Background(), http.MethodPost, server.URL+sentPath, strings.NewReader("{}"))
+			apiErr, ok := errors.AsType[*APIError](err)
+			if !ok {
+				t.Fatalf("error = %v, want *APIError", err)
+			}
+			if method, path := apiErr.RejectedRequest(); method != http.MethodPost || path != sentPath {
+				t.Fatalf("RejectedRequest() = %q %q, want %q %q", method, path, http.MethodPost, sentPath)
+			}
+		})
+	}
+}

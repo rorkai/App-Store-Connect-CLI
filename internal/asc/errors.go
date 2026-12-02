@@ -114,11 +114,15 @@ type APIError struct {
 }
 
 func (e *APIError) recordRequest(resp *http.Response) {
-	if resp.Request == nil || resp.Request.URL == nil {
+	req := resp.Request
+	for req != nil && req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	if req == nil || req.URL == nil {
 		return
 	}
-	e.requestMethod = resp.Request.Method
-	e.requestPath = resp.Request.URL.Path
+	e.requestMethod = req.Method
+	e.requestPath = req.URL.Path
 }
 
 // RejectedRequest returns the method and path of the request that produced
