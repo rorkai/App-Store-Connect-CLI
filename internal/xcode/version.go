@@ -334,20 +334,28 @@ func ValidateSetVersion(ctx context.Context, opts SetVersionOptions) error {
 	if project.xcproj != nil {
 		return errXCProjAgvtoolUnsupported
 	}
-	return validateSetVersionLegacy(ctx, opts)
+	return validateLegacyEdit(ctx, opts)
+}
+
+// validateLegacyEdit also requires an existing CURRENT_PROJECT_VERSION before a
+// build-number edit, because agvtool new-version cannot add a missing one.
+func validateLegacyEdit(ctx context.Context, opts SetVersionOptions) error {
+	if err := validateSetVersionLegacy(ctx, opts); err != nil {
+		return err
+	}
+	if strings.TrimSpace(opts.BuildNumber) == "" {
+		return nil
+	}
+	_, err := readLegacyBuildNumber(ctx, opts.ProjectDir)
+	return err
 }
 
 func setVersionLegacy(ctx context.Context, opts SetVersionOptions) (*SetVersionResult, error) {
-	if err := validateSetVersionLegacy(ctx, opts); err != nil {
+	if err := validateLegacyEdit(ctx, opts); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(opts.Target) != "" {
 		return nil, fmt.Errorf("--target is only supported by xcode version view; edit updates the whole project")
-	}
-	if strings.TrimSpace(opts.BuildNumber) != "" {
-		if _, err := readLegacyBuildNumber(ctx, opts.ProjectDir); err != nil {
-			return nil, err
-		}
 	}
 
 	result := &SetVersionResult{ProjectDir: resolvedProjectDir(opts.ProjectDir)}
