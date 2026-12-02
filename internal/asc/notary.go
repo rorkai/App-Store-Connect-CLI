@@ -480,10 +480,42 @@ func validateNotaryS3Credentials(creds S3Credentials) error {
 	if strings.TrimSpace(creds.Bucket) == "" {
 		return fmt.Errorf("S3 bucket is required")
 	}
+	if err := validateNotaryS3Bucket(creds.Bucket); err != nil {
+		return err
+	}
 	if strings.TrimSpace(creds.Object) == "" {
 		return fmt.Errorf("S3 object is required")
 	}
 	return nil
+}
+
+func validateNotaryS3Bucket(bucket string) error {
+	if len(bucket) < 3 || len(bucket) > 63 {
+		return fmt.Errorf("invalid S3 bucket %q: length must be between 3 and 63 characters", bucket)
+	}
+	if strings.Contains(bucket, "..") {
+		return fmt.Errorf("invalid S3 bucket %q: must not contain '..'", bucket)
+	}
+	for i := 0; i < len(bucket); i++ {
+		ch := bucket[i]
+		isLower := ch >= 'a' && ch <= 'z'
+		isDigit := ch >= '0' && ch <= '9'
+		if !isLower && !isDigit && ch != '-' && ch != '.' {
+			return fmt.Errorf("invalid S3 bucket %q: unsupported character %q", bucket, ch)
+		}
+		if (i == 0 || i == len(bucket)-1) && !isLower && !isDigit {
+			return fmt.Errorf("invalid S3 bucket %q: must start and end with lowercase alphanumeric characters", bucket)
+		}
+	}
+	return nil
+}
+
+var newNotaryS3HTTPClient = func() *http.Client {
+	client := newUploadClient()
+	if http.DefaultClient != nil && http.DefaultClient.Transport != nil {
+		client.Transport = http.DefaultClient.Transport
+	}
+	return clientWithoutRedirects(client)
 }
 
 func uploadSinglePartToS3(ctx context.Context, creds S3Credentials, data io.Reader, payloadHash string, contentLength int64, contentType string) error {
@@ -518,7 +550,7 @@ func uploadSinglePartToS3(ctx context.Context, creds S3Credentials, data io.Read
 
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := newNotaryS3HTTPClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("S3 upload failed: %w", err)
 	}
@@ -629,7 +661,7 @@ func createMultipartUpload(ctx context.Context, host, encodedPath string, creds 
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := newNotaryS3HTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("create multipart upload failed: %w", err)
 	}
@@ -675,7 +707,7 @@ func uploadMultipartPart(ctx context.Context, host, encodedPath string, creds S3
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := newNotaryS3HTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("upload part %d failed: %w", partNumber, err)
 	}
@@ -694,7 +726,7 @@ func uploadMultipartPart(ctx context.Context, host, encodedPath string, creds S3
 }
 
 func completeMultipartUpload(ctx context.Context, host, encodedPath string, creds S3Credentials, uploadID string, parts []s3CompletedPart) error {
-	return completeMultipartUploadWithClient(ctx, http.DefaultClient, host, encodedPath, creds, uploadID, parts)
+	return completeMultipartUploadWithClient(ctx, newNotaryS3HTTPClient(), host, encodedPath, creds, uploadID, parts)
 }
 
 func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Client, host, encodedPath string, creds S3Credentials, uploadID string, parts []s3CompletedPart) error {
@@ -823,7 +855,7 @@ func abortMultipartUpload(ctx context.Context, host, encodedPath string, creds S
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := newNotaryS3HTTPClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("abort multipart upload failed: %w", err)
 	}

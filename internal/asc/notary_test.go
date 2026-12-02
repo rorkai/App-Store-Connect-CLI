@@ -581,6 +581,10 @@ func TestUploadToS3_Validation(t *testing.T) {
 		{name: "secret access key", mutate: func(creds *S3Credentials) { creds.SecretAccessKey = "" }, want: "S3 secret access key is required"},
 		{name: "session token", mutate: func(creds *S3Credentials) { creds.SessionToken = "" }, want: "S3 session token is required"},
 		{name: "bucket", mutate: func(creds *S3Credentials) { creds.Bucket = "" }, want: "S3 bucket is required"},
+		{name: "bucket traversal", mutate: func(creds *S3Credentials) { creds.Bucket = "bad..bucket" }, want: "invalid S3 bucket"},
+		{name: "bucket host injection", mutate: func(creds *S3Credentials) { creds.Bucket = "evil.com/path#" }, want: "invalid S3 bucket"},
+		{name: "bucket too short", mutate: func(creds *S3Credentials) { creds.Bucket = "ab" }, want: "length must be between 3 and 63"},
+		{name: "bucket leading dot", mutate: func(creds *S3Credentials) { creds.Bucket = ".leading-dot" }, want: "must start and end with lowercase alphanumeric"},
 		{name: "object", mutate: func(creds *S3Credentials) { creds.Object = "" }, want: "S3 object is required"},
 	}
 
@@ -1198,5 +1202,37 @@ func TestDownloadNotarizationLogRejectsBadResponses(t *testing.T) {
 				t.Fatalf("error leaks the signature: %v", err)
 			}
 		})
+	}
+}
+
+func TestNotaryS3HTTPClientRefusesRedirects(t *testing.T) {
+	var followed atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		followed.Store(true)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+
+	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/steal", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirectServer.Close)
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, redirectServer.URL+"/archive.zip", strings.NewReader("zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 secret")
+	req.Header.Set("X-Amz-Security-Token", "secret-session-token")
+	resp, err := newNotaryS3HTTPClient().Do(req)
+	if err != nil {
+		t.Fatalf("Do() error = %v, want 307 non-redirect response", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d, want 307", resp.StatusCode)
+	}
+	if followed.Load() {
+		t.Fatal("expected S3 HTTP client not to follow redirects or forward credentials")
 	}
 }
