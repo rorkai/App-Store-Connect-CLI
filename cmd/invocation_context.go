@@ -20,6 +20,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -841,7 +842,7 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		return eventContext
 	}
 	switch {
-	case errors.Is(err, shared.ErrMissingAuth), errors.Is(err, appleads.ErrMissingCredentials):
+	case errors.Is(err, shared.ErrMissingAuth), errors.Is(err, appleads.ErrMissingCredentials), errors.Is(err, storekit.ErrMissingCredentials):
 		eventContext.FailureStage = telemetry.FailureStageValidation
 	case shared.IsValidationError(err), errors.Is(err, shared.ErrPending):
 		eventContext.FailureStage = telemetry.FailureStageValidation
@@ -872,7 +873,7 @@ func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventCon
 	switch {
 	case errors.Is(err, context.Canceled):
 		return telemetry.OutcomeCancelled
-	case errors.Is(err, shared.ErrMissingAuth), errors.Is(err, appleads.ErrMissingCredentials), errors.Is(err, webcore.ErrInvalidAppleAccountCredentials), exitCode == ExitAuth:
+	case errors.Is(err, shared.ErrMissingAuth), errors.Is(err, appleads.ErrMissingCredentials), errors.Is(err, storekit.ErrMissingCredentials), errors.Is(err, webcore.ErrInvalidAppleAccountCredentials), exitCode == ExitAuth:
 		return telemetry.OutcomeAuthError
 	case shared.IsValidationError(err), errors.Is(err, shared.ErrPending):
 		return telemetry.OutcomeExpectedNegative
