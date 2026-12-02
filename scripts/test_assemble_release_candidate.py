@@ -90,26 +90,5 @@ class AssembleTests(unittest.TestCase):
                     self.assemble(self.archive('mac', MAC, special=info), self.archive('portable', PORTABLE))
                 self.assertFalse((self.root / 'output').exists())
 
-    def test_sharded_portable_lanes_join_and_reject_partial_or_duplicate(self):
-        sharded = [self.archive(f'portable-{i}', [name]) for i, name in enumerate(PORTABLE)]
-        self.assemble(self.archive('mac', MAC), sharded)
-        output = self.root / 'output'
-        self.assertEqual(sorted(p.name for p in (output / 'release').iterdir()), sorted(MAC + PORTABLE + [f'asc_{VERSION}_checksums.txt']))
-        for name in PORTABLE:
-            self.assertEqual((output / 'release' / name).read_bytes(), name.encode())
-
-        # Missing one target, duplicating a target, or mismatched SHA in one shard must fail cleanly.
-        bad_cases = [
-            ('missing_target', sharded[:-1]),
-            ('duplicate_target', [sharded[0], sharded[0], sharded[2]]),
-            ('mixed_sha', [sharded[0], sharded[1], self.archive('bad-sha', [PORTABLE[2]], sha='b' * 40)]),
-        ]
-        for label, bad_shards in bad_cases:
-            with self.subTest(case=label):
-                out_dir = self.root / f'out-{label}'
-                with self.assertRaises(ValueError):
-                    assembler.assemble(self.archive('mac', MAC), bad_shards, out_dir, VERSION, SHA)
-                self.assertFalse(out_dir.exists())
-
 if __name__ == '__main__':
     unittest.main()

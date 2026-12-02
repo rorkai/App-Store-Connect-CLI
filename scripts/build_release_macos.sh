@@ -9,18 +9,18 @@ if [ -z "${FIDO2_DEPS_DIR:-}" ]; then
   FIDO2_DEPS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/asc-release-fido2.XXXXXX")
   trap 'rm -rf -- "$FIDO2_DEPS_DIR"' EXIT
 fi
-jobs=${GOMAXPROCS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 3)}
+jobs=${GOMAXPROCS:-3}
 COMMIT=$(git rev-parse --short HEAD)
 DATE=$(git show -s --format=%cI HEAD)
 export MACOSX_DEPLOYMENT_TARGET=13.0 PKG_CONFIG_PATH=""
 for arch in amd64 arm64; do
   prefix="$FIDO2_DEPS_DIR/$arch"
-  python3 scripts/build_fido2_deps.py --arch "$arch" --prefix "$prefix" --download-dir "$FIDO2_DEPS_DIR/_downloads" --jobs "$jobs"
+  python3 scripts/build_fido2_deps.py --arch "$arch" --prefix "$prefix" --jobs "$jobs"
   PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" \
     CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0 -I$prefix/include" \
     CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0 -L$prefix/lib" \
     CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" \
-    go build -p="$jobs" -tags fido2 -trimpath \
+    go build -p=1 -tags fido2 -trimpath \
       -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
       -o "$release_dir/asc_${VERSION}_macOS_${arch}" .
   binary="$release_dir/asc_${VERSION}_macOS_${arch}"
@@ -36,6 +36,6 @@ PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" \
   CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0 -I$prefix/include" \
   CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0 -L$prefix/lib" \
   CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" ASC_BYPASS_KEYCHAIN=1 \
-  go test -tags fido2 -p="$jobs" -parallel="$jobs" ./internal/securitykey -count=1
+  go test -tags fido2 -p=1 -parallel="$jobs" ./internal/securitykey -count=1
 ASC_BYPASS_KEYCHAIN=1 "$release_dir/asc_${VERSION}_macOS_${arch}" --version
 ASC_BYPASS_KEYCHAIN=1 "$release_dir/asc_${VERSION}_macOS_${arch}" docs show third-party-notices >/dev/null
