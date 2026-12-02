@@ -699,3 +699,18 @@ func TestWithTransportKeepsTheRequestTimeout(t *testing.T) {
 		t.Fatalf("timeout = %v, default client timeout = %v, want 17s for both", client.httpClient.Timeout, withDefault.httpClient.Timeout)
 	}
 }
+
+func TestAppleAdsAPIErrorSanitizesTerminalSequences(t *testing.T) {
+	err := &APIError{
+		StatusCode:  400,
+		MessageCode: "BAD\x1b[31m",
+		Message:     "oops\x1b]0;pwn\x07\u202e",
+		Details:     []APIErrorDetail{{Code: "D\x1b[0m", Message: "detail\U000E0001"}},
+	}
+	msg := err.Error()
+	for _, forbidden := range []string{"\x1b", "\x07", "\u202e", "\U000E0001"} {
+		if strings.Contains(msg, forbidden) {
+			t.Fatalf("APIError.Error() left unsafe sequence %q in %q", forbidden, msg)
+		}
+	}
+}

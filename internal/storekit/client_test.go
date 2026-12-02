@@ -296,3 +296,13 @@ func TestWithTransportKeepsTheRequestTimeout(t *testing.T) {
 		t.Fatalf("timeout = %v, default client timeout = %v, want 17s for both", client.httpClient.Timeout, withDefault.httpClient.Timeout)
 	}
 }
+
+func TestParseAPIErrorSanitizesTerminalSequences(t *testing.T) {
+	err := parseAPIError([]byte(`{"errorCode":"401\u001b[31m","errorMessage":"bad\u001b]0;pwn\x07msg\u202e"}`), http.StatusUnauthorized, "")
+	msg := err.Error()
+	for _, forbidden := range []string{"\x1b", "\x07", "\u202e"} {
+		if strings.Contains(msg, forbidden) {
+			t.Fatalf("APIError.Error() left unsafe sequence %q in %q", forbidden, msg)
+		}
+	}
+}

@@ -317,8 +317,10 @@ func FormatCommandStderr(path string, err error) string {
 	if ce.Message == "" {
 		return ""
 	}
-	if ce.Hint == "" {
-		return fmt.Sprintf("Error: %s\n", ce.Message)
+	message := asc.SanitizeTerminalTextPreservingNewlines(ce.Message)
+	hint := asc.SanitizeTerminalTextPreservingNewlines(ce.Hint)
+	if hint == "" {
+		return fmt.Sprintf("Error: %s\n", message)
 	}
-	return fmt.Sprintf("Error: %s\nHint: %s\n", ce.Message, ce.Hint)
+	return fmt.Sprintf("Error: %s\nHint: %s\n", message, hint)
 }

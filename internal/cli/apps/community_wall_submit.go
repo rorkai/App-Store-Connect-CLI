@@ -216,10 +216,10 @@ Examples:
 			}
 
 			for _, warning := range result.Warnings {
-				fmt.Fprintf(d.IO.ErrOut, "Warning: %s\n", warning)
+				fmt.Fprintf(d.IO.ErrOut, "Warning: %s\n", asc.SanitizeTerminalText(warning))
 			}
 			if result.PullRequestURL != "" {
-				fmt.Fprintf(d.IO.ErrOut, "Pull request created: #%d %s\n", result.PullRequestNumber, result.PullRequestURL)
+				fmt.Fprintf(d.IO.ErrOut, "Pull request created: #%d %s\n", result.PullRequestNumber, asc.SanitizeTerminalText(result.PullRequestURL))
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -889,7 +889,7 @@ func (client communityWallGitHubClientAPI) currentUserLogin(ctx context.Context)
 		return "", err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch GitHub user: %s", strings.TrimSpace(string(body)))
+		return "", fmt.Errorf("failed to fetch GitHub user: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 
 	var user communityWallGitHubUser
@@ -917,7 +917,7 @@ func (client communityWallGitHubClientAPI) repo(ctx context.Context, owner, repo
 	case http.StatusNotFound:
 		return nil, nil
 	default:
-		return nil, fmt.Errorf("failed to inspect fork %s/%s: %s", owner, repo, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("failed to inspect fork %s/%s: %s", owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 }
 
@@ -927,7 +927,7 @@ func (client communityWallGitHubClientAPI) createFork(ctx context.Context, owner
 		return err
 	}
 	if status != http.StatusAccepted && status != http.StatusCreated {
-		return fmt.Errorf("failed to create fork: %s", strings.TrimSpace(string(body)))
+		return fmt.Errorf("failed to create fork: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 	return nil
 }
@@ -994,7 +994,7 @@ func (client communityWallGitHubClientAPI) refSHA(ctx context.Context, owner, re
 		return "", err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("failed to fetch Git ref %s for %s/%s: %s", ref, owner, repo, strings.TrimSpace(string(body)))
+		return "", fmt.Errorf("failed to fetch Git ref %s for %s/%s: %s", ref, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 
 	var payload communityWallGitHubRef
@@ -1016,7 +1016,7 @@ func (client communityWallGitHubClientAPI) createBranch(ctx context.Context, own
 		return err
 	}
 	if status != http.StatusCreated {
-		return fmt.Errorf("failed to create branch %s in %s/%s: %s", branch, owner, repo, strings.TrimSpace(string(body)))
+		return fmt.Errorf("failed to create branch %s in %s/%s: %s", branch, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 	return nil
 }
@@ -1027,7 +1027,7 @@ func (client communityWallGitHubClientAPI) fileContents(ctx context.Context, own
 		return nil, "", err
 	}
 	if status != http.StatusOK {
-		return nil, "", fmt.Errorf("failed to fetch %s from %s/%s: %s", path, owner, repo, strings.TrimSpace(string(body)))
+		return nil, "", fmt.Errorf("failed to fetch %s from %s/%s: %s", path, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 
 	var payload communityWallGitHubContent
@@ -1056,7 +1056,7 @@ func (client communityWallGitHubClientAPI) updateFile(ctx context.Context, owner
 		return err
 	}
 	if status != http.StatusOK && status != http.StatusCreated {
-		return fmt.Errorf("failed to update %s in %s/%s: %s", path, owner, repo, strings.TrimSpace(string(body)))
+		return fmt.Errorf("failed to update %s in %s/%s: %s", path, owner, repo, strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 	return nil
 }
@@ -1072,7 +1072,7 @@ func (client communityWallGitHubClientAPI) createPullRequest(ctx context.Context
 		return nil, err
 	}
 	if status != http.StatusCreated {
-		return nil, fmt.Errorf("failed to create pull request: %s", strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("failed to create pull request: %s", strings.TrimSpace(asc.SanitizeTerminalText(string(body))))
 	}
 
 	var pullRequest communityWallGitHubPullRequest

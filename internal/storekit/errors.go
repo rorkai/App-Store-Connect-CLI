@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // APIError describes an error returned by the Retention Messaging API.
@@ -24,12 +26,12 @@ func (e *APIError) Error() string {
 		return ""
 	}
 	parts := []string{fmt.Sprintf("StoreKit API HTTP %d", e.StatusCode)}
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	if code := strings.TrimSpace(asc.SanitizeTerminalText(e.Code)); code != "" {
+		parts = append(parts, code)
 	}
-	message := strings.TrimSpace(e.Message)
+	message := strings.TrimSpace(asc.SanitizeTerminalText(e.Message))
 	if message == "" {
-		message = strings.TrimSpace(e.Body)
+		message = strings.TrimSpace(asc.SanitizeTerminalText(e.Body))
 	}
 	if message == "" {
 		message = http.StatusText(e.StatusCode)
@@ -55,8 +57,8 @@ func parseAPIError(body []byte, statusCode int, retryAfter string) error {
 	_ = json.Unmarshal(body, &response)
 	err := &APIError{
 		StatusCode: statusCode,
-		Code:       decodeErrorCode(response.Code),
-		Message:    strings.TrimSpace(response.Message),
+		Code:       strings.TrimSpace(asc.SanitizeTerminalText(decodeErrorCode(response.Code))),
+		Message:    strings.TrimSpace(asc.SanitizeTerminalText(response.Message)),
 		Body:       sanitizedBody(body),
 	}
 	if milliseconds, parseErr := strconv.ParseInt(strings.TrimSpace(retryAfter), 10, 64); parseErr == nil && milliseconds > 0 {
@@ -84,7 +86,7 @@ func decodeErrorCode(raw json.RawMessage) string {
 }
 
 func sanitizedBody(body []byte) string {
-	value := strings.TrimSpace(string(body))
+	value := strings.TrimSpace(asc.SanitizeTerminalText(string(body)))
 	if len(value) > 4096 {
 		return value[:4096]
 	}

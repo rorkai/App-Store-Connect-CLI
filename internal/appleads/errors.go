@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 // APIError describes an Apple Ads API error response.
@@ -50,17 +52,20 @@ func (e *APIError) Error() string {
 	if e.StatusCode > 0 {
 		parts = append(parts, fmt.Sprintf("HTTP %d", e.StatusCode))
 	}
-	if strings.TrimSpace(e.MessageCode) != "" {
-		parts = append(parts, e.MessageCode)
-	} else if strings.TrimSpace(e.Code) != "" {
-		parts = append(parts, e.Code)
+	messageCode := strings.TrimSpace(asc.SanitizeTerminalText(e.MessageCode))
+	code := strings.TrimSpace(asc.SanitizeTerminalText(e.Code))
+	field := strings.TrimSpace(asc.SanitizeTerminalText(e.Field))
+	if messageCode != "" {
+		parts = append(parts, messageCode)
+	} else if code != "" {
+		parts = append(parts, code)
 	}
-	if strings.TrimSpace(e.Field) != "" {
-		parts = append(parts, e.Field)
+	if field != "" {
+		parts = append(parts, field)
 	}
-	message := strings.TrimSpace(e.Message)
+	message := strings.TrimSpace(asc.SanitizeTerminalText(e.Message))
 	if message == "" {
-		message = strings.TrimSpace(e.Detail)
+		message = strings.TrimSpace(asc.SanitizeTerminalText(e.Detail))
 	}
 	if message == "" {
 		message = http.StatusText(e.StatusCode)
@@ -68,12 +73,12 @@ func (e *APIError) Error() string {
 	if message != "" {
 		parts = append(parts, message)
 	}
-	surfacedCode := strings.TrimSpace(e.MessageCode)
+	surfacedCode := messageCode
 	if surfacedCode == "" {
-		surfacedCode = strings.TrimSpace(e.Code)
+		surfacedCode = code
 	}
 	if surfacedCode == "" {
-		surfacedCode = strings.TrimSpace(e.Field)
+		surfacedCode = field
 	}
 	if details := formatAPIErrorDetails(e.Details, surfacedCode, message); details != "" {
 		parts = append(parts, details)
@@ -88,8 +93,8 @@ func formatAPIErrorDetails(details []APIErrorDetail, surfacedCode, surfacedMessa
 	formatted := make([]string, 0, len(details))
 	for _, detail := range details {
 		parts := make([]string, 0, 3)
-		code := strings.TrimSpace(detail.Code)
-		message := strings.TrimSpace(detail.Message)
+		code := strings.TrimSpace(asc.SanitizeTerminalText(detail.Code))
+		message := strings.TrimSpace(asc.SanitizeTerminalText(detail.Message))
 		alreadySurfaced := code == strings.TrimSpace(surfacedCode) && message == strings.TrimSpace(surfacedMessage)
 		if !alreadySurfaced {
 			if code != "" {
@@ -101,7 +106,7 @@ func formatAPIErrorDetails(details []APIErrorDetail, surfacedCode, surfacedMessa
 		}
 		if len(detail.Info) > 0 {
 			if info, err := json.Marshal(detail.Info); err == nil {
-				parts = append(parts, string(info))
+				parts = append(parts, asc.SanitizeTerminalText(string(info)))
 			}
 		}
 		if len(parts) > 0 {
@@ -219,7 +224,7 @@ func rateLimitFromHeaders(headers http.Header) RateLimit {
 }
 
 func sanitizeErrorBody(body []byte) string {
-	sanitized := strings.TrimSpace(string(body))
+	sanitized := strings.TrimSpace(asc.SanitizeTerminalText(string(body)))
 	if sanitized == "" {
 		return ""
 	}
