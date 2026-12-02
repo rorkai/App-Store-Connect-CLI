@@ -253,6 +253,14 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantStderr:    "CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode",
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 		},
+		{
+			name:          "legacy version edit without a build number setting",
+			args:          []string{"xcode", "version", "edit", "--project", legacyProject, "--build-number", "5"},
+			fakeXcode:     true,
+			agvtool:       agvtoolWithoutBuildNumber,
+			wantStderr:    "CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
