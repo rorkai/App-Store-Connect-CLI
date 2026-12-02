@@ -1124,7 +1124,7 @@ jobs:
     name: Submit WinGet package
     needs: publish
     if: always() && needs.publish.result == 'success'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: read
@@ -1286,22 +1286,21 @@ jobs:
           # every attempt starts from scratch. Keep the token out of retry log lines.
           clone_winget_fork() {
             rm -rf winget-pkgs &&
-              git clone --filter=blob:none --sparse "https://x-access-token:${GH_TOKEN}@github.com/${WINGET_FORK_OWNER}/winget-pkgs.git" winget-pkgs
+              git clone --filter=tree:0 --single-branch --branch master --no-tags --sparse "https://x-access-token:${GH_TOKEN}@github.com/${WINGET_FORK_OWNER}/winget-pkgs.git" winget-pkgs
           }
           retry_transient clone_winget_fork
           cd winget-pkgs
           git remote add upstream https://github.com/microsoft/winget-pkgs.git
-          retry_transient git fetch origin master
-          retry_transient git fetch upstream master
+          retry_transient git fetch --filter=tree:0 --no-tags upstream master
           if ! git merge-base --is-ancestor origin/master upstream/master; then
             echo "::error::The WinGet fork master branch is not an ancestor of upstream/master"
             exit 1
           fi
 
-          retry_transient git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}" || true
+          retry_transient git fetch --filter=tree:0 --no-tags origin "${BRANCH}:refs/remotes/origin/${BRANCH}" || true
           BRANCH_EXISTS=0
-          # The blob:none clone fetches missing objects lazily, so checkout and
-          # sparse-checkout are network calls too. -B keeps a retried checkout
+          # The tree:0 clone fetches missing trees and blobs lazily, so checkout
+          # and sparse-checkout are network calls too. -B keeps a retried checkout
           # idempotent when the first attempt created the branch before failing.
           if git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
             BRANCH_EXISTS=1
@@ -1312,6 +1311,9 @@ jobs:
           fi
           retry_transient git sparse-checkout set "manifests/r/Rorkai/ASC"
 
+          # Pre-warm any lazy tree fetches under retry_transient so verify_winget_scope
+          # never fails due to a transient promisor fetch while remaining strict/unretried.
+          retry_transient git diff --name-only -z upstream/master...HEAD >/dev/null
           verify_winget_scope() {
             unexpected_paths=()
             while IFS= read -r -d '' changed_path; do
