@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"math/big"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"howett.net/plist"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
@@ -208,6 +210,54 @@ func TestProfilesLocalInstall_ForceActionIsReplacedWhenExisting(t *testing.T) {
 	}
 	if result.Action != "replaced" {
 		t.Fatalf("action=%q, want %q", result.Action, "replaced")
+	}
+}
+
+func TestProfilesLocalInstall_ExistingProfileIsRefusedWithForceHint(t *testing.T) {
+	installDir := t.TempDir()
+	uuid := "00000000-0000-0000-0000-0000000000AE"
+
+	sourcePath := filepath.Join(t.TempDir(), "profile.mobileprovision")
+	sourceBytes := buildMobileprovision(t, uuid, "Test Profile", time.Now().Add(24*time.Hour))
+	if err := os.WriteFile(sourcePath, sourceBytes, 0o600); err != nil {
+		t.Fatalf("WriteFile(sourcePath) error: %v", err)
+	}
+	destPath := filepath.Join(installDir, uuid+".mobileprovision")
+	if err := os.WriteFile(destPath, []byte("preexisting"), 0o600); err != nil {
+		t.Fatalf("WriteFile(destPath) error: %v", err)
+	}
+
+	stdout, _, runErr := runRootWithDeps(t, nil,
+		"profiles", "local", "install",
+		"--path", sourcePath,
+		"--install-dir", installDir,
+	)
+	if runErr == nil {
+		t.Fatal("expected a refusal for an installed profile")
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	want := fmt.Sprintf("profiles local install: output file %q already exists; pass --force to replace it", destPath)
+	if runErr.Error() != want {
+		t.Fatalf("error=%q, want %q", runErr.Error(), want)
+	}
+	if !shared.IsValidationError(runErr) {
+		t.Fatalf("expected a validation error, got %T", runErr)
+	}
+	diagnostic, ok := shared.DiagnosticFromError(runErr)
+	if !ok || diagnostic.Code != shared.DiagnosticResourceConflict || diagnostic.Parameter != "--install-dir" {
+		t.Fatalf("diagnostic=%+v ok=%v", diagnostic, ok)
+	}
+	if hint := shared.JSONRecoveryHint(runErr); !strings.Contains(hint, "--force") {
+		t.Fatalf("JSON hint=%q, want --force", hint)
+	}
+	kept, err := os.ReadFile(destPath)
+	if err != nil {
+		t.Fatalf("ReadFile(destPath) error: %v", err)
+	}
+	if string(kept) != "preexisting" {
+		t.Fatalf("installed profile was changed: %q", kept)
 	}
 }
 
