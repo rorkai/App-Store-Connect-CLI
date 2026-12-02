@@ -9763,3 +9763,29 @@ func TestCreateCiWorkflowRawPreservesDisabledState(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectedRequestIsKeptOnTheAPIError(t *testing.T) {
+	for _, status := range []int{http.StatusUnprocessableEntity, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			client := newTestClient(t, nil, jsonResponse(http.StatusOK, "{}"))
+			client.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				response := jsonResponse(status, `{"errors":[{"code":"ENTITY_ERROR.RELATIONSHIP.INVALID","detail":"detail text"}]}`)
+				response.Request = req
+				return response, nil
+			})}
+
+			_, err := client.do(context.Background(), http.MethodPost, "/v1/builds/BUILD-ID/relationships/betaGroups", strings.NewReader("{}"))
+			apiErr, ok := errors.AsType[*APIError](err)
+			if !ok {
+				t.Fatalf("error = %v, want *APIError", err)
+			}
+			method, path := apiErr.RejectedRequest()
+			if method != http.MethodPost || path != "/v1/builds/BUILD-ID/relationships/betaGroups" {
+				t.Fatalf("RejectedRequest() = %q %q", method, path)
+			}
+			if strings.Contains(err.Error(), "BUILD-ID") {
+				t.Fatalf("error text carries the request path: %v", err)
+			}
+		})
+	}
+}

@@ -106,6 +106,25 @@ type APIError struct {
 	Remediation string
 
 	bearerTokenRejected bool
+	// requestMethod and requestPath name the request Apple rejected. They hold
+	// real identifiers, so they never reach Error(); RejectedRequest hands
+	// them to telemetry, which reduces them to a schema template.
+	requestMethod string
+	requestPath   string
+}
+
+func (e *APIError) recordRequest(resp *http.Response) {
+	if resp.Request == nil || resp.Request.URL == nil {
+		return
+	}
+	e.requestMethod = resp.Request.Method
+	e.requestPath = resp.Request.URL.Path
+}
+
+// RejectedRequest returns the method and path of the request that produced
+// this error, or empty strings when the error did not come from a request.
+func (e *APIError) RejectedRequest() (method, path string) {
+	return e.requestMethod, e.requestPath
 }
 
 // requiredAgreementRemediation explains a 403 that no key permission can fix.

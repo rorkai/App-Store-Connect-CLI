@@ -281,7 +281,7 @@ func TestEmitMarksOnlyTheFirstEventOfANewLocalInstall(t *testing.T) {
 	EmitWithContext("asc builds list", "1.2.3", time.Millisecond, 0, EventContext{InvocationShape: InvocationShapeLeaf})
 
 	first := spooledWire(t, 0)
-	if first["schema_version"] != float64(9) || first["first_run"] != true {
+	if first["schema_version"] != float64(10) || first["first_run"] != true {
 		t.Fatalf("first event = %v, want schema 9 with first_run true", first)
 	}
 	for _, key := range []string{"upload_phase", "upload_size_bucket"} {

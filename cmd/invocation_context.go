@@ -13,6 +13,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/registry"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -809,6 +810,10 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		// that report it as a usage error keep their own classification above.
 		eventContext.DiagnosticCode = string(shared.DiagnosticInvalidInput)
 		eventContext.FailureParameter = strings.TrimSpace(ambiguous.Flag)
+	}
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+		eventContext.APIMethod, eventContext.APIPath = apiErr.RejectedRequest()
+		eventContext.APIErrorCode = apiErr.Code
 	}
 	if shared.IsLocalProcessFailure(err) {
 		// A local child status never describes an API result, even when the

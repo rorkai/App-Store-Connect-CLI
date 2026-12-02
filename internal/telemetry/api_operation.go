@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -13,13 +14,19 @@ const (
 	apiOperationOther = "other"
 	apiQueryCursor    = "cursor"
 	maxAPIQueryParams = 64
+
+	maxAPIErrorCodeLength = 100
 )
 
-// apiOperationFields reduces what `asc api` parsed to the three schema v6
-// fields. Every other command, and an `asc api` invocation that failed before
-// its METHOD and PATH were parsed, sends all three as null.
-func apiOperationFields(family string, eventContext EventContext) (*string, *string, *[]string) {
-	if family != apiCommandFamily {
+var apiErrorCodePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*(\.[A-Z][A-Z0-9_]*)*$`)
+
+// apiOperationFields reduces the request an invocation made to the three
+// schema v6 fields: what `asc api` parsed, or, for any command that failed, the
+// request App Store Connect rejected. A successful run of another command, and
+// an `asc api` invocation that failed before its METHOD and PATH were parsed,
+// send all three as null.
+func apiOperationFields(family string, exitCode int, eventContext EventContext) (*string, *string, *[]string) {
+	if family != apiCommandFamily && exitCode == 0 {
 		return nil, nil, nil
 	}
 	method, ok := classifyAPIMethod(eventContext.APIMethod)
@@ -94,4 +101,20 @@ func classifyAPIQueryParams(names []string) ([]string, bool) {
 		params = params[:maxAPIQueryParams]
 	}
 	return params, true
+}
+
+// classifyAPIErrorCode returns the error code App Store Connect sent when it
+// is in Apple's code format, upper-case words joined by dots and underscores
+// (for example ENTITY_ERROR.ATTRIBUTE.INVALID), and "other" for anything else,
+// so an error message or identifier that ends up in a code never leaves the
+// process.
+func classifyAPIErrorCode(raw string) *string {
+	code := strings.TrimSpace(raw)
+	if code == "" {
+		return nil
+	}
+	if len(code) > maxAPIErrorCodeLength || !apiErrorCodePattern.MatchString(code) {
+		code = apiOperationOther
+	}
+	return &code
 }
