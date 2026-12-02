@@ -73,6 +73,25 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 		}
 	}
 
+	versionedDir := t.TempDir()
+	versionedProject := filepath.Join(versionedDir, "Demo.xcodeproj")
+	if err := os.Mkdir(versionedProject, 0o755); err != nil {
+		t.Fatalf("Mkdir() error: %v", err)
+	}
+	pbxproj := `// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+ 111111111111111111111111 = {isa = PBXProject; attributes = {}; buildConfigurationList = 222222222222222222222222; targets = (333333333333333333333333,); };
+ 333333333333333333333333 = {isa = PBXNativeTarget; buildConfigurationList = 555555555555555555555555; buildPhases = (); dependencies = (); name = App; productName = App; productType = "com.apple.product-type.application"; };
+ 999999999999999999999991 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
+ 999999999999999999999993 = {isa = XCBuildConfiguration; buildSettings = { MARKETING_VERSION = 1.2.3; CURRENT_PROJECT_VERSION = 42; }; name = Release; };
+ 222222222222222222222222 = {isa = XCConfigurationList; buildConfigurations = (999999999999999999999991); defaultConfigurationName = Release; };
+ 555555555555555555555555 = {isa = XCConfigurationList; buildConfigurations = (999999999999999999999993); defaultConfigurationName = Release; };
+}; rootObject = 111111111111111111111111; }
+`
+	if err := os.WriteFile(filepath.Join(versionedProject, "project.pbxproj"), []byte(pbxproj), 0o600); err != nil {
+		t.Fatalf("WriteFile() project error: %v", err)
+	}
+
 	tests := []struct {
 		name          string
 		args          []string
@@ -115,6 +134,27 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantStderr:    "Error: xcode version edit: multiple .xcodeproj found in " + multiDir,
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 			wantParameter: "--project",
+		},
+		{
+			name:          "version view with an unknown target",
+			args:          []string{"xcode", "version", "view", "--project", versionedProject, "--target", "Nope"},
+			wantStderr:    `Error: xcode version view: target "Nope" not found`,
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--target",
+		},
+		{
+			name:          "version edit with an unknown configuration",
+			args:          []string{"xcode", "version", "edit", "--project", versionedProject, "--configuration", "Nope", "--build-number", "43"},
+			wantStderr:    `configuration "Nope" not found`,
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--configuration",
+		},
+		{
+			name:          "version edit with a build-setting reference",
+			args:          []string{"xcode", "version", "edit", "--project", versionedProject, "--version", "$(MARKETING_VERSION)"},
+			wantStderr:    "--version must be a static value without build-setting references",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--version",
 		},
 	}
 	for _, test := range tests {
