@@ -533,6 +533,45 @@ func TestResolveImportInputsRefusesSymlinkedExternalFastlaneMetadataChild(t *tes
 	}
 }
 
+func TestResolveImportInputsRefusesSymlinkedDeliverfileMetadataPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	fastlane := t.TempDir()
+	external := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(external, "en-US"), 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	writeMigrateContainmentFile(t, filepath.Join(external, "en-US", "description.txt"), "local secret")
+	if err := os.Symlink(external, filepath.Join(fastlane, "evil_link")); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+	writeMigrateContainmentFile(t, filepath.Join(fastlane, "Deliverfile"), "metadata_path \"./evil_link\"\nskip_screenshots true\n")
+
+	_, _, err := resolveImportInputs(importInputOptions{FastlaneDir: fastlane, SkipScreenshots: true})
+	if err == nil {
+		t.Fatal("resolveImportInputs() error = nil, want symlink rejection")
+	}
+	if !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("resolveImportInputs() error = %v, want symlink rejection", err)
+	}
+
+	inputs, _, err := resolveImportInputs(importInputOptions{
+		FastlaneDir:           fastlane,
+		SkipScreenshots:       true,
+		AllowExternalMetadata: true,
+	})
+	if err != nil {
+		t.Fatalf("resolveImportInputs() error = %v, want trusted external symlink allowed", err)
+	}
+	wantDir, err := filepath.EvalSymlinks(external)
+	if err != nil {
+		t.Fatalf("EvalSymlinks() error = %v", err)
+	}
+	if inputs.MetadataDir != wantDir {
+		t.Fatalf("MetadataDir = %q, want %q", inputs.MetadataDir, wantDir)
+	}
+}
+
 func TestDiscoverScreenshotPlanSkipsAndReportsSymlinkedLocaleDirectory(t *testing.T) {
 	screenshotsDir := t.TempDir()
 	external := t.TempDir()

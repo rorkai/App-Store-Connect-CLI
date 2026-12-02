@@ -311,6 +311,9 @@ func containDeliverfilePath(rootPath, base, value string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("deliverfile path %q must stay inside %s: %w", value, root.Path(), err)
 	}
+	if err := root.CheckContained(resolved); err != nil {
+		return "", fmt.Errorf("deliverfile path %q must stay inside %s: %w", value, root.Path(), err)
+	}
 	return resolved, nil
 }
 
