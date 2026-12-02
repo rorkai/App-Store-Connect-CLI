@@ -31,10 +31,11 @@ type WatchOptions struct {
 // directories it references) for changes, then re-runs kou generate on each
 // change.  It blocks until ctx is cancelled.
 func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Duration, onCycle func(results []WatchCycleResult, err error), opts *WatchOptions) error {
-	stderr := io.Writer(diagnosticoutput.Writer(os.Stderr))
+	rawStderr := io.Writer(diagnosticoutput.Writer(os.Stderr))
 	if opts != nil && opts.Stderr != nil {
-		stderr = opts.Stderr
+		rawStderr = opts.Stderr
 	}
+	stderr := &syncWriter{w: rawStderr}
 	absConfig, err := filepath.Abs(configPath)
 	if err != nil {
 		return fmt.Errorf("watch: resolve config path: %w", err)
@@ -95,8 +96,29 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	coalescer := newGenerationCoalescer(func() {
 		runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
 	})
+	coalescer.shouldStop = func() bool {
+		return ctx.Err() != nil
+	}
 
-	var timer *time.Timer
+	var (
+		timerMu     sync.Mutex
+		timer       *time.Timer
+		watcherDone bool
+		wg          sync.WaitGroup
+	)
+	defer func() {
+		timerMu.Lock()
+		watcherDone = true
+		if timer != nil {
+			if timer.Stop() {
+				wg.Done()
+			}
+			timer = nil
+		}
+		timerMu.Unlock()
+		wg.Wait()
+	}()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -108,15 +130,43 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 			if !isRelevantChange(event, absConfig, assetDirs) {
 				continue
 			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			// Debounce: reset the timer on every qualifying event so rapid
 			// saves trigger only one generation.
-			if timer != nil {
-				timer.Stop()
+			eventName := event.Name
+			timerMu.Lock()
+			if watcherDone {
+				timerMu.Unlock()
+				continue
 			}
-			timer = time.AfterFunc(debounce, func() {
-				fmt.Fprintf(stderr, "\n--- change detected: %s ---\n", event.Name)
+			if timer != nil {
+				if timer.Stop() {
+					wg.Done()
+				}
+				timer = nil
+			}
+			wg.Add(1)
+			var self *time.Timer
+			self = time.AfterFunc(debounce, func() {
+				defer wg.Done()
+				timerMu.Lock()
+				if watcherDone || timer != self {
+					timerMu.Unlock()
+					return
+				}
+				timer = nil
+				timerMu.Unlock()
+
+				if ctx.Err() != nil {
+					return
+				}
+				fmt.Fprintf(stderr, "\n--- change detected: %s ---\n", eventName)
 				coalescer.Trigger()
 			})
+			timer = self
+			timerMu.Unlock()
 		case watchErr, ok := <-watcher.Errors:
 			if !ok {
 				return nil
@@ -126,11 +176,23 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 	}
 }
 
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
 type generationCoalescer struct {
-	mu      sync.Mutex
-	running bool
-	pending bool
-	run     func()
+	mu         sync.Mutex
+	running    bool
+	pending    bool
+	run        func()
+	shouldStop func() bool
 }
 
 func newGenerationCoalescer(run func()) *generationCoalescer {
@@ -139,6 +201,10 @@ func newGenerationCoalescer(run func()) *generationCoalescer {
 
 func (coalescer *generationCoalescer) Trigger() {
 	coalescer.mu.Lock()
+	if coalescer.shouldStop != nil && coalescer.shouldStop() {
+		coalescer.mu.Unlock()
+		return
+	}
 	if coalescer.running {
 		coalescer.pending = true
 		coalescer.mu.Unlock()
@@ -151,7 +217,8 @@ func (coalescer *generationCoalescer) Trigger() {
 		coalescer.run()
 
 		coalescer.mu.Lock()
-		if !coalescer.pending {
+		if !coalescer.pending || (coalescer.shouldStop != nil && coalescer.shouldStop()) {
+			coalescer.pending = false
 			coalescer.running = false
 			coalescer.mu.Unlock()
 			return
