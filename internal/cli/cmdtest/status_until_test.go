@@ -318,6 +318,11 @@ func TestStatusUntilUsageErrors(t *testing.T) {
 			want: "--notify requires --until",
 		},
 		{
+			name: "notify blank target",
+			args: []string{"--until", "review-done", "--notify", ""},
+			want: "--notify cannot be blank",
+		},
+		{
 			name: "notify unknown target",
 			args: []string{"--until", "review-done", "--notify", "pager"},
 			want: `--notify: unknown target "pager" (want one of: slack, discord, teams, webhook)`,

@@ -60,8 +60,14 @@ Examples:
 				return fmt.Errorf("webhooks ensure: %w", d.UsageError(err.Error()))
 			}
 			var secret string
-			secretEnvSet := false
-			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
+			secretEnvSet, nameSet := false, false
+			fs.Visit(func(f *flag.Flag) {
+				secretEnvSet = secretEnvSet || f.Name == "secret-env"
+				nameSet = nameSet || f.Name == "name"
+			})
+			if nameSet && strings.TrimSpace(*name) == "" {
+				return d.UsageError("--name cannot be blank")
+			}
 			if envName := strings.TrimSpace(*secretEnv); secretEnvSet {
 				if envName == "" {
 					return d.UsageError("--secret-env requires an environment variable name")

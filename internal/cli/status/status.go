@@ -272,6 +272,11 @@ rows still print and the command then exits 1.`,
 			if *timeout > 0 && *until == "" {
 				return d.UsageError("--timeout requires --until")
 			}
+			notifySet := false
+			fs.Visit(func(f *flag.Flag) { notifySet = notifySet || f.Name == "notify" })
+			if notifySet && strings.TrimSpace(*notifyTarget) == "" {
+				return d.UsageError("--notify cannot be blank")
+			}
 			if *notifyTarget != "" {
 				if *until == "" {
 					return d.UsageError("--notify requires --until")
