@@ -63,6 +63,14 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			wantHint:      "Hint: Crash logs are fetched by crash submission ID: list them with `asc testflight crashes list --app APP_ID` and pass one to --submission-id.\n",
 			wantParameter: "--submission-id",
 		},
+		{
+			name:          "subscriptions pricing prices list --id",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--id", "123456789"},
+			path:          "/v1/subscriptions/123456789/prices",
+			missingType:   "subscriptions",
+			wantHint:      "Hint: --subscription-id (or --id) takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If the value is a price point ID, filter by it instead: asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID.\n",
+			wantParameter: "--subscription-id",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
