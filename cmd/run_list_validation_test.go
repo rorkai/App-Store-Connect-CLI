@@ -40,6 +40,13 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 			wantJSONHint:       []string{"--app", "--version", "--version-id"},
 		},
 		{
+			name:          "subscription prices price point ID as subscription",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--id", "eyJzIjoiNjc0NSIsInQiOiJVU0EiLCJwIjoiMTAwMDEifQ"},
+			wantError:     "asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID",
+			wantParameter: "--subscription-id",
+			wantJSONHint:  []string{"--subscription-id", "--price-point-id"},
+		},
+		{
 			name:          "categories invalid limit",
 			args:          []string{"categories", "list", "--limit", "0"},
 			wantError:     "categories list: --limit must be between 1 and 200",

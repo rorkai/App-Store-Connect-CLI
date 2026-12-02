@@ -2,6 +2,7 @@ package subscriptions
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -874,6 +875,22 @@ func (e subscriptionPriceListResolvedConflict) Unwrap() error { return e.error }
 
 const subscriptionPriceListIDHint = "--subscription-id (or --id) takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If the value is a price point ID, filter by it instead: asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID."
 
+const subscriptionPriceListPricePointIDHint = "pass it with --price-point-id: asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID"
+
+// isSubscriptionPricePointID reports whether value is a base64-encoded JSON
+// object, the shape of App Store Connect subscription price point IDs.
+func isSubscriptionPricePointID(value string) bool {
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		decoded, err := encoding.DecodeString(value)
+		if err != nil {
+			continue
+		}
+		var object map[string]json.RawMessage
+		return json.Unmarshal(decoded, &object) == nil && object != nil
+	}
+	return false
+}
+
 // PriceListRecoveryHint returns recovery guidance for a subscription price-list validation error.
 func PriceListRecoveryHint(err error) string {
 	if conflict, ok := errors.AsType[subscriptionPriceListResolvedConflict](err); ok {
@@ -950,6 +967,9 @@ Examples:
 			id := strings.TrimSpace(*subID)
 			if id == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--subscription-id")
+			}
+			if isSubscriptionPricePointID(id) {
+				return shared.WithJSONRecoveryHint(d.InvalidInputError("invalid value for --subscription-id: the value looks like a subscription price point ID; "+subscriptionPriceListPricePointIDHint), "If the --subscription-id value is a subscription price point ID, "+subscriptionPriceListPricePointIDHint+".")
 			}
 
 			var planTypeFilter asc.SubscriptionPlanType
