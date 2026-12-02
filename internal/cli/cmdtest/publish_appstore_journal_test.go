@@ -284,6 +284,23 @@ func TestPublishAppStoreUnusableJournalWarnsAndSucceeds(t *testing.T) {
 			},
 			readWarning: "Warning: read journal " + publishJournalRelPath + ": ",
 		},
+		{
+			name: "unreadable journal directory",
+			setup: func(t *testing.T, journalRoot string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root ignores directory permissions")
+				}
+				dir := filepath.Join(journalRoot, filepath.Dir(publishJournalRelPath))
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(dir, 0o000); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			},
+			readWarning: "Warning: read journal " + publishJournalRelPath + ": ",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -327,7 +344,7 @@ func TestPublishAppStoreUnreadableJournalStopsBeforeUpload(t *testing.T) {
 	}
 
 	_, _, err := runRootWithDeps(t, stubClient(t, server), args...)
-	if err == nil || !strings.Contains(err.Error(), "rerun with --restart") {
+	if err == nil || !strings.Contains(err.Error(), "fix its permissions, or rerun with --restart") {
 		t.Fatalf("expected an unreadable journal to stop the run with a --restart hint, got %v", err)
 	}
 	if server.uploads != 0 {
