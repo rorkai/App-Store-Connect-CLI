@@ -100,7 +100,7 @@ func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) 
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if errors.Is(err, os.ErrPermission) {
+	if errors.Is(err, os.ErrPermission) && journalFileExists(root, path) {
 		return nil, fmt.Errorf("read journal %s: %w; fix its permissions, or rerun with --restart to start over", path, err)
 	}
 	if err != nil {
@@ -116,6 +116,18 @@ func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) 
 		return nil, nil
 	}
 	return &journal, nil
+}
+
+// journalFileExists reports whether the journal file itself is present, so an
+// unreadable journal is told apart from an unreadable directory above it.
+func journalFileExists(root rootfs.Root, path string) bool {
+	osRoot, err := root.OpenRoot()
+	if err != nil {
+		return false
+	}
+	defer osRoot.Close()
+	_, err = osRoot.Lstat(path)
+	return err == nil
 }
 
 func savePublishJournal(d *shared.Deps, path string, journal *publishJournal) error {
