@@ -1531,29 +1531,46 @@ func TestVersionHeldByOtherSubmission(t *testing.T) {
 	}
 }
 
-// A still-in-progress conflict can name a submission that is not open, such
-// as one that is CANCELING; its ID must reach --replace-in-review's report.
-func TestSubmissionHoldingVersionNamesConflictSubmissionWithoutOpenHolder(t *testing.T) {
-	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/reviewSubmissions" {
-			return submitJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
-		}
-		t.Fatalf("unexpected request %s %s", req.Method, req.URL)
-		return nil, nil
-	}))
-	conflict := &asc.APIError{
-		Code: "ENTITY_ERROR",
-		AssociatedErrors: map[string][]asc.APIAssociatedError{
-			"/v1/reviewSubmissionItems": {{Detail: "appStoreVersions with id version-1 is already in another reviewSubmission with id active-1 still in progress"}},
+// The submit flow read the open review submissions before it failed, so the
+// holder comes from the error without another read. A still-in-progress
+// conflict can name a submission that is not open, such as one that is
+// CANCELING; its ID must reach --replace-in-review's report.
+func TestSubmissionHoldingVersionWithoutAnotherRead(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want VersionHolder
+	}{
+		{
+			name: "review submission with another build",
+			err:  fmt.Errorf("review submit: %w", submittedWithOtherBuildError(openReviewSubmission{id: "sub-1", state: asc.ReviewSubmissionStateInReview}, "version-1", "build-0", "build-1")),
+			want: VersionHolder{ID: "sub-1", State: asc.ReviewSubmissionStateInReview},
+		},
+		{
+			name: "version still in another submission",
+			err: &asc.APIError{
+				Code: "ENTITY_ERROR",
+				AssociatedErrors: map[string][]asc.APIAssociatedError{
+					"/v1/reviewSubmissionItems": {{Detail: "appStoreVersions with id version-1 is already in another reviewSubmission with id active-1 still in progress"}},
+				},
+			},
+			want: VersionHolder{ID: "active-1"},
 		},
 	}
-
-	holder, err := SubmissionHoldingVersion(context.Background(), client, conflict, "app-1", "IOS", "version-1")
-	if err != nil {
-		t.Fatalf("SubmissionHoldingVersion() error: %v", err)
-	}
-	if want := (VersionHolder{ID: "active-1"}); holder != want || holder.Replaceable() {
-		t.Fatalf("holder = %+v (replaceable %t), want %+v and not replaceable", holder, holder.Replaceable(), want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				return nil, nil
+			}))
+			holder, err := SubmissionHoldingVersion(context.Background(), client, tt.err, "app-1", "IOS", "version-1")
+			if err != nil {
+				t.Fatalf("SubmissionHoldingVersion() error: %v", err)
+			}
+			if holder != tt.want {
+				t.Fatalf("holder = %+v, want %+v", holder, tt.want)
+			}
+		})
 	}
 }
 
