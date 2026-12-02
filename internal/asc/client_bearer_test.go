@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 )
 
 func TestNewClientFromBearerTokenSendsTheTokenAsIs(t *testing.T) {
@@ -23,7 +26,7 @@ func TestNewClientFromBearerTokenSendsTheTokenAsIs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewClientFromBearerToken() error: %v", err)
 	}
-	req, err := client.newRequest(context.Background(), http.MethodGet, "/v1/apps", nil)
+	req, _, err := client.newRequest(context.Background(), http.MethodGet, "/v1/apps", nil)
 	if err != nil {
 		t.Fatalf("newRequest() error: %v", err)
 	}
@@ -162,6 +165,196 @@ func TestBearerTokenClientRefusesNotarization(t *testing.T) {
 	if _, err := client.newNotaryRequest(context.Background(), http.MethodGet, "/notary/v2/submissions", nil); !errors.Is(err, ErrNotaryNeedsPrivateKey) {
 		t.Fatalf("newNotaryRequest() error = %v, want ErrNotaryNeedsPrivateKey", err)
 	}
+}
+
+func TestBearerClientRecordsRateLimitByTokenKeyID(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", t.TempDir())
+	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
+
+	token := signedTestJWTWithKeyID(t, "KEY1", time.Now().Add(2*tokenLifetime))
+	client, err := NewClientFromBearerToken(context.Background(), token, nil, 0)
+	if err != nil {
+		t.Fatalf("NewClientFromBearerToken() error: %v", err)
+	}
+	attachBearerTestServer(t, client, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer "+token {
+			t.Errorf("Authorization = %q, want Bearer %q", got, token)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3599;")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	})
+
+	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
+		t.Fatalf("client.do() error: %v", err)
+	}
+	assertRateBudgetEntries(t, map[string]int{"KEY1": 3599})
+}
+
+func TestBearerClientRenewalRotatesRateLimitKeyID(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", t.TempDir())
+	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
+
+	first := signedTestJWTWithKeyID(t, "KEY1", time.Now().Add(2*tokenLifetime))
+	second := signedTestJWTWithKeyID(t, "KEY2", time.Now().Add(2*tokenLifetime))
+
+	var renewals atomic.Int32
+	client, err := NewClientFromBearerToken(context.Background(), first, func(context.Context) (string, error) {
+		renewals.Add(1)
+		return second, nil
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewClientFromBearerToken() error: %v", err)
+	}
+
+	var calls atomic.Int32
+	attachBearerTestServer(t, client, func(w http.ResponseWriter, r *http.Request) {
+		call := calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		switch call {
+		case 1:
+			if got := r.Header.Get("Authorization"); got != "Bearer "+first {
+				t.Errorf("first Authorization = %q, want Bearer %q", got, first)
+			}
+			w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3599;")
+		case 2:
+			if got := r.Header.Get("Authorization"); got != "Bearer "+second {
+				t.Errorf("second Authorization = %q, want Bearer %q", got, second)
+			}
+			w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3500;")
+		default:
+			t.Errorf("unexpected request %d", call)
+		}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	})
+
+	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
+		t.Fatalf("first client.do() error: %v", err)
+	}
+
+	// Simulate the initial token entering the renewal skew window before the second request.
+	client.bearer.lock <- struct{}{}
+	client.bearer.expiresAt = time.Now().Add(bearerRenewSkew / 2)
+	<-client.bearer.lock
+
+	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
+		t.Fatalf("second client.do() error: %v", err)
+	}
+	if got := renewals.Load(); got != 1 {
+		t.Fatalf("renewals = %d, want 1", got)
+	}
+	assertRateBudgetEntries(t, map[string]int{"KEY1": 3599, "KEY2": 3500})
+}
+
+func TestBearerClientConcurrentRenewalKeepsSentTokenKeyIDForRateLimit(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", t.TempDir())
+	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
+
+	first := signedTestJWTWithKeyID(t, "KEY1", time.Now().Add(2*tokenLifetime))
+	second := signedTestJWTWithKeyID(t, "KEY2", time.Now().Add(2*tokenLifetime))
+
+	client, err := NewClientFromBearerToken(context.Background(), first, func(context.Context) (string, error) {
+		return second, nil
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewClientFromBearerToken() error: %v", err)
+	}
+
+	req1Started := make(chan struct{})
+	releaseReq1 := make(chan struct{})
+	attachBearerTestServer(t, client, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Header.Get("Authorization") {
+		case "Bearer " + first:
+			close(req1Started)
+			<-releaseReq1
+			w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3599;")
+		case "Bearer " + second:
+			w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3500;")
+		default:
+			t.Errorf("unexpected Authorization header %q", r.Header.Get("Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	})
+
+	req1Err := make(chan error, 1)
+	go func() {
+		_, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil)
+		req1Err <- err
+	}()
+	<-req1Started
+
+	client.bearer.lock <- struct{}{}
+	client.bearer.expiresAt = time.Now().Add(bearerRenewSkew / 2)
+	<-client.bearer.lock
+
+	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
+		close(releaseReq1)
+		t.Fatalf("second client.do() error: %v", err)
+	}
+	close(releaseReq1)
+	if err := <-req1Err; err != nil {
+		t.Fatalf("first client.do() error: %v", err)
+	}
+
+	assertRateBudgetEntries(t, map[string]int{"KEY1": 3599, "KEY2": 3500})
+}
+
+func assertRateBudgetEntries(t *testing.T, want map[string]int) {
+	t.Helper()
+	if err := ratebudget.Flush(); err != nil {
+		t.Fatalf("ratebudget.Flush() error: %v", err)
+	}
+	entries, err := ratebudget.Load()
+	if err != nil {
+		t.Fatalf("ratebudget.Load() error: %v", err)
+	}
+	expected := make(map[string]int, len(want))
+	for k, v := range want {
+		expected[k] = v
+	}
+	if len(entries) != len(expected) {
+		t.Fatalf("ratebudget.Load() = %+v, want %d entries (%v)", entries, len(expected), expected)
+	}
+	for _, entry := range entries {
+		rem, ok := expected[entry.KeyID]
+		if !ok || entry.Limit != 3600 || entry.Remaining != rem {
+			t.Fatalf("unexpected ratebudget entry %+v, want %v", entry, expected)
+		}
+		delete(expected, entry.KeyID)
+	}
+}
+
+func attachBearerTestServer(t *testing.T, client *Client, handler http.HandlerFunc) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("parse test server URL: %v", err)
+	}
+	serverClient := server.Client()
+	client.httpClient = &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			forwarded := req.Clone(req.Context())
+			forwarded.URL.Scheme = serverURL.Scheme
+			forwarded.URL.Host = serverURL.Host
+			return serverClient.Transport.RoundTrip(forwarded)
+		}),
+	}
+}
+
+func signedTestJWTWithKeyID(t *testing.T, keyID string, expiresAt time.Time) string {
+	t.Helper()
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(expiresAt)})
+	if keyID != "" {
+		token.Header["kid"] = keyID
+	}
+	signed, err := token.SignedString(testJWTPrivateKey(t))
+	if err != nil {
+		t.Fatalf("SignedString() error: %v", err)
+	}
+	return signed
 }
 
 func signedTestJWT(t *testing.T, expiresAt time.Time) string {

@@ -23,26 +23,27 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
-// newRequest creates a new HTTP request with JWT authentication
-func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+// newRequest creates a new HTTP request with JWT authentication and returns the
+// active API key ID paired with the request's token.
+func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, string, error) {
 	if err := validateAPIPath(path); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := readonly.Check(ctx, method, readonly.Target(path)); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	if err := c.validateRequestHost(path); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := c.validateEnterpriseOperation(ctx, method, path); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	// Generate JWT token
-	token, err := c.generateJWT(ctx)
+	token, keyID, err := c.requestAuth(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate JWT: %w", err)
+		return nil, "", fmt.Errorf("failed to generate JWT: %w", err)
 	}
 
 	url := path
@@ -51,14 +52,14 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	}
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, "", fmt.Errorf("failed to create request: %w", err)
 	}
 
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 
-	return req, nil
+	return req, keyID, nil
 }
 
 // validateRequestHost keeps an absolute URL from carrying a token to the API it
@@ -91,16 +92,22 @@ func (c *Client) validateRequestHost(target string) error {
 
 // generateJWT generates a JWT for the client's API
 func (c *Client) generateJWT(ctx context.Context) (string, error) {
+	token, _, err := c.requestAuth(ctx)
+	return token, err
+}
+
+// requestAuth returns the bearer token and active key ID for a single request.
+func (c *Client) requestAuth(ctx context.Context) (string, string, error) {
 	now := time.Now()
 	if c.bearer != nil {
-		return c.bearer.current(ctx, now)
+		return c.bearer.currentWithKeyID(ctx, now)
 	}
 
 	c.jwtMu.Lock()
 	defer c.jwtMu.Unlock()
 
 	if c.cachedJWT != "" && now.Before(c.cachedJWTExpiresAt.Add(-jwtRefreshSkew)) {
-		return c.cachedJWT, nil
+		return c.cachedJWT, c.keyID, nil
 	}
 
 	generate := GenerateJWT
@@ -109,12 +116,12 @@ func (c *Client) generateJWT(ctx context.Context) (string, error) {
 	}
 	signedToken, err := generate(c.keyID, c.issuerID, c.privateKey)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	c.cachedJWT = signedToken
 	c.cachedJWTExpiresAt = now.Add(tokenLifetime)
-	return signedToken, nil
+	return signedToken, c.keyID, nil
 }
 
 // GenerateJWT generates a JWT for ASC API authentication.
@@ -427,7 +434,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	start := time.Now()
 	debugSettings := resolveDebugSettings()
 
-	req, err := c.newRequest(ctx, method, path, body)
+	req, keyID, err := c.newRequest(ctx, method, path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +474,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	defer resp.Body.Close()
 	observeRequestStatus(ctx, resp.StatusCode)
 	rateLimit := resp.Header.Get("X-Rate-Limit")
-	_ = ratebudget.Record(c.keyID, rateLimit, time.Now())
+	_ = ratebudget.Record(keyID, rateLimit, time.Now())
 
 	if debugSettings.verboseHTTP {
 		debugLogger.Info(
@@ -899,7 +906,7 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {
-	req, err := c.newRequest(ctx, "GET", path, nil)
+	req, _, err := c.newRequest(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err
 	}
