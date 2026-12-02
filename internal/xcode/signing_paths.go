@@ -3,11 +3,42 @@ package xcode
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
+
+var (
+	// signingCaseInsensitiveVolumeFn is kept as a narrow seam for the
+	// signing xcconfig collector. On Darwin/Windows its platform implementation
+	// can report directory-specific semantics; tests can model either result
+	// without changing the host filesystem.
+	signingCaseInsensitiveVolumeFn = signingCaseInsensitiveVolumeForRuntime
+	// signingPathRelFn is a narrow test seam for modeling filepath.Rel's
+	// case-folded Windows behavior on non-Windows hosts.
+	signingPathRelFn = filepath.Rel
+)
+
+func xcconfigUsesIdentityTraversal() bool {
+	switch runtimeGOOS {
+	case "windows", "darwin", "linux":
+		return true
+	default:
+		return false
+	}
+}
+
+func signingCaseInsensitiveVolumeForRuntime(path string) (bool, bool) {
+	// runtimeGOOS is intentionally replaceable in package tests. Do not let a
+	// host filesystem probe decide the semantics of a simulated platform; the
+	// platform-specific test seam can provide the modeled answer instead.
+	if runtimeGOOS != runtime.GOOS {
+		return false, true
+	}
+	return signingCaseInsensitiveVolumeFor(path)
+}
 
 func canonicalSigningPath(path, label string) (string, error) {
 	if strings.TrimSpace(path) == "" {
