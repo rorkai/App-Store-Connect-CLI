@@ -581,8 +581,7 @@ func versionHeldByOtherSubmission(err error) bool {
 	return strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID) != ""
 }
 
-// VersionHolder is the review submission that holds a version. State is empty
-// when only App Store Connect's still-in-progress conflict named it.
+// VersionHolder is the review submission that holds a version.
 type VersionHolder struct {
 	ID    string
 	State asc.ReviewSubmissionState
@@ -600,16 +599,20 @@ func (h VersionHolder) Replaceable() bool {
 // review submission ID, so for a version submitted on the legacy path the
 // holder is read from the app's open review submissions. The submit flow reads
 // those before it adds the version: a refusal from that read carries the
-// holder, and a still-in-progress conflict means none of them held the
-// version, so its submission, which may be a draft or CANCELING, is returned
-// without a state.
+// holder. A still-in-progress conflict can come from a submission submitted
+// after that read, so the submission it names is read for its state.
 func SubmissionHoldingVersion(ctx context.Context, client *asc.Client, err error, appID, platform, versionID string) (VersionHolder, error) {
 	if !versionHeldByOtherSubmission(err) {
 		return VersionHolder{}, nil
 	}
 	held, ok := errors.AsType[*submittedWithOtherBuild](err)
 	if !ok {
-		return VersionHolder{ID: strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)}, nil
+		id := strings.TrimSpace(collectSubmissionErrorSignals(err).activeSubmissionID)
+		resp, readErr := client.GetReviewSubmissionStrict(ctx, id)
+		if readErr != nil {
+			return VersionHolder{}, fmt.Errorf("read review submission %s: %w", id, readErr)
+		}
+		return VersionHolder{ID: id, State: resp.Data.Attributes.SubmissionState}, nil
 	}
 	if held.holder.ID != "" {
 		return held.holder, nil

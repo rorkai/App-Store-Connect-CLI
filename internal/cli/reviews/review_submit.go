@@ -297,8 +297,11 @@ func printReviewSubmitResult(d *shared.Deps, result reviewSubmitResult, format s
 
 // replaceNotAppliedReason says why --replace-in-review left holder alone.
 func replaceNotAppliedReason(holder submitcli.VersionHolder) string {
-	if holder.State == "" {
+	switch holder.State {
+	case "":
 		return fmt.Sprintf("--replace-in-review was not applied: review submission %s is not WAITING_FOR_REVIEW or IN_REVIEW, the only states that can be replaced; if `asc submit status --id %q` shows CANCELING, wait for the cancel to finish and rerun", holder.ID, holder.ID)
+	case asc.ReviewSubmissionStateCanceling:
+		return fmt.Sprintf("--replace-in-review was not applied: review submission %s is still CANCELING; rerun this command once `asc submit status --id %q` no longer shows CANCELING", holder.ID, holder.ID)
 	}
 	return fmt.Sprintf("--replace-in-review was not applied: review submission %s is %s, and only a submission WAITING_FOR_REVIEW or IN_REVIEW can be replaced", holder.ID, holder.State)
 }

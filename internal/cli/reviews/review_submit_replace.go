@@ -109,13 +109,19 @@ func withReplaceInReviewHint(err error, appID, versionID, buildID string) error 
 }
 
 // withUncheckedReplaceInReviewHint names the rerun with --replace-in-review
-// when the state of the submission holding the version could not be read.
+// when the state of the submission holding the version could not be read,
+// after any next step err already carries.
 func withUncheckedReplaceInReviewHint(err error, appID, versionID, buildID string) error {
-	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err: err,
-		Hint: fmt.Sprintf(
-			"If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm` to cancel it and submit build %q instead; in any other state that rerun cancels nothing.",
-			appID, versionID, buildID, buildID,
-		),
-	}, "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm to cancel it and submit the requested build instead; in any other state that rerun cancels nothing.")
+	hint := fmt.Sprintf(
+		"If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run `asc review submit --app %q --version-id %q --build-id %q --replace-in-review --confirm` to cancel it and submit build %q instead; in any other state that rerun cancels nothing.",
+		appID, versionID, buildID, buildID,
+	)
+	recovery := "If that submission is WAITING_FOR_REVIEW or IN_REVIEW, run asc review submit --app APP_ID --version-id VERSION_ID --build-id BUILD_ID --replace-in-review --confirm to cancel it and submit the requested build instead; in any other state that rerun cancels nothing."
+	if inner, ok := errors.AsType[*shared.HintedError](err); ok && inner.Hint != "" {
+		hint = inner.Hint + " " + hint
+	}
+	if inner := shared.JSONRecoveryHint(err); inner != "" {
+		recovery = inner + " " + recovery
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
 }
