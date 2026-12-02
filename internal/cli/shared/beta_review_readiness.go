@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -41,15 +42,23 @@ type betaReviewReadinessClient interface {
 // no field. Then it says that nothing asc can set is missing and who can
 // clear it, because callers otherwise keep editing fields and retrying.
 //
+// A build that already has a submission gets ENTITY_UNPROCESSABLE.INVALID_QC_STATE,
+// "The build is not in a valid processing state for this operation." (live,
+// 2026-12-02, on a build whose submission was APPROVED). Then it names that
+// submission instead, since the build's processing is not the cause.
+//
 // submitErr is returned unchanged when it is not a 422, when a read fails, or
 // when nothing is missing and Apple named its own reason, so Apple's error is
 // never replaced.
-func ExplainBetaReviewSubmissionError(ctx context.Context, client betaReviewReadinessClient, buildID string, submitErr error) error {
+func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, submitErr error) error {
 	var apiErr *asc.APIError
 	if !errors.As(submitErr, &apiErr) || apiErr.HTTPStatusCode() != http.StatusUnprocessableEntity {
 		return submitErr
 	}
-	explanation := describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
+	explanation := describeExistingBetaReviewSubmission(ctx, client, buildID, apiErr)
+	if explanation == "" {
+		explanation = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
+	}
 	if explanation == "" {
 		return submitErr
 	}
@@ -72,6 +81,26 @@ func (e betaReviewSubmissionExplainedError) Unwrap() error { return e.err }
 
 // VerbatimText marks the error text as literal: Apple's message and commands.
 func (betaReviewSubmissionExplainedError) VerbatimText() {}
+
+func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaReviewSubmissionClient, buildID string, apiErr *asc.APIError) string {
+	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
+		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.INVALID_QC_STATE")
+	}) {
+		return ""
+	}
+	submission, err := client.GetBuildBetaAppReviewSubmission(ctx, buildID)
+	if err != nil || submission == nil || strings.TrimSpace(submission.Data.ID) == "" {
+		return ""
+	}
+	state := ""
+	if value := strings.TrimSpace(submission.Data.Attributes.BetaReviewState); value != "" {
+		state = fmt.Sprintf(" (betaReviewState %s)", SanitizeTerminal(value))
+	}
+	return fmt.Sprintf(
+		"Build %s already has beta app review submission %s%s, so there is nothing to submit again. Check it with: asc testflight review submissions list --build-id %q",
+		SanitizeTerminal(buildID), SanitizeTerminal(strings.TrimSpace(submission.Data.ID)), state, buildID,
+	)
+}
 
 func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) string {
 	appResp, err := client.GetBuildApp(ctx, buildID)
