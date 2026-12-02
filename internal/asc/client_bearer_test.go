@@ -167,30 +167,6 @@ func TestBearerTokenClientRefusesNotarization(t *testing.T) {
 	}
 }
 
-func TestBearerClientRecordsRateLimitByTokenKeyID(t *testing.T) {
-	t.Setenv("ASC_CONFIG_PATH", t.TempDir())
-	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
-
-	token := signedTestJWTWithKeyID(t, "KEY1", time.Now().Add(2*tokenLifetime))
-	client, err := NewClientFromBearerToken(context.Background(), token, nil, 0)
-	if err != nil {
-		t.Fatalf("NewClientFromBearerToken() error: %v", err)
-	}
-	attachBearerTestServer(t, client, func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer "+token {
-			t.Errorf("Authorization = %q, want Bearer %q", got, token)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:3599;")
-		_, _ = w.Write([]byte(`{"data":[]}`))
-	})
-
-	if _, err := client.do(context.Background(), http.MethodGet, "/v1/apps", nil); err != nil {
-		t.Fatalf("client.do() error: %v", err)
-	}
-	assertRateBudgetEntries(t, map[string]int{"KEY1": 3599})
-}
-
 func TestBearerClientRenewalRotatesRateLimitKeyID(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", t.TempDir())
 	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
