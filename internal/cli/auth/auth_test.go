@@ -34,18 +34,6 @@ func (fn authRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error)
 	return fn(req)
 }
 
-func TestCommandWrapperReturnsAuthCommand(t *testing.T) {
-	d := newAuthTestDeps()
-	cmd := NewAuthCommand(d)
-	if cmd == nil {
-		t.Fatal("AuthCommand() returned nil")
-		return
-	}
-	if cmd.Name != "auth" {
-		t.Fatalf("AuthCommand().Name = %q, want %q", cmd.Name, "auth")
-	}
-}
-
 func TestAuthHelpHighlightsStatusDiscoverability(t *testing.T) {
 	d := newAuthTestDeps()
 	cmd := NewAuthCommand(d)

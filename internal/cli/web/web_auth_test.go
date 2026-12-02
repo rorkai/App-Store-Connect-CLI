@@ -3870,10 +3870,11 @@ func TestProviderSelectionRenewsExpiredRequestBudget(t *testing.T) {
 	d, _, _ := newWebTestDeps()
 	originalSelect, originalPersist := selectWebProviderFn, persistWebSessionFn
 	t.Cleanup(func() { selectWebProviderFn, persistWebSessionFn = originalSelect, originalPersist })
-	t.Setenv("ASC_TIMEOUT", "1s")
+	t.Setenv("ASC_TIMEOUT", "")
 	ctx, cancel := shared.ContextWithResolvedTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-ctx.Done()
+	t.Setenv("ASC_TIMEOUT", "1s")
 	persisted := false
 	selectWebProviderFn = func(ctx context.Context, session *webcore.AuthSession, selection webcore.ProviderSelection) error {
 		return ctx.Err()
@@ -3909,10 +3910,11 @@ func TestProviderSelectionPreservesCallerCancellation(t *testing.T) {
 
 func TestLoginRenewsBudgetAfterCredentialPrompt(t *testing.T) {
 	d, _, _ := newWebTestDeps()
-	t.Setenv("ASC_TIMEOUT", "1s")
+	t.Setenv("ASC_TIMEOUT", "")
 	ctx, cancel := shared.ContextWithResolvedTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
 	<-ctx.Done()
+	t.Setenv("ASC_TIMEOUT", "1s")
 	expected := &webcore.AuthSession{}
 	result, err := loginWithOptionalTwoFactorUsing(ctx, d, "test", "user@example.com", "test-only", "", func(ctx context.Context, creds webcore.LoginCredentials) (*webcore.AuthSession, error) {
 		return expected, ctx.Err()

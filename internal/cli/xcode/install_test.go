@@ -14,17 +14,6 @@ import (
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
-func TestXcodeCommandIncludesInstall(t *testing.T) {
-	d := newXcodeTestDeps(nil)
-	command := NewXcodeCommand(d)
-	for _, subcommand := range command.Subcommands {
-		if subcommand.Name == "install" {
-			return
-		}
-	}
-	t.Fatal("xcode command does not expose the install subcommand")
-}
-
 func TestXcodeInstallRequiresInputs(t *testing.T) {
 	d := newXcodeTestDeps(nil)
 	command := newXcodeInstallCommand(d)

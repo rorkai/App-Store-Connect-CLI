@@ -61,7 +61,7 @@ func runRootWithDeps(t *testing.T, client func() (*asc.Client, error), args ...s
 	t.Helper()
 
 	d, stdout, stderr := newTestDeps(t, client)
-	root := rootcmd.RootCommandWithDeps("1.2.3", d)
+	root := rootcmd.RootCommandForArgs("1.2.3", d, args)
 	if err := root.Parse(args); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -76,7 +76,7 @@ func runRootWithHTTPTransport(t *testing.T, client func() (*asc.Client, error), 
 
 	d, stdout, stderr := newTestDeps(t, client)
 	d.HTTPTransport = func() http.RoundTripper { return rt }
-	root := rootcmd.RootCommandWithDeps("1.2.3", d)
+	root := rootcmd.RootCommandForArgs("1.2.3", d, args)
 	if err := root.Parse(args); err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -161,7 +161,7 @@ func stubClient(t *testing.T, rt http.RoundTripper) func() (*asc.Client, error) 
 	t.Helper()
 
 	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
-	writeECDSAPEM(t, keyPath)
+	writeCachedECDSAPEM(t, keyPath)
 	return func() (*asc.Client, error) {
 		return asc.NewClientWithHTTPClient("TEST_KEY", "TEST_ISSUER", keyPath, &http.Client{Transport: rt})
 	}
