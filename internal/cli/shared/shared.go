@@ -604,6 +604,9 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 	if actualKeyID == "" ||
 		(actualIssuerID == "" && !config.IsIndividualCredentialKeyType(actualKeyType)) ||
 		(actualKeyPath == "" && actualKeyPEM == "") {
+		if err := incompleteEnvCredentialsError(actualKeyID, actualIssuerID, actualKeyPath+actualKeyPEM, actualKeyType); err != nil {
+			return resolvedCredentials{}, err
+		}
 		if path, err := config.Path(); err == nil {
 			return resolvedCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
 		}
@@ -625,6 +628,29 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		keyType:  normalizedResolvedKeyType(actualKeyType),
 		profile:  actualProfile,
 	}, nil
+}
+
+// incompleteEnvCredentialsError names the credential environment variables
+// still missing when some are set, or returns nil when none are.
+func incompleteEnvCredentialsError(keyID, issuerID, keyMaterial, keyType string) error {
+	envSet := false
+	for _, name := range []string{"ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH", privateKeyEnvVar, privateKeyBase64EnvVar} {
+		envSet = envSet || strings.TrimSpace(os.Getenv(name)) != ""
+	}
+	if !envSet {
+		return nil
+	}
+	var missing []string
+	if keyID == "" {
+		missing = append(missing, "ASC_KEY_ID")
+	}
+	if issuerID == "" && !config.IsIndividualCredentialKeyType(keyType) {
+		missing = append(missing, "ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key)")
+	}
+	if keyMaterial == "" {
+		missing = append(missing, "one of ASC_PRIVATE_KEY_PATH, "+privateKeyEnvVar+", "+privateKeyBase64EnvVar)
+	}
+	return unusableCredentialsError(fmt.Errorf("missing authentication: environment credentials are incomplete: set %s, or run 'asc auth login'", strings.Join(missing, " and ")), DiagnosticRequiredInputMissing)
 }
 
 func normalizedResolvedKeyType(keyType string) string {
