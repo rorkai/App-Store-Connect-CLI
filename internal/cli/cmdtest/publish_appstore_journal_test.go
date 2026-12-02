@@ -298,10 +298,32 @@ func TestPublishAppStoreUnusableJournalWarnsAndSucceeds(t *testing.T) {
 			if strings.Count(stderr, warning) != 1 || !strings.Contains(stderr, publishJournalRelPath) {
 				t.Fatalf("expected one warning naming %s, got %q", publishJournalRelPath, stderr)
 			}
-			if !strings.Contains(stderr, test.readWarning) {
-				t.Fatalf("expected %q on stderr, got %q", test.readWarning, stderr)
+			if hasReadWarning := strings.Contains(stderr, "Warning: read journal "); hasReadWarning != (test.readWarning != "") || !strings.Contains(stderr, test.readWarning) {
+				t.Fatalf("expected read warning %q on stderr, got %q", test.readWarning, stderr)
 			}
 		})
+	}
+}
+
+func TestPublishAppStoreUnreadableJournalStopsBeforeUpload(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file permissions")
+	}
+	server := &publishJournalServer{}
+	journalPath, args := setupPublishJournalTest(t, server)
+	if err := os.MkdirAll(filepath.Dir(journalPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(journalPath, []byte("{}"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err == nil || !strings.Contains(err.Error(), "rerun with --restart") {
+		t.Fatalf("expected an unreadable journal to stop the run with a --restart hint, got %v", err)
+	}
+	if server.uploads != 0 {
+		t.Fatalf("uploads = %d, want 0 when an existing journal cannot be read", server.uploads)
 	}
 }
 
