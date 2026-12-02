@@ -56,6 +56,9 @@ func usageAlertHTTPClient(d *shared.Deps) *http.Client {
 	return &http.Client{
 		Timeout:   d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout),
 		Transport: d.HTTPTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 }
 
@@ -339,6 +342,9 @@ func resolveUsageAlertWebhookURL(raw string) (string, error) {
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return "", fmt.Errorf("must use http or https scheme")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("must not contain embedded credentials")
 	}
 	if strings.TrimSpace(parsed.Host) == "" {
 		return "", fmt.Errorf("must include a hostname")
@@ -658,7 +664,7 @@ func postUsageAlertJSON(
 	}
 	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(body))
 	if err != nil {
-		return 0, fmt.Errorf("failed to build notification request: %w", err)
+		return 0, urlsanitize.NewTransportError("build notification request", urlsanitize.RedactURLHostForError(endpoint), err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for key, values := range headers {
@@ -670,16 +676,52 @@ func postUsageAlertJSON(
 	client := usageAlertHTTPClient(d)
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("notification request failed: %w", err)
+		return 0, urlsanitize.NewTransportError("notification request", urlsanitize.RedactURLHostForError(endpoint), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return resp.StatusCode, fmt.Errorf("notification endpoint returned status %d (%s)", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		message := redactUsageAlertErrorBody(asc.SanitizeTerminalText(strings.TrimSpace(string(respBody))), endpoint, headers)
+		if message == "" {
+			return resp.StatusCode, fmt.Errorf("notification endpoint returned status %d", resp.StatusCode)
+		}
+		return resp.StatusCode, fmt.Errorf("notification endpoint returned status %d (%s)", resp.StatusCode, message)
 	}
 
 	return resp.StatusCode, nil
+}
+
+func redactUsageAlertErrorBody(text, endpoint string, headers http.Header) string {
+	if text == "" {
+		return ""
+	}
+	sanitized := text
+	if trimmed := strings.TrimSpace(endpoint); trimmed != "" {
+		sanitized = strings.ReplaceAll(sanitized, trimmed, urlsanitize.RedactedPlaceholder)
+		if parsed, err := url.Parse(trimmed); err == nil {
+			for _, candidate := range []string{parsed.RawQuery, parsed.EscapedPath(), parsed.Path} {
+				if len(candidate) > 1 {
+					sanitized = strings.ReplaceAll(sanitized, candidate, urlsanitize.RedactedPlaceholder)
+				}
+			}
+			for _, segment := range strings.Split(strings.Trim(parsed.Path, "/"), "/") {
+				if len(segment) >= 4 && segment != "services" {
+					sanitized = strings.ReplaceAll(sanitized, segment, urlsanitize.RedactedPlaceholder)
+				}
+			}
+		}
+	}
+	for _, values := range headers {
+		for _, value := range values {
+			for _, secret := range append([]string{value}, strings.Fields(value)...) {
+				if len(secret) >= 4 {
+					sanitized = strings.ReplaceAll(sanitized, secret, urlsanitize.RedactedPlaceholder)
+				}
+			}
+		}
+	}
+	return sanitized
 }
 
 func renderCIUsageAlertTable(d *shared.Deps, result *CIUsageAlertResult) error {
