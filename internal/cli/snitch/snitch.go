@@ -240,27 +240,17 @@ func trailingSnitchFlag(token string, fs *flag.FlagSet) string {
 		return ""
 	}
 
+	prefix := "-"
 	if strings.HasPrefix(token, "--") {
-		name := token[2:]
-		if idx := strings.IndexByte(name, '='); idx >= 0 {
-			name = name[:idx]
-		}
-		if fs.Lookup(name) != nil {
-			return "--" + name
-		}
+		prefix = "--"
+	} else if !strings.HasPrefix(token, "-") {
 		return ""
 	}
 
-	if strings.HasPrefix(token, "-") {
-		name := token[1:]
-		if idx := strings.IndexByte(name, '='); idx >= 0 {
-			name = name[:idx]
-		}
-		if fs.Lookup(name) != nil {
-			return "-" + name
-		}
+	name, _, _ := strings.Cut(token[len(prefix):], "=")
+	if fs.Lookup(name) != nil {
+		return prefix + name
 	}
-
 	return ""
 }
 
@@ -482,6 +472,21 @@ func dedupeLabels(labels []string) []string {
 	return deduped
 }
 
+func newGitHubRequest(ctx context.Context, method, rawURL, token string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return req, nil
+}
+
 func listRepoLabels(ctx context.Context, d *shared.Deps, token string) ([]string, error) {
 	seen := make(map[string]struct{})
 	labels := make([]string, 0, labelsPerPage)
@@ -496,13 +501,9 @@ func listRepoLabels(ctx context.Context, d *shared.Deps, token string) ([]string
 			page,
 		)
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, labelsURL, nil)
+		req, err := newGitHubRequest(ctx, http.MethodGet, labelsURL, token, nil)
 		if err != nil {
 			return nil, err
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
 		}
 
 		resp, err := githubHTTPClient(d).Do(req)
@@ -687,13 +688,9 @@ func searchIssues(ctx context.Context, d *shared.Deps, token string, query strin
 	searchURL := fmt.Sprintf("%s/search/issues?q=%s&per_page=%d",
 		githubAPIBase, url.QueryEscape(q), maxSearchResults)
 
-	req, err := http.NewRequestWithContext(ctx, "GET", searchURL, nil)
+	req, err := newGitHubRequest(ctx, http.MethodGet, searchURL, token, nil)
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	client := githubHTTPClient(d)
@@ -735,13 +732,10 @@ func createIssue(ctx context.Context, d *shared.Deps, token string, entry LogEnt
 	if err := readonly.Check(ctx, http.MethodPost, readonly.Target(issueURL)); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", issueURL, bytes.NewReader(body))
+	req, err := newGitHubRequest(ctx, http.MethodPost, issueURL, token, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
 
 	client := githubHTTPClient(d)
 	resp, err := client.Do(req)
@@ -788,13 +782,10 @@ func addIssueLabels(ctx context.Context, d *shared.Deps, token string, issueNumb
 	if err := readonly.Check(ctx, http.MethodPost, readonly.Target(labelsURL)); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", labelsURL, bytes.NewReader(body))
+	req, err := newGitHubRequest(ctx, http.MethodPost, labelsURL, token, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
 
 	client := githubHTTPClient(d)
 	resp, err := client.Do(req)

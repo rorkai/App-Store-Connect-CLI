@@ -1,9 +1,94 @@
 package snitch
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
+
+var (
+	kubectlFromLiteralValue = lazyMustCompile(`(?i)(--from-literal(?:[ \t]+|[ \t]*=[ \t]*))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + kubectlShellWord + `)`)
+	securityCredentialFlags = map[string]string{
+		"create-keychain":                      "p",
+		"unlock-keychain":                      "p",
+		"set-keychain-password":                "op",
+		"add-generic-password":                 "pwX",
+		"add-internet-password":                "wX",
+		"set-generic-password-partition-list":  "k",
+		"set-internet-password-partition-list": "k",
+		"set-key-partition-list":               "k",
+		"import":                               "P",
+		"export":                               "P",
+		"cms":                                  "p",
+		"create-filevaultmaster-keychain":      "p",
+	}
+	securityCredentialFlagPatterns      = buildSecurityCredentialFlagPatterns()
+	opensslCredentialOptions            = []string{"passin", "passout", "passcerts", "pass", "k", "K"}
+	opensslSubcommandCredentialPatterns = map[string]*lazyRegexp{
+		"ca":   newCommandCredentialFlagValueStartPattern("key"),
+		"dgst": newCommandCredentialFlagValueStartPattern("hmac"),
+	}
+	opensslSubcommandCredentialOptions = map[string][]string{
+		"pkeyutl":  {"pkeyopt_passin"},
+		"s_client": {"proxy_pass", "psk", "srppass"},
+		"s_server": {"dpass", "psk"},
+	}
+	opensslSubcommandArgumentOptions = map[string]string{
+		"pkeyutl":  "engine config in inkey passin peerkey peerform sigfile keyform out secret digest pkeyopt pkeyopt_passin kdf kdflen kemop rand writerand provider-path provider provparam propquery",
+		"s_client": "engine ssl_client_engine ssl_config ctlogfile host port connect bind proxy proxy_user proxy_pass unix maxfraglen max_send_frag split_send_frag max_pipelines read_buf cert certform cert_chain key keyform pass verify nameopt CApath CAfile CAstore requestCAfile dane_tlsa_domain dane_tlsa_rrdata psk_identity psk psk_session name sess_out sess_in starttls xmpphost msgfile keymatexport keymatexportlen keylogfile servername serverinfo alpn mtu nextprotoneg early_data use_srtp srpuser srppass srp_strength rand writerand sigalgs client_sigalgs groups curves named_curve cipher ciphersuites min_protocol max_protocol record_padding policy purpose verify_name verify_depth auth_level attime verify_hostname verify_email verify_ip CRL CRLform chainCAfile chainCApath chainCAstore verifyCAfile verifyCApath verifyCAstore xkey xcert xchain xcertform xkeyform provider-path provider provparam propquery",
+		"s_server": "ssl_config engine port accept unix context CAfile CApath CAstore verify Verify nameopt cert cert2 certform cert_chain serverinfo key key2 keyform pass dcert dcertform dcert_chain dkey dkeyform dpass dhparam servername id_prefix keymatexport keymatexportlen CRL CRLform chainCAfile chainCApath chainCAstore verifyCAfile verifyCApath verifyCAstore status_timeout status_url proxy no_proxy status_file msgfile max_pipelines naccept keylogfile mtu read_buf split_send_frag max_send_frag psk_identity psk_hint psk psk_session srpvfile srpuserseed max_early_data recv_max_early_data num_tickets use_srtp nextprotoneg alpn rand writerand sigalgs client_sigalgs groups curves named_curve cipher ciphersuites min_protocol max_protocol record_padding policy purpose verify_name verify_depth auth_level attime verify_hostname verify_email verify_ip xkey xcert xchain xcertform xkeyform provider-path provider provparam propquery",
+	}
+	opensslMACKeyOption       = openSSLSecretOption{newCommandCredentialFlagValueStartPattern("macopt"), openSSLOptionValueWithPrefix("key:", "hexkey:")}
+	opensslSecretOptionValues = map[string]openSSLSecretOption{
+		"dgst": opensslMACKeyOption,
+		"mac":  opensslMACKeyOption,
+		"kdf":  {newCommandCredentialFlagValueStartPattern("kdfopt"), openSSLOptionValueWithPrefix("key:", "hexkey:", "secret:", "hexsecret:", "pass:", "hexpass:")},
+	}
+	keytoolCredentialFlagPattern       = newCommandCredentialFlagPatternWithSuffix("(?::(?:env|file))?", "storepass", "keypass", "new", "srcstorepass", "deststorepass", "srckeypass", "destkeypass")
+	jarsignerCredentialFlagPattern     = newCommandCredentialFlagPatternWithSuffix("(?::(?:env|file))?", "storepass", "keypass")
+	dockerLoginCredentialFlagPattern   = newCommandShortCredentialFlagPattern("p")
+	zipCredentialFlagPattern           = newCommandShortCredentialFlagPattern("P")
+	curlHeaderOptionStart              = lazyMustCompile(`(?i)(^|\s)(` + curlHeaderOptionPrefix + `)`)
+	completeShellWord                  = lazyMustCompile(`^(` + fishShellWord + `)(` + singleLineShellTerminator + `)`)
+	netrcEntryStart                    = lazyMustCompile(`(?im)(?:^|[\r\n])[ \t]*(?:machine[ \t]+[^\s#]+|default)(?:[ \t\r\n]|\z)`)
+	netrcPasswordValue                 = lazyMustCompile(`(?i)(^|[ \t\r\n])(password[ \t]+)` + singleLineShellWord + `(` + singleLineShellTerminator + `)`)
+	powerShellHereStringCredential     = lazyMustCompile(`(?i)(?:^|\s)(?:` + sensitiveShellFlagToken + `(?:` + shellCommandPathSeparator + `|[ \t]*=[ \t]*)|` + powerShellSensitiveVariable + `[ \t]*=[ \t]*)(@["']\r?\n)`)
+	powerShellCollectionCredential     = lazyMustCompile(`(?i)(?:^|\s)` + powerShellSensitiveVariable + `[ \t]*=[ \t]*(@[({])`)
+	commandPromptQuotedSetAssignment   = lazyMustCompile(`(?im)(?:^|[ \t;&|])set[ \t]+"` + sensitivePrefixedName + `\b[ \t]*=[ \t]*`)
+	commandPromptUnquotedSetAssignment = lazyMustCompile(`(?im)(?:^|[ \t;&|()])set[ \t]+` + sensitivePrefixedName + `\b[ \t]*=[ \t]*`)
+	curlConfigCertificateEntry         = lazyMustCompile(`(?im)^([ \t]*(?:cert|proxy-cert)` + curlConfigSeparator + `)`)
+	curlUserCredentialRedactionRules   = []redactionRule{
+		{lazyMustCompile(`(?i)(^|\s)((?:-u|--(?:proxy-)?user)\b` + curlOptionValueSeparator + `)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)((?:-u|--(?:proxy-)?user)\b[ \t]*=[ \t]*)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)(-u)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
+	}
+	curlCertificateCredentialRedactionRules = []redactionRule{
+		{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(")((?:` + escapedQuotedCharacter + `|[^"\\:\r\n])*):(?:` + escapedQuotedCharacter + `|[^"\\])+(")`), `${1}${2}${3}${4}:` + redactionMarker + `${5}`},
+		{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(')((?:` + escapedQuotedCharacter + `|[^'\\:\r\n])*):(?:` + escapedQuotedCharacter + `|[^'\\])+(')`), `${1}${2}${3}${4}:` + redactionMarker + `${5}`},
+		{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(` + curlCertShellPath + `):` + singleLineShellWord), `${1}${2}${3}:` + redactionMarker},
+	}
+	curlArgumentCredentialRedactionRules = []redactionRule{
+		{lazyMustCompile(`(?i)(^|\s)(` + curlHeaderOptionPrefix + `)(` + credentialHeaderName + `)[ \t]*:[ \t]*(?:\\(?:\r?\n|[^\r\n])|[^\s;&|<>()])+`), `${1}${2}${3}:` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)((?:(?-i:-b)|--cookie)\b[ \t]+)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)((?:(?-i:-b)|--cookie)\b[ \t]*=[ \t]*)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)((?-i:-b))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
+		{lazyMustCompile(`(?i)(^|\s)(` + curlFormDataOptionPrefix + `)(")((?:\\.|[^"\\])*?` + sensitivePrefixedName + `\b[ \t]*=[ \t]*)(?:\\.|[^"\\])*(")`), `${1}${2}${3}${4}` + redactionMarker + `${5}`},
+		{lazyMustCompile(`(?i)(^|\s)(` + curlFormDataOptionPrefix + `)(')([^']*?` + sensitivePrefixedName + `\b[ \t]*=[ \t]*)[^']*(')`), `${1}${2}${3}${4}` + redactionMarker + `${5}`},
+	}
+)
+
+func buildSecurityCredentialFlagPatterns() map[string]*lazyRegexp {
+	patterns := make(map[string]*lazyRegexp, len(securityCredentialFlags))
+	for _, subcommand := range slices.Sorted(maps.Keys(securityCredentialFlags)) {
+		flagSpec := securityCredentialFlags[subcommand]
+		flags := make([]string, len(flagSpec))
+		for i := range len(flagSpec) {
+			flags[i] = flagSpec[i : i+1]
+		}
+		patterns[subcommand] = newCommandShortCredentialFlagPattern(flags...)
+	}
+	return patterns
+}
 
 // openSSLSecretOption redacts the values of an option such as -macopt that
 // carries a secret only for some keys.
@@ -24,10 +109,7 @@ func redactPowerShellHereStringCredentials(value string) (string, bool) {
 
 func findPowerShellHereStringEnd(value string, contentStart int, quote byte) int {
 	for lineStart := contentStart; lineStart < len(value); {
-		marker := lineStart
-		for marker < len(value) && (value[marker] == ' ' || value[marker] == '\t') {
-			marker++
-		}
+		marker := skipHorizontalSpace(value, lineStart)
 		if marker+1 < len(value) && value[marker] == quote && value[marker+1] == '@' &&
 			(marker+2 == len(value) || strings.ContainsRune(" \t\r\n;&|)", rune(value[marker+2]))) {
 			return marker + 2
@@ -128,15 +210,21 @@ func redactCommandPromptSetAssignmentValues(value string, pattern *lazyRegexp, f
 	return redacted, changed
 }
 
+func advanceCommandPromptCaret(value string, index int) int {
+	if index+2 < len(value) && value[index+1] == '\r' && value[index+2] == '\n' {
+		return index + 2
+	}
+	if index+1 < len(value) {
+		return index + 1
+	}
+	return index
+}
+
 func findCommandPromptQuotedSetValueEnd(value string, start int) int {
 	for index := start; index < len(value); index++ {
 		switch value[index] {
 		case '^':
-			if index+2 < len(value) && value[index+1] == '\r' && value[index+2] == '\n' {
-				index += 2
-			} else if index+1 < len(value) {
-				index++
-			}
+			index = advanceCommandPromptCaret(value, index)
 		case '"', '\r', '\n':
 			return index
 		}
@@ -149,11 +237,7 @@ func findCommandPromptUnquotedSetValueEnd(value string, start int) int {
 	for index := start; index < len(value); index++ {
 		switch value[index] {
 		case '^':
-			if index+2 < len(value) && value[index+1] == '\r' && value[index+2] == '\n' {
-				index += 2
-			} else if index+1 < len(value) {
-				index++
-			}
+			index = advanceCommandPromptCaret(value, index)
 		case '"':
 			inQuotes = !inQuotes
 		case '&', '|', '<', '>', '(', ')', '\r', '\n':
@@ -401,7 +485,9 @@ func redactOpenSSLSubcommandCredentialArguments(value string) (string, bool) {
 		if ok {
 			options := append(slices.Clone(opensslCredentialOptions), opensslSubcommandCredentialOptions[subcommand]...)
 			var optionChanged bool
-			commandSuffix, optionChanged = redactCommandCredentialOptionValues(commandSuffix, subcommand, options...)
+			commandSuffix, optionChanged = redactCommandCredentialOptionValues(commandSuffix, func(option string) bool {
+				return openSSLSubcommandOptionRequiresArgument(subcommand, option)
+			}, options...)
 			commandChanged = commandChanged || optionChanged
 		}
 		if matches, found := opensslSecretOptionValues[subcommand]; found {
@@ -622,8 +708,8 @@ func redactShortOptionSecrets(spec shortOptionSecrets) func(string) (string, boo
 						}
 					}
 					optionIndex = valueIndex
-					for spec.skipValueWords && optionIndex+1 < len(spans) && spans[optionIndex+1].start < valueEnd {
-						optionIndex++
+					if spec.skipValueWords {
+						optionIndex = advanceSpansPast(spans, optionIndex, valueEnd)
 					}
 					continue options
 				}
@@ -648,7 +734,7 @@ func redactCurlCredentialArguments(value string) (string, bool) {
 
 func redactRedisCLICredentialArguments(value string) (string, bool) {
 	return redactNamedCommand(value, "redis-cli", func(command string) (string, bool) {
-		return redactCommandCredentialOptionValues(command, "", "a", "pass")
+		return redactCommandCredentialOptionValues(command, nil, "a", "pass")
 	})
 }
 
@@ -691,7 +777,7 @@ func redactSecurityCredentialArguments(value string) (string, bool) {
 			return command, false
 		}
 		return redactCommandFrom(command, commandStart, func(command string) (string, bool) {
-			return redactFlagArguments(command, securityAttachedCredentialFlags[subcommand], pattern)
+			return redactFlagArguments(command, securityCredentialFlags[subcommand], pattern)
 		})
 	})
 }

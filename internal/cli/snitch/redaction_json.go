@@ -5,6 +5,30 @@ import (
 	"strings"
 )
 
+var (
+	rawCookieJarPattern                    = lazyMustCompile(`(?i)"cookies"[ \t\r\n]*:[ \t\r\n]*(?:\{|\[)`)
+	escapedCookieJarPattern                = lazyMustCompile(`(?i)\\"cookies\\"[ \t\r\n]*:[ \t\r\n]*(?:\{|\[)`)
+	rawRegistryAuthsPattern                = lazyMustCompile(`(?i)"auths"[ \t\r\n]*:[ \t\r\n]*\{`)
+	escapedRegistryAuthsPattern            = lazyMustCompile(`(?i)\\"auths\\"[ \t\r\n]*:[ \t\r\n]*\{`)
+	rawRequestHeaders                      = lazyMustCompile(`(?i)"requestHeaders"[ \t\r\n]*:[ \t\r\n]*\[`)
+	escapedRequestHeaders                  = lazyMustCompile(`(?i)\\"requestHeaders\\"[ \t\r\n]*:[ \t\r\n]*\[`)
+	rawStructuredValueStart                = lazyMustCompile(`(?i)"value"[ \t\r\n]*:[ \t\r\n]*"`)
+	escapedValueStart                      = lazyMustCompile(`(?i)\\"value\\"[ \t\r\n]*:[ \t\r\n]*\\"`)
+	rawCredentialObject                    = lazyMustCompile(`(?i)"` + structuredCredentialName + `"[ \t\r\n]*:[ \t\r\n]*\{`)
+	escapedCredentialObject                = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\{`)
+	rawCredentialArray                     = lazyMustCompile(`(?i)"` + structuredCredentialName + `"[ \t\r\n]*:[ \t\r\n]*\[`)
+	escapedCredentialArray                 = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\[`)
+	jsonCredentialName                     = lazyMustCompile(`(?i)^(?:` + structuredCredentialName + `)$`)
+	structuredContainerValueRedactionRules = []redactionRule{
+		{lazyMustCompile(`(?i)("value"[ \t\r\n]*:[ \t\r\n]*")(?:\\.|[^"\\\r\n])*(")([ \t\r\n]*(?:[,}\]]|\z))`), `${1}` + redactionMarker + `${2}${3}`},
+		{lazyMustCompile(`(?i)(\\"value\\"[ \t\r\n]*:[ \t\r\n]*\\")(?:\\.|[^"\\\r\n])*?(\\")([ \t\r\n]*(?:[,}\]]|\z))`), `${1}` + redactionMarker + `${2}${3}`},
+	}
+	registryAuthValueRedactionRules = []redactionRule{
+		{lazyMustCompile(`(?i)("auth"[ \t\r\n]*:[ \t\r\n]*")(?:\\.|[^"\\\r\n])*(")`), `${1}` + redactionMarker + `${2}`},
+		{lazyMustCompile(`(?i)(\\"auth\\"[ \t\r\n]*:[ \t\r\n]*\\")(?:\\.|[^"\\\r\n])*?(\\")`), `${1}` + redactionMarker + `${2}`},
+	}
+)
+
 type jsonObjectProperty struct {
 	key        string
 	valueStart int
@@ -204,7 +228,7 @@ func parseJSONObjectProperties(object string, escapeDepth int) []jsonObjectPrope
 }
 
 func jsonPropertyValueEnd(object string, start, escapeDepth int) int {
-	end, _ := jsonCredentialValueReplacement(object, start, escapeDepth)
+	end, _ := jsonCredentialValueReplacement(object, start, escapeDepth, false)
 	return end
 }
 
@@ -260,11 +284,7 @@ func redactJSONValuesMatchingName(value string, escapeDepth int, nameMatches fun
 			searchStart = close + 1
 			continue
 		}
-		valueEnd, replacement := jsonCredentialValueReplacement(redacted, valueStart, escapeDepth)
-		if preserveUnterminatedValues && strings.HasPrefix(redacted[valueStart:], quoteDelimiter) && findJSONStringEndAtDepth(redacted, valueStart, escapeDepth) < 0 {
-			valueEnd = len(redacted)
-			replacement = quoteDelimiter + redactionMarker
-		}
+		valueEnd, replacement := jsonCredentialValueReplacement(redacted, valueStart, escapeDepth, preserveUnterminatedValues)
 		if valueEnd <= valueStart {
 			searchStart = close + 1
 			continue
@@ -322,16 +342,12 @@ func redactSensitiveJSONNameValueObject(object string, escapeDepth int) (string,
 		return object, false
 	}
 
-	delimiter := jsonQuoteDelimiter(escapeDepth)
 	var replacements []textReplacement
 	for _, property := range properties {
 		if !strings.EqualFold(property.key, "value") || property.valueStart >= len(object) {
 			continue
 		}
-		valueEnd, replacementValue := jsonCredentialValueReplacement(object, property.valueStart, escapeDepth)
-		if strings.HasPrefix(object[property.valueStart:], delimiter) && findJSONStringEndAtDepth(object, property.valueStart, escapeDepth) < 0 {
-			replacementValue = delimiter + redactionMarker
-		}
+		valueEnd, replacementValue := jsonCredentialValueReplacement(object, property.valueStart, escapeDepth, true)
 		if valueEnd <= property.valueStart || object[property.valueStart:valueEnd] == replacementValue {
 			continue
 		}
@@ -408,7 +424,7 @@ func findJSONStringEndAtDepth(value string, open, escapeDepth int) int {
 	return -1
 }
 
-func jsonCredentialValueReplacement(value string, start, escapeDepth int) (int, string) {
+func jsonCredentialValueReplacement(value string, start, escapeDepth int, preserveUnterminated bool) (int, string) {
 	if start < 0 || start >= len(value) {
 		return -1, ""
 	}
@@ -416,6 +432,9 @@ func jsonCredentialValueReplacement(value string, start, escapeDepth int) (int, 
 	if strings.HasPrefix(value[start:], delimiter) && isJSONStringDelimiterAtDepth(value, start+len(delimiter)-1, escapeDepth) {
 		close := findJSONStringEndAtDepth(value, start, escapeDepth)
 		if close < 0 {
+			if preserveUnterminated {
+				return len(value), delimiter + redactionMarker
+			}
 			return len(value), delimiter + redactionMarker + delimiter
 		}
 		return close + 1, delimiter + redactionMarker + delimiter
@@ -616,18 +635,12 @@ func redactTruncatedStructuredValue(value string, escapeDepth int) string {
 		}
 
 		openQuote := searchStart + match[1] - 1
-		for quote := openQuote + 1; quote < len(value); quote++ {
-			if value[quote] == '"' && isJSONStringDelimiterAtDepth(value, quote, escapeDepth) {
-				searchStart = quote + 1
-				break
-			}
-			if quote == len(value)-1 {
-				return value[:openQuote+1] + redactionMarker
-			}
+		openDelimiter := openQuote - (len(jsonQuoteDelimiter(escapeDepth)) - 1)
+		if close := findJSONStringEndAtDepth(value, openDelimiter, escapeDepth); close >= 0 {
+			searchStart = close + 1
+			continue
 		}
-		if openQuote == len(value)-1 {
-			return value + redactionMarker
-		}
+		return value[:openQuote+1] + redactionMarker
 	}
 	return value
 }
