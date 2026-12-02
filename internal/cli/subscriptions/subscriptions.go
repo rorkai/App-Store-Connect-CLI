@@ -888,6 +888,7 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("prices list", flag.ExitOnError)
 
 	subID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
+	shared.BindFlagAlias(fs, "id", "subscription-id")
 	appID := addSubscriptionLookupAppFlag(fs)
 	planType := fs.String("plan-type", "", "Filter by plan type: MONTHLY or UPFRONT")
 	territory := fs.String("territory", "", "Filter by territories (comma-separated; accepts alpha-2, alpha-3, or exact English country name; e.g., US, USA, United States)")
