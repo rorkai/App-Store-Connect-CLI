@@ -67,6 +67,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"privacy":       {"asc web privacy pull --app APP_ID"},
 		"review-detail": {"asc review details-get --app APP_ID"},
 	},
+	"asc apps info": {
+		"localizations": {"asc localizations list --app APP_ID --type app-info"},
+		"categories":    {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+		"category":      {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+	},
 	"asc asset-library": {
 		"upload": {"asc asset-library images upload --app APP_ID --file FILE_PATH", "asc asset-library videos upload --app APP_ID --file FILE_PATH"},
 		"list":   {"asc asset-library images list --app APP_ID", "asc asset-library videos list --app APP_ID"},
@@ -266,6 +271,20 @@ var genericChildAliases = map[string][]string{
 	"rm":      {"delete", "revoke"},
 	"del":     {"delete"},
 	"destroy": {"delete"},
+	"edit":    {"update"},
+}
+
+// isGenericChildVerb reports whether token is a verb genericChildAliases maps
+// from or to. Many groups have children named after these verbs, so a nested
+// child of that name says nothing about which task the caller meant: `asc iap
+// versions delete` is not a request for `asc iap versions images delete`.
+func isGenericChildVerb(token string) bool {
+	for alias, children := range genericChildAliases {
+		if token == alias || slices.Contains(children, token) {
+			return true
+		}
+	}
+	return false
 }
 
 // appIDOperandLeaf names, per command group, the leaf whose --app takes the App
@@ -330,6 +349,18 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 	}
 	if len(suggestions) > 0 {
 		return suggestions
+	}
+
+	if !isGenericChildVerb(normalized) {
+		for _, child := range command.Subcommands {
+			if child == nil || isDeprecatedCommandHelp(child.ShortHelp) || !slices.Contains(visibleSubcommandNames(child), normalized) {
+				continue
+			}
+			add(commandName + " " + child.Name + " " + normalized + " --help")
+		}
+		if len(suggestions) > 0 {
+			return suggestions
+		}
 	}
 
 	for _, name := range suggest.Commands(token, visible) {

@@ -388,6 +388,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc age-rating",
 		"asc agreements",
 		"asc apps",
+		"asc apps info",
 		"asc asset-library",
 		"asc auth",
 		"asc builds",
@@ -591,6 +592,31 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"For help:\n" +
 				"  asc subscriptions --help\n",
 		},
+		{
+			name: "edit reaches update in a group without an edit child",
+			args: []string{"iap", "edit"},
+			wantStderr: "Error: unknown command `asc iap edit`\n" +
+				"Try:\n" +
+				"  asc iap update --help\n" +
+				"For help:\n" +
+				"  asc iap --help\n",
+		},
+		{
+			name: "a child of a child names the nested command",
+			args: []string{"iap", "availability"},
+			wantStderr: "Error: unknown command `asc iap availability`\n" +
+				"Try:\n" +
+				"  asc iap pricing availability --help\n" +
+				"For help:\n" +
+				"  asc iap --help\n",
+		},
+		{
+			name: "a nested child named after a generic verb is not offered",
+			args: []string{"iap", "versions", "delete"},
+			wantStderr: "Error: unknown command `asc iap versions delete`\n" +
+				"For help:\n" +
+				"  asc iap versions --help\n",
+		},
 	}
 
 	for _, test := range tests {
@@ -689,6 +715,7 @@ func TestUnknownChildGeneratedSuggestionsOpenRunnableHelp(t *testing.T) {
 		{group: []string{"devices"}, token: "add"},
 		{group: []string{"certificates"}, token: "rm"},
 		{group: []string{"builds"}, token: "lsit"},
+		{group: []string{"iap"}, token: "images"},
 	}
 
 	for _, test := range tests {
