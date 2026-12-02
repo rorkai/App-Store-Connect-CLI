@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -185,19 +187,28 @@ func TestAssetsScreenshotsUploadAcceptsIPhone69AliasAndLatestDimensions(t *testi
 	}
 }
 
+var sizePNGCache sync.Map
+
 func writePNG(t *testing.T, path string, width, height int) {
 	t.Helper()
+	key := [2]int{width, height}
+	if cached, ok := sizePNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write image: %v", err)
+		}
+		return
+	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	for i := 3; i < len(img.Pix); i += 4 {
 		img.Pix[i] = 255
 	}
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create image: %v", err)
-	}
-	defer file.Close()
-
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	sizePNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write image: %v", err)
 	}
 }

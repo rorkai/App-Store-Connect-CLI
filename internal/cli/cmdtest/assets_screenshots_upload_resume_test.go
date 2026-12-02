@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -548,27 +550,39 @@ func TestRunScreenshotsUploadFanoutPrintsPartialResultsOnLocaleFailure(t *testin
 	}
 }
 
+var cmdtestScreenshotPNGCache sync.Map
+
 func writeCmdtestScreenshotPNG(t *testing.T, dir, name string) string {
 	t.Helper()
 
-	path := filepath.Join(dir, name)
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
+	sum := crc32.ChecksumIEEE([]byte(name))
+	if cached, ok := cmdtestScreenshotPNGCache.Load(sum); ok {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
+		}
+		return path
 	}
-	defer file.Close()
 
 	img := image.NewRGBA(image.Rect(0, 0, 1242, 2688))
-	for y := 0; y < 2688; y++ {
-		for x := 0; x < 1242; x++ {
-			img.Set(x, y, color.RGBA{R: 10, G: 20, B: 30, A: 255})
-		}
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 10
+		img.Pix[i+1] = 20
+		img.Pix[i+2] = 30
+		img.Pix[i+3] = 255
 	}
 	// Distinct names get distinct pixels: uploads reject duplicate screenshots.
-	sum := crc32.ChecksumIEEE([]byte(name))
 	img.Set(0, 0, color.RGBA{R: byte(sum), G: byte(sum >> 8), B: byte(sum >> 16), A: 255})
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	cmdtestScreenshotPNGCache.Store(sum, data)
+
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 	return path
 }

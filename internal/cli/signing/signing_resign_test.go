@@ -619,8 +619,8 @@ func TestSigningResignCommandPreservesPathBytes(t *testing.T) {
 }
 
 func TestExtractSigningResignCertificateMatchesOnlyLeaf(t *testing.T) {
-	leafKey := mustRSAKey(t)
-	chainKey := mustRSAKey(t)
+	leafKey := testSigningRSAKey(t, 1)
+	chainKey := testSigningRSAKey(t, 3)
 	leaf := mustSigningCertificate(t, leafKey, 101)
 	chain := mustSigningCertificate(t, chainKey, 102)
 	original := runSigningResignToolFn

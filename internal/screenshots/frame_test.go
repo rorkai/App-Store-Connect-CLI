@@ -1,6 +1,7 @@
 package screenshots
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -644,11 +646,34 @@ exit 1
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+var (
+	frameTestImageCache    sync.Map
+	frameTestPNGBytesCache sync.Map
+)
+
 func writeFrameTestPNG(t *testing.T, path string, img image.Image) {
 	t.Helper()
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("MkdirAll(%q) error: %v", filepath.Dir(path), err)
+	}
+	if rgba, ok := img.(*image.RGBA); ok {
+		if cached, found := frameTestPNGBytesCache.Load(rgba); found {
+			if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+				t.Fatalf("WriteFile(%q) error: %v", path, err)
+			}
+			return
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatalf("png.Encode(%q) error: %v", path, err)
+		}
+		data := buf.Bytes()
+		frameTestPNGBytesCache.Store(rgba, data)
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatalf("WriteFile(%q) error: %v", path, err)
+		}
+		return
 	}
 	file, err := os.Create(path)
 	if err != nil {
@@ -662,6 +687,10 @@ func writeFrameTestPNG(t *testing.T, path string, img image.Image) {
 }
 
 func makeFrameTestImage(width, height int) image.Image {
+	key := [2]int{width, height}
+	if cached, ok := frameTestImageCache.Load(key); ok {
+		return cached.(image.Image)
+	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
@@ -673,6 +702,7 @@ func makeFrameTestImage(width, height int) image.Image {
 			})
 		}
 	}
+	frameTestImageCache.Store(key, img)
 	return img
 }
 

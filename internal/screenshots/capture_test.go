@@ -1,6 +1,7 @@
 package screenshots
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -163,21 +165,30 @@ func TestCaptureWithProviderPreservesLiteralOutputDirectorySpelling(t *testing.T
 	}
 }
 
+var minimalPNGCache sync.Map
+
 // writeMinimalPNG writes a minimal valid PNG file for dimension tests.
 func writeMinimalPNG(t *testing.T, path string, width, height int) {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, color.Black)
+	key := [2]int{width, height}
+	if cached, ok := minimalPNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write PNG file: %v", err)
 		}
+		return
 	}
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create PNG file: %v", err)
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
 	}
-	defer f.Close()
-	if err := png.Encode(f, img); err != nil {
+	_ = color.Black
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode PNG: %v", err)
+	}
+	data := buf.Bytes()
+	minimalPNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write PNG file: %v", err)
 	}
 }

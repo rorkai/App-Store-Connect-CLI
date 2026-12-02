@@ -1,6 +1,7 @@
 package productpages
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -21,6 +22,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -266,34 +268,11 @@ func customPageJSONResponse(status int, body string) (*http.Response, error) {
 	}, nil
 }
 
+var customPagePNGCache sync.Map
+
 func writeCustomPageTestPNG(t *testing.T, dir, name string) string {
 	t.Helper()
-
-	path := filepath.Join(dir, name)
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
-	}
-	defer file.Close()
-
-	const (
-		width  = 1242
-		height = 2688
-	)
-
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, color.RGBA{R: 10, G: 20, B: 30, A: 255})
-		}
-	}
-	// Distinct names get distinct pixels: uploads reject duplicate screenshots.
-	sum := crc32.ChecksumIEEE([]byte(name))
-	img.Set(0, 0, color.RGBA{R: byte(sum), G: byte(sum >> 8), B: byte(sum >> 16), A: 255})
-	if err := png.Encode(file, img); err != nil {
-		t.Fatalf("encode png: %v", err)
-	}
-	return path
+	return writePNGWithDimensions(t, dir, name, 1242, 2688)
 }
 
 func writeDisplayTypeTestPNG(t *testing.T, dir, name, displayType string) string {
@@ -307,27 +286,42 @@ func writeDisplayTypeTestPNG(t *testing.T, dir, name, displayType string) string
 	return writePNGWithDimensions(t, dir, name, dimensions[0].Width, dimensions[0].Height)
 }
 
+type customPagePNGKey struct {
+	width  int
+	height int
+	sum    uint32
+}
+
 func writePNGWithDimensions(t *testing.T, dir, name string, width, height int) string {
 	t.Helper()
 
-	path := filepath.Join(dir, name)
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
-	}
-	defer file.Close()
-
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, color.RGBA{R: 10, G: 20, B: 30, A: 255})
-		}
-	}
 	// Distinct names get distinct pixels: uploads reject duplicate screenshots.
 	sum := crc32.ChecksumIEEE([]byte(name))
+	key := customPagePNGKey{width: width, height: height, sum: sum}
+	path := filepath.Join(dir, name)
+	if cached, ok := customPagePNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
+		}
+		return path
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 10
+		img.Pix[i+1] = 20
+		img.Pix[i+2] = 30
+		img.Pix[i+3] = 255
+	}
 	img.Set(0, 0, color.RGBA{R: byte(sum), G: byte(sum >> 8), B: byte(sum >> 16), A: 255})
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	customPagePNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 	return path
 }

@@ -33,6 +33,7 @@ var testFontBytes = minimalTestFont("\x00\x01\x00\x00")
 // text box and font file fields (TextBoxConfig and resolve_font_family in the
 // upstream v0.20.0 source) generated for a phone and a tablet frame.
 func TestTextBoxAndFontFileConvertToRendererConfigGolden(t *testing.T) {
+	t.Parallel()
 	overlay, _, err := LoadOverlayConfig(filepath.Join("testdata", "overlay-config-text-box.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +101,7 @@ func TestTextBoxAndFontFileConvertToRendererConfigGolden(t *testing.T) {
 }
 
 func TestTextBoxDefaultsScaleWithFontSize(t *testing.T) {
+	t.Parallel()
 	items := bezelContentItems("/tmp/input.png", frameDeviceKoubouSpecs[FrameDeviceIPhoneAir], &CanvasOptions{
 		Title:    "Title",
 		Subtitle: "Subtitle",
@@ -124,6 +126,7 @@ func TestTextBoxDefaultsScaleWithFontSize(t *testing.T) {
 }
 
 func TestTextBoxOmittedByDefault(t *testing.T) {
+	t.Parallel()
 	items := bezelContentItems("/tmp/input.png", frameDeviceKoubouSpecs[FrameDeviceIPhoneAir], &CanvasOptions{Title: "Title"})
 	if items[0].Box != nil {
 		t.Fatalf("title box = %#v, want none", items[0].Box)
@@ -131,6 +134,7 @@ func TestTextBoxOmittedByDefault(t *testing.T) {
 }
 
 func TestValidateTextBoxColor(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []string{"#fff", "#FFFFFF", "#00000099"} {
 		if err := ValidateTextBoxColor(valid); err != nil {
 			t.Fatalf("ValidateTextBoxColor(%q) = %v", valid, err)
@@ -144,6 +148,7 @@ func TestValidateTextBoxColor(t *testing.T) {
 }
 
 func TestValidateOverlayTextBoxes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		raw     string
@@ -178,6 +183,7 @@ func TestValidateOverlayTextBoxes(t *testing.T) {
 }
 
 func TestIsFontFilePath(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"Brand.ttf", "fonts/Brand.OTF", `C:\fonts\brand.ttc`} {
 		if !IsFontFilePath(value) {
 			t.Fatalf("IsFontFilePath(%q) = false", value)
@@ -191,6 +197,7 @@ func TestIsFontFilePath(t *testing.T) {
 }
 
 func TestLoadFontFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "Brand.OTF")
 	if err := os.WriteFile(valid, minimalTestFont("OTTO"), 0o644); err != nil {
@@ -225,6 +232,7 @@ func TestLoadFontFile(t *testing.T) {
 }
 
 func TestFrameResumeFingerprintCoversTextBoxAndFontFile(t *testing.T) {
+	t.Parallel()
 	base := FrameResumeFingerprint{SourceHash: "abc", Device: "iphone-air", Title: "Home"}
 	withBox := base
 	withBox.TextBox = "on|#000|8|"
@@ -244,6 +252,7 @@ func TestFrameResumeFingerprintCoversTextBoxAndFontFile(t *testing.T) {
 // state valid: inputs that use neither a text box nor a font file hash exactly
 // as they did before those fields existed.
 func TestFrameResumeFingerprintUnchangedWithoutNewFields(t *testing.T) {
+	t.Parallel()
 	fp := FrameResumeFingerprint{SourceHash: "abc", Device: "iphone-air", Title: "Home", Font: "Helvetica", TextPosition: "top"}
 	legacy := sha256.Sum256([]byte(strings.Join([]string{
 		frameResumeSchema, pinnedKoubouVersion, fp.SourceHash, fp.Device, fp.Title, fp.Subtitle,
@@ -255,6 +264,7 @@ func TestFrameResumeFingerprintUnchangedWithoutNewFields(t *testing.T) {
 }
 
 func TestIsParseableFont(t *testing.T) {
+	t.Parallel()
 	collection := []byte("ttcf\x00\x01\x00\x00")
 	collection = binary.BigEndian.AppendUint32(collection, 1)
 	collection = binary.BigEndian.AppendUint32(collection, 16)

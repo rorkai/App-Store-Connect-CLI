@@ -16,6 +16,7 @@ import (
 )
 
 func TestParseOverlayConfigRejectsUnknownFields(t *testing.T) {
+	t.Parallel()
 	_, err := ParseOverlayConfig([]byte(`{"default":{"titel":"Nope"}}`))
 	if err == nil {
 		t.Fatal("expected unknown overlay field to be rejected")
@@ -26,6 +27,7 @@ func TestParseOverlayConfigRejectsUnknownFields(t *testing.T) {
 }
 
 func TestMatchOverlayPrefersFilterThenDefault(t *testing.T) {
+	t.Parallel()
 	config := OverlayConfig{
 		Default: OverlayEntry{Title: "App", Keyword: "ship", Background: "#111111"},
 		Data: []OverlayEntry{
@@ -43,6 +45,7 @@ func TestMatchOverlayPrefersFilterThenDefault(t *testing.T) {
 }
 
 func TestLoadOverlayConfigGolden(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "overlay.json")
 	raw := `{
@@ -63,6 +66,7 @@ func TestLoadOverlayConfigGolden(t *testing.T) {
 }
 
 func TestLoadOverlayConfigRejectsOversizedInput(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "overlay.json")
 	file, err := os.Create(path)
 	if err != nil {
@@ -81,6 +85,7 @@ func TestLoadOverlayConfigRejectsOversizedInput(t *testing.T) {
 }
 
 func TestResumeSkipRequiresMatchingHashAndOutput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	input := filepath.Join(dir, "in.png")
 	output := filepath.Join(dir, "out.png")
@@ -136,6 +141,7 @@ func TestResumeSkipRequiresMatchingHashAndOutput(t *testing.T) {
 }
 
 func TestResumeFingerprintInvalidatesLegacySchema(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	output := filepath.Join(dir, "out.png")
 	if err := os.WriteFile(output, []byte("framed"), 0o644); err != nil {
@@ -172,6 +178,7 @@ func TestResumeFingerprintInvalidatesLegacySchema(t *testing.T) {
 }
 
 func TestResumeFingerprintCoversFrameColorAndTextStyle(t *testing.T) {
+	t.Parallel()
 	base := FrameResumeFingerprint{SourceHash: "source", Device: "ipad-pro-13", Title: "Home"}
 	previousSchema := sha256.Sum256([]byte(strings.Join([]string{
 		"2",
@@ -201,6 +208,7 @@ func TestResumeFingerprintCoversFrameColorAndTextStyle(t *testing.T) {
 }
 
 func TestSaveFrameResumeStateRejectsSymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.json")
 	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
@@ -234,6 +242,7 @@ func TestSaveFrameResumeStateRejectsSymlink(t *testing.T) {
 }
 
 func TestLoadFrameResumeStateRejectsOversizedInput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, FrameResumeStateRel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -261,6 +270,7 @@ func TestLoadFrameResumeStateRejectsOversizedInput(t *testing.T) {
 }
 
 func TestSaveFrameResumeStateRejectsOversizedOutput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root, err := rootfs.New(dir)
 	if err != nil {
@@ -279,6 +289,7 @@ func TestSaveFrameResumeStateRejectsOversizedOutput(t *testing.T) {
 }
 
 func TestWithFrameResumeLockKeepsPersistentLegacyLock(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root, err := rootfs.New(dir)
 	if err != nil {
@@ -298,6 +309,7 @@ func TestWithFrameResumeLockKeepsPersistentLegacyLock(t *testing.T) {
 }
 
 func TestWithFrameResumeLockHonorsLegacyLock(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root, err := rootfs.New(dir)
 	if err != nil {
@@ -326,6 +338,7 @@ func TestWithFrameResumeLockHonorsLegacyLock(t *testing.T) {
 }
 
 func TestWithFrameResumeLockCanceledContextDoesNotCreateStateDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root, err := rootfs.New(dir)
 	if err != nil {
@@ -343,6 +356,7 @@ func TestWithFrameResumeLockCanceledContextDoesNotCreateStateDirectory(t *testin
 }
 
 func TestHashFileRejectsOversizedInput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "oversized.png")
 	file, err := os.Create(path)
@@ -362,6 +376,7 @@ func TestHashFileRejectsOversizedInput(t *testing.T) {
 }
 
 func TestResumeEntryRejectsSymlinkOutputForMatchingAndStaleState(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.png")
 	if err := os.WriteFile(target, []byte("framed"), 0o644); err != nil {
@@ -460,6 +475,7 @@ func TestOpenFrameInputSnapshotRejectsReplacementBetweenLocks(t *testing.T) {
 }
 
 func TestHashFileHonorsCancellation(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "output.png")
 	if err := os.WriteFile(path, []byte("framed"), 0o600); err != nil {
 		t.Fatal(err)

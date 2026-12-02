@@ -18,6 +18,7 @@ import (
 )
 
 func TestSigningSyncRotatePasswordFlagsAreRegistered(t *testing.T) {
+	t.Parallel()
 	d, _, _ := newSigningTestDeps()
 	command := syncRotatePasswordCommand(d)
 	for _, name := range []string{"repo", "password-file", "new-password-file", "branch", "confirm"} {
@@ -29,6 +30,7 @@ func TestSigningSyncRotatePasswordFlagsAreRegistered(t *testing.T) {
 }
 
 func TestSigningSyncRotatePasswordRequiresConfirmBeforeSecretReads(t *testing.T) {
+	t.Parallel()
 	d, _, _ := newSigningTestDeps()
 	command := syncRotatePasswordCommand(d)
 	if err := command.Parse([]string{
@@ -48,6 +50,7 @@ func TestSigningSyncRotatePasswordRequiresConfirmBeforeSecretReads(t *testing.T)
 }
 
 func TestSigningSyncRotatePasswordRejectsEqualPasswordsBeforeClone(t *testing.T) {
+	t.Parallel()
 	currentPasswordFile := filepath.Join(t.TempDir(), "current")
 	newPasswordFile := filepath.Join(t.TempDir(), "next")
 	writePrivateTestFile(t, currentPasswordFile, []byte("same-password\n"))
@@ -78,6 +81,7 @@ func TestSigningSyncRotatePasswordRejectsEqualPasswordsBeforeClone(t *testing.T)
 }
 
 func TestSigningSyncRotatePasswordReencryptsCompleteRepositoryAndIdentity(t *testing.T) {
+	t.Parallel()
 	const oldPassword = "old-repository-password"
 	const newPassword = "new-repository-password"
 
@@ -215,6 +219,7 @@ func TestSigningSyncRotatePasswordReencryptsCompleteRepositoryAndIdentity(t *tes
 }
 
 func TestSigningSyncRotatePasswordDoesNotPublishWhenOneArtifactIsCorrupt(t *testing.T) {
+	t.Parallel()
 	const oldPassword = "old-repository-password"
 	const newPassword = "new-repository-password"
 

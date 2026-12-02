@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
 func TestValidateScreenshotAssetsSortsEntriesAndKeepsHiddenWarningsNonBlocking(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsScreenshotValidatePNG(t, dir, "02-details.png", 1242, 2688, color.RGBA{R: 20, A: 255}, png.DefaultCompression)
 	writeAssetsScreenshotValidatePNG(t, dir, "01-home.png", 1242, 2688, color.RGBA{R: 10, A: 255}, png.DefaultCompression)
@@ -51,6 +53,7 @@ func TestValidateScreenshotAssetsSortsEntriesAndKeepsHiddenWarningsNonBlocking(t
 }
 
 func TestValidateScreenshotAssetsMatchesUploadOrdering(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsScreenshotValidatePNG(t, dir, "02-details.png", 1242, 2688, color.RGBA{R: 20, A: 255}, png.DefaultCompression)
 	writeAssetsScreenshotValidatePNG(t, dir, "01-home.png", 1242, 2688, color.RGBA{R: 10, A: 255}, png.DefaultCompression)
@@ -80,6 +83,7 @@ func TestValidateScreenshotAssetsMatchesUploadOrdering(t *testing.T) {
 }
 
 func TestValidateScreenshotAssetsSkipsDotfilesAndReportsDimensionMismatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsTestPNGWithSize(t, dir, "01-home.png", 1242, 2688)
 	writeAssetsTestPNGWithSize(t, dir, "03-bad.png", 100, 100)
@@ -111,6 +115,7 @@ func TestValidateScreenshotAssetsSkipsDotfilesAndReportsDimensionMismatch(t *tes
 }
 
 func TestValidateScreenshotAssetsReportsFormatExtensionMismatch(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsScreenshotValidatePNG(t, dir, "01-home.png", 1242, 2688, color.RGBA{R: 10, A: 255}, png.DefaultCompression)
 	writeAssetsScreenshotValidateJPEG(t, dir, "02-details.png", 1242, 2688, color.RGBA{R: 20, G: 90, B: 140, A: 255})
@@ -154,6 +159,7 @@ func TestValidateScreenshotAssetsReportsFormatExtensionMismatch(t *testing.T) {
 }
 
 func TestValidateScreenshotAssetsRemediationOnlySuggestsCollectableRenames(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsScreenshotValidateJPEG(t, dir, "01-home.png", 1242, 2688, color.RGBA{R: 20, G: 90, B: 140, A: 255})
 	writeAssetsScreenshotValidateGIF(t, dir, "02-details.png", 120, 200)
@@ -189,6 +195,7 @@ func TestValidateScreenshotAssetsRemediationOnlySuggestsCollectableRenames(t *te
 }
 
 func TestValidateScreenshotAssetsReportsDecodedPixelDuplicatesDeterministically(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	marker := color.RGBA{R: 10, G: 20, B: 30, A: 255}
 	originalPath := writeAssetsScreenshotValidatePNG(t, dir, "01-original.png", 312, 390, marker, png.BestSpeed)
@@ -239,6 +246,7 @@ func TestValidateScreenshotAssetsReportsDecodedPixelDuplicatesDeterministically(
 }
 
 func TestValidateScreenshotAssetsPreserves16BitSamplesWhenDetectingDuplicates(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeAssetsScreenshotValidatePNG64(t, dir, "01-first.png", 312, 390, color.NRGBA64{R: 0x1201, G: 0x3400, B: 0x5600, A: 0xffff})
 	writeAssetsScreenshotValidatePNG64(t, dir, "02-second.png", 312, 390, color.NRGBA64{R: 0x1202, G: 0x3400, B: 0x5600, A: 0xffff})
@@ -257,6 +265,7 @@ func TestValidateScreenshotAssetsPreserves16BitSamplesWhenDetectingDuplicates(t 
 }
 
 func TestRenderScreenshotValidateResultSkipsRedundantAPIDisplayTypeRow(t *testing.T) {
+	t.Parallel()
 	result := &screenshotValidateResult{
 		Path:         "/tmp/screenshots",
 		DisplayType:  "APP_IPHONE_65",
@@ -282,6 +291,7 @@ func TestRenderScreenshotValidateResultSkipsRedundantAPIDisplayTypeRow(t *testin
 }
 
 func TestRenderScreenshotValidateResultIncludesCanonicalAPIDisplayTypeRowWhenItDiffers(t *testing.T) {
+	t.Parallel()
 	result := &screenshotValidateResult{
 		Path:           "/tmp/screenshots",
 		DisplayType:    "APP_IPHONE_69",
@@ -326,23 +336,52 @@ func hasScreenshotValidateIssueWithSeverity(issues []screenshotValidateIssue, co
 	return false
 }
 
+type validatePNGKey struct {
+	width       int
+	height      int
+	marker      color.RGBA
+	compression png.CompressionLevel
+}
+
+type validatePNG64Key struct {
+	width  int
+	height int
+	marker color.NRGBA64
+}
+
+type validateJPEGKey struct {
+	width  int
+	height int
+	marker color.RGBA
+}
+
+var validateImageCache sync.Map
+
 func writeAssetsScreenshotValidatePNG(t *testing.T, dir, name string, width, height int, marker color.RGBA, compression png.CompressionLevel) string {
 	t.Helper()
 
 	path := filepath.Join(dir, name)
+	key := validatePNGKey{width: width, height: height, marker: marker, compression: compression}
+	if cached, ok := validateImageCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
+		}
+		return path
+	}
+
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	draw.Draw(img, img.Bounds(), image.Opaque, image.Point{}, draw.Src)
 	img.SetRGBA(0, 0, marker)
 
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
-	}
-	defer file.Close()
-
+	var buf bytes.Buffer
 	encoder := png.Encoder{CompressionLevel: compression}
-	if err := encoder.Encode(file, img); err != nil {
+	if err := encoder.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	validateImageCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 	return path
 }
@@ -351,21 +390,25 @@ func writeAssetsScreenshotValidateJPEG(t *testing.T, dir, name string, width, he
 	t.Helper()
 
 	path := filepath.Join(dir, name)
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.SetRGBA(x, y, marker)
+	key := validateJPEGKey{width: width, height: height, marker: marker}
+	if cached, ok := validateImageCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write jpeg: %v", err)
 		}
+		return
 	}
 
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create jpeg: %v", err)
-	}
-	defer file.Close()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(img, img.Bounds(), &image.Uniform{C: marker}, image.Point{}, draw.Src)
 
-	if err := jpeg.Encode(file, img, nil); err != nil {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
 		t.Fatalf("encode jpeg: %v", err)
+	}
+	data := buf.Bytes()
+	validateImageCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write jpeg: %v", err)
 	}
 }
 
@@ -390,17 +433,25 @@ func writeAssetsScreenshotValidatePNG64(t *testing.T, dir, name string, width, h
 	t.Helper()
 
 	path := filepath.Join(dir, name)
+	key := validatePNG64Key{width: width, height: height, marker: marker}
+	if cached, ok := validateImageCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
+		}
+		return
+	}
+
 	img := image.NewNRGBA64(image.Rect(0, 0, width, height))
 	draw.Draw(img, img.Bounds(), image.Opaque, image.Point{}, draw.Src)
 	img.SetNRGBA64(0, 0, marker)
 
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
-	}
-	defer file.Close()
-
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	validateImageCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 }

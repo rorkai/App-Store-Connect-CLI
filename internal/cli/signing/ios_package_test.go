@@ -325,11 +325,8 @@ func appleShapedIOSPackageProfile(t *testing.T, fixture *signingRunFixture) []by
 	if err != nil {
 		t.Fatal(err)
 	}
-	issue := func(subject pkix.Name, isCA bool, parent *x509.Certificate, parentKey *rsa.PrivateKey) (*x509.Certificate, *rsa.PrivateKey) {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			t.Fatal(err)
-		}
+	issue := func(subject pkix.Name, isCA bool, parent *x509.Certificate, parentKey *rsa.PrivateKey, keySlot int) (*x509.Certificate, *rsa.PrivateKey) {
+		key := testSigningRSAKey(t, keySlot)
 		template := &x509.Certificate{
 			SerialNumber:          big.NewInt(time.Now().UnixNano()),
 			Subject:               subject,
@@ -352,8 +349,8 @@ func appleShapedIOSPackageProfile(t *testing.T, fixture *signingRunFixture) []by
 		}
 		return certificate, key
 	}
-	root, rootKey := issue(pkix.Name{CommonName: "Apple iPhone Certification Authority"}, true, nil, nil)
-	signer, signerKey := issue(pkix.Name{CommonName: "Apple iPhone OS Provisioning Profile Signing", Organization: []string{"Apple Inc."}}, false, root, rootKey)
+	root, rootKey := issue(pkix.Name{CommonName: "Apple iPhone Certification Authority"}, true, nil, nil, 0)
+	signer, signerKey := issue(pkix.Name{CommonName: "Apple iPhone OS Provisioning Profile Signing", Organization: []string{"Apple Inc."}}, false, root, rootKey, 3)
 	digest := sha256.Sum256(root.Raw)
 	fingerprint := hex.EncodeToString(digest[:])
 	signingResignAppleProfileRootFingerprints[fingerprint] = struct{}{}

@@ -9,6 +9,7 @@ import (
 )
 
 func TestMakeCleanRemovesReleaseDirectory(t *testing.T) {
+	t.Parallel()
 	workspaceDir := t.TempDir()
 	releaseDir := filepath.Join(workspaceDir, "release")
 	staleArtifact := filepath.Join(releaseDir, "stale-artifact")
@@ -54,6 +55,7 @@ func makeDryRun(t *testing.T, target string) string {
 }
 
 func TestMakeBuildAllUsesReleaseFlagsAndPerTargetCGO(t *testing.T) {
+	t.Parallel()
 	output := makeDryRun(t, "build-all")
 	for _, want := range []string{
 		"-trimpath",
@@ -68,6 +70,7 @@ func TestMakeBuildAllUsesReleaseFlagsAndPerTargetCGO(t *testing.T) {
 }
 
 func TestMakeBuildAllFailsWhenAnyTargetFails(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -108,6 +111,7 @@ exit 0
 }
 
 func TestMakeBuildAllQuotesCustomReleaseDirectory(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -143,6 +147,7 @@ func TestMakeBuildAllQuotesCustomReleaseDirectory(t *testing.T) {
 }
 
 func TestMakeBuildKeepsDebugSymbolsForDevBuilds(t *testing.T) {
+	t.Parallel()
 	output := makeDryRun(t, "build")
 	for _, unwanted := range []string{"-trimpath", "-s -w"} {
 		if strings.Contains(output, unwanted) {
@@ -155,6 +160,7 @@ func TestMakeBuildKeepsDebugSymbolsForDevBuilds(t *testing.T) {
 }
 
 func TestMakeBuildRebuildsBinaryWhenSourceChanges(t *testing.T) {
+	t.Parallel()
 	workspaceDir := t.TempDir()
 	repoRoot, err := os.Getwd()
 	if err != nil {
@@ -220,6 +226,7 @@ func copyTestRunner(t *testing.T, repoRoot, workspaceDir string) {
 }
 
 func TestMakeTestTargetsIsolateDeveloperEnvironment(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -227,6 +234,7 @@ func TestMakeTestTargetsIsolateDeveloperEnvironment(t *testing.T) {
 
 	for _, target := range []string{"test", "test-short", "test-parallel", "test-coverage"} {
 		t.Run(target, func(t *testing.T) {
+			t.Parallel()
 			workspaceDir := t.TempDir()
 			tempDir := filepath.Join(workspaceDir, "tmp")
 			if err := os.Mkdir(tempDir, 0o700); err != nil {
@@ -329,6 +337,7 @@ exit 0
 }
 
 func TestMakeTestFailsWhenTestsWriteSharedConfig(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -372,6 +381,7 @@ exit 0
 }
 
 func TestMakeTestRemovesConfigDirectoryWhenInterrupted(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
@@ -410,6 +420,7 @@ exit 0
 }
 
 func TestMakeBuildsPinMacOSDeploymentTarget(t *testing.T) {
+	t.Parallel()
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -417,6 +428,7 @@ func TestMakeBuildsPinMacOSDeploymentTarget(t *testing.T) {
 	for _, target := range []string{"build", "build-debug", "build-all"} {
 		for _, source := range []string{"environment", "make-argument"} {
 			t.Run(target+"/"+source, func(t *testing.T) {
+				t.Parallel()
 				workspace := t.TempDir()
 				fakeGo := filepath.Join(workspace, "fake-go")
 				script := `#!/bin/sh

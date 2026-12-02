@@ -9,6 +9,7 @@ import (
 )
 
 func TestLoadPlan_Valid(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app", "udid": "booted", "output_dir": "./screenshots/raw" },
@@ -32,6 +33,7 @@ func TestLoadPlan_Valid(t *testing.T) {
 }
 
 func TestLoadPlan_Valid_WithJSONCComments(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   // This is a JSONC plan file (comments allowed).
   "version": 1,
@@ -58,6 +60,7 @@ func TestLoadPlan_Valid_WithJSONCComments(t *testing.T) {
 }
 
 func TestLoadPlan_MissingBundleID(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": {},
@@ -72,6 +75,7 @@ func TestLoadPlan_MissingBundleID(t *testing.T) {
 }
 
 func TestLoadPlan_InvalidAction(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -86,6 +90,7 @@ func TestLoadPlan_InvalidAction(t *testing.T) {
 }
 
 func TestLoadPlan_TapRequiresTarget(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -100,6 +105,7 @@ func TestLoadPlan_TapRequiresTarget(t *testing.T) {
 }
 
 func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -113,6 +119,7 @@ func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 }
 
 func TestLoadPlan_ScreenshotRequiresName(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -127,6 +134,7 @@ func TestLoadPlan_ScreenshotRequiresName(t *testing.T) {
 }
 
 func TestLoadPlan_WaitForRequiresMatcher(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -141,6 +149,7 @@ func TestLoadPlan_WaitForRequiresMatcher(t *testing.T) {
 }
 
 func TestLoadPlan_WaitForNegativePollInterval(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -155,6 +164,7 @@ func TestLoadPlan_WaitForNegativePollInterval(t *testing.T) {
 }
 
 func TestLoadPlan_KeySequenceRequiresKeycodes(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
   "app": { "bundle_id": "com.example.app" },
@@ -169,6 +179,7 @@ func TestLoadPlan_KeySequenceRequiresKeycodes(t *testing.T) {
 }
 
 func TestLoadPlan_ScrollAndSwipeValidation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		step string
@@ -220,6 +231,7 @@ func TestLoadPlan_ScrollAndSwipeValidation(t *testing.T) {
 }
 
 func TestRunPlan_WaitOnly(t *testing.T) {
+	t.Parallel()
 	plan := &Plan{
 		Version: 1,
 		App: PlanApp{
@@ -269,6 +281,7 @@ func intPtr(value int) *int {
 }
 
 func TestLoadPlan_UnknownFieldsRemainCompatible(t *testing.T) {
+	t.Parallel()
 	path := writePlanFile(t, `{"app":{"bundle_id":"example.fixture"},"steps":[{"action":"wait","duration_ms":1,"duration_mss":2500}]}`)
 	plan, err := LoadPlan(path)
 	if err != nil {

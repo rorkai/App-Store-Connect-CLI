@@ -10,6 +10,7 @@ import (
 )
 
 func TestBezelConfigIncludesTitleOverlay(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	input := filepath.Join(dir, "home.png")
 	if err := os.WriteFile(input, []byte("png"), 0o644); err != nil {
@@ -33,6 +34,7 @@ func TestBezelConfigIncludesTitleOverlay(t *testing.T) {
 }
 
 func TestBezelSubtitleOnlyUsesSoloPosition(t *testing.T) {
+	t.Parallel()
 	items := bezelContentItems("/tmp/input.png", frameDeviceKoubouSpecs[FrameDeviceIPhoneAir], &CanvasOptions{Subtitle: "Fast"})
 	if len(items) < 2 {
 		t.Fatalf("bezel content items = %#v", items)
@@ -43,6 +45,7 @@ func TestBezelSubtitleOnlyUsesSoloPosition(t *testing.T) {
 }
 
 func TestBezelWithoutTextKeepsFullSizeFrame(t *testing.T) {
+	t.Parallel()
 	items := bezelContentItems("/tmp/input.png", frameDeviceKoubouSpecs[FrameDeviceIPadPro13], nil)
 	if len(items) != 1 {
 		t.Fatalf("bezel content items = %#v, want image only", items)
@@ -54,6 +57,7 @@ func TestBezelWithoutTextKeepsFullSizeFrame(t *testing.T) {
 }
 
 func TestBezelTextReservesBandAndScalesFrame(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		device       FrameDevice
@@ -99,6 +103,7 @@ func TestBezelTextReservesBandAndScalesFrame(t *testing.T) {
 }
 
 func TestCanvasTextPositionBottomMovesWindowUp(t *testing.T) {
+	t.Parallel()
 	rawPath := filepath.Join(t.TempDir(), "raw.png")
 	writeFrameTestPNG(t, rawPath, makeFrameTestImage(2560, 1600))
 
@@ -140,6 +145,7 @@ func TestCanvasTextPositionBottomMovesWindowUp(t *testing.T) {
 }
 
 func TestBezelBackgroundAppliesToEveryDevice(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	input := filepath.Join(dir, "home.png")
 	if err := os.WriteFile(input, []byte("png"), 0o644); err != nil {
@@ -190,6 +196,7 @@ func TestBezelBackgroundAppliesToEveryDevice(t *testing.T) {
 // conversion from an --overlay-config fixture, through overlay matching, to the
 // Koubou YAML handed to the renderer.
 func TestOverlayFixtureConvertsToRendererConfigGolden(t *testing.T) {
+	t.Parallel()
 	overlay, _, err := LoadOverlayConfig(filepath.Join("testdata", "overlay-config.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +256,7 @@ func TestOverlayFixtureConvertsToRendererConfigGolden(t *testing.T) {
 // true horizontal anchor, so a 50% x position only centers an item when its
 // alignment is center.
 func TestGeneratedContentItemsAnchorOnCenter(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		device FrameDevice
@@ -308,6 +316,7 @@ func TestGeneratedContentItemsAnchorOnCenter(t *testing.T) {
 // 422x514, and 3840x2160) and checked visually: the whole capture lands inside
 // the detected screen at a uniform scale, and the text clears the device.
 func TestWatchAndTVRendererConfigGolden(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		device   FrameDevice
 		input    string

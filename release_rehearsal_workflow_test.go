@@ -74,6 +74,7 @@ var forbiddenRehearsalActions = []string{
 }
 
 func TestReleaseRehearsalWorkflowContract(t *testing.T) {
+	t.Parallel()
 	workflow := readReleaseRehearsalWorkflow(t)
 	if err := validateReleaseRehearsalWorkflow([]byte(workflow)); err != nil {
 		t.Fatal(err)

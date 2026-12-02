@@ -28,6 +28,7 @@ func (r *readerThatFailsAfterFirstRead) Read(p []byte) (int, error) {
 }
 
 func TestWriteDownloadedFile_Overwrite_ErrorPreservesExistingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.bin")
 
@@ -50,6 +51,7 @@ func TestWriteDownloadedFile_Overwrite_ErrorPreservesExistingFile(t *testing.T) 
 }
 
 func TestWriteDownloadedFile_Overwrite_ReplacesExistingFileOnSuccess(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "out.bin")
 
@@ -75,6 +77,7 @@ func TestWriteDownloadedFile_Overwrite_ReplacesExistingFileOnSuccess(t *testing.
 }
 
 func TestEquivalentPNGFiles(t *testing.T) {
+	t.Parallel()
 	validHeader := downloadTestPNGIHDR()
 	zeroWidthHeader := append([]byte(nil), validHeader...)
 	binary.BigEndian.PutUint32(zeroWidthHeader[:4], 0)
@@ -247,6 +250,7 @@ func TestEquivalentPNGFiles(t *testing.T) {
 }
 
 func TestVolatilePNGChunk(t *testing.T) {
+	t.Parallel()
 	compressedITXt := append([]byte("date:modify\x00"), 1, 0, 0, 0)
 	compressedITXt = append(compressedITXt, downloadTestPNGCompressedScanlines(t, []byte("second"))...)
 
@@ -279,6 +283,7 @@ func TestVolatilePNGChunk(t *testing.T) {
 }
 
 func TestValidPNGIHDRRejectsInvalidFields(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func([]byte)
@@ -306,6 +311,7 @@ func TestValidPNGIHDRRejectsInvalidFields(t *testing.T) {
 }
 
 func TestValidPNGImageData(t *testing.T) {
+	t.Parallel()
 	header := pngImageHeader{width: 1, height: 1, bitDepth: 8, colorType: 6}
 	valid := downloadTestPNGCompressedScanlines(t, []byte{0, 1, 2, 3, 4})
 	invalidFilter := downloadTestPNGCompressedScanlines(t, []byte{5, 1, 2, 3, 4})
@@ -342,6 +348,7 @@ func TestValidPNGImageData(t *testing.T) {
 }
 
 func TestStablePNGDigestValidatesPalette(t *testing.T) {
+	t.Parallel()
 	indexedHeader := downloadTestPNGIHDR()
 	indexedHeader[8] = 1
 	indexedHeader[9] = 3
@@ -373,6 +380,7 @@ func TestStablePNGDigestValidatesPalette(t *testing.T) {
 }
 
 func TestUnfilterPNGPaletteRow(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		filter   byte
@@ -403,6 +411,7 @@ func TestUnfilterPNGPaletteRow(t *testing.T) {
 }
 
 func TestValidPNGPaletteIndices(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		row            []byte
@@ -431,6 +440,7 @@ func TestValidPNGPaletteIndices(t *testing.T) {
 }
 
 func TestWriteScreenshotDownloadReplacesChangedPixels(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "screenshot.png")
 	existing := downloadTestPNG(downloadTestPNGIDAT(t, "old-pixels"))
@@ -459,6 +469,7 @@ func TestWriteScreenshotDownloadReplacesChangedPixels(t *testing.T) {
 }
 
 func TestSameFileSnapshotRejectsInPlaceRewrite(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "screenshot.png")
 	original := []byte("original")
@@ -502,6 +513,7 @@ func TestSameFileSnapshotRejectsInPlaceRewrite(t *testing.T) {
 }
 
 func TestSameRootedFileSnapshotRejectsAtomicReplacement(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not permit this open-file replacement fixture")
 	}
@@ -545,6 +557,7 @@ func TestSameRootedFileSnapshotRejectsAtomicReplacement(t *testing.T) {
 }
 
 func TestWriteScreenshotDownloadReplacesUnreadableExistingFile(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows file permissions do not provide a portable unreadable-file fixture")
 	}
@@ -579,6 +592,7 @@ func TestWriteScreenshotDownloadReplacesUnreadableExistingFile(t *testing.T) {
 }
 
 func TestWriteScreenshotDownloadFailurePreservesExistingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "screenshot.png")
 	existing := []byte("existing screenshot")

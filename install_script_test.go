@@ -167,6 +167,7 @@ esac
 }
 
 func TestInstallScriptChecksumVerification(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name          string
 		checksumsMode string
@@ -183,6 +184,7 @@ func TestInstallScriptChecksumVerification(t *testing.T) {
 		{name: "mismatch fails despite insecure override", checksumsMode: "wrong", env: []string{"ASC_INSTALL_INSECURE=1"}, wantFailure: true, wantOutput: []string{"Checksum verification failed"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			output, installedBinary, err := runInstallScript(t, tt.checksumsMode, tt.env...)
 			if tt.wantFailure != (err != nil) {
 				t.Fatalf("install.sh error = %v, want failure %v\n%s", err, tt.wantFailure, output)
@@ -207,6 +209,7 @@ func TestInstallScriptChecksumVerification(t *testing.T) {
 }
 
 func TestInstallScriptMacOSReleaseCompatibility(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("install.sh targets unix shells")
 	}
@@ -230,6 +233,7 @@ func TestInstallScriptMacOSReleaseCompatibility(t *testing.T) {
 		{"invalid-macos-version", "darwin", "unknown", "go 1.27.1", "Could not determine macOS version", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			output, installedBinary, stderr, err := runInstallScriptPlatform(t, "valid", tt.goos, tt.macOSVersion, tt.goMod)
 			if tt.wantError == "" {
 				if err != nil {

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,9 +71,12 @@ type openSSLImportFixture struct {
 	profileExpiration string
 }
 
+var openSSLImportFixtureSeq atomic.Int64
+
 func newOpenSSLImportFixture(t *testing.T, profileCount int) openSSLImportFixture {
 	t.Helper()
 	dir := t.TempDir()
+	serialBase := openSSLImportFixtureSeq.Add(1) * 1000
 	write := func(relPath string, data []byte) {
 		t.Helper()
 		full := filepath.Join(dir, filepath.FromSlash(relPath))
@@ -85,7 +89,7 @@ func newOpenSSLImportFixture(t *testing.T, profileCount int) openSSLImportFixtur
 	}
 
 	distributionKey := mustRSAKey(t)
-	distribution := mustSigningCertificate(t, distributionKey, 101)
+	distribution := mustSigningCertificate(t, distributionKey, serialBase+101)
 	keyDER, err := x509.MarshalPKCS8PrivateKey(distributionKey)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +98,7 @@ func newOpenSSLImportFixture(t *testing.T, profileCount int) openSSLImportFixtur
 	write("certs/distribution/CERT1.p12", encryptOpenSSLV2(t, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})))
 
 	developmentKey := mustECKey(t)
-	development := mustSigningCertificate(t, developmentKey, 202)
+	development := mustSigningCertificate(t, developmentKey, serialBase+202)
 	identity, err := modernpkcs12.Legacy.Encode(developmentKey, development, nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +179,7 @@ func addOpenSSLInstallerFixture(t *testing.T, dir, category string, leafType art
 }
 
 func TestSigningSyncImportWritesPullableStore(t *testing.T) {
+	t.Parallel()
 	fixture := newOpenSSLImportFixture(t, 1)
 	installers := map[string]*x509.Certificate{
 		"mac_installer_distribution": addOpenSSLInstallerFixture(t, fixture.dir, "mac_installer_distribution", artifactstest.MacInstallerDistributionLeaf),
@@ -336,6 +341,7 @@ func TestSigningSyncImportDryRunListsWithoutDestination(t *testing.T) {
 }
 
 func TestSigningSyncImportRejectsInstallerFolderWithWrongPurpose(t *testing.T) {
+	t.Parallel()
 	fixture := newOpenSSLImportFixture(t, 1)
 	if err := os.Rename(filepath.Join(fixture.dir, "certs", "development"), filepath.Join(fixture.dir, "certs", "mac_installer_distribution")); err != nil {
 		t.Fatal(err)
@@ -354,6 +360,7 @@ func TestSigningSyncImportRejectsInstallerFolderWithWrongPurpose(t *testing.T) {
 }
 
 func TestSigningSyncImportDryRunRejectsExpandedArtifactLimit(t *testing.T) {
+	t.Parallel()
 	fixture := newOpenSSLImportFixture(t, 127)
 	stdout, _, err := runSigningSyncImport(t, "--source", fixture.dir, "--source-password", importSourcePassword,
 		"--repo", "file:///nonexistent/signing.git", "--dry-run", "--output", "json")
@@ -367,6 +374,7 @@ func TestSigningSyncImportDryRunRejectsExpandedArtifactLimit(t *testing.T) {
 }
 
 func TestSigningSyncImportPlanCountsExistingPaths(t *testing.T) {
+	t.Parallel()
 	fixture := newOpenSSLImportFixture(t, 1)
 	root, err := rootfs.New(fixture.dir)
 	if err != nil {
@@ -402,6 +410,7 @@ func TestSigningSyncImportPlanCountsExistingPaths(t *testing.T) {
 		{name: "reimport at limit", otherFiles: 250, reimport: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			var existing []decryptedSigningFile
 			for index := range test.otherFiles {
 				existing = append(existing, decryptedSigningFile{RelativePath: fmt.Sprintf("notes/%d.txt", index), Plaintext: []byte("retained")})
@@ -428,6 +437,7 @@ func TestSigningSyncImportPlanCountsExistingPaths(t *testing.T) {
 }
 
 func TestSigningSyncImportFailuresWriteNothing(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		certificateDirectory string
 		name                 string
@@ -458,7 +468,7 @@ func TestSigningSyncImportFailuresWriteNothing(t *testing.T) {
 		{
 			name: "private key does not match certificate",
 			mutate: func(t *testing.T, fixture openSSLImportFixture) {
-				keyDER, err := x509.MarshalPKCS8PrivateKey(mustRSAKey(t))
+				keyDER, err := x509.MarshalPKCS8PrivateKey(testSigningRSAKey(t, 3))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -510,6 +520,7 @@ func TestSigningSyncImportFailuresWriteNothing(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			fixture := newOpenSSLImportFixture(t, 1)
 			if test.certificateDirectory != "" {
 				if err := os.Rename(filepath.Join(fixture.dir, "certs", "development"), filepath.Join(fixture.dir, "certs", test.certificateDirectory)); err != nil {
@@ -540,6 +551,7 @@ func TestSigningSyncImportFailuresWriteNothing(t *testing.T) {
 }
 
 func TestSigningSyncImportFlagValidation(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		args    []string
 		wantErr string
@@ -552,6 +564,7 @@ func TestSigningSyncImportFlagValidation(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.wantErr, func(t *testing.T) {
+			t.Parallel()
 			_, _, err := runSigningSyncImport(t, test.args...)
 			if !errors.Is(err, flag.ErrHelp) || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("error = %v, want usage error %q", err, test.wantErr)

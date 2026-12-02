@@ -1,6 +1,7 @@
 package screenshots
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
@@ -10,10 +11,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
 func TestGenerateReview_WritesManifestAndHTML(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	rawDir := filepath.Join(baseDir, "raw")
 	framedDir := filepath.Join(baseDir, "framed")
@@ -114,6 +117,7 @@ func TestGenerateReview_WritesManifestAndHTML(t *testing.T) {
 }
 
 func TestGenerateReviewPreservesExplicitWhitespaceApprovalPath(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows trims trailing spaces from path components")
 	}
@@ -140,6 +144,7 @@ func TestGenerateReviewPreservesExplicitWhitespaceApprovalPath(t *testing.T) {
 }
 
 func TestMatchingAppDisplayTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		width, height int
@@ -161,6 +166,7 @@ func TestMatchingAppDisplayTypes(t *testing.T) {
 }
 
 func TestGenerateReview_RequiresFramedDirectory(t *testing.T) {
+	t.Parallel()
 	_, err := GenerateReview(context.Background(), ReviewRequest{
 		FramedDir: filepath.Join(t.TempDir(), "missing"),
 	})
@@ -173,6 +179,7 @@ func TestGenerateReview_RequiresFramedDirectory(t *testing.T) {
 }
 
 func TestGenerateReview_MatchesRawByLocaleAndDevicePath(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	rawDir := filepath.Join(baseDir, "raw")
 	framedDir := filepath.Join(baseDir, "framed")
@@ -219,6 +226,7 @@ func TestGenerateReview_MatchesRawByLocaleAndDevicePath(t *testing.T) {
 }
 
 func TestGenerateReview_DoesNotFallbackRawAcrossDifferentDevice(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	rawDir := filepath.Join(baseDir, "raw")
 	framedDir := filepath.Join(baseDir, "framed")
@@ -258,6 +266,7 @@ func TestGenerateReview_DoesNotFallbackRawAcrossDifferentDevice(t *testing.T) {
 }
 
 func TestGenerateReview_DoesNotFallbackRawWhenScreenshotIDIsAmbiguous(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	rawDir := filepath.Join(baseDir, "raw")
 	framedDir := filepath.Join(baseDir, "framed")
@@ -296,6 +305,7 @@ func TestGenerateReview_DoesNotFallbackRawWhenScreenshotIDIsAmbiguous(t *testing
 }
 
 func TestPathOnlyURLPath_PrefixesWindowsDrivePath(t *testing.T) {
+	t.Parallel()
 	got := pathOnlyURLPath("C:/Users/dev/screenshots/home.png")
 	want := "/C:/Users/dev/screenshots/home.png"
 	if got != want {
@@ -304,6 +314,7 @@ func TestPathOnlyURLPath_PrefixesWindowsDrivePath(t *testing.T) {
 }
 
 func TestPathOnlyURLPath_PreservesUnixAbsolutePath(t *testing.T) {
+	t.Parallel()
 	got := pathOnlyURLPath("/tmp/screenshots/home.png")
 	want := "/tmp/screenshots/home.png"
 	if got != want {
@@ -333,29 +344,40 @@ func findReviewEntryByIDAndLocale(t *testing.T, entries []ReviewEntry, screensho
 	return ReviewEntry{}
 }
 
+var reviewPNGCache sync.Map
+
 func writeReviewImage(t *testing.T, path string, width, height int) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("MkdirAll(%q) error: %v", filepath.Dir(path), err)
 	}
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("Create(%q) error: %v", path, err)
+	key := [2]int{width, height}
+	if cached, ok := reviewPNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("WriteFile(%q) error: %v", path, err)
+		}
+		return
 	}
-	defer file.Close()
 
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {
+		g := uint8((y * 255) / max(height, 1))
 		for x := 0; x < width; x++ {
 			img.SetRGBA(x, y, color.RGBA{
 				R: uint8((x * 255) / max(width, 1)),
-				G: uint8((y * 255) / max(height, 1)),
+				G: g,
 				B: 200,
 				A: 255,
 			})
 		}
 	}
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("png.Encode(%q) error: %v", path, err)
+	}
+	data := buf.Bytes()
+	reviewPNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("WriteFile(%q) error: %v", path, err)
 	}
 }
