@@ -1312,6 +1312,25 @@ func TestSupportsBuildStatusBundleIDUsesHelpOutput(t *testing.T) {
 	}
 }
 
+func TestRunAltoolAndCaptureSynchronizesLogWriter(t *testing.T) {
+	restore := overrideTestEnvironment(t)
+	t.Cleanup(restore)
+	useTrustedTestCommandNames(t)
+	commandContextFn = helperCommandContext(t, filepath.Join(t.TempDir(), "commands.log"))
+
+	var logBuf bytes.Buffer
+	output, err := runAltoolAndCapture(context.Background(), []string{"altool", "concurrent-log-output"}, &logBuf, "concurrent-log")
+	if err != nil {
+		t.Fatalf("runAltoolAndCapture() error = %v", err)
+	}
+	if !strings.Contains(output, "altool output line") {
+		t.Fatalf("runAltoolAndCapture() output = %q, want altool output line", output)
+	}
+	if logBuf.Len() != 400*len("altool output line\n") {
+		t.Fatalf("logWriter wrote %d bytes, want %d", logBuf.Len(), 400*len("altool output line\n"))
+	}
+}
+
 func TestExportWritesIPAAtExactPathAndReturnsMetadata(t *testing.T) {
 	tempDir := t.TempDir()
 	archivePath := filepath.Join(tempDir, "Demo.xcarchive")
@@ -2700,6 +2719,20 @@ func TestXcodeHelperProcess(t *testing.T) {
 	}
 
 	if len(commandArgs) >= 2 && commandName == "xcrun" && commandArgs[1] == "altool" {
+		if len(commandArgs) >= 3 && commandArgs[2] == "concurrent-log-output" {
+			var wg sync.WaitGroup
+			for _, stream := range []*os.File{os.Stdout, os.Stderr} {
+				wg.Add(1)
+				go func(w *os.File) {
+					defer wg.Done()
+					for range 200 {
+						fmt.Fprintln(w, "altool output line")
+					}
+				}(stream)
+			}
+			wg.Wait()
+			os.Exit(0)
+		}
 		if helperContainsArg(commandArgs[2:], "--build-status") {
 			if _, err := valueAfter(commandArgs[2:], "--apple-id"); err != nil {
 				fmt.Fprintln(os.Stderr, err)

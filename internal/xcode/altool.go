@@ -530,8 +530,9 @@ func runAltoolAndCapture(ctx context.Context, args []string, logWriter io.Writer
 	stdoutWriter := io.Writer(&stdout)
 	stderrWriter := io.Writer(io.MultiWriter(&stderr, outputTail))
 	if logWriter != nil {
-		stdoutWriter = io.MultiWriter(logWriter, &stdout)
-		stderrWriter = io.MultiWriter(logWriter, &stderr, outputTail)
+		syncedLog := &synchronizedWriter{writer: logWriter}
+		stdoutWriter = io.MultiWriter(syncedLog, &stdout)
+		stderrWriter = io.MultiWriter(syncedLog, &stderr, outputTail)
 	}
 	cmd.Stdout = stdoutWriter
 	cmd.Stderr = stderrWriter
