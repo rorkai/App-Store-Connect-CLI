@@ -71,6 +71,13 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			wantStderr:    `ASC_BEARER_TOKEN cannot be combined with profile "main"`,
 			wantDiagnosis: shared.DiagnosticConflictingInput,
 		},
+		{
+			name:       "unknown profile with a config that holds no credentials",
+			config:     `{}`,
+			configMode: 0o600,
+			env:        map[string]string{"ASC_PROFILE": "nope"},
+			wantStderr: `credentials not found for profile "nope"; no profiles are configured`,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -779,6 +779,9 @@ func getCredentialsFromConfig(profile string) (*config.Config, error) {
 			if errors.Is(err, config.ErrNotFound) {
 				return nil, err
 			}
+			if profile != "" {
+				return nil, fmt.Errorf("%w for profile %q", ErrProfileNotFound, profile)
+			}
 			return nil, ErrDefaultCredentialsNotFound
 		}
 		return nil, globalErr
