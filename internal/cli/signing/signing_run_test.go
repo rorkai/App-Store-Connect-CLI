@@ -326,10 +326,7 @@ func newSigningRunFixture(t *testing.T, options signingRunFixtureOptions) *signi
 
 func makeSigningRunCodeSigningLeafCertificate(t *testing.T, commonName, teamID string, now time.Time, selfSigned bool) (*rsa.PrivateKey, *x509.Certificate, []byte) {
 	t.Helper()
-	rootKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate test root key: %v", err)
-	}
+	rootKey := testSigningRSAKey(t, 0)
 	rootSerial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
 		t.Fatalf("generate test root serial: %v", err)
@@ -352,10 +349,7 @@ func makeSigningRunCodeSigningLeafCertificate(t *testing.T, commonName, teamID s
 	if err != nil {
 		t.Fatalf("parse test root certificate: %v", err)
 	}
-	leafKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate test leaf key: %v", err)
-	}
+	leafKey := testSigningRSAKey(t, 1)
 	leafSerial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
 		t.Fatalf("generate test leaf serial: %v", err)
@@ -394,10 +388,7 @@ func makeSigningRunCodeSigningLeafCertificate(t *testing.T, commonName, teamID s
 
 func makeSigningRunCertificate(t *testing.T, commonName, teamID string, now time.Time) (*rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
+	key := testSigningRSAKey(t, 2)
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
 		t.Fatalf("serial: %v", err)

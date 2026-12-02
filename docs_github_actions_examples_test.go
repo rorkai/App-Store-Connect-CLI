@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -26,6 +27,7 @@ type docActionStep struct {
 }
 
 func TestGitHubActionsDocExamplesKeepRefNameOutOfShellSource(t *testing.T) {
+	t.Parallel()
 	sawUntrustedEnv := false
 	for _, file := range githubActionsDocFiles(t) {
 		steps := gitHubActionsDocSteps(t, file)
@@ -49,6 +51,7 @@ func TestGitHubActionsDocExamplesKeepRefNameOutOfShellSource(t *testing.T) {
 }
 
 func TestGitHubActionsDocExamplesTreatRefNameAsInertArgument(t *testing.T) {
+	t.Parallel()
 	bashPath, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skipf("bash is not installed; shell-safety of the documented examples cannot be executed here: %v", err)
@@ -62,6 +65,7 @@ func TestGitHubActionsDocExamplesTreatRefNameAsInertArgument(t *testing.T) {
 			script, env := renderDocStepScript(t, file, step)
 
 			t.Run(file+"/"+step.Name, func(t *testing.T) {
+				t.Parallel()
 				workDir := t.TempDir()
 				argsFile := filepath.Join(workDir, "asc-args.txt")
 				stubDir := writeASCStub(t, argsFile)
@@ -104,38 +108,49 @@ func TestGitHubActionsDocExamplesTreatRefNameAsInertArgument(t *testing.T) {
 	}
 }
 
+var (
+	githubActionsDocFilesOnce sync.Once
+	cachedGitHubActionDocs    []string
+	cachedGitHubActionDocsErr error
+)
+
 func githubActionsDocFiles(t *testing.T) []string {
 	t.Helper()
 
-	files := make([]string, 0)
-	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if path != "." && (entry.Name() == ".git" || entry.Name() == "node_modules" || entry.Name() == "dist") {
-				return filepath.SkipDir
+	githubActionsDocFilesOnce.Do(func() {
+		files := make([]string, 0)
+		err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				name := entry.Name()
+				if path != "." && (name == ".git" || name == ".claude" || name == ".worktrees" || name == "node_modules" || name == "dist") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			ext := strings.ToLower(filepath.Ext(path))
+			if ext != ".md" && ext != ".mdx" {
+				return nil
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			content := string(data)
+			if strings.Contains(content, "${{") && strings.Contains(content, "run:") {
+				files = append(files, filepath.Clean(path))
 			}
 			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext != ".md" && ext != ".mdx" {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		content := string(data)
-		if strings.Contains(content, "${{") && strings.Contains(content, "run:") {
-			files = append(files, filepath.Clean(path))
-		}
-		return nil
+		})
+		cachedGitHubActionDocs = files
+		cachedGitHubActionDocsErr = err
 	})
-	if err != nil {
-		t.Fatalf("discover GitHub Actions documentation: %v", err)
+	if cachedGitHubActionDocsErr != nil {
+		t.Fatalf("discover GitHub Actions documentation: %v", cachedGitHubActionDocsErr)
 	}
-	return files
+	return cachedGitHubActionDocs
 }
 
 func hasUntrustedActionsExpression(value string) bool {

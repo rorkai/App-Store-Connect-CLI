@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/base64"
@@ -979,10 +978,7 @@ func TestSigningSyncPushPreservesPartialCertificateReceipt(t *testing.T) {
 
 func issuedCertificateContent(t *testing.T, csr *x509.CertificateRequest) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testSigningRSAKey(t, 2)
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      csr.Subject,

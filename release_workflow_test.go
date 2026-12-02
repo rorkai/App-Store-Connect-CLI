@@ -523,6 +523,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			releaseDir := t.TempDir()
 			var manifest strings.Builder
 			for index, name := range canonicalNames {
@@ -816,6 +817,7 @@ func TestReleaseWorkflowFreshFanoutGates(t *testing.T) {
 }
 
 func TestReleaseCandidateAssembler(t *testing.T) {
+	t.Parallel()
 	command := exec.Command("python3", "scripts/test_assemble_release_candidate.py")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("assembler tests: %v\n%s", err, output)
@@ -823,6 +825,7 @@ func TestReleaseCandidateAssembler(t *testing.T) {
 }
 
 func TestReleaseProvenance(t *testing.T) {
+	t.Parallel()
 	command := exec.Command("python3", "scripts/test_release_provenance.py")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("provenance tests: %v\n%s", err, output)
@@ -830,6 +833,7 @@ func TestReleaseProvenance(t *testing.T) {
 }
 
 func TestReleaseArchiveConsumption(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("release archive consumers run in a Unix shell")
 	}
@@ -1037,6 +1041,7 @@ cat "$GH_STUB_JSON"
 }
 
 func TestReleaseWorkflowSameRunCandidateProvenance(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("release artifact resolver runs in a Unix shell")
 	}
@@ -1066,6 +1071,7 @@ func TestReleaseWorkflowSameRunCandidateProvenance(t *testing.T) {
 		{name: "wrong checksum", commit: sha, wrongChecksum: true, failure: "checksum mismatch: asc_1.2.3_linux_amd64"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			if err := os.Symlink(repositoryDir, filepath.Join(dir, "workflow-source")); err != nil {
 				t.Fatal(err)

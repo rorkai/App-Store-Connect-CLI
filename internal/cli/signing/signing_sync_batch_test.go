@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -45,20 +44,9 @@ func TestSigningSyncBatchProfilePathIsTargetScoped(t *testing.T) {
 	}
 }
 
-var (
-	issuedCertTestKeyOnce sync.Once
-	issuedCertTestKey     *rsa.PrivateKey
-	issuedCertTestKeyErr  error
-)
-
 func issuedCertificateContentWithTeam(t *testing.T, csr *x509.CertificateRequest) string {
 	t.Helper()
-	issuedCertTestKeyOnce.Do(func() {
-		issuedCertTestKey, issuedCertTestKeyErr = rsa.GenerateKey(rand.Reader, 2048)
-	})
-	if issuedCertTestKeyErr != nil {
-		t.Fatal(issuedCertTestKeyErr)
-	}
+	issuedCertTestKey := testSigningRSAKey(t, 2)
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(2),
 		Subject:      pkix.Name{CommonName: csr.Subject.CommonName, OrganizationalUnit: []string{"TEAM123"}},
@@ -1580,31 +1568,121 @@ func boolPointer(value bool) *bool {
 	return &value
 }
 
+var (
+	signingSyncBareTemplateOnce sync.Once
+	signingSyncBareTemplateDir  string
+	signingSyncBareTemplateErr  error
+)
+
+func initSigningSyncBareRepoTemplate(rootDir, remotePath string) error {
+	configDir, err := os.MkdirTemp(rootDir, "gitcfg-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(configDir) }()
+
+	globalConfig := filepath.Join(configDir, "global")
+	systemConfig := filepath.Join(configDir, "system")
+	for _, path := range []string{globalConfig, systemConfig} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			return err
+		}
+	}
+
+	env := make([]string, 0, len(os.Environ())+4)
+	for _, value := range os.Environ() {
+		if strings.HasPrefix(value, "GIT_") {
+			continue
+		}
+		env = append(env, value)
+	}
+	env = append(
+		env,
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL="+globalConfig,
+		"GIT_CONFIG_SYSTEM="+systemConfig,
+	)
+
+	runGit := func(dir string, args ...string) error {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = env
+		if output, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, output)
+		}
+		return nil
+	}
+
+	if err := runGit(rootDir, "init", "--bare", "--initial-branch=main", remotePath); err != nil {
+		return err
+	}
+	seedDir, err := os.MkdirTemp(rootDir, "seed-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(seedDir) }()
+
+	if err := runGit(seedDir, "init", "--initial-branch=main"); err != nil {
+		return err
+	}
+	if err := runGit(seedDir, "config", "user.name", "Signing Sync Test"); err != nil {
+		return err
+	}
+	if err := runGit(seedDir, "config", "user.email", "signing-sync@example.invalid"); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(seedDir, "README"), []byte("seed"), 0o644); err != nil {
+		return err
+	}
+	if err := runGit(seedDir, "add", "README"); err != nil {
+		return err
+	}
+	if err := runGit(seedDir, "commit", "-m", "seed"); err != nil {
+		return err
+	}
+	if err := runGit(seedDir, "remote", "add", "origin", remotePath); err != nil {
+		return err
+	}
+	return runGit(seedDir, "push", "-u", "origin", "main")
+}
+
 func newSigningSyncBareRemote(t *testing.T) (string, string) {
 	t.Helper()
 	configureSigningSyncGitEnvironment(t)
 	root := t.TempDir()
 	remote := filepath.Join(root, "remote.git")
-	runGitCommand(t, root, "init", "--bare", "--initial-branch=main", remote)
-	seed := filepath.Join(root, "seed")
-	if err := os.MkdirAll(seed, 0o755); err != nil {
+	if signingTestTemplateRoot != "" {
+		signingSyncBareTemplateOnce.Do(func() {
+			templateRemote := filepath.Join(signingTestTemplateRoot, "bare.git")
+			if err := initSigningSyncBareRepoTemplate(signingTestTemplateRoot, templateRemote); err != nil {
+				signingSyncBareTemplateErr = err
+				return
+			}
+			signingSyncBareTemplateDir = templateRemote
+		})
+		if signingSyncBareTemplateErr != nil {
+			t.Fatalf("initialize bare repo template: %v", signingSyncBareTemplateErr)
+		}
+		if err := os.CopyFS(remote, os.DirFS(signingSyncBareTemplateDir)); err != nil {
+			t.Fatalf("copy bare repo template: %v", err)
+		}
+		return "file://" + remote, remote
+	}
+	if err := initSigningSyncBareRepoTemplate(root, remote); err != nil {
 		t.Fatal(err)
 	}
-	runGitCommand(t, seed, "init", "--initial-branch=main")
-	runGitCommand(t, seed, "config", "user.name", "Signing Sync Test")
-	runGitCommand(t, seed, "config", "user.email", "signing-sync@example.invalid")
-	if err := os.WriteFile(filepath.Join(seed, "README"), []byte("seed"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGitCommand(t, seed, "add", "README")
-	runGitCommand(t, seed, "commit", "-m", "seed")
-	runGitCommand(t, seed, "remote", "add", "origin", remote)
-	runGitCommand(t, seed, "push", "-u", "origin", "main")
 	return "file://" + remote, remote
 }
 
 func configureSigningSyncGitEnvironment(t *testing.T) {
 	t.Helper()
+	if signingTestGitGlobalConfig != "" &&
+		os.Getenv("GIT_CONFIG_NOSYSTEM") == "1" &&
+		os.Getenv("GIT_CONFIG_GLOBAL") == signingTestGitGlobalConfig &&
+		os.Getenv("GIT_CONFIG_SYSTEM") == signingTestGitSystemConfig {
+		return
+	}
 	configDirectory := t.TempDir()
 	globalConfig := filepath.Join(configDirectory, "global")
 	systemConfig := filepath.Join(configDirectory, "system")

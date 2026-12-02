@@ -39,6 +39,7 @@ func loadPinnedKoubouFrameCatalog(t *testing.T) map[string]struct{} {
 }
 
 func TestFrameDeviceValuesIncludeTabletWatchAndTVFrames(t *testing.T) {
+	t.Parallel()
 	want := []string{
 		"iphone-air",
 		"iphone-17-pro",
@@ -65,6 +66,7 @@ func TestFrameDeviceValuesIncludeTabletWatchAndTVFrames(t *testing.T) {
 }
 
 func TestFrameDeviceSpecsReferencePinnedKoubouCatalog(t *testing.T) {
+	t.Parallel()
 	catalog := loadPinnedKoubouFrameCatalog(t)
 
 	for _, device := range supportedFrameDevices {
@@ -121,6 +123,7 @@ func TestFrameDeviceSpecsReferencePinnedKoubouCatalog(t *testing.T) {
 }
 
 func TestFrameDeviceSpecsForExpandedFamilies(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		device      FrameDevice
 		frameName   string
@@ -154,6 +157,7 @@ func TestFrameDeviceSpecsForExpandedFamilies(t *testing.T) {
 }
 
 func TestResolveFrameColor(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		device    FrameDevice
@@ -189,6 +193,7 @@ func TestResolveFrameColor(t *testing.T) {
 }
 
 func TestResolveFrameColorRejectsUnknownAndUnsupported(t *testing.T) {
+	t.Parallel()
 	_, err := ResolveFrameColor(FrameDeviceIPhone17Pro, "gold")
 	if err == nil || !strings.Contains(err.Error(), "allowed: silver, cosmic-orange, deep-blue") {
 		t.Fatalf("ResolveFrameColor(unknown) error = %v", err)
@@ -202,6 +207,7 @@ func TestResolveFrameColorRejectsUnknownAndUnsupported(t *testing.T) {
 }
 
 func TestFrameDeviceOptionsListFrameColors(t *testing.T) {
+	t.Parallel()
 	var ipad FrameDeviceOption
 	for _, option := range FrameDeviceOptions() {
 		if option.ID == string(FrameDeviceIPadAir11) {
@@ -217,12 +223,14 @@ func TestFrameDeviceOptionsListFrameColors(t *testing.T) {
 }
 
 func TestFrameSpecMatchesColorVariantFrameRef(t *testing.T) {
+	t.Parallel()
 	if got := resolveFrameDeviceForConfig("iPad Pro 11 - M4 - Space Gray - Portrait", "iphone-air"); got != string(FrameDeviceIPadPro11) {
 		t.Fatalf("resolveFrameDeviceForConfig(color variant) = %q", got)
 	}
 }
 
 func TestFrameDeviceFamilyUsesSpecFamily(t *testing.T) {
+	t.Parallel()
 	tests := map[FrameDevice]string{
 		FrameDeviceIPhoneAir:     "iphone",
 		FrameDeviceMac:           "mac",
@@ -240,6 +248,7 @@ func TestFrameDeviceFamilyUsesSpecFamily(t *testing.T) {
 }
 
 func TestCheckFrameInputAspect(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		device        FrameDevice
@@ -284,6 +293,7 @@ func TestCheckFrameInputAspect(t *testing.T) {
 }
 
 func TestCheckFrameInputAspectReportsUnreadableInput(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "missing.png")
 	if _, err := CheckFrameInputAspect(path, FrameDeviceWatchUltra3); err == nil {
 		t.Fatal("CheckFrameInputAspect() error = nil, want missing input error")

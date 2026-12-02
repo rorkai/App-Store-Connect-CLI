@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -22,6 +23,7 @@ import (
 )
 
 func TestCustomPageScreenshotPlan(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, layout, state, wantError                                                                                string
 		wrongOwner, ambiguous, missingLocale, symlink, foreignNext, pagedVersions, duplicate, alias, table, phoneOnly bool
@@ -42,6 +44,7 @@ func TestCustomPageScreenshotPlan(t *testing.T) {
 		{name: "symlink", layout: "locale", state: "PREPARE_FOR_SUBMISSION", symlink: true, wantError: "symlink"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			root := filepath.Join(t.TempDir(), "missing")
 			if tc.layout != "" {
 				paths := []string{"en-US/iphone/01.png", "en-US/ipad/01.png", "de-DE/iphone/01.png"}
@@ -231,30 +234,42 @@ func TestCustomPageScreenshotPlan(t *testing.T) {
 	}
 }
 
+var pagePlanPNGCache sync.Map
+
 func writePagePlanPNG(t *testing.T, path string, width, height int) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
+	key := [2]int{width, height}
+	if cached, ok := pagePlanPNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
 	}
-	defer f.Close()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	draw.Draw(img, img.Bounds(), &image.Uniform{C: color.RGBA{R: 20, G: 80, B: 140, A: 255}}, image.Point{}, draw.Src)
-	if err := png.Encode(f, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	pagePlanPNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestCustomPageScreenshotPlanFlagValidation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ app, device, want string }{
 		{"app-name", "IPHONE_65", "--app requires a canonical numeric app ID"},
 		{"123456789", "unknown", "unsupported screenshot display type"},
 		{"123456789", "IPHONE_65,APP_IPHONE_65", "duplicate device type"},
 	} {
 		t.Run(tc.app+"/"+tc.device, func(t *testing.T) {
+			t.Parallel()
 			d := shared.DefaultDeps()
 			var stderr bytes.Buffer
 			d.IO.ErrOut = &stderr

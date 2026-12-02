@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -323,27 +325,44 @@ func writeAssetsReviewManifest(t *testing.T, path string, manifest reviewshots.R
 	}
 }
 
+type assetsTestPNGKey struct {
+	width  int
+	height int
+	sum    uint32
+}
+
+var assetsTestPNGCache sync.Map
+
 func writeAssetsTestPNGWithSize(t *testing.T, dir, name string, width, height int) string {
 	t.Helper()
 
-	path := filepath.Join(dir, name)
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
-	}
-	defer file.Close()
-
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, color.RGBA{R: 10, G: 20, B: 30, A: 255})
-		}
-	}
 	// Distinct names get distinct pixels: uploads reject duplicate screenshots.
 	sum := crc32.ChecksumIEEE([]byte(name))
+	key := assetsTestPNGKey{width: width, height: height, sum: sum}
+	path := filepath.Join(dir, name)
+	if cached, ok := assetsTestPNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
+		}
+		return path
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 10
+		img.Pix[i+1] = 20
+		img.Pix[i+2] = 30
+		img.Pix[i+3] = 255
+	}
 	img.Set(0, 0, color.RGBA{R: byte(sum), G: byte(sum >> 8), B: byte(sum >> 16), A: 255})
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	assetsTestPNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 	return path
 }

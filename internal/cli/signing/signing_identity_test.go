@@ -28,6 +28,7 @@ import (
 )
 
 func TestLoadPrivateSigningKeyAcceptsRSAAndEC(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		key  any
@@ -57,6 +58,7 @@ func TestLoadPrivateSigningKeyAcceptsRSAAndEC(t *testing.T) {
 }
 
 func TestLoadPrivateSigningKeyRejectsSymlinkAndPermissiveMode(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink creation and POSIX permission bits are not portable to Windows")
 	}
@@ -85,6 +87,7 @@ func TestLoadPrivateSigningKeyRejectsSymlinkAndPermissiveMode(t *testing.T) {
 }
 
 func TestLoadPKCS12IdentityRoundTripAndFingerprintSelection(t *testing.T) {
+	t.Parallel()
 	firstKey := mustECKey(t)
 	firstCert := mustSigningCertificate(t, firstKey, 1)
 	secondKey := mustRSAKey(t)
@@ -122,6 +125,7 @@ func TestLoadPKCS12IdentityRoundTripAndFingerprintSelection(t *testing.T) {
 }
 
 func TestNormalizeSigningIdentityProducesOnePasswordProtectedIdentity(t *testing.T) {
+	t.Parallel()
 	key := mustRSAKey(t)
 	cert := mustSigningCertificate(t, key, 3)
 	identity := &signingIdentity{PrivateKey: key, Certificate: cert, CertificateSHA256: certificateSHA256(cert)}
@@ -143,6 +147,7 @@ func TestNormalizeSigningIdentityProducesOnePasswordProtectedIdentity(t *testing
 }
 
 func TestNormalizeSigningIdentityUsesModernPKCS12Algorithms(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	cert := mustSigningCertificate(t, key, 15)
 	normalized, err := normalizeSigningIdentity(&signingIdentity{PrivateKey: key, Certificate: cert}, "high-entropy-repository-password")
@@ -162,6 +167,7 @@ func TestNormalizeSigningIdentityUsesModernPKCS12Algorithms(t *testing.T) {
 }
 
 func TestValidateIdentityForResolvedAssetsChecksProfileCertificateTeamAndBundle(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	cert := mustSigningCertificate(t, key, 4)
 	profilePlist := mustSignedProfile(t, cert, key, "TEAM123", "TEAM123.com.example.app", time.Now().Add(24*time.Hour))
@@ -193,6 +199,7 @@ func TestValidateIdentityForResolvedAssetsChecksProfileCertificateTeamAndBundle(
 }
 
 func TestValidateIdentityForResolvedAssetsAcceptsDirectDistributionProfiles(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 41)
 	profilePlist, err := plist.Marshal(map[string]any{
@@ -232,6 +239,7 @@ func TestValidateIdentityForResolvedAssetsAcceptsDirectDistributionProfiles(t *t
 }
 
 func TestValidateIdentityForResolvedAssetsRequiresExactBundleAndProfileType(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 9)
 	certificates := &asc.CertificatesResponse{Data: []asc.Resource[asc.CertificateAttributes]{
@@ -270,6 +278,7 @@ func TestValidateIdentityForResolvedAssetsRequiresExactBundleAndProfileType(t *t
 }
 
 func TestValidateIdentityForResolvedAssetsRequiresActiveProfileState(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 23)
 	profile := &asc.ProfileResponse{Data: asc.Resource[asc.ProfileAttributes]{Attributes: asc.ProfileAttributes{
@@ -283,6 +292,7 @@ func TestValidateIdentityForResolvedAssetsRequiresActiveProfileState(t *testing.
 }
 
 func TestValidateIdentityForResolvedAssetsUsesApplicationIdentifierPrefixNotTeamID(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 14)
 	profilePlist, err := plist.Marshal(map[string]any{
@@ -315,6 +325,7 @@ func TestValidateIdentityForResolvedAssetsUsesApplicationIdentifierPrefixNotTeam
 }
 
 func TestValidateIdentityForResolvedAssetsAcceptsMatchingSecondApplicationPrefix(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 25)
 	profilePlist, err := plist.Marshal(map[string]any{
@@ -336,6 +347,7 @@ func TestValidateIdentityForResolvedAssetsAcceptsMatchingSecondApplicationPrefix
 }
 
 func TestValidateIdentityForResolvedAssetsRejectsSignedProfileDistributionTypeMismatch(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 36)
 	profilePlist, err := plist.Marshal(map[string]any{
@@ -364,6 +376,7 @@ func TestValidateIdentityForResolvedAssetsRejectsSignedProfileDistributionTypeMi
 }
 
 func TestReadProtectedSecretFileRejectsOversize(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "oversize-secret")
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -382,6 +395,7 @@ func TestReadProtectedSecretFileRejectsOversize(t *testing.T) {
 }
 
 func TestParseIdentityMobileProvisionRequiresValidCMSSignature(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 6)
 	unsigned := mustProfilePlist(t, certificate, "TEAM123", "TEAM123.com.example.app", time.Now().Add(time.Hour))
@@ -398,6 +412,7 @@ func TestParseIdentityMobileProvisionRequiresValidCMSSignature(t *testing.T) {
 }
 
 func TestWriteOrReuseSigningIdentityIsIdempotentAndRejectsReplacement(t *testing.T) {
+	t.Parallel()
 	store := &signingpkg.GitStore{LocalDir: t.TempDir()}
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 7)
@@ -436,6 +451,7 @@ func TestWriteOrReuseSigningIdentityIsIdempotentAndRejectsReplacement(t *testing
 }
 
 func TestSameIdentityMetadataCanonicalizesWindowsAndSlashPaths(t *testing.T) {
+	t.Parallel()
 	existing := signingpkg.EncryptedFileMetadata{
 		Version: 1, Kind: "pkcs12-identity", Sensitive: true,
 		RelativePath: `identities/distribution/ABC.p12`, CertificateSHA256: "ABC", TeamID: "TEAM123",
@@ -448,6 +464,7 @@ func TestSameIdentityMetadataCanonicalizesWindowsAndSlashPaths(t *testing.T) {
 }
 
 func TestSigningIdentityArtifactsReuseOneIdentityAcrossContexts(t *testing.T) {
+	t.Parallel()
 	store := &signingpkg.GitStore{LocalDir: t.TempDir()}
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 17)
@@ -486,6 +503,7 @@ func TestSigningIdentityArtifactsReuseOneIdentityAcrossContexts(t *testing.T) {
 }
 
 func TestPrepareSigningIdentityArtifactsUsesDevelopmentCategory(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 18)
 	identity := &signingIdentity{PrivateKey: key, Certificate: certificate, CertificateSHA256: certificateSHA256(certificate)}
@@ -499,6 +517,7 @@ func TestPrepareSigningIdentityArtifactsUsesDevelopmentCategory(t *testing.T) {
 }
 
 func TestBindSigningIdentityProfileNormalizesAndValidatesUUIDs(t *testing.T) {
+	t.Parallel()
 	const signedUUID = "01234567-89AB-CDEF-0123-456789ABCDEF"
 	tests := []struct {
 		name       string
@@ -550,6 +569,7 @@ func TestBindSigningIdentityProfileNormalizesAndValidatesUUIDs(t *testing.T) {
 }
 
 func TestIdentityCertificateFilterRejectsMismatchedPrivateKey(t *testing.T) {
+	t.Parallel()
 	firstKey := mustECKey(t)
 	secondKey := mustECKey(t)
 	certificate := mustSigningCertificate(t, firstKey, 5)
@@ -566,6 +586,7 @@ func TestIdentityCertificateFilterRejectsMismatchedPrivateKey(t *testing.T) {
 }
 
 func TestIdentityCertificateFilterRejectsInactiveOrAPIExpiredCertificate(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	certificate := mustSigningCertificate(t, key, 16)
 	active := true
@@ -591,6 +612,7 @@ func TestIdentityCertificateFilterRejectsInactiveOrAPIExpiredCertificate(t *test
 }
 
 func TestIdentityCertificateFilterFallsBackToEncodedValidity(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	now := time.Now()
 	current := mustSigningCertificateWithValidity(t, key, 30, now.Add(-time.Hour), now.Add(time.Hour))
@@ -619,6 +641,7 @@ func TestIdentityCertificateFilterFallsBackToEncodedValidity(t *testing.T) {
 }
 
 func TestIdentityCertificateFilterUsesFingerprintToDisambiguateSameKey(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	first := mustSigningCertificate(t, key, 21)
 	second := mustSigningCertificate(t, key, 22)
@@ -635,6 +658,7 @@ func TestIdentityCertificateFilterUsesFingerprintToDisambiguateSameKey(t *testin
 }
 
 func TestLoadPrivateSigningKeyRejectsAmbiguousOrTrailingData(t *testing.T) {
+	t.Parallel()
 	key := mustECKey(t)
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
@@ -656,6 +680,7 @@ func TestLoadPrivateSigningKeyRejectsAmbiguousOrTrailingData(t *testing.T) {
 }
 
 func TestPKCS12DecodeErrorDoesNotLeakPassword(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "identity.p12")
 	writePrivateTestFile(t, path, []byte("not a PKCS#12"))
 	secret := "CANARY-IDENTITY-PASSWORD"
@@ -745,11 +770,7 @@ func mustSignedCMS(t *testing.T, content []byte, certificate *x509.Certificate, 
 
 func mustRSAKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key
+	return testSigningRSAKey(t, 1)
 }
 
 func mustECKey(t *testing.T) *ecdsa.PrivateKey {

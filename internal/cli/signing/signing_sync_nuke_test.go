@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -35,13 +36,26 @@ var (
 	nukeDistCertPath     = "certs/distribution/serial-dist.cer"
 )
 
-func seedSigningNukeRepository(t *testing.T) (string, string) {
-	t.Helper()
-	remoteURL, remotePath := newSigningSyncBareRemote(t)
-	store := &signingpkg.GitStore{RepoURL: remoteURL, LocalDir: filepath.Join(t.TempDir(), "seed"), Branch: "main"}
-	t.Cleanup(func() { _ = store.Cleanup() })
+var (
+	signingNukeTemplateOnce sync.Once
+	signingNukeTemplateDir  string
+	signingNukeTemplateErr  error
+)
+
+func populateSigningNukeRemote(rootDir, remotePath string) error {
+	if err := initSigningSyncBareRepoTemplate(rootDir, remotePath); err != nil {
+		return err
+	}
+	seedDir, err := os.MkdirTemp(rootDir, "nuke-seed-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(seedDir) }()
+
+	store := &signingpkg.GitStore{RepoURL: "file://" + remotePath, LocalDir: seedDir, Branch: "main"}
+	defer func() { _ = store.Cleanup() }()
 	if err := store.Clone(context.Background(), true); err != nil {
-		t.Fatalf("clone seed: %v", err)
+		return fmt.Errorf("clone seed: %w", err)
 	}
 	profiles := []struct {
 		path, bundleID, profileType, resourceID string
@@ -60,7 +74,7 @@ func seedSigningNukeRepository(t *testing.T) (string, string) {
 			ProfileResourceID: profile.resourceID,
 		}
 		if err := store.WriteEncryptedFileWithMetadata(profile.path, []byte("profile-"+profile.resourceID), nukeTestPassword, metadata); err != nil {
-			t.Fatalf("seed %s: %v", profile.path, err)
+			return fmt.Errorf("seed %s: %w", profile.path, err)
 		}
 	}
 	for path, content := range map[string]string{
@@ -69,13 +83,41 @@ func seedSigningNukeRepository(t *testing.T) (string, string) {
 		nukeDistCertPath:     "dist-certificate",
 	} {
 		if err := store.WriteEncryptedFile(path, []byte(content), nukeTestPassword); err != nil {
-			t.Fatalf("seed %s: %v", path, err)
+			return fmt.Errorf("seed %s: %w", path, err)
 		}
 	}
 	if err := store.CommitAndPush(context.Background(), "seed signing assets"); err != nil {
-		t.Fatalf("push seed: %v", err)
+		return fmt.Errorf("push seed: %w", err)
 	}
-	return remoteURL, remotePath
+	return nil
+}
+
+func seedSigningNukeRepository(t *testing.T) (string, string) {
+	t.Helper()
+	configureSigningSyncGitEnvironment(t)
+	root := t.TempDir()
+	remote := filepath.Join(root, "remote.git")
+	if signingTestTemplateRoot != "" {
+		signingNukeTemplateOnce.Do(func() {
+			templateRemote := filepath.Join(signingTestTemplateRoot, "nuke-remote.git")
+			if err := populateSigningNukeRemote(signingTestTemplateRoot, templateRemote); err != nil {
+				signingNukeTemplateErr = err
+				return
+			}
+			signingNukeTemplateDir = templateRemote
+		})
+		if signingNukeTemplateErr != nil {
+			t.Fatalf("initialize nuke repo template: %v", signingNukeTemplateErr)
+		}
+		if err := os.CopyFS(remote, os.DirFS(signingNukeTemplateDir)); err != nil {
+			t.Fatalf("copy nuke repo template: %v", err)
+		}
+		return "file://" + remote, remote
+	}
+	if err := populateSigningNukeRemote(root, remote); err != nil {
+		t.Fatal(err)
+	}
+	return "file://" + remote, remote
 }
 
 type nukeAPI struct {
@@ -330,6 +372,7 @@ func TestSigningSyncNukePartialFailureKeepsFailedArtifactsAndExitsNonZero(t *tes
 }
 
 func TestPlanSigningNukeFilesKeepsIdentityCoresReferencedByOtherTypes(t *testing.T) {
+	t.Parallel()
 	certificateDER := []byte("dev-certificate")
 	digest := sha256.Sum256(certificateDER)
 	fingerprint := strings.ToUpper(hex.EncodeToString(digest[:]))
@@ -371,6 +414,7 @@ func TestPlanSigningNukeFilesKeepsIdentityCoresReferencedByOtherTypes(t *testing
 }
 
 func TestPlanSigningNukeFilesMatchesEquivalentCertificateSerials(t *testing.T) {
+	t.Parallel()
 	certificateFile := func(path string) decryptedSigningFile {
 		return decryptedSigningFile{RelativePath: path, Plaintext: []byte("stored-" + path)}
 	}
@@ -382,6 +426,7 @@ func TestPlanSigningNukeFilesMatchesEquivalentCertificateSerials(t *testing.T) {
 	}
 	for _, serial := range []string{"0E41", "E41", "e41"} {
 		t.Run(serial, func(t *testing.T) {
+			t.Parallel()
 			plan := signingNukePlan{Certificates: []asc.Resource[asc.CertificateAttributes]{
 				{ID: "cert-1", Attributes: asc.CertificateAttributes{SerialNumber: serial}},
 			}}

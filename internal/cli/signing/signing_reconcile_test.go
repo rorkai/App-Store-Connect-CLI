@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -1588,10 +1587,7 @@ func newReconcileTestCertificate(t *testing.T, commonName string) (*x509.Certifi
 
 func newReconcileTestCertificateValidBetween(t *testing.T, notBefore, notAfter time.Time) *x509.Certificate {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa.GenerateKey() error = %v", err)
-	}
+	key := testSigningRSAKey(t, 1)
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(123),
 		Subject:      pkix.Name{CommonName: "Distribution", OrganizationalUnit: []string{"TEAM1"}},
@@ -1612,10 +1608,7 @@ func newReconcileTestCertificateValidBetween(t *testing.T, notBefore, notAfter t
 
 func newReconcileTestCertificateForTeam(t *testing.T, commonName, teamID string) (*x509.Certificate, crypto.PrivateKey) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("rsa.GenerateKey() error = %v", err)
-	}
+	key := testSigningRSAKey(t, 1)
 	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
 	if err != nil {
 		t.Fatalf("rand.Int() error = %v", err)

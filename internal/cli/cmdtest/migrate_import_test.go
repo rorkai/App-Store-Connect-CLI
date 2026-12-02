@@ -1,12 +1,12 @@
 package cmdtest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"image/png"
 	"io"
 	"net/http"
@@ -2393,20 +2393,31 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
+var migratePNGCache sync.Map
+
 func writePNGForMigrate(t *testing.T, path string, width, height int) {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, color.RGBA{R: 10, G: 20, B: 30, A: 255})
+	key := [2]int{width, height}
+	if cached, ok := migratePNGCache.Load(key); ok {
+		if err := os.WriteFile(path, cached.([]byte), 0o644); err != nil {
+			t.Fatalf("write png: %v", err)
 		}
+		return
 	}
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatalf("create png: %v", err)
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 10
+		img.Pix[i+1] = 20
+		img.Pix[i+2] = 30
+		img.Pix[i+3] = 255
 	}
-	defer file.Close()
-	if err := png.Encode(file, img); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
 		t.Fatalf("encode png: %v", err)
+	}
+	data := buf.Bytes()
+	migratePNGCache.Store(key, data)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
 	}
 }
