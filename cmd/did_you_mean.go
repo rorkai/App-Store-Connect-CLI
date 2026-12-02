@@ -131,6 +131,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
 	},
+	"asc iap review-screenshots": {
+		"list": {"asc iap review-screenshots view --iap-id IAP_ID"},
+	},
 	"asc localizations": {
 		"show": {"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID"},
 		"add":  {"asc localizations create --version VERSION_ID --locale LOCALE"},
@@ -213,7 +216,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc subscriptions review screenshots": {
 		"upload": {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"add":    {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
-		"list":   {"asc subscriptions review screenshots view --screenshot-id SCREENSHOT_ID"},
+		"list":   {"asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
 		"show":   {"asc subscriptions review screenshots view --screenshot-id SCREENSHOT_ID"},
 	},
 	"asc testflight": {

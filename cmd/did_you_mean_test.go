@@ -247,6 +247,16 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"subscriptions", "review", "screenshots", "list", "--subscription-id", "SUBSCRIPTION_ID"},
+			group: "asc subscriptions review screenshots",
+			want:  []string{"asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
+			args:  []string{"iap", "review-screenshots", "list", "--iap-id", "IAP_ID"},
+			group: "asc iap review-screenshots",
+			want:  []string{"asc iap review-screenshots view --iap-id IAP_ID"},
+		},
+		{
 			args:  []string{"subscriptions", "groups", "localizations"},
 			group: "asc subscriptions groups",
 			want: []string{
@@ -393,6 +403,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc auth",
 		"asc builds",
 		"asc iap",
+		"asc iap review-screenshots",
 		"asc localizations",
 		"asc metadata",
 		"asc pricing",
