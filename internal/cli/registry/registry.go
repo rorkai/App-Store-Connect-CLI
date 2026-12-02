@@ -398,15 +398,30 @@ func (c *Catalog) MetadataCommands() []*ffcli.Command {
 	return commands
 }
 
+// MaterializeInto replaces the matching metadata stub in commands with its
+// materialized command and returns it, or nil if no factory matches name.
+func (c *Catalog) MaterializeInto(commands []*ffcli.Command, name string) *ffcli.Command {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return nil
+	}
+	for i, factory := range c.factories {
+		if !strings.EqualFold(factory.name, trimmed) {
+			continue
+		}
+		cmd := materialize(factory)
+		if i < len(commands) {
+			commands[i] = cmd
+		}
+		return cmd
+	}
+	return nil
+}
+
 // CommandsFor returns root metadata with only the requested command materialized.
 func (c *Catalog) CommandsFor(name string) []*ffcli.Command {
 	commands := c.MetadataCommands()
-	for i, factory := range c.factories {
-		if strings.EqualFold(factory.name, strings.TrimSpace(name)) {
-			commands[i] = materialize(factory)
-			break
-		}
-	}
+	c.MaterializeInto(commands, name)
 	return commands
 }
 

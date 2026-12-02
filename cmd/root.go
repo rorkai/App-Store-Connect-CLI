@@ -65,7 +65,7 @@ func RootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Co
 
 func rootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Command {
 	catalog := registry.NewCatalogWithDeps(version, d)
-	root := newRootCommand(version, d, catalog.MetadataCommands())
+	root := newBaseRootCommand(version, d, catalog.MetadataCommands())
 	catalog.SetCompletionRootFlagSet(root.FlagSet)
 	// Command discovery must understand the same liberal `--bool false` form
 	// as final parsing. Otherwise the separated value looks positional and the
@@ -76,17 +76,21 @@ func rootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Co
 		return root
 	}
 
-	root.Subcommands = catalog.CommandsFor(parts[1])
-	for _, subcommand := range root.Subcommands {
-		if strings.EqualFold(subcommand.Name, parts[1]) {
-			shared.WrapCommandOutputValidation(subcommand, d)
-			break
-		}
+	if subcommand := catalog.MaterializeInto(root.Subcommands, parts[1]); subcommand != nil {
+		shared.WrapCommandOutputValidation(subcommand, d)
 	}
 	return root
 }
 
 func newRootCommand(version string, d *shared.Deps, subcommands []*ffcli.Command) *ffcli.Command {
+	root := newBaseRootCommand(version, d, subcommands)
+	for _, subcommand := range subcommands {
+		shared.WrapCommandOutputValidation(subcommand, d)
+	}
+	return root
+}
+
+func newBaseRootCommand(version string, d *shared.Deps, subcommands []*ffcli.Command) *ffcli.Command {
 	versionRequested = false
 	root := &ffcli.Command{
 		Name:        "asc",

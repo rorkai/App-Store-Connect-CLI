@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -38,6 +41,23 @@ func TestRootCommandForArgsPreservesRootHelp(t *testing.T) {
 	lazy := rootCommandForArgs("test", shared.DefaultDeps(), []string{"--help"})
 	if got, want := lazy.UsageFunc(lazy), full.UsageFunc(full); got != want {
 		t.Fatalf("lazy root help differs from full catalog:\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+func TestRootCommandForArgsWrapsSelectedCommandOutputValidation(t *testing.T) {
+	var stderr bytes.Buffer
+	d := shared.DefaultDeps()
+	d.IO.ErrOut = &stderr
+	args := []string{"builds", "list", "--app", ""}
+	root := rootCommandForArgs("test", d, args)
+	if err := root.Parse(args); err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+	if err := root.Run(context.Background()); err == nil {
+		t.Fatal("expected error for blank --app, got nil")
+	}
+	if !strings.Contains(stderr.String(), "--app must not be empty") {
+		t.Fatalf("expected wrapped --app validation diagnostic, got %q", stderr.String())
 	}
 }
 
