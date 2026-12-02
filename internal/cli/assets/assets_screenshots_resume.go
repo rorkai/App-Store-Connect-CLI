@@ -675,6 +675,7 @@ func validateResumedScreenshotFiles(sourceRootPath string, pendingFiles []string
 	if err != nil {
 		return err
 	}
+	defer root.Close()
 
 	for _, pendingFile := range pendingFiles {
 		trimmed := strings.TrimSpace(pendingFile)
@@ -741,6 +742,7 @@ func resolveScreenshotUploadRoot(d *shared.Deps, rootPath string, filePaths []st
 		if err != nil {
 			return "", err
 		}
+		defer root.Close()
 		if err := root.CheckContained("."); err != nil {
 			return "", err
 		}
@@ -796,6 +798,7 @@ func resolveScreenshotUploadRoot(d *shared.Deps, rootPath string, filePaths []st
 	if err != nil {
 		return "", err
 	}
+	defer trustedRoot.Close()
 	if err := trustedRoot.CheckContained("."); err != nil {
 		return "", err
 	}
@@ -834,8 +837,13 @@ func validateScreenshotSourceAncestry(d *shared.Deps, filePaths []string) error 
 		if err != nil {
 			return err
 		}
-		if err := root.CheckContained(absolute); err != nil {
-			return err
+		checkErr := root.CheckContained(absolute)
+		closeErr := root.Close()
+		if checkErr != nil {
+			return checkErr
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 	}
 	return nil

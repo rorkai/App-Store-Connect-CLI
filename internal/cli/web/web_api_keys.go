@@ -495,6 +495,7 @@ Examples:
 			if err != nil {
 				return d.UsageErrorf("invalid --output-dir: %v", err)
 			}
+			defer outputRoot.Close()
 			if err := outputRoot.MkdirAll(".", 0o700); err != nil {
 				return fmt.Errorf("prepare API key output directory: %w", err)
 			}

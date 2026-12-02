@@ -1160,6 +1160,7 @@ func parsePrivacyDeclarationFile(d *shared.Deps, path string) (privacyDeclaratio
 	if err != nil {
 		return privacyDeclarationFile{}, err
 	}
+	defer root.Close()
 	data, err := root.ReadFile(name)
 	if err != nil {
 		return privacyDeclarationFile{}, fmt.Errorf("failed to read %s: %w", path, err)
@@ -1233,6 +1234,7 @@ func writePrivacyDeclarationFile(d *shared.Deps, path string, declaration privac
 	if err != nil {
 		return err
 	}
+	defer root.Close()
 	jsonData, err := json.MarshalIndent(declaration, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal privacy declaration: %w", err)

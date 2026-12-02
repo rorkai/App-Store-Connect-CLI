@@ -920,6 +920,7 @@ func checkpointRoot(d *shared.Deps, path string) (rootfs.Root, string, error) {
 					return root, relative, nil
 				}
 			}
+			_ = root.Close()
 		}
 	}
 
@@ -935,6 +936,7 @@ func loadCheckpoint(d *shared.Deps, path string) (*runCheckpoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read checkpoint: %w", err)
 	}
+	defer root.Close()
 	data, err := root.ReadFile(name)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -962,6 +964,7 @@ func saveCheckpoint(d *shared.Deps, path string, checkpoint runCheckpoint) error
 	if err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}
+	defer root.Close()
 	if err := root.WriteFile(name, data, 0o600); err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}

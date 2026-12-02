@@ -279,6 +279,7 @@ func containFastlaneChild(fastlaneDir, child string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer root.Close()
 	if err := root.CheckContained(child); err != nil {
 		return "", err
 	}
@@ -298,6 +299,7 @@ func containDeliverfilePath(rootPath, base, value string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer root.Close()
 	// The Deliverfile directory may itself be relative to the process working
 	// directory; make it absolute so joining below cannot re-resolve it against
 	// the trusted root and duplicate the leading components.
@@ -402,6 +404,7 @@ func readDeliverfileConfig(workDir, fastlaneDir, path string, allowSymlink bool)
 	if err != nil {
 		return DeliverfileConfig{}, err
 	}
+	defer root.Close()
 	absolutePath, err := filepath.Abs(path)
 	if err != nil {
 		return DeliverfileConfig{}, err

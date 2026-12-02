@@ -53,6 +53,7 @@ func discoverScreenshotPlanWithOpenFiles(d *shared.Deps, screenshotsDir string, 
 	if err != nil {
 		return nil, nil, err
 	}
+	defer root.Close()
 	if err := checkContentRootContained(root, prefix); err != nil {
 		return nil, nil, err
 	}

@@ -25,6 +25,7 @@ func writeSearchPlanArtifacts(directory string, report SearchPlanReport) ([]stri
 	if err != nil {
 		return nil, fmt.Errorf("prepare --out-dir: %w", err)
 	}
+	defer root.Close()
 	artifactNames := []string{
 		searchPlanReportArtifact,
 		searchPlanMetadataArtifact,

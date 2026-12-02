@@ -199,6 +199,7 @@ func runXcodeInject(opts xcodeInjectOptions) (xcodeInjectResult, error) {
 	if err != nil {
 		return xcodeInjectResult{}, err
 	}
+	defer root.Close()
 	baseDir, err := xcodeInjectBaseDir(opts.ManifestPath)
 	if err != nil {
 		return xcodeInjectResult{}, err
