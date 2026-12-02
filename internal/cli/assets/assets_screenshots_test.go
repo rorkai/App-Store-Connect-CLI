@@ -204,6 +204,120 @@ func TestAssetsScreenshotsDownloadCommandIncludesPaginatedSetsAndScreenshots(t *
 	}
 }
 
+func TestAssetsScreenshotsDownloadSanitizesRemotePathsAndAnchorsOutputDir(t *testing.T) {
+	mediaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "attacker-data")
+	}))
+	t.Cleanup(mediaServer.Close)
+	imageAsset := fmt.Sprintf(`"imageAsset":{"templateUrl":%q,"width":1,"height":1}`, mediaServer.URL+"/media/{f}")
+
+	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"../../escape"}}],"links":{}}`)
+		case "/v1/appScreenshotSets/set-1/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"../evil","attributes":{"fileName":"01-home.png",%s}}],"links":{}}`, imageAsset))
+		case "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"../evil"}],"links":{}}`)
+		default:
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+
+	rootDir := t.TempDir()
+	outsideFile := filepath.Join(rootDir, "01_.._evil_01-home.png")
+	if err := os.WriteFile(outsideFile, []byte("keep"), 0o600); err != nil {
+		t.Fatalf("write sentinel file: %v", err)
+	}
+	outputDir := filepath.Join(rootDir, "sub", "screenshots")
+	d, _, _ := newAssetsTestDeps(func() (*asc.Client, error) {
+		return client, nil
+	})
+	cmd := NewAssetsScreenshotsDownloadCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{
+		"--version-localization", "loc-1",
+		"--output-dir", outputDir,
+		"--overwrite",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	_ = cmd.Exec(context.Background(), cmd.FlagSet.Args())
+
+	if got, err := os.ReadFile(outsideFile); err != nil || string(got) != "keep" {
+		t.Fatalf("outside file modified or missing: content=%q err=%v", string(got), err)
+	}
+	entries, err := os.ReadDir(filepath.Join(rootDir, "sub"))
+	if err != nil {
+		t.Fatalf("read parent dir: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "screenshots" {
+			t.Fatalf("unexpected entry created outside output-dir: %q", entry.Name())
+		}
+	}
+	dirEntries, err := os.ReadDir(outputDir)
+	if err != nil || len(dirEntries) != 1 || !dirEntries[0].IsDir() {
+		t.Fatalf("expected one sanitized subdir inside output-dir, got entries=%v err=%v", dirEntries, err)
+	}
+	insideEntries, err := os.ReadDir(filepath.Join(outputDir, dirEntries[0].Name()))
+	if err != nil || len(insideEntries) != 1 || insideEntries[0].IsDir() {
+		t.Fatalf("expected one sanitized file inside output-dir, got entries=%v err=%v", insideEntries, err)
+	}
+}
+
+func TestResolveImageAssetDownloadURL_RejectsUserinfo(t *testing.T) {
+	_, err := resolveImageAssetDownloadURL(&asc.ImageAsset{
+		TemplateURL: "https://user:secret@cdn.example.com/{w}x{h}.{f}",
+		Width:       100,
+		Height:      200,
+	}, "shot.png")
+	if err == nil {
+		t.Fatal("expected userinfo URL to be rejected")
+	}
+}
+
+func TestAssetDownloadRedirectPolicy(t *testing.T) {
+	var seenReferer string
+	finalServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		seenReferer = req.Header.Get("Referer")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "ok")
+	}))
+	t.Cleanup(finalServer.Close)
+
+	redirectServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, finalServer.URL+"/asset.png", http.StatusFound)
+	}))
+	t.Cleanup(redirectServer.Close)
+
+	client := &http.Client{CheckRedirect: assetDownloadCheckRedirect}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, redirectServer.URL+"/start", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Referer", "https://signed.example.com/?token=secret")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("redirected loopback request failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if seenReferer != "" {
+		t.Fatalf("Referer leaked across redirect: %q", seenReferer)
+	}
+
+	insecureReq, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://cdn.example.com/asset.png", nil)
+	if err := assetDownloadCheckRedirect(insecureReq, []*http.Request{req}); err == nil {
+		t.Fatal("expected non-loopback http redirect to be rejected")
+	}
+	userinfoReq, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://user:secret@cdn.example.com/asset.png", nil)
+	if err := assetDownloadCheckRedirect(userinfoReq, []*http.Request{req}); err == nil {
+		t.Fatal("expected userinfo redirect to be rejected")
+	}
+}
+
 func TestResolveScreenshotDownloadURLPreservesMetadataFetchError(t *testing.T) {
 	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodGet || req.URL.Path != "/v1/appScreenshots/shot-1" {
