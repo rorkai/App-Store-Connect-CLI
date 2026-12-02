@@ -185,6 +185,55 @@ func TestWebhooksServeSecretRejectsUnsignedAndIgnoresDuplicates(t *testing.T) {
 	}
 }
 
+func TestWebhooksServeSecretProcessesRedeliveryOfFailedEvent(t *testing.T) {
+	secret := []byte("test-webhook-secret")
+	failWrite := true
+	writes := 0
+	serveRuntime := &webhookServeRuntime{
+		stderr:       io.Discard,
+		now:          time.Now,
+		dir:          t.TempDir(),
+		maxBodyBytes: webhooksServeDefaultMaxBodyBytes,
+		eventQueue:   make(chan webhookServeEvent, 1),
+		secret:       secret,
+		writeFile: func(string, io.Reader) (int64, error) {
+			writes++
+			if failWrite {
+				return 0, errors.New("disk full")
+			}
+			return 0, nil
+		},
+	}
+	handler := serveRuntime.newHandler()
+	body := `{"data":{"type":"buildUploadStateUpdated","id":"evt-retry"}}`
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(body))
+	deliver := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		req.Header.Set(webhooksServeSignatureHeader, webhooksServeSignaturePrefix+hex.EncodeToString(mac.Sum(nil)))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code == http.StatusAccepted {
+			serveRuntime.processEvent(<-serveRuntime.eventQueue)
+		}
+		return rec.Code
+	}
+
+	if got := deliver(); got != http.StatusAccepted {
+		t.Fatalf("first delivery status = %d, want %d", got, http.StatusAccepted)
+	}
+	failWrite = false
+	if got := deliver(); got != http.StatusAccepted {
+		t.Fatalf("redelivery after failed processing status = %d, want %d", got, http.StatusAccepted)
+	}
+	if got := deliver(); got != http.StatusOK {
+		t.Fatalf("redelivery after successful processing status = %d, want %d", got, http.StatusOK)
+	}
+	if writes != 2 {
+		t.Fatalf("writes = %d, want 2", writes)
+	}
+}
+
 func TestWebhooksServeSecretEnvRequiresValue(t *testing.T) {
 	tests := []struct {
 		name      string

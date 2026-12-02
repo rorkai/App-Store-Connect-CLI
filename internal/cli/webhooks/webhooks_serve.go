@@ -405,9 +405,11 @@ func validWebhookSignature(secret, body []byte, header string) bool {
 }
 
 func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
+	failed := false
 	if r.dir != "" {
 		path, err := r.writeEventFile(event)
 		if err != nil {
+			failed = true
 			r.logf("webhooks serve: failed to persist event id=%s: %v\n", firstNonEmpty(event.EventID, "unknown"), err)
 		} else {
 			r.logf("webhooks serve: wrote event payload to %s\n", path)
@@ -423,8 +425,23 @@ func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
 		err := runWebhookExecCommand(execCtx, r.execCommand, event.Payload)
 		cancel()
 		if err != nil {
+			failed = true
 			r.logf("webhooks serve: exec failed for event id=%s: %v\n", firstNonEmpty(event.EventID, "unknown"), err)
 		}
+	}
+	if failed {
+		r.forgetSeenEvent(event)
+	}
+}
+
+// forgetSeenEvent lets a redelivery of an event that failed processing run again.
+func (r *webhookServeRuntime) forgetSeenEvent(event webhookServeEvent) {
+	_, id := extractWebhookServeEventMetadata(nil, event.Payload)
+	r.seenMu.Lock()
+	defer r.seenMu.Unlock()
+	if elem, ok := r.seenIDs[id]; ok {
+		r.seenOrder.Remove(elem)
+		delete(r.seenIDs, id)
 	}
 }
 
