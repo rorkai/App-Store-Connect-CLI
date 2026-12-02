@@ -253,9 +253,9 @@ Examples:
 			holderCancel()
 			if holderErr != nil {
 				if *replaceInReview {
-					return fmt.Errorf("%w; find the review submission to replace: %w", err, holderErr)
+					return fmt.Errorf("%w; find the review submission to replace: %s", err, holderErr.Error())
 				}
-				return withUncheckedReplaceInReviewHint(fmt.Errorf("%w; check whether --replace-in-review can replace it: %w", err, holderErr), resolvedAppID, resolvedVersionID, buildID)
+				return withUncheckedReplaceInReviewHint(fmt.Errorf("%w; check whether --replace-in-review can replace it: %s", err, holderErr.Error()), resolvedAppID, resolvedVersionID, buildID)
 			}
 			if holder.Replaceable() {
 				if !*replaceInReview {

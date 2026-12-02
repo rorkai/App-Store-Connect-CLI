@@ -151,6 +151,9 @@ func TestReviewSubmitInReviewWithOtherBuildNamesReplaceInReview(t *testing.T) {
 					t.Fatalf("error %q does not contain %q", err, want)
 				}
 			}
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d", got, rootcmd.ExitConflict)
+			}
 			hint := errorHint(err)
 			if !strings.Contains(hint, tt.wantHint) {
 				t.Fatalf("hint = %q, want it to contain %q", hint, tt.wantHint)

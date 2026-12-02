@@ -568,8 +568,9 @@ type submittedWithOtherBuild struct {
 	holder VersionHolder
 }
 
-func (e *submittedWithOtherBuild) Error() string { return e.err.Error() }
-func (e *submittedWithOtherBuild) Unwrap() error { return e.err }
+func (e *submittedWithOtherBuild) Error() string        { return e.err.Error() }
+func (e *submittedWithOtherBuild) Unwrap() error        { return e.err }
+func (e *submittedWithOtherBuild) Is(target error) bool { return target == asc.ErrConflict }
 
 // versionHeldByOtherSubmission reports whether err refuses a submit because
 // the version is already submitted with another build, or still in another
