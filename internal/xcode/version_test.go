@@ -767,9 +767,6 @@ func TestSetVersionLegacyMultiTargetUsesProjectWideWrite(t *testing.T) {
 	if !strings.Contains(logText, "agvtool|new-version|-all|42.1b3") {
 		t.Fatalf("expected project-wide development build update, got %q", logText)
 	}
-	if strings.Contains(logText, "agvtool|what-version|-terse") {
-		t.Fatalf("expected edit path to avoid ambiguous build-number reads, got %q", logText)
-	}
 }
 
 func TestLegacyVersionRejectsMalformedValuesBeforeTools(t *testing.T) {

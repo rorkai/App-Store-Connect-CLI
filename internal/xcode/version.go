@@ -210,13 +210,9 @@ func getVersionLegacy(
 		return nil, fmt.Errorf("failed to read marketing version: %w", err)
 	}
 
-	buildNumber, err := runAgvtool(ctx, projectDir, "what-version", "-terse")
+	buildNumber, err := readLegacyBuildNumber(ctx, projectDir)
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitCode() == 6 {
-			return nil, inputErrorf("", "failed to read build number: %v: CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode", err)
-		}
-		return nil, fmt.Errorf("failed to read build number: %w", err)
+		return nil, err
 	}
 
 	trimmedTarget := strings.TrimSpace(target)
@@ -348,6 +344,11 @@ func setVersionLegacy(ctx context.Context, opts SetVersionOptions) (*SetVersionR
 	if strings.TrimSpace(opts.Target) != "" {
 		return nil, fmt.Errorf("--target is only supported by xcode version view; edit updates the whole project")
 	}
+	if strings.TrimSpace(opts.BuildNumber) != "" {
+		if _, err := readLegacyBuildNumber(ctx, opts.ProjectDir); err != nil {
+			return nil, err
+		}
+	}
 
 	result := &SetVersionResult{ProjectDir: resolvedProjectDir(opts.ProjectDir)}
 
@@ -366,6 +367,21 @@ func setVersionLegacy(ctx context.Context, opts SetVersionOptions) (*SetVersionR
 	}
 
 	return result, nil
+}
+
+// readLegacyBuildNumber reads CURRENT_PROJECT_VERSION through agvtool. agvtool
+// exits 6 when no target sets it, and new-version only rewrites existing keys,
+// so a missing setting must be added in Xcode.
+func readLegacyBuildNumber(ctx context.Context, projectDir string) (string, error) {
+	buildNumber, err := runAgvtool(ctx, projectDir, "what-version", "-terse")
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 6 {
+			return "", inputErrorf("", "failed to read build number: %v: CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode", err)
+		}
+		return "", fmt.Errorf("failed to read build number: %w", err)
+	}
+	return buildNumber, nil
 }
 
 func validateSetVersionLegacy(ctx context.Context, opts SetVersionOptions) error {
