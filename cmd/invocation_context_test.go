@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
@@ -777,6 +779,79 @@ func TestRuntimeFailureContextSendsOnlyTheCodeAppleReturned(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := runtimeFailureContext(analysis, test.err, HTTPStatusToExitCode(http.StatusNotFound)).APIErrorCode; got != test.want {
 				t.Fatalf("APIErrorCode = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestRuntimeFailureContextNamesAppleAdsAndWebRequestsAppleRejected(t *testing.T) {
+	respond := func(status int, body string) *http.Client {
+		return &http.Client{Transport: metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: status,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Request:    req,
+			}, nil
+		})}
+	}
+	tests := []struct {
+		name        string
+		commandPath string
+		request     func() error
+		wantMethod  string
+		wantCode    string
+	}{
+		{
+			name:        "Apple Ads",
+			commandPath: "asc ads campaigns delete",
+			request: func() error {
+				client, err := appleads.NewClient(appleads.Credentials{AccessToken: "SECRET-TOKEN"}, appleads.WithHTTPClient(respond(http.StatusBadRequest,
+					`{"error":{"code":"INVALID_VALUE","message":"SECRET-MESSAGE","details":[{"code":"BAD_FILTER","message":"SECRET-DETAIL","info":{"campaignId":"SECRET-CAMPAIGN-ID"}}]}}`)))
+				if err != nil {
+					t.Fatalf("appleads.NewClient() error: %v", err)
+				}
+				_, err = client.RequestForVersion(context.Background(), appleads.APIVersionPlatformV1, http.MethodDelete, "v1/campaigns/SECRET-CAMPAIGN-ID", url.Values{"name": {"SECRET-NAME"}}, nil, appleads.ContextNone)
+				return err
+			},
+			wantMethod: "DELETE",
+			wantCode:   "INVALID_VALUE",
+		},
+		{
+			name:        "web session",
+			commandPath: "asc web privacy apply",
+			request: func() error {
+				t.Cleanup(webcore.DisableRequestPacingForTesting())
+				client := webcore.NewClient(&webcore.AuthSession{Client: respond(http.StatusConflict,
+					`{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID","detail":"SECRET-DETAIL"}]}`)})
+				return client.DeleteAppDataUsage(context.Background(), "SECRET-USAGE-ID")
+			},
+			wantMethod: "DELETE",
+			wantCode:   "ENTITY_ERROR.ATTRIBUTE.INVALID",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.request()
+			eventContext := runtimeFailureContext(invocationAnalysis{shape: telemetry.InvocationShapeLeaf}, err, ExitError)
+			event, ok := telemetry.BuildEventWithContext(test.commandPath, "1.2.3", 0, ExitError, eventContext)
+			if !ok {
+				t.Fatal("BuildEventWithContext() returned no event")
+			}
+			if deref(event.APIMethod) != test.wantMethod || deref(event.APIPathTemplate) != "other" ||
+				event.APIQueryParams != nil || deref(event.APIErrorCode) != test.wantCode {
+				t.Fatalf("event = %s %s query=%v code=%s, want %s other with no query and code %s",
+					deref(event.APIMethod), deref(event.APIPathTemplate), event.APIQueryParams, deref(event.APIErrorCode),
+					test.wantMethod, test.wantCode)
+			}
+			payload, err := json.Marshal(event)
+			if err != nil {
+				t.Fatalf("marshal event: %v", err)
+			}
+			for _, secret := range []string{"SECRET", "apple.com", "v1/"} {
+				if strings.Contains(string(payload), secret) {
+					t.Fatalf("event %s leaks request details (%q)", payload, secret)
+				}
 			}
 		})
 	}

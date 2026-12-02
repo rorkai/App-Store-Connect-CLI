@@ -370,6 +370,7 @@ func (c *Client) doDeveloperPortalHTTPAndCapture(ctx context.Context, method, re
 			AppleRequestID: extractAppleRequestID(response.Header),
 			CorrelationKey: strings.TrimSpace(response.Header.Get("X-Apple-Jingle-Correlation-Key")),
 			rawBody:        responseBody,
+			requestMethod:  method,
 		}
 	}
 	return responseBody, nil

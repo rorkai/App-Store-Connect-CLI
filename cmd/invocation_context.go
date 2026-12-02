@@ -817,6 +817,10 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		if len(apiErr.Entries) > 0 {
 			eventContext.APIErrorCode = apiErr.Code
 		}
+	} else if adsErr, ok := errors.AsType[*appleads.APIError](err); ok {
+		eventContext.APIMethod, eventContext.APIErrorCode = adsErr.RejectedRequest()
+	} else if webErr, ok := errors.AsType[*webcore.APIError](err); ok {
+		eventContext.APIMethod, eventContext.APIErrorCode = webErr.RejectedRequest()
 	} else {
 		eventContext.APIMethod, eventContext.APIPath = unansweredAPIRequest(err)
 	}
