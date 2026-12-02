@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -84,6 +85,46 @@ func captureOutput(t *testing.T, fn func()) (string, string) {
 	os.Stderr = oldStderr
 
 	return stdout, stderr
+}
+
+var (
+	cachedECDSAPEMOnce sync.Once
+	cachedECDSAPEM     []byte
+	cachedECDSAPEMErr  error
+)
+
+func cachedTestECDSAPEM(t *testing.T) []byte {
+	t.Helper()
+	cachedECDSAPEMOnce.Do(func() {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			cachedECDSAPEMErr = fmt.Errorf("GenerateKey() error: %w", err)
+			return
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			cachedECDSAPEMErr = fmt.Errorf("marshal key error: %w", err)
+			return
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+		if data == nil {
+			cachedECDSAPEMErr = errors.New("failed to encode PEM")
+			return
+		}
+		cachedECDSAPEM = data
+	})
+	if cachedECDSAPEMErr != nil {
+		t.Fatal(cachedECDSAPEMErr)
+	}
+	return cachedECDSAPEM
+}
+
+func writeCachedECDSAPEM(t *testing.T, path string) {
+	t.Helper()
+
+	if err := os.WriteFile(path, cachedTestECDSAPEM(t), 0o600); err != nil {
+		t.Fatalf("write key file error: %v", err)
+	}
 }
 
 func writeECDSAPEM(t *testing.T, path string) {

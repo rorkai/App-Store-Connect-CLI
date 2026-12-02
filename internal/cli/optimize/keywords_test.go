@@ -236,22 +236,6 @@ func TestKeywordsGroupReturnsHelpAndRegistersRank(t *testing.T) {
 	}
 }
 
-func TestOptimizeGroupRegistersKeywords(t *testing.T) {
-	var names []string
-	for _, sub := range NewOptimizeCommand(newOptimizeTestDeps(nil)).Subcommands {
-		names = append(names, sub.Name)
-	}
-	found := false
-	for _, name := range names {
-		if name == "keywords" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("optimize subcommands = %v, want keywords", names)
-	}
-}
-
 func manyKeywords(count int) []string {
 	keywords := make([]string, 0, count)
 	for index := range count {

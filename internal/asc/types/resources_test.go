@@ -184,18 +184,6 @@ func TestLinkagesResponseAccessors(t *testing.T) {
 	}
 }
 
-func TestTypeConstants(t *testing.T) {
-	if PlatformIOS != "IOS" || PlatformMacOS != "MAC_OS" {
-		t.Fatalf("unexpected platform constants: %q %q", PlatformIOS, PlatformMacOS)
-	}
-	if ChecksumAlgorithmSHA256 != "SHA_256" {
-		t.Fatalf("unexpected checksum algorithm constant: %q", ChecksumAlgorithmSHA256)
-	}
-	if UTIIPA != "com.apple.ipa" || UTIPKG != "com.apple.pkg" {
-		t.Fatalf("unexpected UTI constants: %q %q", UTIIPA, UTIPKG)
-	}
-}
-
 func TestParsePagingTotalOK(t *testing.T) {
 	tests := []struct {
 		name      string

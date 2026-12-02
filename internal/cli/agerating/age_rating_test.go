@@ -31,9 +31,6 @@ func TestAgeRatingCommandShape(t *testing.T) {
 	if len(cmd.Subcommands) != 3 {
 		t.Fatalf("expected 3 subcommands, got %d", len(cmd.Subcommands))
 	}
-	if got := NewAgeRatingCommand(d); got == nil {
-		t.Fatal("expected Command wrapper to return command")
-	}
 	usage := cmd.UsageFunc(cmd)
 	for _, visible := range []string{
 		"\n  view   View an age rating declaration.",

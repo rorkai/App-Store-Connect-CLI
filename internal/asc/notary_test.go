@@ -823,21 +823,6 @@ func TestSubmitNotarization_EmptyInputs(t *testing.T) {
 	}
 }
 
-func TestNotarySubmissionStatusConstants(t *testing.T) {
-	if NotaryStatusAccepted != "Accepted" {
-		t.Errorf("unexpected Accepted value: %s", NotaryStatusAccepted)
-	}
-	if NotaryStatusInProgress != "In Progress" {
-		t.Errorf("unexpected In Progress value: %s", NotaryStatusInProgress)
-	}
-	if NotaryStatusInvalid != "Invalid" {
-		t.Errorf("unexpected Invalid value: %s", NotaryStatusInvalid)
-	}
-	if NotaryStatusRejected != "Rejected" {
-		t.Errorf("unexpected Rejected value: %s", NotaryStatusRejected)
-	}
-}
-
 func TestNotarySubmissionRequestJSON(t *testing.T) {
 	req := NotarySubmissionRequest{
 		Sha256:         testNotarySHA256,
@@ -981,6 +966,24 @@ func TestNotaryListResponseJSON(t *testing.T) {
 					"name": "second.zip",
 					"createdDate": "2026-01-12T12:00:00Z"
 				}
+			},
+			{
+				"id": "sub-3",
+				"type": "submissions",
+				"attributes": {
+					"status": "In Progress",
+					"name": "third.zip",
+					"createdDate": "2026-01-13T12:00:00Z"
+				}
+			},
+			{
+				"id": "sub-4",
+				"type": "submissions",
+				"attributes": {
+					"status": "Invalid",
+					"name": "fourth.zip",
+					"createdDate": "2026-01-14T12:00:00Z"
+				}
 			}
 		]
 	}`
@@ -990,8 +993,8 @@ func TestNotaryListResponseJSON(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	if len(resp.Data) != 2 {
-		t.Fatalf("expected 2 items, got %d", len(resp.Data))
+	if len(resp.Data) != 4 {
+		t.Fatalf("expected 4 items, got %d", len(resp.Data))
 	}
 	if resp.Data[0].ID != "sub-1" {
 		t.Errorf("unexpected ID: %s", resp.Data[0].ID)
@@ -1001,6 +1004,12 @@ func TestNotaryListResponseJSON(t *testing.T) {
 	}
 	if resp.Data[1].Attributes.Status != NotaryStatusRejected {
 		t.Errorf("unexpected status: %s", resp.Data[1].Attributes.Status)
+	}
+	if resp.Data[2].Attributes.Status != NotaryStatusInProgress {
+		t.Errorf("unexpected status: %s", resp.Data[2].Attributes.Status)
+	}
+	if resp.Data[3].Attributes.Status != NotaryStatusInvalid {
+		t.Errorf("unexpected status: %s", resp.Data[3].Attributes.Status)
 	}
 }
 

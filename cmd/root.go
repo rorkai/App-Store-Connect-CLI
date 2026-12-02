@@ -57,6 +57,12 @@ func RootCommandWithDeps(version string, d *shared.Deps) *ffcli.Command {
 	return root
 }
 
+// RootCommandForArgs returns the root command with only the subcommand tree
+// required to parse and execute args.
+func RootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Command {
+	return rootCommandForArgs(version, d, args)
+}
+
 func rootCommandForArgs(version string, d *shared.Deps, args []string) *ffcli.Command {
 	catalog := registry.NewCatalogWithDeps(version, d)
 	root := newRootCommand(version, d, catalog.MetadataCommands())
