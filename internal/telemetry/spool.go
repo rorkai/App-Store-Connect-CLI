@@ -141,7 +141,7 @@ func spoolEndsWithNewline(path string, size int64) (bool, error) {
 	return last[0] == '\n', nil
 }
 
-func (store spoolStore) snapshot(limit int) ([]spoolRecord, error) {
+func (store spoolStore) snapshot() ([]spoolRecord, error) {
 	unlock, err := lockTelemetryFile(store.path, store.lockWait, "spool")
 	if err != nil {
 		return nil, err
@@ -167,10 +167,7 @@ func (store spoolStore) snapshot(limit int) ([]spoolRecord, error) {
 			return nil, err
 		}
 	}
-	if limit > 0 && len(trimmed) > limit {
-		trimmed = trimmed[:limit]
-	}
-	return append([]spoolRecord(nil), trimmed...), nil
+	return trimmed, nil
 }
 
 func (store spoolStore) removeDelivered(eventIDs map[string]struct{}) error {

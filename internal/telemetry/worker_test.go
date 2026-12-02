@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,29 +38,90 @@ func TestFlushSpoolRemovesSuccessfullyDeliveredEvents(t *testing.T) {
 	assertSpoolEventIDs(t, store)
 }
 
-func TestFlushSpoolRetainsOnlyFailedEvents(t *testing.T) {
-	store := testSpoolStore(filepath.Join(t.TempDir(), spoolFileName))
-	for _, id := range []string{"event-01", "event-02", "event-03"} {
-		if err := store.append(testSpoolRecord(id)); err != nil {
-			t.Fatalf("append %s: %v", id, err)
-		}
+func TestFlushSpoolRetainsOnlyFailedEndpointRecords(t *testing.T) {
+	const (
+		live = "https://live.example.test/events"
+		dead = "https://dead.example.test/events"
+		down = "https://down.example.test/events"
+	)
+	tests := []struct {
+		name         string
+		records      []spoolRecord
+		failing      map[string]bool
+		wantAttempts int
+		wantKept     []string
+	}{
+		{
+			name:         "transient failure keeps the record and the endpoint's later records",
+			records:      endpointSpoolRecords(live, "event-", 3),
+			failing:      map[string]bool{"event-01": true},
+			wantAttempts: 2,
+			wantKept:     []string{"event-01", "event-02"},
+		},
+		{
+			name:         "unreachable endpoint does not block newer events for other endpoints",
+			records:      append(endpointSpoolRecords(dead, "dead-", 20), endpointSpoolRecords(live, "live-", 1)...),
+			failing:      map[string]bool{dead: true},
+			wantAttempts: 2,
+			wantKept:     endpointSpoolEventIDs("dead-", 20),
+		},
+		{
+			name:         "every endpoint failing makes one attempt per endpoint",
+			records:      append(endpointSpoolRecords(dead, "dead-", 20), endpointSpoolRecords(down, "down-", 20)...),
+			failing:      map[string]bool{dead: true, down: true},
+			wantAttempts: 2,
+			wantKept:     append(endpointSpoolEventIDs("dead-", 20), endpointSpoolEventIDs("down-", 20)...),
+		},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			store := testSpoolStore(filepath.Join(t.TempDir(), spoolFileName))
+			for _, record := range test.records {
+				if err := store.append(record); err != nil {
+					t.Fatalf("append %s: %v", record.Event.EventID, err)
+				}
+			}
 
-	err := flushSpool(store, func(event Event, _ string) error {
-		if event.EventID == "event-02" {
-			return errors.New("endpoint unavailable")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("flushSpool() error = %v", err)
+			attempts := 0
+			err := flushSpool(store, func(event Event, endpoint string) error {
+				attempts++
+				if test.failing[event.EventID] || test.failing[endpoint] {
+					return errors.New("endpoint unavailable")
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("flushSpool() error = %v", err)
+			}
+			if attempts != test.wantAttempts {
+				t.Fatalf("delivery attempts = %d, want %d", attempts, test.wantAttempts)
+			}
+			assertSpoolEventIDs(t, store, test.wantKept...)
+		})
 	}
-	assertSpoolEventIDs(t, store, "event-02")
+}
+
+func endpointSpoolRecords(endpoint, prefix string, count int) []spoolRecord {
+	records := make([]spoolRecord, 0, count)
+	for _, id := range endpointSpoolEventIDs(prefix, count) {
+		record := testSpoolRecord(id)
+		record.Endpoint = endpoint
+		records = append(records, record)
+	}
+	return records
+}
+
+func endpointSpoolEventIDs(prefix string, count int) []string {
+	ids := make([]string, 0, count)
+	for i := range count {
+		ids = append(ids, fmt.Sprintf("%s%02d", prefix, i))
+	}
+	return ids
 }
 
 func TestFlushSpoolDoesNotRetryPermanentCollectorRejections(t *testing.T) {
 	store := testSpoolStore(filepath.Join(t.TempDir(), spoolFileName))
-	for _, id := range []string{"permanent", "retryable", "accepted"} {
+	for _, id := range []string{"permanent", "accepted", "retryable"} {
 		if err := store.append(testSpoolRecord(id)); err != nil {
 			t.Fatalf("append %s: %v", id, err)
 		}

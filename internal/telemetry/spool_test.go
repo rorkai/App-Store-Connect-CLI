@@ -135,7 +135,7 @@ func TestSpoolConcurrentProcessWriters(t *testing.T) {
 	}
 
 	store := testSpoolStore(path)
-	records, err := store.snapshot(0)
+	records, err := store.snapshot()
 	if err != nil {
 		t.Fatalf("snapshot() error = %v", err)
 	}
@@ -197,7 +197,7 @@ func mustEncodeSpoolRecord(t *testing.T, record spoolRecord) []byte {
 
 func assertSpoolEventIDs(t *testing.T, store spoolStore, want ...string) {
 	t.Helper()
-	records, err := store.snapshot(0)
+	records, err := store.snapshot()
 	if err != nil {
 		t.Fatalf("snapshot() error = %v", err)
 	}

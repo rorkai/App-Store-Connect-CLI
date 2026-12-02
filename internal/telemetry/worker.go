@@ -66,18 +66,22 @@ func flushSpoolWhileEnabled(
 	deliver eventSender,
 	deliveryAllowed func() (bool, error),
 ) error {
+	failedEndpoints := make(map[string]struct{})
 	for {
-		records, err := store.snapshot(maintenanceWorkerBatch)
+		records, err := store.snapshot()
 		if err != nil {
 			return err
 		}
-		if len(records) == 0 {
-			return nil
-		}
 
-		delivered := make(map[string]struct{}, len(records))
-		hadFailure := false
+		delivered := make(map[string]struct{}, maintenanceWorkerBatch)
+		attempts := 0
 		for _, record := range records {
+			if attempts == maintenanceWorkerBatch {
+				break
+			}
+			if _, failed := failedEndpoints[record.Endpoint]; failed {
+				continue
+			}
 			allowed, err := deliveryAllowed()
 			if err != nil {
 				return err
@@ -85,13 +89,14 @@ func flushSpoolWhileEnabled(
 			if !allowed {
 				return nil
 			}
+			attempts++
 			if err := deliver(record.Event, record.Endpoint); err != nil {
 				if isPermanentDeliveryError(err) {
 					delivered[record.Event.EventID] = struct{}{}
 					debugf("telemetry event permanently rejected: %v", err)
 					continue
 				}
-				hadFailure = true
+				failedEndpoints[record.Endpoint] = struct{}{}
 				debugf("telemetry send failed: %v", err)
 				continue
 			}
@@ -100,7 +105,7 @@ func flushSpoolWhileEnabled(
 		if err := store.removeDelivered(delivered); err != nil {
 			return err
 		}
-		if hadFailure {
+		if attempts == 0 {
 			return nil
 		}
 	}

@@ -228,7 +228,7 @@ func readDefaultSpool(t *testing.T) []spoolRecord {
 	if err != nil {
 		t.Fatalf("defaultSpoolStore() error = %v", err)
 	}
-	records, err := store.snapshot(0)
+	records, err := store.snapshot()
 	if err != nil {
 		t.Fatalf("snapshot() error = %v", err)
 	}
