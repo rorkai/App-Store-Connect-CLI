@@ -605,7 +605,7 @@ func TestVersionsAttachBuildConfiguredBundleDriftStopsBeforeVersionProof(t *test
 		return jsonResponse(http.StatusOK, `{"data":[{"type":"apps","id":"other-app","attributes":{"bundleId":"com.other.app","name":"com.example.owner"}}]}`)
 	})
 	stdout, stderr, code := runWithDeps(t, stubClient(t, flow), "versions", "attach-build", "--version-id", "version-1", "--latest", "--output", "json")
-	if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, `no app found for bundle ID "com.example.owner" (exact match required)`) {
+	if code != rootcmd.ExitNotFound || stdout != "" || !strings.Contains(stderr, `no app found for bundle ID "com.example.owner" (exact match required)`) {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if requests != 1 {

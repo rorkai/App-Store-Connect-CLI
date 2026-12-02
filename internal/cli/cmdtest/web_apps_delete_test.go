@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -25,11 +26,20 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 	)
 	tests := []struct {
 		name         string
+		selector     string // empty: the numeric app ID
 		app          string
 		availability string // empty: the availability read must not happen
 		extra        map[string]string
+		wantCode     int // zero: cmd.ExitError
 		wantStderr   []string
 	}{
+		{
+			name:       "no app with the bundle ID",
+			selector:   "com.example.missing",
+			extra:      map[string]string{"/iris/v1/apps": `{"data": []}`},
+			wantCode:   cmd.ExitNotFound,
+			wantStderr: []string{`app "com.example.missing" not found by exact bundle ID`},
+		},
 		{
 			name: "still on sale",
 			app:  eligibleApp,
@@ -112,7 +122,7 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 						switch {
 						case req.Method == http.MethodPatch:
 							t.Fatalf("did not expect PATCH: %s", req.URL.String())
-						case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/1234567890":
+						case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/1234567890" && tt.app != "":
 							return webAppsDeleteJSONResponse(tt.app), nil
 						case req.Method == http.MethodGet && req.URL.Path == "/iris/v1/apps/1234567890/appAvailabilityV2" && tt.availability != "":
 							return webAppsDeleteJSONResponse(tt.availability), nil
@@ -126,9 +136,10 @@ func TestWebAppsDeleteRunRejectsIneligibleAppWithoutPatch(t *testing.T) {
 			})
 			t.Cleanup(restoreSession)
 
-			stdout, stderr, code := runWithDeps(t, nil, "web", "apps", "delete", "--app", "1234567890", "--confirm", "--output", "json")
-			if code != cmd.ExitError {
-				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, cmd.ExitError, stdout, stderr)
+			selector, wantCode := cmp.Or(tt.selector, "1234567890"), cmp.Or(tt.wantCode, cmd.ExitError)
+			stdout, stderr, code := runWithDeps(t, nil, "web", "apps", "delete", "--app", selector, "--confirm", "--output", "json")
+			if code != wantCode {
+				t.Fatalf("exit code = %d, want %d; stdout=%q stderr=%q", code, wantCode, stdout, stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
