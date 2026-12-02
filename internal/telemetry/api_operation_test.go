@@ -197,8 +197,8 @@ func TestBuildEventAPIOperationFields(t *testing.T) {
 			if !ok {
 				t.Fatal("BuildEventWithContext() returned no event")
 			}
-			if event.SchemaVersion != 9 {
-				t.Fatalf("SchemaVersion = %d, want 9", event.SchemaVersion)
+			if event.SchemaVersion != 10 {
+				t.Fatalf("SchemaVersion = %d, want 10", event.SchemaVersion)
 			}
 			if !reflect.DeepEqual(event.APIMethod, test.wantMethod) ||
 				!reflect.DeepEqual(event.APIPathTemplate, test.wantTemplate) ||
@@ -225,6 +225,57 @@ func TestBuildEventAPIOperationFields(t *testing.T) {
 				t.Fatalf("empty query names must be [] on the wire: %s", encoded)
 			}
 		})
+	}
+}
+
+func TestBuildEventRecordsTheRejectedRequestOfAnyCommand(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	tests := []struct {
+		name         string
+		exitCode     int
+		context      EventContext
+		wantTemplate string
+		wantCode     string
+	}{
+		{
+			name:         "apple code",
+			exitCode:     32,
+			context:      EventContext{APIMethod: "POST", APIPath: "/v1/builds/1234567890/relationships/betaGroups", APIErrorCode: "ENTITY_ERROR.RELATIONSHIP.INVALID"},
+			wantTemplate: "/v1/builds/{id}/relationships/betaGroups",
+			wantCode:     "ENTITY_ERROR.RELATIONSHIP.INVALID",
+		},
+		{
+			name:         "a code outside Apple's format",
+			exitCode:     32,
+			context:      EventContext{APIMethod: "GET", APIPath: "/v1/builds", APIErrorCode: "'sort' is not valid for 1234567890"},
+			wantTemplate: "/v1/builds",
+			wantCode:     "other",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			event, ok := BuildEventWithContext("asc builds add-groups", "1.2.3", time.Second, test.exitCode, test.context)
+			if !ok {
+				t.Fatal("BuildEventWithContext() returned no event")
+			}
+			if event.APIPathTemplate == nil || *event.APIPathTemplate != test.wantTemplate {
+				t.Fatalf("api_path_template = %v, want %q", event.APIPathTemplate, test.wantTemplate)
+			}
+			if event.APIErrorCode == nil || *event.APIErrorCode != test.wantCode {
+				t.Fatalf("api_error_code = %v, want %q", event.APIErrorCode, test.wantCode)
+			}
+		})
+	}
+
+	event, _ := BuildEventWithContext("asc builds add-groups", "1.2.3", time.Second, 0, EventContext{APIErrorCode: "ENTITY_ERROR"})
+	if event.APIErrorCode != nil {
+		t.Fatalf("a successful run carries api_error_code %q", *event.APIErrorCode)
+	}
+	event, ok := BuildEventWithContext("asc builds add-groups", "1.2.3", time.Second, 1, EventContext{APIErrorCode: "FORBIDDEN"})
+	if !ok || event.APIErrorCode != nil {
+		t.Fatalf("a failure without a rejected request carries api_error_code %q", *event.APIErrorCode)
 	}
 }
 

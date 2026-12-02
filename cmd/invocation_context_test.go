@@ -743,3 +743,22 @@ func TestRun_GroupUnknownFlagNamesSubcommandsThatAcceptIt(t *testing.T) {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 }
+
+func TestRuntimeFailureContextSendsOnlyTheCodeAppleReturned(t *testing.T) {
+	analysis := invocationAnalysis{shape: telemetry.InvocationShapeLeaf}
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"apple error body", asc.ParseErrorWithStatus([]byte(`{"errors":[{"code":"ENTITY_ERROR.ATTRIBUTE.INVALID","detail":"detail"}]}`), http.StatusConflict), "ENTITY_ERROR.ATTRIBUTE.INVALID"},
+		{"body that is not Apple's error format", asc.ParseErrorWithStatus([]byte("<html>Not Found</html>"), http.StatusNotFound), ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := runtimeFailureContext(analysis, test.err, HTTPStatusToExitCode(http.StatusNotFound)).APIErrorCode; got != test.want {
+				t.Fatalf("APIErrorCode = %q, want %q", got, test.want)
+			}
+		})
+	}
+}

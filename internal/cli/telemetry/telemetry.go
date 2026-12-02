@@ -32,7 +32,10 @@ which holds only the versions you ran and today's commands and outcomes, no ID,
 and which "asc telemetry disable" deletes. For "asc api" it also
 sends the HTTP method, the request path with every identifier replaced by {id}
 (or "other"), and the names of the query parameters; never their values,
-identifiers, headers, or bodies. It does not collect raw arguments, Apple
+identifiers, headers, or bodies. When any command fails because App Store
+Connect rejected a request, it sends the same method and path template of that
+request and the error code Apple returned (or "other"), never the error message.
+It does not collect raw arguments, Apple
 account identifiers, app identifiers, bundle identifiers, usernames, hostnames,
 repo names, or file paths.
 

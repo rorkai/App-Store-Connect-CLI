@@ -52,7 +52,10 @@ flag. Failed API requests may include the numeric HTTP status, but never the
 response body. For `asc api`, the payload also includes the HTTP method, the
 request path with every identifier replaced by `{id}` (or `other` when the path
 is not in the CLI's embedded API schema), and the names of the query
-parameters; never their values, identifiers, headers, or bodies.
+parameters; never their values, identifiers, headers, or bodies. When any
+command fails because App Store Connect rejected a request, the payload
+includes that request's method and path template and the error code Apple
+returned, never the error message.
 
 As with any HTTPS service, the collector sees the connection address. For
 events without an install ID, the collector uses it as a 60-second rate-limit
@@ -130,7 +133,7 @@ The CLI sends a single best-effort JSON event after command completion:
 ```json
 {
   "event_id": "2d2f86dd-6d75-4a6f-b97f-a6ce15d4bc79",
-  "schema_version": 9,
+  "schema_version": 10,
   "asc_version": "1.13.0",
   "os": "darwin",
   "arch": "arm64",
@@ -155,6 +158,7 @@ The CLI sends a single best-effort JSON event after command completion:
   "api_method": null,
   "api_path_template": null,
   "api_query_params": null,
+  "api_error_code": null,
   "upload_phase": null,
   "upload_size_bucket": null,
   "first_run": true,
@@ -191,6 +195,21 @@ and response bodies are never sent. For example, `asc api GET
 records `"api_method": "GET"`, `"api_path_template": "/v1/apps/{id}/builds"`,
 and `"api_query_params": ["filter[version]", "limit"]`. All three are `null`
 when the command fails before its METHOD and PATH are read.
+
+Schema v10 adds `api_error_code` and lets `api_method` and `api_path_template`
+describe a failed request of any command, not only `asc api`. When a command
+fails because App Store Connect rejected a request, `api_method` and
+`api_path_template` name that request (for example `POST` and
+`/v1/builds/{id}/relationships/betaGroups`, whatever the build ID was), and
+`api_error_code` is the `code` of the first error Apple returned, such as
+`ENTITY_ERROR.RELATIONSHIP.INVALID`, or `other` when it is not in Apple's
+format of upper-case words joined by dots and underscores. The error message,
+detail, title, identifiers, and query values are never sent. `api_error_code`
+is `null` on a successful run and when Apple's response carried no error code,
+and `api_query_params` stays `null` for every command other than `asc api`.
+Apart from `asc api`, which records its own request as before, a run that
+succeeds, or fails before App Store Connect answers, sends `api_method`,
+`api_path_template`, and `api_error_code` as `null`.
 
 Schema v8 adds `first_run`, which is `true` only on the first event from a new
 local installation: one with no telemetry state from an earlier `asc`. It lets

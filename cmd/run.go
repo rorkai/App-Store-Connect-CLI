@@ -414,6 +414,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 // withAPIOperation adds what `asc api` recorded while it ran to the
 // invocation's telemetry facts.
 func withAPIOperation(eventContext telemetry.EventContext, operation *shared.APIOperation) telemetry.EventContext {
+	if operation.Method == "" {
+		return eventContext
+	}
 	eventContext.APIMethod = operation.Method
 	eventContext.APIPath = operation.Path
 	eventContext.APIQueryNames = operation.QueryNames

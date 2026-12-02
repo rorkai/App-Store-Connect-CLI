@@ -486,6 +486,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
+			statusErr.apiErr.recordRequest(resp)
 			if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 && resp.StatusCode == http.StatusTooManyRequests {
 				statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
 			}
@@ -959,6 +960,9 @@ func BuildRequestBody(data any) (io.Reader, error) {
 
 func (c *Client) parseAuthenticatedResponseError(body []byte, resp *http.Response) error {
 	err := ParseErrorWithStatus(body, resp.StatusCode)
+	if apiErr, ok := errors.AsType[*APIError](err); ok {
+		apiErr.recordRequest(resp)
+	}
 	if resp.StatusCode != http.StatusUnauthorized || c.bearer == nil {
 		return err
 	}

@@ -43,6 +43,10 @@ type Event struct {
 	APIMethod       *string   `json:"api_method,omitempty"`
 	APIPathTemplate *string   `json:"api_path_template,omitempty"`
 	APIQueryParams  *[]string `json:"api_query_params,omitempty"`
+	// APIErrorCode is set from schema v10 on, for a failure App Store Connect
+	// answered with an error code: that code when it has Apple's format, else
+	// "other". Never the message.
+	APIErrorCode *string `json:"api_error_code,omitempty"`
 	// UploadPhase and UploadSizeBucket are schema v7 fields asc does not
 	// compute yet; schema v8 sends them as null.
 	UploadPhase      *string `json:"upload_phase,omitempty"`
@@ -86,10 +90,11 @@ const (
 )
 
 const (
-	schemaVersionV5 uint8 = 5
-	schemaVersionV6 uint8 = 6
-	schemaVersionV8 uint8 = 8
-	schemaVersionV9 uint8 = 9
+	schemaVersionV5  uint8 = 5
+	schemaVersionV6  uint8 = 6
+	schemaVersionV8  uint8 = 8
+	schemaVersionV9  uint8 = 9
+	schemaVersionV10 uint8 = 10
 )
 
 // attemptedChildWords holds every first- and second-level command name in the
@@ -157,6 +162,10 @@ type EventContext struct {
 	APIMethod     string
 	APIPath       string
 	APIQueryNames []string
+	// APIErrorCode is the error code App Store Connect sent with the failure.
+	// BuildEventWithContext sends it only with the rejected request and only in
+	// Apple's format.
+	APIErrorCode string
 }
 
 // processSessionID groups events from one CLI process without linking separate
@@ -188,11 +197,15 @@ func BuildEventWithContext(
 
 	eventContext = normalizeEventContext(eventContext, exitCode)
 	family := commandFamily(commandPath)
-	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, eventContext)
+	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
+	var apiErrorCode *string
+	if exitCode != 0 && apiMethod != nil {
+		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
+	}
 
 	return Event{
 		EventID:              uuid.NewString(),
-		SchemaVersion:        schemaVersionV9,
+		SchemaVersion:        schemaVersionV10,
 		ASCVersion:           strings.TrimSpace(version),
 		OS:                   runtime.GOOS,
 		Arch:                 runtime.GOARCH,
@@ -217,6 +230,7 @@ func BuildEventWithContext(
 		APIMethod:            apiMethod,
 		APIPathTemplate:      apiPathTemplate,
 		APIQueryParams:       apiQueryParams,
+		APIErrorCode:         apiErrorCode,
 		FirstRun:             new(bool),
 		FirstTodayOnVersion:  new(bool),
 		FirstOnVersion:       new(bool),
@@ -485,6 +499,38 @@ func (event Event) MarshalJSON() ([]byte, error) {
 			APIMethod:            event.APIMethod,
 			APIPathTemplate:      event.APIPathTemplate,
 			APIQueryParams:       event.APIQueryParams,
+			UploadPhase:          event.UploadPhase,
+			UploadSizeBucket:     event.UploadSizeBucket,
+			FirstRun:             isTrue(event.FirstRun),
+			FirstTodayOnVersion:  isTrue(event.FirstTodayOnVersion),
+			FirstOnVersion:       isTrue(event.FirstOnVersion),
+			FirstTodayForOutcome: isTrue(event.FirstTodayForOutcome),
+		})
+	case schemaVersionV10:
+		return json.Marshal(struct {
+			eventAlias
+			HTTPStatus           *int      `json:"http_status"`
+			DiagnosticCode       *string   `json:"diagnostic_code"`
+			AttemptedChild       *string   `json:"attempted_child"`
+			APIMethod            *string   `json:"api_method"`
+			APIPathTemplate      *string   `json:"api_path_template"`
+			APIQueryParams       *[]string `json:"api_query_params"`
+			APIErrorCode         *string   `json:"api_error_code"`
+			UploadPhase          *string   `json:"upload_phase"`
+			UploadSizeBucket     *string   `json:"upload_size_bucket"`
+			FirstRun             bool      `json:"first_run"`
+			FirstTodayOnVersion  bool      `json:"first_today_on_version"`
+			FirstOnVersion       bool      `json:"first_on_version"`
+			FirstTodayForOutcome bool      `json:"first_today_for_outcome"`
+		}{
+			eventAlias:           eventAlias(event),
+			HTTPStatus:           event.HTTPStatus,
+			DiagnosticCode:       event.DiagnosticCode,
+			AttemptedChild:       event.AttemptedChild,
+			APIMethod:            event.APIMethod,
+			APIPathTemplate:      event.APIPathTemplate,
+			APIQueryParams:       event.APIQueryParams,
+			APIErrorCode:         event.APIErrorCode,
 			UploadPhase:          event.UploadPhase,
 			UploadSizeBucket:     event.UploadSizeBucket,
 			FirstRun:             isTrue(event.FirstRun),

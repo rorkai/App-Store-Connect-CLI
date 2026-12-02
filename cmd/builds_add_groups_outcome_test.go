@@ -78,6 +78,10 @@ func TestRunBuildsAddGroupsUnprocessableIsExpectedNegativeOutcome(t *testing.T) 
 		gotContext.DiagnosticCode != string(shared.DiagnosticStateNotReady) {
 		t.Fatalf("unexpected diagnostic context: %+v", gotContext)
 	}
+	if gotContext.APIMethod != http.MethodPost || gotContext.APIPath != "/v1/builds/build-1/relationships/betaGroups" ||
+		gotContext.APIErrorCode != "STATE_ERROR.ENTITY_STATE_INVALID" {
+		t.Fatalf("rejected request context = %q %q %q", gotContext.APIMethod, gotContext.APIPath, gotContext.APIErrorCode)
+	}
 }
 
 func TestRunBuildsAddGroupsPreflightIsExpectedNegativeWithoutPost(t *testing.T) {
@@ -135,5 +139,8 @@ func TestRunBuildsAddGroupsPreflightIsExpectedNegativeWithoutPost(t *testing.T) 
 	}
 	if gotExitCode != ExitError || gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative || gotContext.DiagnosticCode != string(shared.DiagnosticStateNotReady) {
 		t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+	}
+	if gotContext.APIMethod != "" || gotContext.APIPath != "" || gotContext.APIErrorCode != "" {
+		t.Fatalf("a failure before any request was rejected carries %q %q %q", gotContext.APIMethod, gotContext.APIPath, gotContext.APIErrorCode)
 	}
 }
