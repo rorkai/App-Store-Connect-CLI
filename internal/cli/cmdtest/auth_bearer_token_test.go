@@ -190,7 +190,7 @@ func TestAppsListUnauthorizedHintMatchesCredentialSource(t *testing.T) {
 		wantHint string
 	}{
 		{name: "externally signed token", bearer: true, wantHint: "Set ASC_BEARER_TOKEN to a new token"},
-		{name: "private key", wantHint: "Try `asc auth status` and re-login if needed"},
+		{name: "private key", wantHint: "it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. Test stored keys with `asc auth status --validate`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token := ""
