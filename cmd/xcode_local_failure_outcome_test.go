@@ -121,6 +121,11 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
  666666666666666666666666 = {isa = XCConfigurationList; buildConfigurations = (999999999999999999999994); defaultConfigurationName = Release; };
  999999999999999999999991 =`,
 	).Replace(pbxproj))
+	debugOnlyProject := writeProject("DebugOnly.xcodeproj", strings.NewReplacer(
+		"buildConfigurations = (999999999999999999999993);", "buildConfigurations = (999999999999999999999993, 999999999999999999999995);",
+		"CURRENT_PROJECT_VERSION = 42; }; name = Release; };", `CURRENT_PROJECT_VERSION = 42; }; name = Debug; };
+ 999999999999999999999995 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };`,
+	).Replace(pbxproj))
 	agvtoolByTarget := "#!/bin/sh\nprintf 'Extension=1.0\\nWidget=1.0\\n'\n"
 	agvtoolWithoutBuildNumber := "#!/bin/sh\nif [ \"$1\" = what-version ]; then exit 6; fi\nprintf '1.0\\n'\n"
 
@@ -197,6 +202,13 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantParameter: "--project",
 		},
 		{
+			name:          "version view through --project-dir with a project missing project.pbxproj",
+			args:          []string{"xcode", "version", "view", "--project-dir", filepath.Dir(incompleteProject)},
+			wantStderr:    "Stale.xcodeproj has no project.pbxproj; pass --project-dir with a directory containing a complete .xcodeproj",
+			wantDiagnosis: shared.DiagnosticFileNotFound,
+			wantParameter: "--project-dir",
+		},
+		{
 			name:          "version view with an unparsable project.pbxproj",
 			args:          []string{"xcode", "version", "view", "--project", conflictedProject},
 			wantStderr:    "Error: xcode version view: parse " + filepath.Join(conflictedProject, "project.pbxproj"),
@@ -207,6 +219,20 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			name:          "version edit with a target that does not define version settings",
 			args:          []string{"xcode", "version", "edit", "--project", mixedProject, "--version", "2.0.0"},
 			wantStderr:    "not defined in targets Tool; use --target",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--target",
+		},
+		{
+			name:          "version edit with a configuration that does not define version settings",
+			args:          []string{"xcode", "version", "edit", "--project", debugOnlyProject, "--version", "2.0.0"},
+			wantStderr:    "not defined in configurations Release; use --configuration",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--configuration",
+		},
+		{
+			name:          "scoped version bump without structured settings",
+			args:          []string{"xcode", "version", "bump", "--project", legacyProject, "--target", "App", "--type", "build"},
+			wantStderr:    "scoped bumps require structured Xcode build settings",
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 			wantParameter: "--target",
 		},
@@ -224,8 +250,8 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			args:          []string{"xcode", "version", "view", "--project", legacyProject},
 			fakeXcode:     true,
 			agvtool:       agvtoolWithoutBuildNumber,
-			wantStderr:    "CURRENT_PROJECT_VERSION is missing or differs between targets; set one value with asc xcode version edit --build-number NUMBER",
-			wantDiagnosis: shared.DiagnosticDependencyFailed,
+			wantStderr:    "CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
 		},
 	}
 	for _, test := range tests {
