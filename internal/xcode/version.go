@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -211,6 +212,10 @@ func getVersionLegacy(
 
 	buildNumber, err := runAgvtool(ctx, projectDir, "what-version", "-terse")
 	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 6 {
+			return nil, fmt.Errorf("failed to read build number: %w: CURRENT_PROJECT_VERSION is missing or differs between targets; set one value with asc xcode version edit --build-number NUMBER", err)
+		}
 		return nil, fmt.Errorf("failed to read build number: %w", err)
 	}
 
@@ -297,7 +302,7 @@ func SetVersion(ctx context.Context, opts SetVersionOptions) (*SetVersionResult,
 	}
 	err = fmt.Errorf("%w: selected Xcode configurations do not resolve both MARKETING_VERSION and CURRENT_PROJECT_VERSION", errStructuredVersionUnavailable)
 	if strings.TrimSpace(opts.Target) != "" || strings.TrimSpace(opts.Configuration) != "" {
-		return nil, fmt.Errorf("scoped edits require structured Xcode build settings: %w", err)
+		return nil, inputErrorf(scopeFlag(opts.Target), "scoped edits require structured Xcode build settings: %v", err)
 	}
 	if project.xcproj != nil {
 		return nil, errXCProjAgvtoolUnsupported
@@ -328,7 +333,7 @@ func ValidateSetVersion(ctx context.Context, opts SetVersionOptions) error {
 	}
 	structuredErr := fmt.Errorf("%w: selected Xcode configurations do not resolve both MARKETING_VERSION and CURRENT_PROJECT_VERSION", errStructuredVersionUnavailable)
 	if strings.TrimSpace(opts.Target) != "" || strings.TrimSpace(opts.Configuration) != "" {
-		return fmt.Errorf("scoped edits require structured Xcode build settings: %w", structuredErr)
+		return inputErrorf(scopeFlag(opts.Target), "scoped edits require structured Xcode build settings: %v", structuredErr)
 	}
 	if project.xcproj != nil {
 		return errXCProjAgvtoolUnsupported
@@ -650,11 +655,7 @@ func runAgvtool(ctx context.Context, projectDir string, args ...string) (string,
 	cmd.Stderr = &stderr
 
 	if err := runXcodeCommand(cmd); err != nil {
-		stderrText := strings.TrimSpace(stderr.String())
-		if stderrText != "" {
-			return "", fmt.Errorf("%w: %s", err, stderrText)
-		}
-		return "", err
+		return "", xcodeToolRunError(err, strings.TrimSpace(stderr.String()))
 	}
 
 	return stdout.String(), nil
@@ -707,11 +708,7 @@ func readBuildSettings(
 	cmd.Stderr = &stderr
 
 	if err := runXcodeCommand(cmd); err != nil {
-		stderrText := strings.TrimSpace(stderr.String())
-		if stderrText != "" {
-			return nil, fmt.Errorf("%w: %s", err, stderrText)
-		}
-		return nil, err
+		return nil, xcodeToolRunError(err, strings.TrimSpace(stderr.String()))
 	}
 
 	buildSettingsOutput := stdout.String()
@@ -737,6 +734,18 @@ func readBuildSettings(
 	}
 	lookupSession.cache[cacheKey] = settings
 	return settings, nil
+}
+
+// xcodeToolRunError reports a tool that ran and exited unsuccessfully as a
+// CommandFailureError, apart from asc failing to start or wait on it.
+func xcodeToolRunError(err error, stderrText string) error {
+	if stderrText != "" {
+		err = fmt.Errorf("%w: %s", err, stderrText)
+	}
+	if isToolExitFailure(err) {
+		return &CommandFailureError{message: err.Error(), err: err}
+	}
+	return err
 }
 
 func buildSettingsTargetNames(output string) []string {
@@ -765,13 +774,15 @@ func buildSettingsTargetNames(output string) []string {
 }
 
 // ProjectSelectionError reports that the project flags did not resolve to
-// exactly one Xcode project. Missing distinguishes an absent project from an
-// unusable or ambiguous selection; Flag names the flag to correct.
+// exactly one readable Xcode project. Missing marks an absent project or
+// project file and Malformed an unparsable one, apart from an unusable or
+// ambiguous selection; Flag names the flag to correct.
 type ProjectSelectionError struct {
-	Flag    string
-	Missing bool
-	message string
-	err     error
+	Flag      string
+	Missing   bool
+	Malformed bool
+	message   string
+	err       error
 }
 
 func (e *ProjectSelectionError) Error() string { return e.message }
@@ -788,6 +799,15 @@ func (e *InputError) Error() string { return e.message }
 
 func inputErrorf(flag, format string, args ...any) error {
 	return &InputError{Flag: flag, message: fmt.Sprintf(format, args...)}
+}
+
+// scopeFlag names the scope flag a caller set: --target when present,
+// otherwise --configuration.
+func scopeFlag(target string) string {
+	if strings.TrimSpace(target) != "" {
+		return "--target"
+	}
+	return "--configuration"
 }
 
 // findXcodeproj resolves an explicit .xcodeproj path or finds one in a project dir.
@@ -936,13 +956,13 @@ func parseAgvtoolValueOutput(output, target string) (string, error) {
 			return consistentAgvtoolValue(values, fmt.Sprintf("target %q", trimmedTarget))
 		}
 		if len(targetNames) > 0 {
-			return "", fmt.Errorf("target %q not found in agvtool output", trimmedTarget)
+			return "", inputErrorf("--target", "target %q not found in agvtool output (found %s)", trimmedTarget, strings.Join(targetNames, ", "))
 		}
 		return consistentAgvtoolValue(fallbackValues, fmt.Sprintf("target %q", trimmedTarget))
 	}
 
 	if len(targetNames) > 1 {
-		return "", fmt.Errorf("multiple target values found (%s); use --target", strings.Join(targetNames, ", "))
+		return "", inputErrorf("--target", "multiple target values found (%s); use --target", strings.Join(targetNames, ", "))
 	}
 	if len(targetNames) == 1 {
 		return consistentAgvtoolValue(valuesByTarget[targetNames[0]], fmt.Sprintf("target %q", targetNames[0]))

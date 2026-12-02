@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -126,7 +127,7 @@ func GetVersionScoped(ctx context.Context, opts GetVersionOptions) (*VersionInfo
 	}
 	err = fmt.Errorf("%w: selected Xcode configuration does not resolve both %s and %s", errStructuredVersionUnavailable, marketingVersionSetting, currentProjectSetting)
 	if strings.TrimSpace(opts.Configuration) != "" {
-		return nil, fmt.Errorf("--configuration requires structured MARKETING_VERSION and CURRENT_PROJECT_VERSION settings: %w", err)
+		return nil, inputErrorf("--configuration", "--configuration requires structured MARKETING_VERSION and CURRENT_PROJECT_VERSION settings: %v", err)
 	}
 	return project.getVersionFallback(ctx, opts.ProjectDir, opts.Target, lookupSession)
 }
@@ -158,7 +159,7 @@ func GetConsistentMarketingVersion(ctx context.Context, opts GetVersionOptions) 
 	}
 	err = fmt.Errorf("%w: selected Xcode configurations do not resolve both %s and %s", errStructuredVersionUnavailable, marketingVersionSetting, currentProjectSetting)
 	if strings.TrimSpace(opts.Configuration) != "" {
-		return "", fmt.Errorf("--configuration requires structured %s settings: %w", marketingVersionSetting, err)
+		return "", inputErrorf("--configuration", "--configuration requires structured %s settings: %v", marketingVersionSetting, err)
 	}
 	legacy, err := project.getVersionFallback(ctx, opts.ProjectDir, opts.Target, lookupSession)
 	if err != nil {
@@ -198,7 +199,19 @@ func openStructuredVersionProjectWithPolicy(projectInput string, signingSafety b
 	}
 	parsed, err := xcodeproj.Open(projectPath)
 	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", filepath.Join(projectPath, pbxprojFileName), err)
+		pbxprojPath := filepath.Join(projectPath, pbxprojFileName)
+		_, statErr := os.Stat(pbxprojPath)
+		selectionErr := &ProjectSelectionError{
+			Flag:      "--project",
+			Malformed: statErr == nil && !errors.Is(err, os.ErrPermission),
+			message:   fmt.Sprintf("parse %s: %v", pbxprojPath, err),
+			err:       err,
+		}
+		if errors.Is(statErr, os.ErrNotExist) {
+			selectionErr.Missing = true
+			selectionErr.message = fmt.Sprintf("%s has no %s; pass --project with a complete .xcodeproj", projectPath, pbxprojFileName)
+		}
+		return nil, selectionErr
 	}
 	objects, err := parsed.RawProj.Object("objects")
 	if err != nil {
@@ -271,8 +284,13 @@ func (project *structuredVersionProject) hasStructuredSettingsForMutation(target
 	if err != nil {
 		return false, err
 	}
+	scope, scopeKind := "--target", "targets"
+	if strings.TrimSpace(target) != "" {
+		scope, scopeKind = "--configuration", "configurations"
+	}
 	anyDefined := false
 	allDefined := len(settings) > 0
+	missing := make(map[string]struct{})
 	for _, candidate := range effectiveMutationConfigurations(selected) {
 		for _, setting := range settings {
 			defined, err := project.configurationDefinesSetting(candidate, setting)
@@ -281,12 +299,23 @@ func (project *structuredVersionProject) hasStructuredSettingsForMutation(target
 			}
 			anyDefined = anyDefined || defined
 			allDefined = allDefined && defined
+			if !defined {
+				name := candidate.target
+				if scope == "--configuration" || name == "" {
+					name = candidate.name
+				}
+				missing[name] = struct{}{}
+			}
 		}
 	}
 	if anyDefined && !allDefined {
-		return false, fmt.Errorf(
-			"selected Xcode configurations only partially define structured build settings (%s); narrow the scope or edit structured and legacy settings separately",
+		return false, inputErrorf(
+			scope,
+			"selected Xcode configurations only partially define structured build settings (%s): not defined in %s %s; use %s to narrow the scope or edit structured and legacy settings separately",
 			strings.Join(settings, ", "),
+			scopeKind,
+			strings.Join(slices.Sorted(maps.Keys(missing)), ", "),
+			scope,
 		)
 	}
 	return allDefined, nil
