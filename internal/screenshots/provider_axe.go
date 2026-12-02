@@ -26,7 +26,11 @@ func (p *AXeProvider) Capture(ctx context.Context, req CaptureRequest) (string, 
 func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	bundleID := strings.TrimSpace(req.BundleID)
 	if bundleID != "" {
+		if err := validateScreenshotBundleID(bundleID); err != nil {
+			return "", err
+		}
 		launchCmd := exec.CommandContext(ctx, "xcrun", "simctl", "launch", req.UDID, bundleID)
+		launchCmd.Env = sanitizedScreenshotChildEnv()
 		launchOut, launchErr := launchCmd.CombinedOutput()
 		if launchErr != nil {
 			return "", fmt.Errorf("xcrun simctl launch %q: %w (output: %s)", bundleID, launchErr, strings.TrimSpace(string(launchOut)))
@@ -35,6 +39,7 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 
 	pngPath := filepath.Join(req.OutputDir, req.Name+".png")
 	cmd := exec.CommandContext(ctx, "axe", "screenshot", "--output", pngPath, "--udid", req.UDID)
+	cmd.Env = sanitizedScreenshotChildEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("axe: %w (output: %s)", err, strings.TrimSpace(string(out)))

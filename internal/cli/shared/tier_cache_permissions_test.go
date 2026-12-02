@@ -51,3 +51,31 @@ func TestTierCacheSaveUsesPrivatePermissions(t *testing.T) {
 		})
 	}
 }
+
+func TestTierCacheDirUsesPrivatePermissions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	cachePath, err := tierCachePath("app123", "USA")
+	if err != nil {
+		t.Fatalf("tierCachePath() error: %v", err)
+	}
+	dirInfo, err := os.Stat(filepath.Dir(cachePath))
+	if err != nil {
+		t.Fatalf("stat cache dir: %v", err)
+	}
+	if got, want := dirInfo.Mode().Perm(), os.FileMode(0o700); got != want {
+		t.Fatalf("cache dir mode = %o, want %o", got, want)
+	}
+}
+
+func TestTierCachePathSanitizesAppIDAndTerritory(t *testing.T) {
+	cacheDir := useTierCacheDirForTest(t)
+	cachePath, err := tierCachePath("../evil", "../../US")
+	if err != nil {
+		t.Fatalf("tierCachePath() error: %v", err)
+	}
+	if filepath.Dir(cachePath) != cacheDir {
+		t.Fatalf("tierCachePath escaped cacheDir %q: %q", cacheDir, cachePath)
+	}
+}

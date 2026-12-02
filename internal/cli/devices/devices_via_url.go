@@ -472,8 +472,9 @@ func parseDeviceRegistrationCallback(body []byte) (string, string, error) {
 }
 
 func requireCallbackUDID(udid, product string) (string, string, error) {
-	if strings.ContainsFunc(udid, unicode.IsControl) || strings.ContainsFunc(product, unicode.IsControl) {
-		return "", "", fmt.Errorf("device callback contains control characters")
+	if strings.ContainsFunc(udid, unicode.IsControl) || strings.ContainsFunc(product, unicode.IsControl) ||
+		asc.HasInterpretedTerminalSequence(udid) || asc.HasInterpretedTerminalSequence(product) {
+		return "", "", fmt.Errorf("device callback contains control or terminal escape characters")
 	}
 	udid = strings.TrimSpace(udid)
 	if normalizeDeviceUDIDForComparison(udid) == "" || strings.HasPrefix(udid, "#") {
@@ -519,7 +520,11 @@ func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) erro
 		return err
 	}
 	for _, record := range records {
-		if err := writer.Write([]string{record.UDID, record.Name, record.Platform}); err != nil {
+		if err := writer.Write([]string{
+			neutralizeSpreadsheetCell(record.UDID),
+			neutralizeSpreadsheetCell(record.Name),
+			neutralizeSpreadsheetCell(record.Platform),
+		}); err != nil {
 			return err
 		}
 	}
@@ -528,6 +533,19 @@ func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) erro
 		return err
 	}
 	return root.CreateNewFile(filepath.Base(path), data.Bytes(), 0o600)
+}
+
+func neutralizeSpreadsheetCell(value string) string {
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 func newDeviceRegistrationToken() (string, error) {

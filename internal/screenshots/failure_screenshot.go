@@ -59,6 +59,7 @@ type failureScreenshotProvider struct{}
 func (failureScreenshotProvider) Capture(ctx context.Context, req CaptureRequest) (string, error) {
 	path := filepath.Join(req.OutputDir, req.Name+".png")
 	command := exec.CommandContext(ctx, "axe", "screenshot", "--udid", req.UDID, "--output", path)
+	command.Env = sanitizedScreenshotChildEnv()
 	command.Stdout, command.Stderr = io.Discard, io.Discard
 	command.WaitDelay = time.Second
 	if err := command.Run(); err != nil {

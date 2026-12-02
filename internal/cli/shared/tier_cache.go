@@ -32,7 +32,7 @@ func tierCacheDir() (string, error) {
 	override := tierCacheDirOverride
 	tierCacheDirOverrideMu.RUnlock()
 	if override != "" {
-		if err := os.MkdirAll(override, 0o755); err != nil {
+		if err := os.MkdirAll(override, 0o700); err != nil {
 			return "", fmt.Errorf("create cache dir: %w", err)
 		}
 		return override, nil
@@ -43,7 +43,7 @@ func tierCacheDir() (string, error) {
 		return "", fmt.Errorf("resolve home dir: %w", err)
 	}
 	dir := filepath.Join(home, ".asc", "cache")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create cache dir: %w", err)
 	}
 	return dir, nil
@@ -54,7 +54,7 @@ func tierCachePath(appID, territory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, fmt.Sprintf("tiers-%s-%s.json", appID, territory)), nil
+	return filepath.Join(dir, fmt.Sprintf("tiers-%s-%s.json", sanitizeTierCacheToken(appID), sanitizeTierCacheToken(territory))), nil
 }
 
 func tierScopedCachePath(scope, resourceID, territory string) (string, error) {

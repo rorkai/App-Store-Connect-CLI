@@ -131,7 +131,7 @@ func openLockFile() (*os.File, string, error) {
 		return nil, "", err
 	}
 	path := filepath.Join(dir, lockFileName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, path, fmt.Errorf("create %s: %w", dir, err)
 	}
 	root, err := os.OpenRoot(dir)
