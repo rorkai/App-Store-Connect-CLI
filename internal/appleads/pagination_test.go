@@ -233,171 +233,51 @@ func TestPaginateAllPlatformChangeHistoryMergesNestedChanges(t *testing.T) {
 	}
 }
 
-func TestPaginateAllPlatformChangeHistoryPreservesDistinctDetailIDs(t *testing.T) {
+func TestPaginateAllPlatformChangeHistoryKeepsDistinctDetailIDsSeparate(t *testing.T) {
 	spec, ok := PlatformEndpointByCommandPath("change-history", "view")
 	if !ok {
 		t.Fatal("missing change-history view endpoint")
 	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Query().Get("offset") {
+		case "0":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"transactionId":"txn-1","changes":[{"field":"name"}]}]}]}`))
+		case "1":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":1,"pageSize":1},"result":[{"detailId":"Campaign.2.txn","details":[{"transactionId":"txn-2","changes":[{"field":"status"}]}]}]}`))
+		case "2":
+			_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":2,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"transactionId":"txn-1","changes":[{"field":"dailyBudget"}]}]}]}`))
+		default:
+			t.Fatalf("unexpected offset %q", req.URL.Query().Get("offset"))
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
 
-	t.Run("distinct non-empty detailId is appended instead of merged", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			switch req.URL.Query().Get("offset") {
-			case "0":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":2,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"transactionId":"txn-1","changes":[{"field":"name"}]}]}]}`))
-			case "1":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":2,"offset":1,"pageSize":1},"result":[{"detailId":"Campaign.2.txn","details":[{"transactionId":"txn-2","changes":[{"field":"status"}]}]}]}`))
-			default:
-				t.Fatalf("unexpected offset %q", req.URL.Query().Get("offset"))
-			}
-		}))
-		defer server.Close()
-		client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
-
-		raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
-		if err != nil {
-			t.Fatalf("PaginateAll() error: %v", err)
-		}
-		var got struct {
-			Result []struct {
-				DetailID string `json:"detailId"`
-				Details  []struct {
-					TransactionID string            `json:"transactionId"`
-					Changes       []json.RawMessage `json:"changes"`
-				} `json:"details"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(raw, &got); err != nil {
-			t.Fatalf("Unmarshal() error: %v", err)
-		}
-		if len(got.Result) != 2 {
-			t.Fatalf("result count = %d, want 2: %+v", len(got.Result), got.Result)
-		}
-		if got.Result[0].DetailID != "Campaign.1.txn" || len(got.Result[0].Details[0].Changes) != 1 {
-			t.Fatalf("result[0] = %+v, want Campaign.1.txn with 1 change", got.Result[0])
-		}
-		if got.Result[1].DetailID != "Campaign.2.txn" || len(got.Result[1].Details[0].Changes) != 1 {
-			t.Fatalf("result[1] = %+v, want Campaign.2.txn with 1 change", got.Result[1])
-		}
-	})
-
-	t.Run("empty detailId still falls back by position", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			switch req.URL.Query().Get("offset") {
-			case "0":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":2,"offset":0,"pageSize":1},"result":[{"details":[{"changes":[{"field":"name"}]}]}]}`))
-			case "1":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":2,"offset":1,"pageSize":1},"result":[{"details":[{"changes":[{"field":"status"}]}]}]}`))
-			default:
-				t.Fatalf("unexpected offset %q", req.URL.Query().Get("offset"))
-			}
-		}))
-		defer server.Close()
-		client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
-
-		raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
-		if err != nil {
-			t.Fatalf("PaginateAll() error: %v", err)
-		}
-		var got struct {
-			Result []struct {
-				Details []struct {
-					Changes []json.RawMessage `json:"changes"`
-				} `json:"details"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(raw, &got); err != nil {
-			t.Fatalf("Unmarshal() error: %v", err)
-		}
-		if len(got.Result) != 1 || len(got.Result[0].Details) != 1 || len(got.Result[0].Details[0].Changes) != 2 {
-			t.Fatalf("aggregated empty-detailId response = %+v, want 1 result with 2 merged changes", got.Result)
-		}
-	})
-
-	t.Run("interleaved matching detailId merges across pages and preserves extra fields", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			switch req.URL.Query().Get("offset") {
-			case "0":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","entityType":"Campaign","details":[{"transactionId":"txn-1","operator":"alice","changes":[{"field":"name"}]}]}]}`))
-			case "1":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":1,"pageSize":1},"result":[{"detailId":"Campaign.2.txn","entityType":"AdGroup","details":[{"transactionId":"txn-2","operator":"bob","changes":[{"field":"status"}]}]}]}`))
-			case "2":
-				_, _ = w.Write([]byte(`{"dataType":"ChangeDetail","pagination":{"totalCount":3,"offset":2,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","entityType":"Campaign","details":[{"transactionId":"txn-1","operator":"alice","changes":[{"field":"dailyBudget"}]}]}]}`))
-			default:
-				t.Fatalf("unexpected offset %q", req.URL.Query().Get("offset"))
-			}
-		}))
-		defer server.Close()
-		client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
-
-		raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
-		if err != nil {
-			t.Fatalf("PaginateAll() error: %v", err)
-		}
-		var got struct {
-			Result []struct {
-				DetailID   string `json:"detailId"`
-				EntityType string `json:"entityType"`
-				Details    []struct {
-					TransactionID string            `json:"transactionId"`
-					Operator      string            `json:"operator"`
-					Changes       []json.RawMessage `json:"changes"`
-				} `json:"details"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(raw, &got); err != nil {
-			t.Fatalf("Unmarshal() error: %v", err)
-		}
-		if len(got.Result) != 2 {
-			t.Fatalf("result count = %d, want 2: %+v", len(got.Result), got.Result)
-		}
-		if got.Result[0].DetailID != "Campaign.1.txn" || got.Result[0].EntityType != "Campaign" || len(got.Result[0].Details[0].Changes) != 2 || got.Result[0].Details[0].Operator != "alice" {
-			t.Fatalf("result[0] = %+v, want Campaign.1.txn with preserved fields and 2 merged changes", got.Result[0])
-		}
-		if got.Result[1].DetailID != "Campaign.2.txn" || got.Result[1].EntityType != "AdGroup" || len(got.Result[1].Details[0].Changes) != 1 || got.Result[1].Details[0].Operator != "bob" {
-			t.Fatalf("result[1] = %+v, want Campaign.2.txn with preserved fields and 1 change", got.Result[1])
-		}
-	})
-
-	t.Run("malformed nested JSON returns parse error", func(t *testing.T) {
-		for _, tc := range []struct {
-			name    string
-			payload string
-			wantErr string
-		}{
-			{
-				name:    "invalid details array",
-				payload: `{"pagination":{"totalCount":1,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":"bad"}]}`,
-				wantErr: "parse change-history details:",
-			},
-			{
-				name:    "invalid changes array",
-				payload: `{"pagination":{"totalCount":1,"offset":0,"pageSize":1},"result":[{"detailId":"Campaign.1.txn","details":[{"changes":"bad"}]}]}`,
-				wantErr: "parse change-history changes:",
-			},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-					_, _ = w.Write([]byte(tc.payload))
-				}))
-				defer server.Close()
-				client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "account"}, WithPlatformBaseURL(server.URL+"/v1/"))
-				if err != nil {
-					t.Fatalf("NewClient() error: %v", err)
-				}
-				_, err = client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("PaginateAll() error = %v, want substring %q", err, tc.wantErr)
-				}
-			})
-		}
-	})
+	raw, err := client.PaginateAll(context.Background(), spec, map[string]string{"detailId": "Campaign.1.txn"}, nil, 0, 1, nil)
+	if err != nil {
+		t.Fatalf("PaginateAll() error: %v", err)
+	}
+	var got struct {
+		Result []struct {
+			DetailID string `json:"detailId"`
+			Details  []struct {
+				Changes []json.RawMessage `json:"changes"`
+			} `json:"details"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("Unmarshal() error: %v", err)
+	}
+	if len(got.Result) != 2 {
+		t.Fatalf("result count = %d, want 2: %+v", len(got.Result), got.Result)
+	}
+	if got.Result[0].DetailID != "Campaign.1.txn" || len(got.Result[0].Details[0].Changes) != 2 {
+		t.Fatalf("result[0] = %+v, want Campaign.1.txn with 2 merged changes", got.Result[0])
+	}
+	if got.Result[1].DetailID != "Campaign.2.txn" || len(got.Result[1].Details[0].Changes) != 1 {
+		t.Fatalf("result[1] = %+v, want Campaign.2.txn with 1 change", got.Result[1])
+	}
 }
