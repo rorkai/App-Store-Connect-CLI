@@ -904,6 +904,9 @@ Examples:
 				if timeoutOverride && rerun != "" {
 					rerun += " --timeout " + timeout.String()
 				}
+				if *pollInterval != shared.PublishDefaultPollInterval && rerun != "" {
+					rerun += " --poll-interval " + pollInterval.String()
+				}
 				defer func() {
 					if retErr == nil || run.current == "" {
 						return
