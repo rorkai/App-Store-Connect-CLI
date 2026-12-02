@@ -55,7 +55,7 @@ type publicRankPayload struct {
 func runCommand(t *testing.T, args []string) (string, string, error) {
 	t.Helper()
 
-	root := RootCommand("1.2.3")
+	root := RootCommandForArgs("1.2.3", args)
 	root.FlagSet.SetOutput(io.Discard)
 
 	var runErr error
@@ -73,7 +73,7 @@ func runCommand(t *testing.T, args []string) (string, string, error) {
 func runCommandOnFakeClock(t *testing.T, args []string) (string, string, error) {
 	t.Helper()
 
-	root := RootCommand("1.2.3")
+	root := RootCommandForArgs("1.2.3", args)
 	root.FlagSet.SetOutput(io.Discard)
 
 	var runErr error

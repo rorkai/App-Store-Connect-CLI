@@ -60,4 +60,13 @@ func RootCommand(version string) *ffcli.Command {
 	return cmd.RootCommand(version)
 }
 
+func RootCommandForArgs(version string, args []string) *ffcli.Command {
+	resetCmdtestState()
+	d := shared.DefaultDeps()
+	if rootNow != nil {
+		d.Now = rootNow
+	}
+	return cmd.RootCommandForArgs(version, d, args)
+}
+
 type ReportedError = shared.ReportedError

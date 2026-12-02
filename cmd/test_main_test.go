@@ -2,11 +2,35 @@ package cmd
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-var testTempDir string
+var (
+	testTempDir        string
+	blackboxGoBuildEnv []string
+)
+
+func captureBlackboxGoBuildEnv() []string {
+	out, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE", "GOPATH").Output()
+	if err != nil {
+		return nil
+	}
+	keys := []string{"GOCACHE", "GOMODCACHE", "GOPATH"}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != len(keys) {
+		return nil
+	}
+	var env []string
+	for i, key := range keys {
+		if value := strings.TrimSpace(lines[i]); value != "" {
+			env = append(env, key+"="+value)
+		}
+	}
+	return env
+}
 
 // testTempDirVariable names the folder of the test binary that started this
 // one. Helper processes re-run the binary and exit from inside a test, which
@@ -14,6 +38,7 @@ var testTempDir string
 const testTempDirVariable = "ASC_CMD_TEST_TEMP_DIR"
 
 func TestMain(m *testing.M) {
+	blackboxGoBuildEnv = captureBlackboxGoBuildEnv()
 	tempDir, err := os.MkdirTemp(os.Getenv(testTempDirVariable), "asc-cmd-*")
 	if err != nil {
 		panic(err)
