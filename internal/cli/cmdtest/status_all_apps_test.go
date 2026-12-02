@@ -17,16 +17,9 @@ const statusAllAppsOpenVersionStates = "filter[appVersionState]=ACCEPTED,DEVELOP
 
 const statusAllAppsOpenSubmissionStates = "filter[state]=READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING"
 
-func registerStatusAllAppsFacets(reg *asctest.Registry, appID string, versions, builds, submissions, reviews asctest.Responder) {
+func registerStatusAllAppsFacets(reg *asctest.Registry, appID, buildPlatform string, versions, builds, submissions, reviews asctest.Responder) {
 	reg.Register(asctest.GET("/v1/apps/"+appID+"/appStoreVersions", statusAllAppsOpenVersionStates, "limit=200"), versions)
-	reg.Register(asctest.GET("/v1/builds",
-		"filter[app]="+appID,
-		"sort=-uploadedDate",
-		"limit=1",
-		"include=preReleaseVersion",
-		"fields[builds]=version,processingState,uploadedDate,preReleaseVersion",
-		"fields[preReleaseVersions]=version,platform",
-	), builds)
+	reg.Register(statusAllAppsBuildsRequest(appID, buildPlatform), builds)
 	reg.Register(asctest.GET("/v1/apps/"+appID+"/reviewSubmissions", statusAllAppsOpenSubmissionStates, "limit=50"), submissions)
 	if reviews != nil {
 		reg.Register(asctest.GET("/v1/apps/"+appID+"/customerReviews",
@@ -36,6 +29,21 @@ func registerStatusAllAppsFacets(reg *asctest.Registry, appID string, versions, 
 			"limit=200",
 		), reviews)
 	}
+}
+
+func statusAllAppsBuildsRequest(appID, platform string) asctest.Matcher {
+	query := []string{
+		"filter[app]=" + appID,
+		"sort=-uploadedDate",
+		"limit=1",
+		"include=preReleaseVersion",
+		"fields[builds]=version,processingState,uploadedDate,preReleaseVersion",
+		"fields[preReleaseVersions]=version,platform",
+	}
+	if platform != "" {
+		query = append(query, "filter[preReleaseVersion.platform]="+platform)
+	}
+	return asctest.GET("/v1/builds", query...)
 }
 
 func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T) {
@@ -55,7 +63,7 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 		"links":{"next":""}
 	}`))
 
-	registerStatusAllAppsFacets(reg, "app-1",
+	registerStatusAllAppsFacets(reg, "app-1", "IOS",
 		asctest.JSON(http.StatusOK, `{"data":[
 			{"type":"appStoreVersions","id":"v-live","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-01-01T00:00:00Z"}},
 			{"type":"appStoreVersions","id":"v-next","attributes":{"versionString":"1.1","platform":"IOS","appVersionState":"IN_REVIEW","createdDate":"2026-02-01T00:00:00Z"}}
@@ -71,13 +79,13 @@ func TestStatusAllAppsReportsEveryAppAndKeepsRowsWhenOneFacetFails(t *testing.T)
 			{"type":"customerReviews","id":"r-3","attributes":{"rating":1,"createdDate":"2026-02-20T00:00:00Z"}}
 		]}`),
 	)
-	registerStatusAllAppsFacets(reg, "app-2",
+	registerStatusAllAppsFacets(reg, "app-2", "MAC_OS",
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"v-2","attributes":{"versionString":"2.0","platform":"MAC_OS","appVersionState":"REJECTED","createdDate":"2026-02-01T00:00:00Z"}}]}`),
 		asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Builds are unavailable","detail":"Builds are unavailable"}]}`),
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 	)
-	registerStatusAllAppsFacets(reg, "app-3",
+	registerStatusAllAppsFacets(reg, "app-3", "",
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
@@ -170,22 +178,16 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 	for _, platform := range []struct{ name, build, version string }{
 		{name: "IOS", build: "42", version: "1.1"},
 		{name: "MAC_OS", build: "7", version: "2.1"},
+		{name: "TV_OS", build: "3", version: "1.0"},
 	} {
-		reg.Register(asctest.GET("/v1/builds",
-			"filter[app]=app-1",
-			"filter[preReleaseVersion.platform]="+platform.name,
-			"sort=-uploadedDate",
-			"limit=1",
-			"include=preReleaseVersion",
-			"fields[builds]=version,processingState,uploadedDate,preReleaseVersion",
-			"fields[preReleaseVersions]=version,platform",
-		), asctest.JSON(http.StatusOK, fmt.Sprintf(`{
+		reg.Register(statusAllAppsBuildsRequest("app-1", platform.name), asctest.JSON(http.StatusOK, fmt.Sprintf(`{
 			"data":[{"type":"builds","id":"b-%[1]s","attributes":{"version":"%[2]s","processingState":"VALID","uploadedDate":"2026-02-01T00:00:00Z"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"pre-%[1]s"}}}}],
 			"included":[{"type":"preReleaseVersions","id":"pre-%[1]s","attributes":{"version":"%[3]s","platform":"%[1]s"}}]
 		}`, platform.name, platform.build, platform.version)))
 	}
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", statusAllAppsOpenSubmissionStates, "limit=50"), asctest.JSON(http.StatusOK, `{"data":[
-		{"type":"reviewSubmissions","id":"rs-mac","attributes":{"state":"WAITING_FOR_REVIEW","platform":"MAC_OS","submittedDate":"2026-03-02T00:00:00Z"}}
+		{"type":"reviewSubmissions","id":"rs-mac","attributes":{"state":"WAITING_FOR_REVIEW","platform":"MAC_OS","submittedDate":"2026-03-02T00:00:00Z"}},
+		{"type":"reviewSubmissions","id":"rs-tv","attributes":{"state":"UNRESOLVED_ISSUES","platform":"TV_OS","submittedDate":"2026-03-03T00:00:00Z"}}
 	]}`))
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "status", "--all-apps", "--output", "json")
@@ -211,10 +213,10 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("decode output %q: %v", stdout, err)
 	}
-	if report.AppCount != 1 || len(report.Apps) != 2 {
-		t.Fatalf("expected one app reported as an IOS row and a MAC_OS row, got %s", stdout)
+	if report.AppCount != 1 || len(report.Apps) != 3 {
+		t.Fatalf("expected one app reported as IOS, MAC_OS, and TV_OS rows, got %s", stdout)
 	}
-	ios, mac := report.Apps[0], report.Apps[1]
+	ios, mac, tv := report.Apps[0], report.Apps[1], report.Apps[2]
 	if ios.ID != "app-1" || ios.Platform != "IOS" ||
 		ios.NextVersion == nil || ios.NextVersion.ID != "v-ios-next" ||
 		ios.LiveVersion == nil || ios.LiveVersion.ID != "v-ios-live" ||
@@ -229,8 +231,14 @@ func TestStatusAllAppsReportsEachPlatformOfAMultiPlatformApp(t *testing.T) {
 		mac.ReviewSubmission == nil || mac.ReviewSubmission.ID != "rs-mac" {
 		t.Fatalf("unexpected MAC_OS row: %s", stdout)
 	}
-	if got := len(reg.Requests()); got != 5 {
-		t.Fatalf("expected apps, versions, one build request per platform, and submissions (5 requests), got %d", got)
+	if tv.ID != "app-1" || tv.Platform != "TV_OS" ||
+		tv.NextVersion != nil || tv.LiveVersion != nil ||
+		tv.LatestBuild == nil || tv.LatestBuild.ID != "b-TV_OS" ||
+		tv.ReviewSubmission == nil || tv.ReviewSubmission.ID != "rs-tv" {
+		t.Fatalf("unexpected TV_OS row: %s", stdout)
+	}
+	if got := len(reg.Requests()); got != 6 {
+		t.Fatalf("expected apps, versions, one build request per platform, and submissions (6 requests), got %d", got)
 	}
 }
 
@@ -242,7 +250,7 @@ func TestStatusAllAppsTableShowsFacetErrorInRow(t *testing.T) {
 	reg.Register(asctest.GET("/v1/apps", "limit=200", "sort=name"), asctest.JSON(http.StatusOK, `{
 		"data":[{"type":"apps","id":"app-1","attributes":{"name":"Alpha","bundleId":"com.example.alpha"}}]
 	}`))
-	registerStatusAllAppsFacets(reg, "app-1",
+	registerStatusAllAppsFacets(reg, "app-1", "IOS",
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"v-1","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"PENDING_DEVELOPER_RELEASE","createdDate":"2026-01-01T00:00:00Z"}}]}`),
 		asctest.JSON(http.StatusOK, `{"data":[]}`),
 		asctest.JSON(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"Submissions are forbidden"}]}`),

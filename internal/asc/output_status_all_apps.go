@@ -13,8 +13,8 @@ type StatusAllAppsReport struct {
 	Apps         []StatusAppRow `json:"apps"`
 }
 
-// StatusAppRow summarizes one app. Errors lists the facets that could not be
-// read; the other facets of the row remain valid.
+// StatusAppRow summarizes one app on one platform. Errors lists the facets
+// that could not be read; the other facets of the row remain valid.
 type StatusAppRow struct {
 	ID               string                     `json:"id"`
 	Name             string                     `json:"name"`
