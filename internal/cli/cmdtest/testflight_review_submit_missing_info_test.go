@@ -15,6 +15,10 @@ import (
 // feedback email or review contact (disposable app, 2026-11-22).
 const betaReviewMissingDataBody = `{"errors":[{"id":"1ccd2628-6151-4418-88c8-6e125020b132","status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_REQUIRED_DATA","title":"Missing required information to submit for external testing","detail":"Missing requied data."}]}`
 
+// Apple's live 422 for a build that already has an approved beta app review
+// submission (disposable app, 2026-12-02).
+const betaReviewInvalidQCStateBody = `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.INVALID_QC_STATE","title":"The build is not in a valid processing state for this operation.","detail":"The build is not in a valid processing state for this operation."}]}`
+
 // Apple's 422 for a build whose TestFlight information is complete, which
 // names no reason.
 const betaReviewNoReasonBody = `{"errors":[{"id":"6a1f0c3e-2b7d-4e59-9c1a-0f4b8d2e7a61","status":"422","code":"ENTITY_UNPROCESSABLE","title":"There was an error processing your request.","detail":"Please try again later."}]}`
@@ -37,6 +41,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 		localizations string
 		detail        string
 		externalState string
+		submission    string
 		wantAdded     []string
 	}{
 		{
@@ -100,6 +105,15 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			detail:        filledDetail,
 			externalState: "READY_FOR_BETA_SUBMISSION",
 		},
+		{
+			name:       "build already submitted",
+			submitBody: betaReviewInvalidQCStateBody,
+			submission: `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"APPROVED"}}}`,
+			wantAdded: []string{
+				"\nBuild build-1 already has beta app review submission sub-1 (betaReviewState APPROVED), so there is nothing to submit again.",
+				`asc testflight review submissions list --build-id "build-1"`,
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -109,10 +123,14 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(asctest.POST("/v1/betaAppReviewSubmissions"), asctest.JSON(http.StatusUnprocessableEntity, test.submitBody))
-			reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
-			reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.localizations))
-			reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.detail))
-			reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"), asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"build-1","attributes":{"externalBuildState":"`+test.externalState+`"}}}`))
+			if test.submission != "" {
+				reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"), asctest.JSON(http.StatusOK, test.submission))
+			} else {
+				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
+				reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.localizations))
+				reg.Register(asctest.GET("/v1/betaAppReviewDetails", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.detail))
+				reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"), asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"build-1","attributes":{"externalBuildState":"`+test.externalState+`"}}}`))
+			}
 
 			stdout, stderr, runErr := runCommand(t, []string{"testflight", "review", "submit", "--build-id", "build-1", "--confirm"})
 			if runErr == nil {
