@@ -2,6 +2,7 @@ package distribution
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -887,5 +888,34 @@ func TestEntitlementValuePermitsExactWildcardAndSubsetOnly(t *testing.T) {
 				t.Fatalf("entitlementValuePermits(%#v, %#v) = %t, want %t", test.profile, test.signed, got, test.want)
 			}
 		})
+	}
+}
+
+const boundedToolHelperEnv = "ASC_TEST_BOUNDED_TOOL_HELPER"
+
+func TestRunBoundedToolHelperProcess(t *testing.T) {
+	if os.Getenv(boundedToolHelperEnv) != "oversized" {
+		return
+	}
+	chunk := bytes.Repeat([]byte("a"), 32*1024)
+	remaining := maxToolOutputBytes + 256*1024
+	for remaining > 0 {
+		n := min(len(chunk), remaining)
+		if _, err := os.Stdout.Write(chunk[:n]); err != nil {
+			os.Exit(0)
+		}
+		remaining -= n
+	}
+	os.Exit(0)
+}
+
+func TestRunBoundedToolRejectsOversizedOutputPromptly(t *testing.T) {
+	t.Setenv(boundedToolHelperEnv, "oversized")
+	_, err := runBoundedTool(t.Context(), os.Args[0], "-test.run=^TestRunBoundedToolHelperProcess$")
+	if err == nil {
+		t.Fatalf("runBoundedTool() succeeded, want oversized output error")
+	}
+	if !errors.Is(err, errCodeVerificationInfrastructure) || !strings.Contains(err.Error(), "tool output exceeded") {
+		t.Fatalf("runBoundedTool() error = %v, want %v containing %q", err, errCodeVerificationInfrastructure, "tool output exceeded")
 	}
 }
