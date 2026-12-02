@@ -3,6 +3,7 @@ package snitch
 import (
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -139,153 +140,22 @@ func (l *lazyRegexp) ReplaceAllString(src, repl string) string {
 }
 
 var (
-	secretMarkerPattern            = lazyMustCompile(`(?i)(^|[ \t])-{1,2}secret(?:` + singleLineShellTerminator + `|[ \t]*=[ \t]*(?:1|t|true)(?:` + singleLineShellTerminator + `))`)
-	secretValuePattern             = lazyMustCompile(`(?i)(^|[ \t])(-{1,2}value(?:[ \t]+|[ \t]*=[ \t]*))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + escapeAwareQuotedValue + `|` + unterminatedQuotedValue + `|` + flagUnquotedValue + `)`)
-	kubectlFromLiteralValue        = lazyMustCompile(`(?i)(--from-literal(?:[ \t]+|[ \t]*=[ \t]*))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + kubectlShellWord + `)`)
-	securityCredentialFlagPatterns = map[string]*lazyRegexp{
-		"create-keychain":                      newCommandShortCredentialFlagPattern("p"),
-		"unlock-keychain":                      newCommandShortCredentialFlagPattern("p"),
-		"set-keychain-password":                newCommandShortCredentialFlagPattern("o", "p"),
-		"add-generic-password":                 newCommandShortCredentialFlagPattern("p", "w", "X"),
-		"add-internet-password":                newCommandShortCredentialFlagPattern("w", "X"),
-		"set-generic-password-partition-list":  newCommandShortCredentialFlagPattern("k"),
-		"set-internet-password-partition-list": newCommandShortCredentialFlagPattern("k"),
-		"set-key-partition-list":               newCommandShortCredentialFlagPattern("k"),
-		"import":                               newCommandShortCredentialFlagPattern("P"),
-		"export":                               newCommandShortCredentialFlagPattern("P"),
-		"cms":                                  newCommandShortCredentialFlagPattern("p"),
-		"create-filevaultmaster-keychain":      newCommandShortCredentialFlagPattern("p"),
-	}
-	securityAttachedCredentialFlags = map[string]string{
-		"create-keychain":                      "p",
-		"unlock-keychain":                      "p",
-		"set-keychain-password":                "op",
-		"add-generic-password":                 "pwX",
-		"add-internet-password":                "wX",
-		"set-generic-password-partition-list":  "k",
-		"set-internet-password-partition-list": "k",
-		"set-key-partition-list":               "k",
-		"import":                               "P",
-		"export":                               "P",
-		"cms":                                  "p",
-		"create-filevaultmaster-keychain":      "p",
-	}
-	opensslCredentialOptions            = []string{"passin", "passout", "passcerts", "pass", "k", "K"}
-	opensslSubcommandCredentialPatterns = map[string]*lazyRegexp{
-		"ca":   newCommandCredentialFlagValueStartPattern("key"),
-		"dgst": newCommandCredentialFlagValueStartPattern("hmac"),
-	}
-	opensslSubcommandCredentialOptions = map[string][]string{
-		"pkeyutl":  {"pkeyopt_passin"},
-		"s_client": {"proxy_pass", "psk", "srppass"},
-		"s_server": {"dpass", "psk"},
-	}
-	opensslSubcommandArgumentOptions = map[string]string{
-		"pkeyutl":  "engine config in inkey passin peerkey peerform sigfile keyform out secret digest pkeyopt pkeyopt_passin kdf kdflen kemop rand writerand provider-path provider provparam propquery",
-		"s_client": "engine ssl_client_engine ssl_config ctlogfile host port connect bind proxy proxy_user proxy_pass unix maxfraglen max_send_frag split_send_frag max_pipelines read_buf cert certform cert_chain key keyform pass verify nameopt CApath CAfile CAstore requestCAfile dane_tlsa_domain dane_tlsa_rrdata psk_identity psk psk_session name sess_out sess_in starttls xmpphost msgfile keymatexport keymatexportlen keylogfile servername serverinfo alpn mtu nextprotoneg early_data use_srtp srpuser srppass srp_strength rand writerand sigalgs client_sigalgs groups curves named_curve cipher ciphersuites min_protocol max_protocol record_padding policy purpose verify_name verify_depth auth_level attime verify_hostname verify_email verify_ip CRL CRLform chainCAfile chainCApath chainCAstore verifyCAfile verifyCApath verifyCAstore xkey xcert xchain xcertform xkeyform provider-path provider provparam propquery",
-		"s_server": "ssl_config engine port accept unix context CAfile CApath CAstore verify Verify nameopt cert cert2 certform cert_chain serverinfo key key2 keyform pass dcert dcertform dcert_chain dkey dkeyform dpass dhparam servername id_prefix keymatexport keymatexportlen CRL CRLform chainCAfile chainCApath chainCAstore verifyCAfile verifyCApath verifyCAstore status_timeout status_url proxy no_proxy status_file msgfile max_pipelines naccept keylogfile mtu read_buf split_send_frag max_send_frag psk_identity psk_hint psk psk_session srpvfile srpuserseed max_early_data recv_max_early_data num_tickets use_srtp nextprotoneg alpn rand writerand sigalgs client_sigalgs groups curves named_curve cipher ciphersuites min_protocol max_protocol record_padding policy purpose verify_name verify_depth auth_level attime verify_hostname verify_email verify_ip xkey xcert xchain xcertform xkeyform provider-path provider provparam propquery",
-	}
-	opensslMACKeyOption       = openSSLSecretOption{newCommandCredentialFlagValueStartPattern("macopt"), openSSLOptionValueWithPrefix("key:", "hexkey:")}
-	opensslSecretOptionValues = map[string]openSSLSecretOption{
-		"dgst": opensslMACKeyOption,
-		"mac":  opensslMACKeyOption,
-		"kdf":  {newCommandCredentialFlagValueStartPattern("kdfopt"), openSSLOptionValueWithPrefix("key:", "hexkey:", "secret:", "hexsecret:", "pass:", "hexpass:")},
-	}
-	keytoolCredentialFlagPattern          = newCommandCredentialFlagPatternWithSuffix("(?::(?:env|file))?", "storepass", "keypass", "new", "srcstorepass", "deststorepass", "srckeypass", "destkeypass")
-	jarsignerCredentialFlagPattern        = newCommandCredentialFlagPatternWithSuffix("(?::(?:env|file))?", "storepass", "keypass")
-	dockerLoginCredentialFlagPattern      = newCommandShortCredentialFlagPattern("p")
-	zipCredentialFlagPattern              = newCommandShortCredentialFlagPattern("P")
-	rawCookieJarPattern                   = lazyMustCompile(`(?i)"cookies"[ \t\r\n]*:[ \t\r\n]*(?:\{|\[)`)
-	escapedCookieJarPattern               = lazyMustCompile(`(?i)\\"cookies\\"[ \t\r\n]*:[ \t\r\n]*(?:\{|\[)`)
-	rawRegistryAuthsPattern               = lazyMustCompile(`(?i)"auths"[ \t\r\n]*:[ \t\r\n]*\{`)
-	escapedRegistryAuthsPattern           = lazyMustCompile(`(?i)\\"auths\\"[ \t\r\n]*:[ \t\r\n]*\{`)
-	rawRequestHeaders                     = lazyMustCompile(`(?i)"requestHeaders"[ \t\r\n]*:[ \t\r\n]*\[`)
-	escapedRequestHeaders                 = lazyMustCompile(`(?i)\\"requestHeaders\\"[ \t\r\n]*:[ \t\r\n]*\[`)
-	rawStructuredValueStart               = lazyMustCompile(`(?i)"value"[ \t\r\n]*:[ \t\r\n]*"`)
-	escapedValueStart                     = lazyMustCompile(`(?i)\\"value\\"[ \t\r\n]*:[ \t\r\n]*\\"`)
-	rawCredentialObject                   = lazyMustCompile(`(?i)"` + structuredCredentialName + `"[ \t\r\n]*:[ \t\r\n]*\{`)
-	escapedCredentialObject               = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\{`)
-	rawCredentialArray                    = lazyMustCompile(`(?i)"` + structuredCredentialName + `"[ \t\r\n]*:[ \t\r\n]*\[`)
-	escapedCredentialArray                = lazyMustCompile(`(?i)\\"` + structuredCredentialName + `\\"[ \t\r\n]*:[ \t\r\n]*\[`)
+	secretMarkerPattern                   = lazyMustCompile(`(?i)(^|[ \t])-{1,2}secret(?:` + singleLineShellTerminator + `|[ \t]*=[ \t]*(?:1|t|true)(?:` + singleLineShellTerminator + `))`)
+	secretValuePattern                    = lazyMustCompile(`(?i)(^|[ \t])(-{1,2}value(?:[ \t]+|[ \t]*=[ \t]*))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + escapeAwareQuotedValue + `|` + unterminatedQuotedValue + `|` + flagUnquotedValue + `)`)
 	credentialHeaderNamePattern           = lazyMustCompile(`(?i)^` + credentialHeaderName + `$`)
 	sensitiveAssignmentHeaderName         = lazyMustCompile(`(?i)^` + sensitivePrefixedName + `$`)
 	queryCredentialNamePattern            = lazyMustCompile(`(?i)^` + queryCredentialName + `$`)
 	queryParameterName                    = lazyMustCompile(`[?&]([^=&#\s"'<>]+)=`)
-	curlHeaderOptionStart                 = lazyMustCompile(`(?i)(^|\s)(` + curlHeaderOptionPrefix + `)`)
-	completeShellWord                     = lazyMustCompile(`^(` + fishShellWord + `)(` + singleLineShellTerminator + `)`)
-	netrcEntryStart                       = lazyMustCompile(`(?im)(?:^|[\r\n])[ \t]*(?:machine[ \t]+[^\s#]+|default)(?:[ \t\r\n]|\z)`)
-	netrcPasswordValue                    = lazyMustCompile(`(?i)(^|[ \t\r\n])(password[ \t]+)` + singleLineShellWord + `(` + singleLineShellTerminator + `)`)
 	booleanSecretMarker                   = lazyMustCompile(`(?i)(^|\s)(-{1,2}secret)([ \t]*=[ \t]*)(true|false|1|0|t|f)(` + singleLineShellTerminator + `)`)
-	yamlCredentialScalar                  = lazyMustCompile(`(?i)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*)(?:(?:[!&][^\s#]+)[ \t]*)*[|>](?:[+-]?[1-9]?|[1-9][+-]?)[ \t]*(?:#[^\r\n]*)?$`)
-	yamlCredentialMapping                 = lazyMustCompile(`(?i)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:)[ \t]*(?:(?:[!&][^\s#]+)[ \t]*)*(?:#[^\r\n]*)?$`)
-	yamlCredentialPlainScalar             = lazyMustCompile(`(?i)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*)[^"'[\{\s\r\n][^\r\n]*$`)
-	yamlCredentialFlowStart               = lazyMustCompile(`(?im)^([ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*)([\[{])`)
-	yamlExplicitCredentialKey             = lazyMustCompile(`(?i)^[ \t]*(?:-[ \t]+)?\?[ \t]+` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*(?:#[^\r\n]*)?$`)
-	yamlBlockScalarIndicator              = lazyMustCompile(`^[|>](?:[+-]?[1-9]?|[1-9][+-]?)$`)
-	yamlCredentialAlias                   = lazyMustCompile(`(?im)^[ \t]*(?:-[ \t]+)?` + yamlMappingKeyProperties + `(?:["']?` + yamlCredentialName + `["']?)[ \t]*:[ \t]*\*([a-z0-9_-]+)[ \t]*(?:#[^\r\n]*)?$`)
-	yamlDocumentBoundary                  = lazyMustCompile(`^(?:---|\.\.\.)(?:[ \t]|$)`)
-	yamlValueAlias                        = lazyMustCompile(`\*([a-zA-Z0-9_-]+)\b`)
-	yamlAnchor                            = lazyMustCompile(`&([a-zA-Z0-9_-]+)\b`)
-	yamlSensitiveNameAnchor               = lazyMustCompile(`(?im)&([a-zA-Z0-9_-]+)[ \t]+(?:(?:` + yamlNodeTag + `)[ \t]+)*(?:["']?` + yamlCredentialName + `["']?)[ \t]*(?:#[^\r\n]*)?$`)
-	yamlAliasMappingKey                   = lazyMustCompile(`(?i)^([ \t]*(?:-[ \t]+)?)(\*([a-zA-Z0-9_-]+))([ \t]*:)`)
-	yamlExplicitAliasKey                  = lazyMustCompile(`(?i)^([ \t]*(?:-[ \t]+)?\?[ \t]+)(\*([a-zA-Z0-9_-]+))([ \t]*(?:#[^\r\n]*)?)$`)
-	jsonQuotedScalarLine                  = lazyMustCompile(`^"(?:\\.|[^"\\])*"[ \t]*,?[ \t]*$`)
-	jsonCredentialName                    = lazyMustCompile(`(?i)^(?:` + structuredCredentialName + `)$`)
-	yamlCredentialNamePattern             = lazyMustCompile(`(?i)^(?:` + yamlCredentialName + `)$`)
-	tomlCredentialName                    = lazyMustCompile(`(?i)^(?:` + sensitivePrefixedName + `)$`)
-	tomlMultilineCredentialStart          = lazyMustCompile(`(?i)(?:^|[^-a-z0-9_])(?:` + sensitivePrefixedName + `\b|` + tomlQuotedSensitiveKey + `)[ \t]*=[ \t]*("""|''')`)
-	sensitiveCommandSubstitutionStart     = lazyMustCompile(`(?i)(?:^|\s)(?:` + sensitiveShellFlagToken + `(?:[ \t]+|[ \t]*=[ \t]*)|` + sensitivePrefixedName + `\b[ \t]*[:=][ \t]*)(\$\(|\(|\x60)`)
-	powerShellHereStringCredential        = lazyMustCompile(`(?i)(?:^|\s)(?:` + sensitiveShellFlagToken + `(?:` + shellCommandPathSeparator + `|[ \t]*=[ \t]*)|` + powerShellSensitiveVariable + `[ \t]*=[ \t]*)(@["']\r?\n)`)
-	powerShellCollectionCredential        = lazyMustCompile(`(?i)(?:^|\s)` + powerShellSensitiveVariable + `[ \t]*=[ \t]*(@[({])`)
-	commandPromptQuotedSetAssignment      = lazyMustCompile(`(?im)(?:^|[ \t;&|])set[ \t]+"` + sensitivePrefixedName + `\b[ \t]*=[ \t]*`)
-	commandPromptUnquotedSetAssignment    = lazyMustCompile(`(?im)(?:^|[ \t;&|()])set[ \t]+` + sensitivePrefixedName + `\b[ \t]*=[ \t]*`)
 	bareEnvironmentDumpCredential         = lazyMustCompile(`(?im)^([ \t]*(?:export[ \t]+)?(?:` + sensitivePrefixedName + `|(?-i:` + uppercaseSessionEnvironmentName + `))\b[ \t]*=[ \t]*)([^\s"'\\;&|<>()]+(?:[ \t]+[^\s"'\\;&|<>()]+)+)([ \t]*\r?)$`)
-	shellAssignmentWord                   = lazyMustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-	curlConfigCertificateEntry            = lazyMustCompile(`(?im)^([ \t]*(?:cert|proxy-cert)` + curlConfigSeparator + `)`)
-	xmlCredentialElementStart             = lazyMustCompile(`(?i)<(?:[a-z_][a-z0-9_.-]*:)?` + structuredCredentialName + `(?:[ \t\r\n/>])`)
-	xmlCredentialName                     = lazyMustCompile(`(?i)^(?:` + structuredCredentialName + `)$`)
-	xmlElementStart                       = lazyMustCompile(`<[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:[ \t\r\n/>])`)
-	xmlAttribute                          = lazyMustCompile(`(?s)(?:^|[ \t\r\n])([a-zA-Z_:][a-zA-Z0-9_.:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')`)
 	authorizationHeaderValueStart         = lazyMustCompile(`(?i)\bauthorization[ \t]*[:=][ \t]*`)
 	standaloneBearerCandidate             = lazyMustCompile(`(?i)\bbearer[ \t]+([-a-z0-9._~+/=]+)`)
-	envLongSplitStringOption              = lazyMustCompile(`(?i)--split-string[ \t]*=`)
 	standaloneURLSafeCredentialCandidates = []*lazyRegexp{
 		lazyMustCompile(`AIza[A-Za-z0-9_-]{35}`),
 		lazyMustCompile(`SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}`),
 	}
 	xcodeCloudEnvVarSetCommand = lazyMustCompile(`(?i)(?:\basc\b|"asc"|'asc')` + shellCommandPathSeparator + `web` + shellCommandPathSeparator + `xcode-cloud` + shellCommandPathSeparator + `env-vars` + shellCommandPathSeparator + `(?:shared` + shellCommandPathSeparator + `)?set\b`)
 )
-
-var structuredContainerValueRedactionRules = []redactionRule{
-	{lazyMustCompile(`(?i)("value"[ \t\r\n]*:[ \t\r\n]*")(?:\\.|[^"\\\r\n])*(")([ \t\r\n]*(?:[,}\]]|\z))`), `${1}` + redactionMarker + `${2}${3}`},
-	{lazyMustCompile(`(?i)(\\"value\\"[ \t\r\n]*:[ \t\r\n]*\\")(?:\\.|[^"\\\r\n])*?(\\")([ \t\r\n]*(?:[,}\]]|\z))`), `${1}` + redactionMarker + `${2}${3}`},
-}
-
-var registryAuthValueRedactionRules = []redactionRule{
-	{lazyMustCompile(`(?i)("auth"[ \t\r\n]*:[ \t\r\n]*")(?:\\.|[^"\\\r\n])*(")`), `${1}` + redactionMarker + `${2}`},
-	{lazyMustCompile(`(?i)(\\"auth\\"[ \t\r\n]*:[ \t\r\n]*\\")(?:\\.|[^"\\\r\n])*?(\\")`), `${1}` + redactionMarker + `${2}`},
-}
-
-var curlUserCredentialRedactionRules = []redactionRule{
-	{lazyMustCompile(`(?i)(^|\s)((?:-u|--(?:proxy-)?user)\b` + curlOptionValueSeparator + `)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)((?:-u|--(?:proxy-)?user)\b[ \t]*=[ \t]*)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)(-u)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + credentialPairValue + `)`), `${1}${2}` + redactionMarker},
-}
-
-var curlCertificateCredentialRedactionRules = []redactionRule{
-	{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(")((?:` + escapedQuotedCharacter + `|[^"\\:\r\n])*):(?:` + escapedQuotedCharacter + `|[^"\\])+(")`), `${1}${2}${3}${4}:` + redactionMarker + `${5}`},
-	{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(')((?:` + escapedQuotedCharacter + `|[^'\\:\r\n])*):(?:` + escapedQuotedCharacter + `|[^'\\])+(')`), `${1}${2}${3}${4}:` + redactionMarker + `${5}`},
-	{lazyMustCompile(`(?i)(^|\s)(` + curlCertOptionPrefix + `)(` + curlCertShellPath + `):` + singleLineShellWord), `${1}${2}${3}:` + redactionMarker},
-}
-
-var curlArgumentCredentialRedactionRules = []redactionRule{
-	{lazyMustCompile(`(?i)(^|\s)(` + curlHeaderOptionPrefix + `)(` + credentialHeaderName + `)[ \t]*:[ \t]*(?:\\(?:\r?\n|[^\r\n])|[^\s;&|<>()])+`), `${1}${2}${3}:` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)((?:(?-i:-b)|--cookie)\b[ \t]+)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)((?:(?-i:-b)|--cookie)\b[ \t]*=[ \t]*)(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)((?-i:-b))(?:\[REDACTED(?: PRIVATE KEY)?\]|` + cookieDataValue + `)`), `${1}${2}` + redactionMarker},
-	{lazyMustCompile(`(?i)(^|\s)(` + curlFormDataOptionPrefix + `)(")((?:\\.|[^"\\])*?` + sensitivePrefixedName + `\b[ \t]*=[ \t]*)(?:\\.|[^"\\])*(")`), `${1}${2}${3}${4}` + redactionMarker + `${5}`},
-	{lazyMustCompile(`(?i)(^|\s)(` + curlFormDataOptionPrefix + `)(')([^']*?` + sensitivePrefixedName + `\b[ \t]*=[ \t]*)[^']*(')`), `${1}${2}${3}${4}` + redactionMarker + `${5}`},
-}
 
 // Redact complete single-line shell words first so adjacent quoted and
 // unquoted fragments cannot leak, and an unmatched quote in an earlier log
@@ -814,6 +684,23 @@ func exclusiveEnd(close int) int {
 		return -1
 	}
 	return close + 1
+}
+
+func skipHorizontalSpace(value string, index int) int {
+	for index < len(value) && (value[index] == ' ' || value[index] == '\t') {
+		index++
+	}
+	return index
+}
+
+func uniquePlaceholder(value, prefix, suffix string, counter *int) string {
+	for {
+		placeholder := prefix + strconv.Itoa(*counter) + suffix
+		*counter++
+		if !strings.Contains(value, placeholder) {
+			return placeholder
+		}
+	}
 }
 
 func protectBooleanSecretMarkers(value string) (string, string) {
