@@ -82,15 +82,16 @@ func publishJournalRoot(d *shared.Deps) (rootfs.Root, error) {
 }
 
 // loadPublishJournal returns the journal of an earlier run of the same
-// publish, or nil when there is none, it was written for another build, or
-// restart is set. The caller still re-verifies every step it records.
+// publish, or nil when there is none, it cannot be read, it was written for
+// another build, or restart is set. The caller still re-verifies every step it records.
 func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) (*publishJournal, error) {
 	if restart {
 		return nil, nil
 	}
 	root, err := publishJournalRoot(d)
 	if err != nil {
-		return nil, fmt.Errorf("read journal: %w", err)
+		fmt.Fprintf(d.IO.ErrOut, "Warning: read journal %s: %v; starting a new run.\n", path, err)
+		return nil, nil
 	}
 	defer root.Close()
 	data, err := root.ReadFile(path)
@@ -98,7 +99,8 @@ func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) 
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read journal %s: %w", path, err)
+		fmt.Fprintf(d.IO.ErrOut, "Warning: read journal %s: %v; starting a new run.\n", path, err)
+		return nil, nil
 	}
 	var journal publishJournal
 	if err := json.Unmarshal(data, &journal); err != nil || journal.SchemaVersion != publishJournalSchemaVersion {

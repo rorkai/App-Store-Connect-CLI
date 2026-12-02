@@ -240,32 +240,68 @@ func TestPublishAppStoreSubmitStopsAfterSubmitAndNamesNextCommand(t *testing.T) 
 	}
 }
 
-func TestPublishAppStoreUnwritableJournalWarnsOnceAndSucceeds(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
+func TestPublishAppStoreUnusableJournalWarnsAndSucceeds(t *testing.T) {
+	tests := []struct {
+		name        string
+		setup       func(t *testing.T, journalRoot string)
+		readWarning string
+	}{
+		{
+			name: "read-only root",
+			setup: func(t *testing.T, journalRoot string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root ignores directory permissions")
+				}
+				if err := os.Chmod(journalRoot, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(journalRoot, 0o700) })
+			},
+		},
+		{
+			name: "symlinked .asc",
+			setup: func(t *testing.T, journalRoot string) {
+				if err := os.Symlink(t.TempDir(), filepath.Join(journalRoot, ".asc")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			readWarning: "Warning: read journal " + publishJournalRelPath + ": ",
+		},
+		{
+			name: ".asc is a file",
+			setup: func(t *testing.T, journalRoot string) {
+				if err := os.WriteFile(filepath.Join(journalRoot, ".asc"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			},
+			readWarning: "Warning: read journal " + publishJournalRelPath + ": ",
+		},
 	}
-	server := &publishJournalServer{}
-	journalPath, args := setupPublishJournalTest(t, server)
-	journalRoot := strings.TrimSuffix(journalPath, publishJournalRelPath)
-	if err := os.Chmod(journalRoot, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(journalRoot, 0o700) })
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := &publishJournalServer{}
+			journalPath, args := setupPublishJournalTest(t, server)
+			test.setup(t, strings.TrimSuffix(journalPath, publishJournalRelPath))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), args...)
-	if err != nil {
-		t.Fatalf("expected the publish to succeed without a journal, got %v", err)
-	}
-	receipt := parsePublishJournalReceipt(t, stdout)
-	if got := receipt.statuses(); got != "upload_build=done,ensure_version=done,attach_build=done" {
-		t.Fatalf("receipt steps = %s", got)
-	}
-	if receipt.Journal != "" {
-		t.Fatalf("expected no journal in the receipt when none was written, got %q", receipt.Journal)
-	}
-	warning := "this run cannot be resumed from a journal"
-	if strings.Count(stderr, warning) != 1 || !strings.Contains(stderr, publishJournalRelPath) {
-		t.Fatalf("expected one warning naming %s, got %q", publishJournalRelPath, stderr)
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, server), args...)
+			if err != nil {
+				t.Fatalf("expected the publish to succeed without a journal, got %v", err)
+			}
+			receipt := parsePublishJournalReceipt(t, stdout)
+			if got := receipt.statuses(); got != "upload_build=done,ensure_version=done,attach_build=done" {
+				t.Fatalf("receipt steps = %s", got)
+			}
+			if receipt.Journal != "" {
+				t.Fatalf("expected no journal in the receipt when none was written, got %q", receipt.Journal)
+			}
+			warning := "this run cannot be resumed from a journal"
+			if strings.Count(stderr, warning) != 1 || !strings.Contains(stderr, publishJournalRelPath) {
+				t.Fatalf("expected one warning naming %s, got %q", publishJournalRelPath, stderr)
+			}
+			if !strings.Contains(stderr, test.readWarning) {
+				t.Fatalf("expected %q on stderr, got %q", test.readWarning, stderr)
+			}
+		})
 	}
 }
 
