@@ -44,7 +44,7 @@ func usageForCommand(t *testing.T, path ...string) string {
 func runRootCommand(t *testing.T, args []string) (string, string, error) {
 	t.Helper()
 
-	root := RootCommand("1.2.3")
+	root := RootCommandForArgs("1.2.3", args)
 	root.FlagSet.SetOutput(io.Discard)
 
 	var runErr error

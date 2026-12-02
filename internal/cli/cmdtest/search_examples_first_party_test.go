@@ -1,7 +1,6 @@
 package cmdtest
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -31,9 +30,10 @@ func TestSearchExamplesAreFirstPartyForFixedCommands(t *testing.T) {
 		{command: "asc video-previews download", query: "video previews download"},
 	}
 
+	runner := newSearchRunner(t)
 	for _, test := range tests {
 		t.Run(test.command, func(t *testing.T) {
-			result, ok := searchResultForCommand(t, test.query, test.command)
+			result, ok := searchResultForCommand(t, runner, test.query, test.command)
 			if !ok {
 				t.Fatalf("search %q did not return %q", test.query, test.command)
 			}
@@ -49,21 +49,10 @@ func TestSearchExamplesAreFirstPartyForFixedCommands(t *testing.T) {
 	}
 }
 
-func searchResultForCommand(t *testing.T, query, command string) (searchResult, bool) {
+func searchResultForCommand(t *testing.T, runner func(*testing.T, ...string) searchResponse, query, command string) (searchResult, bool) {
 	t.Helper()
 
-	stdout, stderr, err := runRootWithDeps(t, nil, "search", "--output", "json", "--limit", "25", query)
-	if err != nil {
-		t.Fatalf("run error: %v", err)
-	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-
-	var response searchResponse
-	if err := json.Unmarshal([]byte(stdout), &response); err != nil {
-		t.Fatalf("failed to unmarshal search JSON: %v\nstdout=%s", err, stdout)
-	}
+	response := runner(t, "search", "--output", "json", "--limit", "25", query)
 	for _, result := range response.Results {
 		if result.Command == command {
 			return result, true

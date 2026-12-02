@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -24,6 +25,9 @@ func buildASCBlackboxBinary(t *testing.T) string {
 
 		build := exec.Command("go", "build", "-o", ascBlackboxBinaryPath, ".")
 		build.Dir = ".."
+		if len(blackboxGoBuildEnv) > 0 {
+			build.Env = append(filterEnvVars(os.Environ(), "GOCACHE", "GOMODCACHE", "GOPATH"), blackboxGoBuildEnv...)
+		}
 		ascBlackboxBinaryOutput, ascBlackboxBinaryErr = build.CombinedOutput()
 	})
 	if ascBlackboxBinaryErr != nil {

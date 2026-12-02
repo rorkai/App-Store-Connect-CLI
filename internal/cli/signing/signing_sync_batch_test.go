@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -44,11 +45,19 @@ func TestSigningSyncBatchProfilePathIsTargetScoped(t *testing.T) {
 	}
 }
 
+var (
+	issuedCertTestKeyOnce sync.Once
+	issuedCertTestKey     *rsa.PrivateKey
+	issuedCertTestKeyErr  error
+)
+
 func issuedCertificateContentWithTeam(t *testing.T, csr *x509.CertificateRequest) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
+	issuedCertTestKeyOnce.Do(func() {
+		issuedCertTestKey, issuedCertTestKeyErr = rsa.GenerateKey(rand.Reader, 2048)
+	})
+	if issuedCertTestKeyErr != nil {
+		t.Fatal(issuedCertTestKeyErr)
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(2),
@@ -57,7 +66,7 @@ func issuedCertificateContentWithTeam(t *testing.T, csr *x509.CertificateRequest
 		NotAfter:     time.Now().Add(365 * 24 * time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, csr.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, csr.PublicKey, issuedCertTestKey)
 	if err != nil {
 		t.Fatal(err)
 	}

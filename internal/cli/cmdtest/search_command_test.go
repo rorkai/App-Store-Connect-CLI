@@ -6,7 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/peterbourgon/ff/v3/ffcli"
+
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/registry"
+	searchcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/search"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type searchResponse struct {
@@ -199,9 +204,10 @@ func TestSearchRanksExpectedCommandFirst(t *testing.T) {
 		{"TestFlight App Store analytics overview", "asc web analytics overview"},
 	}
 
+	runner := newSearchRunner(t)
 	for _, test := range tests {
 		t.Run(test.query, func(t *testing.T) {
-			response := runSearchTopFive(t, test.query)
+			response := runner(t, append([]string{"search", "--output", "json", "--limit", "5"}, strings.Fields(test.query)...)...)
 			if response.Results[0].Command != test.expected {
 				t.Fatalf("expected %q first, got %#v", test.expected, response.Results)
 			}
@@ -226,9 +232,10 @@ func TestSearchDoesNotRankBroaderCommandFirst(t *testing.T) {
 		{"create a subscription group localization", "asc subscriptions groups create"},
 	}
 
+	runner := newSearchRunner(t)
 	for _, test := range tests {
 		t.Run(test.query, func(t *testing.T) {
-			response := runSearchTopFive(t, test.query)
+			response := runner(t, append([]string{"search", "--output", "json", "--limit", "5"}, strings.Fields(test.query)...)...)
 			if response.Results[0].Command == test.notFirst {
 				t.Fatalf("expected a more specific command ahead of %q, got %#v", test.notFirst, response.Results)
 			}
@@ -236,27 +243,32 @@ func TestSearchDoesNotRankBroaderCommandFirst(t *testing.T) {
 	}
 }
 
-func runSearchTopFive(t *testing.T, query string) searchResponse {
+func newSearchRunner(t *testing.T) func(*testing.T, ...string) searchResponse {
 	t.Helper()
-
-	args := append([]string{"search", "--output", "json", "--limit", "5"}, strings.Fields(query)...)
-	stdout, stderr, code := runWithDeps(t, nil, args...)
-
-	if code != 0 {
-		t.Fatalf("expected exit code 0, got %d with stderr %q", code, stderr)
+	allCommands := registry.NewCatalogWithDeps("1.2.3", shared.DefaultDeps()).All()
+	cachedCommands := func() []*ffcli.Command { return allCommands }
+	return func(t *testing.T, args ...string) searchResponse {
+		t.Helper()
+		if len(args) == 0 || args[0] != "search" {
+			t.Fatalf("expected args starting with \"search\", got %v", args)
+		}
+		d, stdout, stderr := newTestDeps(t, nil)
+		cmd := searchcmd.NewSearchCommand(d, cachedCommands)
+		if err := cmd.ParseAndRun(context.Background(), args[1:]); err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr.String())
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("expected empty stderr, got %q", stderr.String())
+		}
+		var response searchResponse
+		if err := json.Unmarshal(stdout.Bytes(), &response); err != nil {
+			t.Fatalf("failed to unmarshal search JSON: %v\nstdout=%s", err, stdout.String())
+		}
+		if len(response.Results) == 0 {
+			t.Fatalf("expected search results, got %#v", response)
+		}
+		return response
 	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-
-	var response searchResponse
-	if err := json.Unmarshal([]byte(stdout), &response); err != nil {
-		t.Fatalf("failed to unmarshal search JSON: %v\nstdout=%s", err, stdout)
-	}
-	if len(response.Results) == 0 {
-		t.Fatalf("expected search results, got %#v", response)
-	}
-	return response
 }
 
 func TestSearchUsesTypoToleranceAsFallback(t *testing.T) {
