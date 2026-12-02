@@ -66,3 +66,8 @@ func lockSessionFile(file *os.File) error {
 }
 
 func unlockSessionFile(file *os.File) error { return unix.Flock(int(file.Fd()), unix.LOCK_UN) }
+
+// isRetryableSessionLockOpenError returns true only for transient open races.
+// On Unix, permission errors (such as a read-only cache directory or wrong file
+// mode) do not self-heal during a lock wait and should fail immediately.
+func isRetryableSessionLockOpenError(err error) bool { return os.IsNotExist(err) }

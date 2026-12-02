@@ -249,7 +249,7 @@ func acquirePreparedLockFile(path string, openFile func(string) (*os.File, error
 			time.Sleep(sessionLockPollInterval)
 			continue
 		}
-		if !os.IsNotExist(err) && !os.IsPermission(err) {
+		if !isRetryableSessionLockOpenError(err) {
 			// A read-only or otherwise unusable directory cannot be locked.
 			return nil, false
 		}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -348,4 +349,97 @@ func TestWithSessionEntryLockFallsThroughWhenTheDirectoryIsUnusable(t *testing.T
 	if !ran {
 		t.Fatal("expected the operation to run unlocked when no lock file can be created")
 	}
+}
+
+func TestAcquirePreparedLockFile(t *testing.T) {
+	t.Run("permission error", func(t *testing.T) {
+		lockPath := filepath.Join(t.TempDir(), "store.lock")
+		attempts := 0
+		if runtime.GOOS == "windows" {
+			release, ok := acquirePreparedLockFile(lockPath, func(path string) (*os.File, error) {
+				attempts++
+				if attempts == 1 {
+					return nil, os.ErrPermission
+				}
+				return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+			})
+			if !ok || release == nil {
+				t.Fatalf("expected Windows delete-pending permission error to retry and succeed, got ok=%v", ok)
+			}
+			release()
+			if attempts != 2 {
+				t.Fatalf("expected 2 open attempts on Windows permission retry, got %d", attempts)
+			}
+			return
+		}
+
+		start := time.Now()
+		release, ok := acquirePreparedLockFile(lockPath, func(string) (*os.File, error) {
+			attempts++
+			return nil, os.ErrPermission
+		})
+		elapsed := time.Since(start)
+		if ok || release != nil {
+			if release != nil {
+				release()
+			}
+			t.Fatalf("expected permission error to fail lock acquisition, got ok=%v", ok)
+		}
+		if attempts != 1 {
+			t.Fatalf("expected single open attempt on permission error, got %d (elapsed %s)", attempts, elapsed)
+		}
+		if elapsed >= 200*time.Millisecond {
+			t.Fatalf("expected fast failure under 200ms, took %s", elapsed)
+		}
+	})
+
+	t.Run("retries ErrNotExist", func(t *testing.T) {
+		lockPath := filepath.Join(t.TempDir(), "not-exist.lock")
+		attempts := 0
+		release, ok := acquirePreparedLockFile(lockPath, func(path string) (*os.File, error) {
+			attempts++
+			if attempts == 1 {
+				return nil, os.ErrNotExist
+			}
+			return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		})
+		if !ok || release == nil {
+			t.Fatalf("expected ErrNotExist to retry and succeed, got ok=%v", ok)
+		}
+		release()
+		if attempts != 2 {
+			t.Fatalf("expected 2 open attempts when first returns ErrNotExist, got %d", attempts)
+		}
+	})
+
+	t.Run("retries errSessionLockHeld", func(t *testing.T) {
+		lockPath := filepath.Join(t.TempDir(), "held.lock")
+		holder, ok := acquireLockFile(lockPath)
+		if !ok || holder == nil {
+			t.Fatal("expected initial lock holder acquisition")
+		}
+		holderReleased := false
+		defer func() {
+			if !holderReleased {
+				holder()
+			}
+		}()
+
+		attempts := 0
+		release, ok := acquirePreparedLockFile(lockPath, func(path string) (*os.File, error) {
+			attempts++
+			if attempts == 2 && !holderReleased {
+				holder()
+				holderReleased = true
+			}
+			return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		})
+		if !ok || release == nil {
+			t.Fatalf("expected lock acquisition to retry while held and succeed after release, got ok=%v", ok)
+		}
+		release()
+		if attempts != 2 {
+			t.Fatalf("expected 2 open attempts when lock is released before second try, got %d", attempts)
+		}
+	})
 }
