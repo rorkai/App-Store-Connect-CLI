@@ -76,3 +76,30 @@ func TestNotificationReceiver(t *testing.T) {
 		})
 	}
 }
+
+func TestNotificationReceiverFiltersExternalPurchaseTokenEnvironment(t *testing.T) {
+	tests := []struct {
+		externalPurchaseID string
+		environment        storekitapi.Environment
+		want               string
+	}{
+		{externalPurchaseID: "SANDBOX_1a2b3c", environment: storekitapi.Sandbox, want: `"environment":"Sandbox"`},
+		{externalPurchaseID: "1a2b3c", environment: storekitapi.Production, want: `"environment":"Production"`},
+	}
+	for _, test := range tests {
+		t.Run(string(test.environment), func(t *testing.T) {
+			body := unsignedNotificationBody(`{"notificationType":"EXTERNAL_PURCHASE_TOKEN","subtype":"UNREPORTED","notificationUUID":"uuid-1","externalPurchaseToken":{"externalPurchaseId":"` + test.externalPurchaseID + `","tokenCreationDate":1698148900000,"appAppleId":1234567890,"bundleId":"com.example.app"}}`)
+			var stdout, stderr bytes.Buffer
+			receiver := &notificationReceiver{out: &stdout, errOut: &stderr, now: time.Now, environment: test.environment}
+			recorder := httptest.NewRecorder()
+			receiver.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)))
+
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d (stderr %q)", recorder.Code, http.StatusOK, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), test.want) {
+				t.Fatalf("stdout = %q, want %s", stdout.String(), test.want)
+			}
+		})
+	}
+}
