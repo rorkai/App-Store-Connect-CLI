@@ -1057,7 +1057,7 @@ func TestNewGitCommandScrubsSigningSyncPasswordsFromGitAndHooks(t *testing.T) {
 	capture := filepath.Join(t.TempDir(), "hook-environment.txt")
 	writeTestExecutable(t, hook, `#!/bin/sh
 set -eu
-if [ -n "${ASC_SIGNING_SYNC_PASSWORD-}" ]; then
+if [ -n "${ASC_SIGNING_SYNC_PASSWORD-}" ] || [ -n "${ASC_PRIVATE_KEY-}" ] || [ -n "${ASC_PRIVATE_KEY_B64-}" ] || [ -n "${ASC_BEARER_TOKEN-}" ] || [ -n "${ASC_BEARER_TOKEN_COMMAND-}" ] || [ -n "${ASC_WEB_SESSION-}" ] || [ -n "${ASC_WEB_BROKER_TOKEN-}" ] || [ -n "${ASC_STOREKIT_PRIVATE_KEY-}" ] || [ -n "${ASC_ADS_CLIENT_SECRET-}" ]; then
   exit 41
 fi
 printf '%s' "$ASC_GIT_REQUIRED_CANARY" > "$ASC_FAKE_GIT_CAPTURE"
@@ -1069,6 +1069,14 @@ set -eu
 
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("ASC_SIGNING_SYNC_PASSWORD", "CANARY-NEW-PASSWORD")
+	t.Setenv("ASC_PRIVATE_KEY", "CANARY-PRIVATE-KEY")
+	t.Setenv("ASC_PRIVATE_KEY_B64", "CANARY-PRIVATE-KEY-B64")
+	t.Setenv("ASC_BEARER_TOKEN", "CANARY-BEARER")
+	t.Setenv("ASC_BEARER_TOKEN_COMMAND", "CANARY-BEARER-CMD")
+	t.Setenv("ASC_WEB_SESSION", "CANARY-WEB-SESSION")
+	t.Setenv("ASC_WEB_BROKER_TOKEN", "CANARY-WEB-BROKER")
+	t.Setenv("ASC_STOREKIT_PRIVATE_KEY", "CANARY-STOREKIT")
+	t.Setenv("ASC_ADS_CLIENT_SECRET", "CANARY-ADS")
 	t.Setenv("ASC_GIT_REQUIRED_CANARY", "required-environment-preserved")
 	t.Setenv("ASC_FAKE_GIT_CAPTURE", capture)
 	t.Setenv("ASC_FAKE_GIT_HOOK", hook)
@@ -1392,5 +1400,28 @@ func TestRepoRedactingWriterRedactsShortCredentialsOnlyInPlace(t *testing.T) {
 	want := "fatal: 'https://u:[REDACTED]@host/certs.git?token=[REDACTED]/' abxy\n"
 	if output.String() != want {
 		t.Fatalf("output = %q, want %q", output.String(), want)
+	}
+}
+
+func TestGitStoreRejectsOptionLikeRepoURLAndBranch(t *testing.T) {
+	store := &GitStore{
+		RepoURL:  "--upload-pack=touch /tmp/pwn",
+		Branch:   "main",
+		LocalDir: t.TempDir(),
+	}
+	if err := store.Clone(context.Background(), false); err == nil || !strings.Contains(err.Error(), "must not start with '-'") {
+		t.Fatalf("Clone(option-like RepoURL) = %v, want '-' rejection", err)
+	}
+
+	store = &GitStore{
+		RepoURL:  "https://example.com/repo.git",
+		Branch:   "--exec=touch /tmp/pwn",
+		LocalDir: t.TempDir(),
+	}
+	if err := store.Clone(context.Background(), false); err == nil || !strings.Contains(err.Error(), "must not start with '-'") {
+		t.Fatalf("Clone(option-like Branch) = %v, want '-' rejection", err)
+	}
+	if err := store.CommitAndPush(context.Background(), "msg"); err == nil || !strings.Contains(err.Error(), "must not start with '-'") {
+		t.Fatalf("CommitAndPush(option-like Branch) = %v, want '-' rejection", err)
 	}
 }
