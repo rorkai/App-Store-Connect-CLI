@@ -3,6 +3,7 @@ package asc
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/olekukonko/tablewriter"
 	"github.com/olekukonko/tablewriter/renderer"
@@ -104,6 +105,14 @@ func WriteMarkdownTo(w io.Writer, headers []string, rows [][]string) error {
 
 func renderMarkdown(w io.Writer, headers []string, rows [][]string) error {
 	safeHeaders, safeRows := sanitizeHumanTableData(headers, rows)
+	for i, header := range safeHeaders {
+		safeHeaders[i] = escapeMarkdownTableCell(header)
+	}
+	for i, row := range safeRows {
+		for j, cell := range row {
+			safeRows[i][j] = escapeMarkdownTableCell(cell)
+		}
+	}
 	output := &renderErrorWriter{writer: w}
 	table := tablewriter.NewTable(
 		output,
@@ -144,4 +153,8 @@ func sanitizeHumanTableData(headers []string, rows [][]string) ([]string, [][]st
 		}
 	}
 	return safeHeaders, safeRows
+}
+
+func escapeMarkdownTableCell(value string) string {
+	return strings.ReplaceAll(value, "|", `\|`)
 }

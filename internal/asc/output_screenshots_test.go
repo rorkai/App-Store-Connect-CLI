@@ -69,15 +69,16 @@ func TestMatrixOutputRegistryRendersSummaryCellsAndReview(t *testing.T) {
 	}
 
 	for _, renderer := range []struct {
-		name string
-		fn   func(any) error
+		name     string
+		fn       func(any) error
+		wantCell string
 	}{
-		{name: "table", fn: PrintTable},
-		{name: "markdown", fn: PrintMarkdown},
+		{name: "table", fn: PrintTable, wantCell: "phone|en-US|light|default"},
+		{name: "markdown", fn: PrintMarkdown, wantCell: `phone\|en-US\|light\|default`},
 	} {
 		t.Run(renderer.name, func(t *testing.T) {
 			output := captureStdout(t, func() error { return renderer.fn(result) })
-			for _, want := range []string{"Total Cells", "phone|en-US|light|default", "Manifest", "review/manifest.json"} {
+			for _, want := range []string{"Total Cells", renderer.wantCell, "Manifest", "review/manifest.json"} {
 				if !strings.Contains(output, want) {
 					t.Fatalf("%s output missing %q: %s", renderer.name, want, output)
 				}

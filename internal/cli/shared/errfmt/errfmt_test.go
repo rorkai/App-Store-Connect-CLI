@@ -246,3 +246,19 @@ func TestClassify_AppNotFoundByBundleIDHintsNumericAppID(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatCommandStderrSanitizesTerminalSequencesWhilePreservingNewlines(t *testing.T) {
+	err := &shared.MissingWebSessionError{
+		Message: "bad\x1b]52;c;ZmlsZQ==\x07\U000E0001\nline2",
+		Hint:    "Run \u202ehint",
+	}
+	got := FormatStderr(err)
+	for _, forbidden := range []string{"\x1b", "\x07", "\U000E0001", "\u202e"} {
+		if strings.Contains(got, forbidden) {
+			t.Fatalf("FormatStderr left unsafe sequence %q in %q", forbidden, got)
+		}
+	}
+	if !strings.Contains(got, "bad]52;c;ZmlsZQ==\nline2") || !strings.Contains(got, "\nHint: Run hint\n") {
+		t.Fatalf("FormatStderr = %q", got)
+	}
+}

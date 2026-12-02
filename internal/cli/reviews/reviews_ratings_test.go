@@ -1,6 +1,7 @@
 package reviews
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
 )
 
@@ -377,5 +379,29 @@ func TestResolveRatingsAppIDSearchesBeyondFirstTenForExactName(t *testing.T) {
 	}
 	if got != "123" {
 		t.Fatalf("resolveRatingsAppID() = %q, want 123", got)
+	}
+}
+
+func TestPrintRatingsSanitizesUntrustedFields(t *testing.T) {
+	var out bytes.Buffer
+	d := &shared.Deps{IO: &shared.IO{Out: &out, ErrOut: io.Discard}}
+	r := &itunes.AppRatings{
+		AppID:         123,
+		AppName:       "Evil\x1b]0;pwn\x07\U000E0001App",
+		Country:       "US\u202e",
+		AverageRating: 4.5,
+		RatingCount:   10,
+	}
+	if err := printRatingsTable(d, r); err != nil {
+		t.Fatalf("printRatingsTable() error: %v", err)
+	}
+	if err := printRatingsMarkdown(d, r); err != nil {
+		t.Fatalf("printRatingsMarkdown() error: %v", err)
+	}
+	rendered := out.String()
+	for _, forbidden := range []string{"\x1b", "\x07", "\U000E0001", "\u202e"} {
+		if strings.Contains(rendered, forbidden) {
+			t.Fatalf("ratings output left %q in %q", forbidden, rendered)
+		}
 	}
 }

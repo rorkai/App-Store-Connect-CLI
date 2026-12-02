@@ -58,3 +58,16 @@ func TestCentralHumanSanitizationDoesNotChangeJSON(t *testing.T) {
 		t.Fatalf("JSON text = %q, want exact original %q", decoded.Text, value.Text)
 	}
 }
+
+func TestRenderMarkdownEscapesPipeCells(t *testing.T) {
+	output := captureStdout(t, func() error {
+		RenderMarkdown(
+			[]string{"App|Name"},
+			[][]string{{"one|two"}},
+		)
+		return nil
+	})
+	if !strings.Contains(output, `App\|Name`) || !strings.Contains(output, `one\|two`) {
+		t.Fatalf("expected escaped pipes in markdown table, got %q", output)
+	}
+}

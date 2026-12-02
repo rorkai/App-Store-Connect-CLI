@@ -178,10 +178,11 @@ func readCommunityWallEntriesFromURL(ctx context.Context, sourceURL string) ([]c
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		if strings.TrimSpace(string(body)) == "" {
-			return nil, fmt.Errorf("community wall source request failed with status %s", resp.Status)
+		sanitized := strings.TrimSpace(asc.SanitizeTerminalText(string(body)))
+		if sanitized == "" {
+			return nil, fmt.Errorf("community wall source request failed with status %s", asc.SanitizeTerminalText(resp.Status))
 		}
-		return nil, fmt.Errorf("community wall source request failed with status %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("community wall source request failed with status %s: %s", asc.SanitizeTerminalText(resp.Status), sanitized)
 	}
 
 	raw, err := io.ReadAll(resp.Body)

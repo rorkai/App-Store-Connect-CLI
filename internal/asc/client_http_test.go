@@ -985,3 +985,24 @@ func TestValidateNextURL(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeErrorBodyStripsSequencesAndRespectsUTF8(t *testing.T) {
+	raw := []byte("\x1b]0;pwn\x07\U000E0001" + strings.Repeat("é", 120))
+	got := sanitizeErrorBody(raw)
+	for _, forbidden := range []string{"\x1b", "\x07", "\U000E0001"} {
+		if strings.Contains(got, forbidden) {
+			t.Fatalf("sanitizeErrorBody left %q in %q", forbidden, got)
+		}
+	}
+	if len(got) > 200 {
+		t.Fatalf("sanitizeErrorBody length = %d, want <= 200 bytes", len(got))
+	}
+	if !strings.HasPrefix(got, "]0;pwné") {
+		t.Fatalf("unexpected prefix: %q", got)
+	}
+	for _, r := range got {
+		if r == '\ufffd' {
+			t.Fatalf("sanitizeErrorBody split a valid UTF-8 rune: %q", got)
+		}
+	}
+}

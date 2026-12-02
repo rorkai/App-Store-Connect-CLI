@@ -83,6 +83,21 @@ func TestSanitizeTerminalTextRemovesInterpretedSequences(t *testing.T) {
 			input: "スクリーンショット.png",
 			want:  "スクリーンショット.png",
 		},
+		{
+			name:  "standalone unicode tag smuggling stripped",
+			input: "Review\U000E0001\U000E0049\U000E0047\U000E004E\U000E007Fok",
+			want:  "Reviewok",
+		},
+		{
+			name:  "unterminated emoji black flag tag stripped",
+			input: "Flag \U0001F3F4\U000E0067\U000E0062test",
+			want:  "Flag \U0001F3F4test",
+		},
+		{
+			name:  "subdivision flag emoji sequences preserved",
+			input: "England \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F Scotland \U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
+			want:  "England \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F Scotland \U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
+		},
 	}
 
 	for _, tc := range cases {
@@ -98,15 +113,23 @@ func TestSanitizeTerminalTextRemovesInterpretedSequences(t *testing.T) {
 	}
 }
 
+func TestSanitizeTerminalTextPreservingNewlines(t *testing.T) {
+	input := "Error line 1\x1b[31m\nHint:\U000E0001 check \u202efoo\tbar"
+	want := "Error line 1[31m\nHint: check foo bar"
+	if got := SanitizeTerminalTextPreservingNewlines(input); got != want {
+		t.Fatalf("SanitizeTerminalTextPreservingNewlines() = %q, want %q", got, want)
+	}
+}
+
 func TestHasInterpretedTerminalSequenceDetectsControls(t *testing.T) {
-	unsafe := []string{"\x1b[0m", "\u0085", "\u009b0m", "\u202e", "\u2069", "\u061c", "\u2028", "\u2029", "\x7f", "\r", "\n", "\x9b", "\x9d"}
+	unsafe := []string{"\x1b[0m", "\u0085", "\u009b0m", "\u202e", "\u2069", "\u061c", "\u2028", "\u2029", "\x7f", "\r", "\n", "\x9b", "\x9d", "\U000E0001"}
 	for _, value := range unsafe {
 		if !HasInterpretedTerminalSequence(value) {
 			t.Fatalf("HasInterpretedTerminalSequence(%q) = false, want true", value)
 		}
 	}
 
-	safe := []string{"", "plain", "6.5-inch", "スクリーンショット"}
+	safe := []string{"", "plain", "6.5-inch", "スクリーンショット", "\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F"}
 	for _, value := range safe {
 		if HasInterpretedTerminalSequence(value) {
 			t.Fatalf("HasInterpretedTerminalSequence(%q) = true, want false", value)

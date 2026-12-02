@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
@@ -1131,22 +1132,26 @@ func apiErrorCodeFromStatus(statusCode int) string {
 	}
 }
 
-// sanitizeErrorBody limits the length and strips control characters from error bodies
-// to prevent information disclosure and terminal escape sequence attacks.
+// sanitizeErrorBody limits length on UTF-8 rune boundaries and removes
+// terminal escape sequences and unsafe controls from remote error bodies.
 func sanitizeErrorBody(body []byte) string {
-	const maxLength = 200
-	// Limit length
-	if len(body) > maxLength {
-		body = body[:maxLength]
+	const maxBytes = 200
+	trimmed := strings.TrimSpace(SanitizeTerminalText(string(body)))
+	if len(trimmed) <= maxBytes {
+		return trimmed
 	}
-	// Strip control characters but keep printable characters and newlines
-	result := make([]byte, 0, len(body))
-	for _, b := range body {
-		if b >= 32 || b == '\n' || b == '\r' || b == '\t' {
-			result = append(result, b)
+	cut := 0
+	for i, r := range trimmed {
+		runeLen := utf8.RuneLen(r)
+		if runeLen < 0 {
+			runeLen = 1
 		}
+		if i+runeLen > maxBytes {
+			break
+		}
+		cut = i + runeLen
 	}
-	return string(result)
+	return strings.TrimSpace(trimmed[:cut])
 }
 
 // validateAPIPath checks a relative API path for dangerous characters that

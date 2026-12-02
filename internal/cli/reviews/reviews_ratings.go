@@ -217,8 +217,8 @@ func normalizeRatingsOutput(output string, pretty bool) (string, error) {
 }
 
 func printRatingsTable(d *shared.Deps, r *itunes.AppRatings) error {
-	fmt.Fprintf(d.IO.Out, "\n%s\n", r.AppName)
-	fmt.Fprintf(d.IO.Out, "App ID: %d | Country: %s\n", r.AppID, r.Country)
+	fmt.Fprintf(d.IO.Out, "\n%s\n", asc.SanitizeTerminalText(r.AppName))
+	fmt.Fprintf(d.IO.Out, "App ID: %d | Country: %s\n", r.AppID, asc.SanitizeTerminalText(r.Country))
 	fmt.Fprintln(d.IO.Out, strings.Repeat("─", 40))
 
 	fmt.Fprintf(d.IO.Out, "Rating: %.2f (%s ratings)\n", r.AverageRating, formatNumber(r.RatingCount))
@@ -235,7 +235,7 @@ func printRatingsTable(d *shared.Deps, r *itunes.AppRatings) error {
 }
 
 func printGlobalRatingsTable(d *shared.Deps, g *itunes.GlobalRatings) error {
-	fmt.Fprintf(d.IO.Out, "\n%s\n", g.AppName)
+	fmt.Fprintf(d.IO.Out, "\n%s\n", asc.SanitizeTerminalText(g.AppName))
 	fmt.Fprintf(d.IO.Out, "App ID: %d\n", g.AppID)
 	fmt.Fprintln(d.IO.Out, strings.Repeat("─", 60))
 
@@ -252,9 +252,9 @@ func printGlobalRatingsTable(d *shared.Deps, g *itunes.GlobalRatings) error {
 	fmt.Fprintln(d.IO.Out, strings.Repeat("─", 40))
 
 	for _, r := range g.ByCountry {
-		name := r.CountryName
+		name := asc.SanitizeTerminalText(r.CountryName)
 		if name == "" {
-			name = r.Country
+			name = asc.SanitizeTerminalText(r.Country)
 		}
 		if len(name) > 18 {
 			name = name[:18] + ".."
@@ -266,8 +266,8 @@ func printGlobalRatingsTable(d *shared.Deps, g *itunes.GlobalRatings) error {
 }
 
 func printRatingsMarkdown(d *shared.Deps, r *itunes.AppRatings) error {
-	fmt.Fprintf(d.IO.Out, "## %s\n\n", r.AppName)
-	fmt.Fprintf(d.IO.Out, "**App ID:** %d | **Country:** %s\n\n", r.AppID, r.Country)
+	fmt.Fprintf(d.IO.Out, "## %s\n\n", asc.SanitizeTerminalText(r.AppName))
+	fmt.Fprintf(d.IO.Out, "**App ID:** %d | **Country:** %s\n\n", r.AppID, asc.SanitizeTerminalText(r.Country))
 	fmt.Fprintf(d.IO.Out, "**Rating:** %.2f (%s ratings)\n\n", r.AverageRating, formatNumber(r.RatingCount))
 
 	if len(r.Histogram) > 0 {
@@ -279,7 +279,7 @@ func printRatingsMarkdown(d *shared.Deps, r *itunes.AppRatings) error {
 }
 
 func printGlobalRatingsMarkdown(d *shared.Deps, g *itunes.GlobalRatings) error {
-	fmt.Fprintf(d.IO.Out, "## %s\n\n", g.AppName)
+	fmt.Fprintf(d.IO.Out, "## %s\n\n", asc.SanitizeTerminalText(g.AppName))
 	fmt.Fprintf(d.IO.Out, "**App ID:** %d\n\n", g.AppID)
 	fmt.Fprintf(d.IO.Out, "**Global Rating:** %.2f (%s total ratings across %d countries)\n\n",
 		g.AverageRating, formatNumber(g.TotalCount), g.CountryCount)
@@ -294,9 +294,9 @@ func printGlobalRatingsMarkdown(d *shared.Deps, g *itunes.GlobalRatings) error {
 		headers := []string{"Country", "Rating", "Count"}
 		rows := make([][]string, 0, len(g.ByCountry))
 		for _, r := range g.ByCountry {
-			name := r.CountryName
+			name := asc.SanitizeTerminalText(r.CountryName)
 			if name == "" {
-				name = r.Country
+				name = asc.SanitizeTerminalText(r.Country)
 			}
 			rows = append(rows, []string{name, fmt.Sprintf("%.2f", r.AverageRating), formatNumber(r.RatingCount)})
 		}
