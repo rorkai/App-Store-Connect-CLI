@@ -172,6 +172,12 @@ func DecodeNotification(signedPayload string, roots *x509.CertPool, now time.Tim
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return nil, fmt.Errorf("decode signedPayload: %w", err)
 	}
+	if token := claims.ExternalPurchase; token != nil && token.Environment == "" && token.ExternalPurchaseID != "" {
+		token.Environment = "Production"
+		if strings.HasPrefix(token.ExternalPurchaseID, "SANDBOX") {
+			token.Environment = "Sandbox"
+		}
+	}
 	result := &asc.StoreKitNotification{
 		Verified:         roots != nil,
 		NotificationType: claims.NotificationType,
@@ -207,6 +213,7 @@ func DecodeNotification(signedPayload string, roots *x509.CertPool, now time.Tim
 
 type notificationAppClaims struct {
 	Environment              string `json:"environment"`
+	ExternalPurchaseID       string `json:"externalPurchaseId"`
 	BundleID                 string `json:"bundleId"`
 	SignedTransactionInfo    string `json:"signedTransactionInfo"`
 	SignedRenewalInfo        string `json:"signedRenewalInfo"`
