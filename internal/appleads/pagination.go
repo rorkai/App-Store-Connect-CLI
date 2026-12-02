@@ -41,7 +41,7 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 	}
 	offset := max(0, startOffset)
 	var output map[string]json.RawMessage
-	var aggregated []json.RawMessage
+	acc := newChangeHistoryAccumulator()
 	var total *int
 	for pages := 0; ; pages++ {
 		if pages >= MaxPlatformPaginationPages {
@@ -54,21 +54,21 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 		if err != nil {
 			return nil, err
 		}
-		var document map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &document); err != nil {
-			return nil, fmt.Errorf("parse paginated change-history response: %w", err)
-		}
 		var page platformPaginatedEnvelope
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return nil, fmt.Errorf("parse paginated change-history response: %w", err)
 		}
 		if output == nil {
+			var document map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &document); err != nil {
+				return nil, fmt.Errorf("parse paginated change-history response: %w", err)
+			}
+			if document == nil {
+				return nil, fmt.Errorf("parse paginated change-history response: expected JSON object")
+			}
 			output = document
-			aggregated = append([]json.RawMessage(nil), page.Result...)
-		} else if aggregated, err = mergeChangeHistoryResults(aggregated, page.Result); err != nil {
-			return nil, err
 		}
-		changesOnPage, err := countChangeHistoryChanges(page.Result)
+		changesOnPage, err := acc.addPage(page.Result)
 		if err != nil {
 			return nil, err
 		}
@@ -95,7 +95,7 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 		}
 		offset = nextOffset
 	}
-	resultJSON, err := json.Marshal(aggregated)
+	resultJSON, err := acc.marshalResults()
 	if err != nil {
 		return nil, err
 	}
@@ -116,95 +116,135 @@ func (c *Client) paginatePlatformChangeHistoryDetail(ctx context.Context, spec E
 	return RawResponse(data), nil
 }
 
-func mergeChangeHistoryResults(dst, src []json.RawMessage) ([]json.RawMessage, error) {
-	for srcIndex, srcResult := range src {
-		srcObject, err := rawObject(srcResult, "change-history result")
-		if err != nil {
-			return nil, err
-		}
-		dstIndex := matchingRawObject(dst, "detailId", rawString(srcObject["detailId"]), srcIndex)
-		if dstIndex < 0 {
-			dst = append(dst, srcResult)
-			continue
-		}
-		dstObject, err := rawObject(dst[dstIndex], "change-history result")
-		if err != nil {
-			return nil, err
-		}
-		var dstDetails, srcDetails []json.RawMessage
-		if err := json.Unmarshal(dstObject["details"], &dstDetails); err != nil {
-			return nil, fmt.Errorf("parse change-history details: %w", err)
-		}
-		if err := json.Unmarshal(srcObject["details"], &srcDetails); err != nil {
-			return nil, fmt.Errorf("parse change-history details: %w", err)
-		}
-		for detailIndex, srcDetail := range srcDetails {
-			srcDetailObject, err := rawObject(srcDetail, "change-history activity detail")
-			if err != nil {
-				return nil, err
-			}
-			target := detailIndex
-			if target >= len(dstDetails) {
-				dstDetails = append(dstDetails, srcDetail)
-				continue
-			}
-			dstDetailObject, err := rawObject(dstDetails[target], "change-history activity detail")
-			if err != nil {
-				return nil, err
-			}
-			var dstChanges, srcChanges []json.RawMessage
-			if err := json.Unmarshal(dstDetailObject["changes"], &dstChanges); err != nil {
-				return nil, fmt.Errorf("parse change-history changes: %w", err)
-			}
-			if err := json.Unmarshal(srcDetailObject["changes"], &srcChanges); err != nil {
-				return nil, fmt.Errorf("parse change-history changes: %w", err)
-			}
-			dstChanges = append(dstChanges, srcChanges...)
-			dstDetailObject["changes"], err = json.Marshal(dstChanges)
-			if err != nil {
-				return nil, err
-			}
-			dstDetails[target], err = json.Marshal(dstDetailObject)
-			if err != nil {
-				return nil, err
-			}
-		}
-		dstObject["details"], err = json.Marshal(dstDetails)
-		if err != nil {
-			return nil, err
-		}
-		dst[dstIndex], err = json.Marshal(dstObject)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return dst, nil
+type aggregatedChangeHistoryResult struct {
+	fields  map[string]json.RawMessage
+	details []*aggregatedChangeHistoryDetail
 }
 
-func countChangeHistoryChanges(results []json.RawMessage) (int, error) {
-	total := 0
-	for _, result := range results {
-		resultObject, err := rawObject(result, "change-history result")
+type aggregatedChangeHistoryDetail struct {
+	fields  map[string]json.RawMessage
+	changes []json.RawMessage
+}
+
+type changeHistoryAccumulator struct {
+	results    []*aggregatedChangeHistoryResult
+	byDetailID map[string]int
+}
+
+func newChangeHistoryAccumulator() *changeHistoryAccumulator {
+	return &changeHistoryAccumulator{
+		results:    []*aggregatedChangeHistoryResult{},
+		byDetailID: make(map[string]int),
+	}
+}
+
+func (a *changeHistoryAccumulator) addPage(rawResults []json.RawMessage) (int, error) {
+	baseLen := len(a.results)
+	changesOnPage := 0
+	for srcIndex, rawResult := range rawResults {
+		resultObj, err := rawObject(rawResult, "change-history result")
 		if err != nil {
 			return 0, err
 		}
-		var details []json.RawMessage
-		if err := json.Unmarshal(resultObject["details"], &details); err != nil {
+		var rawDetails []json.RawMessage
+		if err := json.Unmarshal(resultObj["details"], &rawDetails); err != nil {
 			return 0, fmt.Errorf("parse change-history details: %w", err)
 		}
-		for _, detail := range details {
-			detailObject, err := rawObject(detail, "change-history activity detail")
+		var parsedDetails []*aggregatedChangeHistoryDetail
+		if rawDetails != nil {
+			parsedDetails = make([]*aggregatedChangeHistoryDetail, 0, len(rawDetails))
+		}
+		for _, rawDetail := range rawDetails {
+			detailObj, err := rawObject(rawDetail, "change-history activity detail")
 			if err != nil {
 				return 0, err
 			}
-			var changes []json.RawMessage
-			if err := json.Unmarshal(detailObject["changes"], &changes); err != nil {
+			var rawChanges []json.RawMessage
+			if err := json.Unmarshal(detailObj["changes"], &rawChanges); err != nil {
 				return 0, fmt.Errorf("parse change-history changes: %w", err)
 			}
-			total += len(changes)
+			changesOnPage += len(rawChanges)
+			parsedDetails = append(parsedDetails, &aggregatedChangeHistoryDetail{
+				fields:  detailObj,
+				changes: rawChanges,
+			})
+		}
+
+		detailID := rawString(resultObj["detailId"])
+		targetIdx := -1
+		if detailID != "" {
+			if idx, ok := a.byDetailID[detailID]; ok {
+				targetIdx = idx
+			}
+		} else if srcIndex < baseLen {
+			targetIdx = srcIndex
+		}
+
+		if targetIdx < 0 {
+			entry := &aggregatedChangeHistoryResult{
+				fields:  resultObj,
+				details: parsedDetails,
+			}
+			if detailID != "" {
+				a.byDetailID[detailID] = len(a.results)
+			}
+			a.results = append(a.results, entry)
+			continue
+		}
+
+		dst := a.results[targetIdx]
+		if dst.details == nil && parsedDetails != nil {
+			dst.details = []*aggregatedChangeHistoryDetail{}
+		}
+		for detailIndex, srcDetail := range parsedDetails {
+			if detailIndex >= len(dst.details) {
+				dst.details = append(dst.details, srcDetail)
+				continue
+			}
+			dstDetail := dst.details[detailIndex]
+			if dstDetail.changes == nil && srcDetail.changes != nil {
+				dstDetail.changes = []json.RawMessage{}
+			}
+			dstDetail.changes = append(dstDetail.changes, srcDetail.changes...)
 		}
 	}
-	return total, nil
+	return changesOnPage, nil
+}
+
+func (a *changeHistoryAccumulator) marshalResults() (json.RawMessage, error) {
+	marshaledResults := make([]json.RawMessage, 0, len(a.results))
+	for _, res := range a.results {
+		var detailsJSON json.RawMessage
+		if res.details == nil {
+			detailsJSON = json.RawMessage("null")
+		} else {
+			marshaledDetails := make([]json.RawMessage, 0, len(res.details))
+			for _, detail := range res.details {
+				changesJSON, err := json.Marshal(detail.changes)
+				if err != nil {
+					return nil, err
+				}
+				detail.fields["changes"] = changesJSON
+				marshaledDetail, err := json.Marshal(detail.fields)
+				if err != nil {
+					return nil, err
+				}
+				marshaledDetails = append(marshaledDetails, marshaledDetail)
+			}
+			var err error
+			detailsJSON, err = json.Marshal(marshaledDetails)
+			if err != nil {
+				return nil, err
+			}
+		}
+		res.fields["details"] = detailsJSON
+		marshaledResult, err := json.Marshal(res.fields)
+		if err != nil {
+			return nil, err
+		}
+		marshaledResults = append(marshaledResults, marshaledResult)
+	}
+	return json.Marshal(marshaledResults)
 }
 
 func rawObject(raw json.RawMessage, label string) (map[string]json.RawMessage, error) {
@@ -212,25 +252,16 @@ func rawObject(raw json.RawMessage, label string) (map[string]json.RawMessage, e
 	if err := json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", label, err)
 	}
+	if object == nil {
+		return nil, fmt.Errorf("parse %s: expected JSON object", label)
+	}
 	return object, nil
 }
 
-func matchingRawObject(objects []json.RawMessage, key, value string, fallback int) int {
-	if value != "" {
-		for index, raw := range objects {
-			object, err := rawObject(raw, key)
-			if err == nil && rawString(object[key]) == value {
-				return index
-			}
-		}
-	}
-	if fallback >= 0 && fallback < len(objects) {
-		return fallback
-	}
-	return -1
-}
-
 func rawString(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
 	var value string
 	_ = json.Unmarshal(raw, &value)
 	return value
