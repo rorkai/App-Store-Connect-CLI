@@ -118,6 +118,13 @@ func waitForTelemetryWorker(t *testing.T, home string, connected <-chan struct{}
 	case <-time.After(telemetryWorkerHangGuard):
 		t.Fatal("detached telemetry worker never attempted delivery")
 	}
+	waitForTelemetryWorkerExit(t, home)
+}
+
+// waitForTelemetryWorkerExit waits until the detached worker, which has
+// already taken its lock, ends its delivery pass and stops writing under home.
+func waitForTelemetryWorkerExit(t *testing.T, home string) {
+	t.Helper()
 	// The worker takes this lock before it reads the spool and holds it until
 	// its delivery pass ends, so acquiring it here means the worker is done.
 	lockFile, err := os.OpenFile(filepath.Join(home, ".asc", telemetryWorkerLockName), os.O_RDWR, 0)
@@ -156,7 +163,8 @@ func TestRun_BuiltBinaryDoesNotWaitForBlockedTelemetryEndpoint(t *testing.T) {
 	disabledDuration := runTelemetryBlackboxCommand(t, binaryPath, disabledHome, true, "")
 
 	command := exec.Command(binaryPath, "builds", "--definitely-invalid")
-	command.Env = telemetryBlackboxEnv(t.TempDir(), false, blockedEndpoint)
+	enabledHome := t.TempDir()
+	command.Env = telemetryBlackboxEnv(enabledHome, false, blockedEndpoint)
 	type runResult struct {
 		output   []byte
 		err      error
@@ -184,6 +192,7 @@ func TestRun_BuiltBinaryDoesNotWaitForBlockedTelemetryEndpoint(t *testing.T) {
 		t.Fatal("process still running while the blocked telemetry collector holds the connection")
 	}
 	release()
+	waitForTelemetryWorkerExit(t, enabledHome)
 
 	added := result.duration - disabledDuration
 	t.Logf("foreground duration=%s disabled=%s added=%s hold=%s", result.duration, disabledDuration, added, blockedTelemetryHold)
