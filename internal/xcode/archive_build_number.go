@@ -20,7 +20,7 @@ func ReadArchiveBuildNumberFloor(projectPath, target, configuration string, args
 		nil, []string{"current_project_version", "configuration"}); reserved != "" {
 		return nil, fmt.Errorf("--archive-xcodebuild-flag cannot override %s with --local-build-number-floor", reserved)
 	}
-	project, err := openStructuredVersionProject(projectPath)
+	project, err := openStructuredVersionProjectWithPolicy(projectPath, false, false)
 	if err != nil {
 		return nil, err
 	}

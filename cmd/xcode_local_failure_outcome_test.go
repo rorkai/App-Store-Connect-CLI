@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
@@ -126,6 +129,16 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 		"CURRENT_PROJECT_VERSION = 42; }; name = Release; };", `CURRENT_PROJECT_VERSION = 42; }; name = Debug; };
  999999999999999999999995 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };`,
 	).Replace(pbxproj))
+	splitProject := writeProject("Split.xcodeproj", strings.NewReplacer(
+		"targets = (333333333333333333333333,);", "targets = (333333333333333333333333, 444444444444444444444444,);",
+		"buildConfigurations = (999999999999999999999993);", "buildConfigurations = (999999999999999999999993, 999999999999999999999995);",
+		" 999999999999999999999991 =", ` 444444444444444444444444 = {isa = PBXNativeTarget; buildConfigurationList = 666666666666666666666666; buildPhases = (); dependencies = (); name = Tool; productName = Tool; productType = "com.apple.product-type.tool"; };
+ 999999999999999999999994 = {isa = XCBuildConfiguration; buildSettings = { MARKETING_VERSION = 1.2.3; CURRENT_PROJECT_VERSION = 42; }; name = Debug; };
+ 999999999999999999999995 = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug; };
+ 999999999999999999999996 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
+ 666666666666666666666666 = {isa = XCConfigurationList; buildConfigurations = (999999999999999999999994, 999999999999999999999996); defaultConfigurationName = Release; };
+ 999999999999999999999991 =`,
+	).Replace(pbxproj))
 	agvtoolByTarget := "#!/bin/sh\nprintf 'Extension=1.0\\nWidget=1.0\\n'\n"
 	agvtoolWithoutBuildNumber := "#!/bin/sh\nif [ \"$1\" = what-version ]; then exit 6; fi\nprintf '1.0\\n'\n"
 
@@ -230,6 +243,12 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantParameter: "--configuration",
 		},
 		{
+			name:          "version edit with targets missing settings in different configurations",
+			args:          []string{"xcode", "version", "edit", "--project", splitProject, "--version", "2.0.0"},
+			wantStderr:    "no configuration defines them in every selected target; combine --target and --configuration",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+		},
+		{
 			name:          "scoped version bump without structured settings",
 			args:          []string{"xcode", "version", "bump", "--project", legacyProject, "--target", "App", "--type", "build"},
 			wantStderr:    "scoped bumps require structured Xcode build settings",
@@ -261,10 +280,28 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantStderr:    "CURRENT_PROJECT_VERSION is not set in this project; add it to the target build settings in Xcode",
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 		},
+		{
+			name:          "legacy remote build-number edit without a build number setting",
+			args:          []string{"xcode", "version", "edit", "--project", legacyProject, "--version", "2.0.0", "--next-build-number", "--app", "123456789"},
+			fakeXcode:     true,
+			agvtool:       agvtoolWithoutBuildNumber,
+			wantStderr:    "validate local mutation: failed to read build number: exit status 6: CURRENT_PROJECT_VERSION is not set in this project",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+		},
 	}
+	ascRequests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		ascRequests++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	client := newHTTPStatusTestClient(t, server.URL)
+	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
+			ascRequests = 0
 			if test.fakeXcode {
 				// asc refuses Xcode tool commands off macOS before running them.
 				if runtime.GOOS != "darwin" {
@@ -288,6 +325,9 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 				}
 			})
 
+			if ascRequests != 0 {
+				t.Fatalf("App Store Connect requests = %d, want none before the local failure", ascRequests)
+			}
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}

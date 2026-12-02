@@ -10,7 +10,7 @@ import (
 func TestReadArchiveBuildNumberFloorSelectsAppConfiguration(t *testing.T) {
 	for _, tc := range []struct {
 		name, target, configuration, want, wantErr string
-		xcconfig, ambiguous, unresolved            bool
+		xcconfig, ambiguous, unresolved, stale     bool
 		args                                       []string
 	}{
 		{name: "inferred app Release", configuration: "Release", want: "42"},
@@ -24,6 +24,7 @@ func TestReadArchiveBuildNumberFloorSelectsAppConfiguration(t *testing.T) {
 		{name: "raw configuration", args: []string{"-configuration", "Debug"}, wantErr: "cannot override -configuration"},
 		{name: "raw build number", args: []string{"CURRENT_PROJECT_VERSION=1"}, wantErr: "cannot override CURRENT_PROJECT_VERSION"},
 		{name: "raw xcconfig", args: []string{"-xcconfig", "Other.xcconfig"}, wantErr: "cannot override -xcconfig"},
+		{name: "directory project without project.pbxproj", configuration: "Release", stale: true, wantErr: "has no project.pbxproj; pass --project with a complete .xcodeproj"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := writeStructuredVersionProject(t, tc.xcconfig)
@@ -55,6 +56,12 @@ func TestReadArchiveBuildNumberFloorSelectsAppConfiguration(t *testing.T) {
 				if err := os.WriteFile(path, append(data, []byte("PRODUCT_BUNDLE_IDENTIFIER = com.example.app\n")...), 0o600); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if tc.stale {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				project = filepath.Dir(project)
 			}
 			got, err := ReadArchiveBuildNumberFloor(project, tc.target, tc.configuration, tc.args)
 			if tc.wantErr != "" {
