@@ -699,7 +699,9 @@ func runBoundedTool(ctx context.Context, name string, args ...string) ([]byte, e
 	if err := contextError(ctx); err != nil {
 		return nil, err
 	}
-	command := exec.CommandContext(ctx, name, args...)
+	toolCtx, cancelTool := context.WithCancel(ctx)
+	defer cancelTool()
+	command := exec.CommandContext(toolCtx, name, args...)
 	pipe, err := command.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("%w: open tool stdout: %w", errCodeVerificationInfrastructure, err)
@@ -712,7 +714,11 @@ func runBoundedTool(ctx context.Context, name string, args ...string) ([]byte, e
 		return nil, fmt.Errorf("%w: start tool: %w", errCodeVerificationInfrastructure, err)
 	}
 	var outputBuffer bytes.Buffer
-	_, readErr := copyWithContext(ctx, &outputBuffer, io.LimitReader(pipe, maxToolOutputBytes+1), nil)
+	_, readErr := copyWithContext(toolCtx, &outputBuffer, io.LimitReader(pipe, maxToolOutputBytes+1), nil)
+	if outputBuffer.Len() > maxToolOutputBytes {
+		_ = pipe.Close()
+		cancelTool()
+	}
 	waitErr := command.Wait()
 	if err := contextError(ctx); err != nil {
 		return nil, err
@@ -722,13 +728,13 @@ func runBoundedTool(ctx context.Context, name string, args ...string) ([]byte, e
 		return nil, fmt.Errorf("%w: tool output exceeded %d bytes", errCodeVerificationInfrastructure, maxToolOutputBytes)
 	}
 	if readErr != nil {
-		if err := ctx.Err(); err != nil {
+		if err := contextError(ctx); err != nil {
 			return nil, err
 		}
 		return nil, fmt.Errorf("%w: read tool output: %w", errCodeVerificationInfrastructure, readErr)
 	}
 	if waitErr != nil {
-		if err := ctx.Err(); err != nil {
+		if err := contextError(ctx); err != nil {
 			return nil, err
 		}
 		var exitError *exec.ExitError
