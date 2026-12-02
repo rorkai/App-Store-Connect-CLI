@@ -91,6 +91,7 @@ Write:
 
 - A regression test that fails before every bug fix and passes after it.
 - CLI contract tests: flag validation with its stderr text, exit codes, JSON output fields, and request wiring (method, path, query, body) through `httptest`.
+- End-to-end CLI workflow tests against a stateful `httptest` fake for multi-step commands (pagination, retries, resume, listeners), rather than mocking internal helpers.
 - Error, partial-failure, and cancellation paths.
 - Security invariants: rootfs anchoring, secret redaction, keychain and `HOME` isolation, credential handling.
 - Concurrency ordering and bounds, run under `-race`.
@@ -108,6 +109,7 @@ Do not write tests that:
 
 Also:
 
+- Ground `httptest` fakes and response fixtures in `docs/openapi/latest.json` or Apple docs (`sosumi.ai`); never invent unverified upstream payload shapes or relax a fake just to make a test pass.
 - Do not use `time.Sleep` or real timeouts. Inject intervals, clocks, and retry delays.
 - Keep test code proportionate to the change. A small fix gets one small test.
 - Justify every new test in the PR body by naming the regression it catches.
