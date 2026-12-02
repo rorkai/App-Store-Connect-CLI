@@ -867,6 +867,11 @@ func TestNewRequest_RejectsUnsafePath(t *testing.T) {
 		"/v1/apps//builds",
 		"/v1/apps/id#fragment",
 		"/v1/apps\\builds",
+		".attacker.example/v1/apps",
+		"@attacker.example/v1/apps",
+		":443@attacker.example/v1/apps",
+		"//attacker.example/v1/apps",
+		"https://user@api.appstoreconnect.apple.com/v1/apps",
 	}
 	for _, path := range cases {
 		_, _, err := client.newRequest(context.Background(), "GET", path, nil)
@@ -948,5 +953,35 @@ func TestRejectedRequestNamesTheRequestSentBeforeRedirects(t *testing.T) {
 				t.Fatalf("RejectedRequest() = %q %q, want %q %q", method, path, http.MethodPost, sentPath)
 			}
 		})
+	}
+}
+
+func TestValidateNextURL(t *testing.T) {
+	valid := []string{
+		"",
+		"/v1/apps?cursor=abc",
+		"https://api.appstoreconnect.apple.com/v1/apps?cursor=abc",
+	}
+	for _, nextURL := range valid {
+		if err := validateNextURL(nextURL); err != nil {
+			t.Errorf("validateNextURL(%q) = %v, want nil", nextURL, err)
+		}
+	}
+
+	invalid := []string{
+		".attacker.example/v1/apps",
+		"@attacker.example/v1/apps",
+		":443@attacker.example/v1/apps",
+		"v1/apps",
+		"//attacker.example/v1/apps",
+		"https://user@api.appstoreconnect.apple.com/v1/apps",
+		"https://api.appstoreconnect.apple.com/v1/apps#frag",
+		"http://api.appstoreconnect.apple.com/v1/apps",
+		"https://attacker.example/v1/apps",
+	}
+	for _, nextURL := range invalid {
+		if err := validateNextURL(nextURL); err == nil {
+			t.Errorf("validateNextURL(%q) = nil, want error", nextURL)
+		}
 	}
 }

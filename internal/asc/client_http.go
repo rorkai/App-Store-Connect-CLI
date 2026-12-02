@@ -54,6 +54,9 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to create request: %w", err)
 	}
+	if req.URL.User != nil {
+		return nil, "", fmt.Errorf("rejected request URL containing userinfo")
+	}
 
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -790,14 +793,27 @@ func isPositiveDecimal(value string) bool {
 }
 
 // validateNextURL validates that a pagination URL is safe to use.
-// It ensures the URL is on an API host and uses HTTPS.
+// It ensures relative cursors stay rooted at "/" and absolute URLs are HTTPS
+// on an API host without userinfo or fragments.
 func validateNextURL(nextURL string) error {
 	if nextURL == "" {
 		return nil
 	}
 
-	// If it's not an absolute URL, it's relative and safe
 	if !strings.HasPrefix(nextURL, "http://") && !strings.HasPrefix(nextURL, "https://") {
+		if !strings.HasPrefix(nextURL, "/") || strings.HasPrefix(nextURL, "//") {
+			return fmt.Errorf("rejected relative pagination URL %q (must start with '/')", nextURL)
+		}
+		parsedRel, err := url.Parse(nextURL)
+		if err != nil {
+			return fmt.Errorf("invalid pagination URL: %w", err)
+		}
+		if parsedRel.User != nil {
+			return fmt.Errorf("rejected pagination URL containing userinfo")
+		}
+		if parsedRel.Fragment != "" || parsedRel.RawFragment != "" {
+			return fmt.Errorf("rejected pagination URL containing fragment")
+		}
 		return nil
 	}
 
@@ -805,6 +821,12 @@ func validateNextURL(nextURL string) error {
 	parsedURL, err := url.Parse(nextURL)
 	if err != nil {
 		return fmt.Errorf("invalid pagination URL: %w", err)
+	}
+	if parsedURL.User != nil {
+		return fmt.Errorf("rejected pagination URL containing userinfo")
+	}
+	if parsedURL.Fragment != "" || parsedURL.RawFragment != "" {
+		return fmt.Errorf("rejected pagination URL containing fragment")
 	}
 
 	if !IsAPIHost(parsedURL.Host) {
@@ -1143,6 +1165,9 @@ func validateAPIPath(path string) error {
 	}
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
 		return nil
+	}
+	if !strings.HasPrefix(path, "/") {
+		return fmt.Errorf("API path must start with '/': %q", path)
 	}
 
 	pathOnly := path
