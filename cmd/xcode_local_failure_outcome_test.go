@@ -14,8 +14,9 @@ import (
 )
 
 // installFailingXcodebuild routes trusted xcrun lookups to an xcodebuild that
-// reports its version but fails every action like a broken project would.
-func installFailingXcodebuild(t *testing.T) {
+// reports its version but fails every action like a broken project would, and
+// to the given agvtool script when one is provided.
+func installFailingXcodebuild(t *testing.T, agvtool string) {
 	t.Helper()
 	developerDir := t.TempDir()
 	binDir := filepath.Join(developerDir, "usr", "bin")
@@ -35,6 +36,11 @@ exit 65
 `
 	if err := os.WriteFile(filepath.Join(binDir, "xcodebuild"), []byte(xcodebuild), 0o755); err != nil {
 		t.Fatalf("WriteFile() xcodebuild error: %v", err)
+	}
+	if agvtool != "" {
+		if err := os.WriteFile(filepath.Join(binDir, "agvtool"), []byte(agvtool), 0o755); err != nil {
+			t.Fatalf("WriteFile() agvtool error: %v", err)
+		}
 	}
 	fakeXcrun := filepath.Join(t.TempDir(), "xcrun")
 	xcrun := `#!/bin/sh
@@ -92,10 +98,37 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 		t.Fatalf("WriteFile() project error: %v", err)
 	}
 
+	writeProject := func(name, contents string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatalf("Mkdir() error: %v", err)
+		}
+		if contents != "" {
+			if err := os.WriteFile(filepath.Join(path, "project.pbxproj"), []byte(contents), 0o600); err != nil {
+				t.Fatalf("WriteFile() project error: %v", err)
+			}
+		}
+		return path
+	}
+	incompleteProject := writeProject("Stale.xcodeproj", "")
+	conflictedProject := writeProject("Conflicted.xcodeproj", strings.Replace(pbxproj, " objects = {\n", " objects = {\n<<<<<<< HEAD\n", 1))
+	legacyProject := writeProject("Legacy.xcodeproj", strings.Replace(pbxproj, "MARKETING_VERSION = 1.2.3; CURRENT_PROJECT_VERSION = 42; ", "", 1))
+	mixedProject := writeProject("Mixed.xcodeproj", strings.NewReplacer(
+		"targets = (333333333333333333333333,);", "targets = (333333333333333333333333, 444444444444444444444444,);",
+		" 999999999999999999999991 =", ` 444444444444444444444444 = {isa = PBXNativeTarget; buildConfigurationList = 666666666666666666666666; buildPhases = (); dependencies = (); name = Tool; productName = Tool; productType = "com.apple.product-type.tool"; };
+ 999999999999999999999994 = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
+ 666666666666666666666666 = {isa = XCConfigurationList; buildConfigurations = (999999999999999999999994); defaultConfigurationName = Release; };
+ 999999999999999999999991 =`,
+	).Replace(pbxproj))
+	agvtoolByTarget := "#!/bin/sh\nprintf 'Extension=1.0\\nWidget=1.0\\n'\n"
+	agvtoolWithoutBuildNumber := "#!/bin/sh\nif [ \"$1\" = what-version ]; then exit 6; fi\nprintf '1.0\\n'\n"
+
 	tests := []struct {
 		name          string
 		args          []string
 		fakeXcode     bool
+		agvtool       string
 		wantStderr    string
 		wantDiagnosis shared.DiagnosticCode
 		wantParameter string
@@ -156,6 +189,44 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 			wantDiagnosis: shared.DiagnosticInvalidInput,
 			wantParameter: "--version",
 		},
+		{
+			name:          "version view with a project missing project.pbxproj",
+			args:          []string{"xcode", "version", "view", "--project", incompleteProject},
+			wantStderr:    "Stale.xcodeproj has no project.pbxproj; pass --project with a complete .xcodeproj",
+			wantDiagnosis: shared.DiagnosticFileNotFound,
+			wantParameter: "--project",
+		},
+		{
+			name:          "version view with an unparsable project.pbxproj",
+			args:          []string{"xcode", "version", "view", "--project", conflictedProject},
+			wantStderr:    "Error: xcode version view: parse " + filepath.Join(conflictedProject, "project.pbxproj"),
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
+			wantParameter: "--project",
+		},
+		{
+			name:          "version edit with a target that does not define version settings",
+			args:          []string{"xcode", "version", "edit", "--project", mixedProject, "--version", "2.0.0"},
+			wantStderr:    "not defined in targets Tool; use --target",
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--target",
+		},
+		{
+			name:          "legacy version view with an unknown target",
+			args:          []string{"xcode", "version", "view", "--project", legacyProject, "--target", "App"},
+			fakeXcode:     true,
+			agvtool:       agvtoolByTarget,
+			wantStderr:    `target "App" not found in agvtool output (found Extension, Widget)`,
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--target",
+		},
+		{
+			name:          "legacy version view without a build number",
+			args:          []string{"xcode", "version", "view", "--project", legacyProject},
+			fakeXcode:     true,
+			agvtool:       agvtoolWithoutBuildNumber,
+			wantStderr:    "CURRENT_PROJECT_VERSION is missing or differs between targets; set one value with asc xcode version edit --build-number NUMBER",
+			wantDiagnosis: shared.DiagnosticDependencyFailed,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -165,7 +236,7 @@ func TestRunXcodeLocalFailuresAreClassified(t *testing.T) {
 				if runtime.GOOS != "darwin" {
 					t.Skip("xcodebuild failures require macOS")
 				}
-				installFailingXcodebuild(t)
+				installFailingXcodebuild(t, test.agvtool)
 			}
 
 			originalEmitTelemetry := emitTelemetry
