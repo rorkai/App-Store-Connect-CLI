@@ -42,6 +42,14 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 			want: []string{"Account Holder", "appstoreconnect.apple.com/agreements"},
 		},
 		{
+			name:   "rejected API key",
+			args:   []string{"apps", "list"},
+			method: http.MethodGet, path: "/v1/apps", status: http.StatusUnauthorized,
+			providerCode: "NOT_AUTHORIZED", detail: private,
+			code: ExitAuth, kind: "authentication_required",
+			want: []string{"revoked", "asc auth status --validate", "asc auth login"},
+		},
+		{
 			name:   "bundle ID in raw app ID",
 			args:   []string{"api", "GET", "/v1/apps/com.private.fixture"},
 			method: http.MethodGet, path: "/v1/apps/com.private.fixture", status: http.StatusNotFound,

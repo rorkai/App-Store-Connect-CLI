@@ -31,6 +31,8 @@ const (
 	bearerTokenHint    = "Set ASC_BEARER_TOKEN to a new token from the service that holds your private key, set ASC_BEARER_TOKEN_COMMAND to a command that prints one, or unset both to use your configured credentials."
 	missingAuthHint    = "Run `asc auth status` to see configured credentials. To add an API key, create one at " + auth.APIKeysURL +
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
+	unauthorizedHint = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
+		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
 	downloadTimeoutHint = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint         = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	symlinkedConfigHint = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
@@ -149,7 +151,7 @@ func Classify(err error) ClassifiedError {
 	if errors.Is(err, asc.ErrUnauthorized) {
 		return ClassifiedError{
 			Message: err.Error(),
-			Hint:    "Your credentials may be invalid or expired. Try `asc auth status` and re-login if needed.",
+			Hint:    unauthorizedHint,
 		}
 	}
 
@@ -284,6 +286,8 @@ func JSONRecoveryHint(path string, err error) string {
 		return ""
 	}
 	switch status := apiErr.HTTPStatusCode(); {
+	case status == http.StatusUnauthorized:
+		return unauthorizedHint
 	case status == http.StatusForbidden:
 		return asc.RequiredAgreementRecoveryHint(err)
 	case status == http.StatusConflict:
