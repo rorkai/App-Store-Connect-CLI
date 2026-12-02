@@ -1150,6 +1150,7 @@ func runKoubouGenerate(ctx context.Context, configPath string) ([]koubouGenerate
 	}
 
 	cmd := exec.CommandContext(ctx, kouBinaryPath, "generate", configPath, "--output", "json")
+	cmd.Env = sanitizedScreenshotChildEnv()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	output, err := cmd.Output()
@@ -1205,6 +1206,7 @@ func ensurePinnedKoubouVersion(ctx context.Context, minimumVersion string) (stri
 	}
 
 	cmd := exec.CommandContext(ctx, kouBinaryPath, "--version")
+	cmd.Env = sanitizedScreenshotChildEnv()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
@@ -1271,6 +1273,7 @@ func ensurePinnedKoubouFrames(ctx context.Context, kouBinaryPath string) error {
 	}
 
 	cmd := exec.CommandContext(ctx, kouBinaryPath, "setup-frames")
+	cmd.Env = sanitizedScreenshotChildEnv()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		trimmedOutput := strings.TrimSpace(string(output))

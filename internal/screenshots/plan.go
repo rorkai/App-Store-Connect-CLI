@@ -197,6 +197,9 @@ func validatePlan(plan *Plan) error {
 	if strings.TrimSpace(plan.App.BundleID) == "" {
 		return newPlanValidationError(PlanErrMissingBundleID, 0, "app.bundle_id is required")
 	}
+	if err := validateScreenshotBundleID(plan.App.BundleID); err != nil {
+		return newPlanValidationError(PlanErrMissingBundleID, 0, err.Error())
+	}
 	if len(plan.Steps) == 0 {
 		return newPlanValidationError(PlanErrMissingSteps, 0, "at least one step is required")
 	}
@@ -466,6 +469,25 @@ func validatePlan(plan *Plan) error {
 
 // validateHoldStep rejects fields outside allowed and a duration_ms that AXe
 // cannot hold (above 0 to 10 seconds).
+func validateScreenshotBundleID(bundleID string) error {
+	trimmed := strings.TrimSpace(bundleID)
+	if trimmed == "" {
+		return fmt.Errorf("app.bundle_id is required")
+	}
+	if strings.HasPrefix(trimmed, "-") {
+		return fmt.Errorf("app.bundle_id %q must not start with '-'", trimmed)
+	}
+	if strings.ContainsAny(trimmed, "/\\ \t\r\n") || strings.Contains(trimmed, "..") {
+		return fmt.Errorf("app.bundle_id %q contains invalid characters", trimmed)
+	}
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("app.bundle_id contains control characters")
+		}
+	}
+	return nil
+}
+
 func validateHoldStep(step *PlanStep, idx int, allowed ...string) error {
 	if err := validateStepFields(step, idx, allowed...); err != nil {
 		return err

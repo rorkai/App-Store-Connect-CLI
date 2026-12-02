@@ -320,18 +320,35 @@ func TestMaintenanceWorkerEnvironmentFiltersWebSession(t *testing.T) {
 		"ASC_WEB_SESSION=super-secret-token",
 		"asc_web_session=case-variant-secret",
 		"ASC_WEB_BROKER_TOKEN=broker-secret",
+		"ASC_PRIVATE_KEY=pem-secret",
+		"ASC_BEARER_TOKEN=jwt-secret",
+		"ASC_KEY_ID=key-123",
+		"ASC_STOREKIT_PRIVATE_KEY=sk-secret",
+		"ASC_TELEMETRY_DEBUG=1",
 		"PATH=/usr/bin",
 	})
 
 	for _, entry := range environment {
 		name, _, _ := strings.Cut(entry, "=")
-		if strings.EqualFold(name, "ASC_WEB_SESSION") || strings.EqualFold(name, "ASC_WEB_BROKER_TOKEN") {
-			t.Fatalf("maintenance worker environment contains session input: %q", entry)
+		if isSensitiveTelemetryWorkerEnvKey(name) {
+			t.Fatalf("maintenance worker environment leaked sensitive var: %q", entry)
 		}
+	}
+	if !slicesContains(environment, "ASC_TELEMETRY_DEBUG=1") {
+		t.Fatalf("expected non-sensitive ASC_TELEMETRY_DEBUG to be preserved: %v", environment)
 	}
 	if got, want := environment[len(environment)-1], internalWorkerEnvVar+"=1"; got != want {
 		t.Fatalf("maintenance worker marker = %q, want %q", got, want)
 	}
+}
+
+func slicesContains(items []string, want string) bool {
+	for _, item := range items {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // clearTelemetryOptOutEnv removes the environment opt-outs for tests that need

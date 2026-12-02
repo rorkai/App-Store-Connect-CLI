@@ -27,6 +27,7 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 	inventoryCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	command := exec.CommandContext(inventoryCtx, "xcrun", "simctl", "list", "devices", "--json")
+	command.Env = sanitizedScreenshotChildEnv()
 	var output cappedMatrixBuffer
 	output.limit = maxMatrixInventoryBytes
 	command.Stdout = &output
@@ -283,6 +284,7 @@ func runMatrixAppearance(ctx context.Context, name string, args ...string) error
 
 func runMatrixAppearanceOutput(ctx context.Context, name string, args ...string) (string, error) {
 	command := exec.CommandContext(ctx, name, args...)
+	command.Env = sanitizedScreenshotChildEnv()
 	stdout := &cappedMatrixBuffer{limit: maxMatrixAppearanceBytes}
 	stderr := &cappedMatrixBuffer{limit: maxMatrixAppearanceBytes}
 	command.Stdout = stdout

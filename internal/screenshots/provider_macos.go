@@ -32,6 +32,7 @@ func (p *MacOSProvider) Capture(ctx context.Context, req CaptureRequest) (string
 	}
 
 	cmd := exec.CommandContext(ctx, "screencapture", "-x", "-l", strconv.Itoa(wid), pngPath)
+	cmd.Env = sanitizedScreenshotChildEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("screencapture: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
@@ -66,6 +67,7 @@ fputs("no visible window for: \(bid)\n", stderr); exit(1)
 `, bundleID)
 
 	cmd := exec.CommandContext(ctx, "swift", "-")
+	cmd.Env = sanitizedScreenshotChildEnv()
 	cmd.Stdin = strings.NewReader(src)
 	out, err := cmd.Output()
 	if err != nil {

@@ -229,7 +229,11 @@ func runStep(ctx context.Context, action StepAction, step PlanStep, bundleID str
 			"-y", formatFloat(floatValue(step.Y)),
 			"--udid", udid)
 	case ActionType:
-		return runExternal(ctx, "axe", "type", stringValue(step.Text), "--udid", udid)
+		text := stringValue(step.Text)
+		if strings.HasPrefix(text, "-") {
+			return runExternal(ctx, "axe", "type", "--udid", udid, "--", text)
+		}
+		return runExternal(ctx, "axe", "type", text, "--udid", udid)
 	case ActionKeySequence:
 		keycodes := make([]string, 0, len(step.Keycodes))
 		for _, keycode := range step.Keycodes {
@@ -321,9 +325,9 @@ func runTapStep(ctx context.Context, step PlanStep, udid string, extra ...string
 	var args []string
 	switch {
 	case hasString(step.Label):
-		args = []string{"tap", "--label", stringValue(step.Label)}
+		args = appendAxeFlagValue([]string{"tap"}, "--label", stringValue(step.Label))
 	case hasString(step.ID):
-		args = []string{"tap", "--id", stringValue(step.ID)}
+		args = appendAxeFlagValue([]string{"tap"}, "--id", stringValue(step.ID))
 	default:
 		args = []string{"tap", "-x", formatFloat(floatValue(step.X)), "-y", formatFloat(floatValue(step.Y))}
 	}
@@ -339,15 +343,22 @@ func runScrollStep(ctx context.Context, step PlanStep, udid string) error {
 	}
 	switch {
 	case hasString(step.Label):
-		args = append(args, "--until-label", stringValue(step.Label))
+		args = appendAxeFlagValue(args, "--until-label", stringValue(step.Label))
 	case hasString(step.ID):
-		args = append(args, "--until-id", stringValue(step.ID))
+		args = appendAxeFlagValue(args, "--until-id", stringValue(step.ID))
 	}
 	if step.MaxSwipes != nil {
 		args = append(args, "--max-swipes", strconv.Itoa(*step.MaxSwipes))
 	}
 	args = append(args, "--udid", udid)
 	return runExternal(ctx, "axe", args...)
+}
+
+func appendAxeFlagValue(args []string, flagName, value string) []string {
+	if strings.HasPrefix(value, "-") {
+		return append(args, flagName+"="+value)
+	}
+	return append(args, flagName, value)
 }
 
 func formatFloat(value float64) string {
@@ -426,6 +437,7 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 
 func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = sanitizedScreenshotChildEnv()
 	out, err := cmd.Output()
 	if err != nil {
 		output := strings.TrimSpace(string(out))
@@ -446,6 +458,46 @@ func runExternalOutput(ctx context.Context, name string, args ...string) (string
 		return "", fmt.Errorf("%s: %w (output: %s)", name, err, output)
 	}
 	return string(out), nil
+}
+
+func sanitizedScreenshotChildEnv() []string {
+	env := os.Environ()
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		if isSensitiveScreenshotEnvKey(name) {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
+}
+
+func isSensitiveScreenshotEnvKey(name string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(name))
+	for _, exact := range []string{
+		"ASC_PRIVATE_KEY",
+		"ASC_PRIVATE_KEY_B64",
+		"ASC_PRIVATE_KEY_PATH",
+		"ASC_BEARER_TOKEN",
+		"ASC_BEARER_TOKEN_COMMAND",
+		"ASC_KEY_ID",
+		"ASC_ISSUER_ID",
+		"ASC_SIGNING_SYNC_PASSWORD",
+		"ASC_ENCRYPTION_KEY",
+		"ASC_WEB_SESSION",
+		"ASC_WEB_BROKER_TOKEN",
+	} {
+		if upper == exact {
+			return true
+		}
+	}
+	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
+		if strings.HasPrefix(upper, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func waitContext(ctx context.Context, duration time.Duration) error {

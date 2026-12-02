@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshotcatalog"
 )
 
@@ -125,7 +126,12 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if err != nil {
 		return nil, fmt.Errorf("resolve output directory: %w", err)
 	}
-	if err := os.MkdirAll(absOutputDir, 0o755); err != nil {
+	outputRoot, err := rootfs.New(absOutputDir)
+	if err != nil {
+		return nil, fmt.Errorf("open output directory: %w", err)
+	}
+	defer outputRoot.Close()
+	if err := outputRoot.MkdirAll(".", 0o755); err != nil {
 		return nil, fmt.Errorf("create output directory: %w", err)
 	}
 
@@ -185,7 +191,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if err != nil {
 		return nil, fmt.Errorf("marshal manifest JSON: %w", err)
 	}
-	if err := os.WriteFile(manifestPath, append(manifestData, '\n'), 0o644); err != nil {
+	if err := outputRoot.WriteFile(defaultReviewManifestName, append(manifestData, '\n'), 0o644); err != nil {
 		return nil, fmt.Errorf("write manifest JSON: %w", err)
 	}
 
@@ -194,7 +200,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(htmlPath, []byte(htmlContent), 0o644); err != nil {
+	if err := outputRoot.WriteFile(defaultReviewHTMLName, []byte(htmlContent), 0o644); err != nil {
 		return nil, fmt.Errorf("write review HTML: %w", err)
 	}
 
@@ -591,10 +597,15 @@ func SaveApprovals(path string, approvals map[string]bool) error {
 	if err != nil {
 		return fmt.Errorf("marshal approvals JSON: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	root, err := rootfs.New(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("open approvals directory: %w", err)
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".", 0o755); err != nil {
 		return fmt.Errorf("create approvals directory: %w", err)
 	}
-	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+	if err := root.WriteFile(filepath.Base(path), append(data, '\n'), 0o644); err != nil {
 		return fmt.Errorf("write approvals file: %w", err)
 	}
 	return nil

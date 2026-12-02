@@ -184,22 +184,43 @@ func startDetachedMaintenanceWorker() error {
 }
 
 func maintenanceWorkerEnvironment(environment []string) []string {
-	for _, credential := range []string{"ASC_WEB_SESSION", "ASC_WEB_BROKER_TOKEN"} {
-		environment = removeEnvironmentValue(environment, credential)
-	}
-	return setEnvironmentValue(environment, internalWorkerEnvVar, "1")
-}
-
-func removeEnvironmentValue(environment []string, key string) []string {
-	result := make([]string, 0, len(environment))
+	result := make([]string, 0, len(environment)+1)
 	for _, entry := range environment {
 		name, _, _ := strings.Cut(entry, "=")
-		if strings.EqualFold(name, key) {
+		if isSensitiveTelemetryWorkerEnvKey(name) {
 			continue
 		}
 		result = append(result, entry)
 	}
-	return result
+	return setEnvironmentValue(result, internalWorkerEnvVar, "1")
+}
+
+func isSensitiveTelemetryWorkerEnvKey(name string) bool {
+	for _, exact := range []string{
+		"ASC_WEB_SESSION",
+		"ASC_WEB_BROKER_TOKEN",
+		"ASC_PRIVATE_KEY",
+		"ASC_PRIVATE_KEY_B64",
+		"ASC_PRIVATE_KEY_PATH",
+		"ASC_BEARER_TOKEN",
+		"ASC_BEARER_TOKEN_COMMAND",
+		"ASC_KEY_ID",
+		"ASC_ISSUER_ID",
+		"ASC_SIGNING_SYNC_PASSWORD",
+		"ASC_ENCRYPTION_KEY",
+		"ASC_VENDOR_NUMBER",
+	} {
+		if strings.EqualFold(name, exact) {
+			return true
+		}
+	}
+	upper := strings.ToUpper(strings.TrimSpace(name))
+	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
+		if strings.HasPrefix(upper, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func setEnvironmentValue(environment []string, key, value string) []string {

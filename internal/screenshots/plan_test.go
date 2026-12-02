@@ -3,6 +3,7 @@ package screenshots
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,16 @@ func TestLoadPlan_MissingBundleID(t *testing.T) {
 		t.Fatal("expected error for missing bundle_id")
 	}
 	assertValidationCode(t, err, PlanErrMissingBundleID)
+}
+
+func TestLoadPlan_RejectsUnsafeBundleID(t *testing.T) {
+	t.Parallel()
+	for _, bad := range []string{"-flag", "com/example/app", "com.example app", "../evil"} {
+		path := writePlanFile(t, fmt.Sprintf(`{"version":1,"app":{"bundle_id":%q},"steps":[{"action":"launch"}]}`, bad))
+		if _, err := LoadPlan(path); err == nil {
+			t.Fatalf("expected unsafe bundle_id %q to be rejected", bad)
+		}
+	}
 }
 
 func TestLoadPlan_InvalidAction(t *testing.T) {

@@ -660,3 +660,56 @@ if [ -n "$out" ]; then cp "$AXE_TEMPLATE_PNG" "$out"; fi
 		})
 	}
 }
+
+func TestRunPlan_AxeProtectsLeadingDashArguments(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	binDir := t.TempDir()
+	axeLog := filepath.Join(t.TempDir(), "axe.log")
+	axeEnvLog := filepath.Join(t.TempDir(), "axe-env.log")
+	writeExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
+if [ "$1" = "simctl" ] && [ "$2" = "list" ]; then
+  printf '{"devices":{"runtime":[{"udid":"BOOTED-1","name":"iPhone 17","state":"Booted","isAvailable":true}]}}\n'
+fi
+`)
+	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
+printf '%s\n' "$*" >> "$AXE_LOG"
+printf '%s\n' "${ASC_PRIVATE_KEY:-}" >> "$AXE_ENV_LOG"
+`)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("AXE_LOG", axeLog)
+	t.Setenv("AXE_ENV_LOG", axeEnvLog)
+	t.Setenv("ASC_PRIVATE_KEY", "must-not-leak")
+
+	dashText := "-50%"
+	dashLabel := "-minus"
+	plan := &Plan{
+		Version: 1,
+		App:     PlanApp{BundleID: "com.example.app", OutputDir: t.TempDir()},
+		Steps: []PlanStep{
+			{Action: ActionType, Text: &dashText},
+			{Action: ActionTap, Label: &dashLabel},
+		},
+	}
+	if _, err := RunPlan(context.Background(), plan); err != nil {
+		t.Fatalf("RunPlan() error = %v", err)
+	}
+	data, err := os.ReadFile(axeLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envData, err := os.ReadFile(axeEnvLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(envData), "must-not-leak") {
+		t.Fatalf("expected ASC_PRIVATE_KEY to be stripped from axe env, got %q", string(envData))
+	}
+	got := strings.Split(strings.TrimSpace(string(data)), "\n")
+	want := []string{
+		"type --udid BOOTED-1 -- -50%",
+		"tap --label=-minus --udid BOOTED-1",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("axe calls = %q, want %q", got, want)
+	}
+}

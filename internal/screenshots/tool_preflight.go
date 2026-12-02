@@ -29,6 +29,7 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	command := exec.CommandContext(probeCtx, binary, "--version")
+	command.Env = sanitizedScreenshotChildEnv()
 	command.WaitDelay = time.Second
 	output := cappedMatrixBuffer{limit: 1024}
 	command.Stdout, command.Stderr = &output, io.Discard

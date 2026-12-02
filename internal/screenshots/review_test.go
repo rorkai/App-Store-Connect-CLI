@@ -381,3 +381,31 @@ func writeReviewImage(t *testing.T, path string, width, height int) {
 		t.Fatalf("WriteFile(%q) error: %v", path, err)
 	}
 }
+
+func TestGenerateReviewRefusesSymlinkedOutputManifest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks require elevated privileges on Windows")
+	}
+	framedDir := filepath.Join(t.TempDir(), "framed")
+	writeReviewImage(t, filepath.Join(framedDir, "en", "home.png"), 10, 10)
+	outputDir := filepath.Join(t.TempDir(), "review")
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(outputDir, defaultReviewManifestName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GenerateReview(context.Background(), ReviewRequest{
+		FramedDir: framedDir,
+		OutputDir: outputDir,
+	}); err == nil {
+		t.Fatal("expected symlinked manifest.json target to be rejected")
+	}
+	if got, err := os.ReadFile(outside); err != nil || string(got) != "keep" {
+		t.Fatalf("outside file modified or missing: content=%q err=%v", string(got), err)
+	}
+}

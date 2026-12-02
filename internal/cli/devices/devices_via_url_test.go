@@ -705,3 +705,29 @@ func TestDeviceURLProfileBoundsPendingCallbackTokens(t *testing.T) {
 		t.Fatalf("status=%d pending=%d", response.Code, len(server.callbackTokens))
 	}
 }
+
+func TestDeviceURLRejectsTerminalSequencesAndNeutralizesFormulas(t *testing.T) {
+	if _, _, err := requireCallbackUDID("ABCD\x1b]0;pwn\x07", "iPhone"); err == nil {
+		t.Fatal("expected callback UDID with escape sequence to be rejected")
+	}
+
+	path := filepath.Join(t.TempDir(), "devices.tsv")
+	records := []deviceBatchRecord{
+		{UDID: "ABCDEF0123456789", Name: "=cmd|'/C calc'!A0", Platform: "IOS"},
+		{UDID: "1234567890ABCDEF", Name: "iPhone 16 Pro", Platform: "IOS"},
+	}
+	if err := writeDeviceRegistrationBatch(path, records); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(raw)
+	if !strings.Contains(content, "'=cmd|'/C calc'!A0") {
+		t.Fatalf("expected formula-leading name to be neutralized, got %q", content)
+	}
+	if !strings.Contains(content, "iPhone 16 Pro") {
+		t.Fatalf("expected ordinary name to remain intact, got %q", content)
+	}
+}

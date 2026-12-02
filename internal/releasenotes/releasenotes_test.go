@@ -1,6 +1,9 @@
 package releasenotes
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestFormatNotes_Plain(t *testing.T) {
 	notes, err := FormatNotes([]Commit{
@@ -55,5 +58,19 @@ func TestTruncateNotes_ZeroMaxChars_EmptyInput(t *testing.T) {
 	}
 	if out != "" {
 		t.Fatalf("out = %q, want empty string", out)
+	}
+}
+
+func TestCleanGitRepoEnvStripsCredentialsAndOverrides(t *testing.T) {
+	got := cleanGitRepoEnv([]string{
+		"GIT_DIR=/tmp/evil",
+		"ASC_PRIVATE_KEY=secret",
+		"ASC_BEARER_TOKEN=secret",
+		"ASC_WEB_SESSION=secret",
+		"PATH=/usr/bin",
+	})
+	want := []string{"PATH=/usr/bin"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("cleanGitRepoEnv() = %v, want %v", got, want)
 	}
 }

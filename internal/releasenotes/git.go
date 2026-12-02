@@ -19,7 +19,7 @@ func LatestTagMatching(ctx context.Context, repoDir, pattern, until string) (str
 		return "", errGitNotFound
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "describe", "--tags", "--abbrev=0", "--match", pattern, "--end-of-options", until)
+	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "describe", "--tags", "--abbrev=0", "--match", pattern, "--end-of-options", until)
 	if strings.TrimSpace(repoDir) != "" {
 		cmd.Dir = repoDir
 	}
@@ -62,6 +62,8 @@ func ListCommits(ctx context.Context, repoDir, since, until string, includeMerge
 	const pretty = "--pretty=format:%h%x00%s"
 
 	args := []string{
+		"-c", "core.fsmonitor=false",
+		"-c", "core.untrackedCache=false",
 		"log",
 		"--reverse",
 		"--no-color",
@@ -130,6 +132,7 @@ func ListCommits(ctx context.Context, repoDir, since, until string, includeMerge
 func cleanGitRepoEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
 		switch {
 		case strings.HasPrefix(kv, "GIT_DIR="):
 			continue
@@ -139,8 +142,37 @@ func cleanGitRepoEnv(env []string) []string {
 			continue
 		case strings.HasPrefix(kv, "GIT_COMMON_DIR="):
 			continue
+		case isSensitiveReleaseNotesEnvKey(name):
+			continue
 		}
 		out = append(out, kv)
 	}
 	return out
+}
+
+func isSensitiveReleaseNotesEnvKey(name string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(name))
+	for _, exact := range []string{
+		"ASC_PRIVATE_KEY",
+		"ASC_PRIVATE_KEY_B64",
+		"ASC_PRIVATE_KEY_PATH",
+		"ASC_BEARER_TOKEN",
+		"ASC_BEARER_TOKEN_COMMAND",
+		"ASC_KEY_ID",
+		"ASC_ISSUER_ID",
+		"ASC_SIGNING_SYNC_PASSWORD",
+		"ASC_ENCRYPTION_KEY",
+		"ASC_WEB_SESSION",
+		"ASC_WEB_BROKER_TOKEN",
+	} {
+		if upper == exact {
+			return true
+		}
+	}
+	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
+		if strings.HasPrefix(upper, prefix) {
+			return true
+		}
+	}
+	return false
 }
