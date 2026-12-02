@@ -187,6 +187,22 @@ func TestRuntimeFailureContextClassifiesLowCardinalityFailures(t *testing.T) {
 			wantStatus:  503,
 		},
 		{
+			name:        "local lookup finds no such resource",
+			err:         shared.WithDiagnostic(errors.New("no matching item"), shared.DiagnosticResourceNotFound, ""),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageExecution,
+			wantOutcome: telemetry.OutcomeNotFound,
+		},
+		{
+			name:        "local check finds the resource already exists",
+			err:         shared.WithDiagnostic(errors.New("item already exists"), shared.DiagnosticResourceConflict, ""),
+			exitCode:    ExitError,
+			wantKind:    telemetry.ErrorKindOther,
+			wantStage:   telemetry.FailureStageExecution,
+			wantOutcome: telemetry.OutcomeConflict,
+		},
+		{
 			name:        "cancelled command",
 			err:         context.Canceled,
 			exitCode:    ExitError,

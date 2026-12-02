@@ -885,6 +885,10 @@ func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventCon
 		return telemetry.OutcomeNotFound
 	case exitCode == ExitConflict:
 		return telemetry.OutcomeConflict
+	case eventContext.DiagnosticCode == string(shared.DiagnosticResourceNotFound):
+		return telemetry.OutcomeNotFound
+	case eventContext.DiagnosticCode == string(shared.DiagnosticResourceConflict):
+		return telemetry.OutcomeConflict
 	case errors.Is(err, context.DeadlineExceeded), eventContext.FailureStage == telemetry.FailureStageRequest:
 		return telemetry.OutcomeTransportError
 	default:
