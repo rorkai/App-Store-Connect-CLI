@@ -773,18 +773,18 @@ func resolveQueryCanonicalBoost(queryTokens []string) canonicalBoostRule {
 	if releaseDashboardIntent(queryTokens) {
 		return canonicalBoostRule{target: "asc status", reason: "canonical:release-status"}
 	}
+	var matching []canonicalIntentRule
 	if statusQueryIntent(queryTokens) && !mutationQueryIntent(queryTokens) {
 		if tokenContains(queryTokens, "phased") && tokenContains(queryTokens, "release") {
-			return canonicalBoostRule{target: "asc versions phased-release view", reason: "canonical:phased-release-status"}
+			matching = append(matching, canonicalIntentRule{command: "asc versions phased-release view", reason: "canonical:phased-release-status"})
 		}
 		if tokenContains(queryTokens, "beta") && tokenContains(queryTokens, "review") {
-			return canonicalBoostRule{target: "asc builds beta-app-review-submission view", reason: "canonical:beta-review-status"}
+			matching = append(matching, canonicalIntentRule{command: "asc builds beta-app-review-submission view", reason: "canonical:beta-review-status"})
 		}
 	}
 	if tokenContains(queryTokens, "upload") && tokenContains(queryTokens, "build") {
-		return canonicalBoostRule{}
+		return canonicalBoostRule{rules: matching}
 	}
-	var matching []canonicalIntentRule
 	for _, rule := range canonicalIntentRules {
 		if tokenContainsAny(queryTokens, rule.actions) && tokenContainsAny(queryTokens, rule.subjects) {
 			matching = append(matching, rule)

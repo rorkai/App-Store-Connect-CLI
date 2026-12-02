@@ -445,3 +445,24 @@ func TestScoreCommandDocsMatchesPerDocScoring(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalBoostKeepsStatusTargetsAlongsideOtherIntents(t *testing.T) {
+	tests := []struct {
+		query   []string
+		command string
+		reason  string
+	}{
+		{[]string{"check", "phased", "release", "app"}, "asc versions phased-release view", "canonical:phased-release-status"},
+		{[]string{"check", "phased", "release", "app"}, "asc publish appstore", "canonical:appstore-publish"},
+		{[]string{"status", "beta", "review", "phased", "release"}, "asc versions phased-release view", "canonical:phased-release-status"},
+		{[]string{"status", "beta", "review", "phased", "release"}, "asc builds beta-app-review-submission view", "canonical:beta-review-status"},
+	}
+	for _, test := range tests {
+		t.Run(strings.Join(test.query, "-")+"/"+test.command, func(t *testing.T) {
+			boost, reason := resolveQueryCanonicalBoost(test.query).match(test.command)
+			if boost != canonicalIntentBoost || reason != test.reason {
+				t.Fatalf("match(%q) = %d, %q; want %d, %q", test.command, boost, reason, canonicalIntentBoost, test.reason)
+			}
+		})
+	}
+}
