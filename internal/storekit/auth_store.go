@@ -36,6 +36,29 @@ type credentialPayload struct {
 	BundleID       string `json:"bundle_id"`
 }
 
+// ErrCredentialsNotFound reports that no stored StoreKit credential matches the
+// requested profile, or the default when none is requested.
+var ErrCredentialsNotFound = errors.New("StoreKit credentials not found")
+
+// ErrMissingCredentials marks a command that has no usable StoreKit credential
+// source. The CLI maps it to the authentication exit code.
+var ErrMissingCredentials = errors.New("missing StoreKit credentials")
+
+type credentialsNotFoundError struct {
+	profile string
+}
+
+func (e credentialsNotFoundError) Error() string {
+	if strings.TrimSpace(e.profile) != "" {
+		return fmt.Sprintf("StoreKit credentials not found for profile %q", e.profile)
+	}
+	return "default StoreKit credentials not found"
+}
+
+func (e credentialsNotFoundError) Is(target error) bool {
+	return target == ErrCredentialsNotFound
+}
+
 // ShouldBypassKeychain reports whether StoreKit keychain access is disabled.
 func ShouldBypassKeychain() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(storeKitBypassKeychainEnvVar))) {
@@ -157,13 +180,13 @@ func GetCredentialsWithSource(profile string) (Credentials, string, error) {
 				if !errors.Is(configErr, config.ErrNotFound) {
 					return Credentials{}, "", configErr
 				}
-				return Credentials{}, "", fmt.Errorf("StoreKit credentials not found for profile %q", profile)
+				return Credentials{}, "", credentialsNotFoundError{profile: profile}
 			}
 			if configCredential, configErr := getCredentialFromConfig(""); configErr == nil {
 				return configCredential.Credentials, "config", nil
 			}
 			if len(credentials) > 0 {
-				return Credentials{}, "", fmt.Errorf("default StoreKit credentials not found")
+				return Credentials{}, "", credentialsNotFoundError{}
 			}
 		} else if !isKeyringUnavailable(err) {
 			return Credentials{}, "", err
@@ -623,9 +646,9 @@ func getCredentialFromConfig(profile string) (StoredCredential, error) {
 		return selected, nil
 	}
 	if strings.TrimSpace(profile) != "" {
-		return StoredCredential{}, fmt.Errorf("StoreKit credentials not found for profile %q", profile)
+		return StoredCredential{}, credentialsNotFoundError{profile: profile}
 	}
-	return StoredCredential{}, fmt.Errorf("default StoreKit credentials not found")
+	return StoredCredential{}, credentialsNotFoundError{}
 }
 
 func loadConfigWithPath() (*config.Config, string, error) {

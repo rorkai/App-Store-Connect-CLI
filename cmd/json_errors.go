@@ -24,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
 const errorFormatFlagName = "error-format"
@@ -144,6 +145,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		kind, message, hint = "authentication_required", "Authentication or authorization failed.", "Check the active credentials with asc auth status and verify access to the selected resource."
 		if errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, appleads.ErrOAuthCredentialsRejected) {
 			hint = "Check Apple Ads credentials with asc ads auth status. Verify the ASC_ADS_* settings or configure a profile with asc ads auth login."
+		}
+		if errors.Is(err, storekit.ErrMissingCredentials) {
+			hint = "Check StoreKit credentials with asc storekit auth status. Verify the ASC_STOREKIT_* settings or configure a profile with asc storekit auth login."
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."

@@ -3,12 +3,14 @@ package storekit
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -68,6 +70,9 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 		}
 		credentials, _, err := storekitapi.GetCredentialsWithSource(profile)
 		if err != nil {
+			if isMissingCredentials(err) {
+				err = missingCredentialsError(err)
+			}
 			return storekitapi.Credentials{}, "", err
 		}
 		credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
@@ -89,6 +94,9 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 	}
 	credentials, source, err := storekitapi.GetCredentialsWithSource("")
 	if err != nil {
+		if isMissingCredentials(err) {
+			err = missingCredentialsError(fmt.Errorf("%w; %s", err, credentialsRemediation))
+		}
 		return storekitapi.Credentials{}, "", err
 	}
 	credentials.BundleID = resolveBundleID(flags.BundleID, credentials.BundleID)
@@ -96,6 +104,21 @@ func resolveCredentialsWithSource(flags commonFlags) (storekitapi.Credentials, s
 		return storekitapi.Credentials{}, "", fmt.Errorf("--bundle-id is required (or set ASC_STOREKIT_BUNDLE_ID or store it in the StoreKit profile)")
 	}
 	return credentials, source, nil
+}
+
+// credentialsRemediation tells a first-run caller how to authenticate when no
+// StoreKit credential source is configured.
+const credentialsRemediation = "run 'asc storekit auth login' to store StoreKit credentials, set ASC_STOREKIT_* environment credentials, or pass --storekit-profile"
+
+func isMissingCredentials(err error) bool {
+	return errors.Is(err, storekitapi.ErrCredentialsNotFound) || errors.Is(err, config.ErrNotFound)
+}
+
+// missingCredentialsError classifies err as missing StoreKit authentication
+// without changing its message. It deliberately avoids shared.ErrMissingAuth,
+// whose rendered hint points at App Store Connect credentials.
+func missingCredentialsError(err error) error {
+	return shared.NewErrorWithCause(err, storekitapi.ErrMissingCredentials)
 }
 
 func credentialsFromEnvironment() (storekitapi.Credentials, bool, error) {
