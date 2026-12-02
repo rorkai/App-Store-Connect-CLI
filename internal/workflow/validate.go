@@ -15,6 +15,7 @@ type ValidationCode string
 
 const (
 	ErrAmbiguousEnv                ValidationCode = "ambiguous_env"
+	ErrInvalidEnvKey               ValidationCode = "invalid_env_key"
 	ErrNoWorkflows                 ValidationCode = "no_workflows"
 	ErrInvalidWorkflowName         ValidationCode = "invalid_workflow_name"
 	ErrEmptySteps                  ValidationCode = "empty_steps"
@@ -72,6 +73,17 @@ func Validate(def *Definition) []*ValidationError {
 	validateEnv := func(env map[string]string, path, workflow string, step int) {
 		if previous, key, ambiguous := ambiguousEnvironmentKeys(env); ambiguous {
 			errs = append(errs, &ValidationError{Code: ErrAmbiguousEnv, Path: path, Workflow: workflow, Step: step, Message: fmt.Sprintf("%s has ambiguous environment keys %q and %q on Windows", path, previous, key)})
+		}
+		for _, key := range slices.Sorted(maps.Keys(env)) {
+			if !stepIfName.MatchString(key) || isBlockedShellStartupEnvKey(key) {
+				errs = append(errs, &ValidationError{
+					Code:     ErrInvalidEnvKey,
+					Path:     path,
+					Workflow: workflow,
+					Step:     step,
+					Message:  fmt.Sprintf("%s contains disallowed environment key %q", path, key),
+				})
+			}
 		}
 	}
 	validateEnv(def.Env, "env", "", 0)

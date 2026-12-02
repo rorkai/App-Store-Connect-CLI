@@ -115,3 +115,113 @@ func TestRun_NumericOutputInterpolatesUnchanged(t *testing.T) {
 		t.Fatalf("expected interpolated command to receive 42, got %q", stdout)
 	}
 }
+
+func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
+	outputs := map[string]map[string]string{
+		"fetch": {
+			"val":   "1; touch /tmp/pwn #",
+			"sub":   "$(touch /tmp/pwn)",
+			"q":     "a'b\"$HOME`id`",
+			"break": "safe\nEOF\n$(touch /tmp/pwn)",
+		},
+	}
+
+	tests := []struct {
+		name    string
+		cmd     string
+		want    string
+		wantErr string
+	}{
+		{
+			name: "apostrophe inside hash comment does not desync single quote state",
+			cmd:  "# don't skip this\necho ${steps.fetch.val}",
+			want: "# don't skip this\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "double quote inside hash comment does not desync double quote state",
+			cmd:  "# \"unmatched\necho ${steps.fetch.val}",
+			want: "# \"unmatched\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "hash mid-word is not treated as comment",
+			cmd:  "echo foo#'bar'\necho ${steps.fetch.val}",
+			want: "echo foo#'bar'\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "ANSI-C quote with escaped single quote does not desync outer quotes",
+			cmd:  "printf $'don\\'t\\n'; echo ${steps.fetch.val}",
+			want: "printf $'don\\'t\\n'; echo '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "nested single quotes inside double-quoted command substitution do not desync outer quotes",
+			cmd:  `msg="$(echo 'a"b')"; echo ${steps.fetch.val}`,
+			want: `msg="$(echo 'a"b')"; echo '1; touch /tmp/pwn #'`,
+		},
+		{
+			name: "double quoted output inside command substitution",
+			cmd:  "msg=\"$(echo \"${steps.fetch.q}\")\"",
+			want: "msg=\"$(echo \"a'b\\\"\\$HOME\\`id\\`\")\"",
+		},
+		{
+			name: "single quoted heredoc keeps value literal",
+			cmd:  "cat <<'EOF'\n${steps.fetch.sub}\nEOF\n",
+			want: "cat <<'EOF'\n$(touch /tmp/pwn)\nEOF\n",
+		},
+		{
+			name:    "single quoted heredoc rejects delimiter breakout",
+			cmd:     "cat <<'EOF'\n${steps.fetch.break}\nEOF\n",
+			wantErr: "heredoc",
+		},
+		{
+			name:    "unquoted heredoc is rejected",
+			cmd:     "cat <<EOF\n${steps.fetch.sub}\nEOF\n",
+			wantErr: "unquoted heredoc",
+		},
+		{
+			name:    "tab-stripped unquoted heredoc is rejected",
+			cmd:     "cat <<-EOF\n\t${steps.fetch.sub}\n\tEOF\n",
+			wantErr: "unquoted heredoc",
+		},
+		{
+			name: "here-string is not a heredoc",
+			cmd:  "cat <<< ${steps.fetch.sub}",
+			want: "cat <<< '$(touch /tmp/pwn)'",
+		},
+		{
+			name:    "backtick command substitution is rejected",
+			cmd:     "msg=`echo ${steps.fetch.sub}`",
+			wantErr: "backtick",
+		},
+		{
+			name:    "step output inside ANSI-C quote is rejected",
+			cmd:     "echo $'${steps.fetch.val}'",
+			wantErr: "ANSI-C",
+		},
+		{
+			name:    "step output inside shell comment is rejected",
+			cmd:     "# ${steps.fetch.val}\necho ok",
+			wantErr: "comment",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := interpolateCommand(tc.cmd, outputs)
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("interpolateCommand() = %q, want error containing %q", got, tc.wantErr)
+				}
+				if !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("interpolateCommand() unexpected error: %v", err)
+			}
+			if tc.want != "" && got != tc.want {
+				t.Fatalf("interpolateCommand() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

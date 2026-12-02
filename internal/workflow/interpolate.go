@@ -52,7 +52,15 @@ func interpolateStepOutputs(input string, outputs map[string]map[string]string, 
 
 		b.WriteString(input[last:match[0]])
 		if shellEscape {
-			b.WriteString(escapeShellValue(value, shellQuoteContextAt(input, match[0])))
+			ctx, err := shellContextAt(input, match[0])
+			if err != nil {
+				return "", err
+			}
+			escaped, err := escapeShellContextValue(value, ctx)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(escaped)
 		} else {
 			b.WriteString(value)
 		}
@@ -68,48 +76,366 @@ const (
 	shellQuoteContextNone shellQuoteContext = iota
 	shellQuoteContextSingle
 	shellQuoteContextDouble
+	shellQuoteContextQuotedHeredoc
 )
 
-func shellQuoteContextAt(input string, pos int) shellQuoteContext {
-	ctx := shellQuoteContextNone
-	escaped := false
+type shellLexMode int
 
-	for i := 0; i < pos; i++ {
+const (
+	shellLexNone shellLexMode = iota
+	shellLexSingle
+	shellLexDouble
+	shellLexAnsiC
+	shellLexBacktick
+)
+
+type shellLexFrame struct {
+	mode       shellLexMode
+	escaped    bool
+	inSubshell bool
+	parenDepth int
+}
+
+type shellHeredocSpec struct {
+	delimiter string
+	quoted    bool
+	stripTabs bool
+}
+
+type shellContext struct {
+	kind             shellQuoteContext
+	heredocDelimiter string
+	stripTabs        bool
+}
+
+func shellContextAt(input string, pos int) (shellContext, error) {
+	stack := []shellLexFrame{{mode: shellLexNone}}
+	var pendingHeredocs []shellHeredocSpec
+
+	i := 0
+	for i < pos {
+		frame := &stack[len(stack)-1]
 		ch := input[i]
 
-		switch ctx {
-		case shellQuoteContextNone:
-			if escaped {
-				escaped = false
-				continue
-			}
-			switch ch {
-			case '\\':
-				escaped = true
-			case '\'':
-				ctx = shellQuoteContextSingle
-			case '"':
-				ctx = shellQuoteContextDouble
-			}
-		case shellQuoteContextSingle:
+		switch frame.mode {
+		case shellLexSingle:
 			if ch == '\'' {
-				ctx = shellQuoteContextNone
+				frame.mode = shellLexNone
 			}
-		case shellQuoteContextDouble:
-			if escaped {
-				escaped = false
+			i++
+		case shellLexAnsiC:
+			if frame.escaped {
+				frame.escaped = false
+				i++
+				continue
+			}
+			if ch == '\\' {
+				frame.escaped = true
+				i++
+				continue
+			}
+			if ch == '\'' {
+				frame.mode = shellLexNone
+			}
+			i++
+		case shellLexBacktick:
+			if frame.escaped {
+				frame.escaped = false
+				i++
+				continue
+			}
+			if ch == '\\' {
+				frame.escaped = true
+				i++
+				continue
+			}
+			if ch == '`' {
+				stack = stack[:len(stack)-1]
+			}
+			i++
+		case shellLexDouble:
+			if frame.escaped {
+				frame.escaped = false
+				i++
+				continue
+			}
+			if ch == '\\' {
+				frame.escaped = true
+				i++
+				continue
+			}
+			if ch == '"' {
+				frame.mode = shellLexNone
+				i++
+				continue
+			}
+			if ch == '`' {
+				stack = append(stack, shellLexFrame{mode: shellLexBacktick})
+				i++
+				continue
+			}
+			if ch == '$' && i+1 < pos && input[i+1] == '(' {
+				stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
+				i += 2
+				continue
+			}
+			i++
+		case shellLexNone:
+			if frame.escaped {
+				frame.escaped = false
+				i++
 				continue
 			}
 			switch ch {
 			case '\\':
-				escaped = true
+				frame.escaped = true
+				i++
+			case '\'':
+				frame.mode = shellLexSingle
+				i++
 			case '"':
-				ctx = shellQuoteContextNone
+				frame.mode = shellLexDouble
+				i++
+			case '`':
+				stack = append(stack, shellLexFrame{mode: shellLexBacktick})
+				i++
+			case '$':
+				if i+1 < pos && input[i+1] == '\'' {
+					frame.mode = shellLexAnsiC
+					i += 2
+					continue
+				}
+				if i+1 < pos && input[i+1] == '(' {
+					stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
+					i += 2
+					continue
+				}
+				i++
+			case '(':
+				if frame.inSubshell {
+					frame.parenDepth++
+				}
+				i++
+			case ')':
+				if frame.inSubshell {
+					frame.parenDepth--
+					if frame.parenDepth == 0 {
+						stack = stack[:len(stack)-1]
+					}
+				}
+				i++
+			case '#':
+				if isShellCommentStart(input, i) {
+					for i < pos && input[i] != '\n' {
+						i++
+					}
+					if i == pos {
+						return shellContext{}, fmt.Errorf("cannot interpolate step output inside a shell comment")
+					}
+					continue
+				}
+				i++
+			case '<':
+				if spec, nextIdx, ok := parseHeredocSpec(input, i, pos); ok {
+					pendingHeredocs = append(pendingHeredocs, spec)
+					i = nextIdx
+					continue
+				}
+				i++
+			case '\n':
+				i++
+				if len(pendingHeredocs) > 0 {
+					ctx, nextIdx, matched, err := scanHeredocsBeforePos(input, i, pos, pendingHeredocs)
+					pendingHeredocs = nil
+					if err != nil {
+						return shellContext{}, err
+					}
+					if matched {
+						return ctx, nil
+					}
+					i = nextIdx
+				}
+			default:
+				i++
 			}
 		}
 	}
 
-	return ctx
+	top := stack[len(stack)-1]
+	switch top.mode {
+	case shellLexSingle:
+		return shellContext{kind: shellQuoteContextSingle}, nil
+	case shellLexDouble:
+		return shellContext{kind: shellQuoteContextDouble}, nil
+	case shellLexAnsiC:
+		return shellContext{}, fmt.Errorf("cannot interpolate step output inside ANSI-C $'...' quoting")
+	case shellLexBacktick:
+		return shellContext{}, fmt.Errorf("cannot interpolate step output inside backtick command substitution; use $(...) instead")
+	default:
+		return shellContext{kind: shellQuoteContextNone}, nil
+	}
+}
+
+func isShellCommentStart(input string, idx int) bool {
+	if idx == 0 {
+		return true
+	}
+	switch input[idx-1] {
+	case ' ', '\t', '\n', '\r', ';', '&', '|', '(', ')', '{', '}':
+		return true
+	default:
+		return false
+	}
+}
+
+func parseHeredocSpec(input string, idx, pos int) (shellHeredocSpec, int, bool) {
+	if idx+1 >= pos || input[idx] != '<' || input[idx+1] != '<' {
+		return shellHeredocSpec{}, idx, false
+	}
+	// Here-strings (<<<) are single words, not heredocs.
+	if idx+2 < len(input) && input[idx+2] == '<' {
+		return shellHeredocSpec{}, idx, false
+	}
+
+	j := idx + 2
+	stripTabs := false
+	if j < pos && input[j] == '-' {
+		stripTabs = true
+		j++
+	}
+	for j < pos && (input[j] == ' ' || input[j] == '\t') {
+		j++
+	}
+	if j >= pos || input[j] == '\n' {
+		return shellHeredocSpec{}, idx, false
+	}
+
+	var delim strings.Builder
+	quoted := false
+	inSingle := false
+	inDouble := false
+	escaped := false
+
+	for j < pos {
+		ch := input[j]
+		if escaped {
+			delim.WriteByte(ch)
+			escaped = false
+			j++
+			continue
+		}
+		if inSingle {
+			if ch == '\'' {
+				inSingle = false
+			} else {
+				delim.WriteByte(ch)
+			}
+			j++
+			continue
+		}
+		if inDouble {
+			switch ch {
+			case '\\':
+				escaped = true
+				quoted = true
+			case '"':
+				inDouble = false
+			default:
+				delim.WriteByte(ch)
+			}
+			j++
+			continue
+		}
+		switch ch {
+		case ' ', '\t', '\n', '\r', ';', '&', '|', '<', '>', '(', ')':
+			return shellHeredocSpec{delimiter: delim.String(), quoted: quoted, stripTabs: stripTabs}, j, delim.Len() > 0
+		case '\'':
+			quoted = true
+			inSingle = true
+			j++
+		case '"':
+			quoted = true
+			inDouble = true
+			j++
+		case '\\':
+			quoted = true
+			escaped = true
+			j++
+		default:
+			delim.WriteByte(ch)
+			j++
+		}
+	}
+	return shellHeredocSpec{delimiter: delim.String(), quoted: quoted, stripTabs: stripTabs}, j, delim.Len() > 0
+}
+
+func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpec) (shellContext, int, bool, error) {
+	idx := start
+	for _, spec := range specs {
+		closed := false
+		for idx <= pos {
+			lineStart := idx
+			nextNL := strings.IndexByte(input[lineStart:], '\n')
+			var lineEnd int
+			var nextLineStart int
+			if nextNL < 0 {
+				lineEnd = len(input)
+				nextLineStart = len(input) + 1
+			} else {
+				lineEnd = lineStart + nextNL
+				nextLineStart = lineEnd + 1
+			}
+			candidate := input[lineStart:lineEnd]
+			if spec.stripTabs {
+				candidate = strings.TrimLeft(candidate, "\t")
+			}
+			if candidate == spec.delimiter && lineEnd < pos {
+				idx = nextLineStart
+				closed = true
+				break
+			}
+			if lineEnd >= pos {
+				if !spec.quoted {
+					return shellContext{}, idx, true, fmt.Errorf("cannot interpolate step output inside an unquoted heredoc (<<%s); quote the delimiter (<<'%s') or pass the value via step env", spec.delimiter, spec.delimiter)
+				}
+				return shellContext{
+					kind:             shellQuoteContextQuotedHeredoc,
+					heredocDelimiter: spec.delimiter,
+					stripTabs:        spec.stripTabs,
+				}, idx, true, nil
+			}
+			idx = nextLineStart
+		}
+		if !closed {
+			if !spec.quoted {
+				return shellContext{}, idx, true, fmt.Errorf("cannot interpolate step output inside an unquoted heredoc (<<%s); quote the delimiter (<<'%s') or pass the value via step env", spec.delimiter, spec.delimiter)
+			}
+			return shellContext{
+				kind:             shellQuoteContextQuotedHeredoc,
+				heredocDelimiter: spec.delimiter,
+				stripTabs:        spec.stripTabs,
+			}, idx, true, nil
+		}
+	}
+	return shellContext{}, idx, false, nil
+}
+
+func escapeShellContextValue(value string, ctx shellContext) (string, error) {
+	switch ctx.kind {
+	case shellQuoteContextQuotedHeredoc:
+		for _, line := range strings.Split(value, "\n") {
+			candidate := line
+			if ctx.stripTabs {
+				candidate = strings.TrimLeft(candidate, "\t")
+			}
+			if candidate == ctx.heredocDelimiter {
+				return "", fmt.Errorf("cannot interpolate step output containing heredoc closing delimiter %q; pass the value via step env", ctx.heredocDelimiter)
+			}
+		}
+		return value, nil
+	default:
+		return escapeShellValue(value, ctx.kind), nil
+	}
 }
 
 func escapeShellValue(value string, ctx shellQuoteContext) string {

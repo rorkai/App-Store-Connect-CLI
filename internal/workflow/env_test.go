@@ -356,3 +356,47 @@ func TestRunShellCommand_NoSupportedShellFound(t *testing.T) {
 		t.Fatalf("expected 'no supported shell' error, got %v", err)
 	}
 }
+
+func TestBuildEnvSlice_StripsBashStartupExecutionVars(t *testing.T) {
+	t.Setenv("BASH_ENV", "/tmp/evil")
+	t.Setenv("ENV", "/tmp/evil-sh")
+	t.Setenv("SHELLOPTS", "xtrace")
+	t.Setenv("BASHOPTS", "extdebug")
+	t.Setenv("PS4", "$(touch /tmp/pwn)")
+	t.Setenv("BASH_FUNC_asc%%", "() { :; }")
+
+	slice := buildEnvSlice(map[string]string{
+		"BASH_ENV":          "/tmp/override",
+		"ENV":               "/tmp/override-sh",
+		"SHELLOPTS":         "xtrace",
+		"BASHOPTS":          "extdebug",
+		"PS4":               "$(touch /tmp/pwn)",
+		"BASH_FUNC_asc%%":   "() { :; }",
+		"WORKFLOW_SAFE_KEY": "ok",
+	})
+
+	var sawSafe bool
+	for _, entry := range slice {
+		key, _, _ := strings.Cut(entry, "=")
+		switch {
+		case key == "BASH_ENV", key == "ENV", key == "SHELLOPTS", key == "BASHOPTS", key == "PS4", strings.HasPrefix(key, "BASH_FUNC_"):
+			t.Fatalf("expected %s to be stripped from env, got %q", key, entry)
+		case entry == "WORKFLOW_SAFE_KEY=ok":
+			sawSafe = true
+		}
+	}
+	if !sawSafe {
+		t.Fatal("expected WORKFLOW_SAFE_KEY=ok to remain in env")
+	}
+}
+
+func TestParseParams_RejectsInvalidVariableNames(t *testing.T) {
+	for _, input := range []string{"BASH_FUNC_asc%%=() { :; }", "-BAD=1", "123=abc", "bad key=1"} {
+		if _, err := ParseParams([]string{input}); err == nil {
+			t.Errorf("ParseParams(%q) = nil, want error", input)
+		}
+	}
+	if got, err := ParseParams([]string{"_VALID_1=ok"}); err != nil || got["_VALID_1"] != "ok" {
+		t.Fatalf("ParseParams valid name = (%v, %v), want _VALID_1=ok", got, err)
+	}
+}
