@@ -94,7 +94,7 @@ func ResolveAppIDByExactBundleID(ctx context.Context, client appLookupClient, bu
 }
 
 func appNotFoundError(err error) error {
-	return WithDiagnostic(NewValidationError(err), DiagnosticResourceNotFound, "--app")
+	return WithDiagnostic(NewValidationError(NewErrorWithCause(err, asc.ErrNotFound)), DiagnosticResourceNotFound, "--app")
 }
 
 func findAppIDByExactBundleID(ctx context.Context, client appLookupClient, bundleID string) (string, error) {

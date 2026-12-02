@@ -157,7 +157,7 @@ func resolveWebAppDeleteTarget(ctx context.Context, client *webcore.Client, sele
 		return "", nil, withWebAuthHint(err, "web apps delete")
 	}
 	if app == nil || strings.TrimSpace(app.Data.ID) == "" {
-		return "", nil, webAppDeleteRefusal(fmt.Errorf("web apps delete failed: app %q not found by exact bundle ID; pass the App Store Connect app ID", selector), shared.DiagnosticResourceNotFound)
+		return "", nil, webAppDeleteRefusal(shared.NewErrorWithCause(fmt.Errorf("web apps delete failed: app %q not found by exact bundle ID; pass the App Store Connect app ID", selector), asc.ErrNotFound), shared.DiagnosticResourceNotFound)
 	}
 	actualBundleID := webAppAttrString(app, "bundleId")
 	if actualBundleID == "" {

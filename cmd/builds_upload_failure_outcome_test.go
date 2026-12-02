@@ -191,7 +191,7 @@ func TestRunPublishTestFlightUnknownGroupIsResourceNotFound(t *testing.T) {
 	if !strings.Contains(stderr, `beta group "Missing" not found`) {
 		t.Fatalf("stderr = %q, want group-not-found message", stderr)
 	}
-	if outcome.exitCode != ExitError ||
+	if outcome.exitCode != ExitNotFound ||
 		outcome.context.OutcomeKind != telemetry.OutcomeExpectedNegative ||
 		outcome.context.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
 		outcome.context.FailureParameter != "--group" {

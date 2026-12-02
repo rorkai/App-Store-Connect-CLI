@@ -266,6 +266,7 @@ func TestVersionLocalizationUploadsCheckAppOwnership(t *testing.T) {
 		matching     bool
 		envApp       string
 		wantError    string
+		wantCode     int // zero: cmd.ExitError
 		wantRequests int
 	}{
 		{
@@ -291,6 +292,7 @@ func TestVersionLocalizationUploadsCheckAppOwnership(t *testing.T) {
 			args:         []string{"localizations", "upload", "--version", "ver-1", "--path", inputPath},
 			envApp:       "com.example.missing",
 			wantError:    `no app found for bundle ID "com.example.missing" (exact match required)`,
+			wantCode:     cmd.ExitNotFound,
 			wantRequests: 1,
 		},
 		{
@@ -298,6 +300,7 @@ func TestVersionLocalizationUploadsCheckAppOwnership(t *testing.T) {
 			args:         []string{"app-setup", "localizations", "upload", "--version", "ver-1", "--path", inputPath},
 			envApp:       "com.example.missing",
 			wantError:    `no app found for bundle ID "com.example.missing" (exact match required)`,
+			wantCode:     cmd.ExitNotFound,
 			wantRequests: 1,
 		},
 	} {
@@ -330,7 +333,7 @@ func TestVersionLocalizationUploadsCheckAppOwnership(t *testing.T) {
 				if wantError == "" {
 					wantError = `belongs to app "9876543210", not "1234567890"`
 				}
-				if code != cmd.ExitError || stdout != "" || !strings.Contains(stderr, wantError) {
+				if code != cmp.Or(test.wantCode, cmd.ExitError) || stdout != "" || !strings.Contains(stderr, wantError) {
 					t.Fatalf("exit=%d stdout=%q stderr=%q, want %q", code, stdout, stderr, wantError)
 				}
 				wantRequests := test.wantRequests
@@ -474,7 +477,7 @@ func TestLocalizationsMutationsRejectMissingConfiguredBundleBeforeVersionLookup(
 			args := []string{"localizations", command, "--version", "1.17.0", "--platform", "IOS", "--locale", "en-US", "--description", "Description", "--output", "json"}
 			var code int
 			stdout, stderr := captureOutput(t, func() { code = cmd.Run(args, "test") })
-			if code != cmd.ExitError || stdout != "" || !strings.Contains(stderr, `no app found for bundle ID "com.example.missing" (exact match required)`) {
+			if code != cmd.ExitNotFound || stdout != "" || !strings.Contains(stderr, `no app found for bundle ID "com.example.missing" (exact match required)`) {
 				t.Fatalf("missing configured bundle: exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 			}
 			if len(requests) != 1 || slices.ContainsFunc(requests, func(request string) bool {

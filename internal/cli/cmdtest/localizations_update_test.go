@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -802,11 +803,12 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 		versionApp           string
 		localizationResponse string
 		wantError            string
+		wantCode             int // zero: cmd.ExitError
 		wantRequests         int
 	}{
 		{name: "ASC_APP_ID mismatch", versionApp: "9876543210", wantError: `belongs to app "9876543210", not "1234567890"`},
 		{name: "ASC_APP_ID match", versionApp: "1234567890"},
-		{name: "ASC_APP_ID configured bundle miss does not use name", selectedApp: "com.example.missing", wantError: `no app found for bundle ID "com.example.missing" (exact match required)`, wantRequests: 1},
+		{name: "ASC_APP_ID configured bundle miss does not use name", selectedApp: "com.example.missing", wantError: `no app found for bundle ID "com.example.missing" (exact match required)`, wantCode: cmd.ExitNotFound, wantRequests: 1},
 		{name: "stored config match", useConfig: true, versionApp: "1234567890"},
 		{name: "wrong localization type", localizationResponse: `{"data":{"type":"appInfoLocalizations","id":"loc-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`, wantError: `expected resource type "appStoreVersionLocalizations"`, wantRequests: 1},
 		{name: "wrong localization ID", localizationResponse: `{"data":{"type":"appStoreVersionLocalizations","id":"loc-other","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`, wantError: `expected localization "loc-1", got "loc-other"`, wantRequests: 1},
@@ -867,7 +869,7 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 				code = cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--output", "json"}, "test")
 			})
 			if test.wantError != "" {
-				if code != cmd.ExitError || stdout != "" || !strings.Contains(stderr, test.wantError) {
+				if code != cmp.Or(test.wantCode, cmd.ExitError) || stdout != "" || !strings.Contains(stderr, test.wantError) {
 					t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 				}
 				expectedRequests := test.wantRequests

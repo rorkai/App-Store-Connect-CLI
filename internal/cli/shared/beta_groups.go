@@ -197,7 +197,7 @@ func resolveBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsRespo
 			}
 			switch len(matches) {
 			case 0:
-				return nil, WithDiagnostic(NewValidationError(betaGroupNotFoundError(group, appID, groups.Data)), DiagnosticResourceNotFound, "--group")
+				return nil, WithDiagnostic(NewValidationError(NewErrorWithCause(betaGroupNotFoundError(group, appID, groups.Data), asc.ErrNotFound)), DiagnosticResourceNotFound, "--group")
 			case 1:
 				resolvedID = matches[0]
 			default:
