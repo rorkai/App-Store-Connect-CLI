@@ -141,6 +141,14 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	server := &publishJournalServer{buildReadFails: true}
 	_, args := setupPublishJournalTest(t, server)
 	args = append(append([]string{"--profile", "release"}, args...), "--timeout", "90m")
+	ipaPath := filepath.Join(t.TempDir(), "Builds $USER", "app.ipa")
+	if err := os.MkdirAll(filepath.Dir(ipaPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(args[7], ipaPath); err != nil {
+		t.Fatal(err)
+	}
+	args[7] = ipaPath
 
 	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
 	if err == nil {
@@ -150,9 +158,9 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	if got := failed.statuses(); got != "upload_build=done,ensure_version=done,attach_build=failed" {
 		t.Fatalf("failure receipt steps = %s", got)
 	}
-	wantFix := `asc --profile release publish appstore --app "app-1" --ipa "`
-	if fix := failed.Steps[2].Fix; !strings.HasPrefix(fix, wantFix) || !strings.Contains(fix, `--build-number "42" --platform IOS`) || !strings.HasSuffix(fix, " --timeout 1h30m0s") {
-		t.Fatalf("expected the failed step to carry the resume command, got %q", fix)
+	wantFix := "asc --profile release publish appstore --app app-1 --ipa '" + ipaPath + "' --version 1.2.3 --build-number 42 --platform IOS --timeout 1h30m0s --poll-interval 1ms"
+	if fix := failed.Steps[2].Fix; fix != wantFix {
+		t.Fatalf("resume command = %q, want %q", fix, wantFix)
 	}
 
 	server.buildReadFails = false

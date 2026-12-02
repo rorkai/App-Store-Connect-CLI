@@ -225,17 +225,25 @@ func publishJournalsEnabled() bool {
 }
 
 // publishAppStoreRerunCommand is the command that resumes this publish from
-// its journal, or "" when a root flag value cannot be rendered.
+// its journal, or "" when a flag value cannot be rendered.
 func publishAppStoreRerunCommand(appID, artifactFlag, artifactPath, version, buildNumber, platform, metadataDir string, wait, submit bool) string {
 	rootFlags, ok := shared.RootFlagsForReinvocation()
 	if !ok {
 		return ""
 	}
-	command := strings.Join(append([]string{"asc"}, rootFlags...), " ")
-	command += fmt.Sprintf(" publish appstore --app %q --%s %q --version %q --build-number %q --platform %s", appID, artifactFlag, artifactPath, version, buildNumber, platform)
+	args := append(append([]string{"asc"}, rootFlags...), "publish", "appstore")
+	values := [][2]string{{"--app", appID}, {"--" + artifactFlag, artifactPath}, {"--version", version}, {"--build-number", buildNumber}, {"--platform", platform}}
 	if metadataDir != "" {
-		command += fmt.Sprintf(" --metadata-dir %q", metadataDir)
+		values = append(values, [2]string{"--metadata-dir", metadataDir})
 	}
+	for _, value := range values {
+		quoted, ok := shared.ShellQuote(value[1])
+		if !ok {
+			return ""
+		}
+		args = append(args, value[0], quoted)
+	}
+	command := strings.Join(args, " ")
 	if wait {
 		command += " --wait"
 	}
