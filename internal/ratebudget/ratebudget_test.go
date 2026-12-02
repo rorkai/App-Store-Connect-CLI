@@ -50,41 +50,70 @@ func TestRecordKeepsEveryKeyAndTheNewestObservation(t *testing.T) {
 	}
 }
 
-func TestRecordKeepsTheObservationForFlushWhenAnotherProcessHoldsTheLock(t *testing.T) {
-	dir := t.TempDir()
-	t.Cleanup(SetDirForTest(dir))
-	previousWait := lockWait
-	lockWait = 0
-	t.Cleanup(func() { lockWait = previousWait })
+func TestBusyLockKeepsTheObservationForTheNextFlush(t *testing.T) {
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		setup   func() error
+		contend func() error
+	}{
+		{
+			name:    "Record",
+			setup:   func() error { return nil },
+			contend: func() error { return Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", base) },
+		},
+		{
+			name:  "Flush",
+			setup: func() error { return Record("KEY", "user-hour-lim:3600;user-hour-rem:2;", base) },
+			contend: func() error {
+				if err := Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", base.Add(time.Second)); err != nil {
+					return err
+				}
+				return Flush()
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Cleanup(SetDirForTest(dir))
+			previousWait := lockWait
+			lockWait = 0
+			t.Cleanup(func() { lockWait = previousWait })
+			if err := tc.setup(); err != nil {
+				t.Fatal(err)
+			}
 
-	holder, err := os.OpenFile(filepath.Join(dir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Close()
-	if ok, err := tryLock(holder); err != nil || !ok {
-		t.Fatalf("tryLock() = %v, %v", ok, err)
-	}
+			holder, err := os.OpenFile(filepath.Join(dir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer holder.Close()
+			if ok, err := tryLock(holder); err != nil || !ok {
+				t.Fatalf("tryLock() = %v, %v", ok, err)
+			}
+			if err := tc.contend(); !errors.Is(err, errLockBusy) {
+				t.Fatalf("contended error = %v, want errLockBusy", err)
+			}
+			if err := unlock(holder); err != nil {
+				t.Fatal(err)
+			}
 
-	if err := Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", time.Now()); !errors.Is(err, errLockBusy) {
-		t.Fatalf("Record() error = %v, want errLockBusy", err)
-	}
-
-	if err := unlock(holder); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("expected the contended observation to be held back, got %+v", entries)
-	}
-	if err := Flush(); err != nil {
-		t.Fatal(err)
-	}
-	if entries, err := Load(); err != nil || len(entries) != 1 || entries[0].Remaining != 1 {
-		t.Fatalf("expected Flush to write the contended observation, got %+v, %v", entries, err)
+			entries, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if entry.Remaining == 1 {
+					t.Fatalf("expected the contended observation to be held back, got %+v", entries)
+				}
+			}
+			if err := Flush(); err != nil {
+				t.Fatal(err)
+			}
+			if entries, err := Load(); err != nil || len(entries) != 1 || entries[0].Remaining != 1 {
+				t.Fatalf("expected the next Flush to write the contended observation, got %+v, %v", entries, err)
+			}
+		})
 	}
 }
 

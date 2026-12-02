@@ -106,24 +106,14 @@ func Record(keyID, header string, now time.Time) error {
 	obs := observation{limit: limit, remaining: remaining, at: now}
 	throttle.Lock()
 	if last, found := throttle.written[keyID]; found && now.Sub(last) < writeInterval {
-		if pending, found := throttle.pending[keyID]; !found || now.After(pending.at) {
-			throttle.pending[keyID] = obs
-		}
+		holdBack(keyID, obs)
 		throttle.Unlock()
 		return nil
 	}
 	throttle.written[keyID] = now
 	delete(throttle.pending, keyID)
 	throttle.Unlock()
-	err := write(keyID, obs)
-	if errors.Is(err, errLockBusy) {
-		throttle.Lock()
-		if pending, found := throttle.pending[keyID]; !found || obs.at.After(pending.at) {
-			throttle.pending[keyID] = obs
-		}
-		throttle.Unlock()
-	}
-	return err
+	return writeOrHoldBack(keyID, obs)
 }
 
 // Flush writes the newest observation of every key that Record held back.
@@ -137,9 +127,27 @@ func Flush() error {
 	throttle.Unlock()
 	var errs []error
 	for keyID, obs := range pending {
-		errs = append(errs, write(keyID, obs))
+		errs = append(errs, writeOrHoldBack(keyID, obs))
 	}
 	return errors.Join(errs...)
+}
+
+func writeOrHoldBack(keyID string, obs observation) error {
+	err := write(keyID, obs)
+	if errors.Is(err, errLockBusy) {
+		throttle.Lock()
+		holdBack(keyID, obs)
+		throttle.Unlock()
+	}
+	return err
+}
+
+// holdBack keeps obs for Flush unless a newer one is already held. The caller
+// holds throttle.
+func holdBack(keyID string, obs observation) {
+	if pending, found := throttle.pending[keyID]; !found || obs.at.After(pending.at) {
+		throttle.pending[keyID] = obs
+	}
 }
 
 func write(keyID string, obs observation) error {
