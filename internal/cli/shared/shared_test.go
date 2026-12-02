@@ -1973,6 +1973,43 @@ func TestResolveCredentials_StaleDefaultProfileIsMissingAuth(t *testing.T) {
 	}
 }
 
+func TestResolveCredentials_IncompleteEnvNamesMissingVariables(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	writeECDSAPEM(t, keyPath)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv("ASC_PROFILE", "")
+	t.Setenv("ASC_KEY_TYPE", "")
+	t.Setenv("ASC_PRIVATE_KEY", "")
+	t.Setenv("ASC_PRIVATE_KEY_B64", "")
+	previousProfile := selectedProfile
+	selectedProfile = ""
+	t.Cleanup(func() { selectedProfile = previousProfile })
+	previous := getCredentialsWithSourceFn
+	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) { return nil, "", config.ErrNotFound }
+	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
+
+	tests := []struct {
+		name, keyPath string
+		want          string
+	}{
+		{"issuer ID missing", keyPath, "environment credentials are incomplete: set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key)"},
+		{"issuer ID and key missing", "", "set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and one of ASC_PRIVATE_KEY_PATH, ASC_PRIVATE_KEY, ASC_PRIVATE_KEY_B64"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_KEY_ID", "ENVKEY")
+			t.Setenv("ASC_ISSUER_ID", "")
+			t.Setenv("ASC_PRIVATE_KEY_PATH", test.keyPath)
+
+			_, err := resolveCredentials()
+			diagnostic, _ := DiagnosticFromError(err)
+			if !errors.Is(err, ErrMissingAuth) || diagnostic.Code != DiagnosticRequiredInputMissing || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("resolveCredentials() error = %v with diagnostic %q, want missing authentication naming %q", err, diagnostic.Code, test.want)
+			}
+		})
+	}
+}
+
 func TestResolveAuthCredentialsMetadata_UsesKeychainMetadataDefault(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("ASC_CONFIG_PATH", configPath)
