@@ -5,14 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
-)
-
-var (
-	xcconfigAssignmentPattern = regexp.MustCompile(`^(\s*)([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\r\n]+\])*)(\s*)(\+=|\?=|=)(\s*)(.*?)([ \t]*)$`)
-	xcconfigIncludePattern    = regexp.MustCompile(`^\s*#include(\?)?\s+"([^"]+)"\s*$`)
 )
 
 type xcconfigAssignment struct {
@@ -104,22 +98,19 @@ func parseXCConfig(data []byte) (xcconfigDocument, error) {
 		masked, nextInBlock, nextQuote := maskXCConfigCommentsState(body, inBlockComment, 0)
 		inBlockComment = nextInBlock
 
-		if matches := xcconfigIncludePattern.FindStringSubmatch(masked); matches != nil {
+		if includePath, optional, ok := parseXCConfigIncludeLine(masked); ok {
 			document.includes = append(document.includes, xcconfigInclude{
 				lineIndex: index,
-				path:      matches[2],
-				optional:  matches[1] == "?",
+				path:      includePath,
+				optional:  optional,
 			})
 			continue
 		}
 
-		indices := xcconfigAssignmentPattern.FindStringSubmatchIndex(masked)
-		if indices == nil {
+		key, operatorStart, operatorEnd, valueStart, valueEnd, ok := parseXCConfigAssignmentLine(masked)
+		if !ok {
 			continue
 		}
-		key := masked[indices[4]:indices[5]]
-		operatorStart, operatorEnd := indices[8], indices[9]
-		valueStart, valueEnd := indices[12], indices[13]
 		joined := body[valueStart:valueEnd]
 		endIndex := index
 		continuationInBlock := nextInBlock
@@ -161,6 +152,110 @@ func parseXCConfig(data []byte) (xcconfigDocument, error) {
 		return xcconfigDocument{}, fmt.Errorf("unterminated block comment in xcconfig")
 	}
 	return document, nil
+}
+
+func isXCConfigASCIIWhitespace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\f' || b == '\r'
+}
+
+func isXCConfigKeyStart(b byte) bool {
+	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_'
+}
+
+func isXCConfigKeyContinue(b byte) bool {
+	return isXCConfigKeyStart(b) || (b >= '0' && b <= '9')
+}
+
+// parseXCConfigIncludeLine matches `^\s*#include(\?)?\s+"([^"]+)"\s*$` linearly.
+func parseXCConfigIncludeLine(line string) (path string, optional bool, ok bool) {
+	i := 0
+	for i < len(line) && isXCConfigASCIIWhitespace(line[i]) {
+		i++
+	}
+	const directive = "#include"
+	if !strings.HasPrefix(line[i:], directive) {
+		return "", false, false
+	}
+	i += len(directive)
+	if i < len(line) && line[i] == '?' {
+		optional = true
+		i++
+	}
+	wsStart := i
+	for i < len(line) && isXCConfigASCIIWhitespace(line[i]) {
+		i++
+	}
+	if i == wsStart || i >= len(line) || line[i] != '"' {
+		return "", false, false
+	}
+	i++
+	closeOffset := strings.IndexByte(line[i:], '"')
+	if closeOffset <= 0 {
+		return "", false, false
+	}
+	path = line[i : i+closeOffset]
+	for j := i + closeOffset + 1; j < len(line); j++ {
+		if !isXCConfigASCIIWhitespace(line[j]) {
+			return "", false, false
+		}
+	}
+	return path, optional, true
+}
+
+// parseXCConfigAssignmentLine matches
+// `^(\s*)([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\r\n]+\])*)(\s*)(\+=|\?=|=)(\s*)(.*?)([ \t]*)$` linearly.
+func parseXCConfigAssignmentLine(line string) (key string, opStart, opEnd, valStart, valEnd int, ok bool) {
+	i := 0
+	for i < len(line) && isXCConfigASCIIWhitespace(line[i]) {
+		i++
+	}
+	if i >= len(line) || !isXCConfigKeyStart(line[i]) {
+		return "", 0, 0, 0, 0, false
+	}
+	keyStart := i
+	i++
+	for i < len(line) && isXCConfigKeyContinue(line[i]) {
+		i++
+	}
+	for i < len(line) && line[i] == '[' {
+		i++
+		condStart := i
+		for i < len(line) && line[i] != ']' && line[i] != '\r' && line[i] != '\n' {
+			i++
+		}
+		if i == condStart || i >= len(line) || line[i] != ']' {
+			return "", 0, 0, 0, 0, false
+		}
+		i++
+	}
+	keyEnd := i
+
+	for i < len(line) && isXCConfigASCIIWhitespace(line[i]) {
+		i++
+	}
+	opStart = i
+	switch {
+	case strings.HasPrefix(line[i:], "+=") || strings.HasPrefix(line[i:], "?="):
+		i += 2
+	case i < len(line) && line[i] == '=':
+		i++
+	default:
+		return "", 0, 0, 0, 0, false
+	}
+	opEnd = i
+
+	for i < len(line) && isXCConfigASCIIWhitespace(line[i]) {
+		i++
+	}
+	valStart = i
+	if strings.IndexByte(line[valStart:], '\n') >= 0 {
+		return "", 0, 0, 0, 0, false
+	}
+	valEnd = len(line)
+	for valEnd > valStart && (line[valEnd-1] == ' ' || line[valEnd-1] == '\t') {
+		valEnd--
+	}
+	return line[keyStart:keyEnd], opStart, opEnd, valStart, valEnd, true
 }
 
 func xcconfigValueHasLineContinuation(value string) bool {

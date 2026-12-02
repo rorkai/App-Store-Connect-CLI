@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -1612,6 +1613,61 @@ func TestIdentityAwareWindowsCollectorReportsMissingRequiredCaseVariant(t *testi
 	}
 	if !readMissing {
 		t.Fatal("required missing case-variant include was mistaken for an existing-file cycle")
+	}
+}
+
+func TestXCConfigLineScannersMatchRegexPatterns(t *testing.T) {
+	includeRegex := regexp.MustCompile(`^\s*#include(\?)?\s+"([^"]+)"\s*$`)
+	assignRegex := regexp.MustCompile(`^(\s*)([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\r\n]+\])*)(\s*)(\+=|\?=|=)(\s*)(.*?)([ \t]*)$`)
+
+	lines := []string{
+		"",
+		"   \t  ",
+		`#include "Base.xcconfig"`,
+		`  #include?   "Optional.xcconfig"  `,
+		`#include ""`,
+		`#include "NoSpaceAfter"`,
+		`#include"MissingSpace.xcconfig"`,
+		`#include "a" "b"`,
+		`#include "a" trailing`,
+		"CURRENT_PROJECT_VERSION = 1.0",
+		"  PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*][config=Release]  +=  com.example.app \t  ",
+		"FOO_1 ?= $(inherited) bar  ",
+		"EMPTY=",
+		"TRAILING_TAB =\t",
+		"_KEY[a=1]=val",
+		"BAD[]=1",
+		"UNCLOSED[a=1=2",
+		"9BAD = 1",
+		"MULTI = a\nb",
+		"CR = a\r",
+		"COMMENT = val // comment",
+		"NONASCII\u00a0= val",
+	}
+
+	for _, line := range lines {
+		gotPath, gotOpt, gotIncOK := parseXCConfigIncludeLine(line)
+		m := includeRegex.FindStringSubmatch(line)
+		if gotIncOK != (m != nil) {
+			t.Fatalf("include match(%q) = %v, want %v", line, gotIncOK, m != nil)
+		}
+		if gotIncOK && (gotPath != m[2] || gotOpt != (m[1] == "?")) {
+			t.Fatalf("include(%q) = (%q, %v), want (%q, %v)", line, gotPath, gotOpt, m[2], m[1] == "?")
+		}
+
+		gotKey, gotOpS, gotOpE, gotValS, gotValE, gotAssignOK := parseXCConfigAssignmentLine(line)
+		idx := assignRegex.FindStringSubmatchIndex(line)
+		if gotAssignOK != (idx != nil) {
+			t.Fatalf("assign match(%q) = %v, want %v", line, gotAssignOK, idx != nil)
+		}
+		if gotAssignOK {
+			wantKey := line[idx[4]:idx[5]]
+			if gotKey != wantKey || gotOpS != idx[8] || gotOpE != idx[9] || gotValS != idx[12] || gotValE != idx[13] {
+				t.Fatalf("assign(%q) = (%q, %d..%d, %d..%d), want (%q, %d..%d, %d..%d)",
+					line, gotKey, gotOpS, gotOpE, gotValS, gotValE,
+					wantKey, idx[8], idx[9], idx[12], idx[13])
+			}
+		}
 	}
 }
 
