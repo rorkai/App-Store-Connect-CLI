@@ -58,6 +58,7 @@ type publishJournalServer struct {
 	uploads          int
 	versionBuild     string
 	buildReadFails   bool
+	uploadFails      bool
 	legacySubmission string
 }
 
@@ -69,6 +70,9 @@ func (s *publishJournalServer) RoundTrip(req *http.Request) (*http.Response, err
 	switch {
 	case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
 		s.uploads++
+		if s.uploadFails {
+			return jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden"}]}`)
+		}
 		return jsonResponse(http.StatusCreated, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.2.3","cfBundleVersion":"42","platform":"IOS"}}}`)
 	case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
 		return publishBuildUploadFileResponse(publishJournalIPASize)
@@ -168,6 +172,26 @@ func TestPublishAppStoreAutoResumesFromJournalAfterFailure(t *testing.T) {
 	}
 	if resumed.Uploaded || !resumed.Attached {
 		t.Fatalf("expected the resumed run to attach the journaled build without uploading, got %s", stdout)
+	}
+}
+
+func TestPublishAppStoreFirstStepFailureNamesNoUnwrittenJournal(t *testing.T) {
+	server := &publishJournalServer{uploadFails: true}
+	journalPath, args := setupPublishJournalTest(t, server)
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, server), args...)
+	if err == nil {
+		t.Fatal("expected the run to fail at upload_build")
+	}
+	receipt := parsePublishJournalReceipt(t, stdout)
+	if got := receipt.statuses(); got != "upload_build=failed" {
+		t.Fatalf("failure receipt steps = %s", got)
+	}
+	if _, statErr := os.Stat(journalPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("expected no journal file after a first-step failure, stat err = %v", statErr)
+	}
+	if receipt.Journal != "" {
+		t.Fatalf("expected no journal in the receipt when none was written, got %q", receipt.Journal)
 	}
 }
 

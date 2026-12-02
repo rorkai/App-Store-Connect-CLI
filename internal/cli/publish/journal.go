@@ -181,10 +181,10 @@ func (r *publishRun) finish(step string, verified bool, redoReason string) {
 	}
 }
 
-// recordedPath is the journal path, or "" once the journal could not be
-// written.
+// recordedPath is the journal path, or "" when no journal was loaded or
+// written, or once the journal could not be written.
 func (r *publishRun) recordedPath() string {
-	if r.unrecorded {
+	if r.unrecorded || (len(r.prior.Completed) == 0 && len(r.journal.Completed) == 0) {
 		return ""
 	}
 	return r.path
