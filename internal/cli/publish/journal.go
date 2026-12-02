@@ -92,6 +92,7 @@ func loadPublishJournal(d *shared.Deps, path, buildNumber string, restart bool) 
 	if err != nil {
 		return nil, fmt.Errorf("read journal: %w", err)
 	}
+	defer root.Close()
 	data, err := root.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -120,6 +121,7 @@ func savePublishJournal(d *shared.Deps, path string, journal *publishJournal) er
 	if err != nil {
 		return fmt.Errorf("record journal %s: %w", path, err)
 	}
+	defer root.Close()
 	if err := root.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("record journal %s: %w", path, err)
 	}
