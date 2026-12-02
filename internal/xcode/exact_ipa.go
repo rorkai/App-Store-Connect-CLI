@@ -213,13 +213,5 @@ func readIPABundleInfoFromReaderAt(reader io.ReaderAt, size int64) (bundleInfo, 
 	if err != nil {
 		return bundleInfo{}, fmt.Errorf("open IPA: %w", err)
 	}
-	for _, file := range archive.File {
-		if file.FileInfo().IsDir() {
-			continue
-		}
-		if isTopLevelAppInfoPlist(file.Name) {
-			return readBundleInfoFromZip(file)
-		}
-	}
-	return bundleInfo{}, fmt.Errorf("missing Info.plist in IPA")
+	return readIPABundleInfoFromZipFiles(archive.File)
 }
