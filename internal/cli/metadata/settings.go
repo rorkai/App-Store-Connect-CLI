@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -161,21 +162,21 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		return nil, invalidSchema("%v", err)
 	}
 	values := make(map[string]string, len(raw))
-	for key, rawValue := range raw {
+	var unknown, problems []string
+	for _, key := range slices.Sorted(maps.Keys(raw)) {
+		rawValue := raw[key]
 		field, ok := scope.field(key)
 		if !ok {
-			names := make([]string, 0, len(scope.fields))
-			for _, known := range scope.fields {
-				names = append(names, known.name)
-			}
-			return nil, invalidSchema("unknown field %q; %s fields: %s", key, scope.name, strings.Join(names, ", "))
+			unknown = append(unknown, strconv.Quote(key))
+			continue
 		}
 		if field.nullUnset && isJSONNull(rawValue) {
 			continue
 		}
 		value, err := decodeMetadataSettingValue(d, dir, field, rawValue)
 		if err != nil {
-			return nil, invalidSchema("%v", err)
+			problems = append(problems, err.Error())
+			continue
 		}
 		values[field.name] = value
 		if field.secretEnv != "" {
@@ -183,6 +184,20 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 			_ = json.Unmarshal(rawValue, &reference)
 			values[field.name+metadataSecretReferenceSuffix] = reference
 		}
+	}
+	if len(unknown) > 0 {
+		noun := "field"
+		if len(unknown) > 1 {
+			noun = "fields"
+		}
+		names := make([]string, 0, len(scope.fields))
+		for _, known := range scope.fields {
+			names = append(names, known.name)
+		}
+		problems = slices.Insert(problems, 0, fmt.Sprintf("unknown %s %s; %s fields: %s", noun, strings.Join(unknown, ", "), scope.name, strings.Join(names, ", ")))
+	}
+	if len(problems) > 0 {
+		return nil, invalidSchema("%s", strings.Join(problems, "; "))
 	}
 	if scope.validate != nil {
 		if err := scope.validate(values, false); err != nil {
