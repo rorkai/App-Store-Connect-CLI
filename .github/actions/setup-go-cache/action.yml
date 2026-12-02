@@ -21,18 +21,30 @@ runs:
         printf 'build-cache=%s\n' "$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
         printf 'module-cache=%s\n' "$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
-    # A dependency-only key lets the fastest job freeze a partial build cache.
-    # Restore compatible work; only main pushes save, so PR entries
-    # cannot evict main's warm set.
+    # Cache the content-addressed module download tree once per OS/lockfile and
+    # keep compiled objects scoped per workload, saving only on main pushes so
+    # PRs cannot evict main's warm cache set.
+    - name: Cache Go modules
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.paths.outputs.module-cache }}
+        key: gomod-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
+    - name: Restore Go modules
+      if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.paths.outputs.module-cache }}
+        key: gomod-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
     # The full Windows build cache can exhaust the runner's system disk during
-    # recompilation. Keep that workload uncached without changing its checks.
+    # recompilation. Keep that GOCACHE uncached while still sharing GOMODCACHE.
     - name: Cache Go compilation
       if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (runner.os != 'Windows' || inputs.workload != 'build-Windows')
       uses: actions/cache@v6
       with:
-        path: |
-          ${{ steps.paths.outputs.build-cache }}
-          ${{ steps.paths.outputs.module-cache }}
+        path: ${{ steps.paths.outputs.build-cache }}
         key: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
         restore-keys: |
           go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-
@@ -41,9 +53,7 @@ runs:
       if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && (runner.os != 'Windows' || inputs.workload != 'build-Windows')
       uses: actions/cache/restore@v6
       with:
-        path: |
-          ${{ steps.paths.outputs.build-cache }}
-          ${{ steps.paths.outputs.module-cache }}
+        path: ${{ steps.paths.outputs.build-cache }}
         key: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
         restore-keys: |
           go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-
