@@ -2,12 +2,15 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -774,6 +777,59 @@ func TestRuntimeFailureContextSendsOnlyTheCodeAppleReturned(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := runtimeFailureContext(analysis, test.err, HTTPStatusToExitCode(http.StatusNotFound)).APIErrorCode; got != test.want {
 				t.Fatalf("APIErrorCode = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestRuntimeFailureContextNamesAppStoreConnectRequestThatGotNoAnswer(t *testing.T) {
+	analysis := invocationAnalysis{shape: telemetry.InvocationShapeLeaf}
+	method := func(value string) *string { return &value }
+	unanswered := func(op, rawURL string) error {
+		return fmt.Errorf("request failed: %w", &url.Error{Op: op, URL: rawURL, Err: errors.New("connection reset by peer")})
+	}
+	tests := []struct {
+		name         string
+		err          error
+		wantMethod   *string
+		wantTemplate *string
+	}{
+		{
+			name:         "App Store Connect request",
+			err:          unanswered("Get", asc.BaseURL+"/v1/apps/SECRET-APP-ID/builds?filter[version]=SECRET-VERSION"),
+			wantMethod:   method("GET"),
+			wantTemplate: method("/v1/apps/{id}/builds"),
+		},
+		{
+			name:         "App Store Connect request outside the schema",
+			err:          unanswered("Post", asc.BaseURL+"/v1/SECRET-PATH"),
+			wantMethod:   method("POST"),
+			wantTemplate: method("other"),
+		},
+		{name: "Apple Ads request", err: unanswered("Get", "https://api.ads.apple.com/v1/campaigns/SECRET-ID")},
+		{name: "Apple web session request", err: unanswered("Get", "https://appstoreconnect.apple.com/iris/v1/apps/SECRET-ID")},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			eventContext := runtimeFailureContext(analysis, test.err, ExitError)
+			event, ok := telemetry.BuildEventWithContext("asc builds list", "1.2.3", 0, ExitError, eventContext)
+			if !ok {
+				t.Fatal("BuildEventWithContext() returned no event")
+			}
+			if !reflect.DeepEqual(event.APIMethod, test.wantMethod) || !reflect.DeepEqual(event.APIPathTemplate, test.wantTemplate) ||
+				event.APIQueryParams != nil || event.APIErrorCode != nil || event.OutcomeKind != telemetry.OutcomeTransportError {
+				t.Fatalf("event = %s %s query=%v code=%v outcome=%q, want %s %s with no query or code and transport_error",
+					deref(event.APIMethod), deref(event.APIPathTemplate), event.APIQueryParams, event.APIErrorCode, event.OutcomeKind,
+					deref(test.wantMethod), deref(test.wantTemplate))
+			}
+			payload, err := json.Marshal(event)
+			if err != nil {
+				t.Fatalf("marshal event: %v", err)
+			}
+			for _, secret := range []string{"SECRET", "apple.com"} {
+				if strings.Contains(string(payload), secret) {
+					t.Fatalf("event %s leaks request details (%q)", payload, secret)
+				}
 			}
 		})
 	}

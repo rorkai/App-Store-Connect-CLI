@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"runtime"
 	"strconv"
 	"strings"
@@ -816,6 +817,8 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		if len(apiErr.Entries) > 0 {
 			eventContext.APIErrorCode = apiErr.Code
 		}
+	} else {
+		eventContext.APIMethod, eventContext.APIPath = unansweredAPIRequest(err)
 	}
 	if shared.IsLocalProcessFailure(err) {
 		// A local child status never describes an API result, even when the
@@ -894,6 +897,21 @@ func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventCon
 	default:
 		return telemetry.OutcomeInternalError
 	}
+}
+
+// unansweredAPIRequest returns the method and path of an App Store Connect API
+// request that failed before Apple answered it. Requests to any other host,
+// such as Apple Ads or the web session API, return nothing.
+func unansweredAPIRequest(err error) (method, path string) {
+	urlErr, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return "", ""
+	}
+	requestURL, parseErr := url.Parse(urlErr.URL)
+	if parseErr != nil || requestURL.Scheme+"://"+requestURL.Host != asc.BaseURL {
+		return "", ""
+	}
+	return urlErr.Op, requestURL.Path
 }
 
 // isPublicStorefrontError reports an HTTP status from an endpoint that does not
