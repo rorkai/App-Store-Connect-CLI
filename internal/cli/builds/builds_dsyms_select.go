@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -561,17 +560,7 @@ func parseMarketingVersion(raw string) ([]int, error) {
 	return parsed, nil
 }
 
-func hashRegularFile(path string) (int64, string, bool, error) {
-	dir := filepath.Dir(path)
-	name := filepath.Base(path)
-	root, err := rootfs.New(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, "", false, nil
-		}
-		return 0, "", false, err
-	}
-	defer root.Close()
+func hashRegularFileInRoot(root rootfs.Root, name string) (int64, string, bool, error) {
 	file, err := root.OpenFile(name)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -585,7 +574,7 @@ func hashRegularFile(path string) (int64, string, bool, error) {
 		return 0, "", false, err
 	}
 	if !info.Mode().IsRegular() {
-		return 0, "", false, fmt.Errorf("builds dsyms: %s is not a regular file", path)
+		return 0, "", false, fmt.Errorf("builds dsyms: %s is not a regular file", name)
 	}
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, file); err != nil {

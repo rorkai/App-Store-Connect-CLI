@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -186,10 +187,16 @@ func downloadDSYMSelection(ctx context.Context, d *shared.Deps, client *asc.Clie
 			}
 			continue
 		}
-		if err := os.MkdirAll(d.OSPath(dirValue), 0o755); err != nil {
+		root, err := rootfs.New(d.OSPath(dirValue))
+		if err != nil {
 			return fmt.Errorf("builds dsyms: failed to create output directory: %w", err)
 		}
-		saved, err := saveDSYMBundles(ctx, d, downloadable, target, dirValue, selection.Multi)
+		if err := root.MkdirAll(".", 0o755); err != nil {
+			_ = root.Close()
+			return fmt.Errorf("builds dsyms: failed to create output directory: %w", err)
+		}
+		saved, err := saveDSYMBundlesInRoot(ctx, d, downloadable, target, dirValue, root, selection.Multi)
+		_ = root.Close()
 		files = append(files, saved...)
 		if err != nil {
 			downloadErr = err
@@ -284,20 +291,36 @@ func loadDSYMBundles(ctx context.Context, client *asc.Client, buildID string) ([
 }
 
 func saveDSYMBundles(ctx context.Context, d *shared.Deps, bundles []dsymBundleInfo, target dsymTarget, dirValue string, multi bool) ([]asc.DSYMDownloadFile, error) {
+	root, err := rootfs.New(d.OSPath(dirValue))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		return nil, err
+	}
+	return saveDSYMBundlesInRoot(ctx, d, bundles, target, dirValue, root, multi)
+}
+
+func saveDSYMBundlesInRoot(ctx context.Context, d *shared.Deps, bundles []dsymBundleInfo, target dsymTarget, dirValue string, root rootfs.Root, multi bool) ([]asc.DSYMDownloadFile, error) {
 	downloadable := filterBundlesWithDSYM(bundles)
 	files := make([]asc.DSYMDownloadFile, 0, len(downloadable))
 	used := map[string]struct{}{}
+	safeTargetID := sanitizeDSYMFileComponent(target.ID)
 	for i, bundle := range downloadable {
 		fileName := dsymFileName(bundle.BundleID, target.AppVersion, target.BuildNumber, target.ID, i)
 		// Bulk selectors can span platforms that reuse bundle IDs and build
 		// numbers. Include the immutable build ID so files remain distinct
 		// even when a later invocation selects a different set of builds.
-		if multi {
-			fileName = strings.TrimSuffix(fileName, ".dSYM.zip") + "-" + target.ID + ".dSYM.zip"
+		if multi && safeTargetID != "" {
+			fileName = strings.TrimSuffix(fileName, ".dSYM.zip") + "-" + safeTargetID + ".dSYM.zip"
 		}
-		fileName = uniqueDSYMFileName(fileName, target.ID, used)
+		fileName = uniqueDSYMFileName(fileName, safeTargetID, used)
+		if fileName == "" || filepath.Base(fileName) != fileName {
+			return files, fmt.Errorf("builds dsyms: invalid dSYM filename %q", fileName)
+		}
 		filePath := filepath.Join(dirValue, fileName)
-		size, sum, skipped, err := saveOneDSYM(ctx, d, *bundle.DSYMURL, filePath)
+		size, sum, skipped, err := saveOneDSYMInRoot(ctx, d, *bundle.DSYMURL, root, fileName)
 		if err != nil {
 			return files, fmt.Errorf("builds dsyms: failed to download %s: %w", fileName, err)
 		}
@@ -342,8 +365,22 @@ func uniqueDSYMFileName(name, buildID string, used map[string]struct{}) string {
 	}
 }
 
-func saveOneDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) (int64, string, bool, error) {
-	size, sum, exists, err := hashRegularFile(d.OSPath(destPath))
+func saveOneDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) (int64, bool, error) {
+	resolvedPath := d.OSPath(destPath)
+	root, err := rootfs.New(filepath.Dir(resolvedPath))
+	if err != nil {
+		return 0, false, err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		return 0, false, err
+	}
+	size, _, skipped, err := saveOneDSYMInRoot(ctx, d, rawURL, root, filepath.Base(resolvedPath))
+	return size, skipped, err
+}
+
+func saveOneDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, string, bool, error) {
+	size, sum, exists, err := hashRegularFileInRoot(root, fileName)
 	if err != nil {
 		return 0, "", false, err
 	}
@@ -359,11 +396,11 @@ func saveOneDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) (
 		}
 		return 0, "", false, fmt.Errorf("output file already exists with different content")
 	}
-	written, err := downloadDSYM(downloadCtx, d, rawURL, destPath)
+	written, err := downloadDSYMInRoot(downloadCtx, d, rawURL, root, fileName)
 	if err != nil {
 		return 0, "", false, err
 	}
-	_, sum, _, err = hashRegularFile(d.OSPath(destPath))
+	_, sum, _, err = hashRegularFileInRoot(root, fileName)
 	if err != nil {
 		return written, "", false, err
 	}
@@ -406,17 +443,52 @@ func filterBundlesWithDSYM(bundles []dsymBundleInfo) []dsymBundleInfo {
 
 // dsymFileName builds a descriptive file name. Prefers bundleId-version-buildNumber
 // format (matching fastlane convention). Falls back to buildID-based names.
+// Every remote component is sanitized so untrusted values cannot traverse paths.
 func dsymFileName(bundleID, appVersion, buildVersion, buildID string, index int) string {
+	bundleID = sanitizeDSYMFileComponent(bundleID)
+	appVersion = sanitizeDSYMFileComponent(appVersion)
+	buildVersion = sanitizeDSYMFileComponent(buildVersion)
+	buildID = sanitizeDSYMFileComponent(buildID)
 	if bundleID != "" && appVersion != "" && buildVersion != "" {
 		return fmt.Sprintf("%s-%s-%s.dSYM.zip", bundleID, appVersion, buildVersion)
 	}
 	if bundleID != "" && buildVersion != "" {
 		return fmt.Sprintf("%s-%s.dSYM.zip", bundleID, buildVersion)
 	}
-	if bundleID != "" {
+	if bundleID != "" && buildID != "" {
 		return fmt.Sprintf("%s-%s.dSYM.zip", bundleID, buildID)
 	}
-	return fmt.Sprintf("%s_%d.dSYM.zip", buildID, index)
+	if buildID != "" {
+		return fmt.Sprintf("%s_%d.dSYM.zip", buildID, index)
+	}
+	if bundleID != "" {
+		return fmt.Sprintf("%s_%d.dSYM.zip", bundleID, index)
+	}
+	return fmt.Sprintf("bundle_%d.dSYM.zip", index)
+}
+
+func sanitizeDSYMFileComponent(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			b.WriteByte('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	sanitized := strings.Trim(b.String(), " .")
+	for strings.Contains(sanitized, "..") {
+		sanitized = strings.ReplaceAll(sanitized, "..", "_")
+	}
+	if sanitized == "" || sanitized == "." || sanitized == ".." {
+		return ""
+	}
+	return sanitized
 }
 
 func displayBundleID(bundleID string, index int) string {
@@ -426,7 +498,21 @@ func displayBundleID(bundleID string, index int) string {
 	return fmt.Sprintf("bundle %d", index)
 }
 
-func downloadDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) (int64, error) {
+func downloadDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) error {
+	resolvedPath := d.OSPath(destPath)
+	root, err := rootfs.New(filepath.Dir(resolvedPath))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		return err
+	}
+	_, err = downloadDSYMInRoot(ctx, d, rawURL, root, filepath.Base(resolvedPath))
+	return err
+}
+
+func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, urlsanitize.NewTransportError(
@@ -450,7 +536,11 @@ func downloadDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) 
 		return 0, fmt.Errorf("download returned HTTP %d", resp.StatusCode)
 	}
 
-	return d.WriteStreamToFile(destPath, resp.Body)
+	written, err := root.CreateNewFrom(fileName, resp.Body, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return 0, fmt.Errorf("output file already exists: %s", fileName)
+	}
+	return written, err
 }
 
 // dsymHTTPClient returns the client for dSYM downloads. It has no timeout of
