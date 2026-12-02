@@ -183,6 +183,7 @@ func withState(create bool, update func(*state) bool) error {
 	if create {
 		root, err = rootfs.New(dir)
 		if err == nil {
+			defer root.Close()
 			err = root.MkdirAll(".", 0o700)
 		}
 	} else {
@@ -190,11 +191,13 @@ func withState(create bool, update func(*state) bool) error {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
+		if err == nil {
+			defer root.Close()
+		}
 	}
 	if err != nil {
 		return err
 	}
-	defer root.Close()
 
 	osRoot, err := root.OpenRoot()
 	if err != nil {
