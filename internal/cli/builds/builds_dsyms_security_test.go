@@ -26,7 +26,7 @@ func TestDownloadDSYMRefusesRedirectWithoutForwardingReferer(t *testing.T) {
 	}))
 	defer source.Close()
 
-	_, err := downloadDSYM(
+	err := downloadDSYM(
 		context.Background(),
 		dsymDownloadTestDeps(source.Client().Transport),
 		source.URL+"/symbols?Signature=signed-secret",
@@ -49,7 +49,7 @@ func TestDownloadDSYMSanitizesTransportErrorAndPreservesCause(t *testing.T) {
 		return nil, sentinel
 	})
 
-	_, err := downloadDSYM(
+	err := downloadDSYM(
 		context.Background(),
 		dsymDownloadTestDeps(transport),
 		"https://download.example/file?Signature=signed-secret",
@@ -77,7 +77,7 @@ func TestDownloadDSYMDoesNotWriteRedirectOrErrorBody(t *testing.T) {
 	})
 
 	dest := filepath.Join(t.TempDir(), "symbols.zip")
-	if _, err := downloadDSYM(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", dest); err == nil {
+	if err := downloadDSYM(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", dest); err == nil {
 		t.Fatal("expected HTTP error")
 	}
 }

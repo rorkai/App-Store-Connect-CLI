@@ -133,6 +133,14 @@ func TestDsymFileName(t *testing.T) {
 			index:   2,
 			want:    "build-1_2.dSYM.zip",
 		},
+		{
+			name:         "sanitizes traversal in bundle and version",
+			bundleID:     "../evil/bundle",
+			appVersion:   "1..0",
+			buildVersion: "../../42",
+			buildID:      "build/1",
+			want:         "_evil_bundle-1_0-___42.dSYM.zip",
+		},
 	}
 
 	for _, tt := range tests {

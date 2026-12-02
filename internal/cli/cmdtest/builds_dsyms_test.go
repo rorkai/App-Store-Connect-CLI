@@ -109,3 +109,52 @@ func TestBuildsDsymsBuildSelectorIgnoresDefaultAppID(t *testing.T) {
 		t.Fatalf("expected 3 requests (build, build bundles, download), got %d", requestCount)
 	}
 }
+
+func TestBuildsDsymsSanitizesRemotePathTraversalComponents(t *testing.T) {
+	setupAuth(t)
+
+	rootDir := t.TempDir()
+	outputDir := filepath.Join(rootDir, "dsyms")
+	escapedPath := filepath.Join(rootDir, "evil-42.dSYM.zip")
+
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "":
+			body := `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1" && req.URL.RawQuery == "include=buildBundles":
+			body := `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"}},"included":[{"type":"buildBundles","id":"bundle-1","attributes":{"bundleId":"../evil","dSYMUrl":"https://downloads.example.com/app.dSYM.zip"}}]}`
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Host == "downloads.example.com" && req.URL.Path == "/app.dSYM.zip":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader("zipdata")),
+				Header:     http.Header{"Content-Type": []string{"application/zip"}},
+			}, nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+
+	_, _, _ = runRootWithHTTPTransport(t, stubClient(t, transport), transport, "builds", "dsyms", "--build-id", "build-1", "--output-dir", outputDir)
+
+	if _, err := os.Stat(escapedPath); err == nil {
+		t.Fatalf("downloaded file escaped --output-dir to %s", escapedPath)
+	}
+	entries, err := os.ReadDir(outputDir)
+	if err != nil {
+		t.Fatalf("expected sanitized download inside %s: %v", outputDir, err)
+	}
+	if len(entries) != 1 || entries[0].IsDir() {
+		t.Fatalf("expected one regular sanitized file inside %s, got %v", outputDir, entries)
+	}
+}
