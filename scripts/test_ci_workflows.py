@@ -397,7 +397,7 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
             'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
             "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
             "go build -tags fido2",
-            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=1 -parallel=4 -count=1",
+            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
             "./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest",
         ):
             assert required in command, f"{path}: {name} must run {required!r}"
@@ -449,7 +449,7 @@ def assert_optimized_workflow_rejects_weakened_checks() -> None:
             'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
             "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
             "go build -tags fido2",
-            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=1 -parallel=4 -count=1",
+            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
             "./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest",
             "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs",
             "if grep -F '[no tests to run]' \"$output\"; then",
@@ -930,19 +930,32 @@ def assert_workload_cache_action(action: str) -> None:
     assert "go-version-file: go.mod" in action
     assert "cache: false" in action, "setup-go must not race to save its shared cache"
     assert "go env GOCACHE" in action and "go env GOMODCACHE" in action
+    main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+    mod_key = "gomod-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}"
+    save_mod = re.search(r"- name: Cache Go modules\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
+    restore_mod = re.search(r"- name: Restore Go modules\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
+    assert save_mod is not None and f"if: {main_push}" in save_mod.group(1), "only main pushes may save shared Go modules cache"
+    assert "uses: actions/cache@v6" in save_mod.group(1)
+    assert f"key: {mod_key}" in save_mod.group(1)
+    assert restore_mod is not None and "if: github.event_name != 'push' || github.ref != 'refs/heads/main'" in restore_mod.group(1)
+    assert "uses: actions/cache/restore@v6" in restore_mod.group(1), "PR runs must not save Go modules cache"
+    assert f"key: {mod_key}" in restore_mod.group(1)
+
     prefix = "go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-"
     assert action.count("key: " + prefix + "${{ github.sha }}") == 2, "save newly compiled source entries"
     assert action.count("restore-keys: |\n          " + prefix) == 2, "restore only a compatible workload cache"
-    main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
     save = re.search(r"- name: Cache Go compilation\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
     restore = re.search(r"- name: Restore Go compilation\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
     assert save is not None and "if: " + main_push in save.group(1), "only main pushes may save the workload cache"
     assert "uses: actions/cache@v6" in save.group(1)
+    assert "${{ steps.paths.outputs.module-cache }}" not in save.group(1), "workload compilation cache must not duplicate GOMODCACHE"
     assert restore is not None, "other events must restore the workload cache"
     windows_build_exclusion = "(runner.os != 'Windows' || inputs.workload != 'build-Windows')"
     assert "if: " + main_push + " && " + windows_build_exclusion in save.group(1), "Windows builds must not save the oversized workload cache"
     assert "if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && " + windows_build_exclusion in restore.group(1), "Windows builds must not restore the oversized workload cache"
     assert "uses: actions/cache/restore@v6" in restore.group(1), "PR runs must not save workload caches"
+    assert "${{ steps.paths.outputs.module-cache }}" not in restore.group(1), "workload compilation restore must not duplicate GOMODCACHE"
 
 
 def assert_ci_workload_caches() -> None:
