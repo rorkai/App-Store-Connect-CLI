@@ -30,7 +30,7 @@ func BenchmarkClientNewRequest(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		req, err := client.newRequest(ctx, "GET", "/v1/apps", nil)
+		req, _, err := client.newRequest(ctx, "GET", "/v1/apps", nil)
 		if err != nil {
 			b.Fatalf("newRequest() error: %v", err)
 		}

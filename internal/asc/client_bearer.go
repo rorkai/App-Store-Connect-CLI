@@ -151,22 +151,29 @@ func (s *bearerTokenSource) renewToken(ctx context.Context, now time.Time) error
 // current returns a token valid at now, renewing it first when it is about to
 // expire. Concurrent requests share one renewal.
 func (s *bearerTokenSource) current(ctx context.Context, now time.Time) (string, error) {
+	token, _, err := s.currentWithKeyID(ctx, now)
+	return token, err
+}
+
+// currentWithKeyID returns a token valid at now paired atomically with its key ID,
+// renewing it first when it is about to expire. Concurrent requests share one renewal.
+func (s *bearerTokenSource) currentWithKeyID(ctx context.Context, now time.Time) (string, string, error) {
 	select {
 	case s.lock <- struct{}{}:
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", "", ctx.Err()
 	}
 	defer func() { <-s.lock }()
 	if s.renew != nil && !now.Before(s.expiresAt.Add(-bearerRenewSkew)) {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", "", err
 		}
 		if err := s.renewToken(ctx, now); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	if !now.Before(s.expiresAt) {
-		return "", ErrBearerTokenExpired
+		return "", "", ErrBearerTokenExpired
 	}
-	return s.token, nil
+	return s.token, s.keyID, nil
 }

@@ -869,7 +869,7 @@ func TestNewRequest_RejectsUnsafePath(t *testing.T) {
 		"/v1/apps\\builds",
 	}
 	for _, path := range cases {
-		_, err := client.newRequest(context.Background(), "GET", path, nil)
+		_, _, err := client.newRequest(context.Background(), "GET", path, nil)
 		if err == nil {
 			t.Errorf("newRequest(%q) = nil, want error", path)
 		}
@@ -886,7 +886,7 @@ func TestNewRequest_AcceptsSafePath(t *testing.T) {
 		"https://api.appstoreconnect.apple.com/v1/apps?cursor=abc",
 	}
 	for _, path := range paths {
-		req, err := client.newRequest(context.Background(), "GET", path, nil)
+		req, _, err := client.newRequest(context.Background(), "GET", path, nil)
 		if err != nil {
 			t.Errorf("newRequest(%q) error: %v", path, err)
 		}
