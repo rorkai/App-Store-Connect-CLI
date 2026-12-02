@@ -1247,7 +1247,7 @@ unknown-command subscriptions images list --subscription-id X
 ok subscriptions list --subscription-group X --output X
 unknown-flag subscriptions localizations --subscription X --output X
 ok subscriptions localizations list --subscription-id X
-unknown-flag subscriptions prices list --id X --output X
+ok subscriptions prices list --id X --output X
 unknown-flag subscriptions pricing --help; X X X X --help; X X X X X --help
 unknown-flag subscriptions pricing availability available-territories --id X --paginate --output X
 unknown-flag subscriptions pricing availability edit --subscription-id X --all-territories --available X --available-in-new-territories X
