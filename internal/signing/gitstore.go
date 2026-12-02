@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -138,9 +139,15 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	if branch == "" {
 		branch = "main"
 	}
+	if err := validateGitArgument("repository URL", g.RepoURL); err != nil {
+		return fmt.Errorf("git clone: %w", err)
+	}
+	if err := validateGitArgument("branch", branch); err != nil {
+		return fmt.Errorf("git clone: %w", err)
+	}
 
 	// Try cloning with the branch first.
-	err := g.gitRun(ctx, "", "clone", "--single-branch", "--branch", branch, "--depth", "1", g.RepoURL, g.LocalDir)
+	err := g.gitRun(ctx, "", "clone", "--single-branch", "--branch", branch, "--depth", "1", "--", g.RepoURL, g.LocalDir)
 	if err == nil {
 		return nil
 	}
@@ -157,7 +164,7 @@ func (g *GitStore) Clone(ctx context.Context, allowCreate bool) error {
 	}
 
 	// Push mode: may be empty repo — clone without branch and init.
-	if err2 := g.gitRun(ctx, "", "clone", g.RepoURL, g.LocalDir); err2 != nil {
+	if err2 := g.gitRun(ctx, "", "clone", "--", g.RepoURL, g.LocalDir); err2 != nil {
 		return fmt.Errorf("git clone: %w", err2)
 	}
 
@@ -493,6 +500,14 @@ func isBidiControl(r rune) bool {
 
 // CommitAndPush stages all changes, commits, and pushes.
 func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
+	branch := g.Branch
+	if branch == "" {
+		branch = "main"
+	}
+	if err := validateGitArgument("branch", branch); err != nil {
+		return fmt.Errorf("git push: %w", err)
+	}
+
 	if err := g.gitRun(ctx, g.LocalDir, "add", "-A"); err != nil {
 		return fmt.Errorf("git add: %w", err)
 	}
@@ -513,14 +528,27 @@ func (g *GitStore) CommitAndPush(ctx context.Context, message string) error {
 		return fmt.Errorf("git commit: %w", err)
 	}
 
-	branch := g.Branch
-	if branch == "" {
-		branch = "main"
+	ref := branch
+	if !strings.HasPrefix(ref, "refs/") {
+		ref = "refs/heads/" + ref
 	}
-	if err := g.gitRun(ctx, g.LocalDir, "push", "-u", "origin", branch); err != nil {
+	if err := g.gitRun(ctx, g.LocalDir, "push", "-u", "origin", ref); err != nil {
 		return fmt.Errorf("git push: %w", err)
 	}
 
+	return nil
+}
+
+func validateGitArgument(kind, value string) error {
+	trimmed := strings.TrimSpace(value)
+	if strings.HasPrefix(trimmed, "-") {
+		return fmt.Errorf("invalid %s %q: must not start with '-'", kind, trimmed)
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid %s: must not contain control characters", kind)
+		}
+	}
 	return nil
 }
 
@@ -559,13 +587,29 @@ func newGitCommand(ctx context.Context, dir string, args ...string) (*exec.Cmd, 
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = gitCommandEnvironmentWithConfig(environment, runtime.GOOS, coreSSHCommandConfigured)
+	cmd.Env = appendGitConfigOverrides(
+		gitCommandEnvironmentWithConfig(environment, runtime.GOOS, coreSSHCommandConfigured),
+		runtime.GOOS,
+		gitConfigEntry{key: "core.fsmonitor", value: "false"},
+		gitConfigEntry{key: "core.hooksPath", value: os.DevNull},
+	)
 	configureGitProcess(cmd)
 	return cmd, nil
 }
 
 var gitSigningSyncPasswordEnvironmentKeys = []string{
 	"ASC_SIGNING_SYNC_PASSWORD",
+	"ASC_PRIVATE_KEY",
+	"ASC_PRIVATE_KEY_B64",
+	"ASC_BEARER_TOKEN",
+	"ASC_BEARER_TOKEN_COMMAND",
+	"ASC_WEB_SESSION",
+	"ASC_WEB_BROKER_TOKEN",
+}
+
+var gitSensitiveEnvironmentPrefixes = []string{
+	"ASC_STOREKIT_",
+	"ASC_ADS_",
 }
 
 func gitEnvironmentWithoutSigningSyncPasswords(environment []string, goos string) []string {
@@ -573,7 +617,27 @@ func gitEnvironmentWithoutSigningSyncPasswords(environment []string, goos string
 	for _, key := range gitSigningSyncPasswordEnvironmentKeys {
 		environment = removeCommandEnvironmentValue(environment, key, caseInsensitive)
 	}
-	return environment
+	filtered := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		entryKey, _, ok := strings.Cut(entry, "=")
+		if ok && hasSensitiveGitEnvironmentPrefix(entryKey, caseInsensitive) {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
+}
+
+func hasSensitiveGitEnvironmentPrefix(entryKey string, caseInsensitive bool) bool {
+	for _, prefix := range gitSensitiveEnvironmentPrefixes {
+		if strings.HasPrefix(entryKey, prefix) {
+			return true
+		}
+		if caseInsensitive && len(entryKey) >= len(prefix) && strings.EqualFold(entryKey[:len(prefix)], prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 var gitRepositorySelectorEnvironmentKeys = []string{
@@ -622,6 +686,27 @@ func gitCommandEnvironmentWithConfig(environment []string, goos string, coreSSHC
 		return environment
 	}
 	return replaceCommandEnvironmentValue(environment, "GIT_SSH_COMMAND", "ssh -o BatchMode=yes", caseInsensitive)
+}
+
+type gitConfigEntry struct {
+	key   string
+	value string
+}
+
+func appendGitConfigOverrides(environment []string, goos string, entries ...gitConfigEntry) []string {
+	caseInsensitive := goos == "windows"
+	count := 0
+	if raw, ok := commandEnvironmentValue(environment, "GIT_CONFIG_COUNT", caseInsensitive); ok {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && parsed > 0 {
+			count = parsed
+		}
+	}
+	for _, entry := range entries {
+		environment = replaceCommandEnvironmentValue(environment, fmt.Sprintf("GIT_CONFIG_KEY_%d", count), entry.key, caseInsensitive)
+		environment = replaceCommandEnvironmentValue(environment, fmt.Sprintf("GIT_CONFIG_VALUE_%d", count), entry.value, caseInsensitive)
+		count++
+	}
+	return replaceCommandEnvironmentValue(environment, "GIT_CONFIG_COUNT", strconv.Itoa(count), caseInsensitive)
 }
 
 func hasGitSSHEnvironmentOverride(environment []string, goos string) bool {
