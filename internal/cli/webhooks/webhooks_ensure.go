@@ -60,7 +60,12 @@ Examples:
 				return fmt.Errorf("webhooks ensure: %w", d.UsageError(err.Error()))
 			}
 			var secret string
-			if envName := strings.TrimSpace(*secretEnv); envName != "" {
+			secretEnvSet := false
+			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
+			if envName := strings.TrimSpace(*secretEnv); secretEnvSet {
+				if envName == "" {
+					return d.UsageError("--secret-env requires an environment variable name")
+				}
 				secret = d.Getenv(envName)
 				if secret == "" {
 					return d.UsageErrorf("--secret-env %s: environment variable is not set or empty", envName)

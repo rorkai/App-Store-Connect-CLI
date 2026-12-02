@@ -65,6 +65,11 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			wantErr: "--confirm is required",
 		},
 		{
+			name:    "ensure blank secret env",
+			args:    []string{"webhooks", "ensure", "--app", "APP_ID", "--url", "https://example.com/webhook", "--events", "BUILD_UPLOAD_STATE_UPDATED", "--secret-env", "   ", "--confirm"},
+			wantErr: "--secret-env requires an environment variable name",
+		},
+		{
 			name:    "update missing webhook id",
 			args:    []string{"webhooks", "update", "--url", "https://example.com/webhook"},
 			wantErr: "--webhook-id is required",
