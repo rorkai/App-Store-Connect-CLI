@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -906,5 +907,68 @@ func TestUploadPreviewFilesCleansNewSetWithBoundedDetachedContext(t *testing.T) 
 				t.Fatalf("requests=%v want=%v", requests, want)
 			}
 		})
+	}
+}
+
+func TestAssetsPreviewsDownloadSanitizesRemotePathsAndAnchorsOutputDir(t *testing.T) {
+	mediaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "video/quicktime")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "attacker-video")
+	}))
+	t.Cleanup(mediaServer.Close)
+
+	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/v1/appStoreVersionLocalizations/loc-1/appPreviewSets":
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appPreviewSets","id":"set-1","attributes":{"previewType":"../../escape"},"relationships":{"appPreviews":{"data":[{"type":"appPreviews","id":"../evil"}]}}}],"included":[{"type":"appPreviews","id":"../evil","attributes":{"fileName":"preview.mov","videoUrl":%q}}],"links":{}}`, mediaServer.URL+"/video.mov"))
+		case "/v1/appPreviewSets/set-1/appPreviews":
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appPreviews","id":"../evil","attributes":{"fileName":"preview.mov","videoUrl":%q}}],"links":{}}`, mediaServer.URL+"/video.mov"))
+		case "/v1/appPreviewSets/set-1/relationships/appPreviews":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appPreviews","id":"../evil"}],"links":{}}`)
+		default:
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+
+	rootDir := t.TempDir()
+	outsideFile := filepath.Join(rootDir, "01_.._evil_preview.mov")
+	if err := os.WriteFile(outsideFile, []byte("keep"), 0o600); err != nil {
+		t.Fatalf("write sentinel file: %v", err)
+	}
+	outputDir := filepath.Join(rootDir, "sub", "previews")
+	d, _, _ := newAssetsTestDeps(func() (*asc.Client, error) {
+		return client, nil
+	})
+	cmd := NewAssetsPreviewsDownloadCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{
+		"--version-localization", "loc-1",
+		"--output-dir", outputDir,
+		"--overwrite",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	_ = cmd.Exec(context.Background(), cmd.FlagSet.Args())
+
+	if got, err := os.ReadFile(outsideFile); err != nil || string(got) != "keep" {
+		t.Fatalf("outside file modified or missing: content=%q err=%v", string(got), err)
+	}
+	entries, err := os.ReadDir(filepath.Join(rootDir, "sub"))
+	if err != nil {
+		t.Fatalf("read parent dir: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "previews" {
+			t.Fatalf("unexpected entry created outside output-dir: %q", entry.Name())
+		}
+	}
+	dirEntries, err := os.ReadDir(outputDir)
+	if err != nil || len(dirEntries) != 1 || !dirEntries[0].IsDir() {
+		t.Fatalf("expected one sanitized subdir inside output-dir, got entries=%v err=%v", dirEntries, err)
+	}
+	insideEntries, err := os.ReadDir(filepath.Join(outputDir, dirEntries[0].Name()))
+	if err != nil || len(insideEntries) != 1 || insideEntries[0].IsDir() {
+		t.Fatalf("expected one sanitized file inside output-dir, got entries=%v err=%v", insideEntries, err)
 	}
 }

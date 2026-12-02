@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 const screenshotDownloadConcurrency = 4
@@ -28,6 +29,8 @@ type screenshotDownloadItem struct {
 
 	ContentType  string `json:"contentType,omitempty"`
 	BytesWritten int64  `json:"bytesWritten,omitempty"`
+
+	relPath string
 }
 
 type screenshotDownloadFailure struct {
@@ -129,6 +132,7 @@ Examples:
 			}
 
 			items := make([]screenshotDownloadItem, 0, 8)
+			var outputRoot *rootfs.Root
 
 			if idValue != "" {
 				requestCtx, cancel := d.Timeout(ctx)
@@ -173,6 +177,17 @@ Examples:
 					OutputPath: outputFile,
 				})
 			} else {
+				root, err := rootfs.New(d.OSPath(outputDirValue))
+				if err != nil {
+					return fmt.Errorf("screenshots download: failed to prepare output directory: %w", err)
+				}
+				if err := root.MkdirAll(".", 0o755); err != nil {
+					_ = root.Close()
+					return fmt.Errorf("screenshots download: failed to prepare output directory: %w", err)
+				}
+				defer root.Close()
+				outputRoot = &root
+
 				setsResp, err := client.GetAllAppScreenshotSets(ctx, locID, asc.WithAppScreenshotSetsIncludeScreenshots(), asc.WithAppScreenshotSetsRequestContext(d.Timeout))
 				if err != nil {
 					return fmt.Errorf("screenshots download: failed to fetch sets: %w", err)
@@ -192,6 +207,10 @@ Examples:
 
 				for _, set := range sets {
 					displayType := strings.TrimSpace(set.Attributes.ScreenshotDisplayType)
+					safeDisplayType := sanitizeAssetPathSegment(displayType)
+					if safeDisplayType == "" {
+						safeDisplayType = "unknown"
+					}
 
 					shots, ok := includedShots[set.ID]
 					if !ok {
@@ -210,17 +229,21 @@ Examples:
 					}
 
 					for idx, shot := range shots {
+						safeShotID := sanitizeAssetPathSegment(shot.ID)
+						if safeShotID == "" {
+							safeShotID = fmt.Sprintf("item-%d", idx+1)
+						}
 						base := sanitizeBaseFileName(shot.Attributes.FileName)
 						if base == "" {
-							base = strings.TrimSpace(shot.ID)
+							base = safeShotID
 						}
 						if base == "" {
 							base = fmt.Sprintf("screenshot-%d", idx+1)
 						}
 
-						destDir := filepath.Join(outputDirValue, displayType)
-						destName := fmt.Sprintf("%02d_%s_%s", idx+1, strings.TrimSpace(shot.ID), base)
-						destPath := filepath.Join(destDir, destName)
+						destName := fmt.Sprintf("%02d_%s_%s", idx+1, safeShotID, base)
+						relPath := filepath.Join(safeDisplayType, destName)
+						destPath := filepath.Join(outputDirValue, relPath)
 
 						requestCtx, cancel := d.Timeout(ctx)
 						downloadURL, err := resolveScreenshotDownloadURL(requestCtx, client, shot)
@@ -231,6 +254,7 @@ Examples:
 								DisplayType: displayType,
 								FileName:    strings.TrimSpace(shot.Attributes.FileName),
 								OutputPath:  destPath,
+								relPath:     relPath,
 							})
 							result.Failures = append(result.Failures, screenshotDownloadFailure{
 								ID:          strings.TrimSpace(shot.ID),
@@ -247,6 +271,7 @@ Examples:
 							FileName:    strings.TrimSpace(shot.Attributes.FileName),
 							URL:         downloadURL,
 							OutputPath:  destPath,
+							relPath:     relPath,
 						})
 					}
 				}
@@ -274,7 +299,11 @@ Examples:
 					downloadCtx, cancel := d.DownloadTimeout(ctx)
 					defer cancel()
 					outcome := &outcomes[i]
-					outcome.written, outcome.contentType, outcome.unchanged, outcome.err = downloadScreenshotURLToFile(downloadCtx, d, item.URL, item.OutputPath, *overwrite)
+					if outputRoot != nil {
+						outcome.written, outcome.contentType, outcome.unchanged, outcome.err = downloadScreenshotURLToFileInRoot(downloadCtx, d, item.URL, outputRoot, item.relPath, *overwrite)
+					} else {
+						outcome.written, outcome.contentType, outcome.unchanged, outcome.err = downloadScreenshotURLToFile(downloadCtx, d, item.URL, item.OutputPath, *overwrite)
+					}
 				}()
 			}
 			wg.Wait()

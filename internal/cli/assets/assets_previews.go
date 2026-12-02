@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assetlibrary"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 // NewAssetsPreviewsListCommand returns the previews list subcommand.
@@ -270,6 +271,8 @@ type previewDownloadItem struct {
 
 	ContentType  string `json:"contentType,omitempty"`
 	BytesWritten int64  `json:"bytesWritten,omitempty"`
+
+	relPath string
 }
 
 type previewDownloadFailure struct {
@@ -375,6 +378,7 @@ Examples:
 			}
 
 			items := make([]previewDownloadItem, 0, 8)
+			var outputRoot *rootfs.Root
 
 			if idValue != "" {
 				requestCtx, cancel := d.Timeout(ctx)
@@ -419,6 +423,17 @@ Examples:
 					OutputPath: outputFile,
 				})
 			} else {
+				root, err := rootfs.New(d.OSPath(outputDirValue))
+				if err != nil {
+					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+				}
+				if err := root.MkdirAll(".", 0o755); err != nil {
+					_ = root.Close()
+					return fmt.Errorf("video-previews download: failed to prepare output directory: %w", err)
+				}
+				defer root.Close()
+				outputRoot = &root
+
 				requestCtx, cancel := d.Timeout(ctx)
 				firstPage, err := client.GetAppStoreVersionLocalizationPreviewSets(requestCtx, locID, asc.WithAppStoreVersionLocalizationPreviewSetsIncludePreviews())
 				cancel()
@@ -452,6 +467,10 @@ Examples:
 
 				for _, set := range sets {
 					previewType := strings.TrimSpace(set.Attributes.PreviewType)
+					safePreviewType := sanitizeAssetPathSegment(previewType)
+					if safePreviewType == "" {
+						safePreviewType = "unknown"
+					}
 
 					previews, ok := includedPreviews[set.ID]
 					if !ok {
@@ -472,17 +491,21 @@ Examples:
 					}
 
 					for idx, preview := range previews {
+						safePreviewID := sanitizeAssetPathSegment(preview.ID)
+						if safePreviewID == "" {
+							safePreviewID = fmt.Sprintf("item-%d", idx+1)
+						}
 						base := sanitizeBaseFileName(preview.Attributes.FileName)
 						if base == "" {
-							base = strings.TrimSpace(preview.ID)
+							base = safePreviewID
 						}
 						if base == "" {
 							base = fmt.Sprintf("preview-%d.mov", idx+1)
 						}
 
-						destDir := filepath.Join(outputDirValue, previewType)
-						destName := fmt.Sprintf("%02d_%s_%s", idx+1, strings.TrimSpace(preview.ID), base)
-						destPath := filepath.Join(destDir, destName)
+						destName := fmt.Sprintf("%02d_%s_%s", idx+1, safePreviewID, base)
+						relPath := filepath.Join(safePreviewType, destName)
+						destPath := filepath.Join(outputDirValue, relPath)
 
 						videoURL := strings.TrimSpace(preview.Attributes.VideoURL)
 						failureReason := "preview has no videoUrl"
@@ -503,6 +526,7 @@ Examples:
 								PreviewType: previewType,
 								FileName:    strings.TrimSpace(preview.Attributes.FileName),
 								OutputPath:  destPath,
+								relPath:     relPath,
 							})
 							result.Failures = append(result.Failures, previewDownloadFailure{
 								ID:          strings.TrimSpace(preview.ID),
@@ -519,6 +543,7 @@ Examples:
 							FileName:    strings.TrimSpace(preview.Attributes.FileName),
 							URL:         videoURL,
 							OutputPath:  destPath,
+							relPath:     relPath,
 						})
 					}
 				}
@@ -530,15 +555,31 @@ Examples:
 					continue
 				}
 				requestedPath := item.OutputPath
+				requestedRelPath := item.relPath
 				resolvePath := func(contentType string) string {
 					if idValue == "" && IsHLSPlaylist(contentType, item.URL) {
 						return strings.TrimSuffix(requestedPath, filepath.Ext(requestedPath)) + ".m3u8"
 					}
 					return requestedPath
 				}
+				resolveRelPath := func(contentType string) string {
+					if idValue == "" && IsHLSPlaylist(contentType, item.URL) {
+						return strings.TrimSuffix(requestedRelPath, filepath.Ext(requestedRelPath)) + ".m3u8"
+					}
+					return requestedRelPath
+				}
 
 				downloadCtx, cancel := d.DownloadTimeout(ctx)
-				written, contentType, err := downloadURLToResolvedFile(downloadCtx, d, item.URL, resolvePath, *overwrite)
+				var (
+					written     int64
+					contentType string
+					err         error
+				)
+				if outputRoot != nil {
+					written, contentType, err = downloadURLToResolvedFileInRoot(downloadCtx, d, item.URL, outputRoot, resolveRelPath, *overwrite)
+				} else {
+					written, contentType, err = downloadURLToResolvedFile(downloadCtx, d, item.URL, resolvePath, *overwrite)
+				}
 				cancel()
 				item.OutputPath = resolvePath(contentType)
 				if err != nil {

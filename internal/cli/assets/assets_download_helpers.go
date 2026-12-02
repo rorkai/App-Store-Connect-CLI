@@ -54,28 +54,40 @@ type pngImageHeader struct {
 }
 
 func sanitizeBaseFileName(value string) string {
-	base := strings.TrimSpace(value)
+	base := sanitizeAssetPathSegment(value)
 	if base == "" {
 		return ""
 	}
-
-	// Defensive: ensure we never write outside the target directory.
 	base = filepath.Base(base)
 	base = strings.TrimSpace(base)
-
-	if base == "" || base == "." || base == ".." {
-		return ""
-	}
-
-	// Extra defense: normalize separators across platforms.
-	base = strings.ReplaceAll(base, "/", "_")
-	base = strings.ReplaceAll(base, "\\", "_")
-	base = strings.TrimSpace(base)
-
 	if base == "" || base == "." || base == ".." {
 		return ""
 	}
 	return base
+}
+
+func sanitizeAssetPathSegment(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			b.WriteByte('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	sanitized := strings.Trim(b.String(), " .")
+	for strings.Contains(sanitized, "..") {
+		sanitized = strings.ReplaceAll(sanitized, "..", "_")
+	}
+	if sanitized == "" || sanitized == "." || sanitized == ".." {
+		return ""
+	}
+	return sanitized
 }
 
 func resolveImageAssetDownloadURL(asset *asc.ImageAsset, fileName string) (string, error) {
@@ -117,6 +129,9 @@ func resolveImageAssetDownloadURL(asset *asc.ImageAsset, fileName string) (strin
 	if err != nil {
 		return "", fmt.Errorf("parse resolved URL: %w", err)
 	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("download URL must not contain embedded credentials")
+	}
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https":
 		// ok
@@ -142,9 +157,29 @@ func downloadScreenshotURLToFile(ctx context.Context, d *shared.Deps, rawURL str
 }
 
 func downloadURLToFileWithEquivalence(ctx context.Context, d *shared.Deps, rawURL string, outputPath func(contentType string) string, overwrite, preserveEquivalentPNG bool) (int64, string, bool, error) {
+	return downloadURLToFileInRootWithEquivalence(ctx, d, rawURL, nil, outputPath, overwrite, preserveEquivalentPNG)
+}
+
+func downloadURLToResolvedFileInRoot(ctx context.Context, d *shared.Deps, rawURL string, root *rootfs.Root, relPath func(contentType string) string, overwrite bool) (int64, string, error) {
+	written, contentType, _, err := downloadURLToFileInRootWithEquivalence(ctx, d, rawURL, root, relPath, overwrite, false)
+	return written, contentType, err
+}
+
+func downloadScreenshotURLToFileInRoot(ctx context.Context, d *shared.Deps, rawURL string, root *rootfs.Root, relPath string, overwrite bool) (int64, string, bool, error) {
+	return downloadURLToFileInRootWithEquivalence(ctx, d, rawURL, root, func(string) string { return relPath }, overwrite, true)
+}
+
+func downloadURLToFileInRootWithEquivalence(ctx context.Context, d *shared.Deps, rawURL string, root *rootfs.Root, outputPath func(contentType string) string, overwrite, preserveEquivalentPNG bool) (int64, string, bool, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
 		return 0, "", false, fmt.Errorf("download URL is required")
+	}
+	parsedURL, err := url.Parse(rawURL)
+	if err != nil {
+		return 0, "", false, fmt.Errorf("parse download URL: %w", err)
+	}
+	if parsedURL.User != nil {
+		return 0, "", false, fmt.Errorf("download URL must not contain embedded credentials")
 	}
 	if strings.TrimSpace(outputPath("")) == "" {
 		return 0, "", false, fmt.Errorf("output path is required")
@@ -157,7 +192,7 @@ func downloadURLToFileWithEquivalence(ctx context.Context, d *shared.Deps, rawUR
 	}
 	lastContentType := ""
 	value, err := asc.RetryDownload(ctx, rawURL, func() (result, error) {
-		written, contentType, unchanged, err := downloadURLToFileOnce(ctx, d, rawURL, outputPath, overwrite, preserveEquivalentPNG)
+		written, contentType, unchanged, err := downloadURLToFileOnce(ctx, d, rawURL, root, outputPath, overwrite, preserveEquivalentPNG)
 		lastContentType = contentType
 		return result{written, contentType, unchanged}, err
 	}, asc.ResolveRetryOptions())
@@ -167,7 +202,7 @@ func downloadURLToFileWithEquivalence(ctx context.Context, d *shared.Deps, rawUR
 	return value.written, value.contentType, value.unchanged, nil
 }
 
-func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, resolveOutputPath func(contentType string) string, overwrite, preserveEquivalentPNG bool) (int64, string, bool, error) {
+func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, root *rootfs.Root, resolveOutputPath func(contentType string) string, overwrite, preserveEquivalentPNG bool) (int64, string, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, "", false, urlsanitize.NewTransportError("download", urlsanitize.RedactURLForError(rawURL), err)
@@ -175,7 +210,11 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("User-Agent", assetDownloadUserAgent)
 
-	resp, err := (&http.Client{Transport: d.HTTPTransport()}).Do(req)
+	client := &http.Client{
+		Transport:     d.HTTPTransport(),
+		CheckRedirect: assetDownloadCheckRedirect,
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, "", false, urlsanitize.NewTransportError("download", urlsanitize.RedactURLForError(rawURL), err)
 	}
@@ -190,6 +229,16 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 		return 0, contentType, false, downloadErr
 	}
 
+	if root != nil {
+		relPath := strings.TrimSpace(resolveOutputPath(contentType))
+		if preserveEquivalentPNG && overwrite && isRegularFileInRoot(*root, relPath) {
+			written, unchanged, err := writeScreenshotDownloadInRoot(*root, relPath, resp.Body)
+			return written, contentType, unchanged, err
+		}
+		n, err := writeDownloadedFileInRoot(*root, relPath, resp.Body, overwrite)
+		return n, contentType, false, err
+	}
+
 	outputPath := d.OSPath(strings.TrimSpace(resolveOutputPath(contentType)))
 	if preserveEquivalentPNG && overwrite && isRegularFile(outputPath) {
 		written, unchanged, err := writeScreenshotDownload(outputPath, resp.Body)
@@ -200,6 +249,36 @@ func downloadURLToFileOnce(ctx context.Context, d *shared.Deps, rawURL string, r
 	return n, contentType, false, err
 }
 
+func assetDownloadCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("stopped after 10 redirects")
+	}
+	req.Header.Del("Referer")
+	if req.URL.User != nil {
+		return fmt.Errorf("refusing redirect to URL containing embedded credentials")
+	}
+	switch strings.ToLower(req.URL.Scheme) {
+	case "https":
+		return nil
+	case "http":
+		host := strings.ToLower(strings.TrimSpace(req.URL.Hostname()))
+		if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+			return nil
+		}
+		return fmt.Errorf("refusing insecure redirect to %s://", req.URL.Scheme)
+	default:
+		return fmt.Errorf("refusing redirect to unsupported scheme %q", req.URL.Scheme)
+	}
+}
+
+func isRegularFileInRoot(root rootfs.Root, relPath string) bool {
+	file, err := root.OpenFile(relPath)
+	if err != nil {
+		return false
+	}
+	return file.Close() == nil
+}
+
 func isRegularFile(path string) bool {
 	root, err := rootfs.New(filepath.Dir(path))
 	if err != nil {
@@ -207,11 +286,7 @@ func isRegularFile(path string) bool {
 	}
 	defer root.Close()
 
-	file, err := root.OpenFile(filepath.Base(path))
-	if err != nil {
-		return false
-	}
-	return file.Close() == nil
+	return isRegularFileInRoot(root, filepath.Base(path))
 }
 
 func writeScreenshotDownload(outputPath string, reader io.Reader) (int64, bool, error) {
@@ -229,6 +304,21 @@ func writeScreenshotDownload(outputPath string, reader io.Reader) (int64, bool, 
 	return written, false, err
 }
 
+func writeScreenshotDownloadInRoot(root rootfs.Root, relPath string, reader io.Reader) (int64, bool, error) {
+	candidate, err := io.ReadAll(io.LimitReader(reader, pngEquivalenceMaxBytes+1))
+	if err != nil {
+		return int64(len(candidate)), false, err
+	}
+	if len(candidate) <= pngEquivalenceMaxBytes {
+		if equivalentExistingPNGInRoot(root, relPath, candidate) {
+			return 0, true, nil
+		}
+	}
+
+	written, err := writeDownloadedFileInRoot(root, relPath, io.MultiReader(bytes.NewReader(candidate), reader), true)
+	return written, false, err
+}
+
 func equivalentExistingPNG(outputPath string, candidate []byte) bool {
 	root, err := rootfs.New(filepath.Dir(outputPath))
 	if err != nil {
@@ -236,7 +326,10 @@ func equivalentExistingPNG(outputPath string, candidate []byte) bool {
 	}
 	defer root.Close()
 
-	name := filepath.Base(outputPath)
+	return equivalentExistingPNGInRoot(root, filepath.Base(outputPath), candidate)
+}
+
+func equivalentExistingPNGInRoot(root rootfs.Root, name string, candidate []byte) bool {
 	existing, err := root.OpenFile(name)
 	if err != nil {
 		return false
@@ -730,6 +823,18 @@ func pngPassDimension(size, start, step uint32) uint32 {
 		return 0
 	}
 	return (size - start + step - 1) / step
+}
+
+func writeDownloadedFileInRoot(root rootfs.Root, relPath string, reader io.Reader, overwrite bool) (int64, error) {
+	if dir := filepath.Dir(relPath); dir != "." {
+		if err := root.MkdirAll(dir, 0o755); err != nil {
+			return 0, err
+		}
+	}
+	if overwrite {
+		return root.WriteFromPreservingMode(relPath, reader, 0o600)
+	}
+	return root.CreateNewFrom(relPath, reader, 0o600)
 }
 
 func writeDownloadedFile(path string, reader io.Reader, overwrite bool) (int64, error) {
