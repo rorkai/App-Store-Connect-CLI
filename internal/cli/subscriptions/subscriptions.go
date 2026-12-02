@@ -872,6 +872,8 @@ type subscriptionPriceListResolvedConflict struct {
 
 func (e subscriptionPriceListResolvedConflict) Unwrap() error { return e.error }
 
+const subscriptionPriceListIDHint = "--subscription-id (or --id) takes the subscription's ID, product ID or exact name. Find it with asc subscriptions list --app APP_ID --paginate --output json and use its data[].id. If the value is a price point ID, filter by it instead: asc subscriptions pricing prices list --subscription-id SUB_ID --price-point-id PRICE_POINT_ID."
+
 // PriceListRecoveryHint returns recovery guidance for a subscription price-list validation error.
 func PriceListRecoveryHint(err error) string {
 	if conflict, ok := errors.AsType[subscriptionPriceListResolvedConflict](err); ok {
@@ -1030,10 +1032,17 @@ Examples:
 				}
 			}
 
+			withIDRecovery := func(err error) error {
+				if strings.TrimSpace(*next) != "" {
+					return err
+				}
+				return shared.WithNotFoundRecovery(err, "--subscription-id", subscriptionPriceListIDHint)
+			}
+
 			if *resolved {
 				resp, err := fetchResolvedSubscriptionPrices(ctx, d, client, id, *limit, *next, subscriptionPricingToday(d), planTypeFilter, territoryFilter)
 				if err != nil {
-					return fmt.Errorf("subscriptions prices list: failed to resolve: %w", err)
+					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to resolve: %w", err))
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
@@ -1070,7 +1079,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.SubscriptionPricesOption](200))
 				firstPage, err := client.GetSubscriptionPrices(requestCtx, id, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("subscriptions prices list: failed to fetch: %w", err)
+					return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to fetch: %w", err))
 				}
 
 				additions := url.Values{}
@@ -1121,7 +1130,7 @@ Examples:
 
 			resp, err := client.GetSubscriptionPrices(requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("subscriptions prices list: failed to fetch: %w", err)
+				return withIDRecovery(fmt.Errorf("subscriptions prices list: failed to fetch: %w", err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
