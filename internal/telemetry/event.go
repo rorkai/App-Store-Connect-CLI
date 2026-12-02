@@ -163,7 +163,8 @@ type EventContext struct {
 	APIPath       string
 	APIQueryNames []string
 	// APIErrorCode is the error code App Store Connect sent with the failure.
-	// BuildEventWithContext sends it only in Apple's format.
+	// BuildEventWithContext sends it only with the rejected request and only in
+	// Apple's format.
 	APIErrorCode string
 }
 
@@ -198,7 +199,7 @@ func BuildEventWithContext(
 	family := commandFamily(commandPath)
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
 	var apiErrorCode *string
-	if exitCode != 0 {
+	if exitCode != 0 && apiMethod != nil {
 		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
 	}
 

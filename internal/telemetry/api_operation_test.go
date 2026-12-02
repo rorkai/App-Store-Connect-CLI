@@ -273,6 +273,10 @@ func TestBuildEventRecordsTheRejectedRequestOfAnyCommand(t *testing.T) {
 	if event.APIErrorCode != nil {
 		t.Fatalf("a successful run carries api_error_code %q", *event.APIErrorCode)
 	}
+	event, ok := BuildEventWithContext("asc builds add-groups", "1.2.3", time.Second, 1, EventContext{APIErrorCode: "FORBIDDEN"})
+	if !ok || event.APIErrorCode != nil {
+		t.Fatalf("a failure without a rejected request carries api_error_code %q", *event.APIErrorCode)
+	}
 }
 
 // An older CLI may have left schema v5 records in the spool. They must be

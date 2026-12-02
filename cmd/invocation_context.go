@@ -813,7 +813,9 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 	}
 	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
 		eventContext.APIMethod, eventContext.APIPath = apiErr.RejectedRequest()
-		eventContext.APIErrorCode = apiErr.Code
+		if len(apiErr.Entries) > 0 {
+			eventContext.APIErrorCode = apiErr.Code
+		}
 	}
 	if shared.IsLocalProcessFailure(err) {
 		// A local child status never describes an API result, even when the
