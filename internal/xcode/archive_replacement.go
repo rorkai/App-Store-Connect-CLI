@@ -29,6 +29,7 @@ func stageArchiveReplacement(destination string) (*archiveReplacement, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve archive output directory: %w", err)
 	}
+	defer base.Close()
 	parent, err := base.OpenRoot()
 	if err != nil {
 		return nil, fmt.Errorf("open archive output directory: %w", err)

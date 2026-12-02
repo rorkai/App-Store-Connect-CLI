@@ -99,6 +99,7 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 	if err != nil {
 		return InitResult{}, err
 	}
+	defer ascPlan.root.Close()
 
 	linkPlan := agentLinkPlan{}
 	if opts.Link {
@@ -111,6 +112,7 @@ func initReference(d *shared.Deps, opts InitOptions) (InitResult, error) {
 		if err != nil {
 			return InitResult{}, err
 		}
+		defer linkPlan.root.Close()
 	}
 	if err := validateInitReferencePlan(ascPlan, linkPlan); err != nil {
 		return InitResult{}, err
@@ -251,6 +253,12 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 	if err != nil {
 		return ascReferencePlan{}, err
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = root.Close()
+		}
+	}()
 	name, err := filepath.Rel(root.Path(), path)
 	if err != nil {
 		return ascReferencePlan{}, err
@@ -298,6 +306,7 @@ func planASCReference(rootDir, path string, force bool) (ascReferencePlan, error
 		return ascReferencePlan{}, err
 	}
 
+	keep = true
 	return ascReferencePlan{root: root, name: name, exists: exists, perm: perm}, nil
 }
 
@@ -339,6 +348,12 @@ func planAgentFileLinks(rootDir string, relRef string) (agentLinkPlan, error) {
 	if err != nil {
 		return agentLinkPlan{}, err
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = root.Close()
+		}
+	}()
 	plan := agentLinkPlan{root: root, rootDir: rootDir}
 	pending := make(map[string]agentFileUpdate)
 
@@ -407,6 +422,7 @@ func planAgentFileLinks(rootDir string, relRef string) (agentLinkPlan, error) {
 		delete(pending, name)
 	}
 
+	keep = true
 	return plan, nil
 }
 

@@ -239,6 +239,7 @@ func writePrivateKeyPEMFile(keyDir, name, privateKeyPEM string) error {
 	if err != nil {
 		return err
 	}
+	defer root.Close()
 	resolved, err := root.Resolve(name)
 	if err != nil {
 		return err

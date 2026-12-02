@@ -482,6 +482,7 @@ func computeFileChecksumInRoot(rootPath, filePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer root.Close()
 	file, err := root.OpenFile(filePath)
 	if err != nil {
 		return "", err
@@ -500,6 +501,7 @@ func uploadScreenshotAsset(ctx context.Context, stderr io.Writer, client *asc.Cl
 	if err != nil {
 		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, err
 	}
+	defer root.Close()
 	sourcePath, err := filepath.Abs(filePath)
 	if err != nil {
 		return asc.AssetUploadResultItem{}, screenshotPendingAsset{}, err
@@ -522,6 +524,7 @@ func openAndValidateScreenshotFiles(sourceRootPath, displayType string, filePath
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 
 	opened := make(openedScreenshotFiles, len(filePaths))
 	closeOpened := func() {

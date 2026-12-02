@@ -53,6 +53,7 @@ func prepareRoutingCoverageFile(d *shared.Deps, path string, checksumFunc func(i
 	if err != nil {
 		return PreparedRoutingCoverageFile{}, err
 	}
+	defer root.Close()
 	file, err := root.OpenFile(relativePath)
 	if err != nil {
 		return PreparedRoutingCoverageFile{}, err
@@ -114,6 +115,7 @@ func resolveRoutingCoverageSource(d *shared.Deps, path string) (string, string, 
 	if err != nil {
 		return "", "", "", err
 	}
+	defer root.Close()
 	relativePath, err := filepath.Rel(root.Path(), absolutePath)
 	if err != nil {
 		return "", "", "", fmt.Errorf("resolve file relative to trusted root: %w", err)
@@ -267,6 +269,7 @@ func (file PreparedRoutingCoverageFile) openSource(d *shared.Deps) (*os.File, er
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 	return root.OpenFile(relativePath)
 }
 

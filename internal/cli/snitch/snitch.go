@@ -601,6 +601,7 @@ func localLogRoot(d *shared.Deps, path string) (rootfs.Root, string, error) {
 					return root, relative, nil
 				}
 			}
+			_ = root.Close()
 		}
 	}
 	root, err := rootfs.New(filepath.Dir(absolute))
@@ -615,6 +616,7 @@ func readLocalLog(d *shared.Deps, path string) ([]LogEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 	data, err := root.ReadFile(name)
 	if err != nil {
 		return nil, err
@@ -819,6 +821,7 @@ func writeLocalLog(d *shared.Deps, entry LogEntry) error {
 	if err != nil {
 		return fmt.Errorf("snitch: %w", err)
 	}
+	defer root.Close()
 	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return fmt.Errorf("snitch: failed to create %s: %w", dir, err)
 	}

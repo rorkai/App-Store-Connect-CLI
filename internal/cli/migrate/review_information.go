@@ -56,6 +56,7 @@ func readFastlaneReviewInformation(d *shared.Deps, metadataDir string) (*ReviewI
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 	if err := checkContentRootContained(root, prefix); err != nil {
 		return nil, err
 	}

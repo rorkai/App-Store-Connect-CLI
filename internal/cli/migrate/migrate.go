@@ -1003,6 +1003,7 @@ func newMigrateContentRoot(d *shared.Deps, dir string) (rootfs.Root, string, err
 					return root, relative, nil
 				}
 			}
+			_ = root.Close()
 		}
 	}
 	root, err := rootfs.New(absolute)
@@ -1257,6 +1258,7 @@ func readCopyrightFile(d *shared.Deps, metadataDir string) (string, []SkippedIte
 	if err != nil {
 		return "", nil, err
 	}
+	defer root.Close()
 	value, found, err := readOptionalFile(root, filepath.Join(prefix, "copyright.txt"))
 	if err != nil {
 		return "", nil, err
@@ -1295,6 +1297,7 @@ func scanFastlaneMetadataLocaleDirs(d *shared.Deps, metadataDir string) ([]fastl
 	if err != nil {
 		return nil, nil, err
 	}
+	defer root.Close()
 	if err := checkContentRootContained(root, prefix); err != nil {
 		return nil, nil, err
 	}
@@ -1452,6 +1455,7 @@ func readFastlaneMetadataFromLocaleDirs(d *shared.Deps, metadataDir string, loca
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 	if err := checkContentRootContained(root, prefix); err != nil {
 		return nil, err
 	}
@@ -1512,6 +1516,7 @@ func readFastlaneAppInfoMetadataFromLocaleDirs(d *shared.Deps, metadataDir strin
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 	if err := checkContentRootContained(root, prefix); err != nil {
 		return nil, err
 	}
