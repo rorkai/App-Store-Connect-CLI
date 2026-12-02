@@ -179,7 +179,7 @@ func NewStatusCommand(d *shared.Deps) *ffcli.Command {
 	until := fs.String("until", "", "Wait until a condition is reached, then exit (implies --watch): "+strings.Join(untilConditions, ", "))
 	timeout := fs.Duration("timeout", 0, "Maximum time to wait for --until (0 = no limit)")
 	notifyTarget := fs.String("notify", "", "Send one message when --until ends: "+strings.Join(notify.TargetNames(), ", ")+" (webhook URL from the target's env var)")
-	allApps := fs.Bool("all-apps", false, "Summarize every app in the account, one row per app (use with --platform, --reviews-since)")
+	allApps := fs.Bool("all-apps", false, "Summarize every app in the account, one row per app and platform (use with --platform, --reviews-since)")
 	reviewsSince := fs.String("reviews-since", "", "With --all-apps, count 1-2 star reviews created after this RFC3339 timestamp or YYYY-MM-DD date (UTC)")
 	output := d.BindOutputFlags(fs)
 
@@ -233,8 +233,11 @@ omits mutating commands.
 
 --all-apps lists every app and reads each app's open App Store versions, latest
 build, open review submission, and, with --reviews-since, new 1-2 star reviews,
-four apps at a time. A facet that cannot be read is reported in that app's
-errors field; the other rows still print and the command then exits 1.`,
+four apps at a time. Without --platform, an app with open versions on several
+platforms gets one row per platform, each with that platform's versions, latest
+build, and review submission; the app-wide review count repeats on each row. A
+facet that cannot be read is reported in that app's errors field; the other
+rows still print and the command then exits 1.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
