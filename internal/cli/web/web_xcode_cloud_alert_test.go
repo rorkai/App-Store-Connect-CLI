@@ -485,6 +485,109 @@ func TestWebXcodeCloudUsageAlertTrendUsesMonthAnchoredWindow(t *testing.T) {
 	}
 }
 
+func TestWebXcodeCloudUsageAlertRedactsWebhookSecretsAndRefusesRedirects(t *testing.T) {
+	const secretPath = "/services/T111/B222/SECRETTOKEN123"
+	const headerSecret = "Bearer super-secret-header-token"
+
+	t.Run("transport error redacts webhook path in stdout and stderr", func(t *testing.T) {
+		origResolveSession := resolveSessionFn
+		t.Cleanup(func() { resolveSessionFn = origResolveSession })
+		resolveSessionFn = stubUsageAlertSessionWithResponses(t, &webcore.CIUsageSummary{Plan: webcore.CIUsagePlan{Used: 95, Total: 100}}, &webcore.CIUsageMonths{})
+
+		d, depsStdout, depsStderr := newWebTestDeps()
+		cmd := webXcodeCloudUsageAlertCommand(d)
+		if err := cmd.FlagSet.Parse([]string{
+			"--apple-id", "user@example.com",
+			"--slack-webhook", "https://hooks.slack.com" + secretPath,
+			"--warn-at", "80",
+			"--critical-at", "90",
+			"--notify-on", "always",
+			"--output", "json",
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+
+		origSendSlack := sendUsageAlertSlackFn
+		t.Cleanup(func() { sendUsageAlertSlackFn = origSendSlack })
+		sendUsageAlertSlackFn = func(ctx context.Context, d *shared.Deps, webhookURL string, result *CIUsageAlertResult) (int, error) {
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					return nil, errors.New("dial tcp: connection refused")
+				})
+			}
+			return postUsageAlertJSON(ctx, d, webhookURL, nil, map[string]any{"text": "hi"})
+		}
+
+		var runErr error
+		stdout, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+			runErr = cmd.Exec(context.Background(), nil)
+		})
+		if runErr == nil {
+			t.Fatal("expected delivery failure")
+		}
+		if strings.Contains(stdout, secretPath) || strings.Contains(stderr, secretPath) || strings.Contains(runErr.Error(), secretPath) {
+			t.Fatalf("secret path leaked: stdout=%q stderr=%q err=%v", stdout, stderr, runErr)
+		}
+	})
+
+	t.Run("non-2xx response scrubs secret URL, headers, and control chars", func(t *testing.T) {
+		d, _, _ := newWebTestDeps()
+		d.HTTPTransport = func() http.RoundTripper {
+			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusBadRequest,
+					Header:     make(http.Header),
+					Body: io.NopCloser(strings.NewReader(
+						"bad request https://hooks.example.com" + secretPath + " header=" + headerSecret + " \x1b]52;c;ZmlsZQ==\x07",
+					)),
+				}, nil
+			})
+		}
+		headers := http.Header{"Authorization": []string{headerSecret}}
+		_, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath, headers, map[string]any{"ok": true})
+		if err == nil {
+			t.Fatal("expected non-2xx error")
+		}
+		msg := err.Error()
+		for _, forbidden := range []string{secretPath, headerSecret, "super-secret-header-token", "\x1b", "\x07"} {
+			if strings.Contains(msg, forbidden) {
+				t.Fatalf("error leaked/unstripped %q: %q", forbidden, msg)
+			}
+		}
+	})
+
+	t.Run("redirects are refused", func(t *testing.T) {
+		redirected := false
+		d, _, _ := newWebTestDeps()
+		d.HTTPTransport = func() http.RoundTripper {
+			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Host == "hooks.example.com" {
+					return &http.Response{
+						StatusCode: http.StatusTemporaryRedirect,
+						Header:     http.Header{"Location": []string{"https://evil.example.com/steal"}},
+						Body:       io.NopCloser(strings.NewReader("")),
+					}, nil
+				}
+				redirected = true
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("ok"))}, nil
+			})
+		}
+		status, err := postUsageAlertJSON(context.Background(), d, "https://hooks.example.com"+secretPath, http.Header{"X-Api-Key": []string{"secret"}}, map[string]any{"ok": true})
+		if err == nil || status != http.StatusTemporaryRedirect {
+			t.Fatalf("status=%d err=%v, want 307 non-redirect error", status, err)
+		}
+		if redirected {
+			t.Fatal("expected redirect not to be followed")
+		}
+	})
+
+	t.Run("userinfo webhook URL is rejected", func(t *testing.T) {
+		if _, err := resolveUsageAlertWebhookURL("https://user:pass@hooks.example.com/alert"); err == nil {
+			t.Fatal("expected userinfo webhook URL to be rejected")
+		}
+	})
+}
+
 func stubUsageAlertSessionWithResponses(
 	t *testing.T,
 	summary *webcore.CIUsageSummary,
