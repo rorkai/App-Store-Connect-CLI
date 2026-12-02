@@ -1,11 +1,16 @@
 package screenshots
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/fsnotify/fsnotify"
 )
@@ -189,5 +194,63 @@ func TestGenerationCoalescer_TriggersSerialRuns(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&maxConcurrent); got != 1 {
 		t.Fatalf("expected serialized execution, max concurrency %d", got)
+	}
+}
+
+func TestWatchAndRegenerate_DebounceCallbackAfterReturnDoesNothing(t *testing.T) {
+	resetKoubouVersionCacheForTest()
+	t.Cleanup(resetKoubouVersionCacheForTest)
+	t.Setenv("PATH", t.TempDir())
+
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(configPath, []byte("project:\n  output_size: iPhone6_9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	callbacks := make(chan func(), 1)
+	originalAfterFunc := watchAfterFunc
+	watchAfterFunc = func(_ time.Duration, callback func()) *time.Timer {
+		select {
+		case callbacks <- callback:
+		default:
+		}
+		return time.AfterFunc(time.Hour, func() {})
+	}
+	t.Cleanup(func() { watchAfterFunc = originalAfterFunc })
+
+	initialCycle := make(chan struct{})
+	var cycles atomic.Int32
+	onCycle := func(_ []WatchCycleResult, _ error) {
+		if cycles.Add(1) == 1 {
+			close(initialCycle)
+		}
+	}
+
+	var stderr bytes.Buffer
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- WatchAndRegenerate(ctx, configPath, time.Millisecond, onCycle, &WatchOptions{Stderr: &stderr})
+	}()
+
+	<-initialCycle
+	if err := os.WriteFile(configPath, []byte("project:\n  output_size: iPhone6_9\n# changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fire := <-callbacks
+
+	cancel()
+	if err := <-errCh; !errors.Is(err, context.Canceled) {
+		t.Fatalf("WatchAndRegenerate() error = %v, want context.Canceled", err)
+	}
+
+	// A debounce timer that fired as the watcher stopped must not regenerate or write.
+	fire()
+	if got := cycles.Load(); got != 1 {
+		t.Fatalf("expected no generation after WatchAndRegenerate returned, got %d cycles", got)
+	}
+	if strings.Contains(stderr.String(), "change detected") {
+		t.Fatalf("expected no stderr writes after WatchAndRegenerate returned, got %q", stderr.String())
 	}
 }

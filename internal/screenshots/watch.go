@@ -31,10 +31,11 @@ type WatchOptions struct {
 // directories it references) for changes, then re-runs kou generate on each
 // change.  It blocks until ctx is cancelled.
 func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Duration, onCycle func(results []WatchCycleResult, err error), opts *WatchOptions) error {
-	stderr := io.Writer(diagnosticoutput.Writer(os.Stderr))
+	rawStderr := io.Writer(diagnosticoutput.Writer(os.Stderr))
 	if opts != nil && opts.Stderr != nil {
-		stderr = opts.Stderr
+		rawStderr = opts.Stderr
 	}
+	stderr := &syncWriter{w: rawStderr}
 	absConfig, err := filepath.Abs(configPath)
 	if err != nil {
 		return fmt.Errorf("watch: resolve config path: %w", err)
@@ -96,7 +97,21 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 		runGeneration(ctx, stderr, absConfig, reviewReq, onCycle)
 	})
 
-	var timer *time.Timer
+	var (
+		timer    *time.Timer
+		stopMu   sync.Mutex
+		stopped  bool
+		inFlight sync.WaitGroup
+	)
+	defer func() {
+		stopMu.Lock()
+		stopped = true
+		stopMu.Unlock()
+		if timer != nil {
+			timer.Stop()
+		}
+		inFlight.Wait()
+	}()
 	for {
 		select {
 		case <-ctx.Done():
@@ -113,7 +128,15 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 			if timer != nil {
 				timer.Stop()
 			}
-			timer = time.AfterFunc(debounce, func() {
+			timer = watchAfterFunc(debounce, func() {
+				stopMu.Lock()
+				if stopped {
+					stopMu.Unlock()
+					return
+				}
+				inFlight.Add(1)
+				stopMu.Unlock()
+				defer inFlight.Done()
 				fmt.Fprintf(stderr, "\n--- change detected: %s ---\n", event.Name)
 				coalescer.Trigger()
 			})
@@ -124,6 +147,19 @@ func WatchAndRegenerate(ctx context.Context, configPath string, debounce time.Du
 			fmt.Fprintf(stderr, "watch error: %v\n", watchErr)
 		}
 	}
+}
+
+var watchAfterFunc = time.AfterFunc
+
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
 }
 
 type generationCoalescer struct {
