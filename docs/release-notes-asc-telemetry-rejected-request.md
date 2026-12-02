@@ -16,7 +16,9 @@ build ID, the group IDs, Apple's error message and detail, and query values are
 never sent. This covers every request a command makes, including the lookups
 behind `--app --latest` and `--build-number`.
 
-A successful run, and a run that fails before App Store Connect answers, send
-all three fields as `null`. `asc telemetry disable`, `ASC_TELEMETRY_DISABLED`,
+Apart from `asc api`, which records its own request as before, a successful
+run, and a run that fails before App Store Connect answers, send all three
+fields as `null`. `api_error_code` is also `null` when Apple's response carried
+no error code. `asc telemetry disable`, `ASC_TELEMETRY_DISABLED`,
 and `DO_NOT_TRACK` work as before. Events queued by an earlier version are sent
 as they were written.

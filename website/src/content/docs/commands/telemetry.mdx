@@ -204,8 +204,12 @@ fails because App Store Connect rejected a request, `api_method` and
 `api_error_code` is the `code` of the first error Apple returned, such as
 `ENTITY_ERROR.RELATIONSHIP.INVALID`, or `other` when it is not in Apple's
 format of upper-case words joined by dots and underscores. The error message,
-detail, title, identifiers, and query values are never sent. A run that
-succeeds, or fails before App Store Connect answers, sends all three as `null`.
+detail, title, identifiers, and query values are never sent. `api_error_code`
+is `null` on a successful run and when Apple's response carried no error code,
+and `api_query_params` stays `null` for every command other than `asc api`.
+Apart from `asc api`, which records its own request as before, a run that
+succeeds, or fails before App Store Connect answers, sends `api_method`,
+`api_path_template`, and `api_error_code` as `null`.
 
 Schema v8 adds `first_run`, which is `true` only on the first event from a new
 local installation: one with no telemetry state from an earlier `asc`. It lets

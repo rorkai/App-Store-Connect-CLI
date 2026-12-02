@@ -282,7 +282,7 @@ func TestEmitMarksOnlyTheFirstEventOfANewLocalInstall(t *testing.T) {
 
 	first := spooledWire(t, 0)
 	if first["schema_version"] != float64(10) || first["first_run"] != true {
-		t.Fatalf("first event = %v, want schema 9 with first_run true", first)
+		t.Fatalf("first event = %v, want schema 10 with first_run true", first)
 	}
 	for _, key := range []string{"upload_phase", "upload_size_bucket"} {
 		if value, ok := first[key]; !ok || value != nil {
