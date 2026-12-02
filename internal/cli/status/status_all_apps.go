@@ -155,8 +155,9 @@ func fetchAllApps(ctx context.Context, client *asc.Client) ([]asc.Resource[asc.A
 }
 
 // collectAppRows returns one row per platform when no platform is requested
-// and the app has open versions on several, so the newest platform's version
-// does not hide the others. Every other app keeps a single row.
+// and the app has open versions or review submissions on several, so the
+// newest platform's version does not hide the others. Every other app keeps a
+// single row.
 func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[asc.AppAttributes], platform string, since time.Time) []asc.StatusAppRow {
 	versions, versionsErr := fetchOpenAppVersions(ctx, client, app.ID, platform)
 	submissions, submissionsErr := fetchOpenReviewSubmissions(ctx, client, app.ID, platform)
@@ -168,7 +169,7 @@ func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[as
 
 	platforms := []string{platform}
 	if platform == "" {
-		platforms = openVersionPlatforms(versions)
+		platforms = openPlatforms(versions, submissions)
 	}
 	rows := make([]asc.StatusAppRow, 0, len(platforms))
 	for _, rowPlatform := range platforms {
@@ -208,16 +209,22 @@ func collectAppRows(ctx context.Context, client *asc.Client, app asc.Resource[as
 	return rows
 }
 
-// openVersionPlatforms returns the sorted platforms of the open versions when
-// there are at least two, and one unfiltered entry otherwise.
-func openVersionPlatforms(versions []asc.Resource[asc.AppStoreVersionAttributes]) []string {
+// openPlatforms returns the sorted platforms of the open versions and review
+// submissions, or one unfiltered entry when neither names a platform.
+func openPlatforms(versions []asc.Resource[asc.AppStoreVersionAttributes], submissions []asc.ReviewSubmissionResource) []string {
 	var platforms []string
-	for _, version := range versions {
-		if platform := string(version.Attributes.Platform); platform != "" && !slices.Contains(platforms, platform) {
+	add := func(platform string) {
+		if platform != "" && !slices.Contains(platforms, platform) {
 			platforms = append(platforms, platform)
 		}
 	}
-	if len(platforms) < 2 {
+	for _, version := range versions {
+		add(string(version.Attributes.Platform))
+	}
+	for _, submission := range submissions {
+		add(string(submission.Attributes.Platform))
+	}
+	if len(platforms) == 0 {
 		return []string{""}
 	}
 	slices.Sort(platforms)

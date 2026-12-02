@@ -233,9 +233,10 @@ omits mutating commands.
 
 --all-apps lists every app and reads each app's open App Store versions, latest
 build, open review submission, and, with --reviews-since, new 1-2 star reviews,
-four apps at a time. Without --platform, an app with open versions on several
-platforms gets one row per platform, each with that platform's versions, latest
-build, and review submission; the app-wide review count repeats on each row. A
+four apps at a time. Without --platform, an app with open versions or review
+submissions on several platforms gets one row per platform, each with that
+platform's versions, latest build, and review submission; the app-wide review
+count repeats on each row. A
 facet that cannot be read is reported in that app's errors field; the other
 rows still print and the command then exits 1.`,
 		FlagSet:   fs,
