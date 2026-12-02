@@ -60,6 +60,9 @@ func AppleRootCertPool() *x509.CertPool {
 // libraries without online checks, certificates are checked at the payload's
 // signedDate (or receiptCreationDate), falling back to now.
 func VerifyJWS(token string, roots *x509.CertPool, now time.Time) (json.RawMessage, error) {
+	if roots == nil {
+		return nil, fmt.Errorf("root certificate pool is required")
+	}
 	parts := strings.Split(strings.TrimSpace(token), ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("JWS must have three dot-separated parts")
@@ -69,14 +72,18 @@ func VerifyJWS(token string, roots *x509.CertPool, now time.Time) (json.RawMessa
 		return nil, fmt.Errorf("decode JWS header: %w", err)
 	}
 	var header struct {
-		Alg string   `json:"alg"`
-		X5C []string `json:"x5c"`
+		Alg  string   `json:"alg"`
+		X5C  []string `json:"x5c"`
+		Crit []string `json:"crit"`
 	}
 	if err := json.Unmarshal(headerJSON, &header); err != nil {
 		return nil, fmt.Errorf("decode JWS header: %w", err)
 	}
 	if header.Alg != "ES256" {
 		return nil, fmt.Errorf("JWS alg %q is not ES256", header.Alg)
+	}
+	if len(header.Crit) > 0 {
+		return nil, fmt.Errorf("JWS header contains unsupported critical extensions: %v", header.Crit)
 	}
 	if len(header.X5C) != 3 {
 		return nil, fmt.Errorf("JWS x5c header must hold 3 certificates, got %d", len(header.X5C))

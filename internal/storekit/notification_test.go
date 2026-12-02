@@ -81,7 +81,12 @@ func newTestSigningChain(t *testing.T, leafOID, intermediateOID bool) testSignin
 
 func (c testSigningChain) sign(t *testing.T, payload any) string {
 	t.Helper()
-	header, err := json.Marshal(map[string]any{"alg": "ES256", "x5c": c.x5c})
+	return c.signWithHeader(t, map[string]any{"alg": "ES256", "x5c": c.x5c}, payload)
+}
+
+func (c testSigningChain) signWithHeader(t *testing.T, rawHeader map[string]any, payload any) string {
+	t.Helper()
+	header, err := json.Marshal(rawHeader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +142,15 @@ func TestVerifyJWSRejects(t *testing.T) {
 	noIntermediateOID := newTestSigningChain(t, true, false)
 	tampered := strings.Split(valid.sign(t, map[string]any{"notificationType": "REFUND"}), ".")
 	tampered[1] = base64.RawURLEncoding.EncodeToString([]byte(`{"notificationType":"SUBSCRIBED"}`))
+	critToken := valid.signWithHeader(t, map[string]any{"alg": "ES256", "x5c": valid.x5c, "crit": []string{"exp"}}, map[string]any{"notificationType": "REFUND"})
 	tests := []struct {
 		name    string
 		token   string
 		roots   *x509.CertPool
 		wantErr string
 	}{
+		{"nil roots fails closed", valid.sign(t, map[string]any{}), nil, "root certificate pool is required"},
+		{"unsupported crit header", critToken, valid.roots, "unsupported critical extensions"},
 		{"tampered payload", strings.Join(tampered, "."), valid.roots, "signature is invalid"},
 		{"untrusted root", valid.sign(t, map[string]any{}), AppleRootCertPool(), "verify certificate chain"},
 		{"signed after leaf expired", valid.sign(t, map[string]any{"signedDate": valid.leafNotAfter.Add(time.Hour).UnixMilli()}), valid.roots, "verify certificate chain"},
