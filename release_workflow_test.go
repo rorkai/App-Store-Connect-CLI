@@ -741,7 +741,7 @@ func validateReleaseFanout(data []byte) error {
 			return fmt.Errorf("%s must depend on source resolver", name)
 		}
 		runner := "macos-latest"
-		if name == "portable" {
+		if name == "portable" || name == "quality" {
 			runner = "ubuntu-latest"
 		}
 		if job.RunsOn != runner {
@@ -867,13 +867,28 @@ func TestReleaseWorkflowNativeNotaryUsesReleaseBinary(t *testing.T) {
 func TestReleaseWorkflowRecoversIntermediatesAcrossPartialReruns(t *testing.T) {
 	workflow := readReleaseWorkflow(t)
 	job := releaseWorkflowJobBlock(t, workflow, "build")
-	for _, required := range []string{`actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100`, `select(.expired == false)`, `sort_by(.created_at, .id)`, `artifact-ids: ${{ steps.intermediates.outputs.macos }}`, `artifact-ids: ${{ steps.intermediates.outputs.portable }}`} {
+	for _, required := range []string{
+		`actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100`,
+		`select(.expired == false)`,
+		`sort_by(.created_at, .id)`,
+		`artifact-ids: ${{ steps.intermediates.outputs.macos }}`,
+		`artifact-ids: ${{ steps.intermediates.outputs.portable-linux-amd64 }}`,
+		`artifact-ids: ${{ steps.intermediates.outputs.portable-linux-arm64 }}`,
+		`artifact-ids: ${{ steps.intermediates.outputs.portable-windows-amd64 }}`,
+	} {
 		if !strings.Contains(job, required) {
 			t.Errorf("partial rerun recovery missing %q", required)
 		}
 	}
-	if strings.Contains(job, "name: intermediate-macos-${{ github.run_attempt }}") || strings.Contains(job, "name: intermediate-portable-${{ github.run_attempt }}") {
-		t.Fatal("join must reuse prior successful lanes from this run")
+	for _, unexpected := range []string{
+		"name: intermediate-macos-${{ github.run_attempt }}",
+		"name: intermediate-portable-linux-amd64-${{ github.run_attempt }}",
+		"name: intermediate-portable-linux-arm64-${{ github.run_attempt }}",
+		"name: intermediate-portable-windows-amd64-${{ github.run_attempt }}",
+	} {
+		if strings.Contains(job, unexpected) {
+			t.Fatal("join must reuse prior successful lanes from this run")
+		}
 	}
 }
 
@@ -986,16 +1001,18 @@ func TestReleaseWorkflowIntermediatesResolverBehavior(t *testing.T) {
 	}{
 		{name: "paginated partial retry", json: `{"artifacts":[
     {"id":11,"name":"intermediate-macos-1","created_at":"2026-10-08T01:00:00Z","expired":false},
-    {"id":21,"name":"intermediate-portable-1","created_at":"2026-10-08T01:00:00Z","expired":false},
+    {"id":21,"name":"intermediate-portable-linux-amd64-1","created_at":"2026-10-08T01:00:00Z","expired":false},
+    {"id":31,"name":"intermediate-portable-linux-arm64-1","created_at":"2026-10-08T01:00:00Z","expired":false},
+    {"id":41,"name":"intermediate-portable-windows-amd64-1","created_at":"2026-10-08T01:00:00Z","expired":false},
     {"id":99,"name":"intermediate-macos-3","created_at":"2026-10-08T03:00:00Z","expired":true}]}
    {"artifacts":[
-    {"id":22,"name":"intermediate-portable-2","created_at":"2026-10-08T02:00:00Z","expired":false},
-    {"id":98,"name":"intermediate-portable-3","created_at":"2026-10-08T03:00:00Z","expired":true},
+    {"id":22,"name":"intermediate-portable-linux-amd64-2","created_at":"2026-10-08T02:00:00Z","expired":false},
+    {"id":98,"name":"intermediate-portable-linux-amd64-3","created_at":"2026-10-08T03:00:00Z","expired":true},
     {"id":97,"name":"intermediate-macos-unqualified","created_at":"2026-10-08T04:00:00Z","expired":false},
     {"id":96,"name":"intermediate-other-4","created_at":"2026-10-08T04:00:00Z","expired":false},
-    {"id":95,"name":"candidate-release-1.2.3","created_at":"2026-10-08T04:00:00Z","expired":false}]}`, want: "macos=11\nportable=22\n"},
-		{name: "missing portable fails", json: `{"artifacts":[{"id":11,"name":"intermediate-macos-1","created_at":"2026-10-08T01:00:00Z","expired":false}]}`, failure: true},
-		{name: "only expired macos fails", json: `{"artifacts":[{"id":11,"name":"intermediate-macos-1","created_at":"2026-10-08T01:00:00Z","expired":true},{"id":22,"name":"intermediate-portable-2","created_at":"2026-10-08T02:00:00Z","expired":false}]}`, failure: true},
+    {"id":95,"name":"candidate-release-1.2.3","created_at":"2026-10-08T04:00:00Z","expired":false}]}`, want: "macos=11\nportable-linux-amd64=22\nportable-linux-arm64=31\nportable-windows-amd64=41\n"},
+		{name: "missing portable fails", json: `{"artifacts":[{"id":11,"name":"intermediate-macos-1","created_at":"2026-10-08T01:00:00Z","expired":false},{"id":21,"name":"intermediate-portable-linux-amd64-1","created_at":"2026-10-08T01:00:00Z","expired":false}]}`, failure: true},
+		{name: "only expired macos fails", json: `{"artifacts":[{"id":11,"name":"intermediate-macos-1","created_at":"2026-10-08T01:00:00Z","expired":true},{"id":22,"name":"intermediate-portable-linux-amd64-2","created_at":"2026-10-08T02:00:00Z","expired":false},{"id":31,"name":"intermediate-portable-linux-arm64-1","created_at":"2026-10-08T01:00:00Z","expired":false},{"id":41,"name":"intermediate-portable-windows-amd64-1","created_at":"2026-10-08T01:00:00Z","expired":false}]}`, failure: true},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			dir := t.TempDir()

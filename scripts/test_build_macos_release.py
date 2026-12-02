@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regressions for bundled macOS release artifacts and build failures."""
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -136,6 +138,33 @@ class MacOSReleaseTest(unittest.TestCase):
                         self.assertEqual(c['env']['GOOS'], 'darwin')
                         self.assertEqual(c['env']['CGO_ENABLED'], '1')
                         self.assertNotIn('-tags', c['args'])
+
+    def test_download_dir_reuses_verified_archives_and_rejects_tampering(self):
+        spec = importlib.util.spec_from_file_location('build_fido2_deps', ROOT / 'scripts/build_fido2_deps.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        payload = b'deterministic tarball bytes'
+        import hashlib
+        digest = hashlib.sha256(payload).hexdigest()
+        entry = {'url': 'https://example.invalid/source.tar.gz', 'sha256': digest}
+        archive = self.root / 'downloads/openssl.tar.gz'
+
+        fetches = 0
+
+        def fake_retrieve(url, dest):
+            nonlocal fetches
+            fetches += 1
+            Path(dest).write_bytes(payload)
+
+        with mock.patch.object(module.urllib.request, 'urlretrieve', side_effect=fake_retrieve):
+            self.assertEqual(module.verify_and_download('openssl', entry, archive), archive)
+            self.assertEqual(module.verify_and_download('openssl', entry, archive), archive)
+        self.assertEqual(fetches, 1)
+
+        archive.write_bytes(b'corrupted tarball bytes')
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+            module.verify_and_download('openssl', entry, archive)
 
 
 if __name__ == '__main__':
