@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -422,5 +423,82 @@ func TestNormalizeMethodFilter(t *testing.T) {
 				t.Fatalf("normalizeMethodFilter(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoadIndex_CachesDecodedSlice(t *testing.T) {
+	first, err := loadIndex()
+	if err != nil {
+		t.Fatalf("first loadIndex() error: %v", err)
+	}
+	if len(first) == 0 {
+		t.Fatal("loadIndex() returned empty slice")
+	}
+
+	second, err := loadIndex()
+	if err != nil {
+		t.Fatalf("second loadIndex() error: %v", err)
+	}
+	if len(second) != len(first) {
+		t.Fatalf("len(second) = %d, want %d", len(second), len(first))
+	}
+	if &first[0] != &second[0] {
+		t.Fatalf("loadIndex() returned distinct backing arrays (%p vs %p), want cached slice", &first[0], &second[0])
+	}
+
+	const workers = 8
+	errs := make(chan string, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			got, err := loadIndex()
+			if err != nil {
+				errs <- err.Error()
+				return
+			}
+			if len(got) != len(first) || &got[0] != &first[0] {
+				errs <- "concurrent loadIndex() did not return cached slice"
+				return
+			}
+			endpoint, ok, err := MatchOperation("GET", "/v1/apps/6759231657/builds")
+			if err != nil || !ok || endpoint.Path != "/v1/apps/{id}/builds" {
+				errs <- "concurrent MatchOperation() returned unexpected result"
+				return
+			}
+			nearest, err := NearestOperations("GET", "/v1/apps/6759231657/buildz", 3)
+			if err != nil || len(nearest) != 3 {
+				errs <- "concurrent NearestOperations() returned unexpected result"
+				return
+			}
+			count, err := EndpointCount()
+			if err != nil || count != len(first) {
+				errs <- "concurrent EndpointCount() returned unexpected result"
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Fatal(msg)
+	}
+}
+
+func BenchmarkMatchOperation(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		endpoint, ok, err := MatchOperation("GET", "/v1/apps/6759231657/builds")
+		if err != nil || !ok || endpoint.Path == "" {
+			b.Fatalf("MatchOperation() = (%q, %v, %v)", endpoint.Path, ok, err)
+		}
+	}
+}
+
+func BenchmarkNearestOperations(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		nearest, err := NearestOperations("GET", "/v1/apps/6759231657/buildz", 5)
+		if err != nil || len(nearest) == 0 {
+			b.Fatalf("NearestOperations() = (%d, %v)", len(nearest), err)
+		}
 	}
 }

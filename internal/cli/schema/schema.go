@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -50,7 +51,9 @@ type Parameter struct {
 	Required bool     `json:"required,omitempty"`
 }
 
-func loadIndex() ([]Endpoint, error) {
+// loadIndex decodes the embedded schema index once per process.
+// Callers must treat the returned slice and any nested slices or maps as read-only.
+var loadIndex = sync.OnceValues(func() ([]Endpoint, error) {
 	var indexed []indexedEndpoint
 	if err := json.Unmarshal(schemaIndexData, &indexed); err != nil {
 		return nil, fmt.Errorf("schema index: %w", err)
@@ -63,7 +66,7 @@ func loadIndex() ([]Endpoint, error) {
 		endpoints = append(endpoints, endpoint)
 	}
 	return endpoints, nil
-}
+})
 
 // EndpointCount returns the number of endpoints in the embedded schema index.
 func EndpointCount() (int, error) {
