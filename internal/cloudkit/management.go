@@ -37,7 +37,6 @@ func NewManagementClient(transport http.RoundTripper) (*ManagementClient, error)
 	return &ManagementClient{
 		token: token,
 		httpClient: &http.Client{
-			Timeout:   asc.ResolveTimeout(),
 			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
