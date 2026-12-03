@@ -177,6 +177,35 @@ func (c *ManagementClient) ListTeams(ctx context.Context) (json.RawMessage, erro
 // page's containers, without nextKey or previousKey.
 func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, limit int, paginate bool) (json.RawMessage, error) {
 	path := "/teams/" + url.PathEscape(teamID) + "/containers"
+	return c.collectPages(ctx, http.MethodGet, path, limit, nil, "containers", paginate)
+}
+
+// DatabaseLogsQuery is the request body of a CloudKit database logs query. Its
+// keys are the CKDBLogsRequestBody fields; values pass through unchanged.
+type DatabaseLogsQuery struct {
+	EarliestTime  string `json:"earliestTime,omitempty"`
+	LatestTime    string `json:"latestTime,omitempty"`
+	Database      string `json:"database,omitempty"`
+	UserID        string `json:"userId,omitempty"`
+	OperationType string `json:"operationType,omitempty"`
+	Error         string `json:"error,omitempty"`
+}
+
+// QueryDatabaseLogs returns the raw body of POST
+// /v1/logs/database/teams/{teamId}/containers/{containerId}/environments/{environment}/logs.
+// The POST only reads, so it is allowed in read-only mode. With paginate, it
+// follows nextKey and returns the first page's body holding every page's logs,
+// without nextKey or previousKey.
+func (c *ManagementClient) QueryDatabaseLogs(ctx context.Context, teamID, containerID, environment string, query DatabaseLogsQuery, limit int, paginate bool) (json.RawMessage, error) {
+	path := "/v1/logs/database/teams/" + url.PathEscape(teamID) +
+		"/containers/" + url.PathEscape(containerID) +
+		"/environments/" + url.PathEscape(environment) + "/logs"
+	return c.collectPages(readonly.WithReadIntent(ctx), http.MethodPost, path, limit, query, "logs", paginate)
+}
+
+// collectPages sends one request, or with paginate follows nextKey through
+// startingAfterKey and merges every page's itemsKey array into the first page.
+func (c *ManagementClient) collectPages(ctx context.Context, method, path string, limit int, body any, itemsKey string, paginate bool) (json.RawMessage, error) {
 	var first map[string]json.RawMessage
 	var all []json.RawMessage
 	startingAfter := ""
@@ -190,44 +219,49 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 			query.Set("startingAfterKey", startingAfter)
 		}
 		var raw json.RawMessage
-		if err := c.do(ctx, http.MethodGet, path, query, nil, &raw); err != nil {
+		if err := c.do(ctx, method, path, query, body, &raw); err != nil {
 			return nil, err
 		}
 		if !paginate {
 			return raw, nil
 		}
 		var page map[string]json.RawMessage
-		var keys struct {
-			NextKey    string            `json:"nextKey"`
-			Containers []json.RawMessage `json:"containers"`
-		}
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
 		}
-		if err := json.Unmarshal(raw, &keys); err != nil {
-			return nil, fmt.Errorf("decode CloudKit response: %w", err)
+		var items []json.RawMessage
+		if rawItems, ok := page[itemsKey]; ok && string(rawItems) != "null" {
+			if err := json.Unmarshal(rawItems, &items); err != nil {
+				return nil, fmt.Errorf("decode CloudKit response: %w", err)
+			}
+		}
+		var nextKey string
+		if rawNext, ok := page["nextKey"]; ok && string(rawNext) != "null" {
+			if err := json.Unmarshal(rawNext, &nextKey); err != nil {
+				return nil, fmt.Errorf("decode CloudKit response: %w", err)
+			}
 		}
 		if first == nil {
 			first = page
 		}
-		all = append(all, keys.Containers...)
-		if keys.NextKey == "" {
+		all = append(all, items...)
+		if nextKey == "" {
 			break
 		}
-		if seen[keys.NextKey] {
-			return nil, fmt.Errorf("CloudKit containers pagination repeated nextKey %q", keys.NextKey)
+		if seen[nextKey] {
+			return nil, fmt.Errorf("CloudKit %s pagination repeated nextKey %q", itemsKey, nextKey)
 		}
-		seen[keys.NextKey] = true
-		startingAfter = keys.NextKey
+		seen[nextKey] = true
+		startingAfter = nextKey
 	}
 	if all == nil {
 		all = []json.RawMessage{}
 	}
-	containers, err := json.Marshal(all)
+	items, err := json.Marshal(all)
 	if err != nil {
 		return nil, err
 	}
-	first["containers"] = containers
+	first[itemsKey] = items
 	delete(first, "nextKey")
 	delete(first, "previousKey")
 	return json.Marshal(first)

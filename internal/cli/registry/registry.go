@@ -312,7 +312,7 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		commandFactory("storekit", "Manage StoreKit server APIs with In-App Purchase API keys.", func() *ffcli.Command {
 			return storekitcmd.NewCommand(d)
 		}),
-		commandFactory("cloudkit", "Manage CloudKit teams, containers, and schemas.", func() *ffcli.Command {
+		commandFactory("cloudkit", "Manage CloudKit teams, containers, schemas, and database logs.", func() *ffcli.Command {
 			return cloudkitcmd.NewCommand(d)
 		}),
 		commandFactory("app-events", "Manage App Store in-app events.", func() *ffcli.Command {

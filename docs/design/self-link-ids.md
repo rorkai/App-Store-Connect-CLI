@@ -428,7 +428,7 @@ self-link normalizer, unless it is comma-separated, is an identifier flag
 (`--bundle-id`, `--product-id`, `--vendor-id`, `--team-id`, credentials, and
 similar), sits under an excluded command tree (`asc web`,
 `asc versions rating-reset`, `asc ads`, `asc storekit`, `asc notarization`,
-`asc xcode`, `asc auth`), or has a reasoned entry in its exclusion list. A
+`asc cloudkit`, `asc xcode`, `asc auth`), or has a reasoned entry in its exclusion list. A
 stale exclusion also fails the test, so the list tracks the tree.
 
 ## Alternatives considered

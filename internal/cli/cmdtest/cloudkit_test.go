@@ -537,3 +537,97 @@ func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
 		t.Fatalf("stdout = %q", stdout)
 	}
 }
+
+// Request and response keys follow the CKDBLogsRequestBody and
+// CKDBLogsResponseBody types reflected from cktool; the endpoint is undocumented.
+func TestCloudKitLogsQueryRequestWiringUnderReadOnly(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+	t.Setenv("ASC_READ_ONLY", "1")
+
+	body := `{"logs":[{"time":"2026-12-01T10:00:00Z","database":"PRIVATE","operationType":"RecordQuery","executionTimeMs":12,"requestId":"req-1"}],"totalCount":1,"nextKey":"k1"}`
+	requests := 0
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		wantPath := "/v1/logs/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/logs"
+		if req.Method != http.MethodPost || req.URL.Host != "api.icloud.apple.com" || req.URL.Path != wantPath || req.URL.RawQuery != "limit=50" {
+			t.Fatalf("request = %s %s, want POST https://api.icloud.apple.com%s?limit=50", req.Method, req.URL, wantPath)
+		}
+		if got := req.Header.Get("X-Apple-CloudKit-Management-Token"); got != "ck-mgmt-secret" {
+			t.Fatalf("management token header = %q", got)
+		}
+		payload, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		want := `{"earliestTime":"2026-12-01T00:00:00Z","latestTime":"2026-12-02T00:00:00Z","database":"PRIVATE","userId":"_abc","operationType":"RecordQuery","error":"NOT_FOUND"}`
+		if string(payload) != want {
+			t.Fatalf("body = %s, want %s", payload, want)
+		}
+		return cloudKitJSONResponse(http.StatusOK, body), nil
+	})
+	stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
+		"cloudkit", "logs", "query",
+		"--team-id", "TEAM123",
+		"--container", "iCloud.com.example.app",
+		"--environment", "production",
+		"--since", "2026-12-01T00:00:00Z",
+		"--until", "2026-12-02T00:00:00Z",
+		"--database", "PRIVATE",
+		"--operation-type", "RecordQuery",
+		"--user-id", "_abc",
+		"--error", "NOT_FOUND",
+		"--limit", "50",
+		"--output", "json",
+	)
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if requests != 1 {
+		t.Fatalf("requests = %d, want 1", requests)
+	}
+	if strings.TrimSpace(stdout) != body {
+		t.Fatalf("stdout = %q, want Apple's body %q", stdout, body)
+	}
+
+	_, stderr, err := runRootWithHTTPTransport(t, nil, transport,
+		"cloudkit", "logs", "query", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--since", "yesterday")
+	if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--since must be an RFC3339 time") {
+		t.Fatalf("err = %v stderr = %q, want --since usage error", err, stderr)
+	}
+	if requests != 1 {
+		t.Fatalf("requests = %d after invalid --since, want 1", requests)
+	}
+}
+
+func TestCloudKitLogsQueryPaginateFollowsNextKey(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var queries, bodies []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		payload, _ := io.ReadAll(req.Body)
+		queries = append(queries, req.URL.RawQuery)
+		bodies = append(bodies, string(payload))
+		if req.URL.Query().Get("startingAfterKey") == "" {
+			return cloudKitJSONResponse(http.StatusOK, `{"logs":[{"requestId":"req-1"}],"totalCount":2,"nextKey":"k1"}`), nil
+		}
+		return cloudKitJSONResponse(http.StatusOK, `{"logs":[{"requestId":"req-2"}],"totalCount":2,"previousKey":"k0"}`), nil
+	})
+	stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
+		"cloudkit", "logs", "query", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development",
+		"--database", "PUBLIC", "--paginate", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if !slices.Equal(queries, []string{"", "startingAfterKey=k1"}) {
+		t.Fatalf("queries = %q", queries)
+	}
+	if !slices.Equal(bodies, []string{`{"database":"PUBLIC"}`, `{"database":"PUBLIC"}`}) {
+		t.Fatalf("bodies = %q, want the filters on every page", bodies)
+	}
+	want := `{"logs":[{"requestId":"req-1"},{"requestId":"req-2"}],"totalCount":2}`
+	if strings.TrimSpace(stdout) != want {
+		t.Fatalf("stdout = %q, want %q", stdout, want)
+	}
+}

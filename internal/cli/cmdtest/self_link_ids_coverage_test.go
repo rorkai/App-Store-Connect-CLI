@@ -637,11 +637,11 @@ var selfLinkIdentifierFlagNames = map[string]bool{
 // selfLinkExcludedCommandTrees name command subtrees that do not address the
 // public App Store Connect API: private web-session endpoints (including the
 // web-session rating-reset commands), Apple Ads, StoreKit server APIs, the
-// notary service, credentials, local Xcode tooling, and local telemetry
-// settings.
+// notary service, the CloudKit management API, credentials, local Xcode
+// tooling, and local telemetry settings.
 var selfLinkExcludedCommandTrees = []string{
 	"asc web", "asc versions rating-reset", "asc ads", "asc storekit",
-	"asc notarization", "asc xcode", "asc auth", "asc telemetry",
+	"asc notarization", "asc cloudkit", "asc xcode", "asc auth", "asc telemetry",
 }
 
 func TestSelfLinkEveryResourceIDFlagIsNormalized(t *testing.T) {

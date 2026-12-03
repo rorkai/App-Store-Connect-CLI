@@ -184,6 +184,7 @@ locations
 log
 login
 logout
+logs
 macos-versions
 manifest
 marketplace
