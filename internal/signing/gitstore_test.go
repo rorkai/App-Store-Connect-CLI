@@ -1248,17 +1248,19 @@ func TestGitEnvironmentWithoutRepositorySelectorsMatchesWindowsKeysCaseInsensiti
 }
 
 func TestGitEnvironmentWithoutSigningSyncPasswordsMatchesWindowsKeysCaseInsensitively(t *testing.T) {
-	environment := gitEnvironmentWithoutSigningSyncPasswords([]string{
+	environment := gitEnvironmentWithoutCredentials([]string{
 		"PATH=C:\\Windows\\System32",
 		"asc_signing_sync_password=NEW-CANARY",
+		"asc_web_password=apple-id-password",
+		"ASC_WEB_SECURITY_KEY_PIN=1234",
 		`GIT_CONFIG_GLOBAL=C:\config\gitconfig`,
-	}, "windows")
+	})
 	want := []string{
 		"PATH=C:\\Windows\\System32",
 		`GIT_CONFIG_GLOBAL=C:\config\gitconfig`,
 	}
 	if !slices.Equal(environment, want) {
-		t.Fatalf("gitEnvironmentWithoutSigningSyncPasswords() = %v, want %v", environment, want)
+		t.Fatalf("gitEnvironmentWithoutCredentials() = %v, want %v", environment, want)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 )
 
 var errGitNotFound = errors.New("git not found on PATH")
@@ -142,37 +144,10 @@ func cleanGitRepoEnv(env []string) []string {
 			continue
 		case strings.HasPrefix(kv, "GIT_COMMON_DIR="):
 			continue
-		case isSensitiveReleaseNotesEnvKey(name):
+		case credentialenv.IsSensitive(name):
 			continue
 		}
 		out = append(out, kv)
 	}
 	return out
-}
-
-func isSensitiveReleaseNotesEnvKey(name string) bool {
-	upper := strings.ToUpper(strings.TrimSpace(name))
-	for _, exact := range []string{
-		"ASC_PRIVATE_KEY",
-		"ASC_PRIVATE_KEY_B64",
-		"ASC_PRIVATE_KEY_PATH",
-		"ASC_BEARER_TOKEN",
-		"ASC_BEARER_TOKEN_COMMAND",
-		"ASC_KEY_ID",
-		"ASC_ISSUER_ID",
-		"ASC_SIGNING_SYNC_PASSWORD",
-		"ASC_ENCRYPTION_KEY",
-		"ASC_WEB_SESSION",
-		"ASC_WEB_BROKER_TOKEN",
-	} {
-		if upper == exact {
-			return true
-		}
-	}
-	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
-		if strings.HasPrefix(upper, prefix) {
-			return true
-		}
-	}
-	return false
 }

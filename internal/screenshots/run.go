@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -465,39 +466,12 @@ func sanitizedScreenshotChildEnv() []string {
 	filtered := make([]string, 0, len(env))
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
-		if isSensitiveScreenshotEnvKey(name) {
+		if credentialenv.IsSensitive(name) {
 			continue
 		}
 		filtered = append(filtered, entry)
 	}
 	return filtered
-}
-
-func isSensitiveScreenshotEnvKey(name string) bool {
-	upper := strings.ToUpper(strings.TrimSpace(name))
-	for _, exact := range []string{
-		"ASC_PRIVATE_KEY",
-		"ASC_PRIVATE_KEY_B64",
-		"ASC_PRIVATE_KEY_PATH",
-		"ASC_BEARER_TOKEN",
-		"ASC_BEARER_TOKEN_COMMAND",
-		"ASC_KEY_ID",
-		"ASC_ISSUER_ID",
-		"ASC_SIGNING_SYNC_PASSWORD",
-		"ASC_ENCRYPTION_KEY",
-		"ASC_WEB_SESSION",
-		"ASC_WEB_BROKER_TOKEN",
-	} {
-		if upper == exact {
-			return true
-		}
-	}
-	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
-		if strings.HasPrefix(upper, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 func waitContext(ctx context.Context, duration time.Duration) error {
