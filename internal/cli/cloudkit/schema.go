@@ -245,7 +245,7 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Import a local .ckdb schema file into a CloudKit container's development environment.
 
 cktool import-schema only supports the development environment; promote schemas
-to production with asc cloudkit schema promote.
+to production in CloudKit Console.
 
 Examples:
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb
@@ -277,7 +277,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if env != "development" {
-				return d.UsageError("--environment must be development; cktool import-schema only supports the development environment (promote schemas to production with asc cloudkit schema promote)")
+				return d.UsageError("--environment must be development; cktool import-schema only supports the development environment (promote schemas to production in CloudKit Console)")
 			}
 			if err := checkRootedRegularFile(cleanFile, cloudkitcore.MaxSchemaFileBytes); err != nil {
 				return d.InvalidInputErrorf("cloudkit schema import: %v", err)
