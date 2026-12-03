@@ -204,6 +204,9 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
 		}
+		if page == nil {
+			return nil, fmt.Errorf("decode CloudKit response: containers page is null")
+		}
 		if err := json.Unmarshal(raw, &keys); err != nil {
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
 		}
