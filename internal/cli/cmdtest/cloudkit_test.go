@@ -621,44 +621,73 @@ func TestCloudKitTelemetryRequestWiring(t *testing.T) {
 }
 
 // Field names come from CKDBDatabaseTelemetryResponse, CKDBLatencyPercentile,
-// and CKDBOperationType in Apple's cktool; the nesting is assumed.
+// CKDBOperationType, and CKDBDatabaseUsageTelemetryResponse in Apple's cktool;
+// the nesting is assumed.
 func TestCloudKitTelemetryTableSummarizesLastPointPerSeries(t *testing.T) {
 	isolateCloudKitEnv(t)
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
 
-	const body = `{
-		"operationsCount":[{"value":10,"timestamp":"2026-12-01T00:00:00Z"},{"value":12,"timestamp":"2026-12-01T01:00:00Z"}],
-		"latency":[{"value":{"v50":20,"v95":80,"v99":150},"timestamp":"2026-12-01T01:00:00Z"}],
-		"countPerOperationType":{"create":[{"value":7,"timestamp":"2026-12-01T01:00:00Z"}]},
-		"errors":[]
-	}`
-	transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return cloudKitJSONResponse(http.StatusOK, body), nil
-	})
-	stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
-		"cloudkit", "telemetry", "database",
-		"--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production",
-		"--output", "table",
-	)
-	if err != nil {
-		t.Fatalf("run error = %v", err)
-	}
-	var got [][]string
-	for _, line := range strings.Split(stdout, "\n") {
-		if fields := strings.Fields(strings.ReplaceAll(line, "│", " ")); len(fields) > 0 {
-			got = append(got, fields)
-		}
-	}
-	want := [][]string{
-		{"countPerOperationType.create", "1", "2026-12-01T01:00:00Z", "7"},
-		{"errors", "0"},
-		{"latency", "1", "2026-12-01T01:00:00Z", "v50=20", "v95=80", "v99=150"},
-		{"operationsCount", "2", "2026-12-01T01:00:00Z", "12"},
-	}
-	for _, row := range want {
-		if !slices.ContainsFunc(got, func(fields []string) bool { return slices.Equal(fields, row) }) {
-			t.Fatalf("table missing row %q:\n%s", row, stdout)
-		}
+	for _, tc := range []struct {
+		name string
+		body string
+		want [][]string
+	}{
+		{
+			name: "series and nested series",
+			body: `{
+				"operationsCount":[{"value":10,"timestamp":"2026-12-01T00:00:00Z"},{"value":12,"timestamp":"2026-12-01T01:00:00Z"}],
+				"latency":[{"value":{"v50":20,"v95":80,"v99":150},"timestamp":"2026-12-01T01:00:00Z"}],
+				"countPerOperationType":{"create":[{"value":7,"timestamp":"2026-12-01T01:00:00Z"}]},
+				"errors":[]
+			}`,
+			want: [][]string{
+				{"countPerOperationType.create", "1", "2026-12-01T01:00:00Z", "7"},
+				{"errors", "0"},
+				{"latency", "1", "2026-12-01T01:00:00Z", "v50=20", "v95=80", "v99=150"},
+				{"operationsCount", "2", "2026-12-01T01:00:00Z", "12"},
+			},
+		},
+		{
+			name: "array of period objects",
+			body: `{"monthView":[{"users":[{"value":3,"timestamp":"2026-11-01T00:00:00Z"}]},{"users":[{"value":5,"timestamp":"2026-12-01T00:00:00Z"}]}]}`,
+			want: [][]string{
+				{"monthView[0].users", "1", "2026-11-01T00:00:00Z", "3"},
+				{"monthView[1].users", "1", "2026-12-01T00:00:00Z", "5"},
+			},
+		},
+		{
+			name: "keys containing dots",
+			body: `{"z":{"a.b":[{"value":1,"timestamp":"t1"}]},"z.a":{"b":[{"value":2,"timestamp":"t2"}]}}`,
+			want: [][]string{
+				{`z["a.b"]`, "1", "t1", "1"},
+				{`["z.a"].b`, "1", "t2", "2"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return cloudKitJSONResponse(http.StatusOK, tc.body), nil
+			})
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
+				"cloudkit", "telemetry", "database",
+				"--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production",
+				"--output", "table",
+			)
+			if err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			var got [][]string
+			for _, line := range strings.Split(stdout, "\n") {
+				if fields := strings.Fields(strings.ReplaceAll(line, "│", " ")); len(fields) > 0 {
+					got = append(got, fields)
+				}
+			}
+			for _, row := range tc.want {
+				if !slices.ContainsFunc(got, func(fields []string) bool { return slices.Equal(fields, row) }) {
+					t.Fatalf("table missing row %q:\n%s", row, stdout)
+				}
+			}
+		})
 	}
 
 	for _, format := range []string{"json", "table"} {

@@ -7,7 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -129,8 +131,8 @@ Examples:
 }
 
 // telemetryRows lists every series in a telemetry body. A series is an array
-// of points; nested objects such as countPerOperationType or monthView name
-// their series with dotted paths.
+// of points; nested objects and arrays of objects without a timestamp name
+// their series by path, quoting keys that contain path characters.
 func telemetryRows(raw json.RawMessage) ([][]string, error) {
 	rows := [][]string{}
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -147,15 +149,17 @@ func telemetryRows(raw json.RawMessage) ([][]string, error) {
 		switch typed := v.(type) {
 		case map[string]any:
 			for _, key := range sortedKeys(typed) {
-				child := key
-				if path != "" {
-					child = path + "." + key
-				}
-				walk(child, typed[key])
+				walk(telemetryPath(path, key), typed[key])
 			}
 		case []any:
 			if len(typed) == 0 {
 				rows = append(rows, []string{path, "0", "", ""})
+				return
+			}
+			if slices.ContainsFunc(typed, isTelemetryContainer) {
+				for i, element := range typed {
+					walk(fmt.Sprintf("%s[%d]", path, i), element)
+				}
 				return
 			}
 			last := typed[len(typed)-1]
@@ -173,6 +177,25 @@ func telemetryRows(raw json.RawMessage) ([][]string, error) {
 	}
 	walk("", body)
 	return rows, nil
+}
+
+func telemetryPath(parent, key string) string {
+	if key == "" || strings.ContainsAny(key, `.[]"`) {
+		return parent + "[" + strconv.Quote(key) + "]"
+	}
+	if parent == "" {
+		return key
+	}
+	return parent + "." + key
+}
+
+func isTelemetryContainer(v any) bool {
+	object, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	_, hasTimestamp := object["timestamp"]
+	return !hasTimestamp
 }
 
 func telemetryValue(v any) string {
