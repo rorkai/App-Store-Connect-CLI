@@ -79,9 +79,11 @@ func TestLoadPlan_RejectsUnsafeBundleID(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"-flag", "com/example/app", "com.example app", "../evil"} {
 		path := writePlanFile(t, fmt.Sprintf(`{"version":1,"app":{"bundle_id":%q},"steps":[{"action":"launch"}]}`, bad))
-		if _, err := LoadPlan(path); err == nil {
+		_, err := LoadPlan(path)
+		if err == nil {
 			t.Fatalf("expected unsafe bundle_id %q to be rejected", bad)
 		}
+		assertValidationCode(t, err, PlanErrInvalidBundleID)
 	}
 }
 

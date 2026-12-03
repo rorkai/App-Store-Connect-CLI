@@ -45,6 +45,7 @@ type PlanValidationCode string
 const (
 	PlanErrUnsupportedVersion PlanValidationCode = "unsupported_version"
 	PlanErrMissingBundleID    PlanValidationCode = "missing_bundle_id"
+	PlanErrInvalidBundleID    PlanValidationCode = "invalid_bundle_id"
 	PlanErrMissingSteps       PlanValidationCode = "missing_steps"
 	PlanErrNegativeDelay      PlanValidationCode = "negative_post_action_delay"
 	PlanErrInvalidStatusBar   PlanValidationCode = "invalid_status_bar"
@@ -198,7 +199,7 @@ func validatePlan(plan *Plan) error {
 		return newPlanValidationError(PlanErrMissingBundleID, 0, "app.bundle_id is required")
 	}
 	if err := validateScreenshotBundleID(plan.App.BundleID); err != nil {
-		return newPlanValidationError(PlanErrMissingBundleID, 0, err.Error())
+		return newPlanValidationError(PlanErrInvalidBundleID, 0, err.Error())
 	}
 	if len(plan.Steps) == 0 {
 		return newPlanValidationError(PlanErrMissingSteps, 0, "at least one step is required")
