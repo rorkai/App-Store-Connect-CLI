@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1234,5 +1235,51 @@ func TestNotaryS3HTTPClientRefusesRedirects(t *testing.T) {
 	}
 	if followed.Load() {
 		t.Fatal("expected S3 HTTP client not to follow redirects or forward credentials")
+	}
+}
+
+func TestUploadMultipartToS3ReusesOneConnection(t *testing.T) {
+	var connections atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Query().Has("uploads"):
+			mustWriteBody(t, w, `<InitiateMultipartUploadResult><UploadId>upload-123</UploadId></InitiateMultipartUploadResult>`)
+		case r.Method == http.MethodPut:
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("ETag", `"etag-1"`)
+		case r.Method == http.MethodPost:
+			mustWriteBody(t, w, `<CompleteMultipartUploadResult><ETag>"etag"</ETag></CompleteMultipartUploadResult>`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	http.DefaultTransport = &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+		},
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // test server certificate
+	}
+
+	creds := S3Credentials{
+		AccessKeyID:     "AKIA_TEST",
+		SecretAccessKey: "secret",
+		Bucket:          "notary-submissions-test",
+		Object:          "prod/abc/app.zip",
+	}
+	if err := uploadMultipartToS3(context.Background(), creds, strings.NewReader("payload"), 7, "application/zip"); err != nil {
+		t.Fatalf("uploadMultipartToS3() error = %v", err)
+	}
+	if got := connections.Load(); got != 1 {
+		t.Fatalf("multipart upload opened %d connections, want 1 shared connection", got)
 	}
 }
