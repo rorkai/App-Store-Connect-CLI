@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -245,40 +246,82 @@ func TestCloudKitRecordsUpsertSendsInt64Exact(t *testing.T) {
 }
 
 func TestCloudKitRecordsUpsertReportsCommittedBatchesWhenLaterBatchFails(t *testing.T) {
-	setupCloudKitServerKey(t)
-	file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}},{"recordName":"a2","fields":{"n":2}},{"recordName":"a3","fields":{"n":3}}]`)
-	fake := &ckFake{t: t, respond: func(operation string, call int, body []byte) (int, string) {
-		if operation == "lookup" {
-			return http.StatusOK, notFoundLookup(body)
-		}
-		if call == 1 {
-			return http.StatusServiceUnavailable, `{"uuid":"u1","serverErrorCode":"TRY_AGAIN_LATER","reason":"Try again later"}`
-		}
-		return http.StatusOK, createdRecords(body)
-	}}
+	for _, tc := range []struct {
+		name             string
+		status           int
+		body             string
+		wantCode         string
+		wantFailed       []string
+		wantNotConfirmed int
+	}{
+		{
+			name:             "server error leaves the batch unconfirmed",
+			status:           http.StatusServiceUnavailable,
+			body:             `{"uuid":"u1","serverErrorCode":"TRY_AGAIN_LATER","reason":"Try again later"}`,
+			wantCode:         "TRY_AGAIN_LATER",
+			wantFailed:       []string{"a2"},
+			wantNotConfirmed: 2,
+		},
+		{
+			name:       "rejected batch fails each of its records",
+			status:     http.StatusBadRequest,
+			body:       `{"uuid":"u1","serverErrorCode":"BAD_REQUEST","reason":"Invalid value"}`,
+			wantCode:   "BAD_REQUEST",
+			wantFailed: []string{"a2", "a3", "a4"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitServerKey(t)
+			file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}},{"recordName":"a2","fields":{"n":2}},{"recordName":"a3","fields":{"n":3}},{"recordName":"a4","fields":{"n":4}},{"recordName":"a5","fields":{"n":5}}]`)
+			fake := &ckFake{t: t, respond: func(operation string, call int, body []byte) (int, string) {
+				if operation == "lookup" {
+					return http.StatusOK, notFoundLookup(body)
+				}
+				if call == 1 {
+					return tc.status, tc.body
+				}
+				return http.StatusOK, `{"records":[{"recordName":"a1","recordType":"Article","recordChangeTag":"t1","fields":{}},{"recordName":"a2","reason":"Record already exists","serverErrorCode":"EXISTS"}]}`
+			}}
 
-	stdout, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm", "--batch-size", "1")...)
-	if err == nil || !strings.Contains(err.Error(), "TRY_AGAIN_LATER") {
-		t.Fatalf("err = %v, want the failed batch's TRY_AGAIN_LATER error", err)
-	}
-	if rootcmd.ExitCodeFromError(err) == rootcmd.ExitSuccess {
-		t.Fatal("exit code = 0, want non-zero")
-	}
-	if fake.count("modify") != 2 {
-		t.Fatalf("modify calls = %d, want 2 (no retry of records/modify, nothing after the failed batch)", fake.count("modify"))
-	}
-	var receipt struct {
-		Created          int               `json:"created"`
-		NotConfirmed     int               `json:"notConfirmed"`
-		BatchesCompleted int               `json:"batchesCompleted"`
-		Records          []json.RawMessage `json:"records"`
-		Error            string            `json:"error"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
-		t.Fatalf("unmarshal stdout %q: %v", stdout, err)
-	}
-	if receipt.Created != 1 || receipt.BatchesCompleted != 1 || receipt.NotConfirmed != 2 || len(receipt.Records) != 1 || receipt.Error == "" {
-		t.Fatalf("receipt = %+v, want 1 committed batch and 2 unconfirmed operations", receipt)
+			stdout, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm", "--batch-size", "2")...)
+			if err == nil || !strings.Contains(err.Error(), tc.wantCode) {
+				t.Fatalf("err = %v, want the failed batch's %s error", err, tc.wantCode)
+			}
+			if rootcmd.ExitCodeFromError(err) == rootcmd.ExitSuccess {
+				t.Fatal("exit code = 0, want non-zero")
+			}
+			if fake.count("modify") != 2 {
+				t.Fatalf("modify calls = %d, want 2 (no retry of records/modify, nothing after the failed batch)", fake.count("modify"))
+			}
+			var receipt struct {
+				Created          int               `json:"created"`
+				Failed           int               `json:"failed"`
+				NotConfirmed     int               `json:"notConfirmed"`
+				NotSent          int               `json:"notSent"`
+				BatchesCompleted int               `json:"batchesCompleted"`
+				Records          []json.RawMessage `json:"records"`
+				Failures         []struct {
+					RecordName      string `json:"recordName"`
+					ServerErrorCode string `json:"serverErrorCode"`
+				} `json:"failures"`
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("unmarshal stdout %q: %v", stdout, err)
+			}
+			var failed []string
+			for _, f := range receipt.Failures {
+				failed = append(failed, f.RecordName)
+			}
+			if receipt.Created != 1 || receipt.Failed != len(tc.wantFailed) || !slices.Equal(failed, tc.wantFailed) ||
+				receipt.NotConfirmed != tc.wantNotConfirmed || receipt.NotSent != 1 ||
+				receipt.BatchesCompleted != 1 || len(receipt.Records) != 1 || receipt.Error == "" {
+				t.Fatalf("receipt = %+v, want a1 created, %v failed, %d unconfirmed and a5 not sent", receipt, tc.wantFailed, tc.wantNotConfirmed)
+			}
+			if last := receipt.Failures[len(receipt.Failures)-1]; tc.status == http.StatusBadRequest && last.ServerErrorCode != "BAD_REQUEST" {
+				t.Fatalf("failure %+v, want the batch's BAD_REQUEST code", last)
+			}
+		})
 	}
 }
 

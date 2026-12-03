@@ -312,7 +312,7 @@ func recordsTarget(d *shared.Deps, container, environment, zone string) (cloudki
 }
 
 func renderUpsertResult(d *shared.Deps, result *cloudkitcore.UpsertResult, markdown bool) error {
-	headers := []string{"Container", "Environment", "Dry Run", "Total", "Created", "Updated", "Failed", "Not Confirmed", "Batches Completed"}
+	headers := []string{"Container", "Environment", "Dry Run", "Total", "Created", "Updated", "Failed", "Not Confirmed", "Not Sent", "Batches Completed"}
 	rows := [][]string{{
 		result.Container,
 		result.Environment,
@@ -322,6 +322,7 @@ func renderUpsertResult(d *shared.Deps, result *cloudkitcore.UpsertResult, markd
 		strconv.Itoa(result.Updated),
 		strconv.Itoa(result.Failed),
 		strconv.Itoa(result.NotConfirmed),
+		strconv.Itoa(result.NotSent),
 		fmt.Sprintf("%d/%d", result.BatchesCompleted, result.Batches),
 	}}
 	if markdown {

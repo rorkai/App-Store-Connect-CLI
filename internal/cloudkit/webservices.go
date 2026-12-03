@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -323,8 +324,11 @@ type UpsertFailure struct {
 
 // UpsertResult is the receipt of an upsert or the plan of a dry run.
 // Created and Updated count planned operations on a dry run and succeeded
-// operations otherwise. NotConfirmed counts operations from the batch whose
-// request failed onward: CloudKit did not report their outcome.
+// operations otherwise. When a batch request fails, CloudKit applied none of
+// its operations if it rejected the request with a 4xx status, so each one is
+// a failure; otherwise (a transport error, timeout or 5xx) their outcome is
+// unknown and NotConfirmed counts them. NotSent counts the operations in later
+// batches, which were never sent.
 type UpsertResult struct {
 	Container        string             `json:"container"`
 	Environment      string             `json:"environment"`
@@ -336,6 +340,7 @@ type UpsertResult struct {
 	Updated          int                `json:"updated"`
 	Failed           int                `json:"failed"`
 	NotConfirmed     int                `json:"notConfirmed"`
+	NotSent          int                `json:"notSent"`
 	Batches          int                `json:"batches"`
 	BatchesCompleted int                `json:"batchesCompleted"`
 	Operations       []PlannedOperation `json:"operations"`
@@ -479,9 +484,23 @@ func (c *Client) UpsertRecords(ctx context.Context, req UpsertRequest) (*UpsertR
 		}
 		var env recordsEnvelope
 		if err := c.do(ctx, req.subpath("modify"), body, &env); err != nil {
-			result.NotConfirmed = len(ops) - start
+			if apiErr, ok := errors.AsType[*APIError](err); ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 {
+				for _, op := range batch {
+					result.Failures = append(result.Failures, UpsertFailure{
+						RecordName:      op.Record.RecordName,
+						OperationType:   op.OperationType,
+						ServerErrorCode: apiErr.ServerErrorCode,
+						Reason:          apiErr.Error(),
+					})
+				}
+			} else {
+				result.NotConfirmed = len(batch)
+			}
+			result.NotSent = len(ops) - start - len(batch)
+			result.Failed = len(result.Failures)
 			result.Error = err.Error()
-			return result, fmt.Errorf("CloudKit records/modify batch %d of %d failed after %d completed batch(es): %w", result.BatchesCompleted+1, result.Batches, result.BatchesCompleted, err)
+			return result, fmt.Errorf("CloudKit records/modify batch %d of %d failed after %d completed batch(es); %d operation(s) failed, %d not confirmed, %d not sent: %w",
+				result.BatchesCompleted+1, result.Batches, result.BatchesCompleted, result.Failed, result.NotConfirmed, result.NotSent, err)
 		}
 		result.BatchesCompleted++
 		for i, op := range batch {
