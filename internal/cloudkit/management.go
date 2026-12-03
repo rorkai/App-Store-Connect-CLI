@@ -67,7 +67,8 @@ func (e *ManagementAPIError) Error() string {
 
 func (e *ManagementAPIError) HTTPStatusCode() int { return e.StatusCode }
 
-func (c *ManagementClient) do(ctx context.Context, method, path string, query url.Values, out any) error {
+//nolint:unparam // body carries JSON request payloads for management endpoints that take one.
+func (c *ManagementClient) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
 	requestURL := managementBaseURL + path
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
@@ -75,12 +76,23 @@ func (c *ManagementClient) do(ctx context.Context, method, path string, query ur
 	if err := readonly.Check(ctx, method, readonly.Target(requestURL)); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, requestURL, nil)
+	var reader io.Reader
+	if body != nil {
+		payload, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encode CloudKit request: %w", err)
+		}
+		reader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
 	if err != nil {
 		return fmt.Errorf("create CloudKit request: %w", err)
 	}
 	req.Header.Set(managementTokenHeader, c.token)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -155,7 +167,7 @@ type Container struct {
 // ListTeams returns the raw body of GET /users/current/teams.
 func (c *ManagementClient) ListTeams(ctx context.Context) (json.RawMessage, error) {
 	var raw json.RawMessage
-	if err := c.do(ctx, http.MethodGet, "/users/current/teams", nil, &raw); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/users/current/teams", nil, nil, &raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -179,7 +191,7 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 			query.Set("startingAfterKey", startingAfter)
 		}
 		var raw json.RawMessage
-		if err := c.do(ctx, http.MethodGet, path, query, &raw); err != nil {
+		if err := c.do(ctx, http.MethodGet, path, query, nil, &raw); err != nil {
 			return nil, err
 		}
 		if !paginate {
@@ -258,7 +270,7 @@ func schemaPath(teamID, containerID string) string {
 // development schema with production.
 func (c *ManagementClient) SchemaDiff(ctx context.Context, teamID, containerID string) (json.RawMessage, error) {
 	var raw json.RawMessage
-	if err := c.do(ctx, http.MethodGet, schemaPath(teamID, containerID)+"/diff", nil, &raw); err != nil {
+	if err := c.do(ctx, http.MethodGet, schemaPath(teamID, containerID)+"/diff", nil, nil, &raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -266,5 +278,5 @@ func (c *ManagementClient) SchemaDiff(ctx context.Context, teamID, containerID s
 
 // PromoteSchema deploys the development schema identified by schemaUUID to production.
 func (c *ManagementClient) PromoteSchema(ctx context.Context, teamID, containerID, schemaUUID string) error {
-	return c.do(ctx, http.MethodPost, schemaPath(teamID, containerID)+"/"+url.PathEscape(schemaUUID)+"/promote", nil, nil)
+	return c.do(ctx, http.MethodPost, schemaPath(teamID, containerID)+"/"+url.PathEscape(schemaUUID)+"/promote", nil, nil, nil)
 }
