@@ -33,6 +33,7 @@ func TestReviewDetailsSetValidatesWholeFileBeforeRequests(t *testing.T) {
 		{`{"notes":"` + strings.Repeat("a", 4001) + `"}`, "4,000"},
 		{`{"contactPhone":"+1 123"}`, "10 digits"},
 		{`{"demoAccountPassword":"plaintext"}`, "must reference"},
+		{`{"demoAccountPassword":"@file:../outside.txt"}`, "cannot read the referenced file below the JSON file's directory"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			stdout, stderr, err := runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), "review", "details", "set", "--version-id", "v1", "--file", reviewDetailsFile(t, tc.body))

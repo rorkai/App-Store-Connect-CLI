@@ -252,7 +252,7 @@ func TestMetadataReviewInformationRejectsUnsafePasswordSources(t *testing.T) {
 		wantErr string
 	}{
 		{name: "clear text", value: "plain-secret", wantErr: "demoAccountPassword must reference the secret with @env:NAME or @file:PATH"},
-		{name: "file outside dir", value: "@file:../outside.txt", wantErr: "demoAccountPassword: cannot read the referenced file below --dir"},
+		{name: "file outside dir", value: "@file:../outside.txt", wantErr: "demoAccountPassword: cannot read the referenced file below the JSON file's directory"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
