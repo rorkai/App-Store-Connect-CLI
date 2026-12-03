@@ -9,6 +9,12 @@ var exactKeys = map[string]struct{}{
 	"ASC_ISSUER_ID":             {},
 	"ASC_SIGNING_SYNC_PASSWORD": {},
 	"ASC_ENCRYPTION_KEY":        {},
+	"ASC_DEMO_ACCOUNT_PASSWORD": {},
+	// Incoming-webhook URLs carry their own secret token.
+	"ASC_SLACK_WEBHOOK":   {},
+	"ASC_DISCORD_WEBHOOK": {},
+	"ASC_TEAMS_WEBHOOK":   {},
+	"ASC_NOTIFY_WEBHOOK":  {},
 }
 
 var prefixes = []string{
@@ -17,6 +23,7 @@ var prefixes = []string{
 	"ASC_WEB_",
 	"ASC_STOREKIT_",
 	"ASC_ADS_",
+	"ASC_S3_",
 }
 
 // IsSensitive reports whether name holds an asc credential. Matching ignores
