@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -107,13 +108,22 @@ func TestBuildEnvSlice_OverridesExisting(t *testing.T) {
 	}
 }
 
-func TestBuildEnvSlice_StripsInheritedBashEnv(t *testing.T) {
+// The operator's own environment is trusted: exported functions and shell
+// options reach steps as in 7.11.0. Only BASH_ENV is dropped.
+func TestBuildEnvSlice_StripsOnlyInheritedBashEnv(t *testing.T) {
 	t.Setenv("BASH_ENV", "/tmp/workflow-test-bashenv")
+	t.Setenv("SHELLOPTS", "braceexpand:hashall:pipefail")
+	t.Setenv("BASH_FUNC_retry%%", "() {  echo retry\n}")
 
 	slice := buildEnvSlice(nil)
 	for _, entry := range slice {
 		if strings.HasPrefix(entry, "BASH_ENV=") {
 			t.Fatalf("expected BASH_ENV to be stripped, got %q", entry)
+		}
+	}
+	for _, want := range []string{"SHELLOPTS=braceexpand:hashall:pipefail", "BASH_FUNC_retry%%=() {  echo retry\n}"} {
+		if !slices.Contains(slice, want) {
+			t.Fatalf("expected inherited %q in step env", want)
 		}
 	}
 }
