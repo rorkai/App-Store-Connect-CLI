@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 func TestDownloadDSYMRefusesRedirectWithoutForwardingReferer(t *testing.T) {
@@ -26,11 +28,12 @@ func TestDownloadDSYMRefusesRedirectWithoutForwardingReferer(t *testing.T) {
 	}))
 	defer source.Close()
 
-	err := downloadDSYM(
+	_, err := downloadDSYMInRoot(
 		context.Background(),
 		dsymDownloadTestDeps(source.Client().Transport),
 		source.URL+"/symbols?Signature=signed-secret",
-		filepath.Join(t.TempDir(), "symbols.zip"),
+		openDSYMTestRoot(t, t.TempDir()),
+		"symbols.zip",
 	)
 	if err == nil {
 		t.Fatal("expected redirect response to fail")
@@ -49,11 +52,12 @@ func TestDownloadDSYMSanitizesTransportErrorAndPreservesCause(t *testing.T) {
 		return nil, sentinel
 	})
 
-	err := downloadDSYM(
+	_, err := downloadDSYMInRoot(
 		context.Background(),
 		dsymDownloadTestDeps(transport),
 		"https://download.example/file?Signature=signed-secret",
-		filepath.Join(t.TempDir(), "symbols.zip"),
+		openDSYMTestRoot(t, t.TempDir()),
+		"symbols.zip",
 	)
 	if err == nil {
 		t.Fatal("expected transport error")
@@ -77,9 +81,19 @@ func TestDownloadDSYMDoesNotWriteRedirectOrErrorBody(t *testing.T) {
 	})
 
 	dest := filepath.Join(t.TempDir(), "symbols.zip")
-	if err := downloadDSYM(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", dest); err == nil {
+	if _, err := downloadDSYMInRoot(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", openDSYMTestRoot(t, filepath.Dir(dest)), filepath.Base(dest)); err == nil {
 		t.Fatal("expected HTTP error")
 	}
+}
+
+func openDSYMTestRoot(t *testing.T, dir string) rootfs.Root {
+	t.Helper()
+	root, err := rootfs.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

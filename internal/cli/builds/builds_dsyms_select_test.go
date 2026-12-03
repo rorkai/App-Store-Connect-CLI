@@ -108,7 +108,7 @@ func TestSaveSingleDSYMVerifiesExistingFileContent(t *testing.T) {
 			target := dsymTarget{ID: "build", AppVersion: "1.0", BuildNumber: "42"}
 			bundles := []dsymBundleInfo{{BundleID: "com.example.app", DSYMURL: &server.URL}}
 			d, _ := newBuildsTestDeps(nil)
-			files, err := saveDSYMBundles(t.Context(), d, bundles, target, dir, false)
+			files, err := saveDSYMBundlesInRoot(t.Context(), d, bundles, target, dir, openDSYMTestRoot(t, dir), false)
 			if remote != "ios" {
 				if err == nil || !strings.Contains(err.Error(), "already exists") {
 					t.Fatalf("different single-build artifact was trusted: files=%#v err=%v", files, err)

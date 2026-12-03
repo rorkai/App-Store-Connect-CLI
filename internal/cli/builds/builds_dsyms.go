@@ -290,18 +290,6 @@ func loadDSYMBundles(ctx context.Context, client *asc.Client, buildID string) ([
 	return bundles, nil
 }
 
-func saveDSYMBundles(ctx context.Context, d *shared.Deps, bundles []dsymBundleInfo, target dsymTarget, dirValue string, multi bool) ([]asc.DSYMDownloadFile, error) {
-	root, err := rootfs.New(d.OSPath(dirValue))
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	if err := root.MkdirAll(".", 0o755); err != nil {
-		return nil, err
-	}
-	return saveDSYMBundlesInRoot(ctx, d, bundles, target, dirValue, root, multi)
-}
-
 func saveDSYMBundlesInRoot(ctx context.Context, d *shared.Deps, bundles []dsymBundleInfo, target dsymTarget, dirValue string, root rootfs.Root, multi bool) ([]asc.DSYMDownloadFile, error) {
 	downloadable := filterBundlesWithDSYM(bundles)
 	files := make([]asc.DSYMDownloadFile, 0, len(downloadable))
@@ -363,20 +351,6 @@ func uniqueDSYMFileName(name, buildID string, used map[string]struct{}) string {
 		}
 		candidate = fmt.Sprintf("%s-%d%s", base, i, ext)
 	}
-}
-
-func saveOneDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) (int64, bool, error) {
-	resolvedPath := d.OSPath(destPath)
-	root, err := rootfs.New(filepath.Dir(resolvedPath))
-	if err != nil {
-		return 0, false, err
-	}
-	defer root.Close()
-	if err := root.MkdirAll(".", 0o755); err != nil {
-		return 0, false, err
-	}
-	size, _, skipped, err := saveOneDSYMInRoot(ctx, d, rawURL, root, filepath.Base(resolvedPath))
-	return size, skipped, err
 }
 
 func saveOneDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, string, bool, error) {
@@ -496,20 +470,6 @@ func displayBundleID(bundleID string, index int) string {
 		return bundleID
 	}
 	return fmt.Sprintf("bundle %d", index)
-}
-
-func downloadDSYM(ctx context.Context, d *shared.Deps, rawURL, destPath string) error {
-	resolvedPath := d.OSPath(destPath)
-	root, err := rootfs.New(filepath.Dir(resolvedPath))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	if err := root.MkdirAll(".", 0o755); err != nil {
-		return err
-	}
-	_, err = downloadDSYMInRoot(ctx, d, rawURL, root, filepath.Base(resolvedPath))
-	return err
 }
 
 func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, error) {
