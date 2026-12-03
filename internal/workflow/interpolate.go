@@ -14,6 +14,12 @@ import (
 
 var stepOutputPattern = regexp.MustCompile(`\$\{steps\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_]+)\}`)
 
+var (
+	errShellComment = errors.New("cannot interpolate step output inside a shell comment")
+	// plainShellText matches values no shell context can read as code.
+	plainShellText = regexp.MustCompile(`^[A-Za-z0-9 ._+,:/@=%-]*$`)
+)
+
 func interpolateCommand(input string, outputs map[string]map[string]string) (string, error) {
 	return interpolateStepOutputs(input, outputs, true)
 }
@@ -53,17 +59,14 @@ func interpolateStepOutputs(input string, outputs map[string]map[string]string, 
 		b.WriteString(input[last:match[0]])
 		if shellEscape {
 			ctx, err := shellContextAt(input, match[0])
-			if err != nil {
-				return "", err
+			if err == nil {
+				value, err = escapeShellContextValue(value, ctx)
 			}
-			escaped, err := escapeShellContextValue(value, ctx)
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("steps.%s.%s: %w", stepName, outputName, err)
 			}
-			b.WriteString(escaped)
-		} else {
-			b.WriteString(value)
 		}
+		b.WriteString(value)
 		last = match[1]
 	}
 	b.WriteString(input[last:])
@@ -124,6 +127,10 @@ type shellContext struct {
 	// context within the body lexed as shell.
 	bodyStart int
 	inner     *shellContext
+	// innerErr is set instead of inner when the body position is one a shell
+	// would not take a value in (comment, backticks). The body may be plain
+	// text (cat <<'EOF'), so values that stay inert there are still allowed.
+	innerErr error
 }
 
 func shellContextAt(input string, pos int) (shellContext, error) {
@@ -275,12 +282,16 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 						i++
 					}
 					if i == pos {
-						return shellContext{}, fmt.Errorf("cannot interpolate step output inside a shell comment")
+						return shellContext{}, errShellComment
 					}
 					continue
 				}
 				i++
 			case '<':
+				if strings.HasPrefix(input[i:], "<<<") {
+					i += 3
+					continue
+				}
 				if spec, nextIdx, ok := parseHeredocSpec(input, i, pos); ok {
 					if frame.arith {
 						frame.shifts = append(frame.shifts, spec)
@@ -307,9 +318,10 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 						if ctx.kind == shellQuoteContextQuotedHeredoc {
 							inner, err := shellContextAt(input[ctx.bodyStart:], pos-ctx.bodyStart)
 							if err != nil {
-								return shellContext{}, fmt.Errorf("%w (heredoc body read as shell)", err)
+								ctx.innerErr = fmt.Errorf("%w (heredoc body read as shell)", err)
+							} else {
+								ctx.inner = &inner
 							}
-							ctx.inner = &inner
 						}
 						return ctx, nil
 					}
@@ -350,10 +362,6 @@ func isShellCommentStart(input string, idx int) bool {
 
 func parseHeredocSpec(input string, idx, pos int) (shellHeredocSpec, int, bool) {
 	if idx+1 >= pos || input[idx] != '<' || input[idx+1] != '<' {
-		return shellHeredocSpec{}, idx, false
-	}
-	// Here-strings (<<<) are single words, not heredocs.
-	if idx+2 < len(input) && input[idx+2] == '<' {
 		return shellHeredocSpec{}, idx, false
 	}
 
@@ -494,6 +502,12 @@ func escapeShellContextValue(value string, ctx shellContext) (string, error) {
 			if candidate == ctx.heredocDelimiter {
 				return "", fmt.Errorf("cannot interpolate step output containing heredoc closing delimiter %q; pass the value via step env", ctx.heredocDelimiter)
 			}
+		}
+		if ctx.innerErr != nil {
+			if plainShellText.MatchString(value) || (errors.Is(ctx.innerErr, errShellComment) && !strings.Contains(value, "\n")) {
+				return value, nil
+			}
+			return "", ctx.innerErr
 		}
 		return escapeShellContextValue(value, *ctx.inner)
 	default:

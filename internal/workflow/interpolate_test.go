@@ -123,6 +123,8 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			"sub":   "$(touch /tmp/pwn)",
 			"q":     "a'b\"$HOME`id`",
 			"break": "safe\nEOF\n$(touch /tmp/pwn)",
+			"ver":   "1.2.3",
+			"nl":    "x\ntouch /tmp/pwn",
 		},
 	}
 
@@ -190,7 +192,7 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 		{
 			name:    "backtick command substitution is rejected",
 			cmd:     "msg=`echo ${steps.fetch.sub}`",
-			wantErr: "backtick",
+			wantErr: "steps.fetch.sub: cannot interpolate step output inside backtick",
 		},
 		{
 			name:    "step output inside ANSI-C quote is rejected",
@@ -226,6 +228,31 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			name: "parameter length expansion is not a comment",
 			cmd:  "n=${#FILES[@]}; echo ${steps.fetch.val}",
 			want: "n=${#FILES[@]}; echo '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "here-string does not open a heredoc for later lines",
+			cmd:  "grep -q foo <<< $OUT\necho ${steps.fetch.val}",
+			want: "grep -q foo <<< $OUT\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "plain value on a heading line of a quoted heredoc is kept as text",
+			cmd:  "cat <<'EOF' > notes.md\n# Release ${steps.fetch.ver}\nEOF\n",
+			want: "cat <<'EOF' > notes.md\n# Release 1.2.3\nEOF\n",
+		},
+		{
+			name: "plain value inside backticks of a quoted heredoc is kept as text",
+			cmd:  "cat <<'EOF'\nRun `asc ${steps.fetch.ver}`\nEOF\n",
+			want: "cat <<'EOF'\nRun `asc 1.2.3`\nEOF\n",
+		},
+		{
+			name:    "multi-line value on a comment line of a quoted heredoc is rejected",
+			cmd:     "bash <<'EOF'\n# ${steps.fetch.nl}\nEOF\n",
+			wantErr: "comment",
+		},
+		{
+			name:    "unsafe value inside backticks of a quoted heredoc is rejected",
+			cmd:     "bash <<'EOF'\necho `echo ${steps.fetch.sub}`\nEOF\n",
+			wantErr: "backtick",
 		},
 		{
 			name: "arithmetic shift is not a heredoc",
