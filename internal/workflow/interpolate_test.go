@@ -127,6 +127,9 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			"nl":    "x\ntouch /tmp/pwn",
 			"of":    "OF\nid",
 			"of2":   "OF",
+			"dir":   "My Dir",
+			"opt":   "-rf /tmp/x y",
+			"semi":  "a;id",
 		},
 	}
 
@@ -222,9 +225,9 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			want: "echo $(date)#'\n$(touch /tmp/pwn)'",
 		},
 		{
-			name: "hash after subshell starts a comment",
-			cmd:  "(true)# '\necho ${steps.fetch.val}",
-			want: "(true)# '\necho '1; touch /tmp/pwn #'",
+			name:    "quote after a mid-line hash is not guessed",
+			cmd:     "(true)# '\necho ${steps.fetch.val}",
+			wantErr: "after a # that may not start a comment",
 		},
 		{
 			name: "parameter length expansion is not a comment",
@@ -242,9 +245,9 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			want: "cat <<'EOF' > notes.md\n# Release 1.2.3\nEOF\n",
 		},
 		{
-			name: "plain value inside backticks of a quoted heredoc is kept as text",
-			cmd:  "cat <<'EOF'\nRun `asc ${steps.fetch.ver}`\nEOF\n",
-			want: "cat <<'EOF'\nRun `asc 1.2.3`\nEOF\n",
+			name:    "plain value inside backticks of a quoted heredoc is rejected",
+			cmd:     "cat <<'EOF'\nRun `asc ${steps.fetch.ver}`\nEOF\n",
+			wantErr: "backtick",
 		},
 		{
 			name:    "multi-line value on a comment line of a quoted heredoc is rejected",
@@ -264,17 +267,17 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 		{
 			name:    "template text and plain value cannot form the unquoted heredoc delimiter",
 			cmd:     "cat <<EOF\nE${steps.fetch.of2}\nrm -rf build\nEOF\n",
-			wantErr: "heredoc closing delimiter",
+			wantErr: "unquoted heredoc",
 		},
 		{
-			name: "single-line value in a shell comment is quoted",
+			name: "single-line value in a comment at line start is kept as text",
 			cmd:  "# Deploy ${steps.fetch.val}\necho hi",
-			want: "# Deploy '1; touch /tmp/pwn #'\necho hi",
+			want: "# Deploy 1; touch /tmp/pwn #\necho hi",
 		},
 		{
-			name: "hash in a regex is not trusted as a comment",
-			cmd:  "[[ $line =~ ^(#|$) ]] && continue; echo ${steps.fetch.val}",
-			want: "[[ $line =~ ^(#|$) ]] && continue; echo '1; touch /tmp/pwn #'",
+			name:    "hash in a regex is not trusted as a comment",
+			cmd:     "[[ $line =~ ^(#|$) ]] && continue; echo ${steps.fetch.val}",
+			wantErr: "after a # that may not start a comment",
 		},
 		{
 			name: "hash in a parameter expansion is not trusted as a comment",
@@ -282,14 +285,39 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			want: "tag=${ref// #/} ; echo '1; touch /tmp/pwn #'",
 		},
 		{
-			name: "plain value in an unquoted heredoc is kept as text",
-			cmd:  "cat <<EOF\nVersion ${steps.fetch.ver}\nEOF\n",
-			want: "cat <<EOF\nVersion 1.2.3\nEOF\n",
+			name:    "plain value in an unquoted heredoc is rejected",
+			cmd:     "cat <<EOF\nVersion ${steps.fetch.ver}\nEOF\n",
+			wantErr: "unquoted heredoc",
 		},
 		{
 			name: "multi-line arithmetic shift is not a heredoc",
 			cmd:  "x=$((\n 1 << 3\n))\necho ${steps.fetch.val}",
 			want: "x=$((\n 1 << 3\n))\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "hash inside a parameter expansion does not hide a later quote",
+			cmd:  "y=${x% #*}; echo 'first\n${steps.fetch.semi}'",
+			want: "y=${x% #*}; echo 'first\na;id'",
+		},
+		{
+			name:    "quotes inside a parameter expansion are not guessed",
+			cmd:     "v=${x:-\"a b\"}; echo ${steps.fetch.val}",
+			wantErr: "${...}",
+		},
+		{
+			name: "trailing comment without quotes does not block later lines",
+			cmd:  "echo hi # note\necho ${steps.fetch.val}",
+			want: "echo hi # note\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name:    "plain value with spaces inside backticks is rejected",
+			cmd:     "x=`ls ${steps.fetch.dir}`",
+			wantErr: "backtick",
+		},
+		{
+			name:    "arithmetic after a word is not read as code",
+			cmd:     "if((n<<1 > 4)); then echo hi; fi\nrm ${steps.fetch.opt}",
+			wantErr: "unquoted heredoc",
 		},
 		{
 			name: "arithmetic shift is not a heredoc",

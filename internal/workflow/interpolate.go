@@ -15,9 +15,9 @@ import (
 var stepOutputPattern = regexp.MustCompile(`\$\{steps\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_]+)\}`)
 
 var (
-	errShellComment = errors.New("cannot interpolate step output inside a shell comment")
-	// plainShellText matches values no shell context can read as code.
-	plainShellText = regexp.MustCompile(`^[A-Za-z0-9 ._+,:/@=%-]*$`)
+	errShellComment   = errors.New("cannot interpolate a multi-line step output inside a shell comment; pass the value via step env")
+	errAmbiguousHash  = errors.New("cannot interpolate step output after a # that may not start a comment (for example inside [[ =~ ]]); pass the value via step env")
+	errParamExpansion = errors.New("cannot interpolate step output after a ${...} that contains quotes, backslashes, newlines, or nested expansions; pass the value via step env")
 )
 
 func interpolateCommand(input string, outputs map[string]map[string]string) (string, error) {
@@ -113,11 +113,8 @@ func (e *unquotedHeredocError) Error() string {
 }
 
 // escapeStepOutput escapes value for its shell context at pos and returns the
-// heredocs whose body it lands in. Where a shell would read a value as code
-// (comment, backticks, $'...', unquoted heredoc), only values that cannot
-// run are kept: plain text as is anywhere, and any single line in a comment
-// single-quoted. The lexer also reads some # as comments that bash does not
-// (inside ${...} or a [[ =~ ]] regex), so a comment value is never left bare.
+// heredocs whose body it lands in. It fails closed: where a shell would read
+// the value as code, or the lexer cannot be sure of the context, it refuses.
 func escapeStepOutput(input string, pos int, value string) (string, []shellHeredocSpec, error) {
 	ctx, err := shellContextAt(input, pos)
 	var heredocs []shellHeredocSpec
@@ -130,17 +127,15 @@ func escapeStepOutput(input string, pos int, value string) (string, []shellHered
 		ctx = *ctx.inner
 	}
 	if err != nil {
-		var unquoted *unquotedHeredocError
-		if errors.As(err, &unquoted) {
-			heredocs = append(heredocs, unquoted.spec)
-		}
-		if plainShellText.MatchString(value) {
-			return value, heredocs, nil
-		}
-		if errors.Is(err, errShellComment) && !strings.Contains(value, "\n") {
-			return escapeShellValue(value, shellQuoteContextNone), heredocs, nil
-		}
 		return "", nil, err
+	}
+	if ctx.kind == shellQuoteContextComment {
+		// A comment that starts a line runs to the newline, so one line
+		// stays text; a newline would end the comment.
+		if strings.Contains(value, "\n") {
+			return "", nil, errShellComment
+		}
+		return value, heredocs, nil
 	}
 	return escapeShellValue(value, ctx.kind), heredocs, nil
 }
@@ -152,6 +147,7 @@ const (
 	shellQuoteContextSingle
 	shellQuoteContextDouble
 	shellQuoteContextQuotedHeredoc
+	shellQuoteContextComment
 )
 
 type shellLexMode int
@@ -275,6 +271,14 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				i++
 				continue
 			}
+			if ch == '$' && i+1 < pos && input[i+1] == '{' {
+				next, err := skipParamExpansion(input, i, pos)
+				if err != nil {
+					return shellContext{}, err
+				}
+				i = next
+				continue
+			}
 			if ch == '$' && i+1 < pos && input[i+1] == '(' {
 				if i+2 < pos && input[i+2] == '(' {
 					stack = append(stack, newArithFrame(true))
@@ -309,6 +313,14 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				if i+1 < pos && input[i+1] == '\'' {
 					frame.mode = shellLexAnsiC
 					i += 2
+					continue
+				}
+				if i+1 < pos && input[i+1] == '{' {
+					next, err := skipParamExpansion(input, i, pos)
+					if err != nil {
+						return shellContext{}, err
+					}
+					i = next
 					continue
 				}
 				if i+1 < pos && input[i+1] == '(' {
@@ -349,16 +361,26 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				}
 				i++
 			case '#':
-				if atWordStart(i) {
-					for i < pos && input[i] != '\n' {
-						i++
-					}
-					if i == pos {
-						return shellContext{}, errShellComment
-					}
+				if !atWordStart(i) {
+					i++
 					continue
 				}
-				i++
+				end := strings.IndexByte(input[i:], '\n')
+				if end < 0 {
+					end = len(input)
+				} else {
+					end += i
+				}
+				if isLineStart(input, i) {
+					if pos < end {
+						return shellContext{kind: shellQuoteContextComment}, nil
+					}
+				} else if pos < end || strings.ContainsAny(input[i+1:end], "'\"`$\\(){}<") {
+					// Mid-line, bash may read # as text ([[ =~ ]], ${x#*}),
+					// so only a line that reads the same either way is skipped.
+					return shellContext{}, errAmbiguousHash
+				}
+				i = end
 			case '<':
 				if strings.HasPrefix(input[i:], "<<<") {
 					i += 3
@@ -420,6 +442,34 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 	default:
 		return shellContext{kind: shellQuoteContextNone}, nil
 	}
+}
+
+// isLineStart reports whether only blanks precede idx on its line.
+func isLineStart(input string, idx int) bool {
+	j := idx - 1
+	for j >= 0 && (input[j] == ' ' || input[j] == '\t') {
+		j--
+	}
+	return j < 0 || input[j] == '\n'
+}
+
+// skipParamExpansion returns the index after the ${...} that starts at i. Its
+// body is skipped as one word; a body with quotes, backslashes, backticks,
+// nested $( ${ $', or a newline changes how bash reads it, so it is refused.
+func skipParamExpansion(input string, i, pos int) (int, error) {
+	for j := i + 2; j < len(input) && j < pos; j++ {
+		switch input[j] {
+		case '}':
+			return j + 1, nil
+		case '\'', '"', '`', '\\', '\n':
+			return 0, errParamExpansion
+		case '$':
+			if j+1 < len(input) && strings.IndexByte("({'", input[j+1]) >= 0 {
+				return 0, errParamExpansion
+			}
+		}
+	}
+	return 0, errParamExpansion
 }
 
 func isShellCommentStart(input string, idx int) bool {
