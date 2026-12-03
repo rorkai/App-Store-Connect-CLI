@@ -323,10 +323,11 @@ schemas differ, so it can gate a release.
 
 When --to is production, the result also lists breakingChanges: record types,
 fields, field types, and indexes that production has but the source (--from or
---file) lacks or defines differently. CloudKit rejects a deployment that would
-remove record types or fields or change field types, and drops indexes whose
-options the imported schema omits. With --fail-on-breaking (requires --to
-production), the command exits 1 when any exist; additive changes pass.
+--file) lacks or defines differently. CloudKit rejects a schema that removes
+record types or fields. System field types and a set PREFERRED AS can't change.
+Omitting a field's index options drops the index. With --fail-on-breaking
+(requires --to production), the command exits 1 when any are listed; additive
+changes pass.
 
 Examples:
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
