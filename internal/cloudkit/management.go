@@ -32,7 +32,7 @@ type ManagementClient struct {
 func NewManagementClient(transport http.RoundTripper) (*ManagementClient, error) {
 	token := strings.TrimSpace(os.Getenv(envManagementToken))
 	if token == "" {
-		return nil, fmt.Errorf("%w: set %s", ErrManagementToken, envManagementToken)
+		return nil, fmt.Errorf("%w: set %s", ErrManagementAPIAuth, envManagementToken)
 	}
 	return &ManagementClient{
 		token:      token,
@@ -108,7 +108,7 @@ func (c *ManagementClient) do(ctx context.Context, method, path string, query ur
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseManagementError(resp.StatusCode, data)
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return fmt.Errorf("%w: %w", ErrManagementToken, apiErr)
+			return fmt.Errorf("%w: %w", ErrManagementAPIAuth, apiErr)
 		}
 		return apiErr
 	}
