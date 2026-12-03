@@ -202,6 +202,31 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			cmd:     "# ${steps.fetch.val}\necho ok",
 			wantErr: "comment",
 		},
+		{
+			name: "parameter length expansion is not a comment",
+			cmd:  "n=${#FILES[@]}; echo ${steps.fetch.val}",
+			want: "n=${#FILES[@]}; echo '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "arithmetic shift is not a heredoc",
+			cmd:  "mask=$((1 << 4))\necho ${steps.fetch.val}",
+			want: "mask=$((1 << 4))\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "arithmetic command shift is not a heredoc",
+			cmd:  "(( x = 1 << 4 ))\necho ${steps.fetch.val}",
+			want: "(( x = 1 << 4 ))\necho '1; touch /tmp/pwn #'",
+		},
+		{
+			name:    "nested subshell heredoc after double paren is rejected",
+			cmd:     "((cat <<EOF) )\n${steps.fetch.sub}\nEOF\n",
+			wantErr: "unquoted heredoc",
+		},
+		{
+			name:    "heredoc inside multi-line double paren is rejected",
+			cmd:     "((cat <<EOF\n${steps.fetch.sub}\nEOF\n) )",
+			wantErr: "unquoted heredoc",
+		},
 	}
 
 	for _, tc := range tests {
