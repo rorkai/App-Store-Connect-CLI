@@ -232,3 +232,18 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 	delete(first, "previousKey")
 	return json.Marshal(first)
 }
+
+// GetContainerResource returns the raw body of
+// GET /v1/database/teams/{teamId}/containers/{containerId}/{segments...},
+// path-escaping each segment.
+func (c *ManagementClient) GetContainerResource(ctx context.Context, teamID, containerID string, segments ...string) (json.RawMessage, error) {
+	parts := []string{"/v1/database/teams", url.PathEscape(teamID), "containers", url.PathEscape(containerID)}
+	for _, segment := range segments {
+		parts = append(parts, url.PathEscape(segment))
+	}
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, strings.Join(parts, "/"), nil, nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}

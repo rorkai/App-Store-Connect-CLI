@@ -190,6 +190,7 @@ marketplace
 matchmaking
 matrix
 me
+members
 merchant-ids
 metadata
 metrics
@@ -240,6 +241,7 @@ rating-reset
 ratings
 recommendations
 reconcile
+record-types
 recruitment
 refunds
 regions
@@ -273,6 +275,7 @@ review-open
 review-screenshots
 reviews
 revoke
+roles
 routing-coverage
 sales
 sandbox
@@ -288,6 +291,7 @@ segments
 serve
 service-ids
 set-poster-frame
+settings
 setup
 sign-in-keys
 signing
@@ -328,6 +332,7 @@ testers
 testflight
 tiers
 token
+tokens
 transactions
 upload-files
 uploads

@@ -391,9 +391,11 @@ func cloudKitJSONResponse(status int, body string) *http.Response {
 	}
 }
 
-// Response bodies follow the TeamsResponse and ContainersResponse types of
-// Apple's CKTool JS client (@apple/cktool.api.base 1.3.2).
-func TestCloudKitManagementListRequestWiring(t *testing.T) {
+// Teams and containers bodies follow the TeamsResponse and ContainersResponse
+// types of Apple's CKTool JS client (@apple/cktool.api.base 1.3.2). Container
+// resource bodies use only the member names of the CKDB* response types in
+// Xcode's cktool.
+func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 	isolateCloudKitEnv(t)
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
 
@@ -403,6 +405,8 @@ func TestCloudKitManagementListRequestWiring(t *testing.T) {
 		wantPath  string
 		wantQuery string
 		body      string
+		// wantStdout defaults to body.
+		wantStdout string
 	}{
 		{
 			name:     "teams list",
@@ -416,6 +420,49 @@ func TestCloudKitManagementListRequestWiring(t *testing.T) {
 			wantPath:  "/teams/TEAM123/containers",
 			wantQuery: "limit=5",
 			body:      `{"containers":[{"id":"iCloud.com.example.app","teamId":"TEAM123","name":"Example","isHidden":false}],"nextKey":"k1"}`,
+		},
+		{
+			name:     "roles list",
+			args:     []string{"cloudkit", "roles", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/roles",
+			body:     `{"roles":[{"id":"role-1","name":"Editor","type":"customRole"}]}`,
+		},
+		{
+			name:     "roles view",
+			args:     []string{"cloudkit", "roles", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--id", "role-1", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/roles/role-1",
+			body:     `{"role":{"id":"role-1","name":"Editor","type":"customRole","recordTypePermissions":[{"recordTypeName":"Post","permissions":["read","write"]}]}}`,
+		},
+		{
+			name:     "record-types list",
+			args:     []string{"cloudkit", "record-types", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/recordTypes",
+			body:     `{"recordTypes":[{"recordTypeName":"Post","fields":[{"name":"title","type":"STRING","isUserCreated":true,"isQueryable":true,"isSearchable":false,"isSortable":true}],"roles":[]}]}`,
+		},
+		{
+			name:     "record-types view",
+			args:     []string{"cloudkit", "record-types", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--name", "Post", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/recordTypes/Post",
+			body:     `{"recordType":{"recordTypeName":"Post","fields":[{"name":"title","type":"STRING","isUserCreated":true,"isQueryable":true,"isSearchable":false,"isSortable":true}],"roles":[]}}`,
+		},
+		{
+			name:     "settings view",
+			args:     []string{"cloudkit", "settings", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/settings",
+			body:     `{"settings":{"fallbackUrl":"https://example.com/fallback"}}`,
+		},
+		{
+			name:     "members list",
+			args:     []string{"cloudkit", "members", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/teamMembers",
+			body:     `{"members":[{"dsid":"1","firstName":"Ada","lastName":"Lovelace","appleId":"ada@example.com","programAdmin":true,"permissions":{"editProd":true,"superuser":false,"admin":true,"editSandbox":true,"promote":false}}]}`,
+		},
+		{
+			name:       "tokens list",
+			args:       []string{"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			wantPath:   "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/secrets",
+			body:       `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"ck-api-token-secret","active":true}]}`,
+			wantStdout: `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"[REDACTED]","active":true}]}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -440,8 +487,53 @@ func TestCloudKitManagementListRequestWiring(t *testing.T) {
 			if requests != 1 {
 				t.Fatalf("requests = %d, want 1", requests)
 			}
-			if strings.TrimSpace(stdout) != tc.body {
-				t.Fatalf("stdout = %q, want Apple's body %q", stdout, tc.body)
+			want := tc.wantStdout
+			if want == "" {
+				want = tc.body
+			}
+			if strings.TrimSpace(stdout) != want {
+				t.Fatalf("stdout = %q, want %q", stdout, want)
+			}
+		})
+	}
+}
+
+func TestCloudKitTokensListNeverPrintsTokenValues(t *testing.T) {
+	const secret = "ck-api-token-secret"
+	listed := `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"` + secret + `","active":true,"comment":"c"}]}`
+	for _, tc := range []struct {
+		name    string
+		format  string
+		body    string
+		wantErr bool
+	}{
+		{name: "json", format: "json", body: listed},
+		{name: "table", format: "table", body: listed},
+		{name: "markdown", format: "markdown", body: listed},
+		{name: "truncated body", format: "json", body: `{"secrets":[{"value":"` + secret + `"`, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return cloudKitJSONResponse(http.StatusOK, tc.body), nil
+			})
+			stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport,
+				"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", tc.format)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			errText := ""
+			if err != nil {
+				errText = err.Error()
+			}
+			for _, text := range []string{stdout, stderr, errText} {
+				if strings.Contains(text, secret) {
+					t.Fatalf("token value printed: stdout=%q stderr=%q err=%q", stdout, stderr, errText)
+				}
+			}
+			if !tc.wantErr && !strings.Contains(stdout, "Web") {
+				t.Fatalf("stdout = %q, want the token's name", stdout)
 			}
 		})
 	}

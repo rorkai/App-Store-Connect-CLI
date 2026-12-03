@@ -18,14 +18,17 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Manage CloudKit teams, containers, and schemas.",
 		LongHelp: `Manage CloudKit teams, containers, and schemas.
 
-Teams and containers use the CloudKit management API with the token in
-CLOUDKIT_MANAGEMENT_TOKEN. Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
+Teams, containers, roles, record types, settings, members, and API tokens use
+the CloudKit management API with the token in CLOUDKIT_MANAGEMENT_TOKEN.
+Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
 management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
 xcrun cktool save-token --type management.
 
 Examples:
   asc cloudkit teams list
   asc cloudkit containers list --team-id TEAM123
+  asc cloudkit roles list --team-id TEAM123 --container iCloud.com.example.app
+  asc cloudkit tokens list --team-id TEAM123 --container iCloud.com.example.app --environment production
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
@@ -36,6 +39,11 @@ Examples:
 			teamsCommand(d),
 			containersCommand(d),
 			schemaCommand(d),
+			rolesCommand(d),
+			recordTypesCommand(d),
+			settingsCommand(d),
+			membersCommand(d),
+			tokensCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
