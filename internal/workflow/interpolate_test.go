@@ -163,9 +163,9 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			want: "msg=\"$(echo \"a'b\\\"\\$HOME\\`id\\`\")\"",
 		},
 		{
-			name: "single quoted heredoc keeps value literal",
-			cmd:  "cat <<'EOF'\n${steps.fetch.sub}\nEOF\n",
-			want: "cat <<'EOF'\n$(touch /tmp/pwn)\nEOF\n",
+			name: "single quoted heredoc quotes value for a shell reading the body",
+			cmd:  "bash <<'EOF'\necho ${steps.fetch.sub}\nEOF\n",
+			want: "bash <<'EOF'\necho '$(touch /tmp/pwn)'\nEOF\n",
 		},
 		{
 			name:    "single quoted heredoc rejects delimiter breakout",
@@ -201,6 +201,26 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			name:    "step output inside shell comment is rejected",
 			cmd:     "# ${steps.fetch.val}\necho ok",
 			wantErr: "comment",
+		},
+		{
+			name: "double quoted reference in a shell-read heredoc is escaped for double quotes",
+			cmd:  "bash <<'EOF'\necho \"got: ${steps.fetch.sub}\"\nEOF\n",
+			want: "bash <<'EOF'\necho \"got: \\$(touch /tmp/pwn)\"\nEOF\n",
+		},
+		{
+			name: "single quoted reference in a shell-read heredoc is escaped for single quotes",
+			cmd:  "bash <<'EOF'\necho 'x ${steps.fetch.q}'\nEOF\n",
+			want: "bash <<'EOF'\necho 'x a'\\''b\"$HOME`id`'\nEOF\n",
+		},
+		{
+			name: "hash after command substitution is not a comment",
+			cmd:  "echo $(date)#'\n${steps.fetch.sub}'",
+			want: "echo $(date)#'\n$(touch /tmp/pwn)'",
+		},
+		{
+			name: "hash after subshell starts a comment",
+			cmd:  "(true)# '\necho ${steps.fetch.val}",
+			want: "(true)# '\necho '1; touch /tmp/pwn #'",
 		},
 		{
 			name: "parameter length expansion is not a comment",

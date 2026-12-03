@@ -100,10 +100,13 @@ type shellLexFrame struct {
 	arith     bool
 	shifts    []shellHeredocSpec
 	lastClose int
+	// subst marks a $( or $(( frame: its closing ) ends a word part, so a #
+	// right after it is literal rather than a comment.
+	subst bool
 }
 
-func newArithFrame() shellLexFrame {
-	return shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 2, arith: true, lastClose: -1}
+func newArithFrame(subst bool) shellLexFrame {
+	return shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 2, arith: true, lastClose: -1, subst: subst}
 }
 
 type shellHeredocSpec struct {
@@ -116,11 +119,20 @@ type shellContext struct {
 	kind             shellQuoteContext
 	heredocDelimiter string
 	stripTabs        bool
+	// bodyStart and inner describe a quoted heredoc: the body may be a script
+	// (bash <<'EOF', ssh host <<'EOF'), so the value is escaped for its
+	// context within the body lexed as shell.
+	bodyStart int
+	inner     *shellContext
 }
 
 func shellContextAt(input string, pos int) (shellContext, error) {
 	stack := []shellLexFrame{{mode: shellLexNone}}
 	var pendingHeredocs []shellHeredocSpec
+	substClose := -1
+	atWordStart := func(idx int) bool {
+		return (substClose < 0 || idx-1 != substClose) && isShellCommentStart(input, idx)
+	}
 
 	i := 0
 	for i < pos {
@@ -186,11 +198,11 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 			}
 			if ch == '$' && i+1 < pos && input[i+1] == '(' {
 				if i+2 < pos && input[i+2] == '(' {
-					stack = append(stack, newArithFrame())
+					stack = append(stack, newArithFrame(true))
 					i += 3
 					continue
 				}
-				stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
+				stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1, subst: true})
 				i += 2
 				continue
 			}
@@ -222,18 +234,18 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				}
 				if i+1 < pos && input[i+1] == '(' {
 					if i+2 < pos && input[i+2] == '(' {
-						stack = append(stack, newArithFrame())
+						stack = append(stack, newArithFrame(true))
 						i += 3
 						continue
 					}
-					stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
+					stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1, subst: true})
 					i += 2
 					continue
 				}
 				i++
 			case '(':
-				if i+1 < pos && input[i+1] == '(' && isShellCommentStart(input, i) {
-					stack = append(stack, newArithFrame())
+				if i+1 < pos && input[i+1] == '(' && atWordStart(i) {
+					stack = append(stack, newArithFrame(false))
 					i += 2
 					continue
 				}
@@ -248,6 +260,9 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 						if frame.arith && frame.lastClose != i-1 {
 							pendingHeredocs = append(pendingHeredocs, frame.shifts...)
 						}
+						if frame.subst {
+							substClose = i
+						}
 						stack = stack[:len(stack)-1]
 					} else {
 						frame.lastClose = i
@@ -255,7 +270,7 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				}
 				i++
 			case '#':
-				if isShellCommentStart(input, i) {
+				if atWordStart(i) {
 					for i < pos && input[i] != '\n' {
 						i++
 					}
@@ -289,6 +304,13 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 						return shellContext{}, err
 					}
 					if matched {
+						if ctx.kind == shellQuoteContextQuotedHeredoc {
+							inner, err := shellContextAt(input[ctx.bodyStart:], pos-ctx.bodyStart)
+							if err != nil {
+								return shellContext{}, fmt.Errorf("%w (heredoc body read as shell)", err)
+							}
+							ctx.inner = &inner
+						}
 						return ctx, nil
 					}
 					i = nextIdx
@@ -411,6 +433,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 	idx := start
 	for _, spec := range specs {
 		closed := false
+		bodyStart := idx
 		for idx <= pos {
 			lineStart := idx
 			nextNL := strings.IndexByte(input[lineStart:], '\n')
@@ -440,6 +463,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 					kind:             shellQuoteContextQuotedHeredoc,
 					heredocDelimiter: spec.delimiter,
 					stripTabs:        spec.stripTabs,
+					bodyStart:        bodyStart,
 				}, idx, true, nil
 			}
 			idx = nextLineStart
@@ -452,6 +476,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 				kind:             shellQuoteContextQuotedHeredoc,
 				heredocDelimiter: spec.delimiter,
 				stripTabs:        spec.stripTabs,
+				bodyStart:        bodyStart,
 			}, idx, true, nil
 		}
 	}
@@ -470,7 +495,7 @@ func escapeShellContextValue(value string, ctx shellContext) (string, error) {
 				return "", fmt.Errorf("cannot interpolate step output containing heredoc closing delimiter %q; pass the value via step env", ctx.heredocDelimiter)
 			}
 		}
-		return value, nil
+		return escapeShellContextValue(value, *ctx.inner)
 	default:
 		return escapeShellValue(value, ctx.kind), nil
 	}
