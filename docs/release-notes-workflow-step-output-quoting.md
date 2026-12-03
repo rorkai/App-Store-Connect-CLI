@@ -8,13 +8,19 @@ shell code.
 | Where the step output appears | 7.11.0 | 7.12.0 |
 | --- | --- | --- |
 | Plain, single-quoted, or double-quoted shell text | Quoted for that context | Unchanged |
-| Inside `$(...)`, `$((...))`, or `${#var}` on the same line | Quoted | Unchanged |
-| Body of a quoted heredoc (`<<'EOF'`) | Quoted, but the quotes were literal inside the body's own double quotes | Escaped for its place in the body read as shell, so a script fed to `bash` or `ssh` stays safe |
-| Body of an unquoted heredoc (`<<EOF`) | Quoted, but the shell still expanded `$(...)` in it | Plain text is inserted as is; anything else fails: quote the delimiter or pass the value through step `env` |
-| Inside backticks or `$'...'` | Quoted, but a backtick or backslash in the value could end the quoting | Plain text is inserted as is; anything else fails: use `$(...)` or pass the value through step `env` |
-| After `#` in a comment | Quoted | Quoted as before (plain text as is); a multi-line value fails |
+| Inside `$(...)` or `$((...))` | Quoted | Unchanged |
+| Body of a quoted heredoc (`<<'EOF'`) | Quoted, but the quotes were literal inside the body's own double quotes | Escaped for its place in the body read as shell, so a script fed to `bash` or `ssh` stays safe; the rules below apply inside the body too |
+| Body of an unquoted heredoc (`<<EOF`) | Quoted, but the shell still expanded `$(...)` in it | Fails: quote the delimiter or pass the value through step `env` |
+| Inside backticks or `$'...'` | Quoted, but a backtick or backslash in the value could end the quoting | Fails: use `$(...)` or pass the value through step `env` |
+| In a comment that starts its line (`# Release ${steps.a.v}`) | Quoted | Inserted as is; a multi-line value fails |
+| After a `#` later in a line, on that line | Quoted | Fails: bash may read that `#` as text, for example in `[[ $x =~ ^(#) ]]` |
+| On a later line, when the text after a mid-line `#` holds quotes, `$`, `\`, parentheses, braces, or `<` | Quoted | Fails, for the same reason |
+| After a `${...}` that holds quotes, a backslash, a newline, or a nested `$(`, `${`, or `$'` | Quoted | Fails |
 
-Plain text means letters, digits, spaces and `._+,:/@=%-`; the same rules apply inside a quoted heredoc body. A value that would end its heredoc early, alone or together with the text around it, fails. A run that now fails names the step output and the context. Passing the value
+These checks fail closed: where `asc` cannot be sure how bash reads the text
+around a step output, it refuses the run instead of guessing. A value that
+would end its heredoc early, alone or together with the text around it, also
+fails. A run that fails names the step output and the reason. Passing the value
 through step `env` and reading `"$NAME"` works in every case.
 
 `BASH_ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, and names starting with
