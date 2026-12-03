@@ -1,6 +1,6 @@
 # SIGTERM stops asc the same way Ctrl-C does
 
-Changed in 7.11.1. `asc` now treats SIGTERM like Ctrl-C: the running command's
+Changed in 7.12.0. `asc` now treats SIGTERM like Ctrl-C: the running command's
 context is cancelled and the command shuts down through its normal cleanup.
 Before, SIGTERM ended the process at once with exit status 143.
 
