@@ -159,6 +159,7 @@ RECORD TYPE Legacy (
 	for _, tc := range []struct {
 		name      string
 		candidate string
+		deployed  string
 		want      []SchemaBreakingChange
 	}{
 		{
@@ -188,9 +189,32 @@ RECORD TYPE Legacy (
 				{RecordType: "Article", Field: "title", Kind: BreakingIndexRemoved, Detail: "SEARCHABLE"},
 			},
 		},
+		{
+			name:      "comments around fields and a commented-out record type are not fields",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n -- the headline\n title STRING QUERYABLE SEARCHABLE,\n /* c */ views INT64,\n tags LIST<STRING>\n);\nRECORD TYPE Legacy ( note STRING );\n/* RECORD TYPE Legacy ( other STRING ); */\n-- RECORD TYPE Article ( other STRING );",
+		},
+		{
+			name:      "whitespace inside LIST angle brackets is not a type change",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n title STRING QUERYABLE SEARCHABLE,\n views INT64,\n tags LIST < STRING >\n);\nRECORD TYPE Legacy ( note STRING );",
+		},
+		{
+			name:      "bare NUMBER may gain PREFERRED AS but a set PREFERRED AS cannot change",
+			deployed:  "RECORD TYPE Metric (\n n NUMBER,\n p NUMBER PREFERRED AS INT64\n);",
+			candidate: "RECORD TYPE Metric (\n n NUMBER PREFERRED AS DOUBLE,\n p NUMBER PREFERRED AS DOUBLE\n);",
+			want:      []SchemaBreakingChange{{RecordType: "Metric", Field: "p", Kind: BreakingFieldTypeChanged, Detail: "NUMBER PREFERRED AS INT64 -> NUMBER PREFERRED AS DOUBLE"}},
+		},
+		{
+			name:      "system field retyped while production omits it",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n \"___modTime\" STRING,\n title STRING QUERYABLE SEARCHABLE,\n views INT64,\n tags LIST<STRING>\n);\nRECORD TYPE Legacy ( note STRING );",
+			want:      []SchemaBreakingChange{{RecordType: "Article", Field: "___modTime", Kind: BreakingFieldTypeChanged, Detail: "TIMESTAMP -> STRING"}},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := BreakingChanges(tc.candidate, production); !slices.Equal(got, tc.want) {
+			deployed := tc.deployed
+			if deployed == "" {
+				deployed = production
+			}
+			if got := BreakingChanges(tc.candidate, deployed); !slices.Equal(got, tc.want) {
 				t.Fatalf("BreakingChanges() = %+v, want %+v", got, tc.want)
 			}
 		})

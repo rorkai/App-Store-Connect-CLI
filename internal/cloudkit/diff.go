@@ -75,7 +75,7 @@ func DiffSchemas(ctx context.Context, fromLabel, toLabel, fromContent, toContent
 // "result in potential data loss with respect to the current production
 // schema", and when a field's index options are omitted it "drops the index
 // on the field". System fields (prefixed "___") are never removed, so omitting
-// one only drops its indexes.
+// one only drops its indexes, and their types can't change.
 func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
 	candTypes := parseRecordTypeBlocks(normalizeSchemaLines(candidate))
 	depTypes := parseRecordTypeBlocks(normalizeSchemaLines(deployed))
@@ -92,8 +92,9 @@ func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
 			changes = append(changes, SchemaBreakingChange{RecordType: name, Kind: BreakingRecordTypeRemoved, Detail: "record type missing from candidate schema"})
 			continue
 		}
-		candFields := make(map[string]schemaField)
-		for _, f := range parseRecordFields(name, candBody) {
+		candOrder := parseRecordFields(name, candBody)
+		candFields := make(map[string]schemaField, len(candOrder))
+		for _, f := range candOrder {
 			candFields[f.name] = f
 		}
 		for _, dep := range parseRecordFields(name, depTypes[name]) {
@@ -105,7 +106,8 @@ func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
 				}
 				cand = schemaField{name: dep.name, typ: dep.typ}
 			}
-			if cand.typ != dep.typ {
+			delete(candFields, dep.name)
+			if cand.typ != dep.typ && (dep.typ != "NUMBER" || !strings.HasPrefix(cand.typ, "NUMBER PREFERRED AS ")) {
 				changes = append(changes, SchemaBreakingChange{RecordType: name, Field: dep.name, Kind: BreakingFieldTypeChanged, Detail: dep.typ + " -> " + cand.typ})
 				continue
 			}
@@ -115,9 +117,27 @@ func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
 				}
 			}
 		}
+		for _, cand := range candOrder {
+			_, undeployed := candFields[cand.name]
+			if typ, ok := systemFieldTypes[cand.name]; ok && undeployed && cand.typ != typ {
+				changes = append(changes, SchemaBreakingChange{RecordType: name, Field: cand.name, Kind: BreakingFieldTypeChanged, Detail: typ + " -> " + cand.typ})
+			}
+		}
 	}
 	return changes
 }
+
+// systemFieldTypes are the implicit types of the fields every record type has.
+var systemFieldTypes = map[string]string{
+	"___createTime": "TIMESTAMP",
+	"___createdBy":  "REFERENCE",
+	"___etag":       "STRING",
+	"___modTime":    "TIMESTAMP",
+	"___modifiedBy": "REFERENCE",
+	"___recordID":   "REFERENCE",
+}
+
+var listTypeSpacing = regexp.MustCompile(`\s*([<>])\s*`)
 
 type schemaField struct {
 	name    string
@@ -164,7 +184,7 @@ func parseRecordFields(name, block string) []schemaField {
 				typ = append(typ, upper)
 			}
 		}
-		f.typ = strings.Join(typ, " ")
+		f.typ = listTypeSpacing.ReplaceAllString(strings.Join(typ, " "), "$1")
 		fields = append(fields, f)
 	}
 	return fields
