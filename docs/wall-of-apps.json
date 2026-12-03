@@ -1586,6 +1586,10 @@
     "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/da/21/d2/da21d2a8-761b-00ce-8df0-12d439894fe4/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
   },
   {
+    "app": "My Beta App",
+    "link": "https://testflight.apple.com/join/ABCDEFG"
+  },
+  {
     "app": "MyFooderPlan: AI Meal Planner",
     "link": "https://apps.apple.com/us/app/myfooderplan-ai-meal-planner/id1342100580?uo=4",
     "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/86/e6/e4/86e6e45e-f2dd-abe2-e7df-87fa8450c769/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
