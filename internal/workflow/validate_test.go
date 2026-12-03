@@ -748,7 +748,9 @@ func TestValidate_RejectsUnsafeOrInvalidEnvKeys(t *testing.T) {
 			t.Fatalf("Validate(%q) = %v, want ErrInvalidEnvKey", key, errs)
 		}
 	}
-	if errs := Validate(defWithEnv("ENV")); len(errs) != 0 {
-		t.Fatalf("Validate(ENV) = %v, want no errors", errs)
+	for _, key := range []string{"ENV", "app-id"} {
+		if errs := Validate(defWithEnv(key)); len(errs) != 0 {
+			t.Fatalf("Validate(%q) = %v, want no errors", key, errs)
+		}
 	}
 }

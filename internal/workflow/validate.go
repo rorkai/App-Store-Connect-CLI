@@ -75,7 +75,7 @@ func Validate(def *Definition) []*ValidationError {
 			errs = append(errs, &ValidationError{Code: ErrAmbiguousEnv, Path: path, Workflow: workflow, Step: step, Message: fmt.Sprintf("%s has ambiguous environment keys %q and %q on Windows", path, previous, key)})
 		}
 		for _, key := range slices.Sorted(maps.Keys(env)) {
-			if !stepIfName.MatchString(key) || isBlockedShellStartupEnvKey(key) {
+			if isBlockedShellStartupEnvKey(key) {
 				errs = append(errs, &ValidationError{
 					Code:     ErrInvalidEnvKey,
 					Path:     path,

@@ -392,13 +392,16 @@ func TestBuildEnvSlice_StripsBashStartupExecutionVars(t *testing.T) {
 	}
 }
 
-func TestParseParams_RejectsInvalidVariableNames(t *testing.T) {
-	for _, input := range []string{"BASH_FUNC_asc%%=() { :; }", "BASH_FUNC_x=1", "BASH_ENV=/tmp/x", "SHELLOPTS:xtrace", "PS4=$(id)", "-BAD=1", "123=abc", "bad key=1"} {
+func TestParseParams_RejectsOnlyShellStartupNames(t *testing.T) {
+	for _, input := range []string{"BASH_FUNC_asc%%=() { :; }", "BASH_FUNC_x=1", "BASH_ENV=/tmp/x", "SHELLOPTS:xtrace", "PS4=$(id)"} {
 		if _, err := ParseParams([]string{input}); err == nil {
 			t.Errorf("ParseParams(%q) = nil, want error", input)
 		}
 	}
-	if got, err := ParseParams([]string{"_VALID_1=ok", "ENV:production"}); err != nil || got["_VALID_1"] != "ok" || got["ENV"] != "production" {
-		t.Fatalf("ParseParams valid names = (%v, %v), want _VALID_1=ok and ENV=production", got, err)
+	// 7.11.0 accepted any non-empty key; non-identifier keys still reach child
+	// processes that read them with getenv.
+	got, err := ParseParams([]string{"_VALID_1=ok", "ENV:production", "build-number:42"})
+	if err != nil || got["_VALID_1"] != "ok" || got["ENV"] != "production" || got["build-number"] != "42" {
+		t.Fatalf("ParseParams = (%v, %v), want _VALID_1, ENV and build-number accepted", got, err)
 	}
 }
