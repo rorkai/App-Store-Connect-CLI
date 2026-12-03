@@ -94,6 +94,16 @@ type shellLexFrame struct {
 	escaped    bool
 	inSubshell bool
 	parenDepth int
+	// arith marks a $(( or (( frame. A << inside it is held in shifts until
+	// the frame closes with an adjacent )) on the same line (an arithmetic
+	// shift); otherwise the frame was a subshell and the << is a heredoc.
+	arith     bool
+	shifts    []shellHeredocSpec
+	lastClose int
+}
+
+func newArithFrame() shellLexFrame {
+	return shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 2, arith: true, lastClose: -1}
 }
 
 type shellHeredocSpec struct {
@@ -175,6 +185,11 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				continue
 			}
 			if ch == '$' && i+1 < pos && input[i+1] == '(' {
+				if i+2 < pos && input[i+2] == '(' {
+					stack = append(stack, newArithFrame())
+					i += 3
+					continue
+				}
 				stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
 				i += 2
 				continue
@@ -206,12 +221,22 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 					continue
 				}
 				if i+1 < pos && input[i+1] == '(' {
+					if i+2 < pos && input[i+2] == '(' {
+						stack = append(stack, newArithFrame())
+						i += 3
+						continue
+					}
 					stack = append(stack, shellLexFrame{mode: shellLexNone, inSubshell: true, parenDepth: 1})
 					i += 2
 					continue
 				}
 				i++
 			case '(':
+				if i+1 < pos && input[i+1] == '(' && isShellCommentStart(input, i) {
+					stack = append(stack, newArithFrame())
+					i += 2
+					continue
+				}
 				if frame.inSubshell {
 					frame.parenDepth++
 				}
@@ -220,7 +245,12 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				if frame.inSubshell {
 					frame.parenDepth--
 					if frame.parenDepth == 0 {
+						if frame.arith && frame.lastClose != i-1 {
+							pendingHeredocs = append(pendingHeredocs, frame.shifts...)
+						}
 						stack = stack[:len(stack)-1]
+					} else {
+						frame.lastClose = i
 					}
 				}
 				i++
@@ -237,13 +267,21 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				i++
 			case '<':
 				if spec, nextIdx, ok := parseHeredocSpec(input, i, pos); ok {
-					pendingHeredocs = append(pendingHeredocs, spec)
+					if frame.arith {
+						frame.shifts = append(frame.shifts, spec)
+					} else {
+						pendingHeredocs = append(pendingHeredocs, spec)
+					}
 					i = nextIdx
 					continue
 				}
 				i++
 			case '\n':
 				i++
+				if frame.arith {
+					pendingHeredocs = append(pendingHeredocs, frame.shifts...)
+					frame.shifts = nil
+				}
 				if len(pendingHeredocs) > 0 {
 					ctx, nextIdx, matched, err := scanHeredocsBeforePos(input, i, pos, pendingHeredocs)
 					pendingHeredocs = nil
@@ -281,7 +319,7 @@ func isShellCommentStart(input string, idx int) bool {
 		return true
 	}
 	switch input[idx-1] {
-	case ' ', '\t', '\n', '\r', ';', '&', '|', '(', ')', '{', '}':
+	case ' ', '\t', '\n', '\r', ';', '&', '|', '(', ')':
 		return true
 	default:
 		return false
