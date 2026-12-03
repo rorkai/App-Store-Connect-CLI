@@ -25,6 +25,7 @@ var prefixes = []string{
 	"ASC_STOREKIT_",
 	"ASC_ADS_",
 	"ASC_S3_",
+	"ASC_CLOUDKIT_",
 }
 
 // IsSensitive reports whether name holds an asc credential. Matching ignores

@@ -153,6 +153,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		if errors.Is(err, cloudkit.ErrManagementToken) {
 			hint = "Set CLOUDKIT_MANAGEMENT_TOKEN or save a CloudKit management token with xcrun cktool save-token --type management."
 		}
+		if errors.Is(err, cloudkit.ErrServerKey) {
+			hint = "Pass --key-id and --private-key, or set ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH, with a server-to-server key from CloudKit Console."
+		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."
 		if recoveryHint := analytics.SalesReportUnavailableHint(err); recoveryHint != "" {

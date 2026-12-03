@@ -90,7 +90,7 @@ func TestTestBinaryDropsInheritedCredentialVariablesOnce(t *testing.T) {
 
 	fromShell := run("ASC_KEY_ID=developer-key", "ASC_PRIVATE_KEY_PATH=/developer/key.p8", "ASC_CONFIG_PATH=/developer/config.json",
 		"ASC_APP_ID=developer-app", "ASC_ADS_CLIENT_ID=developer-ads", "ASC_WEB_APPLE_ID=developer@example.com",
-		"CLOUDKIT_MANAGEMENT_TOKEN=developer-ck-direct",
+		"CLOUDKIT_MANAGEMENT_TOKEN=developer-ck-direct", "ASC_CLOUDKIT_PRIVATE_KEY_PATH=/developer/ck.pem",
 		"ASC_BYPASS_KEYCHAIN=0", "ASC_UPDATE_GOLDEN=1", "ASC_EXAMPLE_HELPER_PROCESS=1")
 	want := map[string]string{isolatedVariable: "1", "ASC_BYPASS_KEYCHAIN": "0", "ASC_UPDATE_GOLDEN": "1", "ASC_EXAMPLE_HELPER_PROCESS": "1"}
 	if !maps.Equal(fromShell, want) {
