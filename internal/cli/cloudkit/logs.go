@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -84,6 +85,11 @@ Examples:
 			cleanContainer := strings.TrimSpace(*container)
 			if cleanContainer == "" {
 				return d.RequiredFlag("--container")
+			}
+			for _, segment := range []struct{ name, value string }{{"--team-id", cleanTeam}, {"--container", cleanContainer}} {
+				if segment.value == "." || segment.value == ".." || url.PathEscape(segment.value) != segment.value {
+					return d.UsageErrorf("%s must not be . or .. or contain URL-reserved characters", segment.name)
+				}
 			}
 			if strings.TrimSpace(*environment) == "" {
 				return d.RequiredFlag("--environment")
