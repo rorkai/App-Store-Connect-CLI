@@ -263,7 +263,7 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		defer root.Close()
 		data, err := root.ReadFileLimited(strings.TrimPrefix(value, "@file:"), shared.MaxIndirectFileValueSize)
 		if err != nil {
-			return "", fmt.Errorf("%s: cannot read the referenced file below --dir: %w", field.name, err)
+			return "", fmt.Errorf("%s: cannot read the referenced file below the JSON file's directory: %w", field.name, err)
 		}
 		resolved = string(data)
 		if strings.HasSuffix(resolved, "\r\n") {
