@@ -192,7 +192,7 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 		{
 			name:    "backtick command substitution is rejected",
 			cmd:     "msg=`echo ${steps.fetch.sub}`",
-			wantErr: "backtick",
+			wantErr: "steps.fetch.sub: cannot interpolate step output inside backtick",
 		},
 		{
 			name:    "step output inside ANSI-C quote is rejected",

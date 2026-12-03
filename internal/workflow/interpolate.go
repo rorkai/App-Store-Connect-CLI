@@ -59,17 +59,14 @@ func interpolateStepOutputs(input string, outputs map[string]map[string]string, 
 		b.WriteString(input[last:match[0]])
 		if shellEscape {
 			ctx, err := shellContextAt(input, match[0])
-			if err != nil {
-				return "", err
+			if err == nil {
+				value, err = escapeShellContextValue(value, ctx)
 			}
-			escaped, err := escapeShellContextValue(value, ctx)
 			if err != nil {
-				return "", err
+				return "", fmt.Errorf("steps.%s.%s: %w", stepName, outputName, err)
 			}
-			b.WriteString(escaped)
-		} else {
-			b.WriteString(value)
 		}
+		b.WriteString(value)
 		last = match[1]
 	}
 	b.WriteString(input[last:])
