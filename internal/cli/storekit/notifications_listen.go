@@ -41,7 +41,7 @@ func notificationsListenCommand(d *shared.Deps) *ffcli.Command {
 	host := fs.String("host", "127.0.0.1", "Host to bind the local notification receiver")
 	allowRemote := fs.Bool("allow-remote", false, "Allow binding to non-loopback hosts")
 	port := fs.Int("port", 8787, "Port to bind the local notification receiver (0-65535)")
-	execCommand := fs.String("exec", "", "Optional command to run per notification (decoded JSON is piped on stdin)")
+	execCommand := fs.String("exec", "", "Optional command to run per notification (decoded JSON is piped on stdin; asc credential environment variables are not passed)")
 	noVerify := fs.Bool("no-verify", false, "Decode WITHOUT verifying Apple's signature and certificate chain")
 	bundleID := fs.String("bundle-id", "", "Reject notifications whose bundleId differs")
 	environment := fs.String("environment", "", "Reject notifications from another environment: production or sandbox")
