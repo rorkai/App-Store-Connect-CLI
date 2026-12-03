@@ -359,7 +359,6 @@ func TestRunShellCommand_NoSupportedShellFound(t *testing.T) {
 
 func TestBuildEnvSlice_StripsBashStartupExecutionVars(t *testing.T) {
 	t.Setenv("BASH_ENV", "/tmp/evil")
-	t.Setenv("ENV", "/tmp/evil-sh")
 	t.Setenv("SHELLOPTS", "xtrace")
 	t.Setenv("BASHOPTS", "extdebug")
 	t.Setenv("PS4", "$(touch /tmp/pwn)")
@@ -367,7 +366,7 @@ func TestBuildEnvSlice_StripsBashStartupExecutionVars(t *testing.T) {
 
 	slice := buildEnvSlice(map[string]string{
 		"BASH_ENV":          "/tmp/override",
-		"ENV":               "/tmp/override-sh",
+		"ENV":               "production",
 		"SHELLOPTS":         "xtrace",
 		"BASHOPTS":          "extdebug",
 		"PS4":               "$(touch /tmp/pwn)",
@@ -375,28 +374,31 @@ func TestBuildEnvSlice_StripsBashStartupExecutionVars(t *testing.T) {
 		"WORKFLOW_SAFE_KEY": "ok",
 	})
 
-	var sawSafe bool
+	var sawSafe, sawEnv bool
 	for _, entry := range slice {
 		key, _, _ := strings.Cut(entry, "=")
 		switch {
-		case key == "BASH_ENV", key == "ENV", key == "SHELLOPTS", key == "BASHOPTS", key == "PS4", strings.HasPrefix(key, "BASH_FUNC_"):
+		case key == "BASH_ENV", key == "SHELLOPTS", key == "BASHOPTS", key == "PS4", strings.HasPrefix(key, "BASH_FUNC_"):
 			t.Fatalf("expected %s to be stripped from env, got %q", key, entry)
 		case entry == "WORKFLOW_SAFE_KEY=ok":
 			sawSafe = true
+		case entry == "ENV=production":
+			// Non-interactive sh -c and bash -c never read ENV, so it stays usable.
+			sawEnv = true
 		}
 	}
-	if !sawSafe {
-		t.Fatal("expected WORKFLOW_SAFE_KEY=ok to remain in env")
+	if !sawSafe || !sawEnv {
+		t.Fatalf("expected WORKFLOW_SAFE_KEY=ok (%v) and ENV=production (%v) to remain in env", sawSafe, sawEnv)
 	}
 }
 
 func TestParseParams_RejectsInvalidVariableNames(t *testing.T) {
-	for _, input := range []string{"BASH_FUNC_asc%%=() { :; }", "-BAD=1", "123=abc", "bad key=1"} {
+	for _, input := range []string{"BASH_FUNC_asc%%=() { :; }", "BASH_FUNC_x=1", "BASH_ENV=/tmp/x", "SHELLOPTS:xtrace", "PS4=$(id)", "-BAD=1", "123=abc", "bad key=1"} {
 		if _, err := ParseParams([]string{input}); err == nil {
 			t.Errorf("ParseParams(%q) = nil, want error", input)
 		}
 	}
-	if got, err := ParseParams([]string{"_VALID_1=ok"}); err != nil || got["_VALID_1"] != "ok" {
-		t.Fatalf("ParseParams valid name = (%v, %v), want _VALID_1=ok", got, err)
+	if got, err := ParseParams([]string{"_VALID_1=ok", "ENV:production"}); err != nil || got["_VALID_1"] != "ok" || got["ENV"] != "production" {
+		t.Fatalf("ParseParams valid names = (%v, %v), want _VALID_1=ok and ENV=production", got, err)
 	}
 }

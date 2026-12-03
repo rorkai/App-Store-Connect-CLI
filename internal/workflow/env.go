@@ -29,7 +29,7 @@ const (
 func isBlockedShellStartupEnvKey(key string) bool {
 	canonical := environmentKey(key)
 	switch canonical {
-	case "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4":
+	case "BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4":
 		return true
 	}
 	return strings.HasPrefix(canonical, bashFuncEnvPrefix) || strings.HasPrefix(key, bashFuncEnvPrefix)
@@ -357,6 +357,9 @@ func ParseParams(args []string) (map[string]string, error) {
 		}
 		if !stepIfName.MatchString(key) {
 			return nil, fmt.Errorf("invalid parameter %q (invalid variable name)", arg)
+		}
+		if isBlockedShellStartupEnvKey(key) {
+			return nil, fmt.Errorf("invalid parameter %q (%s cannot be set as a workflow parameter)", arg, key)
 		}
 		setEnvironmentValue(params, names, key, value)
 	}
