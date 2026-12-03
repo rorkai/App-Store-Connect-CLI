@@ -548,6 +548,15 @@ func neutralizeSpreadsheetCell(value string) string {
 	}
 }
 
+// unneutralizeSpreadsheetCell reverses neutralizeSpreadsheetCell so a TSV
+// written by register --via-url round-trips through register-batch.
+func unneutralizeSpreadsheetCell(value string) string {
+	if rest, ok := strings.CutPrefix(value, "'"); ok && neutralizeSpreadsheetCell(rest) != rest {
+		return rest
+	}
+	return value
+}
+
 func newDeviceRegistrationToken() (string, error) {
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
