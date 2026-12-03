@@ -93,6 +93,7 @@ current
 custom-pages
 customer-reviews
 daily
+database
 declarations
 default-experiences
 default-experiences-links
@@ -331,6 +332,7 @@ token
 transactions
 upload-files
 uploads
+usage
 users
 validate
 validate-plan

@@ -490,12 +490,17 @@ func TestCloudKitManagementTokenMissingOrRejectedExitsAuth(t *testing.T) {
 				requests++
 				return cloudKitJSONResponse(tc.status, `{"code":401,"reason":"AUTHENTICATION_FAILED","message":"Authentication failed"}`), nil
 			})
-			_, _, err := runRootWithHTTPTransport(t, nil, transport, "cloudkit", "teams", "list", "--output", "json")
-			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitAuth {
-				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitAuth, err)
-			}
-			if !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			for _, args := range [][]string{
+				{"cloudkit", "teams", "list", "--output", "json"},
+				{"cloudkit", "telemetry", "usage", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--output", "json"},
+			} {
+				_, _, err := runRootWithHTTPTransport(t, nil, transport, args...)
+				if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitAuth {
+					t.Fatalf("%v: exit code = %d, want %d (err=%v)", args, got, rootcmd.ExitAuth, err)
+				}
+				if !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("%v: err = %v, want %q", args, err, tc.wantErr)
+				}
 			}
 			if tc.token == "" && requests != 0 {
 				t.Fatalf("requests = %d without a token, want 0", requests)
@@ -535,5 +540,122 @@ func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
 	}
 	if !strings.Contains(stdout, `"reset":true`) {
 		t.Fatalf("stdout = %q", stdout)
+	}
+}
+
+func TestCloudKitTelemetryRequestWiring(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		wantPath string
+	}{
+		{
+			name:     "database development",
+			args:     []string{"cloudkit", "telemetry", "database", "--environment", "Development"},
+			wantPath: "/v1/telemetry/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/database",
+		},
+		{
+			name:     "usage production",
+			args:     []string{"cloudkit", "telemetry", "usage", "--environment", "production"},
+			wantPath: "/v1/telemetry/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/databaseUsage",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const body = `{"operationsCount":[]}`
+			requests := 0
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				const wantQuery = "k1=2026-12-01T00%3A00%3A00Z&k2=a+b%26c&k2="
+				if req.Method != http.MethodGet || req.URL.Host != "api.icloud.apple.com" || req.URL.EscapedPath() != tc.wantPath || req.URL.RawQuery != wantQuery {
+					t.Fatalf("request = %s %s, want GET %s?%s", req.Method, req.URL, tc.wantPath, wantQuery)
+				}
+				if got := req.Header.Get("X-Apple-CloudKit-Management-Token"); got != "ck-mgmt-secret" {
+					t.Fatalf("management token header = %q", got)
+				}
+				return cloudKitJSONResponse(http.StatusOK, body), nil
+			})
+			args := append(tc.args,
+				"--team-id", "TEAM123",
+				"--container", "iCloud.com.example.app",
+				"--query", "k1=2026-12-01T00:00:00Z",
+				"--query", "k2=a b&c",
+				"--query", "k2=",
+				"--output", "json",
+			)
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, args...)
+			if err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			if requests != 1 || strings.TrimSpace(stdout) != body {
+				t.Fatalf("requests = %d, stdout = %q, want 1 request and Apple's body", requests, stdout)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name    string
+		extra   []string
+		wantErr string
+	}{
+		{name: "bad environment", extra: []string{"--environment", "staging"}, wantErr: "--environment must be development or production"},
+		{name: "query without equals", extra: []string{"--environment", "production", "--query", "k1"}, wantErr: `--query "k1" must be key=value`},
+		{name: "query without key", extra: []string{"--environment", "production", "--query", "=v"}, wantErr: `--query "=v" must be key=value`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Fatalf("unexpected request %s", req.URL)
+				return nil, nil
+			})
+			args := append([]string{"cloudkit", "telemetry", "database", "--team-id", "TEAM123", "--container", "iCloud.com.example.app"}, tc.extra...)
+			_, stderr, err := runRootWithHTTPTransport(t, nil, transport, args...)
+			if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, tc.wantErr) {
+				t.Fatalf("err = %v, stderr = %q, want usage error %q", err, stderr, tc.wantErr)
+			}
+		})
+	}
+}
+
+// Field names come from CKDBDatabaseTelemetryResponse, CKDBLatencyPercentile,
+// and CKDBOperationType in Apple's cktool; the nesting is assumed.
+func TestCloudKitTelemetryTableSummarizesLastPointPerSeries(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	const body = `{
+		"operationsCount":[{"value":10,"timestamp":"2026-12-01T00:00:00Z"},{"value":12,"timestamp":"2026-12-01T01:00:00Z"}],
+		"latency":[{"value":{"v50":20,"v95":80,"v99":150},"timestamp":"2026-12-01T01:00:00Z"}],
+		"countPerOperationType":{"create":[{"value":7,"timestamp":"2026-12-01T01:00:00Z"}]},
+		"errors":[]
+	}`
+	transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return cloudKitJSONResponse(http.StatusOK, body), nil
+	})
+	stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
+		"cloudkit", "telemetry", "database",
+		"--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production",
+		"--output", "table",
+	)
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	var got [][]string
+	for _, line := range strings.Split(stdout, "\n") {
+		if fields := strings.Fields(strings.ReplaceAll(line, "│", " ")); len(fields) > 0 {
+			got = append(got, fields)
+		}
+	}
+	want := [][]string{
+		{"countPerOperationType.create", "1", "2026-12-01T01:00:00Z", "7"},
+		{"errors", "0"},
+		{"latency", "1", "2026-12-01T01:00:00Z", "v50=20", "v95=80", "v99=150"},
+		{"operationsCount", "2", "2026-12-01T01:00:00Z", "12"},
+	}
+	for _, row := range want {
+		if !slices.ContainsFunc(got, func(fields []string) bool { return slices.Equal(fields, row) }) {
+			t.Fatalf("table missing row %q:\n%s", row, stdout)
+		}
 	}
 }

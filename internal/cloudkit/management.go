@@ -232,3 +232,24 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 	delete(first, "previousKey")
 	return json.Marshal(first)
 }
+
+// Database telemetry resources under
+// /v1/telemetry/database/teams/{teamId}/containers/{containerId}/environments/{environment}.
+const (
+	TelemetryDatabase      = "database"
+	TelemetryDatabaseUsage = "databaseUsage"
+)
+
+// DatabaseTelemetry returns the raw body of a database telemetry resource for
+// one container environment. query is sent unchanged.
+func (c *ManagementClient) DatabaseTelemetry(ctx context.Context, teamID, containerID, environment, resource string, query url.Values) (json.RawMessage, error) {
+	path := "/v1/telemetry/database/teams/" + url.PathEscape(teamID) +
+		"/containers/" + url.PathEscape(containerID) +
+		"/environments/" + url.PathEscape(environment) +
+		"/" + resource
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, path, query, nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
