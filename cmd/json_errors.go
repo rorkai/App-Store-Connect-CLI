@@ -150,8 +150,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		if errors.Is(err, storekit.ErrMissingCredentials) {
 			hint = "Check StoreKit credentials with asc storekit auth status. Verify the ASC_STOREKIT_* settings or configure a profile with asc storekit auth login."
 		}
-		if errors.Is(err, cloudkit.ErrMissingCredentials) {
-			hint = "Check CloudKit credentials with asc cloudkit auth status. Configure a management token with asc cloudkit auth login or set ASC_CLOUDKIT_MANAGEMENT_TOKEN."
+		if errors.Is(err, cloudkit.ErrManagementToken) {
+			hint = "Set CLOUDKIT_MANAGEMENT_TOKEN or save a CloudKit management token with xcrun cktool save-token --type management."
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."

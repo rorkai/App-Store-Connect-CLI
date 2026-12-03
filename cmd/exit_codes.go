@@ -75,7 +75,7 @@ func ExitCodeFromError(err error) int {
 		errors.Is(err, webcore.ErrTwoFactorCodeRejected) {
 		return ExitAuth
 	}
-	if errors.Is(err, appleads.ErrOAuthCredentialsRejected) || errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, storekit.ErrMissingCredentials) || errors.Is(err, cloudkit.ErrMissingCredentials) {
+	if errors.Is(err, appleads.ErrOAuthCredentialsRejected) || errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, storekit.ErrMissingCredentials) || errors.Is(err, cloudkit.ErrManagementToken) {
 		return ExitAuth
 	}
 	if errors.Is(err, asc.ErrNotFound) {

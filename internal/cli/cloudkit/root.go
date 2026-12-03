@@ -16,13 +16,13 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 		Name:       "cloudkit",
 		ShortUsage: "asc cloudkit <subcommand> [flags]",
 		ShortHelp:  "Manage CloudKit container schemas.",
-		LongHelp: `Manage CloudKit container schemas and management credentials.
+		LongHelp: `Manage CloudKit container schemas.
 
-Schema operations wrap Xcode's cktool on macOS using a CloudKit management token.
+Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
+management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
+xcrun cktool save-token --type management.
 
 Examples:
-  printf '%s' "$CLOUDKIT_MANAGEMENT_TOKEN" | asc cloudkit auth login --token-stdin
-  asc cloudkit auth status
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
@@ -30,7 +30,6 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
-			authCommand(d),
 			schemaCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {

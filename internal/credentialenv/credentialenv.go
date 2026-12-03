@@ -11,7 +11,6 @@ var exactKeys = map[string]struct{}{
 	"ASC_ENCRYPTION_KEY":        {},
 	"ASC_DEMO_ACCOUNT_PASSWORD": {},
 	"CLOUDKIT_MANAGEMENT_TOKEN": {},
-	"CLOUDKIT_USER_TOKEN":       {},
 	// Incoming-webhook URLs carry their own secret token.
 	"ASC_SLACK_WEBHOOK":   {},
 	"ASC_DISCORD_WEBHOOK": {},
@@ -25,7 +24,6 @@ var prefixes = []string{
 	"ASC_WEB_",
 	"ASC_STOREKIT_",
 	"ASC_ADS_",
-	"ASC_CLOUDKIT_",
 	"ASC_S3_",
 }
 

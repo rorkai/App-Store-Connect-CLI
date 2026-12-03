@@ -11,10 +11,9 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
-func TestCKToolSchemaCommandsPassTokenOnlyViaSanitizedEnv(t *testing.T) {
+func TestCKToolSchemaCommandsKeepOnlyTheManagementTokenInEnv(t *testing.T) {
 	t.Setenv("ASC_PRIVATE_KEY", "should-be-stripped")
-	t.Setenv("ASC_CLOUDKIT_MANAGEMENT_TOKEN", "should-be-stripped-asc")
-	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "should-be-stripped-ck")
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "secret-mgmt-tok")
 
 	var gotArgs []string
 	var gotEnv []string
@@ -26,7 +25,7 @@ func TestCKToolSchemaCommandsPassTokenOnlyViaSanitizedEnv(t *testing.T) {
 	})
 	t.Cleanup(restore)
 
-	out, err := ExportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development", "secret-mgmt-tok")
+	out, err := ExportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development")
 	if err != nil {
 		t.Fatalf("ExportSchema() error = %v", err)
 	}
@@ -37,25 +36,14 @@ func TestCKToolSchemaCommandsPassTokenOnlyViaSanitizedEnv(t *testing.T) {
 	if !slices.Equal(gotArgs, wantArgs) {
 		t.Fatalf("args = %v, want %v", gotArgs, wantArgs)
 	}
-	for _, a := range gotArgs {
-		if strings.Contains(a, "secret-mgmt-tok") {
-			t.Fatalf("token leaked into argv: %v", gotArgs)
-		}
+	if slices.ContainsFunc(gotEnv, func(e string) bool { return strings.HasPrefix(e, "ASC_PRIVATE_KEY=") }) {
+		t.Fatalf("ASC_PRIVATE_KEY was not stripped from cktool env")
 	}
-	hasToken := false
-	for _, e := range gotEnv {
-		if strings.HasPrefix(e, "ASC_PRIVATE_KEY=") || strings.HasPrefix(e, "ASC_CLOUDKIT_MANAGEMENT_TOKEN=") {
-			t.Fatalf("sensitive env var was not stripped: %s", e)
-		}
-		if e == "CLOUDKIT_MANAGEMENT_TOKEN=secret-mgmt-tok" {
-			hasToken = true
-		}
-	}
-	if !hasToken {
+	if !slices.Contains(gotEnv, "CLOUDKIT_MANAGEMENT_TOKEN=secret-mgmt-tok") {
 		t.Fatalf("CLOUDKIT_MANAGEMENT_TOKEN missing from cktool env")
 	}
 
-	msg, err := ValidateSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "production", "/tmp/schema.ckdb", "secret-mgmt-tok")
+	msg, err := ValidateSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "production", "/tmp/schema.ckdb")
 	if err != nil {
 		t.Fatalf("ValidateSchema() error = %v", err)
 	}
@@ -67,7 +55,7 @@ func TestCKToolSchemaCommandsPassTokenOnlyViaSanitizedEnv(t *testing.T) {
 		t.Fatalf("validate args = %v, want %v", gotArgs, wantValidate)
 	}
 
-	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development", "/tmp/schema.ckdb", true, "secret-mgmt-tok"); err != nil {
+	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development", "/tmp/schema.ckdb", true); err != nil {
 		t.Fatalf("ImportSchema() error = %v", err)
 	}
 	wantImport := []string{"import-schema", "--team-id", "TEAM123", "--container-id", "iCloud.com.example.app", "--environment", "development", "--file", "/tmp/schema.ckdb", "--validate"}
@@ -84,7 +72,7 @@ func TestImportSchemaGuardsProductionAndReadOnly(t *testing.T) {
 	})
 	t.Cleanup(restore)
 
-	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "production", "/tmp/schema.ckdb", false, "tok"); err == nil || !strings.Contains(err.Error(), "development") {
+	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "production", "/tmp/schema.ckdb", false); err == nil || !strings.Contains(err.Error(), "development") {
 		t.Fatalf("ImportSchema(production) error = %v, want development-only error", err)
 	}
 	if called {
@@ -92,7 +80,7 @@ func TestImportSchemaGuardsProductionAndReadOnly(t *testing.T) {
 	}
 
 	t.Setenv("ASC_READ_ONLY", "1")
-	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development", "/tmp/schema.ckdb", false, "tok"); !errors.Is(err, readonly.ErrRefused) {
+	if _, err := ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", "development", "/tmp/schema.ckdb", false); !errors.Is(err, readonly.ErrRefused) {
 		t.Fatalf("ImportSchema() under read-only mode error = %v, want ErrRefused", err)
 	}
 	if called {

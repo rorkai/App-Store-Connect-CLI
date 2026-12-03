@@ -29,29 +29,42 @@ func SetRunCKToolForTesting(fn func(ctx context.Context, args, environment []str
 	return func() { runCKToolFn = previous }
 }
 
-func buildCKToolEnv(envKey, token string) []string {
+// envManagementToken is the variable cktool reads its management token from.
+// Without it, cktool uses the token saved by `cktool save-token`.
+const envManagementToken = "CLOUDKIT_MANAGEMENT_TOKEN"
+
+// cktoolAuthFailures are the messages cktool prints when it finds no
+// management token or Apple rejects the one it sent.
+var cktoolAuthFailures = []string{
+	"No management token found",
+	"Session has expired or is invalid",
+}
+
+func buildCKToolEnv() []string {
 	base := os.Environ()
-	filtered := make([]string, 0, len(base)+1)
+	filtered := make([]string, 0, len(base))
 	for _, entry := range base {
 		name, _, _ := strings.Cut(entry, "=")
-		if credentialenv.IsSensitive(name) {
+		if credentialenv.IsSensitive(name) && name != envManagementToken {
 			continue
 		}
 		filtered = append(filtered, entry)
 	}
-	if trimmed := strings.TrimSpace(token); trimmed != "" {
-		filtered = append(filtered, envKey+"="+trimmed)
-	}
 	return filtered
 }
 
-func execCKTool(ctx context.Context, args []string, envKey, token string) (string, string, error) {
+func execCKTool(ctx context.Context, args []string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
-	err := runCKToolFn(ctx, args, buildCKToolEnv(envKey, token), nil, &stdout, &stderr)
+	err := runCKToolFn(ctx, args, buildCKToolEnv(), nil, &stdout, &stderr)
 	if err != nil {
 		detail := strings.TrimSpace(stderr.String())
 		if detail == "" {
 			detail = strings.TrimSpace(stdout.String())
+		}
+		for _, marker := range cktoolAuthFailures {
+			if strings.Contains(detail, marker) {
+				return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %w: %s: %w", args[0], ErrManagementToken, marker, err)
+			}
 		}
 		if detail != "" {
 			return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %s: %w", args[0], detail, err)
@@ -62,14 +75,14 @@ func execCKTool(ctx context.Context, args []string, envKey, token string) (strin
 }
 
 // ExportSchema exports a container's .ckdb schema using cktool.
-func ExportSchema(ctx context.Context, teamID, containerID, environment, token string) ([]byte, error) {
+func ExportSchema(ctx context.Context, teamID, containerID, environment string) ([]byte, error) {
 	args := []string{
 		"export-schema",
 		"--team-id", strings.TrimSpace(teamID),
 		"--container-id", strings.TrimSpace(containerID),
 		"--environment", strings.TrimSpace(environment),
 	}
-	stdout, _, err := execCKTool(ctx, args, envCKToolManagement, token)
+	stdout, _, err := execCKTool(ctx, args)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +90,7 @@ func ExportSchema(ctx context.Context, teamID, containerID, environment, token s
 }
 
 // ValidateSchema validates a local .ckdb schema file against a container environment.
-func ValidateSchema(ctx context.Context, teamID, containerID, environment, filePath, token string) (string, error) {
+func ValidateSchema(ctx context.Context, teamID, containerID, environment, filePath string) (string, error) {
 	args := []string{
 		"validate-schema",
 		"--team-id", strings.TrimSpace(teamID),
@@ -85,7 +98,7 @@ func ValidateSchema(ctx context.Context, teamID, containerID, environment, fileP
 		"--environment", strings.TrimSpace(environment),
 		"--file", filePath,
 	}
-	stdout, stderr, err := execCKTool(ctx, args, envCKToolManagement, token)
+	stdout, stderr, err := execCKTool(ctx, args)
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +110,7 @@ func ValidateSchema(ctx context.Context, teamID, containerID, environment, fileP
 }
 
 // ImportSchema imports a local .ckdb schema file into the development environment.
-func ImportSchema(ctx context.Context, teamID, containerID, environment, filePath string, validate bool, token string) (string, error) {
+func ImportSchema(ctx context.Context, teamID, containerID, environment, filePath string, validate bool) (string, error) {
 	environment = strings.ToLower(strings.TrimSpace(environment))
 	if environment != "development" {
 		return "", fmt.Errorf("cktool import-schema only supports the development environment; promote schemas to production in CloudKit Console")
@@ -115,7 +128,7 @@ func ImportSchema(ctx context.Context, teamID, containerID, environment, filePat
 	if validate {
 		args = append(args, "--validate")
 	}
-	stdout, stderr, err := execCKTool(ctx, args, envCKToolManagement, token)
+	stdout, stderr, err := execCKTool(ctx, args)
 	if err != nil {
 		return "", err
 	}

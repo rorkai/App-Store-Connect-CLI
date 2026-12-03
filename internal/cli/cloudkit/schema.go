@@ -21,7 +21,9 @@ func schemaCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Export, validate, import, and diff CloudKit schemas.",
 		LongHelp: `Export, validate, import, and diff CloudKit .ckdb schema files.
 
-Schema operations wrap Xcode's cktool on macOS using a CloudKit management token.
+Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
+management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
+xcrun cktool save-token --type management.
 
 Examples:
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
@@ -56,7 +58,6 @@ func schemaExportCommand(d *shared.Deps) *ffcli.Command {
 	environment := fs.String("environment", "", "CloudKit environment: development or production")
 	outPath := fs.String("out", "", "Write schema to file instead of stdout")
 	overwrite := fs.Bool("overwrite", false, "Replace an existing file at --out")
-	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -115,14 +116,9 @@ Examples:
 				}
 			}
 
-			token, _, err := cloudkitcore.GetManagementToken(*profile)
-			if err != nil {
-				return err
-			}
-
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			data, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, env, token)
+			data, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, env)
 			if err != nil {
 				return err
 			}
@@ -166,7 +162,6 @@ func schemaValidateCommand(d *shared.Deps) *ffcli.Command {
 	container := fs.String("container", "", "iCloud container identifier")
 	environment := fs.String("environment", "development", "CloudKit environment: development or production")
 	filePath := fs.String("file", "", "Path to local .ckdb schema file")
-	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -208,14 +203,9 @@ Examples:
 				return d.InvalidInputErrorf("cloudkit schema validate: %v", err)
 			}
 
-			token, _, err := cloudkitcore.GetManagementToken(*profile)
-			if err != nil {
-				return err
-			}
-
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			msg, err := cloudkitcore.ValidateSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile, token)
+			msg, err := cloudkitcore.ValidateSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile)
 			if err != nil {
 				return err
 			}
@@ -241,7 +231,6 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 	environment := fs.String("environment", "development", "CloudKit environment (only development is supported)")
 	filePath := fs.String("file", "", "Path to local .ckdb schema file")
 	validate := fs.Bool("validate", false, "Validate schema before importing")
-	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -289,14 +278,9 @@ Examples:
 				return d.InvalidInputErrorf("cloudkit schema import: %v", err)
 			}
 
-			token, _, err := cloudkitcore.GetManagementToken(*profile)
-			if err != nil {
-				return err
-			}
-
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			msg, err := cloudkitcore.ImportSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile, *validate, token)
+			msg, err := cloudkitcore.ImportSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile, *validate)
 			if err != nil {
 				return err
 			}
@@ -323,7 +307,7 @@ func schemaDiffCommand(d *shared.Deps) *ffcli.Command {
 	fromEnv := fs.String("from", "development", "Source environment: development or production")
 	toEnv := fs.String("to", "production", "Target environment: development or production")
 	filePath := fs.String("file", "", "Compare a local .ckdb file against --to environment")
-	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
+	failOnChanges := fs.Bool("fail-on-changes", false, "Exit non-zero when the schemas differ")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -333,9 +317,13 @@ func schemaDiffCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Compare CloudKit schemas between two environments (default: development vs production)
 or between a local .ckdb file and a container environment.
 
+With --fail-on-changes, the diff is printed and the command exits 1 when the
+schemas differ, so it can gate a release.
+
 Examples:
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
-  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --to production --output json`,
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --to production --output json
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-changes`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -382,20 +370,15 @@ Examples:
 				fromLabel = sourceEnv
 			}
 
-			token, _, err := cloudkitcore.GetManagementToken(*profile)
-			if err != nil {
-				return err
-			}
-
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 			if cleanFile == "" {
-				fromBytes, err = cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, fromLabel, token)
+				fromBytes, err = cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, fromLabel)
 				if err != nil {
 					return err
 				}
 			}
-			toBytes, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, targetEnv, token)
+			toBytes, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, targetEnv)
 			if err != nil {
 				return err
 			}
@@ -403,13 +386,19 @@ Examples:
 			diff := cloudkitcore.DiffSchemas(fromLabel, targetEnv, string(fromBytes), string(toBytes))
 			diff.Container = cleanContainer
 
-			return d.PrintOutputWithRenderers(
+			if err := d.PrintOutputWithRenderers(
 				diff,
 				format,
 				*output.Pretty,
 				func() error { return renderSchemaDiff(d, diff, false) },
 				func() error { return renderSchemaDiff(d, diff, true) },
-			)
+			); err != nil {
+				return err
+			}
+			if *failOnChanges && diff.HasChanges {
+				return fmt.Errorf("cloudkit schema diff: %s and %s schemas differ (%d added, %d removed lines)", diff.From, diff.To, diff.AddedLines, diff.RemovedLines)
+			}
+			return nil
 		},
 	}
 }
