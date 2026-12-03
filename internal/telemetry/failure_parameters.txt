@@ -109,6 +109,7 @@
 --base-territory
 --baseline
 --batch-id
+--batch-size
 --before-earned-description
 --beta-app-review-submission-fields
 --beta-build-localization-fields
@@ -377,6 +378,7 @@
 --filing-name
 --filing-number
 --filing-type
+--filter
 --filter-detail
 --filter-queue
 --filter-result
@@ -1157,3 +1159,4 @@
 --xcodebuild-settings-lookup
 --xcresult
 --xctestrun
+--zone

@@ -15,22 +15,26 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "cloudkit",
 		ShortUsage: "asc cloudkit <subcommand> [flags]",
-		ShortHelp:  "Manage CloudKit container schemas.",
-		LongHelp: `Manage CloudKit container schemas.
+		ShortHelp:  "Manage CloudKit container schemas and public database records.",
+		LongHelp: `Manage CloudKit container schemas and public database records.
 
 Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
 management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
 xcrun cktool save-token --type management.
 
+Records operations call CloudKit Web Services with a server-to-server key.
+
 Examples:
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
-  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production`,
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
+  asc cloudkit records query --container iCloud.com.example.app --environment development --type Article`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
 			schemaCommand(d),
+			recordsCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp

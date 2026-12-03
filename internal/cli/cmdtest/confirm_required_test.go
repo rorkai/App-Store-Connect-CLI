@@ -68,6 +68,7 @@ func TestDestructiveCommandsAskForConfirmWithOneText(t *testing.T) {
 		{args: []string{"asset-library", "images", "delete", "--id", "123456789"}, wantErr: "--confirm is required"},
 		{args: []string{"asset-library", "videos", "archive", "--id", "123456789"}, wantErr: "--confirm is required"},
 		{args: []string{"asset-library", "videos", "delete", "--id", "123456789"}, wantErr: "--confirm is required"},
+		{args: []string{"cloudkit", "records", "upsert", "--container", "iCloud.com.example.app", "--environment", "production", "--file", "missing.json"}, wantErr: "--confirm is required unless --dry-run is set"},
 		{args: []string{"notarization", "staple", "--file", "missing.json"}, wantErr: "--confirm is required"},
 		{args: []string{"product-pages", "experiments", "treatments", "localizations", "screenshot-sets", "sync", "--localization-id", "123456789", "--path", "missing.json", "--device-type", "123456789"}, wantErr: "--confirm is required"},
 		{args: []string{"profiles", "local", "clean", "--expired"}, wantErr: "--confirm is required unless --dry-run is set"},
