@@ -1,6 +1,6 @@
 # `--exec` hooks no longer inherit asc credentials
 
-Changed in 7.11.1. The command that `asc webhooks serve --exec` runs for each
+Changed in 7.12.0. The command that `asc webhooks serve --exec` runs for each
 event and that `asc storekit notifications listen --exec` runs for each
 notification now starts without asc credential environment variables. These
 listeners run the command when a network request arrives, so the command no

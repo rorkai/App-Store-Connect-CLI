@@ -1,11 +1,11 @@
 # Workflow step outputs are quoted for where they appear
 
-Changed in 7.11.1. `asc workflow run` already quoted `${steps.<name>.<output>}`
+Changed in 7.12.0. `asc workflow run` already quoted `${steps.<name>.<output>}`
 values for single-quoted, double-quoted and plain shell text. It now also
 handles the places where quoting alone could not keep a value from running as
 shell code.
 
-| Where the step output appears | 7.11.0 | 7.11.1 |
+| Where the step output appears | 7.11.0 | 7.12.0 |
 | --- | --- | --- |
 | Plain, single-quoted, or double-quoted shell text | Quoted for that context | Unchanged |
 | Inside `$(...)`, `$((...))`, or `${#var}` on the same line | Quoted | Unchanged |
