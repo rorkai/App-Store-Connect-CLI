@@ -468,8 +468,6 @@ func validatePlan(plan *Plan) error {
 	return nil
 }
 
-// validateHoldStep rejects fields outside allowed and a duration_ms that AXe
-// cannot hold (above 0 to 10 seconds).
 func validateScreenshotBundleID(bundleID string) error {
 	trimmed := strings.TrimSpace(bundleID)
 	if trimmed == "" {
@@ -489,6 +487,8 @@ func validateScreenshotBundleID(bundleID string) error {
 	return nil
 }
 
+// validateHoldStep rejects fields outside allowed and a duration_ms that AXe
+// cannot hold (above 0 to 10 seconds).
 func validateHoldStep(step *PlanStep, idx int, allowed ...string) error {
 	if err := validateStepFields(step, idx, allowed...); err != nil {
 		return err
