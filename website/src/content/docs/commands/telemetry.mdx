@@ -286,9 +286,8 @@ credentials, refuses every redirect (including HTTPS redirects), and never
 attaches cookies from the CLI's other HTTP clients. Telemetry state reads are
 bounded, and delivery errors never change the command's result.
 
-The default collector uses Rork's existing API Worker route at
-`https://rork.com/cf-api/asc/v1/events`; it does not require a separate
-telemetry hostname.
+The default collector is Rork's telemetry Worker at
+`https://telemetry.rork.com/v1/asc/events`.
 
 ## Collector Contract
 
