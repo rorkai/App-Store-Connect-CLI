@@ -125,6 +125,8 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			"break": "safe\nEOF\n$(touch /tmp/pwn)",
 			"ver":   "1.2.3",
 			"nl":    "x\ntouch /tmp/pwn",
+			"of":    "OF\nid",
+			"of2":   "OF",
 		},
 	}
 
@@ -200,8 +202,8 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			wantErr: "ANSI-C",
 		},
 		{
-			name:    "step output inside shell comment is rejected",
-			cmd:     "# ${steps.fetch.val}\necho ok",
+			name:    "multi-line step output inside shell comment is rejected",
+			cmd:     "# ${steps.fetch.nl}\necho ok",
 			wantErr: "comment",
 		},
 		{
@@ -253,6 +255,31 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			name:    "unsafe value inside backticks of a quoted heredoc is rejected",
 			cmd:     "bash <<'EOF'\necho `echo ${steps.fetch.sub}`\nEOF\n",
 			wantErr: "backtick",
+		},
+		{
+			name:    "template text and value cannot form the quoted heredoc delimiter",
+			cmd:     "cat <<'EOF'\n'\nE${steps.fetch.of}\nEOF\necho done",
+			wantErr: "heredoc closing delimiter",
+		},
+		{
+			name:    "template text and plain value cannot form the unquoted heredoc delimiter",
+			cmd:     "cat <<EOF\nE${steps.fetch.of2}\nrm -rf build\nEOF\n",
+			wantErr: "heredoc closing delimiter",
+		},
+		{
+			name: "single-line value in a shell comment is kept as text",
+			cmd:  "# Deploy ${steps.fetch.val}\necho hi",
+			want: "# Deploy 1; touch /tmp/pwn #\necho hi",
+		},
+		{
+			name: "plain value in an unquoted heredoc is kept as text",
+			cmd:  "cat <<EOF\nVersion ${steps.fetch.ver}\nEOF\n",
+			want: "cat <<EOF\nVersion 1.2.3\nEOF\n",
+		},
+		{
+			name: "multi-line arithmetic shift is not a heredoc",
+			cmd:  "x=$((\n 1 << 3\n))\necho ${steps.fetch.val}",
+			want: "x=$((\n 1 << 3\n))\necho '1; touch /tmp/pwn #'",
 		},
 		{
 			name: "arithmetic shift is not a heredoc",

@@ -46,6 +46,7 @@ func interpolateStepOutputs(input string, outputs map[string]map[string]string, 
 	}
 
 	var b strings.Builder
+	var spans []heredocValueSpan
 	last := 0
 	for _, match := range matches {
 		stepName := input[match[2]:match[3]]
@@ -58,19 +59,85 @@ func interpolateStepOutputs(input string, outputs map[string]map[string]string, 
 
 		b.WriteString(input[last:match[0]])
 		if shellEscape {
-			ctx, err := shellContextAt(input, match[0])
-			if err == nil {
-				value, err = escapeShellContextValue(value, ctx)
-			}
+			escaped, heredocs, err := escapeStepOutput(input, match[0], value)
 			if err != nil {
 				return "", fmt.Errorf("steps.%s.%s: %w", stepName, outputName, err)
+			}
+			value = escaped
+			if len(heredocs) > 0 {
+				spans = append(spans, heredocValueSpan{start: b.Len(), end: b.Len() + len(value), heredocs: heredocs, ref: "steps." + stepName + "." + outputName})
 			}
 		}
 		b.WriteString(value)
 		last = match[1]
 	}
 	b.WriteString(input[last:])
-	return b.String(), nil
+	out := b.String()
+	// A value can end its heredoc early together with the template text on
+	// its first or last line, so check the lines as interpolated.
+	for _, span := range spans {
+		lineStart := strings.LastIndexByte(out[:span.start], '\n') + 1
+		lineEnd := len(out)
+		if idx := strings.IndexByte(out[span.end:], '\n'); idx >= 0 {
+			lineEnd = span.end + idx
+		}
+		for _, line := range strings.Split(out[lineStart:lineEnd], "\n") {
+			for _, heredoc := range span.heredocs {
+				candidate := line
+				if heredoc.stripTabs {
+					candidate = strings.TrimLeft(candidate, "\t")
+				}
+				if candidate == heredoc.delimiter {
+					return "", fmt.Errorf("%s: cannot interpolate step output that forms the heredoc closing delimiter %q; pass the value via step env", span.ref, heredoc.delimiter)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+type heredocValueSpan struct {
+	start, end int
+	heredocs   []shellHeredocSpec
+	ref        string
+}
+
+// unquotedHeredocError rejects a value inside an unquoted heredoc body, where
+// the shell expands it.
+type unquotedHeredocError struct {
+	spec shellHeredocSpec
+}
+
+func (e *unquotedHeredocError) Error() string {
+	return fmt.Sprintf("cannot interpolate step output inside an unquoted heredoc (<<%s); quote the delimiter (<<'%s') or pass the value via step env", e.spec.delimiter, e.spec.delimiter)
+}
+
+// escapeStepOutput escapes value for its shell context at pos and returns the
+// heredocs whose body it lands in. Where a shell would read a value as code
+// (comment, backticks, $'...', unquoted heredoc), only values that cannot
+// run are kept: plain text anywhere, and any single line in a comment.
+func escapeStepOutput(input string, pos int, value string) (string, []shellHeredocSpec, error) {
+	ctx, err := shellContextAt(input, pos)
+	var heredocs []shellHeredocSpec
+	for err == nil && ctx.kind == shellQuoteContextQuotedHeredoc {
+		heredocs = append(heredocs, shellHeredocSpec{delimiter: ctx.heredocDelimiter, stripTabs: ctx.stripTabs})
+		if ctx.inner == nil {
+			err = ctx.innerErr
+			break
+		}
+		ctx = *ctx.inner
+	}
+	if err != nil {
+		var unquoted *unquotedHeredocError
+		if errors.As(err, &unquoted) {
+			heredocs = append(heredocs, unquoted.spec)
+		}
+		if plainShellText.MatchString(value) || (errors.Is(err, errShellComment) && !strings.Contains(value, "\n")) {
+			return value, heredocs, nil
+		}
+		return "", nil, err
+	}
+	return escapeShellValue(value, ctx.kind), heredocs, nil
 }
 
 type shellQuoteContext int
@@ -304,7 +371,9 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				i++
 			case '\n':
 				i++
-				if frame.arith {
+				// A newline inside $((...)) is still arithmetic; only a bare
+				// (( may turn out to be nested subshells.
+				if frame.arith && !frame.subst {
 					pendingHeredocs = append(pendingHeredocs, frame.shifts...)
 					frame.shifts = nil
 				}
@@ -465,7 +534,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 			}
 			if lineEnd >= pos {
 				if !spec.quoted {
-					return shellContext{}, idx, true, fmt.Errorf("cannot interpolate step output inside an unquoted heredoc (<<%s); quote the delimiter (<<'%s') or pass the value via step env", spec.delimiter, spec.delimiter)
+					return shellContext{}, idx, true, &unquotedHeredocError{spec: spec}
 				}
 				return shellContext{
 					kind:             shellQuoteContextQuotedHeredoc,
@@ -478,7 +547,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 		}
 		if !closed {
 			if !spec.quoted {
-				return shellContext{}, idx, true, fmt.Errorf("cannot interpolate step output inside an unquoted heredoc (<<%s); quote the delimiter (<<'%s') or pass the value via step env", spec.delimiter, spec.delimiter)
+				return shellContext{}, idx, true, &unquotedHeredocError{spec: spec}
 			}
 			return shellContext{
 				kind:             shellQuoteContextQuotedHeredoc,
@@ -489,30 +558,6 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 		}
 	}
 	return shellContext{}, idx, false, nil
-}
-
-func escapeShellContextValue(value string, ctx shellContext) (string, error) {
-	switch ctx.kind {
-	case shellQuoteContextQuotedHeredoc:
-		for _, line := range strings.Split(value, "\n") {
-			candidate := line
-			if ctx.stripTabs {
-				candidate = strings.TrimLeft(candidate, "\t")
-			}
-			if candidate == ctx.heredocDelimiter {
-				return "", fmt.Errorf("cannot interpolate step output containing heredoc closing delimiter %q; pass the value via step env", ctx.heredocDelimiter)
-			}
-		}
-		if ctx.innerErr != nil {
-			if plainShellText.MatchString(value) || (errors.Is(ctx.innerErr, errShellComment) && !strings.Contains(value, "\n")) {
-				return value, nil
-			}
-			return "", ctx.innerErr
-		}
-		return escapeShellContextValue(value, *ctx.inner)
-	default:
-		return escapeShellValue(value, ctx.kind), nil
-	}
 }
 
 func escapeShellValue(value string, ctx shellQuoteContext) string {
