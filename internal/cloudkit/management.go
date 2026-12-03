@@ -241,7 +241,7 @@ const (
 )
 
 // DatabaseTelemetry returns the raw body of a database telemetry resource for
-// one container environment. query is sent unchanged.
+// one container environment, with query URL-encoded into the request.
 func (c *ManagementClient) DatabaseTelemetry(ctx context.Context, teamID, containerID, environment, resource string, query url.Values) (json.RawMessage, error) {
 	path := "/v1/telemetry/database/teams/" + url.PathEscape(teamID) +
 		"/containers/" + url.PathEscape(containerID) +

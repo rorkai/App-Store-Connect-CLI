@@ -48,10 +48,10 @@ Examples:
 func telemetryReadCommand(d *shared.Deps, name, resource, shortHelp, description string) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit telemetry "+name, flag.ExitOnError)
 	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
-	containerID := fs.String("container", "", "CloudKit container ID (for example iCloud.com.example.app)")
+	containerID := fs.String("container", "", "iCloud container identifier (e.g. iCloud.com.example.app)")
 	environment := fs.String("environment", "", "CloudKit environment: development or production")
 	var queryValues shared.MultiStringFlag
-	fs.Var(&queryValues, "query", "Query parameter as key=value, sent unchanged (repeatable)")
+	fs.Var(&queryValues, "query", "Query parameter as key=value; the key is trimmed and both are URL-encoded (repeatable)")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       name,
@@ -60,8 +60,7 @@ func telemetryReadCommand(d *shared.Deps, name, resource, shortHelp, description
 		LongHelp: description + `
 
 JSON output is Apple's response body unchanged. Table output lists each metric
-series with its point count and last point. Without --query, Apple chooses the
-time range and granularity.
+series with its point count and last point.
 
 ` + managementTokenHelp + `
 
