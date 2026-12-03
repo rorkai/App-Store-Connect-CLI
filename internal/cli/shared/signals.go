@@ -11,7 +11,8 @@ import (
 // service managers and container runtimes send, so commands clean up the same
 // way for both. On Windows, Go reports console close and shutdown as SIGTERM.
 // The default handlers come back before ctx is canceled, so a second signal
-// terminates a command that does not stop.
+// terminates a command that does not stop, unless the command registered its
+// own handler for that signal.
 func NotifyTerminationContext(parent context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	signals := make(chan os.Signal, 1)
