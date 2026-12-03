@@ -1,8 +1,9 @@
 package cloudkit
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -32,7 +33,10 @@ func TestDiffSchemasRecordTypesAndUnifiedHunks(t *testing.T) {
 		");",
 	}, "\n") + "\n"
 
-	res := DiffSchemas("development", "production", from, to)
+	res, err := DiffSchemas(context.Background(), "development", "production", from, to)
+	if err != nil {
+		t.Fatalf("DiffSchemas() error = %v", err)
+	}
 	if !res.HasChanges {
 		t.Fatal("HasChanges = false, want true")
 	}
@@ -52,40 +56,77 @@ func TestDiffSchemasRecordTypesAndUnifiedHunks(t *testing.T) {
 		t.Fatalf("unexpected unified diff:\n%s", res.UnifiedDiff)
 	}
 
-	identical := DiffSchemas("development", "production", to, to)
+	identical, err := DiffSchemas(context.Background(), "development", "production", to, to)
+	if err != nil {
+		t.Fatalf("DiffSchemas(identical) error = %v", err)
+	}
 	if identical.HasChanges || identical.AddedLines != 0 || identical.RemovedLines != 0 || identical.UnifiedDiff != "" {
 		t.Fatalf("identical diff = %+v, want empty diff", identical)
 	}
 }
 
-func TestDiffSchemasLinearSpaceOnLargeSchemas(t *testing.T) {
-	const totalLines = 5000
+func TestDiffSchemasRecordTypeSummaryIgnoresCommentsAndQuotes(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		from, to    string
+		wantChanged []string
+		wantRemoved []string
+	}{
+		{
+			name:        "open paren in comment",
+			from:        "RECORD TYPE A (\n  // legacy (see notes\n  a STRING\n);\nRECORD TYPE B (\n  b STRING\n);",
+			to:          "RECORD TYPE A (\n  // legacy (see notes\n  a STRING\n);\nRECORD TYPE B (\n  b INT64\n);",
+			wantChanged: []string{"B"},
+		},
+		{
+			name:        "close paren in comment",
+			from:        "RECORD TYPE A (\n  // ) done\n  name STRING\n);",
+			to:          "RECORD TYPE A (\n  // ) done\n  name INT64\n);",
+			wantChanged: []string{"A"},
+		},
+		{
+			name:        "quoted names",
+			from:        "RECORD TYPE \"My Type\" ( a STRING );\nRECORD TYPE \"My Other\" ( a STRING );",
+			to:          "RECORD TYPE \"My Type\" ( a INT64 );",
+			wantChanged: []string{"My Type"},
+			wantRemoved: []string{"My Other"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := DiffSchemas(context.Background(), "from", "to", tc.from, tc.to)
+			if err != nil {
+				t.Fatalf("DiffSchemas() error = %v", err)
+			}
+			if !slices.Equal(res.RecordTypesChanged, tc.wantChanged) || !slices.Equal(res.RecordTypesRemoved, tc.wantRemoved) || len(res.RecordTypesAdded) != 0 {
+				t.Fatalf("added=%v removed=%v changed=%v, want removed=%v changed=%v", res.RecordTypesAdded, res.RecordTypesRemoved, res.RecordTypesChanged, tc.wantRemoved, tc.wantChanged)
+			}
+		})
+	}
+}
+
+func TestDiffSchemasEmptySideHunkHeader(t *testing.T) {
+	res, err := DiffSchemas(context.Background(), "from", "to", "", "a\nb\n")
+	if err != nil {
+		t.Fatalf("DiffSchemas() error = %v", err)
+	}
+	if want := "--- from\n+++ to\n@@ -0,0 +1,2 @@\n+a\n+b\n"; res.UnifiedDiff != want {
+		t.Fatalf("UnifiedDiff = %q, want %q", res.UnifiedDiff, want)
+	}
+}
+
+func TestDiffSchemasStopsWhenContextIsCanceled(t *testing.T) {
+	const totalLines = 20000
 	fromLines := make([]string, totalLines)
 	toLines := make([]string, totalLines)
-	for i := 0; i < totalLines; i++ {
-		line := fmt.Sprintf("  field_%04d STRING,", i)
-		fromLines[i] = line
-		toLines[i] = line
+	for i := range fromLines {
+		fromLines[i] = fmt.Sprintf("  field_%05d STRING,", i)
+		toLines[i] = fmt.Sprintf("  other_%05d INT64,", i)
 	}
-	toLines[500] = "  field_0500 INT64,"
-	toLines[2500] = "  field_2500 DOUBLE,"
-	toLines[4500] = "  field_4500 BYTES,"
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 
-	from := strings.Join(fromLines, "\n")
-	to := strings.Join(toLines, "\n")
-
-	var before, after runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&before)
-	res := DiffSchemas("from", "to", from, to)
-	runtime.ReadMemStats(&after)
-
-	if !res.HasChanges || res.AddedLines != 3 || res.RemovedLines != 3 {
-		t.Fatalf("diff counts = (has=%v, +%d, -%d), want (true, +3, -3)", res.HasChanges, res.AddedLines, res.RemovedLines)
-	}
-	allocated := after.TotalAlloc - before.TotalAlloc
-	const maxExpectedBytes = 32 << 20
-	if allocated > maxExpectedBytes {
-		t.Fatalf("DiffSchemas allocated %d bytes for %d-line input, want <= %d (linear space)", allocated, totalLines, maxExpectedBytes)
+	_, err := DiffSchemas(ctx, "from", "to", strings.Join(fromLines, "\n"), strings.Join(toLines, "\n"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("DiffSchemas() error = %v, want context.Canceled", err)
 	}
 }

@@ -383,7 +383,10 @@ Examples:
 				return err
 			}
 
-			diff := cloudkitcore.DiffSchemas(fromLabel, targetEnv, string(fromBytes), string(toBytes))
+			diff, err := cloudkitcore.DiffSchemas(reqCtx, fromLabel, targetEnv, string(fromBytes), string(toBytes))
+			if err != nil {
+				return err
+			}
 			diff.Container = cleanContainer
 
 			if err := d.PrintOutputWithRenderers(

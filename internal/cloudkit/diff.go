@@ -1,7 +1,9 @@
 package cloudkit
 
 import (
+	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -25,12 +27,15 @@ type SchemaDiffResult struct {
 
 // DiffSchemas computes a deterministic unified diff and record-type summary
 // between two CloudKit .ckdb schema documents.
-func DiffSchemas(fromLabel, toLabel, fromContent, toContent string) SchemaDiffResult {
+func DiffSchemas(ctx context.Context, fromLabel, toLabel, fromContent, toContent string) (SchemaDiffResult, error) {
 	fromNorm := normalizeSchemaLines(fromContent)
 	toNorm := normalizeSchemaLines(toContent)
 
 	addedTypes, removedTypes, changedTypes := diffRecordTypeBlocks(fromNorm, toNorm)
-	unified, added, removed := unifiedLineDiff(fromLabel, toLabel, fromNorm, toNorm)
+	unified, added, removed, err := unifiedLineDiff(ctx, fromLabel, toLabel, fromNorm, toNorm)
+	if err != nil {
+		return SchemaDiffResult{}, err
+	}
 
 	return SchemaDiffResult{
 		From:               fromLabel,
@@ -42,7 +47,7 @@ func DiffSchemas(fromLabel, toLabel, fromContent, toContent string) SchemaDiffRe
 		RecordTypesRemoved: removedTypes,
 		RecordTypesChanged: changedTypes,
 		UnifiedDiff:        unified,
-	}
+	}, nil
 }
 
 func normalizeSchemaLines(content string) []string {
@@ -79,48 +84,83 @@ func diffRecordTypeBlocks(fromLines, toLines []string) (added, removed, changed 
 	return added, removed, changed
 }
 
+var recordTypeHeader = regexp.MustCompile(`^(?i:RECORD\s+TYPE)\s+("(?:[^"\\]|\\.)*"|[^\s(]+)`)
+
+// parseRecordTypeBlocks maps each RECORD TYPE name to its definition with
+// whitespace collapsed. Parentheses inside quoted identifiers and // comments
+// do not count toward the block's nesting.
 func parseRecordTypeBlocks(lines []string) map[string]string {
+	text := strings.Join(lines, "\n")
 	blocks := make(map[string]string)
-	var currentName string
-	var currentBody []string
+	var body strings.Builder
+	name := ""
+	inBlock := false
 	depth := 0
 
-	flush := func() {
-		if currentName != "" {
-			blocks[currentName] = strings.Join(currentBody, "\n")
-		}
-		currentName = ""
-		currentBody = nil
-		depth = 0
-	}
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if currentName == "" {
-			if strings.HasPrefix(trimmed, "RECORD TYPE ") {
-				rest := strings.TrimSpace(strings.TrimPrefix(trimmed, "RECORD TYPE "))
-				name := strings.FieldsFunc(rest, func(r rune) bool {
-					return r == ' ' || r == '\t' || r == '('
-				})
-				if len(name) > 0 && name[0] != "" {
-					currentName = name[0]
-					currentBody = []string{trimmed}
-					depth = strings.Count(line, "(") - strings.Count(line, ")")
-					if depth <= 0 && strings.Contains(line, ")") {
-						flush()
-					}
-				}
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '/' && i+1 < len(text) && text[i+1] == '/':
+			end := strings.IndexByte(text[i:], '\n')
+			if end < 0 {
+				i = len(text)
+			} else {
+				i += end - 1
 			}
 			continue
+		case c == '"':
+			end := closingQuote(text, i)
+			if inBlock {
+				body.WriteString(text[i : end+1])
+			}
+			i = end
+			continue
+		case !inBlock && (c == 'R' || c == 'r') && (i == 0 || !isIdentByte(text[i-1])):
+			if m := recordTypeHeader.FindStringSubmatch(text[i:]); m != nil {
+				name = strings.Trim(m[1], `"`)
+				inBlock = true
+				depth = 0
+				body.Reset()
+				body.WriteString("RECORD TYPE " + name)
+				i += len(m[0]) - 1
+				continue
+			}
 		}
-		currentBody = append(currentBody, trimmed)
-		depth += strings.Count(line, "(") - strings.Count(line, ")")
-		if depth <= 0 {
-			flush()
+		if !inBlock {
+			continue
+		}
+		body.WriteByte(c)
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth <= 0 {
+				blocks[name] = strings.Join(strings.Fields(body.String()), " ")
+				inBlock = false
+			}
 		}
 	}
-	flush()
+	if inBlock {
+		blocks[name] = strings.Join(strings.Fields(body.String()), " ")
+	}
 	return blocks
+}
+
+func closingQuote(text string, open int) int {
+	for i := open + 1; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case '"':
+			return i
+		}
+	}
+	return len(text) - 1
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 type diffOpKind byte
@@ -158,146 +198,154 @@ func collectDiffHunks(ops []diffOp, contextLines int) []diffHunk {
 	return hunks
 }
 
-func lcsRow(a, b []string) []int {
-	prev := make([]int, len(b)+1)
-	curr := make([]int, len(b)+1)
-	for _, lineA := range a {
-		curr[0] = 0
-		for j, lineB := range b {
-			if lineA == lineB {
-				curr[j+1] = prev[j] + 1
-			} else if prev[j+1] >= curr[j] {
-				curr[j+1] = prev[j+1]
-			} else {
-				curr[j+1] = curr[j]
-			}
-		}
-		prev, curr = curr, prev
-	}
-	return prev
+// lineDiffer computes a shortest edit script with Myers' linear-space
+// algorithm: O((n+m)·D) time for D differing lines and O(n+m) space.
+type lineDiffer struct {
+	ctx context.Context
+	ops []diffOp
+	err error
 }
 
-func lcsRowRev(a, b []string) []int {
-	n := len(b)
-	prev := make([]int, n+1)
-	curr := make([]int, n+1)
-	for i := len(a) - 1; i >= 0; i-- {
-		lineA := a[i]
-		curr[0] = 0
-		for j := 0; j < n; j++ {
-			if lineA == b[n-1-j] {
-				curr[j+1] = prev[j] + 1
-			} else if prev[j+1] >= curr[j] {
-				curr[j+1] = prev[j+1]
-			} else {
-				curr[j+1] = curr[j]
-			}
-		}
-		prev, curr = curr, prev
+func (d *lineDiffer) emit(kind diffOpKind, lines []string) {
+	for _, line := range lines {
+		d.ops = append(d.ops, diffOp{kind: kind, line: line})
 	}
-	return prev
 }
 
-func splitLCS(a, b []string) (int, int) {
-	mid := len(a) / 2
-	l1 := lcsRow(a[:mid], b)
-	l2 := lcsRowRev(a[mid:], b)
-	n := len(b)
-	bestK := 0
-	bestScore := -1
-	for k := 0; k <= n; k++ {
-		if score := l1[k] + l2[n-k]; score > bestScore {
-			bestScore = score
-			bestK = k
-		}
+func (d *lineDiffer) diff(a, b []string) {
+	if d.err != nil {
+		return
 	}
-	return mid, bestK
-}
-
-func hirschbergOps(a, b []string, out *[]diffOp) {
 	prefix := 0
 	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		*out = append(*out, diffOp{kind: diffEqual, line: a[prefix]})
 		prefix++
 	}
-	a = a[prefix:]
-	b = b[prefix:]
+	d.emit(diffEqual, a[:prefix])
+	a, b = a[prefix:], b[prefix:]
 
 	suffix := 0
 	for suffix < len(a) && suffix < len(b) && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
 		suffix++
 	}
 	tail := a[len(a)-suffix:]
-	a = a[:len(a)-suffix]
-	b = b[:len(b)-suffix]
+	a, b = a[:len(a)-suffix], b[:len(b)-suffix]
 
 	switch {
 	case len(a) == 0:
-		for _, line := range b {
-			*out = append(*out, diffOp{kind: diffInsert, line: line})
-		}
+		d.emit(diffInsert, b)
 	case len(b) == 0:
-		for _, line := range a {
-			*out = append(*out, diffOp{kind: diffDelete, line: line})
-		}
-	case len(a) == 1:
-		match := -1
-		for j, line := range b {
-			if line == a[0] {
-				match = j
-				break
-			}
-		}
-		if match >= 0 {
-			for _, line := range b[:match] {
-				*out = append(*out, diffOp{kind: diffInsert, line: line})
-			}
-			*out = append(*out, diffOp{kind: diffEqual, line: a[0]})
-			for _, line := range b[match+1:] {
-				*out = append(*out, diffOp{kind: diffInsert, line: line})
-			}
-		} else {
-			*out = append(*out, diffOp{kind: diffDelete, line: a[0]})
-			for _, line := range b {
-				*out = append(*out, diffOp{kind: diffInsert, line: line})
-			}
-		}
-	case len(b) == 1:
-		match := -1
-		for i, line := range a {
-			if line == b[0] {
-				match = i
-				break
-			}
-		}
-		if match >= 0 {
-			for _, line := range a[:match] {
-				*out = append(*out, diffOp{kind: diffDelete, line: line})
-			}
-			*out = append(*out, diffOp{kind: diffEqual, line: b[0]})
-			for _, line := range a[match+1:] {
-				*out = append(*out, diffOp{kind: diffDelete, line: line})
-			}
-		} else {
-			for _, line := range a {
-				*out = append(*out, diffOp{kind: diffDelete, line: line})
-			}
-			*out = append(*out, diffOp{kind: diffInsert, line: b[0]})
-		}
+		d.emit(diffDelete, a)
 	default:
-		mid, k := splitLCS(a, b)
-		hirschbergOps(a[:mid], b[:k], out)
-		hirschbergOps(a[mid:], b[k:], out)
+		x, y, ok := d.middleSnake(a, b)
+		if d.err != nil {
+			return
+		}
+		if !ok {
+			d.emit(diffDelete, a)
+			d.emit(diffInsert, b)
+		} else {
+			d.diff(a[:x], b[:y])
+			d.diff(a[x:], b[y:])
+		}
 	}
-
-	for _, line := range tail {
-		*out = append(*out, diffOp{kind: diffEqual, line: line})
-	}
+	d.emit(diffEqual, tail)
 }
 
-func unifiedLineDiff(fromLabel, toLabel string, a, b []string) (string, int, int) {
-	ops := make([]diffOp, 0, max(len(a), len(b)))
-	hirschbergOps(a, b, &ops)
+// middleSnake finds a point on a shortest edit path between a and b by
+// running the forward and reverse Myers searches until they overlap. Callers
+// trim the common prefix and suffix first, so the point always splits the
+// problem into two smaller ones.
+func (d *lineDiffer) middleSnake(a, b []string) (int, int, bool) {
+	n, m := len(a), len(b)
+	maxD := (n + m + 1) / 2
+	offset := maxD
+	size := 2*maxD + 2
+	v1 := make([]int, size)
+	v2 := make([]int, size)
+	for i := range v1 {
+		v1[i] = -1
+		v2[i] = -1
+	}
+	v1[offset+1] = 0
+	v2[offset+1] = 0
+	delta := n - m
+	front := delta%2 != 0
+	k1start, k1end, k2start, k2end := 0, 0, 0, 0
+
+	for step := 0; step < maxD; step++ {
+		if step%64 == 0 {
+			if err := d.ctx.Err(); err != nil {
+				d.err = err
+				return 0, 0, false
+			}
+		}
+		for k1 := -step + k1start; k1 <= step-k1end; k1 += 2 {
+			k1Offset := offset + k1
+			var x1 int
+			if k1 == -step || (k1 != step && v1[k1Offset-1] < v1[k1Offset+1]) {
+				x1 = v1[k1Offset+1]
+			} else {
+				x1 = v1[k1Offset-1] + 1
+			}
+			y1 := x1 - k1
+			for x1 < n && y1 < m && a[x1] == b[y1] {
+				x1++
+				y1++
+			}
+			v1[k1Offset] = x1
+			switch {
+			case x1 > n:
+				k1end += 2
+			case y1 > m:
+				k1start += 2
+			case front:
+				k2Offset := offset + delta - k1
+				if k2Offset >= 0 && k2Offset < size && v2[k2Offset] != -1 && x1 >= n-v2[k2Offset] {
+					return x1, y1, true
+				}
+			}
+		}
+		for k2 := -step + k2start; k2 <= step-k2end; k2 += 2 {
+			k2Offset := offset + k2
+			var x2 int
+			if k2 == -step || (k2 != step && v2[k2Offset-1] < v2[k2Offset+1]) {
+				x2 = v2[k2Offset+1]
+			} else {
+				x2 = v2[k2Offset-1] + 1
+			}
+			y2 := x2 - k2
+			for x2 < n && y2 < m && a[n-x2-1] == b[m-y2-1] {
+				x2++
+				y2++
+			}
+			v2[k2Offset] = x2
+			switch {
+			case x2 > n:
+				k2end += 2
+			case y2 > m:
+				k2start += 2
+			case !front:
+				k1Offset := offset + delta - k2
+				if k1Offset >= 0 && k1Offset < size && v1[k1Offset] != -1 {
+					x1 := v1[k1Offset]
+					y1 := offset + x1 - k1Offset
+					if x1 >= n-x2 {
+						return x1, y1, true
+					}
+				}
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func unifiedLineDiff(ctx context.Context, fromLabel, toLabel string, a, b []string) (string, int, int, error) {
+	d := &lineDiffer{ctx: ctx, ops: make([]diffOp, 0, max(len(a), len(b)))}
+	d.diff(a, b)
+	if d.err != nil {
+		return "", 0, 0, fmt.Errorf("schema diff: %w", d.err)
+	}
+	ops := d.ops
 
 	added, removed := 0, 0
 	for _, op := range ops {
@@ -309,37 +357,22 @@ func unifiedLineDiff(fromLabel, toLabel string, a, b []string) (string, int, int
 		}
 	}
 	if added == 0 && removed == 0 {
-		return "", 0, 0
+		return "", 0, 0, nil
 	}
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "--- %s\n+++ %s\n", fromLabel, toLabel)
+	pos, aLine, bLine := 0, 1, 1
 	for _, h := range collectDiffHunks(ops, 3) {
-		aStart, bStart := 1, 1
-		for k := 0; k < h.start; k++ {
-			switch ops[k].kind {
-			case diffEqual:
-				aStart++
-				bStart++
-			case diffDelete:
-				aStart++
-			case diffInsert:
-				bStart++
-			}
+		for ; pos < h.start; pos++ {
+			aLine, bLine = advanceDiffLines(ops[pos].kind, aLine, bLine)
 		}
-		aCount, bCount := 0, 0
-		for k := h.start; k < h.end; k++ {
-			switch ops[k].kind {
-			case diffEqual:
-				aCount++
-				bCount++
-			case diffDelete:
-				aCount++
-			case diffInsert:
-				bCount++
-			}
+		aStart, bStart := aLine, bLine
+		for ; pos < h.end; pos++ {
+			aLine, bLine = advanceDiffLines(ops[pos].kind, aLine, bLine)
 		}
-		fmt.Fprintf(&sb, "@@ -%d,%d +%d,%d @@\n", aStart, aCount, bStart, bCount)
+		aCount, bCount := aLine-aStart, bLine-bStart
+		fmt.Fprintf(&sb, "@@ -%d,%d +%d,%d @@\n", hunkStart(aStart, aCount), aCount, hunkStart(bStart, bCount), bCount)
 		for k := h.start; k < h.end; k++ {
 			sb.WriteByte(byte(ops[k].kind))
 			sb.WriteString(ops[k].line)
@@ -347,5 +380,24 @@ func unifiedLineDiff(fromLabel, toLabel string, a, b []string) (string, int, int
 		}
 	}
 
-	return sb.String(), added, removed
+	return sb.String(), added, removed, nil
+}
+
+func advanceDiffLines(kind diffOpKind, aLine, bLine int) (int, int) {
+	switch kind {
+	case diffEqual:
+		return aLine + 1, bLine + 1
+	case diffDelete:
+		return aLine + 1, bLine
+	default:
+		return aLine, bLine + 1
+	}
+}
+
+// hunkStart follows diff -u: an empty range names the line before it.
+func hunkStart(start, count int) int {
+	if count == 0 {
+		return start - 1
+	}
+	return start
 }
