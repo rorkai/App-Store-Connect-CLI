@@ -539,21 +539,28 @@ func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
 }
 
 // Diff bodies use field names from cktool's CKDBSchemaDiffResponse,
-// CKDBRecordTypeOperation, and CKDBFieldOperation types; enum values are not
-// confirmed against a live response.
+// CKDBRecordTypeOperation, and CKDBFieldOperation types. The uppercase
+// operationType values follow the CREATE/UPDATE/UNRECOGNIZED raw-value strings
+// in the cktool binary; they are not confirmed against a live response.
 func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
-	const changed = `{"developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-0","recordTypeOperations":[{"recordTypeName":"Note","operationType":"create","fields":[{"operationType":"create","name":"title"}]}],"roleOperations":[]}`
+	const changed = `{"developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-0","recordTypeOperations":[{"recordTypeName":"Note","operationType":"CREATE","fields":[{"operationType":"CREATE","name":"title"}]}],"roleOperations":[]}`
 	const unchanged = `{"developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[],"roleOperations":[]}`
 	const base = "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/schema"
 	promote := []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"}
+	remoteDiff := []string{"cloudkit", "schema", "diff", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--remote"}
+	withUUID := func(uuid string) string {
+		return strings.Replace(changed, `"dev-uuid-1"`, uuid, 1)
+	}
 
 	for _, tc := range []struct {
 		name         string
 		args         []string
 		readOnly     bool
 		diffBody     string
+		promoteBody  string
 		wantRequests []string
 		wantStdout   string
+		wantStderr   string
 		wantErr      string
 		wantExit     int
 	}{
@@ -562,14 +569,57 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			args:         append(slices.Clone(promote), "--confirm"),
 			diffBody:     changed,
 			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
-			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","recordTypeOperations":1,"roleOperations":0,"promoted":true}`,
+			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-0","recordTypeOperations":1,"roleOperations":0,"requested":true,"response":{}}`,
+			wantStderr:   "Note",
 		},
 		{
-			name:         "dry run prints Apple's diff without promoting",
+			name:         "dry run prints Apple's diff and the schema to pin without promoting",
 			args:         append(slices.Clone(promote), "--dry-run"),
 			diffBody:     changed,
 			wantRequests: []string{"GET " + base + "/diff"},
 			wantStdout:   changed,
+			wantStderr:   "--confirm --development-schema dev-uuid-1",
+		},
+		{
+			name:         "pinned development schema that matches promotes",
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
+		},
+		{
+			name:         "pinned development schema that changed refuses before promoting",
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-0"),
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      `the diff names development schema "dev-uuid-1", not --development-schema "dev-uuid-0"`,
+		},
+		{
+			name:         "blank development schema UUID refuses before promoting",
+			args:         append(slices.Clone(promote), "--confirm"),
+			diffBody:     withUUID(`" "`),
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      "has no developmentSchemaUUID",
+		},
+		{
+			name:         "dot-dot development schema UUID refuses before promoting",
+			args:         append(slices.Clone(promote), "--confirm"),
+			diffBody:     withUUID(`".."`),
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      `invalid CloudKit schema UUID ".."`,
+		},
+		{
+			name:     "dot-dot container refuses before any request",
+			args:     []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "..", "--confirm"},
+			diffBody: changed,
+			wantErr:  `invalid CloudKit container ".."`,
+		},
+		{
+			name:         "non-JSON promote response is not reported as requested",
+			args:         append(slices.Clone(promote), "--confirm"),
+			diffBody:     changed,
+			promoteBody:  "<html>ok</html>",
+			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
+			wantErr:      "decode CloudKit response",
 		},
 		{
 			name:         "read-only refuses before promoting",
@@ -580,19 +630,38 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			wantExit:     rootcmd.ExitReadOnly,
 		},
 		{
-			name:         "matching schemas leave nothing to promote",
+			name:         "matching schemas succeed without promoting",
 			args:         append(slices.Clone(promote), "--confirm"),
 			diffBody:     unchanged,
 			wantRequests: []string{"GET " + base + "/diff"},
-			wantErr:      "nothing to promote",
+			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-1","recordTypeOperations":0,"roleOperations":0,"requested":false}`,
+			wantStderr:   "nothing to promote",
 		},
 		{
 			name:         "remote diff fails on changes after printing Apple's body",
-			args:         []string{"cloudkit", "schema", "diff", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--remote", "--fail-on-changes", "--output", "json"},
+			args:         append(slices.Clone(remoteDiff), "--fail-on-changes", "--output", "json"),
 			diffBody:     changed,
 			wantRequests: []string{"GET " + base + "/diff"},
 			wantStdout:   changed,
 			wantErr:      "1 record type and 0 role operations",
+		},
+		{
+			name:       "remote diff rejects --from",
+			args:       append(slices.Clone(remoteDiff), "--from", "development"),
+			wantStderr: "--remote cannot be combined with --from",
+			wantExit:   rootcmd.ExitUsage,
+		},
+		{
+			name:       "remote diff rejects --to",
+			args:       append(slices.Clone(remoteDiff), "--to", "production"),
+			wantStderr: "--remote cannot be combined with --to",
+			wantExit:   rootcmd.ExitUsage,
+		},
+		{
+			name:       "remote diff rejects --file",
+			args:       append(slices.Clone(remoteDiff), "--file", "schema.ckdb"),
+			wantStderr: "--remote cannot be combined with --file",
+			wantExit:   rootcmd.ExitUsage,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -614,16 +683,22 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 							t.Fatalf("promote sent body %q, want none", body)
 						}
 					}
+					if tc.promoteBody != "" {
+						return cloudKitJSONResponse(http.StatusOK, tc.promoteBody), nil
+					}
 					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
 				}
 				return cloudKitJSONResponse(http.StatusOK, tc.diffBody), nil
 			})
-			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
+			stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
 			if !slices.Equal(requests, tc.wantRequests) {
 				t.Fatalf("requests = %q, want %q", requests, tc.wantRequests)
 			}
 			if tc.wantStdout != "" && strings.TrimSpace(stdout) != tc.wantStdout {
 				t.Fatalf("stdout = %q, want %q", stdout, tc.wantStdout)
+			}
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
 			}
 			switch {
 			case tc.wantExit != 0:

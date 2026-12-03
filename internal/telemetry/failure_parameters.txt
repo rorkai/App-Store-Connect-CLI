@@ -283,6 +283,7 @@
 --developer-age-rating-info-url
 --developer-dir
 --developer-team
+--development-schema
 --device
 --device-families
 --device-family

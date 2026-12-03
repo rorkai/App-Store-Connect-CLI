@@ -198,7 +198,7 @@ func fetchRemoteSchemaDiff(ctx context.Context, client *cloudkitcore.ManagementC
 	return raw, diff, nil
 }
 
-func printRemoteSchemaDiff(d *shared.Deps, raw json.RawMessage, diff cloudkitcore.SchemaDiff, format string, pretty bool) error {
+func schemaDiffRows(diff cloudkitcore.SchemaDiff) ([]string, [][]string) {
 	headers := []string{"Kind", "Name", "Operation", "Detail"}
 	rows := make([][]string, 0, len(diff.RecordTypeOperations)+len(diff.RoleOperations))
 	for _, op := range diff.RecordTypeOperations {
@@ -207,6 +207,11 @@ func printRemoteSchemaDiff(d *shared.Deps, raw json.RawMessage, diff cloudkitcor
 	for _, op := range diff.RoleOperations {
 		rows = append(rows, []string{"role", op.Name, op.OperationType, op.Type})
 	}
+	return headers, rows
+}
+
+func printRemoteSchemaDiff(d *shared.Deps, raw json.RawMessage, diff cloudkitcore.SchemaDiff, format string, pretty bool) error {
+	headers, rows := schemaDiffRows(diff)
 	if err := printRaw(d, raw, format, pretty, headers, rows); err != nil {
 		return err
 	}
@@ -217,40 +222,49 @@ func printRemoteSchemaDiff(d *shared.Deps, raw json.RawMessage, diff cloudkitcor
 }
 
 type schemaPromoteResult struct {
-	Container             string `json:"container"`
-	DevelopmentSchemaUUID string `json:"developmentSchemaUUID"`
-	RecordTypeOperations  int    `json:"recordTypeOperations"`
-	RoleOperations        int    `json:"roleOperations"`
-	Promoted              bool   `json:"promoted"`
+	Container             string          `json:"container"`
+	DevelopmentSchemaUUID string          `json:"developmentSchemaUUID"`
+	ProductionSchemaUUID  string          `json:"productionSchemaUUID"`
+	RecordTypeOperations  int             `json:"recordTypeOperations"`
+	RoleOperations        int             `json:"roleOperations"`
+	Requested             bool            `json:"requested"`
+	Response              json.RawMessage `json:"response,omitempty"`
 }
 
 func schemaPromoteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit schema promote", flag.ExitOnError)
 	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
 	container := fs.String("container", "", "iCloud container identifier")
+	developmentSchema := fs.String("development-schema", "", "Refuse to promote unless the diff names this development schema UUID (printed by --dry-run)")
 	dryRun := fs.Bool("dry-run", false, "Print the operations promotion would apply without promoting")
 	confirm := fs.Bool("confirm", false, "Confirm deploying the development schema to production (required unless --dry-run)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "promote",
-		ShortUsage: "asc cloudkit schema promote --team-id ID --container ID (--confirm | --dry-run)",
+		ShortUsage: "asc cloudkit schema promote --team-id ID --container ID (--confirm | --dry-run) [--development-schema UUID]",
 		ShortHelp:  "Deploy the development schema to production.",
 		LongHelp: `Deploy a CloudKit container's development schema to production.
 
-Fetches the schema diff from the CloudKit management API, then promotes the
-development schema it names. Refuses when development and production already
-match. Deploying to production cannot be undone: record types and fields
-added to production cannot be deleted.
+Fetches the schema diff from the CloudKit management API, prints the operations
+to stderr, then asks CloudKit to promote the development schema the diff names.
+When development and production already match, it promotes nothing and exits 0
+with requested set to false. Deploying to production cannot be undone: record
+types and fields added to production cannot be deleted.
 
 With --dry-run, prints the operations promotion would apply, the same output as
-asc cloudkit schema diff --remote, and promotes nothing.
+asc cloudkit schema diff --remote, and promotes nothing. Pass the development
+schema UUID it reports to --development-schema so --confirm refuses if the
+development schema changed in between.
+
+requested is true when CloudKit answered the promote request with a 2xx status;
+response holds its body, if any.
 
 ` + managementTokenHelp + `
 
 Examples:
   asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --dry-run
-  asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --confirm`,
+  asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --confirm --development-schema 3F2504E0-4F89-11D3-9A0C-0305E82C3301`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -269,6 +283,10 @@ Examples:
 			if cleanContainer == "" {
 				return d.RequiredFlag("--container")
 			}
+			wantSchema := strings.TrimSpace(*developmentSchema)
+			if flagWasSet(fs, "development-schema") && wantSchema == "" {
+				return d.UsageError("--development-schema must not be empty")
+			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
@@ -283,29 +301,45 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if *dryRun {
-				return printRemoteSchemaDiff(d, raw, diff, format, *output.Pretty)
-			}
-			if !diff.HasOperations() {
-				return fmt.Errorf("cloudkit schema promote: development and production schemas match; nothing to promote")
-			}
 			schemaUUID := strings.TrimSpace(diff.DevelopmentSchemaUUID)
-			if schemaUUID == "" {
-				return fmt.Errorf("cloudkit schema promote: schema diff response has no developmentSchemaUUID")
+			if wantSchema != "" && schemaUUID != wantSchema {
+				return fmt.Errorf("cloudkit schema promote: the diff names development schema %q, not --development-schema %q; review it with --dry-run", schemaUUID, wantSchema)
 			}
-			if err := client.PromoteSchema(reqCtx, cleanTeam, cleanContainer, schemaUUID); err != nil {
-				return err
+			if *dryRun {
+				if err := printRemoteSchemaDiff(d, raw, diff, format, *output.Pretty); err != nil {
+					return err
+				}
+				if diff.HasOperations() && schemaUUID != "" {
+					fmt.Fprintf(d.IO.ErrOut, "Development schema: %s\nTo promote exactly this schema, rerun with --confirm --development-schema %s\n", schemaUUID, schemaUUID)
+				}
+				return nil
 			}
 			result := schemaPromoteResult{
 				Container:             cleanContainer,
 				DevelopmentSchemaUUID: schemaUUID,
+				ProductionSchemaUUID:  strings.TrimSpace(diff.ProductionSchemaUUID),
 				RecordTypeOperations:  len(diff.RecordTypeOperations),
 				RoleOperations:        len(diff.RoleOperations),
-				Promoted:              true,
+			}
+			if diff.HasOperations() {
+				if schemaUUID == "" {
+					return fmt.Errorf("cloudkit schema promote: schema diff response has no developmentSchemaUUID")
+				}
+				headers, rows := schemaDiffRows(diff)
+				fmt.Fprintf(d.IO.ErrOut, "Promoting development schema %s to production:\n", schemaUUID)
+				asc.RenderTableTo(d.IO.ErrOut, headers, rows)
+				response, err := client.PromoteSchema(reqCtx, cleanTeam, cleanContainer, schemaUUID)
+				if err != nil {
+					return err
+				}
+				result.Requested = true
+				result.Response = response
+			} else {
+				fmt.Fprintln(d.IO.ErrOut, "Development and production schemas match; nothing to promote.")
 			}
 			return d.PrintOutputRows(result, format, *output.Pretty,
-				[]string{"Container", "Development Schema", "Record Type Operations", "Role Operations", "Promoted"},
-				[][]string{{result.Container, result.DevelopmentSchemaUUID, fmt.Sprint(result.RecordTypeOperations), fmt.Sprint(result.RoleOperations), "true"}},
+				[]string{"Container", "Development Schema", "Record Type Operations", "Role Operations", "Requested"},
+				[][]string{{result.Container, result.DevelopmentSchemaUUID, fmt.Sprint(result.RecordTypeOperations), fmt.Sprint(result.RoleOperations), fmt.Sprint(result.Requested)}},
 			)
 		},
 	}

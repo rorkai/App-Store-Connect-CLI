@@ -262,21 +262,53 @@ type RoleOperation struct {
 	OperationType string `json:"operationType"`
 }
 
-func schemaPath(teamID, containerID string) string {
-	return "/v1/database/teams/" + url.PathEscape(teamID) + "/containers/" + url.PathEscape(containerID) + "/schema"
+func pathSegment(name, value string) (string, error) {
+	if value == "" || value == "." || value == ".." {
+		return "", fmt.Errorf("invalid CloudKit %s %q", name, value)
+	}
+	return url.PathEscape(value), nil
+}
+
+func schemaPath(teamID, containerID string) (string, error) {
+	team, err := pathSegment("team ID", teamID)
+	if err != nil {
+		return "", err
+	}
+	container, err := pathSegment("container", containerID)
+	if err != nil {
+		return "", err
+	}
+	return "/v1/database/teams/" + team + "/containers/" + container + "/schema", nil
 }
 
 // SchemaDiff returns the raw body of GET .../schema/diff, which compares the
 // development schema with production.
 func (c *ManagementClient) SchemaDiff(ctx context.Context, teamID, containerID string) (json.RawMessage, error) {
+	path, err := schemaPath(teamID, containerID)
+	if err != nil {
+		return nil, err
+	}
 	var raw json.RawMessage
-	if err := c.do(ctx, http.MethodGet, schemaPath(teamID, containerID)+"/diff", nil, nil, &raw); err != nil {
+	if err := c.do(ctx, http.MethodGet, path+"/diff", nil, nil, &raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
 }
 
-// PromoteSchema deploys the development schema identified by schemaUUID to production.
-func (c *ManagementClient) PromoteSchema(ctx context.Context, teamID, containerID, schemaUUID string) error {
-	return c.do(ctx, http.MethodPost, schemaPath(teamID, containerID)+"/"+url.PathEscape(schemaUUID)+"/promote", nil, nil, nil)
+// PromoteSchema asks CloudKit to deploy the development schema identified by
+// schemaUUID to production and returns the response body, which may be empty.
+func (c *ManagementClient) PromoteSchema(ctx context.Context, teamID, containerID, schemaUUID string) (json.RawMessage, error) {
+	path, err := schemaPath(teamID, containerID)
+	if err != nil {
+		return nil, err
+	}
+	uuid, err := pathSegment("schema UUID", schemaUUID)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodPost, path+"/"+uuid+"/promote", nil, nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
