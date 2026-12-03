@@ -96,7 +96,7 @@ func resolveTrustedXcodeToolPath(ctx context.Context, tool string, environment [
 		return trustedXcrunPathFn()
 	}
 	switch tool {
-	case "xcodebuild", "agvtool", "stapler":
+	case "xcodebuild", "agvtool", "stapler", "cktool":
 	default:
 		return "", fmt.Errorf("unsupported Xcode tool %q", tool)
 	}
