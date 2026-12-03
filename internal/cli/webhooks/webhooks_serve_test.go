@@ -355,6 +355,34 @@ func TestWebhookServeRuntimeStopsWorkersImmediatelyAfterStart(t *testing.T) {
 	serveRuntime.stopWorkers()
 }
 
+// Events already answered 202 must still run --exec when shutdown drains the
+// queue; Apple will not redeliver them.
+func TestWebhookServeRuntimeShutdownDrainRunsQueuedExec(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "payload.json")
+	var stderr bytes.Buffer
+	serveRuntime := &webhookServeRuntime{
+		eventQueue:  make(chan webhookServeEvent, 1),
+		workerCount: 1,
+		execCommand: fmt.Sprintf("cat > '%s'", outPath),
+		execTimeout: webhooksServeDefaultExecTimeout,
+		stderr:      &stderr,
+	}
+	serveRuntime.eventQueue <- webhookServeEvent{Payload: []byte(`{"id":"evt-drain"}`), EventID: "evt-drain"}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	serveRuntime.startWorkers(ctx)
+	serveRuntime.stopWorkers()
+
+	got, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("queued exec did not run after shutdown: %v (stderr: %s)", err, stderr.String())
+	}
+	if string(got) != `{"id":"evt-drain"}` {
+		t.Fatalf("exec stdin = %q, want event payload", got)
+	}
+}
+
 func TestReadWebhookServeJSONPayloadAllowsMaxInt64Limit(t *testing.T) {
 	payload, err := readWebhookServeBody(
 		io.NopCloser(strings.NewReader(`{"id":"evt-max-int","eventType":"TEST_EVENT"}`)),
