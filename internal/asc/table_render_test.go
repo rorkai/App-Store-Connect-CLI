@@ -63,11 +63,11 @@ func TestRenderMarkdownEscapesPipeCells(t *testing.T) {
 	output := captureStdout(t, func() error {
 		RenderMarkdown(
 			[]string{"App|Name"},
-			[][]string{{"one|two"}},
+			[][]string{{"one|two"}, {`a\|b`}},
 		)
 		return nil
 	})
-	if !strings.Contains(output, `App\|Name`) || !strings.Contains(output, `one\|two`) {
+	if !strings.Contains(output, `App\|Name`) || !strings.Contains(output, `one\|two`) || !strings.Contains(output, `a\\\|b`) {
 		t.Fatalf("expected escaped pipes in markdown table, got %q", output)
 	}
 }
