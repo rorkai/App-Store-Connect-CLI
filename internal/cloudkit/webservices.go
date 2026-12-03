@@ -516,6 +516,11 @@ func (c *Client) UpsertRecords(ctx context.Context, req UpsertRequest) (*UpsertR
 				result.Failures = append(result.Failures, failure)
 				continue
 			}
+			if rec.RecordName != "" && rec.RecordName != op.Record.RecordName {
+				failure.Reason = fmt.Sprintf("CloudKit returned the result for record %q in this operation's position", asc.SanitizeTerminalText(rec.RecordName))
+				result.Failures = append(result.Failures, failure)
+				continue
+			}
 			if rec.ServerErrorCode != "" {
 				failure.ServerErrorCode = asc.SanitizeTerminalText(rec.ServerErrorCode)
 				failure.Reason = asc.SanitizeTerminalText(rec.Reason)

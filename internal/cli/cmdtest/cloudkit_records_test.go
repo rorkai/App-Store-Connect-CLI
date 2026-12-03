@@ -342,31 +342,56 @@ func TestCloudKitRecordsUpsertFailsOnLookupErrorsOtherThanNotFound(t *testing.T)
 }
 
 func TestCloudKitRecordsUpsertCountsMissingModifyResultsAsFailures(t *testing.T) {
-	setupCloudKitServerKey(t)
-	file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}},{"recordName":"a2","fields":{"n":2}}]`)
-	fake := &ckFake{t: t, respond: func(operation string, _ int, body []byte) (int, string) {
-		if operation == "lookup" {
-			return http.StatusOK, notFoundLookup(body)
-		}
-		return http.StatusOK, `{"records":[{"recordName":"a1","recordType":"Article","recordChangeTag":"t1","fields":{}}]}`
-	}}
+	for _, tc := range []struct {
+		name        string
+		response    string
+		wantCreated int
+		wantFailed  []string
+	}{
+		{
+			name:        "missing result",
+			response:    `{"records":[{"recordName":"a1","recordType":"Article","recordChangeTag":"t1","fields":{}}]}`,
+			wantCreated: 1,
+			wantFailed:  []string{"a2"},
+		},
+		{
+			name:       "results for other records",
+			response:   `{"records":[{"recordName":"a2","recordType":"Article","recordChangeTag":"t1","fields":{}},{"recordName":"a1","recordType":"Article","recordChangeTag":"t1","fields":{}}]}`,
+			wantFailed: []string{"a1", "a2"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitServerKey(t)
+			file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}},{"recordName":"a2","fields":{"n":2}}]`)
+			fake := &ckFake{t: t, respond: func(operation string, _ int, body []byte) (int, string) {
+				if operation == "lookup" {
+					return http.StatusOK, notFoundLookup(body)
+				}
+				return http.StatusOK, tc.response
+			}}
 
-	stdout, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm")...)
-	if rootcmd.ExitCodeFromError(err) == rootcmd.ExitSuccess {
-		t.Fatalf("err = %v, want a non-zero exit", err)
-	}
-	var receipt struct {
-		Created  int `json:"created"`
-		Failed   int `json:"failed"`
-		Failures []struct {
-			RecordName string `json:"recordName"`
-		} `json:"failures"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
-		t.Fatalf("unmarshal stdout %q: %v", stdout, err)
-	}
-	if receipt.Created != 1 || receipt.Failed != 1 || len(receipt.Failures) != 1 || receipt.Failures[0].RecordName != "a2" {
-		t.Fatalf("receipt = %+v, want a2 reported as failed", receipt)
+			stdout, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm")...)
+			if rootcmd.ExitCodeFromError(err) == rootcmd.ExitSuccess {
+				t.Fatalf("err = %v, want a non-zero exit", err)
+			}
+			var receipt struct {
+				Created  int `json:"created"`
+				Failed   int `json:"failed"`
+				Failures []struct {
+					RecordName string `json:"recordName"`
+				} `json:"failures"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+				t.Fatalf("unmarshal stdout %q: %v", stdout, err)
+			}
+			var failed []string
+			for _, f := range receipt.Failures {
+				failed = append(failed, f.RecordName)
+			}
+			if receipt.Created != tc.wantCreated || receipt.Failed != len(tc.wantFailed) || !slices.Equal(failed, tc.wantFailed) {
+				t.Fatalf("receipt = %+v, want %d created and %v failed", receipt, tc.wantCreated, tc.wantFailed)
+			}
+		})
 	}
 }
 
