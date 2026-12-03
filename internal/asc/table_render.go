@@ -83,7 +83,7 @@ func renderTable(w io.Writer, headers []string, rows [][]string) error {
 
 // RenderMarkdown writes a Markdown-formatted table to stdout.
 // Headers preserve their original casing. Data rows are left-aligned.
-// Pipe characters in cell values are escaped automatically by the renderer.
+// Backslashes and pipe characters in cell values are escaped.
 func RenderMarkdown(headers []string, rows [][]string) {
 	RenderMarkdownTo(os.Stdout, headers, rows)
 }
