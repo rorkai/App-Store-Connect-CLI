@@ -24,8 +24,8 @@ type SchemaDiffResult struct {
 	RecordTypesRemoved []string `json:"recordTypesRemoved,omitempty"`
 	RecordTypesChanged []string `json:"recordTypesChanged,omitempty"`
 	UnifiedDiff        string   `json:"unifiedDiff"`
-	// BreakingChanges is set only when the diff target is production.
-	BreakingChanges []SchemaBreakingChange `json:"breakingChanges,omitempty"`
+	// BreakingChanges is non-nil only when the diff target is production.
+	BreakingChanges []SchemaBreakingChange `json:"breakingChanges,omitzero"`
 }
 
 // SchemaBreakingChange is something the deployed production schema has that
@@ -85,7 +85,7 @@ func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
 	}
 	sort.Strings(names)
 
-	var changes []SchemaBreakingChange
+	changes := []SchemaBreakingChange{}
 	for _, name := range names {
 		candBody, ok := candTypes[name]
 		if !ok {

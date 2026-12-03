@@ -349,14 +349,18 @@ func TestCloudKitSchemaDiffEnvAndFile(t *testing.T) {
 		t.Fatalf("diff --file output = %q", stdout)
 	}
 
-	if _, _, err := runRootWithDeps(t, nil,
+	stdout, _, err = runRootWithDeps(t, nil,
 		"cloudkit", "schema", "diff",
 		"--team-id", "TEAM1",
 		"--container", "iCloud.com.example.app",
 		"--fail-on-breaking",
 		"--output", "json",
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatalf("diff --fail-on-breaking on an additive change error = %v, want nil", err)
+	}
+	if !strings.Contains(stdout, `"breakingChanges":[]`) {
+		t.Fatalf("diff against production must report an empty breakingChanges array, got %q", stdout)
 	}
 
 	breakingFile := filepath.Join(t.TempDir(), "breaking.ckdb")
