@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 )
@@ -125,11 +127,17 @@ func containerReadCommand(d *shared.Deps, read containerRead) *ffcli.Command {
 					return err
 				}
 			}
-			headers, rows, err := read.tableModel(raw)
-			if err != nil {
-				return fmt.Errorf("decode CloudKit %s: %w", read.group, err)
+			render := func(renderTo func(io.Writer, []string, [][]string)) func() error {
+				return func() error {
+					headers, rows, err := read.tableModel(raw)
+					if err != nil {
+						return fmt.Errorf("decode CloudKit %s: %w", read.group, err)
+					}
+					renderTo(d.IO.Out, headers, rows)
+					return nil
+				}
 			}
-			return printRaw(d, raw, format, *output.Pretty, headers, rows)
+			return d.PrintOutputWithRenderers(raw, format, *output.Pretty, render(asc.RenderTableTo), render(asc.RenderMarkdownTo))
 		},
 	}
 }
@@ -274,11 +282,11 @@ func membersCommand(d *shared.Deps) *ffcli.Command {
 			tableModel: func(raw json.RawMessage) ([]string, [][]string, error) {
 				var body struct {
 					Members []struct {
-						FirstName    string                     `json:"firstName"`
-						LastName     string                     `json:"lastName"`
-						AppleID      string                     `json:"appleId"`
-						ProgramAdmin bool                       `json:"programAdmin"`
-						Permissions  map[string]json.RawMessage `json:"permissions"`
+						FirstName    string          `json:"firstName"`
+						LastName     string          `json:"lastName"`
+						AppleID      string          `json:"appleId"`
+						ProgramAdmin bool            `json:"programAdmin"`
+						Permissions  json.RawMessage `json:"permissions"`
 					} `json:"members"`
 				}
 				if err := json.Unmarshal(raw, &body); err != nil {
@@ -286,15 +294,8 @@ func membersCommand(d *shared.Deps) *ffcli.Command {
 				}
 				rows := make([][]string, 0, len(body.Members))
 				for _, member := range body.Members {
-					var granted []string
-					for name, value := range member.Permissions {
-						if string(value) == "true" {
-							granted = append(granted, name)
-						}
-					}
-					slices.Sort(granted)
 					name := strings.TrimSpace(member.FirstName + " " + member.LastName)
-					rows = append(rows, []string{name, member.AppleID, boolString(member.ProgramAdmin), strings.Join(granted, ", ")})
+					rows = append(rows, []string{name, member.AppleID, boolString(member.ProgramAdmin), jsonText(member.Permissions)})
 				}
 				return []string{"Name", "Apple ID", "Program Admin", "Permissions"}, rows, nil
 			},

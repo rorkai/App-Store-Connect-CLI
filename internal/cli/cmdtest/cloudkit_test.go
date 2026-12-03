@@ -425,13 +425,13 @@ func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 			name:     "roles list",
 			args:     []string{"cloudkit", "roles", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
 			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/roles",
-			body:     `{"roles":[{"id":"role-1","name":"Editor","type":"customRole"}]}`,
+			body:     `{"roles":[{"id":1,"name":"Editor","type":"customRole"}]}`,
 		},
 		{
 			name:     "roles view",
-			args:     []string{"cloudkit", "roles", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--id", "role-1", "--output", "json"},
-			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/roles/role-1",
-			body:     `{"role":{"id":"role-1","name":"Editor","type":"customRole","recordTypePermissions":[{"recordTypeName":"Post","permissions":["read","write"]}]}}`,
+			args:     []string{"cloudkit", "roles", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production", "--id", "1", "--output", "json"},
+			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/production/roles/1",
+			body:     `{"role":{"id":1,"name":"Editor","type":"customRole","recordTypePermissions":[{"recordTypeName":"Post","permissions":["read","write"]}]}}`,
 		},
 		{
 			name:     "record-types list",
@@ -455,7 +455,7 @@ func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 			name:     "members list",
 			args:     []string{"cloudkit", "members", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
 			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/teamMembers",
-			body:     `{"members":[{"dsid":"1","firstName":"Ada","lastName":"Lovelace","appleId":"ada@example.com","programAdmin":true,"permissions":{"editProd":true,"superuser":false,"admin":true,"editSandbox":true,"promote":false}}]}`,
+			body:     `{"members":[{"dsid":"1","firstName":"Ada","lastName":"Lovelace","appleId":"ada@example.com","programAdmin":true,"permissions":["editProd","admin"]}]}`,
 		},
 		{
 			name:       "tokens list",
@@ -510,7 +510,8 @@ func TestCloudKitTokensListNeverPrintsTokenValues(t *testing.T) {
 		{name: "json", format: "json", body: listed},
 		{name: "table", format: "table", body: listed},
 		{name: "markdown", format: "markdown", body: listed},
-		{name: "truncated body", format: "json", body: `{"secrets":[{"value":"` + secret + `"`, wantErr: true},
+		{name: "unexpected member type", format: "json", body: `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"` + secret + `","active":"yes"}]}`},
+		{name: "truncated body rejected before redaction", format: "json", body: `{"secrets":[{"value":"` + secret + `"`, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCloudKitEnv(t)
@@ -534,6 +535,37 @@ func TestCloudKitTokensListNeverPrintsTokenValues(t *testing.T) {
 			}
 			if !tc.wantErr && !strings.Contains(stdout, "Web") {
 				t.Fatalf("stdout = %q, want the token's name", stdout)
+			}
+		})
+	}
+}
+
+func TestCloudKitContainerReadTableOutput(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+	for _, tc := range []struct {
+		name string
+		args []string
+		body string
+		want string
+	}{
+		{
+			name: "members list permissions array",
+			args: []string{"cloudkit", "members", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "table"},
+			body: `{"members":[{"dsid":"1","firstName":"Ada","lastName":"Lovelace","appleId":"ada@example.com","programAdmin":true,"permissions":["editProd","admin"]}]}`,
+			want: "editProd, admin",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return cloudKitJSONResponse(http.StatusOK, tc.body), nil
+			})
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
+			if err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			if !strings.Contains(stdout, tc.want) {
+				t.Fatalf("stdout = %q, want it to contain %q", stdout, tc.want)
 			}
 		})
 	}
