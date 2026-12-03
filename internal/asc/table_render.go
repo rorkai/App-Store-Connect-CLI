@@ -156,5 +156,5 @@ func sanitizeHumanTableData(headers []string, rows [][]string) ([]string, [][]st
 }
 
 func escapeMarkdownTableCell(value string) string {
-	return strings.ReplaceAll(value, "|", `\|`)
+	return strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), "|", `\|`)
 }
