@@ -7,6 +7,8 @@ import (
 	"flag"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,17 +29,30 @@ func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
 	isolateCloudKitEnv(t)
 
 	// Messages captured from cktool 1.0.23001 with no saved token and with a revoked token.
+	cktoolHint := "xcrun cktool save-token --type management"
+	exportArgs := []string{"cloudkit", "schema", "export", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development"}
 	for _, tc := range []struct {
-		name   string
-		stderr string
+		name     string
+		args     []string
+		stderr   string
+		wantHint string
 	}{
 		{
-			name:   "no token",
-			stderr: "Error: No management token found in arguments, CLOUDKIT_MANAGEMENT_TOKEN environment variable, or built-in methods. (See: save-token)\nUsage: cktool export-schema [--token <token>] --team-id <team-id> --container-id <container-id> --environment <environment> [--output-file <output-file>]\n",
+			name:     "management API without token",
+			args:     []string{"cloudkit", "teams", "list"},
+			wantHint: "Set CLOUDKIT_MANAGEMENT_TOKEN to a CloudKit management token.",
 		},
 		{
-			name:   "rejected token",
-			stderr: "An error occurred while performing the command.\nOperation: export\nSession has expired or is invalid. A new management token may be required.\n",
+			name:     "no token",
+			args:     exportArgs,
+			wantHint: cktoolHint,
+			stderr:   "Error: No management token found in arguments, CLOUDKIT_MANAGEMENT_TOKEN environment variable, or built-in methods. (See: save-token)\nUsage: cktool export-schema [--token <token>] --team-id <team-id> --container-id <container-id> --environment <environment> [--output-file <output-file>]\n",
+		},
+		{
+			name:     "rejected token",
+			args:     exportArgs,
+			wantHint: cktoolHint,
+			stderr:   "An error occurred while performing the command.\nOperation: export\nSession has expired or is invalid. A new management token may be required.\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,13 +64,7 @@ func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
 
 			var exitCode int
 			stdout, stderr := captureOutput(t, func() {
-				exitCode = rootcmd.Run([]string{
-					"--error-format", "json",
-					"cloudkit", "schema", "export",
-					"--team-id", "TEAM123",
-					"--container", "iCloud.com.example.app",
-					"--environment", "development",
-				}, "1.2.3")
+				exitCode = rootcmd.Run(append([]string{"--error-format", "json"}, tc.args...), "1.2.3")
 			})
 			if exitCode != rootcmd.ExitAuth {
 				t.Fatalf("exit code = %d, want %d (stdout=%q stderr=%q)", exitCode, rootcmd.ExitAuth, stdout, stderr)
@@ -79,8 +88,11 @@ func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
 			if envelope.Error.ExitCode != rootcmd.ExitAuth {
 				t.Fatalf("envelope exit_code = %d, want %d", envelope.Error.ExitCode, rootcmd.ExitAuth)
 			}
-			if !strings.Contains(envelope.Error.Hint, "xcrun cktool save-token --type management") {
-				t.Fatalf("hint = %q, want cktool save-token guidance", envelope.Error.Hint)
+			if !strings.Contains(envelope.Error.Hint, tc.wantHint) {
+				t.Fatalf("hint = %q, want %q", envelope.Error.Hint, tc.wantHint)
+			}
+			if tc.wantHint != cktoolHint && strings.Contains(envelope.Error.Hint, "save-token") {
+				t.Fatalf("hint = %q, management API commands cannot use a cktool-saved token", envelope.Error.Hint)
 			}
 		})
 	}
@@ -470,6 +482,49 @@ func TestCloudKitContainersListPaginateFollowsNextKey(t *testing.T) {
 	if strings.TrimSpace(stdout) != want {
 		t.Fatalf("stdout = %q, want %q", stdout, want)
 	}
+
+	nullBody := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return cloudKitJSONResponse(http.StatusOK, `null`), nil
+	})
+	_, _, err = runRootWithHTTPTransport(t, nil, nullBody, "cloudkit", "containers", "list", "--team-id", "TEAM123", "--paginate", "--output", "json")
+	if err == nil || !strings.Contains(err.Error(), "decode CloudKit response") {
+		t.Fatalf("null page error = %v, want decode error", err)
+	}
+}
+
+func TestCloudKitManagementClientDoesNotFollowRedirects(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var leaked []string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = append(leaked, r.Header.Get("X-Apple-CloudKit-Management-Token"))
+		_, _ = io.WriteString(w, `{"teams":[]}`)
+	}))
+	t.Cleanup(target.Close)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(origin.Close)
+	originURL, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api.icloud.apple.com" {
+			req = req.Clone(req.Context())
+			req.URL.Scheme, req.URL.Host = originURL.Scheme, originURL.Host
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})
+
+	_, _, err = runRootWithHTTPTransport(t, nil, transport, "cloudkit", "teams", "list", "--output", "json")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 307") {
+		t.Fatalf("err = %v, want the unfollowed HTTP 307", err)
+	}
+	if len(leaked) != 0 {
+		t.Fatalf("redirect target received %d request(s) with token headers %q", len(leaked), leaked)
+	}
 }
 
 func TestCloudKitManagementTokenMissingOrRejectedExitsAuth(t *testing.T) {
@@ -496,6 +551,9 @@ func TestCloudKitManagementTokenMissingOrRejectedExitsAuth(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+			if !errors.Is(err, cloudkit.ErrManagementAPIAuth) || errors.Is(err, cloudkit.ErrManagementToken) {
+				t.Fatalf("err = %v, want ErrManagementAPIAuth without the cktool ErrManagementToken", err)
 			}
 			if tc.token == "" && requests != 0 {
 				t.Fatalf("requests = %d without a token, want 0", requests)

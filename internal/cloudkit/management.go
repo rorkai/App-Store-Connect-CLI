@@ -32,11 +32,16 @@ type ManagementClient struct {
 func NewManagementClient(transport http.RoundTripper) (*ManagementClient, error) {
 	token := strings.TrimSpace(os.Getenv(envManagementToken))
 	if token == "" {
-		return nil, fmt.Errorf("%w: set %s", ErrManagementToken, envManagementToken)
+		return nil, fmt.Errorf("%w: set %s", ErrManagementAPIAuth, envManagementToken)
 	}
 	return &ManagementClient{
-		token:      token,
-		httpClient: &http.Client{Timeout: asc.ResolveTimeout(), Transport: transport},
+		token: token,
+		httpClient: &http.Client{
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
 
@@ -108,7 +113,7 @@ func (c *ManagementClient) do(ctx context.Context, method, path string, query ur
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		apiErr := parseManagementError(resp.StatusCode, data)
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-			return fmt.Errorf("%w: %w", ErrManagementToken, apiErr)
+			return fmt.Errorf("%w: %w", ErrManagementAPIAuth, apiErr)
 		}
 		return apiErr
 	}
@@ -228,6 +233,9 @@ func (c *ManagementClient) collectPages(ctx context.Context, method, path string
 		var page map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return nil, fmt.Errorf("decode CloudKit response: %w", err)
+		}
+		if page == nil {
+			return nil, fmt.Errorf("decode CloudKit response: %s page is null", itemsKey)
 		}
 		var items []json.RawMessage
 		if rawItems, ok := page[itemsKey]; ok && string(rawItems) != "null" {
