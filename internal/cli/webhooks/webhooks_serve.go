@@ -92,7 +92,7 @@ func newWebhooksServeCommand(d *shared.Deps) *ffcli.Command {
 	allowRemote := fs.Bool("allow-remote", false, "Allow binding to non-loopback hosts")
 	port := fs.Int("port", webhooksServeDefaultPort, "Port to bind the local webhook receiver (0-65535)")
 	dir := fs.String("dir", "", "Optional directory to write one JSON payload file per event")
-	execCommand := fs.String("exec", "", "Optional command to execute per event (payload JSON is piped on stdin)")
+	execCommand := fs.String("exec", "", "Optional command to execute per event (payload JSON is piped on stdin; asc credential environment variables are not passed)")
 	output := fs.String("output", "text", "Output format: text (default), json")
 	maxBodyBytes := fs.Int64("max-body-bytes", webhooksServeDefaultMaxBodyBytes, "Maximum accepted request body size in bytes")
 	secretEnv := fs.String("secret-env", "", "Environment variable holding the webhook secret; rejects deliveries without a valid x-apple-signature")
