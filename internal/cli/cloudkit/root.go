@@ -27,7 +27,7 @@ xcrun cktool save-token --type management.
 Examples:
   asc cloudkit teams list
   asc cloudkit containers list --team-id TEAM123
-  asc cloudkit roles list --team-id TEAM123 --container iCloud.com.example.app
+  asc cloudkit roles list --team-id TEAM123 --container iCloud.com.example.app --environment production
   asc cloudkit tokens list --team-id TEAM123 --container iCloud.com.example.app --environment production
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb

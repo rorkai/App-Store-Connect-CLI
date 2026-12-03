@@ -423,7 +423,7 @@ func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 		},
 		{
 			name:     "roles list",
-			args:     []string{"cloudkit", "roles", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			args:     []string{"cloudkit", "roles", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--output", "json"},
 			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/roles",
 			body:     `{"roles":[{"id":1,"name":"Editor","type":"customRole"}]}`,
 		},
@@ -435,7 +435,7 @@ func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 		},
 		{
 			name:     "record-types list",
-			args:     []string{"cloudkit", "record-types", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			args:     []string{"cloudkit", "record-types", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--output", "json"},
 			wantPath: "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/recordTypes",
 			body:     `{"recordTypes":[{"recordTypeName":"Post","fields":[{"name":"title","type":"STRING","isUserCreated":true,"isQueryable":true,"isSearchable":false,"isSortable":true}],"roles":[]}]}`,
 		},
@@ -459,7 +459,7 @@ func TestCloudKitManagementReadRequestWiring(t *testing.T) {
 		},
 		{
 			name:       "tokens list",
-			args:       []string{"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"},
+			args:       []string{"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--output", "json"},
 			wantPath:   "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/environments/development/secrets",
 			body:       `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"ck-api-token-secret","active":true}]}`,
 			wantStdout: `{"secrets":[{"secretId":"s1","type":"apiToken","name":"Web","value":"[REDACTED]","active":true}]}`,
@@ -520,7 +520,7 @@ func TestCloudKitTokensListNeverPrintsTokenValues(t *testing.T) {
 				return cloudKitJSONResponse(http.StatusOK, tc.body), nil
 			})
 			stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport,
-				"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", tc.format)
+				"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--output", tc.format)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -566,6 +566,36 @@ func TestCloudKitContainerReadTableOutput(t *testing.T) {
 			}
 			if !strings.Contains(stdout, tc.want) {
 				t.Fatalf("stdout = %q, want it to contain %q", stdout, tc.want)
+			}
+		})
+	}
+}
+
+func TestCloudKitContainerReadsRejectInvalidFlagsBeforeRequest(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		wantStderr string
+	}{
+		{
+			name:       "missing environment",
+			args:       []string{"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app"},
+			wantStderr: "Error: --environment is required",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Fatalf("unexpected request %s", req.URL)
+				return nil, nil
+			})
+			_, stderr, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitUsage, err)
+			}
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
 			}
 		})
 	}

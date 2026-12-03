@@ -64,7 +64,8 @@ func containerReadCommand(d *shared.Deps, read containerRead) *ffcli.Command {
 	var environment, id *string
 	usage := "asc " + path + " --team-id ID --container ID"
 	if read.environment {
-		environment = fs.String("environment", "development", "CloudKit environment: development or production")
+		environment = fs.String("environment", "", "CloudKit environment: development or production")
+		usage += " --environment ENV"
 	}
 	if read.idFlag != "" {
 		id = fs.String(read.idFlag, "", read.idHelp)
@@ -102,6 +103,9 @@ func containerReadCommand(d *shared.Deps, read containerRead) *ffcli.Command {
 			}
 			env := ""
 			if environment != nil {
+				if strings.TrimSpace(*environment) == "" {
+					return d.RequiredFlag("--environment")
+				}
 				if env, err = normalizeEnvironment(*environment); err != nil {
 					return d.UsageError(err.Error())
 				}
@@ -170,7 +174,7 @@ func rolesCommand(d *shared.Deps) *ffcli.Command {
 			group: "roles", name: "view", environment: true, idFlag: "id", idHelp: "Security role ID",
 			shortHelp: "Get a security role and its record type permissions.",
 			longHelp:  "Get a security role and its record type permissions.",
-			examples:  []string{"asc cloudkit roles view " + containerFlags + " --id ROLE_ID"},
+			examples:  []string{"asc cloudkit roles view " + containerFlags + " --environment production --id ROLE_ID"},
 			segments:  func(env, id string) []string { return []string{"environments", env, "roles", id} },
 			tableModel: func(raw json.RawMessage) ([]string, [][]string, error) {
 				var body struct {
@@ -206,7 +210,7 @@ func recordTypesCommand(d *shared.Deps) *ffcli.Command {
 			group: "record-types", name: "list", environment: true,
 			shortHelp: "List a container environment's record types.",
 			longHelp:  "List a container environment's record types.",
-			examples:  []string{"asc cloudkit record-types list " + containerFlags},
+			examples:  []string{"asc cloudkit record-types list " + containerFlags + " --environment development"},
 			segments:  func(env, _ string) []string { return []string{"environments", env, "recordTypes"} },
 			tableModel: func(raw json.RawMessage) ([]string, [][]string, error) {
 				var body struct {
@@ -226,7 +230,7 @@ func recordTypesCommand(d *shared.Deps) *ffcli.Command {
 			group: "record-types", name: "view", environment: true, idFlag: "name", idHelp: "Record type name",
 			shortHelp: "Get a record type and its fields.",
 			longHelp:  "Get a record type and its fields, with each field's index flags.",
-			examples:  []string{"asc cloudkit record-types view " + containerFlags + " --name Post"},
+			examples:  []string{"asc cloudkit record-types view " + containerFlags + " --environment development --name Post"},
 			segments:  func(env, name string) []string { return []string{"environments", env, "recordTypes", name} },
 			tableModel: func(raw json.RawMessage) ([]string, [][]string, error) {
 				var body struct {
