@@ -34,9 +34,9 @@ func TestSaveOneDSYMUsesDownloadBudget(t *testing.T) {
 				}
 			}
 			d, _ := newBuildsTestDeps(nil)
-			size, skipped, err := saveOneDSYM(t.Context(), d, server.URL, path)
+			size, _, skipped, err := saveOneDSYMInRoot(t.Context(), d, server.URL, openDSYMTestRoot(t, filepath.Dir(path)), filepath.Base(path))
 			if err != nil || size != 4 || skipped != existing {
-				t.Fatalf("saveOneDSYM() = %d, skipped=%v, %v", size, skipped, err)
+				t.Fatalf("saveOneDSYMInRoot() = %d, skipped=%v, %v", size, skipped, err)
 			}
 		})
 	}
@@ -55,9 +55,9 @@ func TestSaveOneDSYMStalledBodyHonorsParentCancellation(t *testing.T) {
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "test.dSYM.zip")
 	d, _ := newBuildsTestDeps(nil)
-	_, _, err := saveOneDSYM(ctx, d, server.URL, path)
+	_, _, _, err := saveOneDSYMInRoot(ctx, d, server.URL, openDSYMTestRoot(t, filepath.Dir(path)), filepath.Base(path))
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("saveOneDSYM() error = %v, want cancellation", err)
+		t.Fatalf("saveOneDSYMInRoot() error = %v, want cancellation", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("partial artifact remains: %v", err)
@@ -75,9 +75,9 @@ func TestSaveOneDSYMStalledBodyHonorsDownloadDeadline(t *testing.T) {
 	defer server.Close()
 	path := filepath.Join(t.TempDir(), "test.dSYM.zip")
 	d, _ := newBuildsTestDeps(nil)
-	_, _, err := saveOneDSYM(t.Context(), d, server.URL, path)
+	_, _, _, err := saveOneDSYMInRoot(t.Context(), d, server.URL, openDSYMTestRoot(t, filepath.Dir(path)), filepath.Base(path))
 	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("saveOneDSYM() error = %v, want deadline exceeded", err)
+		t.Fatalf("saveOneDSYMInRoot() error = %v, want deadline exceeded", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("partial artifact remains: %v", err)
