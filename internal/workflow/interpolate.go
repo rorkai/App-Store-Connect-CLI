@@ -371,7 +371,9 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 				i++
 			case '\n':
 				i++
-				if frame.arith {
+				// A newline inside $((...)) is still arithmetic; only a bare
+				// (( may turn out to be nested subshells.
+				if frame.arith && !frame.subst {
 					pendingHeredocs = append(pendingHeredocs, frame.shifts...)
 					frame.shifts = nil
 				}

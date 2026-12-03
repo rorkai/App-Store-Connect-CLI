@@ -277,6 +277,11 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			want: "cat <<EOF\nVersion 1.2.3\nEOF\n",
 		},
 		{
+			name: "multi-line arithmetic shift is not a heredoc",
+			cmd:  "x=$((\n 1 << 3\n))\necho ${steps.fetch.val}",
+			want: "x=$((\n 1 << 3\n))\necho '1; touch /tmp/pwn #'",
+		},
+		{
 			name: "arithmetic shift is not a heredoc",
 			cmd:  "mask=$((1 << 4))\necho ${steps.fetch.val}",
 			want: "mask=$((1 << 4))\necho '1; touch /tmp/pwn #'",
