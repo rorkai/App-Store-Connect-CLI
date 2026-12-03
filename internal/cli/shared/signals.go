@@ -10,6 +10,22 @@ import (
 // NotifyTerminationContext cancels ctx on Ctrl-C or SIGTERM, the signal that
 // service managers and container runtimes send, so commands clean up the same
 // way for both. On Windows, Go reports console close and shutdown as SIGTERM.
-func NotifyTerminationContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+// The default handlers come back before ctx is canceled, so a second signal
+// terminates a command that does not stop.
+func NotifyTerminationContext(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-signals:
+		case <-ctx.Done():
+		}
+		signal.Stop(signals)
+		cancel()
+	}()
+	return ctx, func() {
+		signal.Stop(signals)
+		cancel()
+	}
 }
