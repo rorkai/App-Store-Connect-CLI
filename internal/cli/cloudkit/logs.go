@@ -39,7 +39,7 @@ Examples:
 func logsQueryCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit logs query", flag.ExitOnError)
 	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
-	container := fs.String("container", "", "CloudKit container ID (for example iCloud.com.example.app)")
+	container := fs.String("container", "", "iCloud container identifier (e.g. iCloud.com.example.app)")
 	environment := fs.String("environment", "", "CloudKit environment: development or production")
 	since := fs.String("since", "", "Earliest log time (RFC3339)")
 	until := fs.String("until", "", "Latest log time (RFC3339)")
