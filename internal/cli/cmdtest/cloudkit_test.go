@@ -603,6 +603,8 @@ func TestCloudKitTelemetryRequestWiring(t *testing.T) {
 		{name: "bad environment", extra: []string{"--environment", "staging"}, wantErr: "--environment must be development or production"},
 		{name: "query without equals", extra: []string{"--environment", "production", "--query", "k1"}, wantErr: `--query "k1" must be key=value`},
 		{name: "query without key", extra: []string{"--environment", "production", "--query", "=v"}, wantErr: `--query "=v" must be key=value`},
+		{name: "dot-dot team", extra: []string{"--environment", "production", "--team-id", ".."}, wantErr: `--team-id ".." is not a valid ID`},
+		{name: "dot container", extra: []string{"--environment", "production", "--container", " . "}, wantErr: `--container "." is not a valid ID`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {

@@ -85,6 +85,11 @@ Examples:
 			if cleanContainer == "" {
 				return d.RequiredFlag("--container")
 			}
+			for _, id := range [][2]string{{"--team-id", cleanTeam}, {"--container", cleanContainer}} {
+				if id[1] == "." || id[1] == ".." {
+					return d.UsageError(fmt.Sprintf("%s %q is not a valid ID", id[0], id[1]))
+				}
+			}
 			if strings.TrimSpace(*environment) == "" {
 				return d.RequiredFlag("--environment")
 			}
