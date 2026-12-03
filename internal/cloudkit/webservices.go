@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -666,11 +667,13 @@ func parseFilterValue(raw string) (any, error) {
 	case "false":
 		return boolAsInt64(false), nil
 	}
-	if _, err := strconv.ParseFloat(raw, 64); err == nil {
+	if jsonNumberPattern.MatchString(raw) {
 		return json.Number(raw), nil
 	}
 	return raw, nil
 }
+
+var jsonNumberPattern = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
 func boolAsInt64(b bool) json.Number {
 	if b {
