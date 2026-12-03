@@ -7,8 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"regexp"
 	"slices"
 	"strconv"
@@ -109,7 +107,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		args = normalizeSpacedBooleanFlags(root, aliased)
 	}
 	analysis := analyzeInvocation(root, args)
-	runCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
+	runCtx, stopSignals := shared.NotifyTerminationContext(context.Background())
 	defer stopSignals()
 
 	// Resolve @env:/@file: flag values before parsing so every value-taking
