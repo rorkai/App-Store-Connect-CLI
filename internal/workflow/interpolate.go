@@ -119,6 +119,11 @@ type shellContext struct {
 	kind             shellQuoteContext
 	heredocDelimiter string
 	stripTabs        bool
+	// bodyStart and inner describe a quoted heredoc: the body may be a script
+	// (bash <<'EOF', ssh host <<'EOF'), so the value is escaped for its
+	// context within the body lexed as shell.
+	bodyStart int
+	inner     *shellContext
 }
 
 func shellContextAt(input string, pos int) (shellContext, error) {
@@ -299,6 +304,13 @@ func shellContextAt(input string, pos int) (shellContext, error) {
 						return shellContext{}, err
 					}
 					if matched {
+						if ctx.kind == shellQuoteContextQuotedHeredoc {
+							inner, err := shellContextAt(input[ctx.bodyStart:], pos-ctx.bodyStart)
+							if err != nil {
+								return shellContext{}, fmt.Errorf("%w (heredoc body read as shell)", err)
+							}
+							ctx.inner = &inner
+						}
 						return ctx, nil
 					}
 					i = nextIdx
@@ -421,6 +433,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 	idx := start
 	for _, spec := range specs {
 		closed := false
+		bodyStart := idx
 		for idx <= pos {
 			lineStart := idx
 			nextNL := strings.IndexByte(input[lineStart:], '\n')
@@ -450,6 +463,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 					kind:             shellQuoteContextQuotedHeredoc,
 					heredocDelimiter: spec.delimiter,
 					stripTabs:        spec.stripTabs,
+					bodyStart:        bodyStart,
 				}, idx, true, nil
 			}
 			idx = nextLineStart
@@ -462,6 +476,7 @@ func scanHeredocsBeforePos(input string, start, pos int, specs []shellHeredocSpe
 				kind:             shellQuoteContextQuotedHeredoc,
 				heredocDelimiter: spec.delimiter,
 				stripTabs:        spec.stripTabs,
+				bodyStart:        bodyStart,
 			}, idx, true, nil
 		}
 	}
@@ -480,9 +495,7 @@ func escapeShellContextValue(value string, ctx shellContext) (string, error) {
 				return "", fmt.Errorf("cannot interpolate step output containing heredoc closing delimiter %q; pass the value via step env", ctx.heredocDelimiter)
 			}
 		}
-		// The body may be read by a shell (bash <<'EOF', ssh host <<'EOF'), so
-		// quote the value as in unquoted shell text.
-		return shellQuote(value), nil
+		return escapeShellContextValue(value, *ctx.inner)
 	default:
 		return escapeShellValue(value, ctx.kind), nil
 	}

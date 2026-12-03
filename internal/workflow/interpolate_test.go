@@ -203,6 +203,16 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			wantErr: "comment",
 		},
 		{
+			name: "double quoted reference in a shell-read heredoc is escaped for double quotes",
+			cmd:  "bash <<'EOF'\necho \"got: ${steps.fetch.sub}\"\nEOF\n",
+			want: "bash <<'EOF'\necho \"got: \\$(touch /tmp/pwn)\"\nEOF\n",
+		},
+		{
+			name: "single quoted reference in a shell-read heredoc is escaped for single quotes",
+			cmd:  "bash <<'EOF'\necho 'x ${steps.fetch.q}'\nEOF\n",
+			want: "bash <<'EOF'\necho 'x a'\\''b\"$HOME`id`'\nEOF\n",
+		},
+		{
 			name: "hash after command substitution is not a comment",
 			cmd:  "echo $(date)#'\n${steps.fetch.sub}'",
 			want: "echo $(date)#'\n$(touch /tmp/pwn)'",
