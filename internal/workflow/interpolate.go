@@ -115,7 +115,9 @@ func (e *unquotedHeredocError) Error() string {
 // escapeStepOutput escapes value for its shell context at pos and returns the
 // heredocs whose body it lands in. Where a shell would read a value as code
 // (comment, backticks, $'...', unquoted heredoc), only values that cannot
-// run are kept: plain text anywhere, and any single line in a comment.
+// run are kept: plain text as is anywhere, and any single line in a comment
+// single-quoted. The lexer also reads some # as comments that bash does not
+// (inside ${...} or a [[ =~ ]] regex), so a comment value is never left bare.
 func escapeStepOutput(input string, pos int, value string) (string, []shellHeredocSpec, error) {
 	ctx, err := shellContextAt(input, pos)
 	var heredocs []shellHeredocSpec
@@ -132,8 +134,11 @@ func escapeStepOutput(input string, pos int, value string) (string, []shellHered
 		if errors.As(err, &unquoted) {
 			heredocs = append(heredocs, unquoted.spec)
 		}
-		if plainShellText.MatchString(value) || (errors.Is(err, errShellComment) && !strings.Contains(value, "\n")) {
+		if plainShellText.MatchString(value) {
 			return value, heredocs, nil
+		}
+		if errors.Is(err, errShellComment) && !strings.Contains(value, "\n") {
+			return escapeShellValue(value, shellQuoteContextNone), heredocs, nil
 		}
 		return "", nil, err
 	}

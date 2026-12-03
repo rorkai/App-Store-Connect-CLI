@@ -267,9 +267,19 @@ func TestInterpolateCommand_HardensShellContexts(t *testing.T) {
 			wantErr: "heredoc closing delimiter",
 		},
 		{
-			name: "single-line value in a shell comment is kept as text",
+			name: "single-line value in a shell comment is quoted",
 			cmd:  "# Deploy ${steps.fetch.val}\necho hi",
-			want: "# Deploy 1; touch /tmp/pwn #\necho hi",
+			want: "# Deploy '1; touch /tmp/pwn #'\necho hi",
+		},
+		{
+			name: "hash in a regex is not trusted as a comment",
+			cmd:  "[[ $line =~ ^(#|$) ]] && continue; echo ${steps.fetch.val}",
+			want: "[[ $line =~ ^(#|$) ]] && continue; echo '1; touch /tmp/pwn #'",
+		},
+		{
+			name: "hash in a parameter expansion is not trusted as a comment",
+			cmd:  "tag=${ref// #/} ; echo ${steps.fetch.val}",
+			want: "tag=${ref// #/} ; echo '1; touch /tmp/pwn #'",
 		},
 		{
 			name: "plain value in an unquoted heredoc is kept as text",

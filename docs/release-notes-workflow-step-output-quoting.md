@@ -12,7 +12,7 @@ shell code.
 | Body of a quoted heredoc (`<<'EOF'`) | Quoted, but the quotes were literal inside the body's own double quotes | Escaped for its place in the body read as shell, so a script fed to `bash` or `ssh` stays safe |
 | Body of an unquoted heredoc (`<<EOF`) | Quoted, but the shell still expanded `$(...)` in it | Plain text is inserted as is; anything else fails: quote the delimiter or pass the value through step `env` |
 | Inside backticks or `$'...'` | Quoted, but a backtick or backslash in the value could end the quoting | Plain text is inserted as is; anything else fails: use `$(...)` or pass the value through step `env` |
-| After `#` in a comment | Quoted | A single-line value is inserted as is; a multi-line value fails |
+| After `#` in a comment | Quoted | Quoted as before (plain text as is); a multi-line value fails |
 
 Plain text means letters, digits, spaces and `._+,:/@=%-`; the same rules apply inside a quoted heredoc body. A value that would end its heredoc early, alone or together with the text around it, fails. A run that now fails names the step output and the context. Passing the value
 through step `env` and reading `"$NAME"` works in every case.
