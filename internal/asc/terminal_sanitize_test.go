@@ -94,6 +94,11 @@ func TestSanitizeTerminalTextRemovesInterpretedSequences(t *testing.T) {
 			want:  "Flag \U0001F3F4test",
 		},
 		{
+			name:  "hidden ASCII in black flag tag sequence stripped",
+			input: "Flag \U0001F3F4\U000E0049\U000E0047\U000E004E\U000E004F\U000E0052\U000E0045\U000E007Fok",
+			want:  "Flag \U0001F3F4ok",
+		},
+		{
 			name:  "subdivision flag emoji sequences preserved",
 			input: "England \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F Scotland \U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
 			want:  "England \U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F Scotland \U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
@@ -122,7 +127,7 @@ func TestSanitizeTerminalTextPreservingNewlines(t *testing.T) {
 }
 
 func TestHasInterpretedTerminalSequenceDetectsControls(t *testing.T) {
-	unsafe := []string{"\x1b[0m", "\u0085", "\u009b0m", "\u202e", "\u2069", "\u061c", "\u2028", "\u2029", "\x7f", "\r", "\n", "\x9b", "\x9d", "\U000E0001"}
+	unsafe := []string{"\x1b[0m", "\u0085", "\u009b0m", "\u202e", "\u2069", "\u061c", "\u2028", "\u2029", "\x7f", "\r", "\n", "\x9b", "\x9d", "\U000E0001", "\U0001F3F4\U000E0041\U000E007F"}
 	for _, value := range unsafe {
 		if !HasInterpretedTerminalSequence(value) {
 			t.Fatalf("HasInterpretedTerminalSequence(%q) = false, want true", value)
