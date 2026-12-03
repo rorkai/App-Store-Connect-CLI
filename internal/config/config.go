@@ -218,6 +218,23 @@ type StoreKitConfig struct {
 	Keys           []StoreKitCredential `json:"keys,omitempty"`
 }
 
+// CloudKitCredential stores a named CloudKit credential in config.json.
+// Keychain-backed secrets stay in the keychain; config-backed entries store
+// metadata, private key paths, or fallback tokens when keychain is bypassed.
+type CloudKitCredential struct {
+	Name           string `json:"name"`
+	Type           string `json:"type"`
+	KeyID          string `json:"key_id,omitempty"`
+	PrivateKeyPath string `json:"private_key_path,omitempty"`
+	Token          string `json:"token,omitempty"`
+}
+
+// CloudKitConfig stores CloudKit-specific authentication configuration.
+type CloudKitConfig struct {
+	DefaultKeyName string               `json:"default_key_name,omitempty"`
+	Keys           []CloudKitCredential `json:"keys,omitempty"`
+}
+
 // Config holds the application configuration
 type Config struct {
 	KeyID            string             `json:"key_id"`
@@ -246,6 +263,7 @@ type Config struct {
 
 	Ads      AdsConfig      `json:"ads,omitempty"`
 	StoreKit StoreKitConfig `json:"storekit,omitempty"`
+	CloudKit CloudKitConfig `json:"cloudkit,omitempty"`
 }
 
 // ErrNotFound is returned when the config file doesn't exist
