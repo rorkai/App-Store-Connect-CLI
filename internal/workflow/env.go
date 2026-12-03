@@ -355,9 +355,6 @@ func ParseParams(args []string) (map[string]string, error) {
 		if key == "" {
 			return nil, fmt.Errorf("invalid parameter %q (key must not be empty or whitespace)", arg)
 		}
-		if !stepIfName.MatchString(key) {
-			return nil, fmt.Errorf("invalid parameter %q (invalid variable name)", arg)
-		}
 		if isBlockedShellStartupEnvKey(key) {
 			return nil, fmt.Errorf("invalid parameter %q (%s cannot be set as a workflow parameter)", arg, key)
 		}
