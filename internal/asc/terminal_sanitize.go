@@ -108,34 +108,21 @@ func hasInterpretedTerminalSequence(input string, preserveNewlines bool) bool {
 	return false
 }
 
-// validEmojiTagSequenceLen reports the byte length of a well-formed Unicode
-// RGI emoji tag sequence starting with BLACK FLAG (U+1F3F4), followed by 1..30
-// tag characters (U+E0020..U+E007E), and terminated by CANCEL TAG (U+E007F).
+// rgiEmojiTagSequences are the only RGI emoji tag sequences: the England,
+// Scotland and Wales flags. Any other tag run can hide text, so it is stripped.
+var rgiEmojiTagSequences = []string{
+	"\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F",
+	"\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
+	"\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007F",
+}
+
+// validEmojiTagSequenceLen reports the byte length of the RGI emoji tag
+// sequence that s starts with.
 func validEmojiTagSequenceLen(s string) (int, bool) {
-	first, offset := utf8.DecodeRuneInString(s)
-	if first != 0x1F3F4 {
-		return 0, false
-	}
-	tagCount := 0
-	for offset < len(s) {
-		r, size := utf8.DecodeRuneInString(s[offset:])
-		if r == utf8.RuneError && size == 1 {
-			return 0, false
+	for _, seq := range rgiEmojiTagSequences {
+		if strings.HasPrefix(s, seq) {
+			return len(seq), true
 		}
-		if r == 0xE007F {
-			if tagCount >= 1 && tagCount <= 30 {
-				return offset + size, true
-			}
-			return 0, false
-		}
-		if r < 0xE0020 || r > 0xE007E {
-			return 0, false
-		}
-		tagCount++
-		if tagCount > 30 {
-			return 0, false
-		}
-		offset += size
 	}
 	return 0, false
 }
