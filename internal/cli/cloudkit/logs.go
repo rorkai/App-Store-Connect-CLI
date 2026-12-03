@@ -99,7 +99,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if *limit < 0 {
-				return d.UsageError("--limit must be a positive number")
+				return d.UsageError("--limit must not be negative")
 			}
 			query := cloudkitcore.DatabaseLogsQuery{
 				EarliestTime:  strings.TrimSpace(*since),

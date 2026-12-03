@@ -144,7 +144,7 @@ Examples:
 				return d.RequiredFlag("--team-id")
 			}
 			if *limit < 0 {
-				return d.UsageError("--limit must be a positive number")
+				return d.UsageError("--limit must not be negative")
 			}
 			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
 			if err != nil {

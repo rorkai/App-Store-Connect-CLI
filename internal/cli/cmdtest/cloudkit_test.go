@@ -649,18 +649,18 @@ func TestCloudKitLogsQueryRequestWiringUnderReadOnly(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		team, container, environment, since, wantErr string
+		team, container, environment string
+		extra                        []string
+		wantErr                      string
 	}{
-		{"TEAM123", "iCloud.com.example.app", "production", "yesterday", "--since must be an RFC3339 time"},
-		{"..", "iCloud.com.example.app", "production", "", "--team-id must not be . or .. or contain URL-reserved characters"},
-		{"TEAM123", ".", "production", "", "--container must not be . or .. or contain URL-reserved characters"},
-		{"TEAM123", "iCloud.com.example.app/../x", "production", "", "--container must not be . or .. or contain URL-reserved characters"},
-		{"TEAM123", "iCloud.com.example.app", "..", "", "--environment must be development or production"},
+		{"TEAM123", "iCloud.com.example.app", "production", []string{"--since", "yesterday"}, "--since must be an RFC3339 time"},
+		{"TEAM123", "iCloud.com.example.app", "production", []string{"--limit", "-1"}, "--limit must not be negative"},
+		{"..", "iCloud.com.example.app", "production", nil, "--team-id must not be . or .. or contain URL-reserved characters"},
+		{"TEAM123", ".", "production", nil, "--container must not be . or .. or contain URL-reserved characters"},
+		{"TEAM123", "iCloud.com.example.app/../x", "production", nil, "--container must not be . or .. or contain URL-reserved characters"},
+		{"TEAM123", "iCloud.com.example.app", "..", nil, "--environment must be development or production"},
 	} {
-		args := []string{"cloudkit", "logs", "query", "--team-id", tc.team, "--container", tc.container, "--environment", tc.environment}
-		if tc.since != "" {
-			args = append(args, "--since", tc.since)
-		}
+		args := append([]string{"cloudkit", "logs", "query", "--team-id", tc.team, "--container", tc.container, "--environment", tc.environment}, tc.extra...)
 		_, stderr, err := runRootWithHTTPTransport(t, nil, transport, args...)
 		if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, tc.wantErr) {
 			t.Fatalf("args %q: err = %v stderr = %q, want %q", args, err, stderr, tc.wantErr)
