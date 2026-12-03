@@ -109,6 +109,7 @@
 --base-territory
 --baseline
 --batch-id
+--batch-size
 --before-earned-description
 --beta-app-review-submission-fields
 --beta-build-localization-fields
@@ -191,6 +192,7 @@
 --clear-subtitle
 --client-id
 --clip-id
+--cloudkit-profile
 --code
 --code-coverage
 --common-name
@@ -207,6 +209,7 @@
 --contact-first-name
 --contact-last-name
 --contact-phone
+--container
 --container-file-path
 --contains-proprietary-cryptography
 --contains-third-party-cryptography
@@ -250,6 +253,7 @@
 --customer-consented
 --customer-eligibilities
 --data
+--database
 --date
 --dating-and-relationships
 --days
@@ -375,6 +379,7 @@
 --filing-name
 --filing-number
 --filing-type
+--filter
 --filter-detail
 --filter-queue
 --filter-result
@@ -1065,6 +1070,7 @@
 --to-locales
 --to-version
 --token
+--token-stdin
 --traffic-proportion
 --transaction-id
 --treatment-id
@@ -1155,3 +1161,4 @@
 --xcodebuild-settings-lookup
 --xcresult
 --xctestrun
+--zone

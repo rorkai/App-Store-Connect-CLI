@@ -75,6 +75,7 @@ challenges
 change-history
 ci-product
 clear-history
+cloudkit
 commands
 compare
 compile
@@ -238,6 +239,7 @@ rating-reset
 ratings
 recommendations
 reconcile
+records
 recruitment
 refunds
 regions

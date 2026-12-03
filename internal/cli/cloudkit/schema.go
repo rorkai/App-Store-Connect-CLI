@@ -1,0 +1,424 @@
+package cloudkit
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+)
+
+func schemaCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema", flag.ExitOnError)
+	return &ffcli.Command{
+		Name:       "schema",
+		ShortUsage: "asc cloudkit schema <subcommand> [flags]",
+		ShortHelp:  "Export, validate, import, and diff CloudKit schemas.",
+		LongHelp: `Export, validate, import, and diff CloudKit .ckdb schema files.
+
+Schema operations wrap Xcode's cktool on macOS using a CloudKit management token.
+
+Examples:
+  asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
+  asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
+  asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Subcommands: []*ffcli.Command{
+			schemaExportCommand(d),
+			schemaValidateCommand(d),
+			schemaImportCommand(d),
+			schemaDiffCommand(d),
+		},
+		Exec: func(ctx context.Context, args []string) error {
+			return flag.ErrHelp
+		},
+	}
+}
+
+type schemaExportResult struct {
+	Container   string `json:"container"`
+	Environment string `json:"environment"`
+	Out         string `json:"out"`
+	Bytes       int    `json:"bytes"`
+}
+
+func schemaExportCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema export", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier (e.g. iCloud.com.example.app)")
+	environment := fs.String("environment", "", "CloudKit environment: development or production")
+	outPath := fs.String("out", "", "Write schema to file instead of stdout")
+	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "export",
+		ShortUsage: "asc cloudkit schema export --team-id ID --container ID --environment <development|production> [--out PATH]",
+		ShortHelp:  "Export a CloudKit container schema.",
+		LongHelp: `Export a CloudKit container's .ckdb schema from development or production.
+
+When --out is omitted, raw .ckdb text is written to stdout. When --out is set,
+the schema is written safely through rootfs and a receipt is printed.
+
+Examples:
+  asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
+  asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment production`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if strings.TrimSpace(*environment) == "" {
+				return d.RequiredFlag("--environment")
+			}
+			env, err := normalizeEnvironment(*environment)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+
+			token, _, err := cloudkitcore.GetManagementToken(*profile)
+			if err != nil {
+				return err
+			}
+
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			data, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, env, token)
+			if err != nil {
+				return err
+			}
+
+			cleanOut := strings.TrimSpace(*outPath)
+			if cleanOut == "" {
+				_, writeErr := d.IO.Out.Write(data)
+				return writeErr
+			}
+
+			writtenPath, err := writeRootedFile(cleanOut, data, 0o644)
+			if err != nil {
+				return d.InvalidInputErrorf("cloudkit schema export: %v", err)
+			}
+			result := schemaExportResult{
+				Container:   cleanContainer,
+				Environment: env,
+				Out:         writtenPath,
+				Bytes:       len(data),
+			}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Container", "Environment", "Out", "Bytes"},
+				[][]string{{result.Container, result.Environment, result.Out, fmt.Sprintf("%d", result.Bytes)}},
+			)
+		},
+	}
+}
+
+type schemaActionResult struct {
+	Container   string `json:"container"`
+	Environment string `json:"environment"`
+	File        string `json:"file"`
+	Valid       bool   `json:"valid,omitempty"`
+	Imported    bool   `json:"imported,omitempty"`
+	Validated   bool   `json:"validated,omitempty"`
+	Message     string `json:"message,omitempty"`
+}
+
+func schemaValidateCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema validate", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier")
+	environment := fs.String("environment", "development", "CloudKit environment: development or production")
+	filePath := fs.String("file", "", "Path to local .ckdb schema file")
+	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "validate",
+		ShortUsage: "asc cloudkit schema validate --team-id ID --container ID --file PATH [flags]",
+		ShortHelp:  "Validate a .ckdb schema file against a CloudKit container.",
+		LongHelp: `Validate a local .ckdb schema file against a CloudKit container environment.
+
+Examples:
+  asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
+  asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --environment production --file schema.ckdb --output json`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			cleanFile := strings.TrimSpace(*filePath)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if cleanFile == "" {
+				return d.RequiredFlag("--file")
+			}
+			env, err := normalizeEnvironment(*environment)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if err := checkRootedRegularFile(cleanFile); err != nil {
+				return d.InvalidInputErrorf("cloudkit schema validate: %v", err)
+			}
+
+			token, _, err := cloudkitcore.GetManagementToken(*profile)
+			if err != nil {
+				return err
+			}
+
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			msg, err := cloudkitcore.ValidateSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile, token)
+			if err != nil {
+				return err
+			}
+			result := schemaActionResult{
+				Container:   cleanContainer,
+				Environment: env,
+				File:        cleanFile,
+				Valid:       true,
+				Message:     msg,
+			}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Container", "Environment", "File", "Valid"},
+				[][]string{{result.Container, result.Environment, result.File, "true"}},
+			)
+		},
+	}
+}
+
+func schemaImportCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema import", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier")
+	environment := fs.String("environment", "development", "CloudKit environment (only development is supported)")
+	filePath := fs.String("file", "", "Path to local .ckdb schema file")
+	validate := fs.Bool("validate", false, "Validate schema before importing")
+	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "import",
+		ShortUsage: "asc cloudkit schema import --team-id ID --container ID --file PATH [--validate]",
+		ShortHelp:  "Import a .ckdb schema file into the development environment.",
+		LongHelp: `Import a local .ckdb schema file into a CloudKit container's development environment.
+
+Apple restricts schema imports to development; production schema deployment must
+be confirmed manually in CloudKit Console.
+
+Examples:
+  asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb
+  asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --validate`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			cleanFile := strings.TrimSpace(*filePath)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if cleanFile == "" {
+				return d.RequiredFlag("--file")
+			}
+			env, err := normalizeEnvironment(*environment)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if env != "development" {
+				return d.UsageError("--environment must be development; Apple only supports schema import into development (promote to production in CloudKit Console)")
+			}
+			if err := checkRootedRegularFile(cleanFile); err != nil {
+				return d.InvalidInputErrorf("cloudkit schema import: %v", err)
+			}
+
+			token, _, err := cloudkitcore.GetManagementToken(*profile)
+			if err != nil {
+				return err
+			}
+
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			msg, err := cloudkitcore.ImportSchema(reqCtx, cleanTeam, cleanContainer, env, cleanFile, *validate, token)
+			if err != nil {
+				return err
+			}
+			result := schemaActionResult{
+				Container:   cleanContainer,
+				Environment: env,
+				File:        cleanFile,
+				Imported:    true,
+				Validated:   *validate,
+				Message:     msg,
+			}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Container", "Environment", "File", "Imported", "Validated"},
+				[][]string{{result.Container, result.Environment, result.File, "true", boolString(*validate)}},
+			)
+		},
+	}
+}
+
+func schemaDiffCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema diff", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier")
+	fromEnv := fs.String("from", "development", "Source environment: development or production")
+	toEnv := fs.String("to", "production", "Target environment: development or production")
+	filePath := fs.String("file", "", "Compare a local .ckdb file against --to environment")
+	profile := fs.String("cloudkit-profile", "", "CloudKit management credential profile name")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "diff",
+		ShortUsage: "asc cloudkit schema diff --team-id ID --container ID [--from ENV --to ENV | --file PATH --to ENV]",
+		ShortHelp:  "Diff CloudKit schemas between environments or a local .ckdb file.",
+		LongHelp: `Compare CloudKit schemas between two environments (default: development vs production)
+or between a local .ckdb file and a container environment.
+
+Examples:
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --to production --output json`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			cleanFile := strings.TrimSpace(*filePath)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if cleanFile != "" && flagWasSet(fs, "from") {
+				return d.UsageError("--file cannot be combined with --from")
+			}
+			targetEnv, err := normalizeEnvironment(*toEnv)
+			if err != nil {
+				return d.UsageErrorf("--to must be development or production")
+			}
+
+			var fromLabel string
+			var fromBytes []byte
+			if cleanFile != "" {
+				fromLabel = cleanFile
+				fromBytes, err = readRootedFile(cleanFile)
+				if err != nil {
+					return d.InvalidInputErrorf("cloudkit schema diff: %v", err)
+				}
+			} else {
+				sourceEnv, envErr := normalizeEnvironment(*fromEnv)
+				if envErr != nil {
+					return d.UsageErrorf("--from must be development or production")
+				}
+				if sourceEnv == targetEnv {
+					return d.UsageError("--from and --to must be different environments")
+				}
+				fromLabel = sourceEnv
+			}
+
+			token, _, err := cloudkitcore.GetManagementToken(*profile)
+			if err != nil {
+				return err
+			}
+
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			if cleanFile == "" {
+				fromBytes, err = cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, fromLabel, token)
+				if err != nil {
+					return err
+				}
+			}
+			toBytes, err := cloudkitcore.ExportSchema(reqCtx, cleanTeam, cleanContainer, targetEnv, token)
+			if err != nil {
+				return err
+			}
+
+			diff := cloudkitcore.DiffSchemas(fromLabel, targetEnv, string(fromBytes), string(toBytes))
+			diff.Container = cleanContainer
+
+			return d.PrintOutputWithRenderers(
+				diff,
+				format,
+				*output.Pretty,
+				func() error { return renderSchemaDiff(d, diff, false) },
+				func() error { return renderSchemaDiff(d, diff, true) },
+			)
+		},
+	}
+}
+
+func renderSchemaDiff(d *shared.Deps, diff cloudkitcore.SchemaDiffResult, markdown bool) error {
+	headers := []string{"Container", "From", "To", "Has Changes", "Added Lines", "Removed Lines"}
+	rows := [][]string{{
+		diff.Container,
+		diff.From,
+		diff.To,
+		boolString(diff.HasChanges),
+		fmt.Sprintf("%d", diff.AddedLines),
+		fmt.Sprintf("%d", diff.RemovedLines),
+	}}
+	if markdown {
+		asc.RenderMarkdownTo(d.IO.Out, headers, rows)
+	} else {
+		asc.RenderTableTo(d.IO.Out, headers, rows)
+	}
+	if !diff.HasChanges {
+		fmt.Fprintln(d.IO.Out, "No schema differences.")
+		return nil
+	}
+	if markdown {
+		fmt.Fprintf(d.IO.Out, "\n```diff\n%s```\n", diff.UnifiedDiff)
+		return nil
+	}
+	fmt.Fprintf(d.IO.Out, "\n%s", diff.UnifiedDiff)
+	return nil
+}

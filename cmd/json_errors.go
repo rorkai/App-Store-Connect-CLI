@@ -24,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -148,6 +149,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 		if errors.Is(err, storekit.ErrMissingCredentials) {
 			hint = "Check StoreKit credentials with asc storekit auth status. Verify the ASC_STOREKIT_* settings or configure a profile with asc storekit auth login."
+		}
+		if errors.Is(err, cloudkit.ErrMissingCredentials) || errors.Is(err, cloudkit.ErrUnauthorized) || errors.Is(err, cloudkit.ErrForbidden) {
+			hint = "Check CloudKit credentials with asc cloudkit auth status. Configure credentials with asc cloudkit auth login or set ASC_CLOUDKIT_* environment variables."
 		}
 	case ExitNotFound:
 		kind, message, hint = "resource_not_found", "The requested resource was not found.", "Verify the app and resource selectors."
