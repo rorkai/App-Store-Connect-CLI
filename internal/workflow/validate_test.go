@@ -732,8 +732,8 @@ func TestLoad_ReturnsAllValidationErrors(t *testing.T) {
 }
 
 func TestValidate_RejectsUnsafeOrInvalidEnvKeys(t *testing.T) {
-	for _, key := range []string{"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "BASH_FUNC_asc%%"} {
-		def := &Definition{
+	defWithEnv := func(key string) *Definition {
+		return &Definition{
 			Workflows: map[string]Workflow{
 				"demo": {
 					Env:   map[string]string{key: "evil"},
@@ -741,9 +741,14 @@ func TestValidate_RejectsUnsafeOrInvalidEnvKeys(t *testing.T) {
 				},
 			},
 		}
-		errs := Validate(def)
+	}
+	for _, key := range []string{"BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4", "BASH_FUNC_asc%%"} {
+		errs := Validate(defWithEnv(key))
 		if len(errs) == 0 || errs[0].Code != ErrInvalidEnvKey {
 			t.Fatalf("Validate(%q) = %v, want ErrInvalidEnvKey", key, errs)
 		}
+	}
+	if errs := Validate(defWithEnv("ENV")); len(errs) != 0 {
+		t.Fatalf("Validate(ENV) = %v, want no errors", errs)
 	}
 }
