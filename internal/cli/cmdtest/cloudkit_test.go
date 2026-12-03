@@ -660,4 +660,23 @@ func TestCloudKitTelemetryTableSummarizesLastPointPerSeries(t *testing.T) {
 			t.Fatalf("table missing row %q:\n%s", row, stdout)
 		}
 	}
+
+	for _, format := range []string{"json", "table"} {
+		t.Run("empty body "+format, func(t *testing.T) {
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return cloudKitJSONResponse(http.StatusNoContent, ""), nil
+			})
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport,
+				"cloudkit", "telemetry", "usage",
+				"--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "production",
+				"--output", format,
+			)
+			if err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			if format == "json" && strings.TrimSpace(stdout) != "null" {
+				t.Fatalf("stdout = %q, want null", stdout)
+			}
+		})
+	}
 }

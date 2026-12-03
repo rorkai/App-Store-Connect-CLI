@@ -116,6 +116,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if format == "json" {
+				return printRaw(d, raw, format, *output.Pretty, nil, nil)
+			}
 			rows, err := telemetryRows(raw)
 			if err != nil {
 				return fmt.Errorf("decode CloudKit telemetry: %w", err)
@@ -129,13 +132,16 @@ Examples:
 // of points; nested objects such as countPerOperationType or monthView name
 // their series with dotted paths.
 func telemetryRows(raw json.RawMessage) ([][]string, error) {
+	rows := [][]string{}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return rows, nil
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var body any
 	if err := decoder.Decode(&body); err != nil {
 		return nil, err
 	}
-	rows := [][]string{}
 	var walk func(path string, v any)
 	walk = func(path string, v any) {
 		switch typed := v.(type) {
