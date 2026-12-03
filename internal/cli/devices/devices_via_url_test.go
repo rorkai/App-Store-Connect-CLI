@@ -730,4 +730,11 @@ func TestDeviceURLRejectsTerminalSequencesAndNeutralizesFormulas(t *testing.T) {
 	if !strings.Contains(content, "iPhone 16 Pro") {
 		t.Fatalf("expected ordinary name to remain intact, got %q", content)
 	}
+	roundTrip, err := readDeviceBatchTSVFromReader(newTestDeps(), strings.NewReader(content), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roundTrip) != 2 || roundTrip[0].Name != records[0].Name || roundTrip[1].Name != records[1].Name {
+		t.Fatalf("register-batch read %+v, want the names that were written", roundTrip)
+	}
 }

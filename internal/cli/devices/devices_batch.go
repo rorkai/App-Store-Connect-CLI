@@ -297,7 +297,7 @@ func parseDeviceBatchRow(d *shared.Deps, row []string, line int, defaultPlatform
 	if udid == "" || normalizeDeviceUDIDForComparison(udid) == "" {
 		return deviceBatchRecord{}, fmt.Errorf("line %d: device UDID is required", line)
 	}
-	name := strings.TrimSpace(row[1])
+	name := strings.TrimSpace(unneutralizeSpreadsheetCell(strings.TrimSpace(row[1])))
 	if name == "" {
 		return deviceBatchRecord{}, fmt.Errorf("line %d: device name is required", line)
 	}
