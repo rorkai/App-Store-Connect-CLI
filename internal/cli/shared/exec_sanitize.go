@@ -7,24 +7,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 )
 
 const execStderrTruncatedSuffix = "\n... (truncated)"
-
-var sensitiveExecEnvExactKeys = map[string]struct{}{
-	"ASC_PRIVATE_KEY":           {},
-	"ASC_PRIVATE_KEY_B64":       {},
-	"ASC_BEARER_TOKEN":          {},
-	"ASC_BEARER_TOKEN_COMMAND":  {},
-	"ASC_SIGNING_SYNC_PASSWORD": {},
-	"ASC_WEB_SESSION":           {},
-	"ASC_WEB_BROKER_TOKEN":      {},
-}
-
-var sensitiveExecEnvPrefixes = []string{
-	"ASC_STOREKIT_",
-	"ASC_ADS_",
-}
 
 // SanitizedExecEnvironment returns os.Environ() with ASC credential variables
 // (and any caller-specified extra keys such as a webhook HMAC secret env var)
@@ -61,18 +48,12 @@ func filterExecEnvironment(environ []string, caseInsensitive bool, extraStripKey
 }
 
 func isSensitiveExecEnvKey(key string, caseInsensitive bool, extra map[string]struct{}) bool {
-	upper := strings.ToUpper(key)
-	if _, ok := sensitiveExecEnvExactKeys[upper]; ok && (caseInsensitive || key == upper) {
+	if credentialenv.IsSensitive(key) {
 		return true
-	}
-	for _, prefix := range sensitiveExecEnvPrefixes {
-		if strings.HasPrefix(key, prefix) || (caseInsensitive && strings.HasPrefix(upper, prefix)) {
-			return true
-		}
 	}
 	lookup := key
 	if caseInsensitive {
-		lookup = upper
+		lookup = strings.ToUpper(key)
 	}
 	_, stripExtra := extra[lookup]
 	return stripExtra

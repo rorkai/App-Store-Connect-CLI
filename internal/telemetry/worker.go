@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 )
 
 const (
@@ -196,31 +198,7 @@ func maintenanceWorkerEnvironment(environment []string) []string {
 }
 
 func isSensitiveTelemetryWorkerEnvKey(name string) bool {
-	for _, exact := range []string{
-		"ASC_WEB_SESSION",
-		"ASC_WEB_BROKER_TOKEN",
-		"ASC_PRIVATE_KEY",
-		"ASC_PRIVATE_KEY_B64",
-		"ASC_PRIVATE_KEY_PATH",
-		"ASC_BEARER_TOKEN",
-		"ASC_BEARER_TOKEN_COMMAND",
-		"ASC_KEY_ID",
-		"ASC_ISSUER_ID",
-		"ASC_SIGNING_SYNC_PASSWORD",
-		"ASC_ENCRYPTION_KEY",
-		"ASC_VENDOR_NUMBER",
-	} {
-		if strings.EqualFold(name, exact) {
-			return true
-		}
-	}
-	upper := strings.ToUpper(strings.TrimSpace(name))
-	for _, prefix := range []string{"ASC_PRIVATE_KEY", "ASC_BEARER_TOKEN", "ASC_WEB_", "ASC_STOREKIT_", "ASC_ADS_"} {
-		if strings.HasPrefix(upper, prefix) {
-			return true
-		}
-	}
-	return false
+	return credentialenv.IsSensitive(name) || strings.EqualFold(strings.TrimSpace(name), "ASC_VENDOR_NUMBER")
 }
 
 func setEnvironmentValue(environment []string, key, value string) []string {

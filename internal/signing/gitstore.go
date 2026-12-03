@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/credentialenv"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
@@ -574,7 +575,7 @@ func (e gitConfigProbeError) Unwrap() error { return e.err }
 
 func newGitCommand(ctx context.Context, dir string, args ...string) (*exec.Cmd, error) {
 	environment := gitEnvironmentWithoutRepositorySelectors(os.Environ(), runtime.GOOS)
-	environment = gitEnvironmentWithoutSigningSyncPasswords(environment, runtime.GOOS)
+	environment = gitEnvironmentWithoutCredentials(environment)
 	coreSSHCommandConfigured := false
 	if gitCommandMayUseSSH(args) && !hasGitSSHEnvironmentOverride(environment, runtime.GOOS) {
 		var err error
@@ -597,47 +598,16 @@ func newGitCommand(ctx context.Context, dir string, args ...string) (*exec.Cmd, 
 	return cmd, nil
 }
 
-var gitSigningSyncPasswordEnvironmentKeys = []string{
-	"ASC_SIGNING_SYNC_PASSWORD",
-	"ASC_PRIVATE_KEY",
-	"ASC_PRIVATE_KEY_B64",
-	"ASC_BEARER_TOKEN",
-	"ASC_BEARER_TOKEN_COMMAND",
-	"ASC_WEB_SESSION",
-	"ASC_WEB_BROKER_TOKEN",
-}
-
-var gitSensitiveEnvironmentPrefixes = []string{
-	"ASC_STOREKIT_",
-	"ASC_ADS_",
-}
-
-func gitEnvironmentWithoutSigningSyncPasswords(environment []string, goos string) []string {
-	caseInsensitive := goos == "windows"
-	for _, key := range gitSigningSyncPasswordEnvironmentKeys {
-		environment = removeCommandEnvironmentValue(environment, key, caseInsensitive)
-	}
+func gitEnvironmentWithoutCredentials(environment []string) []string {
 	filtered := make([]string, 0, len(environment))
 	for _, entry := range environment {
-		entryKey, _, ok := strings.Cut(entry, "=")
-		if ok && hasSensitiveGitEnvironmentPrefix(entryKey, caseInsensitive) {
+		entryKey, _, _ := strings.Cut(entry, "=")
+		if credentialenv.IsSensitive(entryKey) {
 			continue
 		}
 		filtered = append(filtered, entry)
 	}
 	return filtered
-}
-
-func hasSensitiveGitEnvironmentPrefix(entryKey string, caseInsensitive bool) bool {
-	for _, prefix := range gitSensitiveEnvironmentPrefixes {
-		if strings.HasPrefix(entryKey, prefix) {
-			return true
-		}
-		if caseInsensitive && len(entryKey) >= len(prefix) && strings.EqualFold(entryKey[:len(prefix)], prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 var gitRepositorySelectorEnvironmentKeys = []string{
