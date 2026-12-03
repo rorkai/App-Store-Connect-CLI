@@ -15,6 +15,9 @@ The command no longer receives:
 | `ASC_WEB_*` | Apple ID web session, password, and security-key PIN |
 | `ASC_STOREKIT_*` | App Store Server API credentials |
 | `ASC_ADS_*` | Apple Ads credentials |
+| `ASC_S3_*` | S3 credentials for distribution uploads |
+| `ASC_DEMO_ACCOUNT_PASSWORD` | App Review demo account password |
+| `ASC_SLACK_WEBHOOK`, `ASC_DISCORD_WEBHOOK`, `ASC_TEAMS_WEBHOOK`, `ASC_NOTIFY_WEBHOOK` | Notification webhook URLs, which carry their own token |
 | `ASC_SIGNING_SYNC_PASSWORD`, `ASC_ENCRYPTION_KEY` | Signing sync and config encryption secrets |
 | The variable named by `webhooks serve --secret-env` | Webhook signing secret |
 

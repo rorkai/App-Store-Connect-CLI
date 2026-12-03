@@ -13,6 +13,9 @@ func TestFilterExecEnvironmentStripsCredentials(t *testing.T) {
 		"ASC_WEB_SECURITY_KEY_PIN=1234",
 		"ASC_PRIVATE_KEY_B64=cGVt",
 		"ASC_STOREKIT_PRIVATE_KEY=sk",
+		"ASC_S3_SECRET_ACCESS_KEY=s3",
+		"ASC_DEMO_ACCOUNT_PASSWORD=demo",
+		"ASC_SLACK_WEBHOOK=https://hooks.slack.com/services/T/B/x",
 		"HOOK_SECRET=hmac",
 	}, false, "HOOK_SECRET")
 	want := []string{"PATH=/usr/bin", "ASC_APP_ID=123"}
