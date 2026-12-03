@@ -9,7 +9,7 @@ shell code.
 | --- | --- | --- |
 | Plain, single-quoted, or double-quoted shell text | Quoted for that context | Unchanged |
 | Inside `$(...)`, `$((...))`, or `${#var}` on the same line | Quoted | Unchanged |
-| Body of a quoted heredoc (`<<'EOF'`) | Quoted | Quoted; fails if a line of the value equals the delimiter |
+| Body of a quoted heredoc (`<<'EOF'`) | Quoted, but the quotes were literal inside the body's own double quotes | Escaped for its place in the body read as shell, so a script fed to `bash` or `ssh` stays safe; fails if a line of the value equals the delimiter |
 | Body of an unquoted heredoc (`<<EOF`) | Quoted, but the shell still expanded `$(...)` in it | Fails: quote the delimiter or pass the value through step `env` |
 | Inside backticks or `$'...'` | Quoted, but a backtick or backslash in the value could end the quoting | Fails: use `$(...)` or pass the value through step `env` |
 | After `#` in a comment | Quoted | Fails |
