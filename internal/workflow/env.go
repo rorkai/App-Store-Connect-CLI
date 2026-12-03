@@ -19,8 +19,7 @@ import (
 var shellWaitDelay = 5 * time.Second
 
 // Shells evaluate startup/instrumentation variables for non-interactive runs;
-// never inherit or allow callers to provide them because workflow params and env
-// are untrusted input.
+// workflow params and env are untrusted input, so they may not set them.
 const (
 	bashEnvKey        = "BASH_ENV"
 	bashFuncEnvPrefix = "BASH_FUNC_"
@@ -155,7 +154,9 @@ func buildEnvSlice(env map[string]string) []string {
 	for _, entry := range inherited {
 		rawKey, _, _ := strings.Cut(entry, "=")
 		key := environmentKey(rawKey)
-		if isBlockedShellStartupEnvKey(rawKey) {
+		// The operator's environment is trusted; only BASH_ENV is dropped so a
+		// step's shell does not source it.
+		if key == bashEnvKey {
 			continue
 		}
 		if _, replaced := overrides[key]; !replaced {
