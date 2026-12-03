@@ -688,4 +688,13 @@ func TestCloudKitLogsQueryPaginateFollowsNextKey(t *testing.T) {
 	if strings.TrimSpace(stdout) != want {
 		t.Fatalf("stdout = %q, want %q", stdout, want)
 	}
+
+	nullBody := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return cloudKitJSONResponse(http.StatusOK, `null`), nil
+	})
+	_, _, err = runRootWithHTTPTransport(t, nil, nullBody,
+		"cloudkit", "logs", "query", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--paginate", "--output", "json")
+	if err == nil || !strings.Contains(err.Error(), "decode CloudKit response") {
+		t.Fatalf("null page error = %v, want decode error", err)
+	}
 }
