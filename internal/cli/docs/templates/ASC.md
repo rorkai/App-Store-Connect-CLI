@@ -193,6 +193,7 @@ Use `asc <command> --help` for subcommands and flags.
 - `catalog` - Plan and reconcile a product catalog from a JSON file.
 - `iap` - Manage in-app purchases.
 - `storekit` - Manage StoreKit server APIs with dedicated In-App Purchase API keys.
+- `cloudkit` - Manage CloudKit container schemas.
 - `app-events` - Manage App Store in-app events.
 - `subscriptions` - Manage subscription groups and subscriptions.
 - `submit` - Submission lifecycle tools; use `validate` for readiness and `publish appstore --submit` to ship.

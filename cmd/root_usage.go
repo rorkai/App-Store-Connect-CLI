@@ -37,7 +37,7 @@ var rootUsageGroups = []rootCommandGroup{
 			"routing-coverage", "pricing", "pre-orders", "categories", "age-rating",
 			"accessibility", "encryption", "eula", "agreements", "app-clips",
 			"android-ios-mapping", "marketplace", "alternative-distribution",
-			"nominations", "game-center",
+			"nominations", "game-center", "cloudkit",
 		},
 	},
 	{

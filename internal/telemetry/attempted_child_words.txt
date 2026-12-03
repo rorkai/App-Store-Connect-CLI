@@ -75,6 +75,7 @@ challenges
 change-history
 ci-product
 clear-history
+cloudkit
 commands
 compare
 compile

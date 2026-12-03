@@ -8,6 +8,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
@@ -74,7 +75,7 @@ func ExitCodeFromError(err error) int {
 		errors.Is(err, webcore.ErrTwoFactorCodeRejected) {
 		return ExitAuth
 	}
-	if errors.Is(err, appleads.ErrOAuthCredentialsRejected) || errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, storekit.ErrMissingCredentials) {
+	if errors.Is(err, appleads.ErrOAuthCredentialsRejected) || errors.Is(err, appleads.ErrMissingCredentials) || errors.Is(err, storekit.ErrMissingCredentials) || errors.Is(err, cloudkit.ErrMissingCredentials) {
 		return ExitAuth
 	}
 	if errors.Is(err, asc.ErrNotFound) {

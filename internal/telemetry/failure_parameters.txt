@@ -191,6 +191,7 @@
 --clear-subtitle
 --client-id
 --clip-id
+--cloudkit-profile
 --code
 --code-coverage
 --common-name
@@ -207,6 +208,7 @@
 --contact-first-name
 --contact-last-name
 --contact-phone
+--container
 --container-file-path
 --contains-proprietary-cryptography
 --contains-third-party-cryptography
@@ -1065,6 +1067,7 @@
 --to-locales
 --to-version
 --token
+--token-stdin
 --traffic-proportion
 --transaction-id
 --treatment-id
