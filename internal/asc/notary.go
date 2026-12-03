@@ -550,7 +550,9 @@ func uploadSinglePartToS3(ctx context.Context, creds S3Credentials, data io.Read
 
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := newNotaryS3HTTPClient().Do(req)
+	client := newNotaryS3HTTPClient()
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("S3 upload failed: %w", err)
 	}
@@ -571,21 +573,23 @@ func uploadMultipartToS3(ctx context.Context, creds S3Credentials, data io.Reade
 	}
 
 	host := fmt.Sprintf("%s.s3.%s.amazonaws.com", creds.Bucket, notaryS3Region)
-	uploadID, err := createMultipartUpload(ctx, host, encodedPath, creds, contentType)
+	client := newNotaryS3HTTPClient()
+	defer client.CloseIdleConnections()
+	uploadID, err := createMultipartUpload(ctx, client, host, encodedPath, creds, contentType)
 	if err != nil {
 		return err
 	}
 
-	parts, err := uploadMultipartParts(ctx, host, encodedPath, creds, uploadID, data, contentLength)
+	parts, err := uploadMultipartParts(ctx, client, host, encodedPath, creds, uploadID, data, contentLength)
 	if err != nil {
-		if abortErr := abortMultipartUpload(ctx, host, encodedPath, creds, uploadID); abortErr != nil {
+		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
 			return fmt.Errorf("%w (abort failed: %w)", err, abortErr)
 		}
 		return err
 	}
 
-	if err := completeMultipartUpload(ctx, host, encodedPath, creds, uploadID, parts); err != nil {
-		if abortErr := abortMultipartUpload(ctx, host, encodedPath, creds, uploadID); abortErr != nil {
+	if err := completeMultipartUploadWithClient(ctx, client, host, encodedPath, creds, uploadID, parts); err != nil {
+		if abortErr := abortMultipartUpload(ctx, client, host, encodedPath, creds, uploadID); abortErr != nil {
 			return fmt.Errorf("%w (abort failed: %w)", err, abortErr)
 		}
 		return err
@@ -599,7 +603,7 @@ type s3CompletedPart struct {
 	ETag       string
 }
 
-func uploadMultipartParts(ctx context.Context, host, encodedPath string, creds S3Credentials, uploadID string, data io.Reader, contentLength int64) ([]s3CompletedPart, error) {
+func uploadMultipartParts(ctx context.Context, client *http.Client, host, encodedPath string, creds S3Credentials, uploadID string, data io.Reader, contentLength int64) ([]s3CompletedPart, error) {
 	partSize := calculateMultipartPartSize(contentLength)
 	partCount := int((contentLength + partSize - 1) / partSize)
 	if partCount > notaryS3MaxParts {
@@ -621,7 +625,7 @@ func uploadMultipartParts(ctx context.Context, host, encodedPath string, creds S
 			return nil, fmt.Errorf("read upload part %d: %w", partNumber, err)
 		}
 
-		etag, err := uploadMultipartPart(ctx, host, encodedPath, creds, uploadID, partNumber, partBytes)
+		etag, err := uploadMultipartPart(ctx, client, host, encodedPath, creds, uploadID, partNumber, partBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -636,7 +640,7 @@ func uploadMultipartParts(ctx context.Context, host, encodedPath string, creds S
 	return parts, nil
 }
 
-func createMultipartUpload(ctx context.Context, host, encodedPath string, creds S3Credentials, contentType string) (string, error) {
+func createMultipartUpload(ctx context.Context, client *http.Client, host, encodedPath string, creds S3Credentials, contentType string) (string, error) {
 	query := url.Values{}
 	query.Set("uploads", "")
 	rawQuery := encodeS3Query(query)
@@ -661,7 +665,7 @@ func createMultipartUpload(ctx context.Context, host, encodedPath string, creds 
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := newNotaryS3HTTPClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("create multipart upload failed: %w", err)
 	}
@@ -684,7 +688,7 @@ func createMultipartUpload(ctx context.Context, host, encodedPath string, creds 
 	return result.UploadID, nil
 }
 
-func uploadMultipartPart(ctx context.Context, host, encodedPath string, creds S3Credentials, uploadID string, partNumber int, partBytes []byte) (string, error) {
+func uploadMultipartPart(ctx context.Context, client *http.Client, host, encodedPath string, creds S3Credentials, uploadID string, partNumber int, partBytes []byte) (string, error) {
 	query := url.Values{}
 	query.Set("partNumber", fmt.Sprintf("%d", partNumber))
 	query.Set("uploadId", uploadID)
@@ -707,7 +711,7 @@ func uploadMultipartPart(ctx context.Context, host, encodedPath string, creds S3
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := newNotaryS3HTTPClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("upload part %d failed: %w", partNumber, err)
 	}
@@ -723,10 +727,6 @@ func uploadMultipartPart(ctx context.Context, host, encodedPath string, creds S3
 	}
 
 	return etag, nil
-}
-
-func completeMultipartUpload(ctx context.Context, host, encodedPath string, creds S3Credentials, uploadID string, parts []s3CompletedPart) error {
-	return completeMultipartUploadWithClient(ctx, newNotaryS3HTTPClient(), host, encodedPath, creds, uploadID, parts)
 }
 
 func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Client, host, encodedPath string, creds S3Credentials, uploadID string, parts []s3CompletedPart) error {
@@ -833,7 +833,7 @@ func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Cli
 	return nil
 }
 
-func abortMultipartUpload(ctx context.Context, host, encodedPath string, creds S3Credentials, uploadID string) error {
+func abortMultipartUpload(ctx context.Context, client *http.Client, host, encodedPath string, creds S3Credentials, uploadID string) error {
 	query := url.Values{}
 	query.Set("uploadId", uploadID)
 	rawQuery := encodeS3Query(query)
@@ -855,7 +855,7 @@ func abortMultipartUpload(ctx context.Context, host, encodedPath string, creds S
 	}
 	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := newNotaryS3HTTPClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("abort multipart upload failed: %w", err)
 	}
