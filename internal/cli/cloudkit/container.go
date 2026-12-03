@@ -116,6 +116,11 @@ func containerReadCommand(d *shared.Deps, read containerRead) *ffcli.Command {
 					return d.RequiredFlag("--" + read.idFlag)
 				}
 			}
+			for _, segment := range [][2]string{{"--team-id", cleanTeam}, {"--container", cleanContainer}, {"--" + read.idFlag, cleanID}} {
+				if segment[1] == "." || segment[1] == ".." {
+					return d.UsageErrorf("%s must not be \".\" or \"..\"", segment[0])
+				}
+			}
 			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
 			if err != nil {
 				return err

@@ -584,6 +584,26 @@ func TestCloudKitContainerReadsRejectInvalidFlagsBeforeRequest(t *testing.T) {
 			args:       []string{"cloudkit", "tokens", "list", "--team-id", "TEAM123", "--container", "iCloud.com.example.app"},
 			wantStderr: "Error: --environment is required",
 		},
+		{
+			name:       "dot-dot team",
+			args:       []string{"cloudkit", "members", "list", "--team-id", "..", "--container", "iCloud.com.example.app"},
+			wantStderr: `Error: --team-id must not be "." or ".."`,
+		},
+		{
+			name:       "dot container",
+			args:       []string{"cloudkit", "settings", "view", "--team-id", "TEAM123", "--container", ".", "--environment", "development"},
+			wantStderr: `Error: --container must not be "." or ".."`,
+		},
+		{
+			name:       "dot-dot role ID",
+			args:       []string{"cloudkit", "roles", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--id", ".."},
+			wantStderr: `Error: --id must not be "." or ".."`,
+		},
+		{
+			name:       "dot record type name",
+			args:       []string{"cloudkit", "record-types", "view", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development", "--name", "."},
+			wantStderr: `Error: --name must not be "." or ".."`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
