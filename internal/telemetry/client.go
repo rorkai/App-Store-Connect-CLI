@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	DefaultEndpoint = "https://rork.com/cf-api/asc/v1/events"
+	DefaultEndpoint = "https://telemetry.rork.com/v1/asc/events"
 	endpointEnvVar  = "ASC_TELEMETRY_ENDPOINT"
 	maxSendDuration = 3 * time.Second
 )

@@ -18,8 +18,8 @@ func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error)
 	return fn(request)
 }
 
-func TestDefaultEndpointUsesExistingRorkAPIRoute(t *testing.T) {
-	const want = "https://rork.com/cf-api/asc/v1/events"
+func TestDefaultEndpointUsesTelemetryWorker(t *testing.T) {
+	const want = "https://telemetry.rork.com/v1/asc/events"
 	if DefaultEndpoint != want {
 		t.Fatalf("DefaultEndpoint = %q, want %q", DefaultEndpoint, want)
 	}
