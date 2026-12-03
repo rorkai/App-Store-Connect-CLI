@@ -761,6 +761,11 @@ func (e *APIError) Error() string {
 	return strings.Join(parts, ": ")
 }
 
+// HTTPStatusCode reports the response status for exit codes and telemetry.
+func (e *APIError) HTTPStatusCode() int {
+	return e.StatusCode
+}
+
 // Unwrap classifies a rejected server-to-server key as ErrServerKey.
 func (e *APIError) Unwrap() error {
 	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusMisdirectedRequest {

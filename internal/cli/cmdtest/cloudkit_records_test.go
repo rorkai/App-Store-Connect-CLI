@@ -186,6 +186,24 @@ func TestCloudKitRecordsQuerySendsSignedQuery(t *testing.T) {
 	}
 }
 
+func TestCloudKitRecordsQueryMapsHTTPStatusToExitCode(t *testing.T) {
+	setupCloudKitServerKey(t)
+	fake := &ckFake{t: t, respond: func(string, int, []byte) (int, string) {
+		return http.StatusNotFound, `{"uuid":"u1","serverErrorCode":"NOT_FOUND","reason":"Container not found"}`
+	}}
+
+	_, _, err := runRootWithHTTPTransport(t, nil, fake,
+		"cloudkit", "records", "query",
+		"--container", "iCloud.com.example.app",
+		"--environment", "production",
+		"--type", "Article",
+		"--output", "json",
+	)
+	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitNotFound {
+		t.Fatalf("exit = %d, want %d (err=%v)", got, rootcmd.ExitNotFound, err)
+	}
+}
+
 func TestCloudKitRecordsQueryPaginatesAndKeepsInt64Exact(t *testing.T) {
 	setupCloudKitServerKey(t)
 	fake := &ckFake{t: t, respond: func(_ string, call int, body []byte) (int, string) {
