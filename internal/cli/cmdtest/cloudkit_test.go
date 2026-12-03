@@ -598,12 +598,14 @@ func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
 
 // Request and response keys follow the CKDBLogsRequestBody and
 // CKDBLogsResponseBody types reflected from cktool; the endpoint is undocumented.
+// PRIVATE and PUBLIC are cktool's CKDatabaseType values; the example-* values
+// are opaque placeholders because cktool does not list the logs vocabularies.
 func TestCloudKitLogsQueryRequestWiringUnderReadOnly(t *testing.T) {
 	isolateCloudKitEnv(t)
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
 	t.Setenv("ASC_READ_ONLY", "1")
 
-	body := `{"logs":[{"time":"2026-12-01T10:00:00Z","database":"PRIVATE","operationType":"RecordQuery","executionTimeMs":12,"requestId":"req-1"}],"totalCount":1,"nextKey":"k1"}`
+	body := `{"logs":[{"time":"2026-12-01T10:00:00Z","database":"PRIVATE","operationType":"example-operation-type","requestId":"req-1"}],"totalCount":1,"nextKey":"k1"}`
 	requests := 0
 	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
@@ -618,7 +620,7 @@ func TestCloudKitLogsQueryRequestWiringUnderReadOnly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read body: %v", err)
 		}
-		want := `{"earliestTime":"2026-12-01T00:00:00Z","latestTime":"2026-12-02T00:00:00Z","database":"PRIVATE","userId":"_abc","operationType":"RecordQuery","error":"NOT_FOUND"}`
+		want := `{"earliestTime":"2026-12-01T00:00:00Z","latestTime":"2026-12-02T00:00:00Z","database":"PRIVATE","userId":"_abc","operationType":"example-operation-type","error":"example-error"}`
 		if string(payload) != want {
 			t.Fatalf("body = %s, want %s", payload, want)
 		}
@@ -632,9 +634,9 @@ func TestCloudKitLogsQueryRequestWiringUnderReadOnly(t *testing.T) {
 		"--since", "2026-12-01T00:00:00Z",
 		"--until", "2026-12-02T00:00:00Z",
 		"--database", "PRIVATE",
-		"--operation-type", "RecordQuery",
+		"--operation-type", "example-operation-type",
 		"--user-id", "_abc",
-		"--error", "NOT_FOUND",
+		"--error", "example-error",
 		"--limit", "50",
 		"--output", "json",
 	)
