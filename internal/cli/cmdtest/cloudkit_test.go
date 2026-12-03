@@ -556,9 +556,9 @@ func TestCloudKitManagementTokenMissingOrRejectedExitsAuth(t *testing.T) {
 				if !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("%v: err = %v, want %q", args, err, tc.wantErr)
 				}
-			}
-			if !errors.Is(err, cloudkit.ErrManagementAPIAuth) || errors.Is(err, cloudkit.ErrManagementToken) {
-				t.Fatalf("err = %v, want ErrManagementAPIAuth without the cktool ErrManagementToken", err)
+				if !errors.Is(err, cloudkit.ErrManagementAPIAuth) || errors.Is(err, cloudkit.ErrManagementToken) {
+					t.Fatalf("%v: err = %v, want ErrManagementAPIAuth without the cktool ErrManagementToken", args, err)
+				}
 			}
 			if tc.token == "" && requests != 0 {
 				t.Fatalf("requests = %d without a token, want 0", requests)
