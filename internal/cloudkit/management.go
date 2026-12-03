@@ -35,8 +35,14 @@ func NewManagementClient(transport http.RoundTripper) (*ManagementClient, error)
 		return nil, fmt.Errorf("%w: set %s", ErrManagementAPIAuth, envManagementToken)
 	}
 	return &ManagementClient{
-		token:      token,
-		httpClient: &http.Client{Timeout: asc.ResolveTimeout(), Transport: transport},
+		token: token,
+		httpClient: &http.Client{
+			Timeout:   asc.ResolveTimeout(),
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
 }
 

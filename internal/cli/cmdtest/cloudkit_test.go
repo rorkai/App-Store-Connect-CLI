@@ -7,6 +7,8 @@ import (
 	"flag"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -487,6 +489,41 @@ func TestCloudKitContainersListPaginateFollowsNextKey(t *testing.T) {
 	_, _, err = runRootWithHTTPTransport(t, nil, nullBody, "cloudkit", "containers", "list", "--team-id", "TEAM123", "--paginate", "--output", "json")
 	if err == nil || !strings.Contains(err.Error(), "decode CloudKit response") {
 		t.Fatalf("null page error = %v, want decode error", err)
+	}
+}
+
+func TestCloudKitManagementClientDoesNotFollowRedirects(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var leaked []string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = append(leaked, r.Header.Get("X-Apple-CloudKit-Management-Token"))
+		_, _ = io.WriteString(w, `{"teams":[]}`)
+	}))
+	t.Cleanup(target.Close)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(origin.Close)
+	originURL, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host == "api.icloud.apple.com" {
+			req = req.Clone(req.Context())
+			req.URL.Scheme, req.URL.Host = originURL.Scheme, originURL.Host
+		}
+		return http.DefaultTransport.RoundTrip(req)
+	})
+
+	_, _, err = runRootWithHTTPTransport(t, nil, transport, "cloudkit", "teams", "list", "--output", "json")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 307") {
+		t.Fatalf("err = %v, want the unfollowed HTTP 307", err)
+	}
+	if len(leaked) != 0 {
+		t.Fatalf("redirect target received %d request(s) with token headers %q", len(leaked), leaked)
 	}
 }
 
