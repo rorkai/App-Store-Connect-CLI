@@ -332,7 +332,9 @@ func (r *webhookServeRuntime) startWorkers(ctx context.Context) {
 	if eventQueue == nil {
 		return
 	}
-	r.workerCtx = ctx
+	// Queued events were already answered 202 and will not be redelivered, so
+	// shutdown drains them to completion; execTimeout still bounds each run.
+	r.workerCtx = context.WithoutCancel(ctx)
 
 	workerCount := r.workerCount
 	if workerCount < 1 {
