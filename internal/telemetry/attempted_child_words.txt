@@ -81,6 +81,7 @@ compare
 compile
 completion
 config
+containers
 content
 content-rights
 count

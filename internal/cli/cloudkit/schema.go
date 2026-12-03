@@ -18,8 +18,8 @@ func schemaCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "schema",
 		ShortUsage: "asc cloudkit schema <subcommand> [flags]",
-		ShortHelp:  "Export, validate, import, and diff CloudKit schemas.",
-		LongHelp: `Export, validate, import, and diff CloudKit .ckdb schema files.
+		ShortHelp:  "Export, validate, import, diff, and reset CloudKit schemas.",
+		LongHelp: `Export, validate, import, diff, and reset CloudKit .ckdb schemas.
 
 Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
 management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
@@ -29,7 +29,8 @@ Examples:
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
-  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production`,
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
+  asc cloudkit schema reset --team-id TEAM123 --container iCloud.com.example.app --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -37,6 +38,7 @@ Examples:
 			schemaValidateCommand(d),
 			schemaImportCommand(d),
 			schemaDiffCommand(d),
+			schemaResetCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
@@ -402,6 +404,73 @@ Examples:
 				return fmt.Errorf("cloudkit schema diff: %s and %s schemas differ (%d added, %d removed lines)", diff.From, diff.To, diff.AddedLines, diff.RemovedLines)
 			}
 			return nil
+		},
+	}
+}
+
+type schemaResetResult struct {
+	Container   string `json:"container"`
+	Environment string `json:"environment"`
+	Reset       bool   `json:"reset"`
+	Message     string `json:"message,omitempty"`
+}
+
+func schemaResetCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema reset", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier")
+	confirm := fs.Bool("confirm", false, "Confirm resetting the development schema and deleting all development data")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "reset",
+		ShortUsage: "asc cloudkit schema reset --team-id ID --container ID --confirm",
+		ShortHelp:  "Reset the development schema to production and delete development data.",
+		LongHelp: `Reset a CloudKit container's development schema to match production and
+delete all data in the development environment. This cannot be undone.
+
+Wraps cktool reset-schema. Production is not changed.
+
+Examples:
+  asc cloudkit schema reset --team-id TEAM123 --container iCloud.com.example.app --confirm`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if err := d.RequireConfirm(*confirm); err != nil {
+				return err
+			}
+
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			msg, err := cloudkitcore.ResetSchema(reqCtx, cleanTeam, cleanContainer)
+			if err != nil {
+				return err
+			}
+			result := schemaResetResult{
+				Container:   cleanContainer,
+				Environment: "development",
+				Reset:       true,
+				Message:     msg,
+			}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Container", "Environment", "Reset"},
+				[][]string{{result.Container, result.Environment, "true"}},
+			)
 		},
 	}
 }

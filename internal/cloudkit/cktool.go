@@ -138,3 +138,25 @@ func ImportSchema(ctx context.Context, teamID, containerID, environment, filePat
 	}
 	return msg, nil
 }
+
+// ResetSchema resets a container's development schema to match production and
+// deletes all development data, using cktool reset-schema.
+func ResetSchema(ctx context.Context, teamID, containerID string) (string, error) {
+	if err := readonly.Check(ctx, http.MethodPost, readonly.Target(fmt.Sprintf("cktool reset-schema %s (development)", strings.TrimSpace(containerID)))); err != nil {
+		return "", err
+	}
+	args := []string{
+		"reset-schema",
+		"--team-id", strings.TrimSpace(teamID),
+		"--container-id", strings.TrimSpace(containerID),
+	}
+	stdout, stderr, err := execCKTool(ctx, args)
+	if err != nil {
+		return "", err
+	}
+	msg := strings.TrimSpace(stdout)
+	if msg == "" {
+		msg = strings.TrimSpace(stderr)
+	}
+	return msg, nil
+}

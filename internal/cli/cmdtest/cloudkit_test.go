@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -379,5 +380,160 @@ func TestCloudKitSchemaDiffEnvAndFile(t *testing.T) {
 		"--to", "production",
 	); err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
 		t.Fatalf("oversized diff error = %v, want size limit error", err)
+	}
+}
+
+func cloudKitJSONResponse(status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+// Response bodies follow the TeamsResponse and ContainersResponse types of
+// Apple's CKTool JS client (@apple/cktool.api.base 1.3.2).
+func TestCloudKitManagementListRequestWiring(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantPath  string
+		wantQuery string
+		body      string
+	}{
+		{
+			name:     "teams list",
+			args:     []string{"cloudkit", "teams", "list", "--output", "json"},
+			wantPath: "/users/current/teams",
+			body:     `{"teams":[{"teamId":"TEAM123","teamName":"Example Team"}],"recentTeamId":"TEAM123"}`,
+		},
+		{
+			name:      "containers list",
+			args:      []string{"cloudkit", "containers", "list", "--team-id", "TEAM123", "--limit", "5", "--output", "json"},
+			wantPath:  "/teams/TEAM123/containers",
+			wantQuery: "limit=5",
+			body:      `{"containers":[{"id":"iCloud.com.example.app","teamId":"TEAM123","name":"Example","isHidden":false}],"nextKey":"k1"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "api.icloud.apple.com" || req.URL.Path != tc.wantPath || req.URL.RawQuery != tc.wantQuery {
+					t.Fatalf("request = %s %s, want GET https://api.icloud.apple.com%s?%s", req.Method, req.URL, tc.wantPath, tc.wantQuery)
+				}
+				if got := req.Header.Get("X-Apple-CloudKit-Management-Token"); got != "ck-mgmt-secret" {
+					t.Fatalf("management token header = %q", got)
+				}
+				if strings.Contains(req.URL.String(), "ck-mgmt-secret") {
+					t.Fatalf("token leaked into URL %q", req.URL)
+				}
+				return cloudKitJSONResponse(http.StatusOK, tc.body), nil
+			})
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
+			if err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			if requests != 1 {
+				t.Fatalf("requests = %d, want 1", requests)
+			}
+			if strings.TrimSpace(stdout) != tc.body {
+				t.Fatalf("stdout = %q, want Apple's body %q", stdout, tc.body)
+			}
+		})
+	}
+}
+
+func TestCloudKitContainersListPaginateFollowsNextKey(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var queries []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		queries = append(queries, req.URL.RawQuery)
+		if req.URL.Query().Get("startingAfterKey") == "" {
+			return cloudKitJSONResponse(http.StatusOK, `{"containers":[{"id":"iCloud.com.example.a","teamId":"TEAM123","name":"A"}],"recentContainers":[],"nextKey":"k1"}`), nil
+		}
+		return cloudKitJSONResponse(http.StatusOK, `{"containers":[{"id":"iCloud.com.example.b","teamId":"TEAM123","name":"B"}],"previousKey":"k0"}`), nil
+	})
+	stdout, _, err := runRootWithHTTPTransport(t, nil, transport, "cloudkit", "containers", "list", "--team-id", "TEAM123", "--paginate", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if !slices.Equal(queries, []string{"", "startingAfterKey=k1"}) {
+		t.Fatalf("queries = %q", queries)
+	}
+	want := `{"containers":[{"id":"iCloud.com.example.a","teamId":"TEAM123","name":"A"},{"id":"iCloud.com.example.b","teamId":"TEAM123","name":"B"}],"recentContainers":[]}`
+	if strings.TrimSpace(stdout) != want {
+		t.Fatalf("stdout = %q, want %q", stdout, want)
+	}
+}
+
+func TestCloudKitManagementTokenMissingOrRejectedExitsAuth(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		token   string
+		status  int
+		wantErr string
+	}{
+		{name: "missing token", wantErr: "set CLOUDKIT_MANAGEMENT_TOKEN"},
+		{name: "rejected token", token: "ck-mgmt-revoked", status: http.StatusUnauthorized, wantErr: "CloudKit management API HTTP 401: AUTHENTICATION_FAILED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", tc.token)
+			requests := 0
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				return cloudKitJSONResponse(tc.status, `{"code":401,"reason":"AUTHENTICATION_FAILED","message":"Authentication failed"}`), nil
+			})
+			_, _, err := runRootWithHTTPTransport(t, nil, transport, "cloudkit", "teams", "list", "--output", "json")
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitAuth {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitAuth, err)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+			if tc.token == "" && requests != 0 {
+				t.Fatalf("requests = %d without a token, want 0", requests)
+			}
+		})
+	}
+}
+
+func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
+	isolateCloudKitEnv(t)
+
+	var calls [][]string
+	restore := cloudkit.SetRunCKToolForTesting(func(_ context.Context, args, _ []string, _ io.Reader, _, _ io.Writer) error {
+		calls = append(calls, slices.Clone(args))
+		return nil
+	})
+	t.Cleanup(restore)
+	args := []string{"cloudkit", "schema", "reset", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--confirm", "--output", "json"}
+
+	t.Setenv("ASC_READ_ONLY", "1")
+	_, _, err := runRootWithDeps(t, nil, args...)
+	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitReadOnly {
+		t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitReadOnly, err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("cktool ran under ASC_READ_ONLY: %v", calls)
+	}
+
+	t.Setenv("ASC_READ_ONLY", "")
+	stdout, _, err := runRootWithDeps(t, nil, args...)
+	if err != nil {
+		t.Fatalf("reset error = %v", err)
+	}
+	want := []string{"reset-schema", "--team-id", "TEAM123", "--container-id", "iCloud.com.example.app"}
+	if len(calls) != 1 || !slices.Equal(calls[0], want) {
+		t.Fatalf("cktool calls = %v, want %v", calls, want)
+	}
+	if !strings.Contains(stdout, `"reset":true`) {
+		t.Fatalf("stdout = %q", stdout)
 	}
 }

@@ -1,0 +1,187 @@
+package cloudkit
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+)
+
+const managementTokenHelp = `Requires a CloudKit management token in CLOUDKIT_MANAGEMENT_TOKEN. Create one
+in CloudKit Console under Settings > Tokens & Keys.`
+
+func teamsCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit teams", flag.ExitOnError)
+	return &ffcli.Command{
+		Name:       "teams",
+		ShortUsage: "asc cloudkit teams <subcommand> [flags]",
+		ShortHelp:  "List teams the CloudKit management token can access.",
+		LongHelp: `List teams the CloudKit management token can access.
+
+` + managementTokenHelp + `
+
+Examples:
+  asc cloudkit teams list`,
+		FlagSet:     fs,
+		UsageFunc:   d.DefaultUsageFunc,
+		Subcommands: []*ffcli.Command{teamsListCommand(d)},
+		Exec: func(ctx context.Context, args []string) error {
+			return flag.ErrHelp
+		},
+	}
+}
+
+func teamsListCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit teams list", flag.ExitOnError)
+	output := d.BindOutputFlags(fs)
+	return &ffcli.Command{
+		Name:       "list",
+		ShortUsage: "asc cloudkit teams list [flags]",
+		ShortHelp:  "List teams the CloudKit management token can access.",
+		LongHelp: `List teams the CloudKit management token's user belongs to.
+
+JSON output is Apple's response body unchanged.
+
+` + managementTokenHelp + `
+
+Examples:
+  asc cloudkit teams list
+  asc cloudkit teams list --output json --pretty`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
+			if err != nil {
+				return err
+			}
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			raw, err := client.ListTeams(reqCtx)
+			if err != nil {
+				return err
+			}
+			var teams cloudkitcore.TeamsResponse
+			if err := json.Unmarshal(raw, &teams); err != nil {
+				return fmt.Errorf("decode CloudKit teams: %w", err)
+			}
+			headers := []string{"Team ID", "Name", "Type"}
+			rows := make([][]string, 0, len(teams.Teams))
+			for _, team := range teams.Teams {
+				rows = append(rows, []string{team.TeamID, team.TeamName, team.TeamType})
+			}
+			return printRaw(d, raw, format, *output.Pretty, headers, rows)
+		},
+	}
+}
+
+func containersCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit containers", flag.ExitOnError)
+	return &ffcli.Command{
+		Name:       "containers",
+		ShortUsage: "asc cloudkit containers <subcommand> [flags]",
+		ShortHelp:  "List a team's iCloud containers.",
+		LongHelp: `List a team's iCloud containers.
+
+` + managementTokenHelp + `
+
+Examples:
+  asc cloudkit containers list --team-id TEAM123`,
+		FlagSet:     fs,
+		UsageFunc:   d.DefaultUsageFunc,
+		Subcommands: []*ffcli.Command{containersListCommand(d)},
+		Exec: func(ctx context.Context, args []string) error {
+			return flag.ErrHelp
+		},
+	}
+}
+
+func containersListCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit containers list", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	limit := fs.Int("limit", 0, "Maximum containers per page (Apple's default when unset)")
+	paginate := fs.Bool("paginate", false, "Fetch every page")
+	output := d.BindOutputFlags(fs)
+	return &ffcli.Command{
+		Name:       "list",
+		ShortUsage: "asc cloudkit containers list --team-id ID [flags]",
+		ShortHelp:  "List a team's iCloud containers.",
+		LongHelp: `List a team's iCloud containers.
+
+JSON output is Apple's response body unchanged. With --paginate, the
+containers of every page are returned in one body without nextKey.
+
+` + managementTokenHelp + `
+
+Examples:
+  asc cloudkit containers list --team-id TEAM123
+  asc cloudkit containers list --team-id TEAM123 --paginate --output json`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if *limit < 0 {
+				return d.UsageError("--limit must be a positive number")
+			}
+			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
+			if err != nil {
+				return err
+			}
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			raw, err := client.ListContainers(reqCtx, cleanTeam, *limit, *paginate)
+			if err != nil {
+				return err
+			}
+			var page struct {
+				NextKey    string                   `json:"nextKey"`
+				Containers []cloudkitcore.Container `json:"containers"`
+			}
+			if err := json.Unmarshal(raw, &page); err != nil {
+				return fmt.Errorf("decode CloudKit containers: %w", err)
+			}
+			headers := []string{"Container", "Name", "Hidden"}
+			rows := make([][]string, 0, len(page.Containers))
+			for _, container := range page.Containers {
+				rows = append(rows, []string{container.ID, container.Name, boolString(container.IsHidden)})
+			}
+			if err := printRaw(d, raw, format, *output.Pretty, headers, rows); err != nil {
+				return err
+			}
+			if page.NextKey != "" && format != "json" {
+				fmt.Fprintln(d.IO.ErrOut, "More containers are available; use --paginate to fetch every page.")
+			}
+			return nil
+		},
+	}
+}
+
+func printRaw(d *shared.Deps, raw json.RawMessage, format string, pretty bool, headers []string, rows [][]string) error {
+	return d.PrintOutputWithRenderers(raw, format, pretty,
+		func() error { asc.RenderTableTo(d.IO.Out, headers, rows); return nil },
+		func() error { asc.RenderMarkdownTo(d.IO.Out, headers, rows); return nil },
+	)
+}
