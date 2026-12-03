@@ -821,6 +821,7 @@
 --release-date
 --release-type
 --release-version-id
+--remote
 --remove
 --remove-keychain
 --removed

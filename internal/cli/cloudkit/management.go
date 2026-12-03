@@ -185,3 +185,128 @@ func printRaw(d *shared.Deps, raw json.RawMessage, format string, pretty bool, h
 		func() error { asc.RenderMarkdownTo(d.IO.Out, headers, rows); return nil },
 	)
 }
+
+func fetchRemoteSchemaDiff(ctx context.Context, client *cloudkitcore.ManagementClient, teamID, containerID string) (json.RawMessage, cloudkitcore.SchemaDiff, error) {
+	var diff cloudkitcore.SchemaDiff
+	raw, err := client.SchemaDiff(ctx, teamID, containerID)
+	if err != nil {
+		return nil, diff, err
+	}
+	if err := json.Unmarshal(raw, &diff); err != nil {
+		return nil, diff, fmt.Errorf("decode CloudKit schema diff: %w", err)
+	}
+	return raw, diff, nil
+}
+
+func printRemoteSchemaDiff(d *shared.Deps, raw json.RawMessage, diff cloudkitcore.SchemaDiff, format string, pretty bool) error {
+	headers := []string{"Kind", "Name", "Operation", "Detail"}
+	rows := make([][]string, 0, len(diff.RecordTypeOperations)+len(diff.RoleOperations))
+	for _, op := range diff.RecordTypeOperations {
+		rows = append(rows, []string{"record type", op.RecordTypeName, op.OperationType, fmt.Sprintf("%d fields", len(op.Fields))})
+	}
+	for _, op := range diff.RoleOperations {
+		rows = append(rows, []string{"role", op.Name, op.OperationType, op.Type})
+	}
+	if err := printRaw(d, raw, format, pretty, headers, rows); err != nil {
+		return err
+	}
+	if !diff.HasOperations() && format != "json" {
+		fmt.Fprintln(d.IO.Out, "No schema differences.")
+	}
+	return nil
+}
+
+type schemaPromoteResult struct {
+	Container             string `json:"container"`
+	DevelopmentSchemaUUID string `json:"developmentSchemaUUID"`
+	RecordTypeOperations  int    `json:"recordTypeOperations"`
+	RoleOperations        int    `json:"roleOperations"`
+	Promoted              bool   `json:"promoted"`
+}
+
+func schemaPromoteCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema promote", flag.ExitOnError)
+	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
+	container := fs.String("container", "", "iCloud container identifier")
+	dryRun := fs.Bool("dry-run", false, "Print the operations promotion would apply without promoting")
+	confirm := fs.Bool("confirm", false, "Confirm deploying the development schema to production (required unless --dry-run)")
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "promote",
+		ShortUsage: "asc cloudkit schema promote --team-id ID --container ID (--confirm | --dry-run)",
+		ShortHelp:  "Deploy the development schema to production.",
+		LongHelp: `Deploy a CloudKit container's development schema to production.
+
+Fetches the schema diff from the CloudKit management API, then promotes the
+development schema it names. Refuses when development and production already
+match. Deploying to production cannot be undone: record types and fields
+added to production cannot be deleted.
+
+With --dry-run, prints the operations promotion would apply, the same output as
+asc cloudkit schema diff --remote, and promotes nothing.
+
+` + managementTokenHelp + `
+
+Examples:
+  asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --dry-run
+  asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --confirm`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			cleanTeam := strings.TrimSpace(*teamID)
+			cleanContainer := strings.TrimSpace(*container)
+			if cleanTeam == "" {
+				return d.RequiredFlag("--team-id")
+			}
+			if cleanContainer == "" {
+				return d.RequiredFlag("--container")
+			}
+			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+				return err
+			}
+
+			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
+			if err != nil {
+				return err
+			}
+			reqCtx, cancel := d.Timeout(ctx)
+			defer cancel()
+			raw, diff, err := fetchRemoteSchemaDiff(reqCtx, client, cleanTeam, cleanContainer)
+			if err != nil {
+				return err
+			}
+			if *dryRun {
+				return printRemoteSchemaDiff(d, raw, diff, format, *output.Pretty)
+			}
+			if !diff.HasOperations() {
+				return fmt.Errorf("cloudkit schema promote: development and production schemas match; nothing to promote")
+			}
+			schemaUUID := strings.TrimSpace(diff.DevelopmentSchemaUUID)
+			if schemaUUID == "" {
+				return fmt.Errorf("cloudkit schema promote: schema diff response has no developmentSchemaUUID")
+			}
+			if err := client.PromoteSchema(reqCtx, cleanTeam, cleanContainer, schemaUUID); err != nil {
+				return err
+			}
+			result := schemaPromoteResult{
+				Container:             cleanContainer,
+				DevelopmentSchemaUUID: schemaUUID,
+				RecordTypeOperations:  len(diff.RecordTypeOperations),
+				RoleOperations:        len(diff.RoleOperations),
+				Promoted:              true,
+			}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Container", "Development Schema", "Record Type Operations", "Role Operations", "Promoted"},
+				[][]string{{result.Container, result.DevelopmentSchemaUUID, fmt.Sprint(result.RecordTypeOperations), fmt.Sprint(result.RoleOperations), "true"}},
+			)
+		},
+	}
+}

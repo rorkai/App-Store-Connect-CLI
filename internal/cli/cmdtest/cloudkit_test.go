@@ -537,3 +537,106 @@ func TestCloudKitSchemaResetReadOnlyAndCKToolArgs(t *testing.T) {
 		t.Fatalf("stdout = %q", stdout)
 	}
 }
+
+// Diff bodies use field names from cktool's CKDBSchemaDiffResponse,
+// CKDBRecordTypeOperation, and CKDBFieldOperation types; enum values are not
+// confirmed against a live response.
+func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
+	const changed = `{"developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-0","recordTypeOperations":[{"recordTypeName":"Note","operationType":"create","fields":[{"operationType":"create","name":"title"}]}],"roleOperations":[]}`
+	const unchanged = `{"developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[],"roleOperations":[]}`
+	const base = "/v1/database/teams/TEAM123/containers/iCloud.com.example.app/schema"
+	promote := []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"}
+
+	for _, tc := range []struct {
+		name         string
+		args         []string
+		readOnly     bool
+		diffBody     string
+		wantRequests []string
+		wantStdout   string
+		wantErr      string
+		wantExit     int
+	}{
+		{
+			name:         "confirm promotes the diff's development schema",
+			args:         append(slices.Clone(promote), "--confirm"),
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
+			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","recordTypeOperations":1,"roleOperations":0,"promoted":true}`,
+		},
+		{
+			name:         "dry run prints Apple's diff without promoting",
+			args:         append(slices.Clone(promote), "--dry-run"),
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantStdout:   changed,
+		},
+		{
+			name:         "read-only refuses before promoting",
+			args:         append(slices.Clone(promote), "--confirm"),
+			readOnly:     true,
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantExit:     rootcmd.ExitReadOnly,
+		},
+		{
+			name:         "matching schemas leave nothing to promote",
+			args:         append(slices.Clone(promote), "--confirm"),
+			diffBody:     unchanged,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      "nothing to promote",
+		},
+		{
+			name:         "remote diff fails on changes after printing Apple's body",
+			args:         []string{"cloudkit", "schema", "diff", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--remote", "--fail-on-changes", "--output", "json"},
+			diffBody:     changed,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantStdout:   changed,
+			wantErr:      "1 record type and 0 role operations",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			if tc.readOnly {
+				t.Setenv("ASC_READ_ONLY", "1")
+			}
+			var requests []string
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests = append(requests, req.Method+" "+req.URL.Path)
+				if req.URL.Host != "api.icloud.apple.com" || req.URL.RawQuery != "" {
+					t.Fatalf("unexpected request URL %s", req.URL)
+				}
+				if req.Method == http.MethodPost {
+					if req.Body != nil && req.Body != http.NoBody {
+						body, _ := io.ReadAll(req.Body)
+						if len(body) > 0 {
+							t.Fatalf("promote sent body %q, want none", body)
+						}
+					}
+					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
+				}
+				return cloudKitJSONResponse(http.StatusOK, tc.diffBody), nil
+			})
+			stdout, _, err := runRootWithHTTPTransport(t, nil, transport, tc.args...)
+			if !slices.Equal(requests, tc.wantRequests) {
+				t.Fatalf("requests = %q, want %q", requests, tc.wantRequests)
+			}
+			if tc.wantStdout != "" && strings.TrimSpace(stdout) != tc.wantStdout {
+				t.Fatalf("stdout = %q, want %q", stdout, tc.wantStdout)
+			}
+			switch {
+			case tc.wantExit != 0:
+				if got := rootcmd.ExitCodeFromError(err); got != tc.wantExit {
+					t.Fatalf("exit code = %d, want %d (err=%v)", got, tc.wantExit, err)
+				}
+			case tc.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+			case err != nil:
+				t.Fatalf("run error = %v", err)
+			}
+		})
+	}
+}

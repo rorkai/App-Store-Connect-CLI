@@ -229,6 +229,7 @@ privacy
 product-pages
 products
 profiles
+promote
 promoted-purchases
 promotions
 public

@@ -18,19 +18,21 @@ func schemaCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "schema",
 		ShortUsage: "asc cloudkit schema <subcommand> [flags]",
-		ShortHelp:  "Export, validate, import, diff, and reset CloudKit schemas.",
-		LongHelp: `Export, validate, import, diff, and reset CloudKit .ckdb schemas.
+		ShortHelp:  "Export, validate, import, diff, reset, and promote CloudKit schemas.",
+		LongHelp: `Export, validate, import, diff, reset, and promote CloudKit .ckdb schemas.
 
 Schema operations wrap Xcode's cktool on macOS. cktool reads the CloudKit
 management token from CLOUDKIT_MANAGEMENT_TOKEN, or uses the token saved with
-xcrun cktool save-token --type management.
+xcrun cktool save-token --type management. diff --remote and promote call the
+CloudKit management API and require CLOUDKIT_MANAGEMENT_TOKEN.
 
 Examples:
   asc cloudkit schema export --team-id TEAM123 --container iCloud.com.example.app --environment development --out schema.ckdb
   asc cloudkit schema validate --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb --validate
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
-  asc cloudkit schema reset --team-id TEAM123 --container iCloud.com.example.app --confirm`,
+  asc cloudkit schema reset --team-id TEAM123 --container iCloud.com.example.app --confirm
+  asc cloudkit schema promote --team-id TEAM123 --container iCloud.com.example.app --dry-run`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -39,6 +41,7 @@ Examples:
 			schemaImportCommand(d),
 			schemaDiffCommand(d),
 			schemaResetCommand(d),
+			schemaPromoteCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
@@ -242,7 +245,7 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Import a local .ckdb schema file into a CloudKit container's development environment.
 
 cktool import-schema only supports the development environment; promote schemas
-to production in CloudKit Console.
+to production with asc cloudkit schema promote.
 
 Examples:
   asc cloudkit schema import --team-id TEAM123 --container iCloud.com.example.app --environment development --file schema.ckdb
@@ -274,7 +277,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if env != "development" {
-				return d.UsageError("--environment must be development; cktool import-schema only supports the development environment (promote schemas to production in CloudKit Console)")
+				return d.UsageError("--environment must be development; cktool import-schema only supports the development environment (promote schemas to production with asc cloudkit schema promote)")
 			}
 			if err := checkRootedRegularFile(cleanFile, cloudkitcore.MaxSchemaFileBytes); err != nil {
 				return d.InvalidInputErrorf("cloudkit schema import: %v", err)
@@ -310,14 +313,20 @@ func schemaDiffCommand(d *shared.Deps) *ffcli.Command {
 	toEnv := fs.String("to", "production", "Target environment: development or production")
 	filePath := fs.String("file", "", "Compare a local .ckdb file against --to environment")
 	failOnChanges := fs.Bool("fail-on-changes", false, "Exit non-zero when the schemas differ")
+	remote := fs.Bool("remote", false, "Ask the CloudKit management API what promoting development to production would change")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "diff",
-		ShortUsage: "asc cloudkit schema diff --team-id ID --container ID [--from ENV --to ENV | --file PATH --to ENV]",
+		ShortUsage: "asc cloudkit schema diff --team-id ID --container ID [--from ENV --to ENV | --file PATH --to ENV | --remote]",
 		ShortHelp:  "Diff CloudKit schemas between environments or a local .ckdb file.",
 		LongHelp: `Compare CloudKit schemas between two environments (default: development vs production)
 or between a local .ckdb file and a container environment.
+
+With --remote, the CloudKit management API lists the record type and security
+role operations that promoting development to production would apply. JSON
+output is Apple's response body unchanged. --remote requires
+CLOUDKIT_MANAGEMENT_TOKEN and cannot be combined with --from, --to, or --file.
 
 With --fail-on-changes, the diff is printed and the command exits 1 when the
 schemas differ, so it can gate a release.
@@ -325,7 +334,8 @@ schemas differ, so it can gate a release.
 Examples:
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --to production --output json
-  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-changes`,
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-changes
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --remote --fail-on-changes`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -344,6 +354,30 @@ Examples:
 			}
 			if cleanContainer == "" {
 				return d.RequiredFlag("--container")
+			}
+			if *remote {
+				for _, name := range []string{"from", "to", "file"} {
+					if flagWasSet(fs, name) {
+						return d.UsageError("--remote cannot be combined with --" + name)
+					}
+				}
+				client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
+				if err != nil {
+					return err
+				}
+				reqCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+				raw, diff, err := fetchRemoteSchemaDiff(reqCtx, client, cleanTeam, cleanContainer)
+				if err != nil {
+					return err
+				}
+				if err := printRemoteSchemaDiff(d, raw, diff, format, *output.Pretty); err != nil {
+					return err
+				}
+				if *failOnChanges && diff.HasOperations() {
+					return fmt.Errorf("cloudkit schema diff: promoting development would apply %d record type and %d role operations to production", len(diff.RecordTypeOperations), len(diff.RoleOperations))
+				}
+				return nil
 			}
 			if cleanFile != "" && flagWasSet(fs, "from") {
 				return d.UsageError("--file cannot be combined with --from")

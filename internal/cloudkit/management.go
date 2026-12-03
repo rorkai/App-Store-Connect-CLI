@@ -67,7 +67,7 @@ func (e *ManagementAPIError) Error() string {
 
 func (e *ManagementAPIError) HTTPStatusCode() int { return e.StatusCode }
 
-func (c *ManagementClient) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+func (c *ManagementClient) do(ctx context.Context, method, path string, query url.Values, out any) error {
 	requestURL := managementBaseURL + path
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
@@ -75,23 +75,12 @@ func (c *ManagementClient) do(ctx context.Context, method, path string, query ur
 	if err := readonly.Check(ctx, method, readonly.Target(requestURL)); err != nil {
 		return err
 	}
-	var reader io.Reader
-	if body != nil {
-		payload, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("encode CloudKit request: %w", err)
-		}
-		reader = bytes.NewReader(payload)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
+	req, err := http.NewRequestWithContext(ctx, method, requestURL, nil)
 	if err != nil {
 		return fmt.Errorf("create CloudKit request: %w", err)
 	}
 	req.Header.Set(managementTokenHeader, c.token)
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -166,7 +155,7 @@ type Container struct {
 // ListTeams returns the raw body of GET /users/current/teams.
 func (c *ManagementClient) ListTeams(ctx context.Context) (json.RawMessage, error) {
 	var raw json.RawMessage
-	if err := c.do(ctx, http.MethodGet, "/users/current/teams", nil, nil, &raw); err != nil {
+	if err := c.do(ctx, http.MethodGet, "/users/current/teams", nil, &raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
@@ -190,7 +179,7 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 			query.Set("startingAfterKey", startingAfter)
 		}
 		var raw json.RawMessage
-		if err := c.do(ctx, http.MethodGet, path, query, nil, &raw); err != nil {
+		if err := c.do(ctx, http.MethodGet, path, query, &raw); err != nil {
 			return nil, err
 		}
 		if !paginate {
@@ -231,4 +220,51 @@ func (c *ManagementClient) ListContainers(ctx context.Context, teamID string, li
 	delete(first, "nextKey")
 	delete(first, "previousKey")
 	return json.Marshal(first)
+}
+
+// SchemaDiff is the part of the schema diff response the CLI reads. Field
+// names come from cktool's CKDBSchemaDiffResponse type.
+type SchemaDiff struct {
+	DevelopmentSchemaUUID string                `json:"developmentSchemaUUID"`
+	ProductionSchemaUUID  string                `json:"productionSchemaUUID"`
+	RecordTypeOperations  []RecordTypeOperation `json:"recordTypeOperations"`
+	RoleOperations        []RoleOperation       `json:"roleOperations"`
+}
+
+// HasOperations reports whether promoting the development schema would change production.
+func (d SchemaDiff) HasOperations() bool {
+	return len(d.RecordTypeOperations) > 0 || len(d.RoleOperations) > 0
+}
+
+// RecordTypeOperation is one record type change in a SchemaDiff.
+type RecordTypeOperation struct {
+	RecordTypeName string            `json:"recordTypeName"`
+	OperationType  string            `json:"operationType"`
+	Fields         []json.RawMessage `json:"fields"`
+}
+
+// RoleOperation is one security role change in a SchemaDiff.
+type RoleOperation struct {
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	OperationType string `json:"operationType"`
+}
+
+func schemaPath(teamID, containerID string) string {
+	return "/v1/database/teams/" + url.PathEscape(teamID) + "/containers/" + url.PathEscape(containerID) + "/schema"
+}
+
+// SchemaDiff returns the raw body of GET .../schema/diff, which compares the
+// development schema with production.
+func (c *ManagementClient) SchemaDiff(ctx context.Context, teamID, containerID string) (json.RawMessage, error) {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, schemaPath(teamID, containerID)+"/diff", nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// PromoteSchema deploys the development schema identified by schemaUUID to production.
+func (c *ManagementClient) PromoteSchema(ctx context.Context, teamID, containerID, schemaUUID string) error {
+	return c.do(ctx, http.MethodPost, schemaPath(teamID, containerID)+"/"+url.PathEscape(schemaUUID)+"/promote", nil, nil)
 }
