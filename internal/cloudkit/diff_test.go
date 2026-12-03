@@ -130,3 +130,58 @@ func TestDiffSchemasStopsWhenContextIsCanceled(t *testing.T) {
 		t.Fatalf("DiffSchemas() error = %v, want context.Canceled", err)
 	}
 }
+
+func TestBreakingChangesAgainstProduction(t *testing.T) {
+	const production = `DEFINE SCHEMA
+RECORD TYPE Article (
+    "___createTime" TIMESTAMP SORTABLE,
+    title           STRING QUERYABLE SEARCHABLE,
+    views           INT64,
+    tags            LIST<STRING>,
+    GRANT READ, CREATE, WRITE TO "_creator",
+    GRANT READ TO "_world"
+);
+RECORD TYPE Legacy (
+    note STRING
+);
+`
+	for _, tc := range []struct {
+		name      string
+		candidate string
+		want      []SchemaBreakingChange
+	}{
+		{
+			name:      "additive changes and omitted system field are not breaking",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n title STRING QUERYABLE SEARCHABLE SORTABLE,\n views INT64,\n tags LIST<STRING>,\n extra STRING,\n GRANT WRITE TO \"_creator\"\n);\nRECORD TYPE Legacy ( note STRING );\nRECORD TYPE New ( a STRING );",
+		},
+		{
+			name:      "removed record type",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n title STRING QUERYABLE SEARCHABLE,\n views INT64,\n tags LIST<STRING>\n);",
+			want:      []SchemaBreakingChange{{RecordType: "Legacy", Kind: BreakingRecordTypeRemoved, Detail: "record type missing from candidate schema"}},
+		},
+		{
+			name:      "removed field",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n title STRING QUERYABLE SEARCHABLE,\n tags LIST<STRING>\n);\nRECORD TYPE Legacy ( note STRING );",
+			want:      []SchemaBreakingChange{{RecordType: "Article", Field: "views", Kind: BreakingFieldRemoved, Detail: "field missing from candidate schema"}},
+		},
+		{
+			name:      "changed field type",
+			candidate: "RECORD TYPE Article (\n \"___createTime\" TIMESTAMP SORTABLE,\n title STRING QUERYABLE SEARCHABLE,\n views INT64,\n tags LIST<INT64>\n);\nRECORD TYPE Legacy ( note STRING );",
+			want:      []SchemaBreakingChange{{RecordType: "Article", Field: "tags", Kind: BreakingFieldTypeChanged, Detail: "LIST<STRING> -> LIST<INT64>"}},
+		},
+		{
+			name:      "dropped indexes on user and system fields",
+			candidate: "RECORD TYPE Article (\n title STRING QUERYABLE,\n views INT64,\n tags LIST<STRING>\n);\nRECORD TYPE Legacy ( note STRING );",
+			want: []SchemaBreakingChange{
+				{RecordType: "Article", Field: "___createTime", Kind: BreakingIndexRemoved, Detail: "SORTABLE"},
+				{RecordType: "Article", Field: "title", Kind: BreakingIndexRemoved, Detail: "SEARCHABLE"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := BreakingChanges(tc.candidate, production); !slices.Equal(got, tc.want) {
+				t.Fatalf("BreakingChanges() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

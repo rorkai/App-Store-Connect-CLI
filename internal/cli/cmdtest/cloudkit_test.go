@@ -349,7 +349,49 @@ func TestCloudKitSchemaDiffEnvAndFile(t *testing.T) {
 		t.Fatalf("diff --file output = %q", stdout)
 	}
 
+	if _, _, err := runRootWithDeps(t, nil,
+		"cloudkit", "schema", "diff",
+		"--team-id", "TEAM1",
+		"--container", "iCloud.com.example.app",
+		"--fail-on-breaking",
+		"--output", "json",
+	); err != nil {
+		t.Fatalf("diff --fail-on-breaking on an additive change error = %v, want nil", err)
+	}
+
+	breakingFile := filepath.Join(t.TempDir(), "breaking.ckdb")
+	if err := os.WriteFile(breakingFile, []byte("DEFINE SCHEMA\nRECORD TYPE Article (\n  body STRING\n);\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	stdout, _, err = runRootWithDeps(t, nil,
+		"cloudkit", "schema", "diff",
+		"--team-id", "TEAM1",
+		"--container", "iCloud.com.example.app",
+		"--file", breakingFile,
+		"--to", "production",
+		"--fail-on-breaking",
+		"--output", "json",
+	)
+	if err == nil || !strings.Contains(err.Error(), "1 breaking change(s) against production") {
+		t.Fatalf("diff --fail-on-breaking error = %v, want breaking change failure", err)
+	}
+	if !strings.Contains(stdout, `"breakingChanges":[{"recordType":"Article","field":"title","kind":"fieldRemoved"`) {
+		t.Fatalf("diff --fail-on-breaking must still print the result, got %q", stdout)
+	}
+
 	_, stderr, err := runRootWithDeps(t, nil,
+		"cloudkit", "schema", "diff",
+		"--team-id", "TEAM1",
+		"--container", "iCloud.com.example.app",
+		"--fail-on-breaking",
+		"--to", "development",
+		"--from", "production",
+	)
+	if !errors.Is(err, flag.ErrHelp) || !strings.Contains(stderr, "--fail-on-breaking requires --to production") {
+		t.Fatalf("diff --fail-on-breaking --to development = (%v, %q), want usage error", err, stderr)
+	}
+
+	_, stderr, err = runRootWithDeps(t, nil,
 		"cloudkit", "schema", "diff",
 		"--team-id", "TEAM1",
 		"--container", "iCloud.com.example.app",

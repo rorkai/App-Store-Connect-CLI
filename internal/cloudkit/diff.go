@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -23,7 +24,26 @@ type SchemaDiffResult struct {
 	RecordTypesRemoved []string `json:"recordTypesRemoved,omitempty"`
 	RecordTypesChanged []string `json:"recordTypesChanged,omitempty"`
 	UnifiedDiff        string   `json:"unifiedDiff"`
+	// BreakingChanges is set only when the diff target is production.
+	BreakingChanges []SchemaBreakingChange `json:"breakingChanges,omitempty"`
 }
+
+// SchemaBreakingChange is something the deployed production schema has that
+// the candidate schema lacks or defines differently.
+type SchemaBreakingChange struct {
+	RecordType string `json:"recordType"`
+	Field      string `json:"field,omitempty"`
+	Kind       string `json:"kind"`
+	Detail     string `json:"detail"`
+}
+
+// Breaking change kinds.
+const (
+	BreakingRecordTypeRemoved = "recordTypeRemoved"
+	BreakingFieldRemoved      = "fieldRemoved"
+	BreakingFieldTypeChanged  = "fieldTypeChanged"
+	BreakingIndexRemoved      = "indexRemoved"
+)
 
 // DiffSchemas computes a deterministic unified diff and record-type summary
 // between two CloudKit .ckdb schema documents.
@@ -48,6 +68,121 @@ func DiffSchemas(ctx context.Context, fromLabel, toLabel, fromContent, toContent
 		RecordTypesChanged: changedTypes,
 		UnifiedDiff:        unified,
 	}, nil
+}
+
+// BreakingChanges lists what deploying candidate over the deployed production
+// schema would remove or redefine. CloudKit rejects a schema that would
+// "result in potential data loss with respect to the current production
+// schema", and when a field's index options are omitted it "drops the index
+// on the field". System fields (prefixed "___") are never removed, so omitting
+// one only drops its indexes.
+func BreakingChanges(candidate, deployed string) []SchemaBreakingChange {
+	candTypes := parseRecordTypeBlocks(normalizeSchemaLines(candidate))
+	depTypes := parseRecordTypeBlocks(normalizeSchemaLines(deployed))
+	names := make([]string, 0, len(depTypes))
+	for name := range depTypes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var changes []SchemaBreakingChange
+	for _, name := range names {
+		candBody, ok := candTypes[name]
+		if !ok {
+			changes = append(changes, SchemaBreakingChange{RecordType: name, Kind: BreakingRecordTypeRemoved, Detail: "record type missing from candidate schema"})
+			continue
+		}
+		candFields := make(map[string]schemaField)
+		for _, f := range parseRecordFields(name, candBody) {
+			candFields[f.name] = f
+		}
+		for _, dep := range parseRecordFields(name, depTypes[name]) {
+			cand, ok := candFields[dep.name]
+			if !ok {
+				if !strings.HasPrefix(dep.name, "___") {
+					changes = append(changes, SchemaBreakingChange{RecordType: name, Field: dep.name, Kind: BreakingFieldRemoved, Detail: "field missing from candidate schema"})
+					continue
+				}
+				cand = schemaField{name: dep.name, typ: dep.typ}
+			}
+			if cand.typ != dep.typ {
+				changes = append(changes, SchemaBreakingChange{RecordType: name, Field: dep.name, Kind: BreakingFieldTypeChanged, Detail: dep.typ + " -> " + cand.typ})
+				continue
+			}
+			for _, opt := range dep.options {
+				if !slices.Contains(cand.options, opt) {
+					changes = append(changes, SchemaBreakingChange{RecordType: name, Field: dep.name, Kind: BreakingIndexRemoved, Detail: opt})
+				}
+			}
+		}
+	}
+	return changes
+}
+
+type schemaField struct {
+	name    string
+	typ     string
+	options []string
+}
+
+// parseRecordFields reads the field definitions of a block produced by
+// parseRecordTypeBlocks, skipping GRANT clauses.
+func parseRecordFields(name, block string) []schemaField {
+	rest := strings.TrimPrefix(block, "RECORD TYPE "+name)
+	open := strings.IndexByte(rest, '(')
+	if open < 0 {
+		return nil
+	}
+	rest = strings.TrimSuffix(rest[open+1:], ")")
+
+	var fields []schemaField
+	inGrant := false
+	for _, item := range splitTopLevelCommas(rest) {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		// GRANT READ, CREATE, WRITE TO "role" spans several comma-separated items.
+		if first, _, _ := strings.Cut(item, " "); inGrant || strings.EqualFold(first, "GRANT") {
+			inGrant = !slices.ContainsFunc(strings.Fields(item), func(tok string) bool { return strings.EqualFold(tok, "TO") })
+			continue
+		}
+		var fieldName string
+		if item[0] == '"' {
+			end := closingQuote(item, 0)
+			fieldName, item = strings.Trim(item[:end+1], `"`), item[end+1:]
+		} else {
+			fieldName, item, _ = strings.Cut(item, " ")
+		}
+		f := schemaField{name: fieldName}
+		var typ []string
+		for _, tok := range strings.Fields(item) {
+			switch upper := strings.ToUpper(tok); upper {
+			case "QUERYABLE", "SORTABLE", "SEARCHABLE":
+				f.options = append(f.options, upper)
+			default:
+				typ = append(typ, upper)
+			}
+		}
+		f.typ = strings.Join(typ, " ")
+		fields = append(fields, f)
+	}
+	return fields
+}
+
+func splitTopLevelCommas(s string) []string {
+	var parts []string
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			i = closingQuote(s, i)
+		case ',':
+			parts = append(parts, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(parts, s[start:])
 }
 
 func normalizeSchemaLines(content string) []string {

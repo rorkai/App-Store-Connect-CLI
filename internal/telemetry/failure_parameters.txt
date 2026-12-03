@@ -362,6 +362,7 @@
 --external
 --external-beta-state
 --fail-on
+--fail-on-breaking
 --fail-on-changes
 --fail-on-invalid
 --fallback-url

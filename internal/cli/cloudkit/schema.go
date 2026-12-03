@@ -308,6 +308,7 @@ func schemaDiffCommand(d *shared.Deps) *ffcli.Command {
 	toEnv := fs.String("to", "production", "Target environment: development or production")
 	filePath := fs.String("file", "", "Compare a local .ckdb file against --to environment")
 	failOnChanges := fs.Bool("fail-on-changes", false, "Exit non-zero when the schemas differ")
+	failOnBreaking := fs.Bool("fail-on-breaking", false, "Exit non-zero when --to production has record types, fields, field types, or indexes the source lacks (requires --to production)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -320,10 +321,18 @@ or between a local .ckdb file and a container environment.
 With --fail-on-changes, the diff is printed and the command exits 1 when the
 schemas differ, so it can gate a release.
 
+When --to is production, the result also lists breakingChanges: record types,
+fields, field types, and indexes that production has but the source (--from or
+--file) lacks or defines differently. CloudKit rejects a deployment that would
+remove record types or fields or change field types, and drops indexes whose
+options the imported schema omits. With --fail-on-breaking (requires --to
+production), the command exits 1 when any exist; additive changes pass.
+
 Examples:
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production
   asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --file schema.ckdb --to production --output json
-  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-changes`,
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-changes
+  asc cloudkit schema diff --team-id TEAM123 --container iCloud.com.example.app --from development --to production --fail-on-breaking`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -349,6 +358,9 @@ Examples:
 			targetEnv, err := normalizeEnvironment(*toEnv)
 			if err != nil {
 				return d.UsageError("--to must be development or production")
+			}
+			if *failOnBreaking && targetEnv != "production" {
+				return d.UsageError("--fail-on-breaking requires --to production")
 			}
 
 			var fromLabel string
@@ -388,6 +400,9 @@ Examples:
 				return err
 			}
 			diff.Container = cleanContainer
+			if targetEnv == "production" {
+				diff.BreakingChanges = cloudkitcore.BreakingChanges(string(fromBytes), string(toBytes))
+			}
 
 			if err := d.PrintOutputWithRenderers(
 				diff,
@@ -400,6 +415,9 @@ Examples:
 			}
 			if *failOnChanges && diff.HasChanges {
 				return fmt.Errorf("cloudkit schema diff: %s and %s schemas differ (%d added, %d removed lines)", diff.From, diff.To, diff.AddedLines, diff.RemovedLines)
+			}
+			if *failOnBreaking && len(diff.BreakingChanges) > 0 {
+				return fmt.Errorf("cloudkit schema diff: %s has %d breaking change(s) against production", diff.From, len(diff.BreakingChanges))
 			}
 			return nil
 		},
@@ -424,6 +442,19 @@ func renderSchemaDiff(d *shared.Deps, diff cloudkitcore.SchemaDiffResult, markdo
 	if !diff.HasChanges {
 		fmt.Fprintln(d.IO.Out, "No schema differences.")
 		return nil
+	}
+	if len(diff.BreakingChanges) > 0 {
+		fmt.Fprintln(d.IO.Out)
+		breakingRows := make([][]string, 0, len(diff.BreakingChanges))
+		for _, c := range diff.BreakingChanges {
+			breakingRows = append(breakingRows, []string{c.RecordType, c.Field, c.Kind, c.Detail})
+		}
+		breakingHeaders := []string{"Record Type", "Field", "Breaking Change", "Detail"}
+		if markdown {
+			asc.RenderMarkdownTo(d.IO.Out, breakingHeaders, breakingRows)
+		} else {
+			asc.RenderTableTo(d.IO.Out, breakingHeaders, breakingRows)
+		}
 	}
 	if markdown {
 		fmt.Fprintf(d.IO.Out, "\n```diff\n%s```\n", diff.UnifiedDiff)
