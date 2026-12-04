@@ -110,9 +110,6 @@ func newOfferCodeCustomCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Create custom codes for a subscription offer.",
 		LongHelp: `Create custom codes for a subscription offer.
 
-Apple enforces redemption-limit rules server-side and rejects values below
-its minimum (typically 500 for subscription custom codes) with "Invalid number of codes".
-
 Examples:
   asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500
   asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500 --expiration-date "2026-02-01"`,

@@ -291,7 +291,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months.
 ## Subscription Offer Codes
 
 - `POST /v1/subscriptionOfferCodes` requires the `prices` relationship for all modes: `FREE_TRIAL` must omit `subscriptionPricePoint` (`--prices "DEU,FRA"`, otherwise 409 `ENTITY_ERROR.RELATIONSHIP.INVALID`), while paid modes require `--prices "DEU:PRICE_POINT_ID"`.
-- Apple enforces `numberOfCodes` minimums server-side: production one-time batches (`POST /v1/subscriptionOfferCodeOneTimeUseCodes`) and subscription custom codes (`POST /v1/subscriptionOfferCodeCustomCodes`) reject values below Apple's floor (typically 500; e.g. `1` fails with `Invalid number of codes`), whereas `environment=SANDBOX` one-time batches accept smaller sizes such as `10`.
+- Apple enforces one-time use code batch sizes server-side (`POST /v1/subscriptionOfferCodeOneTimeUseCodes`, `numberOfCodes`): production batches must be 500–25,000 codes and `environment=SANDBOX` batches 10–10,000. Smaller production batches fail with `Invalid number of codes`.
 - Apple's App Store offer code redemption URL format is `https://apps.apple.com/redeem?ctx=offercodes&id=<APP_ID>&code=<CODE>`.
 
 ## Monthly Subscriptions with a 12-Month Commitment
