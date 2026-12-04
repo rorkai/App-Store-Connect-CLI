@@ -118,7 +118,7 @@ func preflightBuildBetaGroupAssignmentTo(
 		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
 			Fix: fmt.Sprintf(
-				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q. Or add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
+				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q; or add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
 				strings.TrimSpace(other.ID),
 				buildID,
 			),
@@ -275,7 +275,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s is missing an export-compliance declaration (externalBuildState %s), so external beta groups cannot be assigned", buildID, state),
 			Fix: fmt.Sprintf(
-				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false\nOr assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
+				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false; or assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
 				buildID,
 				buildID,
 			),
@@ -327,7 +327,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 		return buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s has no export-compliance declaration (usesNonExemptEncryption was not reported), so external beta groups cannot be assigned", buildID),
 			Fix: fmt.Sprintf(
-				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false\nOr assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
+				"Declare encryption use: asc builds update --build-id %q --uses-non-exempt-encryption=false; or assign an existing declaration: asc encryption declarations assign-builds --id \"DECLARATION_ID\" --build-id %q",
 				buildID,
 				buildID,
 			),
@@ -338,7 +338,7 @@ func evaluateBuildBetaGroupExternalState(buildID string, attributes asc.BuildAtt
 }
 
 func replacementBuildGuidance() string {
-	return "Upload a replacement iOS build: asc builds upload --app \"APP_ID\" --ipa \"PATH_TO_IPA\"\nOr upload a replacement macOS build: asc builds upload --app \"APP_ID\" --pkg \"PATH_TO_PKG\" --version \"VERSION\" --build-number \"BUILD_NUMBER\""
+	return "Upload a replacement iOS build: asc builds upload --app \"APP_ID\" --ipa \"PATH_TO_IPA\"; or upload a replacement macOS build: asc builds upload --app \"APP_ID\" --pkg \"PATH_TO_PKG\" --version \"VERSION\" --build-number \"BUILD_NUMBER\""
 }
 
 func unknownBuildStatePrecondition(buildID, reason string) (buildBetaGroupPrecondition, bool) {
