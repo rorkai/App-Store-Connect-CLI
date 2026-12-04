@@ -217,7 +217,7 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesScopesExistingOffers
 				asctest.JSON(http.StatusOK, `{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}}`))
 			reg.Register(asctest.GET("/v1/subscriptionAvailabilities/avail-1/availableTerritories", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}],"links":{}}`))
-			reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "limit=200"),
+			reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "include=territory", "limit=200"),
 				asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-existing",`+test.existing+`"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`))
 			if test.wantCreated == 1 {
 				reg.Register(asctest.POST("/v1/subscriptionIntroductoryOffers").JSONBody(`{"data":{"type":"subscriptionIntroductoryOffers","attributes":{"duration":"ONE_MONTH","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"MONTHLY"},"relationships":{"subscription":{"data":{"type":"subscriptions","id":"8000000001"}},"territory":{"data":{"type":"territories","id":"USA"}}}}}`),

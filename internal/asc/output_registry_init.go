@@ -352,6 +352,24 @@ func registerAllOutputRenderers() {
 		}
 		return nil
 	})
+	registerDirect(func(v *SubscriptionIntroductoryOfferUpdateSummary, render func([]string, [][]string)) error {
+		h, r := subscriptionIntroductoryOfferUpdateSummaryRows(v)
+		render(h, r)
+		if len(v.Failures) > 0 {
+			fh, fr := subscriptionIntroductoryOfferBulkFailureRows(v.Failures)
+			render(fh, fr)
+		}
+		return nil
+	})
+	registerDirect(func(v *SubscriptionIntroductoryOfferDeleteSummary, render func([]string, [][]string)) error {
+		h, r := subscriptionIntroductoryOfferDeleteSummaryRows(v)
+		render(h, r)
+		if len(v.Failures) > 0 {
+			fh, fr := subscriptionIntroductoryOfferBulkFailureRows(v.Failures)
+			render(fh, fr)
+		}
+		return nil
+	})
 	registerRowsErr(offerCodePricesRows)
 	registerRows(appAvailabilityRows)
 	registerRows(territoryAvailabilitiesRows)

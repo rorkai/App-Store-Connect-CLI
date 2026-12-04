@@ -1,0 +1,706 @@
+package subscriptions
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+type introductoryOfferWorkOutcome struct {
+	skipped             bool
+	succeeded           bool
+	canceledBeforeStart bool
+	err                 error
+	ctxErr              error
+}
+
+type introductoryOfferBulkFailureItem struct {
+	index int
+	err   error
+}
+
+type introductoryOfferBulkResult struct {
+	succeeded    int
+	skipped      []int
+	failures     []introductoryOfferBulkFailureItem
+	operationErr error
+	refused      error
+	firstFailure error
+	rateLimited  int
+}
+
+type introductoryOfferTarget struct {
+	offerID   string
+	territory string
+}
+
+type introductoryOfferBulkUpdateOptions struct {
+	subscriptionID      string
+	appID               string
+	selectedTerritories []string
+	allTerritories      bool
+	endDate             string
+	dryRun              bool
+	continueOnError     bool
+	workers             int
+	output              string
+	pretty              bool
+}
+
+type introductoryOfferBulkDeleteOptions struct {
+	subscriptionID      string
+	appID               string
+	selectedTerritories []string
+	allTerritories      bool
+	dryRun              bool
+	continueOnError     bool
+	workers             int
+	output              string
+	pretty              bool
+}
+
+func validateIntroductoryOfferWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continueOnError bool) error {
+	if workers < 1 || workers > asc.BulkMutatingRequestLimit {
+		return d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit))
+	}
+	if !continueOnError && workers > 1 && flagWasProvided(fs, "workers") {
+		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--workers")
+	}
+	return nil
+}
+
+func effectiveIntroductoryOfferWorkers(workers int, continueOnError bool) int {
+	if !continueOnError {
+		return 1
+	}
+	return workers
+}
+
+func validateIntroductoryOfferSingleModeFlags(d *shared.Deps, fs *flag.FlagSet, rejectConfirm bool) error {
+	disallowed := []string{"all-territories", "territory", "dry-run", "continue-on-error", "workers", "app"}
+	if rejectConfirm {
+		disallowed = append(disallowed, "confirm")
+	}
+	for _, name := range disallowed {
+		if flagWasProvided(fs, name) {
+			return d.UsageError(fmt.Sprintf("--%s requires --subscription-id", name))
+		}
+	}
+	return nil
+}
+
+func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.FlagSet, rawTerritory string, allTerritories bool) ([]string, error) {
+	territoryProvided := flagWasProvided(fs, "territory")
+	trimmed := strings.TrimSpace(rawTerritory)
+	if territoryProvided && trimmed == "" {
+		return nil, d.UsageError("invalid value for --territory: cannot be empty")
+	}
+	if territoryProvided == allTerritories {
+		return nil, d.UsageError("exactly one of --territory or --all-territories is required")
+	}
+	if !territoryProvided {
+		return nil, nil
+	}
+	parsed, err := shared.NormalizeASCTerritoryCSV(trimmed)
+	if err != nil {
+		return nil, d.UsageError(err.Error())
+	}
+	territories := make([]string, 0, len(parsed))
+	seen := make(map[string]struct{}, len(parsed))
+	for _, t := range parsed {
+		if _, ok := seen[t]; ok {
+			continue
+		}
+		seen[t] = struct{}{}
+		territories = append(territories, t)
+	}
+	if len(territories) == 0 {
+		return nil, d.UsageError("invalid value for --territory: cannot be empty")
+	}
+	return territories, nil
+}
+
+func runIntroductoryOfferWorkerPool(ctx context.Context, workers int, workIndices []int, fn func(idx int) introductoryOfferWorkOutcome, outcomes []introductoryOfferWorkOutcome) {
+	if len(workIndices) == 0 {
+		return
+	}
+	poolSize := min(workers, len(workIndices))
+	jobs := make(chan int, len(workIndices))
+	for _, idx := range workIndices {
+		jobs <- idx
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	for range poolSize {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					outcomes[idx] = introductoryOfferWorkOutcome{
+						canceledBeforeStart: true,
+						err:                 ctxErr,
+						ctxErr:              ctxErr,
+					}
+					continue
+				}
+				outcomes[idx] = fn(idx)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func runIntroductoryOfferBulkWork(
+	ctx context.Context,
+	count int,
+	dryRun bool,
+	continueOnError bool,
+	workers int,
+	shouldSkip func(idx int) bool,
+	mutate func(idx int) error,
+) introductoryOfferBulkResult {
+	var res introductoryOfferBulkResult
+
+	recordFailure := func(idx int, err error) {
+		res.failures = append(res.failures, introductoryOfferBulkFailureItem{index: idx, err: err})
+		res.refused = shared.KeepReadOnlyRefusal(res.refused, err)
+		if res.firstFailure == nil {
+			res.firstFailure = err
+		}
+		if isSubscriptionIntroductoryOfferRateLimited(err) {
+			res.rateLimited++
+		}
+	}
+
+	effectiveWorkers := effectiveIntroductoryOfferWorkers(workers, continueOnError)
+	if dryRun || effectiveWorkers == 1 {
+		for i := range count {
+			if shouldSkip != nil && shouldSkip(i) {
+				res.skipped = append(res.skipped, i)
+				continue
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				recordFailure(i, ctxErr)
+				res.operationErr = ctxErr
+				break
+			}
+			if dryRun {
+				res.succeeded++
+				continue
+			}
+			if err := mutate(i); err != nil {
+				recordFailure(i, err)
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					res.operationErr = ctxErr
+					break
+				}
+				if !continueOnError {
+					break
+				}
+				continue
+			}
+			res.succeeded++
+		}
+		return res
+	}
+
+	outcomes := make([]introductoryOfferWorkOutcome, count)
+	workIndices := make([]int, 0, count)
+	for i := range count {
+		if shouldSkip != nil && shouldSkip(i) {
+			outcomes[i] = introductoryOfferWorkOutcome{skipped: true}
+			continue
+		}
+		workIndices = append(workIndices, i)
+	}
+
+	runIntroductoryOfferWorkerPool(ctx, effectiveWorkers, workIndices, func(idx int) introductoryOfferWorkOutcome {
+		if err := mutate(idx); err != nil {
+			return introductoryOfferWorkOutcome{err: err, ctxErr: ctx.Err()}
+		}
+		return introductoryOfferWorkOutcome{succeeded: true}
+	}, outcomes)
+
+	for i, o := range outcomes {
+		switch {
+		case o.skipped:
+			res.skipped = append(res.skipped, i)
+		case o.canceledBeforeStart:
+			if res.operationErr == nil {
+				recordFailure(i, o.err)
+				res.operationErr = o.ctxErr
+			}
+		case o.err != nil:
+			recordFailure(i, o.err)
+			if o.ctxErr != nil && res.operationErr == nil {
+				res.operationErr = o.ctxErr
+			}
+		case o.succeeded:
+			res.succeeded++
+		}
+	}
+	return res
+}
+
+func formatBulkIntroductoryOfferError(commandPrefix, singular, plural, rateLimitExtra, jsonRecoveryHint string, res introductoryOfferBulkResult) error {
+	if res.operationErr != nil {
+		err := fmt.Errorf("%s: operation stopped: %w", commandPrefix, res.operationErr)
+		if res.refused != nil {
+			return shared.NewReportedError(shared.NewErrorWithCause(err, res.refused))
+		}
+		return shared.NewReportedError(err)
+	}
+	failed := len(res.failures)
+	if failed == 0 {
+		return nil
+	}
+	cause := res.refused
+	if cause == nil {
+		cause = res.firstFailure
+	}
+	err := fmt.Errorf("%s: %d %s failed", commandPrefix, failed, pluralizeWord(failed, singular, plural))
+	if res.rateLimited > 0 {
+		hint := fmt.Sprintf("App Store Connect rate-limited %d %s; rerun the same command later.", res.rateLimited, pluralizeWord(res.rateLimited, singular, plural))
+		if rateLimitExtra != "" {
+			hint += " " + rateLimitExtra
+		}
+		hinted := &shared.HintedError{Err: err, Hint: hint}
+		return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)), jsonRecoveryHint)
+	}
+	return shared.NewReportedError(shared.NewErrorWithCause(err, cause))
+}
+
+func pluralizeWord(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
+}
+
+func isSubscriptionIntroductoryOfferRateLimited(err error) bool {
+	var statusErr interface{ HTTPStatusCode() int }
+	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() == http.StatusTooManyRequests
+}
+
+func createSubscriptionIntroductoryOffersForAllTerritories(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	subscriptionID string,
+	attrs asc.SubscriptionIntroductoryOfferCreateAttributes,
+	dryRun bool,
+	continueOnError bool,
+	workers int,
+	output string,
+	pretty bool,
+) error {
+	ctx = asc.WithBulkMutatingRequestLimit(ctx)
+
+	availabilityID, territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, subscriptionID)
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
+	}
+
+	existing, err := fetchIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs.TargetSubscriptionPlanType)
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
+	}
+
+	res := runIntroductoryOfferBulkWork(
+		ctx,
+		len(territories),
+		dryRun,
+		continueOnError,
+		workers,
+		func(idx int) bool {
+			_, ok := existing[territories[idx]]
+			return ok
+		},
+		func(idx int) error {
+			createCtx, createCancel := d.Timeout(ctx)
+			defer createCancel()
+			_, err := client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territories[idx], "")
+			return err
+		},
+	)
+
+	summary := &asc.SubscriptionIntroductoryOfferCreateSummary{
+		SubscriptionID:  subscriptionID,
+		AvailabilityID:  availabilityID,
+		AllTerritories:  true,
+		DryRun:          dryRun,
+		ContinueOnError: continueOnError,
+		Total:           len(territories),
+		Created:         res.succeeded,
+		Skipped:         len(res.skipped),
+		Failed:          len(res.failures),
+	}
+	for _, idx := range res.skipped {
+		summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
+			Territory: territories[idx],
+			Reason:    "introductory offer already exists for territory",
+		})
+	}
+	for _, failure := range res.failures {
+		summary.Failures = append(summary.Failures, asc.SubscriptionIntroductoryOfferCreateSummaryFailure{
+			Territory: territories[failure.index],
+			Error:     failure.err.Error(),
+		})
+	}
+
+	if err := d.PrintOutput(summary, output, pretty); err != nil {
+		return err
+	}
+	return formatBulkIntroductoryOfferError(
+		"subscriptions introductory-offers create",
+		"territory",
+		"territories",
+		"Territories that already have an introductory offer are skipped.",
+		"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan.",
+		res,
+	)
+}
+
+func executeBulkIntroductoryOfferUpdate(ctx context.Context, d *shared.Deps, opts introductoryOfferBulkUpdateOptions, attrs asc.SubscriptionIntroductoryOfferUpdateAttributes) error {
+	client, err := d.Client()
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers update: %w", err)
+	}
+
+	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
+	defer operationCancel()
+	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+
+	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
+	if err != nil {
+		return err
+	}
+
+	targets, err := fetchIntroductoryOfferTargets(operationCtx, d, client, subID, opts.selectedTerritories)
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers update: %w", err)
+	}
+
+	res := runIntroductoryOfferBulkWork(
+		operationCtx,
+		len(targets),
+		opts.dryRun,
+		opts.continueOnError,
+		opts.workers,
+		nil,
+		func(idx int) error {
+			reqCtx, reqCancel := d.Timeout(operationCtx)
+			defer reqCancel()
+			_, err := client.UpdateSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID, attrs)
+			return err
+		},
+	)
+
+	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)
+	summary := &asc.SubscriptionIntroductoryOfferUpdateSummary{
+		SubscriptionID:  subID,
+		Territories:     opts.selectedTerritories,
+		AllTerritories:  opts.allTerritories,
+		EndDate:         opts.endDate,
+		DryRun:          opts.dryRun,
+		ContinueOnError: opts.continueOnError,
+		Total:           len(targets),
+		Updated:         res.succeeded,
+		Failed:          len(failures),
+		Failures:        failures,
+	}
+
+	if err := d.PrintOutput(summary, opts.output, opts.pretty); err != nil {
+		return err
+	}
+	return formatBulkIntroductoryOfferError(
+		"subscriptions introductory-offers update",
+		"offer",
+		"offers",
+		"",
+		"Inspect the offer results. After rate limiting clears, repeat the same bulk command to retry failed offers.",
+		res,
+	)
+}
+
+func executeBulkIntroductoryOfferDelete(ctx context.Context, d *shared.Deps, opts introductoryOfferBulkDeleteOptions) error {
+	client, err := d.Client()
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers delete: %w", err)
+	}
+
+	operationCtx, operationCancel := contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx, d)
+	defer operationCancel()
+	operationCtx = asc.WithBulkMutatingRequestLimit(operationCtx)
+
+	subID, err := resolveSubscriptionLookupIDWithTimeout(operationCtx, d, client, opts.appID, opts.subscriptionID)
+	if err != nil {
+		return err
+	}
+
+	targets, err := fetchIntroductoryOfferTargets(operationCtx, d, client, subID, opts.selectedTerritories)
+	if err != nil {
+		return fmt.Errorf("subscriptions introductory-offers delete: %w", err)
+	}
+
+	res := runIntroductoryOfferBulkWork(
+		operationCtx,
+		len(targets),
+		opts.dryRun,
+		opts.continueOnError,
+		opts.workers,
+		nil,
+		func(idx int) error {
+			reqCtx, reqCancel := d.Timeout(operationCtx)
+			defer reqCancel()
+			return client.DeleteSubscriptionIntroductoryOffer(reqCtx, targets[idx].offerID)
+		},
+	)
+
+	failures := buildIntroductoryOfferBulkFailures(targets, res.failures)
+	summary := &asc.SubscriptionIntroductoryOfferDeleteSummary{
+		SubscriptionID:  subID,
+		Territories:     opts.selectedTerritories,
+		AllTerritories:  opts.allTerritories,
+		DryRun:          opts.dryRun,
+		ContinueOnError: opts.continueOnError,
+		Total:           len(targets),
+		Deleted:         res.succeeded,
+		Failed:          len(failures),
+		Failures:        failures,
+	}
+
+	if err := d.PrintOutput(summary, opts.output, opts.pretty); err != nil {
+		return err
+	}
+	return formatBulkIntroductoryOfferError(
+		"subscriptions introductory-offers delete",
+		"offer",
+		"offers",
+		"",
+		"Inspect the offer results. After rate limiting clears, repeat the same bulk command to retry failed offers.",
+		res,
+	)
+}
+
+func buildIntroductoryOfferBulkFailures(targets []introductoryOfferTarget, items []introductoryOfferBulkFailureItem) []asc.SubscriptionIntroductoryOfferBulkFailure {
+	if len(items) == 0 {
+		return nil
+	}
+	failures := make([]asc.SubscriptionIntroductoryOfferBulkFailure, 0, len(items))
+	for _, item := range items {
+		target := targets[item.index]
+		failures = append(failures, asc.SubscriptionIntroductoryOfferBulkFailure{
+			OfferID:   target.offerID,
+			Territory: target.territory,
+			Error:     item.err.Error(),
+		})
+	}
+	return failures
+}
+
+func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) (string, []string, error) {
+	availabilityCtx, availabilityCancel := d.Timeout(ctx)
+	availability, err := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionID)
+	availabilityCancel()
+	if err != nil {
+		return "", nil, fmt.Errorf("failed to fetch subscription availability: %w", err)
+	}
+
+	availabilityID := strings.TrimSpace(availability.Data.ID)
+	if availabilityID == "" {
+		return "", nil, fmt.Errorf("subscription availability readback returned empty id")
+	}
+
+	territoriesCtx, territoriesCancel := d.Timeout(ctx)
+	firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(territoriesCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
+	territoriesCancel()
+	if err != nil {
+		return "", nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
+	}
+
+	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		pageCtx, pageCancel := d.Timeout(ctx)
+		defer pageCancel()
+		return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
+	})
+	if err != nil {
+		return "", nil, fmt.Errorf("paginate subscription availability territories: %w", err)
+	}
+
+	typed, ok := allPages.(*asc.TerritoriesResponse)
+	if !ok {
+		return "", nil, fmt.Errorf("unexpected subscription availability territories response type %T", allPages)
+	}
+
+	territories := make([]string, 0, len(typed.Data))
+	seen := make(map[string]struct{}, len(typed.Data))
+	for _, territory := range typed.Data {
+		id := strings.ToUpper(strings.TrimSpace(territory.ID))
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		territories = append(territories, id)
+	}
+	return availabilityID, territories, nil
+}
+
+func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) ([]asc.Resource[asc.SubscriptionIntroductoryOfferAttributes], error) {
+	offersCtx, offersCancel := d.Timeout(ctx)
+	firstPage, err := client.GetSubscriptionIntroductoryOffers(
+		offersCtx,
+		subscriptionID,
+		asc.Limit[asc.SubscriptionIntroductoryOffersOption](200),
+		asc.WithSubscriptionIntroductoryOffersInclude([]string{"territory"}),
+	)
+	offersCancel()
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch existing introductory offers: %w", err)
+	}
+
+	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		pageCtx, pageCancel := d.Timeout(ctx)
+		defer pageCancel()
+		return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("paginate existing introductory offers: %w", err)
+	}
+
+	typed, ok := allPages.(*asc.SubscriptionIntroductoryOffersResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected introductory offers response type %T", allPages)
+	}
+	return typed.Data, nil
+}
+
+func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string]string, error) {
+	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+
+	existing := make(map[string]string, len(offers))
+	for _, offer := range offers {
+		existingPlanType := offer.Attributes.TargetSubscriptionPlanType
+		if targetPlanType != "" && existingPlanType != "" && existingPlanType != targetPlanType {
+			continue
+		}
+		territoryID := introductoryOfferTerritoryID(offer)
+		if territoryID == "" {
+			continue
+		}
+		if _, ok := existing[territoryID]; !ok {
+			existing[territoryID] = offer.ID
+		}
+	}
+	return existing, nil
+}
+
+func fetchIntroductoryOfferTargets(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, selectedTerritories []string) ([]introductoryOfferTarget, error) {
+	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+
+	var filterSet map[string]struct{}
+	var matched map[string]struct{}
+	if len(selectedTerritories) > 0 {
+		filterSet = make(map[string]struct{}, len(selectedTerritories))
+		matched = make(map[string]struct{}, len(selectedTerritories))
+		for _, t := range selectedTerritories {
+			filterSet[t] = struct{}{}
+		}
+	}
+
+	targets := make([]introductoryOfferTarget, 0, len(offers))
+	for _, offer := range offers {
+		terr := introductoryOfferTerritoryID(offer)
+		if filterSet != nil {
+			if _, ok := filterSet[terr]; !ok {
+				continue
+			}
+			matched[terr] = struct{}{}
+		}
+		targets = append(targets, introductoryOfferTarget{
+			offerID:   offer.ID,
+			territory: terr,
+		})
+	}
+	if len(selectedTerritories) > 0 {
+		missing := make([]string, 0)
+		for _, t := range selectedTerritories {
+			if _, ok := matched[t]; !ok {
+				missing = append(missing, t)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, fmt.Errorf("introductory offer not found for territories: %s", strings.Join(missing, ", "))
+		}
+	}
+	return targets, nil
+}
+
+func introductoryOfferTerritoryID(offer asc.Resource[asc.SubscriptionIntroductoryOfferAttributes]) string {
+	if len(offer.Relationships) != 0 {
+		var relationships struct {
+			Territory *struct {
+				Data struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			} `json:"territory"`
+		}
+		if err := json.Unmarshal(offer.Relationships, &relationships); err == nil && relationships.Territory != nil {
+			if territoryID := strings.ToUpper(strings.TrimSpace(relationships.Territory.Data.ID)); territoryID != "" {
+				return territoryID
+			}
+		}
+	}
+	return introductoryOfferTerritoryIDFromEncodedID(offer.ID)
+}
+
+func introductoryOfferTerritoryIDFromEncodedID(id string) string {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return ""
+	}
+
+	decoded, err := base64.RawURLEncoding.DecodeString(id)
+	if err != nil {
+		decoded, err = base64.StdEncoding.DecodeString(id)
+		if err != nil {
+			return ""
+		}
+	}
+
+	// ASC omits territory relationships from some introductory offer lists,
+	// while the opaque offer ID encodes the App Store territory code under "i".
+	var payload struct {
+		Territory string `json:"i"`
+	}
+	if err := json.Unmarshal(decoded, &payload); err != nil {
+		return ""
+	}
+
+	territoryID, err := ascterritory.Normalize(payload.Territory)
+	if err != nil {
+		return strings.ToUpper(strings.TrimSpace(payload.Territory))
+	}
+	return territoryID
+}

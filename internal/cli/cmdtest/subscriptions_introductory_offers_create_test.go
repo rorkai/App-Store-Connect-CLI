@@ -672,6 +672,7 @@ func TestSubscriptionsIntroductoryOffersCreateAllTerritoriesTimeoutStopsContinue
 			"--number-of-periods", "1",
 			"--all-territories",
 			"--continue-on-error=true",
+			"--workers", "1",
 			"--output", "json",
 		}); err != nil {
 			t.Fatalf("parse error: %v", err)

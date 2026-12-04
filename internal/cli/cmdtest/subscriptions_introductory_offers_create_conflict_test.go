@@ -29,7 +29,7 @@ func TestSubscriptionsIntroductoryOffersCreateConflictNamesTheExistingOffer(t *t
 	reg := asctest.NewRegistry(t)
 	for range 3 {
 		reg.Register(asctest.POST("/v1/subscriptionIntroductoryOffers"), asctest.JSON(http.StatusConflict, conflictBody))
-		reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "limit=200"), asctest.JSON(http.StatusOK, offers))
+		reg.Register(asctest.GET("/v1/subscriptions/8000000001/introductoryOffers", "include=territory", "limit=200"), asctest.JSON(http.StatusOK, offers))
 	}
 
 	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
