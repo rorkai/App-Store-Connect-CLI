@@ -3,25 +3,19 @@ package subscriptions
 import (
 	"bytes"
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"math/big"
 	"net/url"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -76,35 +70,6 @@ type subscriptionPriceImportFailureArtifact struct {
 	Results        []subscriptionPriceImportResultItem `json:"results"`
 }
 
-type subscriptionPriceImportCSVRow struct {
-	row                  int
-	territory            string
-	currencyCode         string
-	price                string
-	startDate            string
-	preserveSet          bool
-	preserveCurrentPrice bool
-	pricePointID         string
-	planType             asc.SubscriptionPlanType
-}
-
-type subscriptionPriceImportResolvedRow struct {
-	row                  int
-	territoryID          string
-	price                string
-	priceKey             string
-	startDate            string
-	preserveSet          bool
-	preserveCurrentPrice bool
-	pricePointID         string
-	planType             asc.SubscriptionPlanType
-}
-
-type subscriptionPricePointLookupCache struct {
-	mu          sync.Mutex
-	byTerritory map[string]map[string][]string
-}
-
 type subscriptionPriceImportState struct {
 	territoryID          string
 	pricePointID         string
@@ -114,21 +79,21 @@ type subscriptionPriceImportState struct {
 }
 
 type subscriptionPriceImportStateIndex struct {
+	mu     sync.RWMutex
 	now    time.Time
 	states []subscriptionPriceImportState
 }
 
-var subscriptionPricesImportKnownColumns = map[string]string{
-	"territory":              "territory",
-	"countries_or_regions":   "territory",
-	"country_or_region":      "territory",
-	"currency_code":          "currency_code",
-	"price":                  "price",
-	"start_date":             "start_date",
-	"preserved":              "preserved",
-	"preserve_current_price": "preserve_current_price",
-	"price_point_id":         "price_point_id",
-	"plan_type":              "plan_type",
+type subscriptionPriceImportRowOutcome struct {
+	row    subscriptionPriceImportResolvedRow
+	status reconciledMutationStatus
+	err    error
+	done   bool
+}
+
+type subscriptionPriceImportWriteKey struct {
+	territoryID string
+	planType    asc.SubscriptionPlanType
 }
 
 // newSubscriptionsPricesImportCommand returns the subscriptions prices import subcommand.
@@ -141,9 +106,11 @@ func newSubscriptionsPricesImportCommand(d *shared.Deps) *ffcli.Command {
 	startDate := fs.String("start-date", "", "Default start date (YYYY-MM-DD) for rows without start_date")
 	preserved := fs.Bool("preserved", false, "Set preserveCurrentPrice=true for rows without preserved columns")
 	planType := fs.String("plan-type", "", "Default billing plan (MONTHLY or UPFRONT) for rows without plan_type; UPFRONT when omitted")
+	autoStartDate := fs.Bool("auto-start-date", true, "Automatically schedule approved/live subscriptions for tomorrow, or the earliest later date App Store Connect accepts, when --start-date and row start_date are omitted")
 	dryRun := fs.Bool("dry-run", false, "Validate and resolve price points without creating subscription prices")
 	confirm := fs.Bool("confirm", false, "Confirm creating subscription prices (required unless --dry-run)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue processing rows after failures (default true)")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests (1-%d)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -203,6 +170,10 @@ Examples:
 				return err
 			}
 
+			numWorkers := *workers
+			if numWorkers < 1 || numWorkers > asc.BulkMutatingRequestLimit {
+				return d.UsageErrorf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)
+			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
@@ -243,64 +214,52 @@ Examples:
 			})
 			statePlanFilter := subscriptionPriceImportStatePlanFilter(rows, defaultPlanType)
 			var stateIndex *subscriptionPriceImportStateIndex
+			hadExistingPrices := false
 			if !*dryRun {
 				stateIndex, err = fetchSubscriptionPriceImportStateForPlans(ctx, d, client, summary.SubscriptionID, statePlanFilter)
 				if err != nil {
 					return fmt.Errorf("subscriptions prices import: fetch existing prices: %w", err)
 				}
+				hadExistingPrices = stateIndex.hasStates()
 			}
+			bulkWriteCtx := asc.WithBulkMutatingRequestLimit(ctx)
 
-			for _, csvRow := range rows {
+			resolveRow := func(csvRow subscriptionPriceImportCSVRow) (subscriptionPriceImportResolvedRow, error) {
 				resolvedRow, rowErr := resolveSubscriptionPriceImportRow(csvRow, defaultStartDate, *preserved, defaultPlanType)
 				if rowErr != nil {
-					rowErr = shared.NewValidationError(rowErr)
-				} else if csvRow.currencyCode != "" {
+					return resolvedRow, shared.NewValidationError(rowErr)
+				}
+				if csvRow.currencyCode != "" {
 					currencies, err := loadCurrencies()
 					switch currency := currencies[resolvedRow.territoryID]; {
 					case err != nil:
-						rowErr = fmt.Errorf("verify currency_code: %w", err)
+						return resolvedRow, fmt.Errorf("verify currency_code: %w", err)
 					case currency == "":
-						rowErr = fmt.Errorf("cannot verify currency_code: App Store Connect returned no currency for territory %q", resolvedRow.territoryID)
+						return resolvedRow, fmt.Errorf("cannot verify currency_code: App Store Connect returned no currency for territory %q", resolvedRow.territoryID)
 					case csvRow.currencyCode != currency:
-						rowErr = shared.NewValidationError(fmt.Errorf("currency_code %q does not match territory %q currency %q", csvRow.currencyCode, resolvedRow.territoryID, currency))
+						return resolvedRow, shared.NewValidationError(fmt.Errorf("currency_code %q does not match territory %q currency %q", csvRow.currencyCode, resolvedRow.territoryID, currency))
 					}
 				}
-				if rowErr != nil {
-					appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
-					if !*continueOnError {
-						break
+				if resolvedRow.pricePointID == "" {
+					pricePointID, err := lookupCache.lookupPricePointID(ctx, d, client, summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.priceKey, resolvedRow.price)
+					if err != nil {
+						return resolvedRow, err
 					}
-					continue
+					resolvedRow.pricePointID = pricePointID
 				}
+				return resolvedRow, nil
+			}
 
-				pricePointID := resolvedRow.pricePointID
-				if pricePointID == "" {
-					pricePointID, rowErr = lookupCache.lookupPricePointID(ctx, d, client, summary.SubscriptionID, resolvedRow.territoryID, resolvedRow.priceKey, resolvedRow.price)
-					if rowErr != nil {
-						appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
-						if !*continueOnError {
-							break
-						}
-						continue
+			checkTiersForRow := func(resolvedRow subscriptionPriceImportResolvedRow) func(context.Context) error {
+				return func(checkCtx context.Context) error {
+					if resolvedRow.planType == asc.SubscriptionPlanTypeMonthly {
+						return nil
 					}
+					return requireSingleTierBulkPriceWrite(checkCtx, d, client, summary.SubscriptionID, []string{resolvedRow.territoryID})
 				}
+			}
 
-				if *dryRun {
-					summary.Created++
-					summary.Results = append(summary.Results, subscriptionPriceImportResultItem{
-						Row:                  resolvedRow.row,
-						Territory:            resolvedRow.territoryID,
-						Price:                resolvedRow.price,
-						PricePointID:         pricePointID,
-						StartDate:            resolvedRow.startDate,
-						PreserveCurrentPrice: resolvedRow.preserveCurrentPrice,
-						PreserveCurrentSet:   resolvedRow.preserveSet,
-						PlanType:             string(resolvedRow.planType),
-						Status:               "planned",
-					})
-					continue
-				}
-
+			createAttrsForRow := func(resolvedRow subscriptionPriceImportResolvedRow) asc.SubscriptionPriceCreateAttributes {
 				attrs := asc.SubscriptionPriceCreateAttributes{
 					StartDate: resolvedRow.startDate,
 					PlanType:  resolvedRow.planType,
@@ -308,61 +267,74 @@ Examples:
 				if resolvedRow.preserveSet {
 					attrs.Preserved = &resolvedRow.preserveCurrentPrice
 				}
+				return attrs
+			}
 
-				resolvedRow.pricePointID = pricePointID
-				status := reconciledMutationSkipped
-				matched := stateIndex.matches(resolvedRow)
-				checkTiers := func(checkCtx context.Context) error {
-					if resolvedRow.planType == asc.SubscriptionPlanTypeMonthly {
-						return nil
+			writeRow := func(resolvedRow subscriptionPriceImportResolvedRow) (reconciledMutationStatus, error) {
+				if stateIndex.matches(resolvedRow) {
+					return reconciledMutationSkipped, nil
+				}
+				attrs := createAttrsForRow(resolvedRow)
+				checkTiers := checkTiersForRow(resolvedRow)
+				if hadExistingPrices {
+					if err := checkTiers(ctx); err != nil {
+						return "", err
 					}
-					return requireSingleTierBulkPriceWrite(checkCtx, d, client, summary.SubscriptionID, []string{resolvedRow.territoryID})
 				}
-				if !matched && len(stateIndex.states) > 0 {
-					rowErr = checkTiers(ctx)
+				status, err := runReconciledPriceMutation(
+					bulkWriteCtx,
+					d,
+					func(readbackCtx context.Context) (bool, error) {
+						refreshed, err := fetchSubscriptionPriceImportStateForPlans(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter)
+						if err != nil {
+							return false, err
+						}
+						matched := refreshed.matches(resolvedRow)
+						stateIndex.merge(refreshed)
+						return matched, nil
+					},
+					checkTiers,
+					func(mutationCtx context.Context) error {
+						_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, resolvedRow.pricePointID, resolvedRow.territoryID, attrs)
+						return err
+					},
+				)
+				if err != nil {
+					return "", err
 				}
-				if !matched && rowErr == nil {
-					status, rowErr = runReconciledPriceMutation(
-						ctx,
-						d,
-						func(readbackCtx context.Context) (bool, error) {
-							refreshed, err := fetchSubscriptionPriceImportStateForPlans(readbackCtx, d, client, summary.SubscriptionID, statePlanFilter)
-							if err != nil {
-								return false, err
-							}
-							stateIndex = refreshed
-							return stateIndex.matches(resolvedRow), nil
-						},
-						checkTiers,
-						func(mutationCtx context.Context) error {
-							_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, pricePointID, resolvedRow.territoryID, attrs)
-							return err
-						},
-					)
+				if status != reconciledMutationSkipped {
+					stateIndex.add(resolvedRow)
 				}
-				if rowErr != nil {
-					appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
-					if !*continueOnError {
-						break
-					}
-					continue
-				}
+				return status, nil
+			}
 
-				result := subscriptionPriceImportResultItem{
+			recordPlanned := func(resolvedRow subscriptionPriceImportResolvedRow) {
+				summary.Created++
+				summary.Results = append(summary.Results, subscriptionPriceImportResultItem{
 					Row:                  resolvedRow.row,
 					Territory:            resolvedRow.territoryID,
 					Price:                resolvedRow.price,
-					PricePointID:         pricePointID,
+					PricePointID:         resolvedRow.pricePointID,
+					StartDate:            resolvedRow.startDate,
+					PreserveCurrentPrice: resolvedRow.preserveCurrentPrice,
+					PreserveCurrentSet:   resolvedRow.preserveSet,
+					PlanType:             string(resolvedRow.planType),
+					Status:               "planned",
+				})
+			}
+
+			recordSuccess := func(resolvedRow subscriptionPriceImportResolvedRow, status reconciledMutationStatus) {
+				summary.Results = append(summary.Results, subscriptionPriceImportResultItem{
+					Row:                  resolvedRow.row,
+					Territory:            resolvedRow.territoryID,
+					Price:                resolvedRow.price,
+					PricePointID:         resolvedRow.pricePointID,
 					StartDate:            resolvedRow.startDate,
 					PreserveCurrentPrice: resolvedRow.preserveCurrentPrice,
 					PreserveCurrentSet:   resolvedRow.preserveSet,
 					PlanType:             string(resolvedRow.planType),
 					Status:               string(status),
-				}
-				summary.Results = append(summary.Results, result)
-				if status != reconciledMutationSkipped {
-					stateIndex.add(resolvedRow)
-				}
+				})
 				switch status {
 				case reconciledMutationCreated:
 					summary.Created++
@@ -370,6 +342,231 @@ Examples:
 					summary.Skipped++
 				case reconciledMutationReconciled:
 					summary.Reconciled++
+				}
+			}
+
+			autoDateChecked := false
+			autoScheduled := false
+			autoDate := ""
+			var autoEffectiveAt time.Time
+
+			ensureAutoStartDate := func() error {
+				if autoDateChecked {
+					return nil
+				}
+				autoDateChecked = true
+				if !*autoStartDate || defaultStartDate != "" || !hadExistingPrices {
+					return nil
+				}
+				var subscriptionState string
+				var scheduleErr error
+				autoDate, subscriptionState, autoScheduled, autoEffectiveAt, scheduleErr = autoScheduleEqualizeStartDate(ctx, d, client, summary.SubscriptionID)
+				if scheduleErr != nil {
+					return fmt.Errorf("subscriptions prices import: %w", scheduleErr)
+				}
+				if autoScheduled {
+					fmt.Fprintf(d.IO.ErrOut, "Subscription state is %s; scheduling price changes for %s\n", subscriptionState, autoDate)
+				}
+				return nil
+			}
+
+			writeAutoScheduledProbe := func(resolvedRow subscriptionPriceImportResolvedRow) (subscriptionPriceImportResolvedRow, reconciledMutationStatus, bool, error) {
+				resolvedRow.startDate = autoDate
+				checkTiers := checkTiersForRow(resolvedRow)
+				if hadExistingPrices {
+					if err := checkTiers(ctx); err != nil {
+						return resolvedRow, "", false, err
+					}
+				}
+				attrs := createAttrsForRow(resolvedRow)
+				_, probeErr := writeSubscriptionPrice(
+					bulkWriteCtx,
+					d,
+					false,
+					nil,
+					checkTiers,
+					func(mutationCtx context.Context) error {
+						_, err := client.CreateSubscriptionPrice(mutationCtx, summary.SubscriptionID, resolvedRow.pricePointID, resolvedRow.territoryID, attrs)
+						return err
+					},
+				)
+				if probeErr == nil {
+					stateIndex.add(resolvedRow)
+					return resolvedRow, reconciledMutationCreated, true, nil
+				}
+				if earliest, ok := appleEarliestSubscriptionPriceStartDate(probeErr); ok {
+					if earliest.After(autoEffectiveAt) {
+						fmt.Fprintf(d.IO.ErrOut, "App Store Connect rejected %s as too soon; scheduling price changes for %s\n", autoDate, earliest.Format(equalizeDateLayout))
+						autoDate = earliest.Format(equalizeDateLayout)
+						autoEffectiveAt = earliest
+						resolvedRow.startDate = autoDate
+						status, rowErr := writeRow(resolvedRow)
+						return resolvedRow, status, true, rowErr
+					}
+					return resolvedRow, "", true, probeErr
+				}
+				return resolvedRow, "", !isRowSpecificProbeError(probeErr), probeErr
+			}
+
+			if *dryRun {
+				if !*continueOnError {
+					for _, csvRow := range rows {
+						resolvedRow, rowErr := resolveRow(csvRow)
+						if rowErr != nil {
+							appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
+							break
+						}
+						recordPlanned(resolvedRow)
+					}
+				} else {
+					outcomes := make([]subscriptionPriceImportRowOutcome, len(rows))
+					runBoundedWorkers(len(rows), numWorkers, func(i int) {
+						resolvedRow, rowErr := resolveRow(rows[i])
+						outcomes[i] = subscriptionPriceImportRowOutcome{
+							row: resolvedRow,
+							err: rowErr,
+						}
+					})
+					for i := range outcomes {
+						if outcomes[i].err != nil {
+							appendSubscriptionPriceImportFailure(summary, outcomes[i].row, outcomes[i].err)
+							continue
+						}
+						recordPlanned(outcomes[i].row)
+					}
+				}
+			} else if !*continueOnError {
+				autoProbed := false
+				for _, csvRow := range rows {
+					resolvedRow, rowErr := resolveRow(csvRow)
+					if rowErr != nil {
+						appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
+						break
+					}
+					if stateIndex.matches(resolvedRow) {
+						recordSuccess(resolvedRow, reconciledMutationSkipped)
+						continue
+					}
+					var status reconciledMutationStatus
+					if resolvedRow.startDate == "" {
+						if err := ensureAutoStartDate(); err != nil {
+							appendSubscriptionPriceImportFailure(summary, resolvedRow, err)
+							break
+						}
+						if autoScheduled {
+							if !autoProbed && !stateIndex.matches(withStartDate(resolvedRow, autoDate)) {
+								var probed bool
+								resolvedRow, status, probed, rowErr = writeAutoScheduledProbe(resolvedRow)
+								autoProbed = probed
+							} else {
+								resolvedRow.startDate = autoDate
+								status, rowErr = writeRow(resolvedRow)
+							}
+						} else {
+							status, rowErr = writeRow(resolvedRow)
+						}
+					} else {
+						status, rowErr = writeRow(resolvedRow)
+					}
+					if rowErr != nil {
+						appendSubscriptionPriceImportFailure(summary, resolvedRow, rowErr)
+						break
+					}
+					recordSuccess(resolvedRow, status)
+				}
+			} else {
+				outcomes := make([]subscriptionPriceImportRowOutcome, len(rows))
+				runBoundedWorkers(len(rows), numWorkers, func(i int) {
+					resolvedRow, rowErr := resolveRow(rows[i])
+					outcomes[i] = subscriptionPriceImportRowOutcome{
+						row: resolvedRow,
+						err: rowErr,
+					}
+				})
+
+				firstUnmatchedEmptyStart := -1
+				for i := range outcomes {
+					if outcomes[i].err != nil {
+						outcomes[i].done = true
+						continue
+					}
+					if stateIndex.matches(outcomes[i].row) {
+						outcomes[i].status = reconciledMutationSkipped
+						outcomes[i].done = true
+						continue
+					}
+					if firstUnmatchedEmptyStart < 0 && outcomes[i].row.startDate == "" {
+						firstUnmatchedEmptyStart = i
+					}
+				}
+
+				if firstUnmatchedEmptyStart >= 0 {
+					if err := ensureAutoStartDate(); err != nil {
+						for i := firstUnmatchedEmptyStart; i < len(outcomes); i++ {
+							if !outcomes[i].done && outcomes[i].row.startDate == "" {
+								outcomes[i].err = err
+								outcomes[i].done = true
+							}
+						}
+					} else if autoScheduled {
+						for i := firstUnmatchedEmptyStart; i < len(outcomes); i++ {
+							if outcomes[i].done || outcomes[i].row.startDate != "" {
+								continue
+							}
+							if stateIndex.matches(withStartDate(outcomes[i].row, autoDate)) {
+								outcomes[i].row.startDate = autoDate
+								outcomes[i].status = reconciledMutationSkipped
+								outcomes[i].done = true
+								continue
+							}
+							var probed bool
+							outcomes[i].row, outcomes[i].status, probed, outcomes[i].err = writeAutoScheduledProbe(outcomes[i].row)
+							outcomes[i].done = true
+							if probed {
+								break
+							}
+						}
+						for i := range outcomes {
+							if !outcomes[i].done && outcomes[i].row.startDate == "" {
+								outcomes[i].row.startDate = autoDate
+							}
+						}
+					}
+				}
+
+				groupIndex := make(map[subscriptionPriceImportWriteKey]int)
+				var pendingGroups [][]int
+				for i := range outcomes {
+					if outcomes[i].done {
+						continue
+					}
+					key := subscriptionPriceImportWriteKey{
+						territoryID: outcomes[i].row.territoryID,
+						planType:    outcomes[i].row.planType,
+					}
+					pos, ok := groupIndex[key]
+					if !ok {
+						pos = len(pendingGroups)
+						groupIndex[key] = pos
+						pendingGroups = append(pendingGroups, nil)
+					}
+					pendingGroups[pos] = append(pendingGroups[pos], i)
+				}
+				runBoundedWorkers(len(pendingGroups), numWorkers, func(pos int) {
+					for _, idx := range pendingGroups[pos] {
+						status, rowErr := writeRow(outcomes[idx].row)
+						outcomes[idx].status = status
+						outcomes[idx].err = rowErr
+						outcomes[idx].done = true
+					}
+				})
+
+				for i := range outcomes {
+					if outcomes[i].err != nil {
+						appendSubscriptionPriceImportFailure(summary, outcomes[i].row, outcomes[i].err)
+						continue
+					}
+					recordSuccess(outcomes[i].row, outcomes[i].status)
 				}
 			}
 
@@ -398,37 +595,6 @@ Examples:
 			return nil
 		},
 	}
-}
-
-func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps, client *asc.Client) (map[string]string, error) {
-	ctx = asc.WithNoRedirectReads(ctx)
-	first, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
-		return client.GetTerritories(requestCtx, asc.WithTerritoriesFields([]string{"currency"}), asc.Limit[asc.TerritoriesOption](200))
-	})
-	if err != nil {
-		return nil, err
-	}
-	pages, err := asc.PaginateAll(ctx, first, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
-		canonical, err := client.ValidateNoRedirectReadContinuation(ctx, next, "/v1/territories")
-		if err != nil {
-			return nil, err
-		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
-			return client.GetTerritories(requestCtx, asc.NextURL[asc.TerritoriesOption](canonical))
-		})
-	})
-	if err != nil {
-		return nil, err
-	}
-	territories, ok := pages.(*asc.TerritoriesResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected territories response type %T", pages)
-	}
-	currencies := make(map[string]string, len(territories.Data))
-	for _, territory := range territories.Data {
-		currencies[strings.ToUpper(strings.TrimSpace(territory.ID))] = strings.ToUpper(strings.TrimSpace(territory.Attributes.Currency))
-	}
-	return currencies, nil
 }
 
 // subscriptionPriceImportFailure keeps the first API failure as the cause so
@@ -519,34 +685,6 @@ func appendSubscriptionPriceImportFailure(summary *subscriptionPriceImportSummar
 	})
 }
 
-func subscriptionPriceImportRowPlanType(row subscriptionPriceImportCSVRow, defaultPlanType asc.SubscriptionPlanType) asc.SubscriptionPlanType {
-	switch {
-	case row.planType != "":
-		return row.planType
-	case defaultPlanType != "":
-		return defaultPlanType
-	default:
-		return asc.SubscriptionPlanTypeUpfront
-	}
-}
-
-// subscriptionPriceImportStatePlanFilter returns the filter[planType] value
-// covering every row: the rows' plan, or both plans when they are mixed.
-func subscriptionPriceImportStatePlanFilter(rows []subscriptionPriceImportCSVRow, defaultPlanType asc.SubscriptionPlanType) asc.SubscriptionPlanType {
-	filter := asc.SubscriptionPlanType("")
-	for _, row := range rows {
-		planType := subscriptionPriceImportRowPlanType(row, defaultPlanType)
-		if filter != "" && filter != planType {
-			return asc.SubscriptionPlanTypeMonthly + "," + asc.SubscriptionPlanTypeUpfront
-		}
-		filter = planType
-	}
-	if filter == "" {
-		return asc.SubscriptionPlanTypeUpfront
-	}
-	return filter
-}
-
 func fetchSubscriptionPriceImportStateForPlans(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, planFilter asc.SubscriptionPlanType) (*subscriptionPriceImportStateIndex, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	query := url.Values{
@@ -618,6 +756,42 @@ func fetchSubscriptionPriceImportStateForPlans(ctx context.Context, d *shared.De
 	return index, nil
 }
 
+func (index *subscriptionPriceImportStateIndex) hasStates() bool {
+	if index == nil {
+		return false
+	}
+	index.mu.RLock()
+	defer index.mu.RUnlock()
+	return len(index.states) > 0
+}
+
+func (index *subscriptionPriceImportStateIndex) merge(refreshed *subscriptionPriceImportStateIndex) {
+	if index == nil || refreshed == nil {
+		return
+	}
+	refreshed.mu.RLock()
+	incoming := append([]subscriptionPriceImportState(nil), refreshed.states...)
+	refreshedNow := refreshed.now
+	refreshed.mu.RUnlock()
+
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	existing := make(map[subscriptionPriceImportState]struct{}, len(index.states))
+	for _, state := range index.states {
+		existing[state] = struct{}{}
+	}
+	for _, state := range incoming {
+		if _, ok := existing[state]; ok {
+			continue
+		}
+		existing[state] = struct{}{}
+		index.states = append(index.states, state)
+	}
+	if refreshedNow.After(index.now) {
+		index.now = refreshedNow
+	}
+}
+
 // matches reports whether target already exists. An explicit start date is the
 // caller's own date and must match exactly. An immediate target matches the
 // territory's price that applies on today's US Pacific pricing date: the
@@ -626,6 +800,8 @@ func (index *subscriptionPriceImportStateIndex) matches(target subscriptionPrice
 	if index == nil {
 		return false
 	}
+	index.mu.RLock()
+	defer index.mu.RUnlock()
 	targetTerritory := strings.ToUpper(strings.TrimSpace(target.territoryID))
 	targetStart := strings.TrimSpace(target.startDate)
 	if targetStart != "" {
@@ -670,6 +846,8 @@ func (index *subscriptionPriceImportStateIndex) add(target subscriptionPriceImpo
 	if index == nil {
 		return
 	}
+	index.mu.Lock()
+	defer index.mu.Unlock()
 	startDate := strings.TrimSpace(target.startDate)
 	if startDate == "" {
 		startDate = shared.PricingDate(index.now).Format(equalizeDateLayout)
@@ -681,6 +859,48 @@ func (index *subscriptionPriceImportStateIndex) add(target subscriptionPriceImpo
 		preserveCurrentPrice: target.preserveCurrentPrice,
 		planType:             target.planType,
 	})
+}
+
+func withStartDate(row subscriptionPriceImportResolvedRow, startDate string) subscriptionPriceImportResolvedRow {
+	row.startDate = startDate
+	return row
+}
+
+func isRowSpecificProbeError(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok {
+		return false
+	}
+	switch apiErr.StatusCode {
+	case 400, 404, 409, 422:
+		return true
+	default:
+		return false
+	}
+}
+
+func runBoundedWorkers(count, workers int, fn func(index int)) {
+	if count <= 0 {
+		return
+	}
+	if workers <= 1 || count == 1 {
+		for i := range count {
+			fn(i)
+		}
+		return
+	}
+	sem := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	for i := range count {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			fn(idx)
+		}(i)
+	}
+	wg.Wait()
 }
 
 func writeSubscriptionPriceImportFailureArtifact(d *shared.Deps, summary *subscriptionPriceImportSummary) (string, error) {
@@ -708,385 +928,4 @@ func writeSubscriptionPriceImportFailureArtifact(d *shared.Deps, summary *subscr
 		return "", err
 	}
 	return path, nil
-}
-
-func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptionPriceImportCSVRow, error) {
-	file, err := shared.OpenExistingNoFollow(d.OSPath(path))
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	reader := csv.NewReader(file)
-	reader.FieldsPerRecord = -1
-	reader.LazyQuotes = true
-
-	header, err := reader.Read()
-	if err != nil {
-		if errors.Is(err, io.EOF) {
-			return nil, d.UsageError("CSV file is empty")
-		}
-		return nil, fmt.Errorf("read header: %w", err)
-	}
-
-	columnIdx, err := parseSubscriptionPricesImportCSVHeader(d, header)
-	if err != nil {
-		return nil, err
-	}
-
-	rows := make([]subscriptionPriceImportCSVRow, 0)
-	dataRowNumber := 0
-	for {
-		record, err := reader.Read()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read csv: %w", err)
-		}
-		if record == nil || isSubscriptionPricesImportRecordEmpty(record) {
-			continue
-		}
-		dataRowNumber++
-
-		row, rowErr := parseSubscriptionPricesImportCSVRow(d, record, columnIdx, dataRowNumber)
-		if rowErr != nil {
-			return nil, rowErr
-		}
-		rows = append(rows, row)
-	}
-
-	return rows, nil
-}
-
-func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {
-	if len(header) == 0 {
-		return nil, d.UsageError("CSV header row is required")
-	}
-
-	knownIdx := make(map[string]int)
-	for idx, raw := range header {
-		normalized := normalizeSubscriptionPricesImportHeader(raw)
-		canonical, ok := subscriptionPricesImportKnownColumns[normalized]
-		if !ok {
-			continue
-		}
-		if _, exists := knownIdx[canonical]; exists {
-			return nil, d.UsageErrorf("duplicate CSV column %q", canonical)
-		}
-		knownIdx[canonical] = idx
-	}
-
-	if _, ok := knownIdx["territory"]; !ok {
-		return nil, d.UsageError(`CSV header must include required column "territory"`)
-	}
-	if _, ok := knownIdx["price"]; !ok {
-		return nil, d.UsageError(`CSV header must include required column "price"`)
-	}
-	return knownIdx, nil
-}
-
-func parseSubscriptionPricesImportCSVRow(d *shared.Deps, record []string, columnIdx map[string]int, rowNumber int) (subscriptionPriceImportCSVRow, error) {
-	get := func(col string) string {
-		idx, ok := columnIdx[col]
-		if !ok || idx < 0 || idx >= len(record) {
-			return ""
-		}
-		return strings.TrimSpace(record[idx])
-	}
-
-	startDate := strings.TrimSpace(get("start_date"))
-	if startDate != "" {
-		normalized, err := normalizeSubscriptionPriceImportDate(startDate)
-		if err != nil {
-			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
-		}
-		startDate = normalized
-	}
-
-	currencyCode := strings.ToUpper(strings.TrimSpace(get("currency_code")))
-	if currencyCode != "" && !isISO4217Code(currencyCode) {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: currency_code must be a 3-letter ISO 4217 code", rowNumber)
-	}
-
-	preserved, preservedSet, err := parseSubscriptionPriceImportBool(get("preserved"))
-	if err != nil {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved must be true or false", rowNumber)
-	}
-	preserveCurrentPrice, preserveCurrentPriceSet, err := parseSubscriptionPriceImportBool(get("preserve_current_price"))
-	if err != nil {
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserve_current_price must be true or false", rowNumber)
-	}
-	switch {
-	case preservedSet && preserveCurrentPriceSet && preserved != preserveCurrentPrice:
-		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
-	case preserveCurrentPriceSet:
-		preserved = preserveCurrentPrice
-		preservedSet = true
-	}
-
-	planType := asc.SubscriptionPlanType("")
-	if value := get("plan_type"); value != "" {
-		planType, err = normalizeSubscriptionPlanType(value)
-		if err != nil {
-			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: plan_type must be one of: MONTHLY, UPFRONT", rowNumber)
-		}
-	}
-
-	return subscriptionPriceImportCSVRow{
-		row:                  rowNumber,
-		territory:            get("territory"),
-		currencyCode:         currencyCode,
-		price:                get("price"),
-		startDate:            startDate,
-		preserveSet:          preservedSet,
-		preserveCurrentPrice: preserved,
-		pricePointID:         strings.TrimSpace(get("price_point_id")),
-		planType:             planType,
-	}, nil
-}
-
-func resolveSubscriptionPriceImportRow(
-	row subscriptionPriceImportCSVRow,
-	defaultStartDate string,
-	defaultPreserved bool,
-	defaultPlanType asc.SubscriptionPlanType,
-) (subscriptionPriceImportResolvedRow, error) {
-	resolved := subscriptionPriceImportResolvedRow{
-		row:                  row.row,
-		price:                strings.TrimSpace(row.price),
-		startDate:            row.startDate,
-		preserveSet:          row.preserveSet,
-		preserveCurrentPrice: row.preserveCurrentPrice,
-		pricePointID:         strings.TrimSpace(row.pricePointID),
-		planType:             subscriptionPriceImportRowPlanType(row, defaultPlanType),
-	}
-
-	if resolved.startDate == "" {
-		resolved.startDate = defaultStartDate
-	}
-	if !resolved.preserveSet && defaultPreserved {
-		resolved.preserveSet = true
-		resolved.preserveCurrentPrice = true
-	}
-
-	territoryID, err := resolveSubscriptionPriceImportTerritoryID(row.territory)
-	if err != nil {
-		return resolved, err
-	}
-	resolved.territoryID = territoryID
-	if err := validatePlanTypeTerritory(resolved.planType, territoryID, "territory"); err != nil {
-		return resolved, err
-	}
-
-	priceKey, err := normalizeSubscriptionPriceImportPrice(resolved.price)
-	if err != nil {
-		return resolved, err
-	}
-	resolved.priceKey = priceKey
-
-	return resolved, nil
-}
-
-func (c *subscriptionPricePointLookupCache) lookupPricePointID(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	subscriptionID string,
-	territoryID string,
-	priceKey string,
-	rawPrice string,
-) (string, error) {
-	c.mu.Lock()
-	territoryPrices, ok := c.byTerritory[territoryID]
-	c.mu.Unlock()
-
-	if !ok {
-		fetched, err := fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, territoryID)
-		if err != nil {
-			return "", err
-		}
-		c.mu.Lock()
-		c.byTerritory[territoryID] = fetched
-		territoryPrices = fetched
-		c.mu.Unlock()
-	}
-
-	ids := territoryPrices[priceKey]
-	switch len(ids) {
-	case 0:
-		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q", rawPrice, territoryID))
-	case 1:
-		return ids[0], nil
-	default:
-		return "", shared.NewValidationError(fmt.Errorf("row price %q matched multiple subscription price points in territory %q", rawPrice, territoryID))
-	}
-}
-
-func fetchSubscriptionPricePointsByTerritory(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	subscriptionID string,
-	territoryID string,
-) (map[string][]string, error) {
-	priceByAmount := make(map[string][]string)
-	query := url.Values{
-		"fields[subscriptionPricePoints]": []string{"customerPrice"},
-		"filter[territory]":               []string{strings.ToUpper(strings.TrimSpace(territoryID))},
-		"limit":                           []string{"8000"},
-	}
-	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
-		if nextURL == "" {
-			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
-				return client.GetSubscriptionPricePoints(
-					requestCtx,
-					subscriptionID,
-					asc.WithSubscriptionPricePointsTerritory(territoryID),
-					asc.WithSubscriptionPricePointsFields([]string{"customerPrice"}),
-					asc.WithSubscriptionPricePointsLimit(8000),
-				)
-			})
-		}
-		mergedNext, err := mergeSubscriptionPricesNextQuery(nextURL, query)
-		if err != nil {
-			return nil, err
-		}
-		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
-			return client.GetSubscriptionPricePoints(
-				requestCtx,
-				subscriptionID,
-				asc.WithSubscriptionPricePointsNextURL(mergedNext),
-			)
-		})
-	}
-
-	firstPage, err := fetchPage("")
-	if err != nil {
-		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
-	}
-
-	if err := asc.PaginateEach(
-		ctx,
-		firstPage,
-		func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-			return fetchPage(nextURL)
-		},
-		func(page asc.PaginatedResponse) error {
-			resp, ok := page.(*asc.SubscriptionPricePointsResponse)
-			if !ok {
-				return fmt.Errorf("unexpected response type %T", page)
-			}
-			for _, pricePoint := range resp.Data {
-				priceKey, priceErr := normalizeSubscriptionPriceImportPrice(pricePoint.Attributes.CustomerPrice)
-				if priceErr != nil {
-					continue
-				}
-				id := strings.TrimSpace(pricePoint.ID)
-				if id == "" {
-					continue
-				}
-				priceByAmount[priceKey] = appendUniqueString(priceByAmount[priceKey], id)
-			}
-			return nil
-		},
-	); err != nil {
-		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
-	}
-
-	return priceByAmount, nil
-}
-
-func resolveSubscriptionPriceImportTerritoryID(raw string) (string, error) {
-	return ascterritory.Normalize(raw)
-}
-
-func normalizeSubscriptionPriceImportPrice(value string) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "", fmt.Errorf("price is required")
-	}
-	rat := new(big.Rat)
-	if _, ok := rat.SetString(trimmed); !ok {
-		return "", fmt.Errorf("price %q is not a valid numeric value", trimmed)
-	}
-	return rat.RatString(), nil
-}
-
-func normalizeSubscriptionPriceImportDate(value string) (string, error) {
-	parsed, err := time.Parse("2006-01-02", strings.TrimSpace(value))
-	if err != nil {
-		return "", fmt.Errorf("start_date must be in YYYY-MM-DD format")
-	}
-	return parsed.Format("2006-01-02"), nil
-}
-
-func parseSubscriptionPriceImportBool(value string) (bool, bool, error) {
-	trimmed := strings.TrimSpace(strings.ToLower(value))
-	switch trimmed {
-	case "":
-		return false, false, nil
-	case "true":
-		return true, true, nil
-	case "false":
-		return false, true, nil
-	default:
-		return false, false, fmt.Errorf("must be true or false")
-	}
-}
-
-func normalizeSubscriptionPricesImportHeader(raw string) string {
-	trimmed := strings.TrimSpace(strings.ToLower(raw))
-	if trimmed == "" {
-		return ""
-	}
-
-	var builder strings.Builder
-	lastUnderscore := false
-	for _, r := range trimmed {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			builder.WriteRune(r)
-			lastUnderscore = false
-		default:
-			if !lastUnderscore {
-				builder.WriteRune('_')
-				lastUnderscore = true
-			}
-		}
-	}
-
-	return strings.Trim(builder.String(), "_")
-}
-
-func isSubscriptionPricesImportRecordEmpty(record []string) bool {
-	for _, item := range record {
-		if strings.TrimSpace(item) != "" {
-			return false
-		}
-	}
-	return true
-}
-
-func isISO4217Code(value string) bool {
-	if len(value) != 3 {
-		return false
-	}
-	for _, r := range value {
-		if r < 'A' || r > 'Z' {
-			return false
-		}
-	}
-	return true
-}
-
-func appendUniqueString(values []string, value string) []string {
-	for _, existing := range values {
-		if existing == value {
-			return values
-		}
-	}
-	values = append(values, value)
-	sort.Strings(values)
-	return values
 }

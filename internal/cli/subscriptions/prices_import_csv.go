@@ -1,0 +1,536 @@
+package subscriptions
+
+import (
+	"context"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+type subscriptionPriceImportCSVRow struct {
+	row                  int
+	territory            string
+	currencyCode         string
+	price                string
+	startDate            string
+	preserveSet          bool
+	preserveCurrentPrice bool
+	pricePointID         string
+	planType             asc.SubscriptionPlanType
+}
+
+type subscriptionPriceImportResolvedRow struct {
+	row                  int
+	territoryID          string
+	price                string
+	priceKey             string
+	startDate            string
+	preserveSet          bool
+	preserveCurrentPrice bool
+	pricePointID         string
+	planType             asc.SubscriptionPlanType
+}
+
+type subscriptionPricePointLookupCall struct {
+	done   chan struct{}
+	prices map[string][]string
+	err    error
+}
+
+type subscriptionPricePointLookupCache struct {
+	mu          sync.Mutex
+	byTerritory map[string]map[string][]string
+	inFlight    map[string]*subscriptionPricePointLookupCall
+}
+
+var subscriptionPricesImportKnownColumns = map[string]string{
+	"territory":              "territory",
+	"countries_or_regions":   "territory",
+	"country_or_region":      "territory",
+	"currency_code":          "currency_code",
+	"price":                  "price",
+	"start_date":             "start_date",
+	"preserved":              "preserved",
+	"preserve_current_price": "preserve_current_price",
+	"price_point_id":         "price_point_id",
+	"plan_type":              "plan_type",
+}
+
+func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptionPriceImportCSVRow, error) {
+	file, err := shared.OpenExistingNoFollow(d.OSPath(path))
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	reader := csv.NewReader(file)
+	reader.FieldsPerRecord = -1
+	reader.LazyQuotes = true
+
+	header, err := reader.Read()
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, d.UsageError("CSV file is empty")
+		}
+		return nil, fmt.Errorf("read header: %w", err)
+	}
+
+	columnIdx, err := parseSubscriptionPricesImportCSVHeader(d, header)
+	if err != nil {
+		return nil, err
+	}
+
+	rows := make([]subscriptionPriceImportCSVRow, 0)
+	dataRowNumber := 0
+	for {
+		record, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read csv: %w", err)
+		}
+		if record == nil || isSubscriptionPricesImportRecordEmpty(record) {
+			continue
+		}
+		dataRowNumber++
+
+		row, rowErr := parseSubscriptionPricesImportCSVRow(d, record, columnIdx, dataRowNumber)
+		if rowErr != nil {
+			return nil, rowErr
+		}
+		rows = append(rows, row)
+	}
+
+	return rows, nil
+}
+
+func parseSubscriptionPricesImportCSVHeader(d *shared.Deps, header []string) (map[string]int, error) {
+	if len(header) == 0 {
+		return nil, d.UsageError("CSV header row is required")
+	}
+
+	knownIdx := make(map[string]int)
+	for idx, raw := range header {
+		normalized := normalizeSubscriptionPricesImportHeader(raw)
+		canonical, ok := subscriptionPricesImportKnownColumns[normalized]
+		if !ok {
+			continue
+		}
+		if _, exists := knownIdx[canonical]; exists {
+			return nil, d.UsageErrorf("duplicate CSV column %q", canonical)
+		}
+		knownIdx[canonical] = idx
+	}
+
+	if _, ok := knownIdx["territory"]; !ok {
+		return nil, d.UsageError(`CSV header must include required column "territory"`)
+	}
+	if _, ok := knownIdx["price"]; !ok {
+		return nil, d.UsageError(`CSV header must include required column "price"`)
+	}
+	return knownIdx, nil
+}
+
+func parseSubscriptionPricesImportCSVRow(d *shared.Deps, record []string, columnIdx map[string]int, rowNumber int) (subscriptionPriceImportCSVRow, error) {
+	get := func(col string) string {
+		idx, ok := columnIdx[col]
+		if !ok || idx < 0 || idx >= len(record) {
+			return ""
+		}
+		return strings.TrimSpace(record[idx])
+	}
+
+	startDate := strings.TrimSpace(get("start_date"))
+	if startDate != "" {
+		normalized, err := normalizeSubscriptionPriceImportDate(startDate)
+		if err != nil {
+			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: %v", rowNumber, err)
+		}
+		startDate = normalized
+	}
+
+	currencyCode := strings.ToUpper(strings.TrimSpace(get("currency_code")))
+	if currencyCode != "" && !isISO4217Code(currencyCode) {
+		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: currency_code must be a 3-letter ISO 4217 code", rowNumber)
+	}
+
+	preserved, preservedSet, err := parseSubscriptionPriceImportBool(get("preserved"))
+	if err != nil {
+		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved must be true or false", rowNumber)
+	}
+	preserveCurrentPrice, preserveCurrentPriceSet, err := parseSubscriptionPriceImportBool(get("preserve_current_price"))
+	if err != nil {
+		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserve_current_price must be true or false", rowNumber)
+	}
+	switch {
+	case preservedSet && preserveCurrentPriceSet && preserved != preserveCurrentPrice:
+		return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: preserved and preserve_current_price must match when both are provided", rowNumber)
+	case preserveCurrentPriceSet:
+		preserved = preserveCurrentPrice
+		preservedSet = true
+	}
+
+	planType := asc.SubscriptionPlanType("")
+	if value := get("plan_type"); value != "" {
+		planType, err = normalizeSubscriptionPlanType(value)
+		if err != nil {
+			return subscriptionPriceImportCSVRow{}, d.UsageErrorf("row %d: plan_type must be one of: MONTHLY, UPFRONT", rowNumber)
+		}
+	}
+
+	return subscriptionPriceImportCSVRow{
+		row:                  rowNumber,
+		territory:            get("territory"),
+		currencyCode:         currencyCode,
+		price:                get("price"),
+		startDate:            startDate,
+		preserveSet:          preservedSet,
+		preserveCurrentPrice: preserved,
+		pricePointID:         strings.TrimSpace(get("price_point_id")),
+		planType:             planType,
+	}, nil
+}
+
+func resolveSubscriptionPriceImportRow(
+	row subscriptionPriceImportCSVRow,
+	defaultStartDate string,
+	defaultPreserved bool,
+	defaultPlanType asc.SubscriptionPlanType,
+) (subscriptionPriceImportResolvedRow, error) {
+	resolved := subscriptionPriceImportResolvedRow{
+		row:                  row.row,
+		price:                strings.TrimSpace(row.price),
+		startDate:            row.startDate,
+		preserveSet:          row.preserveSet,
+		preserveCurrentPrice: row.preserveCurrentPrice,
+		pricePointID:         strings.TrimSpace(row.pricePointID),
+		planType:             subscriptionPriceImportRowPlanType(row, defaultPlanType),
+	}
+
+	if resolved.startDate == "" {
+		resolved.startDate = defaultStartDate
+	}
+	if !resolved.preserveSet && defaultPreserved {
+		resolved.preserveSet = true
+		resolved.preserveCurrentPrice = true
+	}
+
+	territoryID, err := resolveSubscriptionPriceImportTerritoryID(row.territory)
+	if err != nil {
+		return resolved, err
+	}
+	resolved.territoryID = territoryID
+	if err := validatePlanTypeTerritory(resolved.planType, territoryID, "territory"); err != nil {
+		return resolved, err
+	}
+
+	priceKey, err := normalizeSubscriptionPriceImportPrice(resolved.price)
+	if err != nil {
+		return resolved, err
+	}
+	resolved.priceKey = priceKey
+
+	return resolved, nil
+}
+
+func (c *subscriptionPricePointLookupCache) lookupPricePointID(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	subscriptionID string,
+	territoryID string,
+	priceKey string,
+	rawPrice string,
+) (string, error) {
+	c.mu.Lock()
+	territoryPrices, ok := c.byTerritory[territoryID]
+	var call *subscriptionPricePointLookupCall
+	var owner bool
+	if !ok {
+		if c.inFlight == nil {
+			c.inFlight = make(map[string]*subscriptionPricePointLookupCall)
+		}
+		if existing, inProgress := c.inFlight[territoryID]; inProgress {
+			call = existing
+		} else {
+			call = &subscriptionPricePointLookupCall{done: make(chan struct{})}
+			c.inFlight[territoryID] = call
+			owner = true
+		}
+	}
+	c.mu.Unlock()
+
+	if !ok {
+		if owner {
+			call.prices, call.err = fetchSubscriptionPricePointsByTerritory(ctx, d, client, subscriptionID, territoryID)
+			c.mu.Lock()
+			if call.err == nil {
+				if c.byTerritory == nil {
+					c.byTerritory = make(map[string]map[string][]string)
+				}
+				c.byTerritory[territoryID] = call.prices
+			}
+			delete(c.inFlight, territoryID)
+			c.mu.Unlock()
+			close(call.done)
+		} else {
+			select {
+			case <-call.done:
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
+		if call.err != nil {
+			return "", call.err
+		}
+		territoryPrices = call.prices
+	}
+
+	ids := territoryPrices[priceKey]
+	switch len(ids) {
+	case 0:
+		return "", shared.NewValidationError(fmt.Errorf("row price %q was not found in subscription price points for territory %q", rawPrice, territoryID))
+	case 1:
+		return ids[0], nil
+	default:
+		return "", shared.NewValidationError(fmt.Errorf("row price %q matched multiple subscription price points in territory %q", rawPrice, territoryID))
+	}
+}
+
+func fetchSubscriptionPricePointsByTerritory(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	subscriptionID string,
+	territoryID string,
+) (map[string][]string, error) {
+	priceByAmount := make(map[string][]string)
+	query := url.Values{
+		"fields[subscriptionPricePoints]": []string{"customerPrice"},
+		"filter[territory]":               []string{strings.ToUpper(strings.TrimSpace(territoryID))},
+		"limit":                           []string{"8000"},
+	}
+	fetchPage := func(nextURL string) (*asc.SubscriptionPricePointsResponse, error) {
+		if nextURL == "" {
+			return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+				return client.GetSubscriptionPricePoints(
+					requestCtx,
+					subscriptionID,
+					asc.WithSubscriptionPricePointsTerritory(territoryID),
+					asc.WithSubscriptionPricePointsFields([]string{"customerPrice"}),
+					asc.WithSubscriptionPricePointsLimit(8000),
+				)
+			})
+		}
+		mergedNext, err := mergeSubscriptionPricesNextQuery(nextURL, query)
+		if err != nil {
+			return nil, err
+		}
+		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.SubscriptionPricePointsResponse, error) {
+			return client.GetSubscriptionPricePoints(
+				requestCtx,
+				subscriptionID,
+				asc.WithSubscriptionPricePointsNextURL(mergedNext),
+			)
+		})
+	}
+
+	firstPage, err := fetchPage("")
+	if err != nil {
+		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
+	}
+
+	if err := asc.PaginateEach(
+		ctx,
+		firstPage,
+		func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return fetchPage(nextURL)
+		},
+		func(page asc.PaginatedResponse) error {
+			resp, ok := page.(*asc.SubscriptionPricePointsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected response type %T", page)
+			}
+			for _, pricePoint := range resp.Data {
+				priceKey, priceErr := normalizeSubscriptionPriceImportPrice(pricePoint.Attributes.CustomerPrice)
+				if priceErr != nil {
+					continue
+				}
+				id := strings.TrimSpace(pricePoint.ID)
+				if id == "" {
+					continue
+				}
+				priceByAmount[priceKey] = appendUniqueString(priceByAmount[priceKey], id)
+			}
+			return nil
+		},
+	); err != nil {
+		return nil, fmt.Errorf("resolve price points for territory %q: %w", territoryID, err)
+	}
+
+	return priceByAmount, nil
+}
+
+func resolveSubscriptionPriceImportTerritoryID(raw string) (string, error) {
+	return ascterritory.Normalize(raw)
+}
+
+func normalizeSubscriptionPriceImportPrice(value string) (string, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return "", fmt.Errorf("price is required")
+	}
+	rat := new(big.Rat)
+	if _, ok := rat.SetString(trimmed); !ok {
+		return "", fmt.Errorf("price %q is not a valid numeric value", trimmed)
+	}
+	return rat.RatString(), nil
+}
+
+func normalizeSubscriptionPriceImportDate(value string) (string, error) {
+	parsed, err := time.Parse("2006-01-02", strings.TrimSpace(value))
+	if err != nil {
+		return "", fmt.Errorf("start_date must be in YYYY-MM-DD format")
+	}
+	return parsed.Format("2006-01-02"), nil
+}
+
+func parseSubscriptionPriceImportBool(value string) (bool, bool, error) {
+	trimmed := strings.TrimSpace(strings.ToLower(value))
+	switch trimmed {
+	case "":
+		return false, false, nil
+	case "true":
+		return true, true, nil
+	case "false":
+		return false, true, nil
+	default:
+		return false, false, fmt.Errorf("must be true or false")
+	}
+}
+
+func normalizeSubscriptionPricesImportHeader(raw string) string {
+	trimmed := strings.TrimSpace(strings.ToLower(raw))
+	if trimmed == "" {
+		return ""
+	}
+
+	var builder strings.Builder
+	lastUnderscore := false
+	for _, r := range trimmed {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			builder.WriteRune(r)
+			lastUnderscore = false
+		default:
+			if !lastUnderscore {
+				builder.WriteRune('_')
+				lastUnderscore = true
+			}
+		}
+	}
+
+	return strings.Trim(builder.String(), "_")
+}
+
+func isSubscriptionPricesImportRecordEmpty(record []string) bool {
+	for _, item := range record {
+		if strings.TrimSpace(item) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func isISO4217Code(value string) bool {
+	if len(value) != 3 {
+		return false
+	}
+	for _, r := range value {
+		if r < 'A' || r > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+func appendUniqueString(values []string, value string) []string {
+	for _, existing := range values {
+		if existing == value {
+			return values
+		}
+	}
+	values = append(values, value)
+	sort.Strings(values)
+	return values
+}
+
+func fetchSubscriptionPriceImportCurrencies(ctx context.Context, d *shared.Deps, client *asc.Client) (map[string]string, error) {
+	ctx = asc.WithNoRedirectReads(ctx)
+	first, err := shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+		return client.GetTerritories(requestCtx, asc.WithTerritoriesFields([]string{"currency"}), asc.Limit[asc.TerritoriesOption](200))
+	})
+	if err != nil {
+		return nil, err
+	}
+	pages, err := asc.PaginateAll(ctx, first, func(_ context.Context, next string) (asc.PaginatedResponse, error) {
+		canonical, err := client.ValidateNoRedirectReadContinuation(ctx, next, "/v1/territories")
+		if err != nil {
+			return nil, err
+		}
+		return shared.RetryReadWithFreshTimeoutWith(ctx, d, func(requestCtx context.Context) (*asc.TerritoriesResponse, error) {
+			return client.GetTerritories(requestCtx, asc.NextURL[asc.TerritoriesOption](canonical))
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	territories, ok := pages.(*asc.TerritoriesResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected territories response type %T", pages)
+	}
+	currencies := make(map[string]string, len(territories.Data))
+	for _, territory := range territories.Data {
+		currencies[strings.ToUpper(strings.TrimSpace(territory.ID))] = strings.ToUpper(strings.TrimSpace(territory.Attributes.Currency))
+	}
+	return currencies, nil
+}
+
+func subscriptionPriceImportRowPlanType(row subscriptionPriceImportCSVRow, defaultPlanType asc.SubscriptionPlanType) asc.SubscriptionPlanType {
+	switch {
+	case row.planType != "":
+		return row.planType
+	case defaultPlanType != "":
+		return defaultPlanType
+	default:
+		return asc.SubscriptionPlanTypeUpfront
+	}
+}
+
+func subscriptionPriceImportStatePlanFilter(rows []subscriptionPriceImportCSVRow, defaultPlanType asc.SubscriptionPlanType) asc.SubscriptionPlanType {
+	filter := asc.SubscriptionPlanType("")
+	for _, row := range rows {
+		planType := subscriptionPriceImportRowPlanType(row, defaultPlanType)
+		if filter != "" && filter != planType {
+			return asc.SubscriptionPlanTypeMonthly + "," + asc.SubscriptionPlanTypeUpfront
+		}
+		filter = planType
+	}
+	if filter == "" {
+		return asc.SubscriptionPlanTypeUpfront
+	}
+	return filter
+}

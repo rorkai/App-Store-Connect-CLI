@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -86,7 +87,7 @@ func TestSubscriptionBulkWritersRefuseVolumeTierReplacement(t *testing.T) {
 				if err := os.WriteFile(csv, []byte("territory,price,price_point_id\nUSA,9.99,point-new\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				args = []string{"subscriptions", "pricing", "prices", "import", "--subscription-id", subscriptionID, "--input", csv, "--confirm"}
+				args = []string{"subscriptions", "pricing", "prices", "import", "--subscription-id", subscriptionID, "--input", csv, "--auto-start-date=false", "--confirm"}
 			}
 			if strings.HasPrefix(surface, "setup") {
 				args = []string{"subscriptions", "setup", "--group-id", "group-1", "--reference-name", "Monthly", "--product-id", "com.example.monthly", "--subscription-period", "ONE_MONTH", "--price-point-id", "point-new", "--price-territory", "USA", "--no-verify"}
@@ -121,6 +122,7 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			setupAuth(t)
 			t.Chdir(t.TempDir())
+			var mu sync.Mutex
 			reads, writes := 0, 0
 			retryStatus := map[string]int{"tiers after 503": 503, "tiers after 429": 429, "unchanged after 429": 429}[mode]
 			if mode == "unchanged after 429" {
@@ -141,14 +143,20 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 				territory = "CAN"
 			}
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if mode == "unchanged after 429" && (req.Method != http.MethodGet || writes > 0) {
+				mu.Lock()
+				currentWrites := writes
+				mu.Unlock()
+				if mode == "unchanged after 429" && (req.Method != http.MethodGet || currentWrites > 0) {
 					if err := delayPriceRetryRequest(req); err != nil {
 						return nil, err
 					}
 				}
 				if req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices" {
+					mu.Lock()
 					writes++
-					if writes == 1 && retryStatus != 0 {
+					writeCount := writes
+					mu.Unlock()
+					if writeCount == 1 && retryStatus != 0 {
 						return jsonHTTPResponse(retryStatus, fmt.Sprintf(`{"errors":[{"status":"%d","detail":"retry later"}]}`, retryStatus)), nil
 					}
 					return jsonHTTPResponse(201, `{"data":{"type":"subscriptionPrices","id":"price-new"}}`), nil
@@ -169,11 +177,14 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 					}
 					return jsonHTTPResponse(200, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"planType":"UPFRONT"},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"point-old"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`), nil
 				case "/v1/subscriptionPriceTiers":
+					mu.Lock()
 					reads++
+					writeCount := writes
+					mu.Unlock()
 					wantTerritory := ""
 					if retryStatus != 0 {
 						wantTerritory = "USA"
-						if writes > 0 && mode != "unchanged after 429" {
+						if writeCount > 0 && mode != "unchanged after 429" {
 							return jsonHTTPResponse(200, `{"data":[{"type":"subscriptionPriceTiers","id":"new-tier"}]}`), nil
 						}
 					}
@@ -181,7 +192,7 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 						wantTerritory = "CAN"
 					}
 					if mode == "tiers added between rows" {
-						if writes > 0 && req.URL.Query().Get("filter[territory]") == "CAN" {
+						if writeCount > 0 && req.URL.Query().Get("filter[territory]") == "CAN" {
 							return jsonHTTPResponse(200, `{"data":[{"type":"subscriptionPriceTiers","id":"added-between-rows"}],"links":{}}`), nil
 						}
 					} else if req.URL.Query().Get("filter[territory]") != wantTerritory || req.URL.Query().Get("filter[subscription]") != "8000000001" {
@@ -201,7 +212,10 @@ func TestSubscriptionPriceImportPreservesUnaffectedWrites(t *testing.T) {
 			if err := os.WriteFile(csv, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csv, "--output", "json", "--confirm"}
+			args := []string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "8000000001", "--input", csv, "--auto-start-date=false", "--output", "json", "--confirm"}
+			if mode == "tiers added between rows" {
+				args = append(args, "--workers", "1")
+			}
 			if mode == "dry-run" {
 				args[len(args)-1] = "--dry-run"
 			}
