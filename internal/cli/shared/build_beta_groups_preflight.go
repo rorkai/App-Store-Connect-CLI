@@ -118,7 +118,7 @@ func preflightBuildBetaGroupAssignmentTo(
 		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
 			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
 			Fix: fmt.Sprintf(
-				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q\nOr add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
+				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q. Or add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
 				strings.TrimSpace(other.ID),
 				buildID,
 			),
@@ -137,9 +137,9 @@ type buildTrainRelationships struct {
 	PreReleaseVersion *asc.Relationship `json:"preReleaseVersion,omitempty"`
 }
 
-// FindOtherBuildInBetaReview returns another build of buildID's version (its
-// pre-release version, or train) whose beta app review submission is waiting
-// for or in review, or nil when there is none. App Store Connect refuses a
+// FindOtherBuildInBetaReview returns another unexpired build of buildID's
+// version (its pre-release version, or train) whose beta app review submission
+// is waiting for or in review, or nil when there is none. App Store Connect refuses a
 // submission while another build of the same train is in beta review
 // (ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW).
 func FindOtherBuildInBetaReview(ctx context.Context, client buildTrainReviewClient, buildID string) (*asc.Resource[asc.BuildAttributes], error) {
@@ -171,6 +171,7 @@ func FindOtherBuildInBetaReview(ctx context.Context, client buildTrainReviewClie
 	builds, err := client.GetBuilds(ctx, appID,
 		asc.WithBuildsPreReleaseVersion(versionID),
 		asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
+		asc.WithBuildsExpired(false),
 		asc.Limit[asc.BuildsOption](2),
 	)
 	if err != nil {
