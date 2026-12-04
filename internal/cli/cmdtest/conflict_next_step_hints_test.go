@@ -18,6 +18,11 @@ type conflictLookup struct {
 func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	const conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`
 
+	// Apple's code and title for an app name another developer's app uses,
+	// observed live on PATCH /v1/appInfoLocalizations.
+	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
+	const nameTakenHint = "Hint: Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+
 	const reviewItemBody = `{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"sub-1"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`
 
 	tests := []struct {
@@ -104,6 +109,22 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			},
 			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
 			wantHint: "Hint: Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
+		},
+		{
+			args: []string{"apps", "rename", "--app", "100000001", "--app-info", "info-1", "--locale", "en-US", "--name", "New Name"},
+			lookups: []conflictLookup{
+				{asctest.GET("/v1/appInfos/info-1", "include=app"), `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}},"included":[{"type":"apps","id":"100000001"}]}`},
+				{asctest.GET("/v1/appInfos/info-1/appInfoLocalizations", "filter[locale]=en-US", "limit=200"), `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Old Name"}}]}`},
+			},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			body:     nameTakenBody,
+			wantHint: nameTakenHint,
+		},
+		{
+			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "New Name"},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			body:     nameTakenBody,
+			wantHint: nameTakenHint,
 		},
 		{
 			args:                []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "build-1"},
