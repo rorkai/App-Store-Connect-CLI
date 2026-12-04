@@ -24,20 +24,23 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
+func (c *Client) validateRequest(ctx context.Context, method, path string) error {
+	if err := validateAPIPath(path); err != nil {
+		return err
+	}
+	if err := readonly.Check(ctx, method, readonly.Target(path)); err != nil {
+		return err
+	}
+	if err := c.validateRequestHost(path); err != nil {
+		return err
+	}
+	return c.validateEnterpriseOperation(ctx, method, path)
+}
+
 // newRequest creates a new HTTP request with JWT authentication and returns the
 // active API key ID paired with the request's token.
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, string, error) {
-	if err := validateAPIPath(path); err != nil {
-		return nil, "", err
-	}
-	if err := readonly.Check(ctx, method, readonly.Target(path)); err != nil {
-		return nil, "", err
-	}
-
-	if err := c.validateRequestHost(path); err != nil {
-		return nil, "", err
-	}
-	if err := c.validateEnterpriseOperation(ctx, method, path); err != nil {
+	if err := c.validateRequest(ctx, method, path); err != nil {
 		return nil, "", err
 	}
 
@@ -200,9 +203,9 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 	}
 	if shouldLimitMutatingMethod(method) {
 		if ctx.Value(guardedMutationAttemptKey{}) != nil {
-			return c.doWithMutatingRequestLimiter(ctx, request)
+			return c.doWithMutatingRequestLimiter(ctx, method, path, request)
 		}
-		return c.doMutation(ctx, request, isRateLimitRejection)
+		return c.doMutation(ctx, method, path, request, isRateLimitRejection)
 	}
 
 	return request(ctx)
@@ -292,15 +295,15 @@ func (c *Client) doIdempotentMutation(ctx context.Context, method, path string, 
 			return request(ctx)
 		}, ResolveRetryOptions())
 	}
-	return c.doMutation(ctx, request, IsRetryable)
+	return c.doMutation(ctx, method, path, request, IsRetryable)
 }
 
 // doMutation sends a mutating request under the write concurrency limiter,
 // replaying it while shouldRetry accepts the failure. Each attempt re-acquires
 // a limiter slot so backoff never holds write capacity.
-func (c *Client) doMutation(ctx context.Context, request func(context.Context) ([]byte, error), shouldRetry func(error) bool) ([]byte, error) {
+func (c *Client) doMutation(ctx context.Context, method, path string, request func(context.Context) ([]byte, error), shouldRetry func(error) bool) ([]byte, error) {
 	return withRetry(ctx, func() ([]byte, error) {
-		return c.doWithMutatingRequestLimiter(ctx, request)
+		return c.doWithMutatingRequestLimiter(ctx, method, path, request)
 	}, ResolveRetryOptions(), shouldRetry)
 }
 
@@ -358,12 +361,19 @@ func isRateLimitRejection(err error) bool {
 	return retryable.HTTPStatusCode() == http.StatusTooManyRequests
 }
 
-func (c *Client) doWithMutatingRequestLimiter(ctx context.Context, request func(context.Context) ([]byte, error)) ([]byte, error) {
+func (c *Client) doWithMutatingRequestLimiter(ctx context.Context, method, path string, request func(context.Context) ([]byte, error)) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("wait for mutating request slot: %w", err)
 	}
+	if err := c.validateRequest(ctx, method, path); err != nil {
+		return nil, err
+	}
 
 	requestTimeout, hasDeadline := requestTimeoutBudget(ctx)
+
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
 
 	// Ordinary writes take a default-limit slot first, then a slot under the
 	// client-wide ceiling; bulk writes take only the ceiling slot. Bulk writes
@@ -435,6 +445,13 @@ func deriveMutatingRequestContext(ctx context.Context, requestTimeout time.Durat
 }
 
 func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader, httpClient *http.Client) ([]byte, error) {
+	if err := c.validateRequest(ctx, method, path); err != nil {
+		return nil, err
+	}
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
+
 	start := time.Now()
 	debugSettings := resolveDebugSettings()
 
@@ -496,6 +513,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
+			if resp.StatusCode == http.StatusTooManyRequests {
+				c.recordRateLimitCooldown(retryAfter)
+			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
 			if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 && resp.StatusCode == http.StatusTooManyRequests {
@@ -929,6 +949,12 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {
+	if err := c.validateRequest(ctx, http.MethodGet, path); err != nil {
+		return nil, err
+	}
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
 	req, _, err := c.newRequest(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err
@@ -942,6 +968,9 @@ func (c *Client) doStream(ctx context.Context, path string, accept string) (*htt
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			c.recordRateLimitCooldown(parseRetryAfterHeader(resp.Header.Get("Retry-After")))
+		}
 		respBody, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {

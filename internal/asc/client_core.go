@@ -457,8 +457,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			return result, nil
 		}
 
-		// Check if error is retryable
-		if !shouldRetry(err) {
+		if IsRetryDelayExceeded(err) || !shouldRetry(err) {
 			return zero, err
 		}
 
@@ -676,6 +675,9 @@ type Client struct {
 
 	bulkMutatingRequestLimiterOnce sync.Once
 	bulkMutatingRequestLimiter     chan struct{}
+
+	rateLimitMu    sync.Mutex
+	rateLimitUntil time.Time
 }
 
 // NewClient creates a new ASC client.
@@ -810,4 +812,53 @@ func WithBulkMutatingRequestLimit(ctx context.Context) context.Context {
 func usesBulkMutatingRequestLimit(ctx context.Context) bool {
 	bulk, _ := ctx.Value(bulkMutatingRequestLimitKey{}).(bool)
 	return bulk
+}
+
+func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
+	if retryAfter <= 0 || retryAfter > ResolveRetryOptions().MaxDelay {
+		return
+	}
+	until := time.Now().Add(retryAfter)
+	c.rateLimitMu.Lock()
+	if until.After(c.rateLimitUntil) {
+		c.rateLimitUntil = until
+	}
+	c.rateLimitMu.Unlock()
+}
+
+func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
+	for {
+		c.rateLimitMu.Lock()
+		until := c.rateLimitUntil
+		c.rateLimitMu.Unlock()
+
+		wait := time.Until(until)
+		if wait <= 0 {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			remaining := time.Until(deadline)
+			if remaining <= wait {
+				cause := &RetryableError{
+					Err:        buildRetryableError(http.StatusTooManyRequests, wait.Round(time.Millisecond), nil),
+					RetryAfter: wait,
+				}
+				return &retryDelayExceededError{err: fmt.Errorf(
+					"rate limited: active cooldown requires waiting %s, which cannot be honored before the context deadline (%s remaining): %w",
+					wait.Round(time.Millisecond), max(remaining, 0).Round(time.Millisecond), cause,
+				)}
+			}
+		}
+
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
