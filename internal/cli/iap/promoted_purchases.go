@@ -73,6 +73,6 @@ Examples:
   asc iap promoted-purchases create --app "APP_ID" --product-id "IAP_ID" --visible-for-all-users true
   asc iap promoted-purchases create --app "APP_ID" --product-id "IAP_ID" --visible-for-all-users true --enabled true`,
 		ProductType:    "IN_APP_PURCHASE",
-		ProductIDUsage: "In-app purchase ID",
+		ProductIDUsage: "In-app purchase ID, product ID, or exact current name",
 	})
 }

@@ -149,7 +149,7 @@ func newPromotedPurchasesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	productID := fs.String("product-id", "", "Product ID (subscription or in-app purchase ID)")
+	productID := fs.String("product-id", "", "Subscription or in-app purchase ID, product ID, or exact current name")
 	productType := fs.String("product-type", "", "Product type: SUBSCRIPTION or IN_APP_PURCHASE")
 	var visibleForAllUsers shared.OptionalBool
 	fs.Var(&visibleForAllUsers, "visible-for-all-users", "Visible for all users: true or false")
@@ -197,6 +197,19 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("promoted-purchases create: %w", err)
+			}
+
+			// App Store Connect answers 500 when the product relationship names
+			// no product of this type in the app, so resolve and verify it first.
+			lookupCtx, lookupCancel := d.Timeout(ctx)
+			if productTypeValue == promotedPurchaseProductTypeSubscription {
+				productIDValue, err = shared.ResolveSubscriptionID(lookupCtx, client, resolvedAppID, productIDValue)
+			} else {
+				productIDValue, err = shared.ResolveIAPID(lookupCtx, client, resolvedAppID, productIDValue)
+			}
+			lookupCancel()
+			if err != nil {
+				return fmt.Errorf("promoted-purchases create: %w", shared.WithSelectorFlag(err, "--product-id"))
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
