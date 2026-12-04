@@ -2,6 +2,7 @@ package builds
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -191,7 +192,7 @@ func resolveBuildByNumberSelection(
 			if allowEmpty {
 				return nil, nil
 			}
-			return nil, noBuildFoundForBuildNumber(resolvedAppID, buildNumber, version, platform)
+			return nil, withBuildNumberMatches(ctx, client, resolvedAppID, buildNumber, noBuildFoundForBuildNumber(resolvedAppID, buildNumber, version, platform))
 		}
 		buildOpts = append(buildOpts, asc.WithBuildsPreReleaseVersions(preReleaseVersionIDs))
 	} else if platform != "" {
@@ -244,7 +245,7 @@ func resolveBuildByNumberSelection(
 		if allowEmpty {
 			return nil, nil
 		}
-		return nil, noBuildFoundForBuildNumber(resolvedAppID, buildNumber, version, platform)
+		return nil, withBuildNumberMatches(ctx, client, resolvedAppID, buildNumber, noBuildFoundForBuildNumber(resolvedAppID, buildNumber, version, platform))
 	}
 
 	if len(buildsResp.Data) > 1 || strings.TrimSpace(buildsResp.Links.Next) != "" {
@@ -359,6 +360,52 @@ func noBuildFoundForBuildNumber(appID, buildNumber, version, platform string) er
 		),
 		asc.ErrNotFound,
 	)
+}
+
+// buildNumberMatchesShown caps the builds listed by withBuildNumberMatches.
+const buildNumberMatchesShown = 5
+
+// withBuildNumberMatches appends the app's builds that carry buildNumber under
+// any version, platform, or processing state to notFound, so a caller whose
+// filters excluded the build sees which selector finds it. Lookup failures
+// and an empty result leave notFound unchanged.
+func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buildNumber string, notFound error) error {
+	resp, err := client.GetBuilds(ctx, appID,
+		asc.WithBuildsBuildNumber(buildNumber),
+		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
+		asc.WithBuildsSort("-uploadedDate"),
+		asc.Limit[asc.BuildsOption](buildNumberMatchesShown),
+	)
+	if err != nil || resp == nil || len(resp.Data) == 0 {
+		return notFound
+	}
+	var included []asc.Resource[asc.PrereleaseVersionAttributes]
+	_ = json.Unmarshal(resp.Included, &included)
+	trains := make(map[string]asc.PrereleaseVersionAttributes, len(included))
+	for _, item := range included {
+		if item.Type == asc.ResourceTypePreReleaseVersions {
+			trains[item.ID] = item.Attributes
+		}
+	}
+	lines := []string{fmt.Sprintf("Builds with build number %q for app %s (newest first):", buildNumber, appID)}
+	for _, build := range resp.Data {
+		var relationships struct {
+			PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
+		}
+		_ = json.Unmarshal(build.Relationships, &relationships)
+		train := trains[relationships.PreReleaseVersion.Data.ID]
+		lines = append(lines, asc.SanitizeTerminalText(fmt.Sprintf("  version %s  platform %s  %s  --build-id %s",
+			valueOrDash(train.Version), valueOrDash(string(train.Platform)), valueOrDash(build.Attributes.ProcessingState), build.ID)))
+	}
+	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
+	return shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound)
+}
+
+func valueOrDash(value string) string {
+	if value = strings.TrimSpace(value); value != "" {
+		return value
+	}
+	return "-"
 }
 
 // ambiguousBuildNumberSelection reports a build-number lookup that matched

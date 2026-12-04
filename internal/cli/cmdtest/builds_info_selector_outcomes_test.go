@@ -27,6 +27,7 @@ const emptyCollectionBody = `{"data":[],"links":{}}`
 
 var (
 	buildsByNumberIOS42      = asctest.GET("/v1/builds", "filter[app]=123456789", "filter[preReleaseVersion.platform]=IOS", "filter[version]=42", "limit=200", "sort=-uploadedDate")
+	buildsByNumber42AnyTrain = asctest.GET("/v1/builds", "filter[app]=123456789", "filter[version]=42", "include=preReleaseVersion", "limit=5", "sort=-uploadedDate")
 	preReleaseVersionIOS123  = asctest.GET("/v1/preReleaseVersions", "filter[app]=123456789", "filter[platform]=IOS", "filter[version]=1.2.3", "limit=200")
 	emptyCollectionResponder = asctest.JSON(http.StatusOK, emptyCollectionBody)
 )
@@ -72,9 +73,23 @@ func TestRun_BuildsInfoSelectorNotFoundReturnsExitNotFound(t *testing.T) {
 			name: "build number with no match",
 			register: func(reg *asctest.Registry) {
 				reg.Register(buildsByNumberIOS42, emptyCollectionResponder)
+				reg.Register(buildsByNumber42AnyTrain, emptyCollectionResponder)
 			},
 			args:        []string{"--app", "123456789", "--build-number", "42", "--platform", "IOS", "--output", "json"},
 			wantStderr:  []string{`no build found for app 123456789 with build number "42" for platform IOS`, "--build-number"},
+			waitCommand: "asc builds wait --app 123456789 --build-number 42 --platform IOS",
+		},
+		{
+			name: "build number on another platform",
+			register: func(reg *asctest.Registry) {
+				reg.Register(buildsByNumberIOS42, emptyCollectionResponder)
+				reg.Register(buildsByNumber42AnyTrain, asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-mac","attributes":{"version":"42","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-mac"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-mac","attributes":{"version":"2.0","platform":"MAC_OS"}}],"links":{}}`))
+			},
+			args: []string{"--app", "123456789", "--build-number", "42", "--platform", "IOS", "--output", "json"},
+			wantStderr: []string{
+				`no build found for app 123456789 with build number "42" for platform IOS`,
+				"version 2.0  platform MAC_OS  VALID  --build-id build-mac",
+			},
 			waitCommand: "asc builds wait --app 123456789 --build-number 42 --platform IOS",
 		},
 	}
