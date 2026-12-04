@@ -45,7 +45,7 @@ jobs:
 
       # access-tokens keeps GitHub tarball fetches off the anonymous rate limit.
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@9f63be77f412a248c9d9a65a4c82cf066cdf8f0c # v35
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
         with:
           github_access_token: ${{ github.token }}
           nix_conf: |
