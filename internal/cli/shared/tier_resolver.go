@@ -320,7 +320,7 @@ func ResolvePricePointByTier(tiers []TierEntry, tier int) (string, error) {
 			return t.PricePointID, nil
 		}
 	}
-	return "", fmt.Errorf("tier %d not found (valid range: 1-%d)", tier, len(tiers))
+	return "", WithDiagnostic(NewValidationError(fmt.Errorf("tier %d not found (valid range: 1-%d)", tier, len(tiers))), DiagnosticInvalidInput, "--tier")
 }
 
 func resolveFreeAppPricePointWithFetcher(territory string, fetchPage freePricePointPageFetcher) (string, error) {
@@ -373,7 +373,7 @@ func ResolvePricePointByPrice(tiers []TierEntry, price string) (string, error) {
 			return t.PricePointID, nil
 		}
 	}
-	return "", fmt.Errorf("no price point found matching price %s in this territory", price)
+	return "", WithDiagnostic(NewValidationError(fmt.Errorf("no price point found matching price %s in this territory", price)), DiagnosticInvalidInput, "--price")
 }
 
 // ValidatePriceSelectionFlags checks that --price-point, --tier, --price, and --free are mutually exclusive.

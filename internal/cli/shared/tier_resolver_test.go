@@ -137,8 +137,17 @@ func TestResolvePricePointByTier_NotFound(t *testing.T) {
 	}
 
 	_, err := ResolvePricePointByTier(tiers, 99)
-	if err == nil {
-		t.Fatal("expected error for invalid tier")
+	assertUnmatchedPriceSelection(t, err, "--tier")
+}
+
+// assertUnmatchedPriceSelection catches a --tier or --price that matches no
+// price point being reported as an unclassified failure instead of invalid
+// input for that flag.
+func assertUnmatchedPriceSelection(t *testing.T, err error, flag string) {
+	t.Helper()
+	diagnostic, ok := DiagnosticFromError(err)
+	if !ok || diagnostic.Code != DiagnosticInvalidInput || diagnostic.Parameter != flag || !IsValidationError(err) {
+		t.Fatalf("err = %v, diagnostic = %+v (ok=%v); want an invalid_input validation error for %s", err, diagnostic, ok, flag)
 	}
 }
 
@@ -178,9 +187,7 @@ func TestResolvePricePointByPrice_NotFound(t *testing.T) {
 	}
 
 	_, err := ResolvePricePointByPrice(tiers, "999.99")
-	if err == nil {
-		t.Fatal("expected error for unmatched price")
-	}
+	assertUnmatchedPriceSelection(t, err, "--price")
 }
 
 func TestResolvePricePointByPrice_InvalidInput(t *testing.T) {
