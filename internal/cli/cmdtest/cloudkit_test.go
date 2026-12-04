@@ -647,6 +647,20 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			wantErr:      "1 record type and 0 role operations",
 		},
 		{
+			name:         "remote diff refuses a response that names neither schema",
+			args:         append(slices.Clone(remoteDiff), "--fail-on-changes", "--output", "json"),
+			diffBody:     `{"schemaDiff":` + changed + `}`,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      "unrecognized CloudKit schema diff response",
+		},
+		{
+			name:         "dry run refuses a response that names neither schema",
+			args:         append(slices.Clone(promote), "--dry-run"),
+			diffBody:     `{"data":` + changed + `}`,
+			wantRequests: []string{"GET " + base + "/diff"},
+			wantErr:      "unrecognized CloudKit schema diff response",
+		},
+		{
 			name:       "remote diff rejects --from",
 			args:       append(slices.Clone(remoteDiff), "--from", "development"),
 			wantStderr: "--remote cannot be combined with --from",

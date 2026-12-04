@@ -197,6 +197,9 @@ func fetchRemoteSchemaDiff(ctx context.Context, client *cloudkitcore.ManagementC
 	if err := json.Unmarshal(raw, &diff); err != nil {
 		return nil, diff, fmt.Errorf("decode CloudKit schema diff: %w", err)
 	}
+	if strings.TrimSpace(diff.DevelopmentSchemaUUID) == "" && strings.TrimSpace(diff.ProductionSchemaUUID) == "" {
+		return nil, diff, fmt.Errorf("unrecognized CloudKit schema diff response: it names neither developmentSchemaUUID nor productionSchemaUUID")
+	}
 	return raw, diff, nil
 }
 
