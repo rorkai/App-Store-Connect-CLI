@@ -1,9 +1,11 @@
 package asc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 )
@@ -37,6 +39,30 @@ func (c *Client) GetAppStoreReviewDetailForOwnership(ctx context.Context, detail
 		Path:  fmt.Sprintf("/v1/appStoreReviewDetails/%s", detailID),
 		Query: query.Encode(),
 	})
+}
+
+// GetAppStoreReviewDetailForVersion sends GET /v1/appStoreVersions/{id}/appStoreReviewDetail.
+// ASC answers HTTP 200 with {"data":null} when the version has no review
+// detail, so that response returns an error wrapping ErrNotFound.
+func (c *Client) GetAppStoreReviewDetailForVersion(ctx context.Context, versionID string) (*AppStoreReviewDetailResponse, error) {
+	versionID = strings.TrimSpace(versionID)
+	if versionID == "" {
+		return nil, fmt.Errorf("versionID is required")
+	}
+	data, err := c.do(ctx, http.MethodGet, fmt.Sprintf("/v1/appStoreVersions/%s/appStoreReviewDetail", versionID), nil)
+	if err != nil {
+		return nil, err
+	}
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	if bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
+		return nil, fmt.Errorf("review detail not found for version %q: %w", versionID, ErrNotFound)
+	}
+	return decodeJSON[AppStoreReviewDetailResponse](data, "")
 }
 
 // CreateAppStoreReviewDetail creates review details for a version.

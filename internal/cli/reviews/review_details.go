@@ -71,7 +71,8 @@ Examples:
 			appValue := appSelector.Value
 			platformValue := strings.TrimSpace(*platform)
 			if detailValue == "" && versionValue == "" && explicitAppValue == "" {
-				return d.RequiredFlag("--id")
+				fmt.Fprintln(d.IO.ErrOut, "Error: --id, --version-id, or --app is required")
+				return shared.MissingRequiredUsageError("--id")
 			}
 			if detailValue != "" && versionValue != "" {
 				return shared.WithDiagnostic(d.UsageError("--id and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
@@ -463,6 +464,9 @@ Any other 409 keeps failing.`,
 				var resolveErr error
 				existing, handled, resolveErr = shared.ResolveIfExistsConflict(ifExistsMode, err, reviewDetailsCreateExistsCodes, func() (*asc.AppStoreReviewDetailResponse, bool, error) {
 					detail, lookupErr := client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)
+					if asc.IsNotFound(lookupErr) {
+						return nil, false, nil
+					}
 					if lookupErr != nil {
 						return nil, false, lookupErr
 					}
@@ -585,10 +589,10 @@ Examples:
 					return err
 				}
 				existing, err = client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)
-				if err != nil {
+				if err != nil && !asc.IsNotFound(err) {
 					return fmt.Errorf("review details-update: failed to fetch review detail for version: %w", err)
 				}
-				if existing == nil || strings.TrimSpace(existing.Data.ID) == "" {
+				if err != nil || existing == nil || strings.TrimSpace(existing.Data.ID) == "" {
 					return fmt.Errorf("review details-update: no review detail found for version %q: %w", versionValue, asc.ErrNotFound)
 				}
 				detailValue = strings.TrimSpace(existing.Data.ID)

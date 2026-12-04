@@ -176,35 +176,45 @@ func TestReviewDetailsUpdateAllowsDemoAccountRequiredWhenExistingCredentialsAreP
 func TestReviewDetailsForVersionReturnsNotConfiguredStateWhenUnset(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
-	reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0"}}}`))
+	for _, test := range []struct {
+		name   string
+		detail asctest.Responder
+	}{
+		{name: "not found", detail: asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)},
+		{name: "null data", detail: asctest.JSON(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/appStoreVersions/version-1/appStoreReviewDetail"}}`)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1/appStoreReviewDetail"), test.detail)
+			reg.Register(asctest.GET("/v1/appStoreVersions/version-1"), asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.0"}}}`))
 
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-for-version", "--version-id", "version-1", "--output", "json")
-	if err != nil {
-		t.Fatalf("run error: %v", err)
-	}
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "review", "details-for-version", "--version-id", "version-1", "--output", "json")
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
 
-	if !strings.Contains(stderr, "Warning: App Store review detail is not configured for version \"version-1\".") {
-		t.Fatalf("expected not-configured warning, got %q", stderr)
-	}
+			if !strings.Contains(stderr, "Warning: App Store review detail is not configured for version \"version-1\".") {
+				t.Fatalf("expected not-configured warning, got %q", stderr)
+			}
 
-	var payload struct {
-		VersionID  string `json:"versionId"`
-		Configured bool   `json:"configured"`
-		Message    string `json:"message"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
-		t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
-	}
-	if payload.VersionID != "version-1" {
-		t.Fatalf("expected versionId version-1, got %q", payload.VersionID)
-	}
-	if payload.Configured {
-		t.Fatal("expected configured=false")
-	}
-	if payload.Message == "" {
-		t.Fatal("expected message")
+			var payload struct {
+				VersionID  string `json:"versionId"`
+				Configured *bool  `json:"configured"`
+				Message    string `json:"message"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+			}
+			if payload.VersionID != "version-1" {
+				t.Fatalf("expected versionId version-1, got %q", payload.VersionID)
+			}
+			if payload.Configured == nil || *payload.Configured {
+				t.Fatalf("expected configured=false, got %s", stdout)
+			}
+			if payload.Message == "" {
+				t.Fatal("expected message")
+			}
+		})
 	}
 }
 

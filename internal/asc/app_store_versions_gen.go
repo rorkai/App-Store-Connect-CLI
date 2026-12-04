@@ -89,17 +89,6 @@ func (c *Client) GetAppStoreVersionAppClipDefaultExperienceRelationship(ctx cont
 	})
 }
 
-// GetAppStoreReviewDetailForVersion sends GET /v1/appStoreVersions/{id}/appStoreReviewDetail (appStoreVersions_appStoreReviewDetail_getToOneRelated).
-func (c *Client) GetAppStoreReviewDetailForVersion(ctx context.Context, versionID string) (*AppStoreReviewDetailResponse, error) {
-	versionID = strings.TrimSpace(versionID)
-	if versionID == "" {
-		return nil, fmt.Errorf("versionID is required")
-	}
-	return getJSON[AppStoreReviewDetailResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/appStoreVersions/%s/appStoreReviewDetail", versionID),
-	})
-}
-
 // GetAppStoreVersionReviewDetailRelationship sends GET /v1/appStoreVersions/{id}/relationships/appStoreReviewDetail (appStoreVersions_appStoreReviewDetail_getToOneRelationship).
 func (c *Client) GetAppStoreVersionReviewDetailRelationship(ctx context.Context, versionID string) (*AppStoreVersionAppStoreReviewDetailLinkageResponse, error) {
 	versionID = strings.TrimSpace(versionID)
