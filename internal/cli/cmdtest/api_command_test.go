@@ -241,6 +241,11 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: --query must be key=value",
 		},
 		{
+			name:    "ampersand-joined pairs in one --query",
+			args:    []string{"api", "GET", "/v1/builds", "--query", "filter[app]=123&limit=2"},
+			wantErr: `api: --query takes one key=value pair, got "filter[app]=123&limit=2"; pass each pair as its own --query: --query "filter[app]=123" --query "limit=2"`,
+		},
+		{
 			name:    "invalid inline body",
 			args:    []string{"api", "POST", "/v1/betaGroups", "--confirm", "--body", `{"data":`},
 			wantErr: "api: --body: invalid JSON",
