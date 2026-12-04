@@ -620,7 +620,7 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			diffBody:     changed,
 			promoteBody:  "<html>ok</html>",
 			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
-			wantErr:      "decode CloudKit response",
+			wantErr:      "the promote request for dev-uuid-1 may have been applied; check with asc cloudkit schema promote --dry-run: decode CloudKit response",
 		},
 		{
 			name:         "read-only refuses before promoting",

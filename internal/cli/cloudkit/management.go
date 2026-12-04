@@ -3,6 +3,7 @@ package cloudkit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 const managementTokenHelp = `Requires a CloudKit management token in CLOUDKIT_MANAGEMENT_TOKEN. Create one
@@ -333,7 +335,11 @@ Examples:
 				asc.RenderTableTo(d.IO.ErrOut, headers, rows)
 				response, err := client.PromoteSchema(reqCtx, cleanTeam, cleanContainer, schemaUUID)
 				if err != nil {
-					return err
+					var apiErr *cloudkitcore.ManagementAPIError
+					if errors.As(err, &apiErr) || errors.Is(err, readonly.ErrRefused) {
+						return err
+					}
+					return fmt.Errorf("cloudkit schema promote: the promote request for %s may have been applied; check with asc cloudkit schema promote --dry-run: %w", schemaUUID, err)
 				}
 				result.Requested = true
 				result.Response = response
