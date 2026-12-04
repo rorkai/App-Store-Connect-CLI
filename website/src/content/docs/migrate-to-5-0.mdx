@@ -129,9 +129,12 @@ right-hand column is the canonical replacement that already existed in 4.x.
 | `asc subscriptions review submit-group ...` | `asc review items add --submission "SUBMISSION_ID" --item-type subscriptionGroupVersions --item-id "GROUP_VERSION_ID"` |
 
 `asc iap setup` and `asc subscriptions setup` keep their localization flags.
-They still write through Apple's v1 localization resources and still print the
-same advisory warning as 4.x; that warning describes Apple's API, not a CLI
-compatibility path, and it is unchanged in 5.0.
+In 5.0 both still wrote through Apple's v1 localization resources and printed
+the same advisory warning as 4.x; that warning describes Apple's API, not a CLI
+compatibility path. Since 7.13.0, `asc iap setup` creates the in-app purchase
+version, reports it as `versionId`, and writes its localization to that
+version, so it no longer prints the warning. `asc subscriptions setup` is
+unchanged.
 
 ### Unsupported shims
 
