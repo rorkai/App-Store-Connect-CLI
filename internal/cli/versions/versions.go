@@ -1108,7 +1108,13 @@ Examples:
 			}
 
 			if err := client.AttachBuildToVersion(requestCtx, resolvedVersionID, buildID); err != nil {
-				return withAttachBuildConflictHint(requestCtx, client, resolvedVersionID, buildID, fmt.Errorf("versions attach-build: %w", err))
+				err = fmt.Errorf("versions attach-build: %w", err)
+				if !needsScope {
+					// Apple answers a missing build with 409, so a 404 here is
+					// the version.
+					err = shared.WithNotFoundRecovery(err, "--version-id", appStoreVersionIDNotFoundHint)
+				}
+				return withAttachBuildConflictHint(requestCtx, client, resolvedVersionID, buildID, err)
 			}
 
 			result := &asc.AppStoreVersionAttachBuildResult{

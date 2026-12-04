@@ -22,6 +22,8 @@ var attachBuildEditableStates = []string{
 	"INVALID_BINARY",
 }
 
+const attachBuildIDNotFoundHint = `No build has this --build-id. --build-id takes the build's ID, not its build number: find it with asc builds list --app APP_ID --version VERSION --output json and pass data[].id, or select the build with --app APP_ID --version VERSION --build-number BUILD_NUMBER.`
+
 // withAttachBuildConflictHint explains Apple's 409 "The specified pre-release
 // build could not be added." on PATCH /v1/appStoreVersions/{id}/relationships/build.
 // Apple sends it when the version is in review or live, and when the build
@@ -52,6 +54,11 @@ func withAttachBuildConflictHint(ctx context.Context, client *asc.Client, versio
 
 	holder, err := client.GetBuildAppStoreVersion(ctx, buildID)
 	if err != nil {
+		// Apple answers both the attach and this read with 409 when no build
+		// has buildID, so only a 404 on the build itself proves it missing.
+		if _, buildErr := client.GetBuild(ctx, buildID); asc.IsNotFound(buildErr) {
+			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: attachErr, Hint: attachBuildIDNotFoundHint}, attachBuildIDNotFoundHint)
+		}
 		return attachErr
 	}
 	holderID := strings.TrimSpace(holder.Data.ID)

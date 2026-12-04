@@ -17,8 +17,10 @@ import (
 // Titles and details are the ones App Store Connect sends for each case.
 func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 	const (
-		inReviewBody  = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"A relationship value is not acceptable for the current resource state.","detail":"The specified pre-release build could not be added.","source":{"pointer":"/data"}}]}`
-		usedBuildBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The specified pre-release build could not be added.","source":{"pointer":"/data"}}]}`
+		inReviewBody     = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"A relationship value is not acceptable for the current resource state.","detail":"The specified pre-release build could not be added.","source":{"pointer":"/data"}}]}`
+		missingBuildBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"There is no resource of type 'build' with id 'build-1'","source":{"pointer":"/data"}}]}`
+		invalidIDBody    = `{"errors":[{"status":"409","code":"ENTITY_ERROR.INVALID_ID","title":"The provided entity id is invalid","detail":"The provided entity id 'build-1' does not exist","source":{"pointer":"/data/id"}}]}`
+		usedBuildBody    = `{"errors":[{"status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The specified pre-release build could not be added.","source":{"pointer":"/data"}}]}`
 	)
 	version := func(versionString, state string) string {
 		return `{"data":{"type":"appStoreVersions","id":"version-2","attributes":{"platform":"IOS","versionString":"` + versionString + `","appStoreState":"` + state + `","appVersionState":"` + state + `"}}}`
@@ -36,6 +38,8 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 		versionString string
 		state         string
 		holder        string
+		holderStatus  int
+		missingBuild  bool
 		wantStderr    string
 		wantJSON      string
 	}{
@@ -64,6 +68,18 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			wantStderr:    "(`asc builds list --app APP_ID --version " + unsafeVersionFlag + "`), or upload a new build for 1.0 $(touch pwned).\n",
 		},
 		{
+			// Apple answers the attach and the holder read with 409 when no
+			// build has the ID, and only GET /v1/builds/{id} with 404.
+			name:         "build ID that names no build",
+			wantJSON:     "--build-id takes the build's ID, not its build number",
+			body:         missingBuildBody,
+			state:        "PREPARE_FOR_SUBMISSION",
+			holder:       invalidIDBody,
+			holderStatus: http.StatusConflict,
+			missingBuild: true,
+			wantStderr:   "Hint: No build has this --build-id. --build-id takes the build's ID, not its build number: find it with asc builds list --app APP_ID --version VERSION --output json and pass data[].id, or select the build with --app APP_ID --version VERSION --build-number BUILD_NUMBER.\n",
+		},
+		{
 			name:       "editable version and an unused build keep Apple's error",
 			body:       usedBuildBody,
 			state:      "PREPARE_FOR_SUBMISSION",
@@ -85,7 +101,14 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 				}
 				reg.Register(asctest.GET("/v1/appStoreVersions/version-2"), asctest.JSON(http.StatusOK, version(versionString, test.state)))
 				if test.holder != "" {
-					reg.Register(asctest.GET("/v1/builds/build-1/appStoreVersion"), asctest.JSON(http.StatusOK, test.holder))
+					holderStatus := test.holderStatus
+					if holderStatus == 0 {
+						holderStatus = http.StatusOK
+					}
+					reg.Register(asctest.GET("/v1/builds/build-1/appStoreVersion"), asctest.JSON(holderStatus, test.holder))
+				}
+				if test.missingBuild {
+					reg.Register(asctest.GET("/v1/builds/build-1"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`))
 				}
 			}
 
@@ -97,7 +120,7 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
-			if !strings.Contains(stderr, "The specified pre-release build could not be added.") {
+			if !strings.Contains(stderr, "The specified pre-release build could not be added.") && !test.missingBuild {
 				t.Fatalf("stderr %q dropped Apple's detail", stderr)
 			}
 			if !strings.Contains(stderr, test.wantStderr) {
@@ -115,5 +138,26 @@ func TestVersionsAttachBuildConflictNamesTheBlocker(t *testing.T) {
 			checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
 				[]string{want}, []string{"version-2", "build-1", "1.0.1", "pwned", "pre-release build could not be added"})
 		})
+	}
+}
+
+// An app ID passed as --version-id reaches PATCH
+// /v1/appStoreVersions/{id}/relationships/build, which App Store Connect
+// answers with 404.
+func TestVersionsAttachBuildMissingVersionIDNamesTheDiscoveryCommand(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.PATCH("/v1/appStoreVersions/123456789/relationships/build"), asctest.JSON(http.StatusNotFound,
+		`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersions' with id '123456789'"}]}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "versions", "attach-build", "--version-id", "123456789", "--build-id", "build-1")
+
+	if code != cmd.ExitNotFound || stdout != "" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	const want = `Hint: --version-id expects an App Store version ID, not an app ID (list them with: asc versions list --app "APP_ID")`
+	if !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q, want it to contain %q", stderr, want)
 	}
 }
