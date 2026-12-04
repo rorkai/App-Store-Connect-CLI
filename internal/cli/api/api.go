@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -267,6 +268,9 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		if !ok || key == "" {
 			return rawRequest{}, d.UsageErrorf("api: --query must be key=value, got %q", pair)
 		}
+		if pairs := joinedQueryPairs(pair); len(pairs) > 1 {
+			return rawRequest{}, d.UsageErrorf("api: --query takes one key=value pair, got %q; pass each pair as its own --query: --query %s", pair, strings.Join(pairs, " --query "))
+		}
 		values.Add(key, value)
 	}
 	shared.RecordAPIQueryNames(ctx, values)
@@ -330,6 +334,27 @@ func parseRequest(ctx context.Context, d *shared.Deps, positional []string, quer
 		target = "https://" + parsed.Host + target
 	}
 	return rawRequest{method: method, path: path, target: target, query: values, body: payload, paginate: paginate}, nil
+}
+
+// joinedQueryPairs splits a --query value written as a URL query string,
+// such as filter[app]=123&limit=2, into its quoted pairs. --query sends its
+// value literally, so Apple would read 123&limit=2 as the filter value. It
+// returns nil unless every &-separated part is itself a key=value pair, so a
+// value that contains & on its own still passes through.
+func joinedQueryPairs(pair string) []string {
+	parts := strings.Split(pair, "&")
+	if len(parts) < 2 {
+		return nil
+	}
+	quoted := make([]string, 0, len(parts))
+	for _, part := range parts {
+		key, _, ok := strings.Cut(part, "=")
+		if !ok || key == "" || strings.ContainsAny(key, " \t") {
+			return nil
+		}
+		quoted = append(quoted, strconv.Quote(part))
+	}
+	return quoted
 }
 
 // paginationCursor is the query parameter Apple adds to links.next. The

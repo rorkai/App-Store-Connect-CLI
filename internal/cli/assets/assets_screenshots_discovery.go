@@ -312,7 +312,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 		return nil, fmt.Errorf("refusing to read symlink %q", rootPath)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories", rootPath)
+		return nil, fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath)
 	}
 
 	entries, err := os.ReadDir(rootPath)
@@ -373,7 +373,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 	}
 
 	if len(results) == 0 {
-		return nil, fmt.Errorf("no locale directories found in %q", rootPath)
+		return nil, fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath)
 	}
 
 	sort.Slice(results, func(i, j int) bool {

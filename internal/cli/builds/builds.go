@@ -111,7 +111,7 @@ sending that request.`,
 				SkipInternal: *skipInternal,
 			})
 			if err != nil {
-				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, plan.GroupsToAdd, err)
+				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, plan.GroupsToAdd, *submit, err)
 			}
 
 			submissionResult, err := shared.SubmitBuildBetaReviewIfNeeded(requestCtx, client, buildID, resolvedGroups, addResult.AddedGroupIDs, *submit, "builds add-groups")

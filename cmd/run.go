@@ -298,11 +298,12 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
 		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, commandName, operands, analysis.command.FlagSet)
-		if err := writeUsageJUnitReport(commandName, strayPositionalError(operands)); err != nil {
+		strayErr := shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
+		if err := writeUsageJUnitReport(commandName, strayErr); err != nil {
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError
 		}
-		emitImmediateTelemetry(args, root, versionInfo, validationFailureContext(analysis, flag.ErrHelp))
+		emitImmediateTelemetry(args, root, versionInfo, validationFailureContext(analysis, strayErr))
 		return ExitUsage
 	}
 

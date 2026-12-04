@@ -44,11 +44,10 @@ func TestUnknownChildSuggestionsAcrossCommandGroups(t *testing.T) {
 		},
 		{
 			name: "subscriptions",
-			args: []string{"subscriptions", "show"},
-			wantStderr: "Error: unknown command `asc subscriptions show`\n" +
+			args: []string{"subscriptions", "add"},
+			wantStderr: "Error: unknown command `asc subscriptions add`\n" +
 				"Try:\n" +
-				"  asc subscriptions view --id SUBSCRIPTION_ID\n" +
-				"  asc subscriptions list --app APP_ID\n" +
+				"  asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD\n" +
 				"For help:\n" +
 				"  asc subscriptions --help\n",
 		},
@@ -64,11 +63,12 @@ func TestUnknownChildSuggestionsAcrossCommandGroups(t *testing.T) {
 		},
 		{
 			name: "iap",
-			args: []string{"iap", "show"},
-			wantStderr: "Error: unknown command `asc iap show`\n" +
+			args: []string{"iap", "localizations"},
+			wantStderr: "Error: unknown command `asc iap localizations`\n" +
 				"Try:\n" +
-				"  asc iap view --id IAP_ID\n" +
-				"  asc iap list --app APP_ID\n" +
+				"  asc iap view --id IAP_ID --include inAppPurchaseLocalizations\n" +
+				"  asc iap versions list --iap-id IAP_ID\n" +
+				"  asc iap versions localizations list --version-id VERSION_ID\n" +
 				"For help:\n" +
 				"  asc iap --help\n",
 		},

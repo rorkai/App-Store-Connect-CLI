@@ -18,7 +18,17 @@ type conflictLookup struct {
 func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 	const conflictBody = `{"errors":[{"status":"409","code":"STATE_ERROR","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`
 
+	// Apple's code and title for an app name another developer's app uses,
+	// observed live on PATCH /v1/appInfoLocalizations.
+	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
+	const nameTakenHint = "Hint: Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+
 	const reviewItemBody = `{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"sub-1"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`
+
+	// Apple's code and title when an in-app purchase or subscription already
+	// has an in-flight version, observed live on POST /v1/inAppPurchaseVersions
+	// and POST /v1/subscriptionVersions.
+	const inflightVersionBody = `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Version already exists.","detail":"Apple conflict detail."}]}`
 
 	tests := []struct {
 		args                []string
@@ -48,6 +58,18 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.NO_RELEASED_LOCALIZATION","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
 			wantHint: "Hint: Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+		},
+		{
+			args:     []string{"iap", "versions", "create", "--iap-id", "iap-1"},
+			request:  asctest.POST("/v1/inAppPurchaseVersions").JSONBody(`{"data":{"type":"inAppPurchaseVersions","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"iap-1"}}}}}`),
+			body:     inflightVersionBody,
+			wantHint: "Hint: An in-app purchase has one version in progress at a time. Inspect the version Apple names with `asc iap versions view --version-id VERSION_ID` and change that version instead of creating another.",
+		},
+		{
+			args:     []string{"subscriptions", "versions", "create", "--subscription-id", "100000002"},
+			request:  asctest.POST("/v1/subscriptionVersions").JSONBody(`{"data":{"type":"subscriptionVersions","relationships":{"subscription":{"data":{"type":"subscriptions","id":"100000002"}}}}}`),
+			body:     inflightVersionBody,
+			wantHint: "Hint: A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
 		},
 		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
@@ -104,6 +126,22 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			},
 			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
 			wantHint: "Hint: Check the locale's current name with `asc localizations list --app APP_ID --type app-info --locale LOCALE` before retrying the rename.",
+		},
+		{
+			args: []string{"apps", "rename", "--app", "100000001", "--app-info", "info-1", "--locale", "en-US", "--name", "New Name"},
+			lookups: []conflictLookup{
+				{asctest.GET("/v1/appInfos/info-1", "include=app"), `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}},"included":[{"type":"apps","id":"100000001"}]}`},
+				{asctest.GET("/v1/appInfos/info-1/appInfoLocalizations", "filter[locale]=en-US", "limit=200"), `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Old Name"}}]}`},
+			},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			body:     nameTakenBody,
+			wantHint: nameTakenHint,
+		},
+		{
+			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "New Name"},
+			request:  asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"New Name"}}}`),
+			body:     nameTakenBody,
+			wantHint: nameTakenHint,
 		},
 		{
 			args:                []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "build-1"},

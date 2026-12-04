@@ -27,6 +27,7 @@ type betaReviewReadinessClient interface {
 	GetBetaAppLocalizations(ctx context.Context, opts ...asc.BetaAppLocalizationsOption) (*asc.BetaAppLocalizationsResponse, error)
 	GetBetaAppReviewDetails(ctx context.Context, opts ...asc.BetaAppReviewDetailsOption) (*asc.BetaAppReviewDetailsResponse, error)
 	GetBuildBuildBetaDetail(ctx context.Context, buildID string) (*asc.BuildBetaDetailResponse, error)
+	GetBuilds(ctx context.Context, appID string, opts ...asc.BuildsOption) (*asc.BuildsResponse, error)
 }
 
 // ExplainBetaReviewSubmissionError adds to submitErr, Apple's 422 for a beta
@@ -45,7 +46,9 @@ type betaReviewReadinessClient interface {
 // A build that already has a submission gets ENTITY_UNPROCESSABLE.INVALID_QC_STATE,
 // "The build is not in a valid processing state for this operation." (live,
 // 2026-12-02, on a build whose submission was APPROVED). Then it names that
-// submission instead, since the build's processing is not the cause.
+// submission instead, since the build's processing is not the cause. For
+// ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW it names the app's build whose
+// review is still open.
 //
 // submitErr is returned unchanged when it is not a 422, when a read fails, or
 // when nothing is missing and Apple named its own reason, so Apple's error is
@@ -56,6 +59,9 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 		return submitErr
 	}
 	explanation := describeExistingBetaReviewSubmission(ctx, client, buildID, apiErr)
+	if explanation == "" {
+		explanation = describeAnotherBuildInBetaReview(ctx, client, buildID, apiErr)
+	}
 	if explanation == "" {
 		explanation = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
@@ -99,6 +105,37 @@ func describeExistingBetaReviewSubmission(ctx context.Context, client buildBetaR
 	return fmt.Sprintf(
 		"Build %s already has beta app review submission %s%s, so there is nothing to submit again. Check it with: asc testflight review submissions list --build-id %q",
 		SanitizeTerminal(buildID), SanitizeTerminal(strings.TrimSpace(submission.Data.ID)), state, buildID,
+	)
+}
+
+// describeAnotherBuildInBetaReview names the build that blocks a submission
+// Apple refused with ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW, read from
+// the app's builds whose beta app review submission is still open.
+func describeAnotherBuildInBetaReview(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) string {
+	if !slices.ContainsFunc(apiErr.AllCodes, func(code string) bool {
+		return strings.EqualFold(strings.TrimSpace(code), "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW")
+	}) {
+		return ""
+	}
+	appResp, err := client.GetBuildApp(ctx, buildID)
+	if err != nil || appResp == nil || strings.TrimSpace(appResp.Data.ID) == "" {
+		return ""
+	}
+	builds, err := client.GetBuilds(ctx, strings.TrimSpace(appResp.Data.ID), asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}))
+	if err != nil || builds == nil || len(builds.Data) == 0 {
+		return ""
+	}
+	inReview := builds.Data[0]
+	inReviewID := strings.TrimSpace(inReview.ID)
+	label := SanitizeTerminal(inReviewID)
+	if number := strings.TrimSpace(inReview.Attributes.Version); number != "" {
+		label += " (build number " + SanitizeTerminal(number) + ")"
+	}
+	return fmt.Sprintf(
+		"Build %s of this app is already in beta app review, and App Store Connect does not accept another submission until that review finishes.\n"+
+			"Check its review state with: asc testflight review submissions list --build-id %q\n"+
+			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm",
+		label, inReviewID, buildID,
 	)
 }
 

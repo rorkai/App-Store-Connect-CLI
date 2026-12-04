@@ -101,7 +101,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.DiagnosticSignaturesOption](200))
 				firstPage, err := client.GetDiagnosticSignaturesForBuild(requestCtx, trimmedBuildID, paginateOpts...)
 				if err != nil {
-					return diagnosticsListFetchError(trimmedBuildID, err)
+					return diagnosticsListFetchError(requestCtx, client, trimmedBuildID, err)
 				}
 
 				paginated, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -116,7 +116,7 @@ Examples:
 
 			resp, err := client.GetDiagnosticSignaturesForBuild(requestCtx, trimmedBuildID, opts...)
 			if err != nil {
-				return diagnosticsListFetchError(trimmedBuildID, err)
+				return diagnosticsListFetchError(requestCtx, client, trimmedBuildID, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -124,26 +124,58 @@ Examples:
 	}
 }
 
-type diagnosticsListNotFoundError struct{ error }
+// diagnosticsListNotFoundError carries which of Apple's two 404 causes a
+// diagnostics listing hit, as found by reading the build itself.
+type diagnosticsListNotFoundError struct {
+	error
+	build diagnosticsBuildLookup
+}
 
 func (e diagnosticsListNotFoundError) Unwrap() error { return e.error }
 
+type diagnosticsBuildLookup int
+
+const (
+	diagnosticsBuildUnknown diagnosticsBuildLookup = iota
+	diagnosticsBuildExists
+	diagnosticsBuildMissing
+)
+
 // DiagnosticsListRecoveryHint returns JSON-safe guidance for an unavailable diagnostic listing.
 func DiagnosticsListRecoveryHint(err error) string {
-	if _, ok := errors.AsType[diagnosticsListNotFoundError](err); ok {
-		return "Verify the build with asc builds info --build-id BUILD_ID. An existing build may have no diagnostic data."
+	failure, ok := errors.AsType[diagnosticsListNotFoundError](err)
+	if !ok {
+		return ""
 	}
-	return ""
+	switch failure.build {
+	case diagnosticsBuildExists:
+		return "The build exists but has no diagnostic data. Apple reports diagnostics only for App Store builds after a few days of significant usage."
+	case diagnosticsBuildMissing:
+		return "--build-id takes the build's ID, not its build number. List builds with asc builds list --app APP_ID --output json and use a data[].id value."
+	}
+	return "Verify the build with asc builds info --build-id BUILD_ID. An existing build may have no diagnostic data."
 }
 
-func diagnosticsListFetchError(buildID string, err error) error {
+// diagnosticsListFetchError answers Apple's 404 for a build's diagnostic
+// signatures, which Apple returns both for an unknown build and for a build
+// without diagnostic data, by reading the build to say which one it is.
+func diagnosticsListFetchError(ctx context.Context, client *asc.Client, buildID string, err error) error {
 	err = fmt.Errorf("performance diagnostics list: failed to fetch: %w", err)
 	if !asc.IsNotFound(err) {
 		return err
 	}
+	build := diagnosticsBuildUnknown
+	hint := fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID)
+	if _, lookupErr := client.GetBuild(ctx, buildID); lookupErr == nil {
+		build = diagnosticsBuildExists
+		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help.", buildID)
+	} else if asc.IsNotFound(lookupErr) {
+		build = diagnosticsBuildMissing
+		hint = fmt.Sprintf("No build has ID %q. --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.", buildID)
+	}
 	return shared.WithDiagnostic(&shared.HintedError{
-		Err:  diagnosticsListNotFoundError{err},
-		Hint: fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID),
+		Err:  diagnosticsListNotFoundError{error: err, build: build},
+		Hint: hint,
 	}, shared.DiagnosticResourceNotFound, "--build-id")
 }
 

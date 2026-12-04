@@ -62,6 +62,9 @@ func TestStrayPositionalTelemetryNeverCarriesTheOperand(t *testing.T) {
 	if gotContext.FailureParameter != "" {
 		t.Fatalf("telemetry failure parameter = %q, want empty", gotContext.FailureParameter)
 	}
+	if gotContext.ErrorKind != telemetry.ErrorKindInvalidValue || gotContext.DiagnosticCode != string(shared.DiagnosticInvalidInput) {
+		t.Fatalf("telemetry error kind = %q, diagnostic = %q, want %q and %q", gotContext.ErrorKind, gotContext.DiagnosticCode, telemetry.ErrorKindInvalidValue, shared.DiagnosticInvalidInput)
+	}
 
 	event, ok := telemetry.BuildEventWithContext(gotCommand, "1.2.3", 0, gotExitCode, gotContext)
 	if !ok {

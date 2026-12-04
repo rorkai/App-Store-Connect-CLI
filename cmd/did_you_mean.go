@@ -47,7 +47,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta":    {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
 	},
 	"asc age-rating": {
-		"show":   {"asc age-rating view --app APP_ID", "asc age-rating audit --app APP_ID"},
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 		"update": {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 	},
@@ -60,7 +59,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"get":    {"asc web agreements status", "asc agreements territories list --id EULA_ID"},
 	},
 	"asc apps": {
-		"show":          {"asc apps view --id APP_ID", "asc apps info view --app APP_ID"},
 		"find":          {"asc apps list --name NAME", "asc apps list --bundle-id BUNDLE_ID"},
 		"search":        {"asc apps list --name NAME", "asc apps list --bundle-id BUNDLE_ID"},
 		"localizations": {"asc localizations list --app APP_ID --type app-info"},
@@ -94,7 +92,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"latest":              {"asc builds info --app APP_ID --latest", "asc builds list --app APP_ID --limit 1"},
 		"current":             {"asc builds info --app APP_ID --latest", "asc builds list --app APP_ID --limit 1"},
 		"status":              {"asc builds info --app APP_ID --latest", "asc builds wait --app APP_ID --latest"},
-		"show":                {"asc builds info --build-id BUILD_ID", "asc builds list --app APP_ID"},
 		"bundles":             {"asc build-bundles list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID"},
 		"build-bundles":       {"asc build-bundles list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID"},
 		"localizations":       {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
@@ -116,8 +113,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta-build-localizations": {"asc builds links view --build-id BUILD_ID --type betaBuildLocalizations"},
 	},
 	"asc iap": {
-		"show": {"asc iap view --id IAP_ID", "asc iap list --app APP_ID"},
-		"add":  {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
+		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
 		"localizations": {
 			"asc iap view --id IAP_ID --include inAppPurchaseLocalizations",
 			"asc iap versions list --iap-id IAP_ID",
@@ -135,8 +131,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list": {"asc iap review-screenshots view --iap-id IAP_ID"},
 	},
 	"asc localizations": {
-		"show": {"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID"},
-		"add":  {"asc localizations create --version VERSION_ID --locale LOCALE"},
+		"add": {"asc localizations create --version VERSION_ID --locale LOCALE"},
 	},
 	"asc metadata": {
 		"get":      {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
@@ -171,7 +166,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc review submissions": {
 		"items": {"asc review items list --submission SUBMISSION_ID"},
-		"show":  {"asc review submissions-get --id SUBMISSION_ID", "asc review submissions list --app APP_ID"},
 	},
 	"asc screenshots": {
 		"add":  {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
@@ -182,7 +176,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"view": {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
 	},
 	"asc subscriptions": {
-		"show": {"asc subscriptions view --id SUBSCRIPTION_ID", "asc subscriptions list --app APP_ID"},
 		"add": {
 			"asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD",
 		},
@@ -199,7 +192,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"add":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 		"new":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 		"create-group": {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
-		"show":         {"asc subscriptions groups view --id GROUP_ID", "asc subscriptions groups list --app APP_ID"},
 	},
 	"asc subscriptions review": {
 		"submit": {
@@ -217,7 +209,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"upload": {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"add":    {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"list":   {"asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
-		"show":   {"asc subscriptions review screenshots view --screenshot-id SCREENSHOT_ID"},
 	},
 	"asc testflight": {
 		"upload":     {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
@@ -242,7 +233,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"latest":        {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
 		"current":       {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
 		"status":        {"asc versions list --app APP_ID", "asc review status --app APP_ID"},
-		"show":          {"asc versions view --version-id VERSION_ID", "asc versions list --app APP_ID"},
 		"get-build":     {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
 		"build":         {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
 		"relationships": {"asc versions links --version-id VERSION_ID --type RELATIONSHIP"},

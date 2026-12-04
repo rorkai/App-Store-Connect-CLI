@@ -198,6 +198,7 @@ func TestAppSetupInfoSetPlansExplicitLocalizationTargetBeforeWrites(t *testing.T
 			steps := []appSetupInfoHTTPStep{
 				appSetupInfoOwnershipStep,
 				{method: http.MethodGet, uri: appSetupInfoLocalizationsURI, responseBody: test.localizations},
+				{method: http.MethodGet, uri: "/v1/apps/100000001", responseBody: `{"data":{"type":"apps","id":"100000001","attributes":{"bundleId":"com.example.original"}}}`},
 				appPatch,
 				test.localizationWrite,
 			}
@@ -209,6 +210,75 @@ func TestAppSetupInfoSetPlansExplicitLocalizationTargetBeforeWrites(t *testing.T
 			}
 			if !strings.Contains(stdout, `"appId":"100000001"`) || mutationCount != 2 {
 				t.Errorf("stdout = %q, mutation count = %d; want app result and two ordered writes", stdout, mutationCount)
+			}
+		})
+	}
+}
+
+// App Store Connect answers 409 ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE to
+// a bundleId it no longer lets change, even when the value is the app's current
+// one, and that rejection also drops the other attributes in the same PATCH.
+func TestAppSetupInfoSetBundleIDAgainstCurrentApp(t *testing.T) {
+	currentApp := appSetupInfoHTTPStep{
+		method:       http.MethodGet,
+		uri:          "/v1/apps/100000001",
+		responseBody: `{"data":{"type":"apps","id":"100000001","attributes":{"bundleId":"com.example.app","primaryLocale":"en-GB"}}}`,
+	}
+	tests := []struct {
+		name          string
+		args          []string
+		steps         []appSetupInfoHTTPStep
+		wantMutations int
+		wantError     string
+	}{
+		{
+			name: "unchanged with primary locale",
+			args: []string{"--bundle-id", "com.example.app", "--primary-locale", "en-US"},
+			steps: []appSetupInfoHTTPStep{currentApp, {
+				method:       http.MethodPatch,
+				uri:          "/v1/apps/100000001",
+				requestBody:  `{"data":{"type":"apps","id":"100000001","attributes":{"primaryLocale":"en-US"}}}`,
+				responseBody: `{"data":{"type":"apps","id":"100000001","attributes":{"bundleId":"com.example.app","primaryLocale":"en-US"}}}`,
+			}},
+			wantMutations: 1,
+		},
+		{
+			name:  "unchanged alone",
+			args:  []string{"--bundle-id", "com.example.app"},
+			steps: []appSetupInfoHTTPStep{currentApp},
+		},
+		{
+			name: "change rejected",
+			args: []string{"--bundle-id", "com.example.other"},
+			steps: []appSetupInfoHTTPStep{currentApp, {
+				method:       http.MethodPatch,
+				uri:          "/v1/apps/100000001",
+				requestBody:  `{"data":{"type":"apps","id":"100000001","attributes":{"bundleId":"com.example.other"}}}`,
+				status:       http.StatusConflict,
+				responseBody: `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE","title":"An attribute value is not acceptable for the current resource state.","source":{"pointer":"bundleId"}}]}`,
+			}},
+			wantMutations: 1,
+			wantError:     `App Store Connect does not accept a bundle ID change for this app; its bundle ID is "com.example.app". Omit --bundle-id to set the other fields`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			args := append([]string{"--app", "100000001"}, test.args...)
+			stdout, stderr, mutationCount, runErr := runAppSetupInfoSetWithServer(t, test.steps, args...)
+			if mutationCount != test.wantMutations {
+				t.Errorf("mutation count = %d, want %d", mutationCount, test.wantMutations)
+			}
+			if test.wantError != "" {
+				if runErr == nil || !errors.Is(runErr, asc.ErrConflict) || !strings.Contains(runErr.Error(), test.wantError) {
+					t.Fatalf("error = %v, want conflict containing %q", runErr, test.wantError)
+				}
+				return
+			}
+			if runErr != nil {
+				t.Fatalf("run error: %v (stderr=%q)", runErr, stderr)
+			}
+			if !strings.Contains(stdout, `"bundleId":"com.example.app"`) {
+				t.Errorf("stdout = %q, want the app", stdout)
 			}
 		})
 	}

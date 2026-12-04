@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -184,6 +185,31 @@ func TestAssetsScreenshotsValidateReportsDecodedPixelDuplicates(t *testing.T) {
 	}
 	if duplicateIssue.Match != "pixels" {
 		t.Fatalf("expected pixel match, got %q", duplicateIssue.Match)
+	}
+}
+
+func TestAssetsScreenshotsValidateReportsMoreScreenshotsThanOneSetAllows(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 11 {
+		writeScreenshotValidatePNG(t, filepath.Join(dir, fmt.Sprintf("%02d.png", i)), 312, 390, color.RGBA{R: uint8(i), A: 255}, png.BestSpeed)
+	}
+
+	stdout, _, runErr := runRootWithDeps(t, nil, []string{
+		"screenshots", "validate",
+		"--path", dir,
+		"--device-type", "APP_WATCH_SERIES_3",
+		"--output", "json",
+	}...)
+
+	if runErr == nil || !strings.Contains(runErr.Error(), "screenshots validate: found 1 error(s)") {
+		t.Fatalf("expected one reported error, got %v", runErr)
+	}
+	var result screenshotValidateOutput
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("decode output: %v", err)
+	}
+	if !hasScreenshotValidateIssue(result.Issues, "too_many_files", "error", "") {
+		t.Fatalf("expected too_many_files error, got %+v", result.Issues)
 	}
 }
 

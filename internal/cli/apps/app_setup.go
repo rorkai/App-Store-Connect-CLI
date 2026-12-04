@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -216,6 +217,19 @@ Examples:
 			}
 
 			var appResp *asc.AppResponse
+			if bundleIDValue != "" {
+				// App Store Connect rejects a bundleId it no longer lets change
+				// with 409, even when it equals the current value, and the
+				// rejection drops every other attribute in the same request.
+				appResp, err = client.GetApp(requestCtx, appIDValue)
+				if err != nil {
+					return fmt.Errorf("app-setup info set: read app: %w", err)
+				}
+				if appResp.Data.Attributes.BundleID == bundleIDValue {
+					bundleIDValue = ""
+					hasAppUpdate = primaryLocaleValue != "" || normalizedContentRights != nil
+				}
+			}
 			if hasAppUpdate {
 				attrs := asc.AppUpdateAttributes{}
 				if bundleIDValue != "" {
@@ -227,8 +241,12 @@ Examples:
 				if normalizedContentRights != nil {
 					attrs.ContentRightsDeclaration = normalizedContentRights
 				}
+				currentApp := appResp
 				appResp, err = client.UpdateApp(requestCtx, appIDValue, attrs)
 				if err != nil {
+					if bundleIDValue != "" && rejectsAttribute(err, "bundleId") {
+						return fmt.Errorf("app-setup info set: App Store Connect does not accept a bundle ID change for this app; its bundle ID is %q. Omit --bundle-id to set the other fields: %w", currentApp.Data.Attributes.BundleID, err)
+					}
 					return fmt.Errorf("app-setup info set: %w", err)
 				}
 			}
@@ -250,6 +268,22 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// rejectsAttribute reports whether err is an App Store Connect 409 that names
+// the attribute in one of its source pointers. For PATCH /v1/apps Apple sends
+// the bare attribute name ("bundleId") instead of a JSON pointer.
+func rejectsAttribute(err error, attribute string) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || !errors.Is(err, asc.ErrConflict) {
+		return false
+	}
+	for _, entry := range apiErr.Entries {
+		if strings.TrimPrefix(entry.Pointer, "/data/attributes/") == attribute {
+			return true
+		}
+	}
+	return false
 }
 
 // newAppSetupCategoriesCommand returns the categories subcommand group.

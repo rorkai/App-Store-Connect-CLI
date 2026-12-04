@@ -1343,7 +1343,7 @@ ok versions localizations update --help
 unknown-flag versions localizations view --version-id X --locale X --output X
 ok versions ls --app X --json
 unknown-command versions read --version-id X
-unknown-command versions show --version-id X --include X --output X
+ok versions show --version-id X --include X --output X
 unknown-flag versions update --app X --version X --platform X --build X --output X
 unknown-flag versions update --version-id X --build-id X --output X
 ok versions view --app X --version X --include X --json

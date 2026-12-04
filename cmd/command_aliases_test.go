@@ -9,7 +9,7 @@ import (
 )
 
 // TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs pins where a guessed
-// read verb resolves: `get` or `info` to the group's `view`, and `get` or
+// read verb resolves: `get`, `show` or `info` to the group's `view`, and `get` or
 // `view` to a group's `info` leaf when it has no `view`. Everything a real subcommand or a
 // leaf's own arguments already claim is left as written.
 func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
@@ -27,6 +27,8 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "info after a real subgroup", args: "review submissions info --id S", want: "review submissions-get --id S"},
 		{name: "real info leaf is not rewritten", args: "builds info --build-id B", want: "builds info --build-id B"},
 		{name: "real info group is not rewritten", args: "apps info list --app A", want: "apps info list --app A"},
+		{name: "show on a group with view", args: "iap show --id I", want: "iap view --id I"},
+		{name: "show after a real subgroup", args: "review submissions show --id S", want: "review submissions-get --id S"},
 		{name: "info that is a group is not a read leaf", args: "app-setup get --app 1", want: "app-setup get --app 1"},
 		{name: "group with neither view nor info", args: "review submissions frobnicate --id S", want: "review submissions frobnicate --id S"},
 		{name: "real subcommand", args: "versions list --app 1", want: "versions list --app 1"},
