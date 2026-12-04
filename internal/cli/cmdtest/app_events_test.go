@@ -58,6 +58,16 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			wantErr: "Error: --territories all is supported only by app-events create; pass territory codes such as USA,GBR\n",
 		},
 		{
+			name:    "create schedule missing publish start",
+			args:    []string{"app-events", "create", "--app", "APP_ID", "--name", "Launch", "--start", "2026-01-01T00:00:00Z", "--end", "2026-01-02T00:00:00Z", "--territories", "USA"},
+			wantErr: "Error: --publish-start is required with a schedule; App Store Connect rejects a schedule without a publish start\n",
+		},
+		{
+			name:    "update schedule missing publish start",
+			args:    []string{"app-events", "update", "--event-id", "EVENT_ID", "--start", "2026-01-01T00:00:00Z", "--end", "2026-01-02T00:00:00Z", "--territories", "USA"},
+			wantErr: "Error: --publish-start is required with a schedule; App Store Connect rejects a schedule without a publish start\n",
+		},
+		{
 			name:    "create event longer than 31 days",
 			args:    []string{"app-events", "create", "--app", "APP_ID", "--name", "Launch", "--start", "2026-11-29T17:00:00Z", "--end", "2027-01-03T17:00:00Z", "--territories", "USA"},
 			wantErr: "Error: --end must be at most 31 days after --start (latest: 2026-12-30T17:00:00Z)\n",

@@ -102,7 +102,7 @@ asc app-events create \
 * `--event-type` - Event badge type (see [Event Types](#event-types))
 * `--start` - Event start time (RFC3339 format)
 * `--end` - Event end time (RFC3339 format)
-* `--publish-start` - Publish start time (when event appears on App Store)
+* `--publish-start` - Publish start time (when event appears on App Store). Required with a schedule
 * `--territories` - Comma-separated territory codes (e.g., `USA,CAN,GBR`), or `all` for every territory the app is available in. Required with a schedule
 * `--deep-link` - URL that Open on the event card leads to; App Store Connect asks for one before review
 * `--purchase-requirement` - Currently supported: `NO_COST_ASSOCIATED`
@@ -118,6 +118,7 @@ asc app-events create \
   --app "123456789" \
   --name "Summer Challenge" \
   --event-type CHALLENGE \
+  --publish-start "2026-05-25T00:00:00Z" \
   --start "2026-06-01T00:00:00Z" \
   --end "2026-06-30T23:59:59Z" \
   --territories all
@@ -129,6 +130,7 @@ asc app-events create \
   --event-type PREMIERE \
   --priority HIGH \
   --purpose ATTRACT_NEW_USERS \
+  --publish-start "2026-07-25T00:00:00Z" \
   --start "2026-08-01T00:00:00Z" \
   --end "2026-08-15T00:00:00Z" \
   --territories "USA,CAN,GBR"
@@ -138,6 +140,7 @@ asc app-events create \
   --app "123456789" \
   --name "Championship Finals" \
   --event-type LIVE_EVENT \
+  --publish-start "2026-07-08T18:00:00Z" \
   --start "2026-07-15T18:00:00Z" \
   --end "2026-07-15T21:00:00Z" \
   --territories all \
@@ -165,7 +168,7 @@ asc app-events update \
 * `--event-type` - Event badge type
 * `--start` - Event start time
 * `--end` - Event end time
-* `--publish-start` - Publish start time
+* `--publish-start` - Publish start time (required with a schedule)
 * `--territories` - Territory codes (required with a schedule). `all` is supported only by `create`
 * `--deep-link` - URL that Open on the event card leads to; App Store Connect asks for one before review
 * `--purchase-requirement` - Purchase requirement
@@ -265,7 +268,7 @@ YYYY-MM-DDTHH:MM:SSZ
 
 * An event lasts at least 15 minutes and at most 31 days
 * `--publish-start` is at most 14 days before `--start` and cannot be after `--end`. Publication during the event is allowed
-* `--territories` is required with a schedule
+* `--territories` and `--publish-start` are required with a schedule
 
 **Converting from Local Time:**
 
@@ -423,6 +426,7 @@ EVENT_RESPONSE=$(asc app-events create \
   --app "$APP_ID" \
   --name "Summer Championship" \
   --event-type COMPETITION \
+  --publish-start "2026-05-25T00:00:00Z" \
   --start "2026-06-01T00:00:00Z" \
   --end "2026-06-30T23:59:59Z" \
   --priority HIGH \
@@ -472,6 +476,7 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Spring Festival" \
   --event-type NEW_SEASON \
+  --publish-start "2026-03-13T00:00:00Z" \
   --start "2026-03-20T00:00:00Z" \
   --end "2026-04-19T23:59:59Z" \
   --territories all \
@@ -482,6 +487,7 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Summer Games" \
   --event-type COMPETITION \
+  --publish-start "2026-06-14T00:00:00Z" \
   --start "2026-06-21T00:00:00Z" \
   --end "2026-07-20T23:59:59Z" \
   --territories all \
@@ -492,6 +498,7 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Autumn Challenge" \
   --event-type CHALLENGE \
+  --publish-start "2026-09-15T00:00:00Z" \
   --start "2026-09-22T00:00:00Z" \
   --end "2026-10-21T23:59:59Z" \
   --territories all \
@@ -502,6 +509,7 @@ asc app-events create \
   --app "$APP_ID" \
   --name "Winter Wonderland" \
   --event-type SPECIAL_EVENT \
+  --publish-start "2026-12-14T00:00:00Z" \
   --start "2026-12-21T00:00:00Z" \
   --end "2027-01-20T23:59:59Z" \
   --territories all \
