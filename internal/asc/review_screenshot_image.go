@@ -172,6 +172,33 @@ func ReviewScreenshotDecodeWarning(path string, source io.ReaderAt, size int64) 
 	return ""
 }
 
+// ReviewScreenshotHasTranslucentPixels reports whether the image decodes with
+// at least one pixel that is not fully opaque. An alpha channel whose pixels
+// are all opaque reports false. Images larger than
+// reviewScreenshotMaxDecodePixels or that do not decode report false.
+func ReviewScreenshotHasTranslucentPixels(source io.ReaderAt, size int64) bool {
+	cfg, _, err := image.DecodeConfig(io.NewSectionReader(source, 0, size))
+	if err != nil || !colorModelHasAlpha(cfg.ColorModel) || int64(cfg.Width)*int64(cfg.Height) > reviewScreenshotMaxDecodePixels {
+		return false
+	}
+	img, _, err := image.Decode(io.NewSectionReader(source, 0, size))
+	if err != nil {
+		return false
+	}
+	if opaque, ok := img.(interface{ Opaque() bool }); ok {
+		return !opaque.Opaque()
+	}
+	bounds := img.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if _, _, _, alpha := img.At(x, y).RGBA(); alpha != 0xffff {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // sniffImageFormat names the image container from its leading bytes, using
 // the names the image package registers ("png", "jpeg", "gif"). WebP is named
 // so its error is specific; anything else returns an empty string.
