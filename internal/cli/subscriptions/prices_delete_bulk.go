@@ -123,12 +123,8 @@ Examples:
 				)
 			}
 
-			if *workers < 1 || *workers > asc.BulkMutatingRequestLimit {
-				return shared.WithDiagnostic(
-					d.UsageErrorf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit),
-					shared.DiagnosticInvalidInput,
-					"--workers",
-				)
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
+				return err
 			}
 
 			today := subscriptionPricingToday(d)
