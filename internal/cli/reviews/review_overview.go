@@ -668,8 +668,9 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 		result.ReviewState = "NOT_SUBMITTED"
 	}
 
-	if shared.IsLiveAppStoreVersionState(snapshot.Version.State) {
-		// A live version does not need another submission.
+	versionInReview := isInReviewAppStoreVersionState(snapshot.Version.State)
+	if versionInReview || shared.IsLiveAppStoreVersionState(snapshot.Version.State) {
+		// A version that is live or already in App Review does not need another submission.
 		// Keep all other readiness findings and leave submission validation intact.
 		report.Checks = slices.DeleteFunc(slices.Clone(report.Checks), func(check validation.CheckResult) bool {
 			return check.ID == "version.state.editable"
@@ -723,8 +724,8 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 		result.NextAction = result.BlockingChecks[0].Remediation
 	case len(result.BlockingChecks) > 0:
 		result.NextAction = result.BlockingChecks[0].Message
-	case strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateWaitingForReview)) || strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateInReview)):
-		result.NextAction = "No submission blockers detected. Wait for App Store review outcome."
+	case versionInReview || strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateWaitingForReview)) || strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateInReview)):
+		result.NextAction = "The version is in App Review. Track progress with `" + reviewStatusCommand(snapshot.AppID) + "`."
 	case shared.IsLiveAppStoreVersionState(snapshot.Version.State):
 		result.NextAction = "No action needed."
 	default:
@@ -732,6 +733,19 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 	}
 
 	return result
+}
+
+func isInReviewAppStoreVersionState(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "WAITING_FOR_REVIEW", "IN_REVIEW":
+		return true
+	default:
+		return false
+	}
+}
+
+func reviewStatusCommand(appID string) string {
+	return "asc review status --app \"" + valueOrPlaceholder(strings.TrimSpace(appID), "APP_ID") + "\""
 }
 
 func reviewDeclarationsListCommand(appID string) string {
