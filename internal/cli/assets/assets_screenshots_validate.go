@@ -72,8 +72,8 @@ func NewAssetsScreenshotsValidateCommand(d *shared.Deps) *ffcli.Command {
 This preflight mirrors upload file ordering and reports common local problems
 before any App Store Connect mutation happens, including hidden images,
 unreadable assets, unsupported dimensions, images whose encoded format
-contradicts their file extension, PNG alpha channels or transparency, and
-duplicate decoded pixels. In a directory, the .png, .jpg, and .jpeg files are
+contradicts their file extension, PNG alpha channels or transparency,
+duplicate decoded pixels, and more than 10 screenshots for one set. In a directory, the .png, .jpg, and .jpeg files are
 the screenshots; other files, such as the HTML a mockup was rendered from or
 .DS_Store, are reported as skipped warnings.
 
@@ -159,6 +159,14 @@ func validateScreenshotAssets(d *shared.Deps, pathValue, displayType string) (*s
 		})
 	}
 	checkScreenshotFiles(result, paths, apiDisplayType)
+	if len(paths) > appScreenshotSetMaxScreenshots {
+		appendScreenshotValidateIssue(result, screenshotValidateIssue{
+			Code:        "too_many_files",
+			Severity:    screenshotValidateSeverityError,
+			Message:     fmt.Sprintf("%q contains %d screenshots; App Store screenshot sets allow at most %d images", rawPath, len(paths), appScreenshotSetMaxScreenshots),
+			Remediation: fmt.Sprintf("Keep %d or fewer screenshots for this set, or upload only the first %d sorted files with asc screenshots upload --max-screenshots %d.", appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots, appScreenshotSetMaxScreenshots),
+		})
+	}
 	return result, nil
 }
 
