@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-from release_rehearsal import expected_artifact_names
+from assemble_release_candidate import expected_artifact_names
 
 PREDICATE_TYPE = 'https://slsa.dev/provenance/v1'
 WORKFLOW_PATH = '.github/workflows/release.yml'

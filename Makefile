@@ -373,17 +373,6 @@ release: clean
 	@echo "$(BLUE)Creating release...$(NC)"
 	@echo "$(YELLOW)Note: Use GitHub Actions for releases$(NC)"
 
-# Run the non-publishing checks used by the release rehearsal workflow
-.PHONY: release-guardrails
-release-guardrails:
-	python3 scripts/test_build_macos_release.py
-	python3 scripts/test_release_rehearsal.py
-	python3 scripts/test_check_docs.py
-	$(MAKE) format-check
-	$(MAKE) check-docs
-	$(MAKE) lint
-	ASC_BYPASS_KEYCHAIN=1 $(MAKE) test
-
 # Show help
 .PHONY: help
 help:
@@ -392,7 +381,7 @@ help:
 	@echo ""
 	@echo "Targets:"
 	@echo "  build          Build the binary"
-	@echo "  build-all      Build cross-platform rehearsal binaries"
+	@echo "  build-all      Build cross-platform binaries"
 	@echo "  build-native-macos Build self-contained macOS releases"
 	@echo "  build-debug    Build with debug symbols"
 	@echo "  test           Run tests (TEST_JOBS=<n> sets a soft CPU budget)"
@@ -420,7 +409,6 @@ help:
 	@echo "  check-docs     Run all documentation checks"
 	@echo "  check-collector-flags Check flags against the telemetry collector allowlist"
 	@echo "  check-collector-words Check unknown-subcommand words against the telemetry collector allowlist"
-	@echo "  release-guardrails Run non-publishing release checks"
 	@echo "  clean          Clean build artifacts"
 	@echo "  install        Install binary"
 	@echo "  uninstall      Uninstall binary"

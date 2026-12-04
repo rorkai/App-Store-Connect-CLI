@@ -7,6 +7,16 @@ import re
 import tarfile
 
 
+def expected_artifact_names(version: str) -> tuple[str, ...]:
+    return (
+        f"asc_{version}_macOS_amd64",
+        f"asc_{version}_macOS_arm64",
+        f"asc_{version}_linux_amd64",
+        f"asc_{version}_linux_arm64",
+        f"asc_{version}_windows_amd64.exe",
+    )
+
+
 def read_lane(path, expected_names, expected_sha):
     entries = {}
     try:

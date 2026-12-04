@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import textwrap
 from pathlib import Path
@@ -1033,13 +1032,6 @@ def main() -> None:
     assert_winget_submission_retries_transient_failures()
     assert_winget_retry_guard_rejects_unguarded_calls()
     assert_winget_retry_helper_behavior()
-
-    subprocess.run(
-        ["go", "test", ".", "-run", "^TestReleaseRehearsalWorkflowContract", "-count=1"],
-        cwd=ROOT,
-        check=True,
-    )
-    subprocess.run([sys.executable, str(ROOT / "scripts/test_release_rehearsal.py")], check=True)
 
     dependabot = DEPENDABOT_CONFIG.read_text()
     assert dependabot == """version: 2

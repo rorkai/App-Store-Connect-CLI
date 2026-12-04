@@ -30,9 +30,6 @@ class ReleaseProvenanceTests(unittest.TestCase):
         self.assertIn('--release-dir published-release', publish[verification:publication])
         self.assertIn('gh release download "${VERSION}" --dir published-release', publish[:verification])
         self.assertNotIn('id-token:', publish)
-        rehearsal = (ROOT / '.github/workflows/release-rehearsal.yml').read_text()
-        self.assertNotIn('id-token:', rehearsal)
-        self.assertNotIn('attestations:', rehearsal)
 
     def test_publish_reuses_the_completed_attestation_artifact_on_rerun(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()

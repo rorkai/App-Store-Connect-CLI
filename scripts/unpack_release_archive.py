@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from release_rehearsal import expected_artifact_names
+from assemble_release_candidate import expected_artifact_names
 
 MAX_ASSET_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
