@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
@@ -410,6 +412,53 @@ func TestCloudKitRecordsUpsertCountsMissingModifyResultsAsFailures(t *testing.T)
 				t.Fatalf("receipt = %+v, want %d created and %v failed", receipt, tc.wantCreated, tc.wantFailed)
 			}
 		})
+	}
+}
+
+// Each request is charged a simulated 400ms against its context deadline, so a
+// single ASC_TIMEOUT budget shared by the lookup and every modify batch runs out
+// after two requests, while a fresh budget per request never does.
+func TestCloudKitRecordsUpsertGivesEachRequestItsOwnTimeout(t *testing.T) {
+	setupCloudKitServerKey(t)
+	t.Setenv("ASC_TIMEOUT", "1s")
+	file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}},{"recordName":"a2","fields":{"n":2}},{"recordName":"a3","fields":{"n":3}},{"recordName":"a4","fields":{"n":4}},{"recordName":"a5","fields":{"n":5}}]`)
+	fake := &ckFake{t: t, respond: func(operation string, _ int, body []byte) (int, string) {
+		if operation == "lookup" {
+			return http.StatusOK, notFoundLookup(body)
+		}
+		return http.StatusOK, createdRecords(body)
+	}}
+	spent := map[time.Time]time.Duration{}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		deadline, ok := req.Context().Deadline()
+		if !ok {
+			t.Fatalf("request %s has no deadline", req.URL.Path)
+		}
+		spent[deadline] += 400 * time.Millisecond
+		if spent[deadline] > time.Second {
+			return nil, context.DeadlineExceeded
+		}
+		return fake.RoundTrip(req)
+	})
+
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, upsertArgs(file, "--confirm", "--batch-size", "1")...)
+	if err != nil {
+		t.Fatalf("err = %v (stderr=%q)", err, stderr)
+	}
+	if fake.count("modify") != 5 {
+		t.Fatalf("modify calls = %d, want 5", fake.count("modify"))
+	}
+	var receipt struct {
+		Created          int `json:"created"`
+		NotConfirmed     int `json:"notConfirmed"`
+		NotSent          int `json:"notSent"`
+		BatchesCompleted int `json:"batchesCompleted"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil {
+		t.Fatalf("unmarshal stdout %q: %v", stdout, err)
+	}
+	if receipt.Created != 5 || receipt.NotConfirmed != 0 || receipt.NotSent != 0 || receipt.BatchesCompleted != 5 {
+		t.Fatalf("receipt = %+v, want all 5 records created in 5 batches", receipt)
 	}
 }
 

@@ -261,9 +261,7 @@ Examples:
 				return err
 			}
 
-			reqCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-			result, upsertErr := client.UpsertRecords(reqCtx, cloudkitcore.UpsertRequest{
+			result, upsertErr := client.UpsertRecords(ctx, cloudkitcore.UpsertRequest{
 				Target:    target,
 				Records:   records,
 				Force:     *force,
