@@ -3,9 +3,9 @@ package pricing
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // Initial availability requires an entry for every territory, including those
@@ -13,26 +13,12 @@ import (
 // territory, so each one is set to available. Every selected territory gets a
 // copy of selection under its own TerritoryID.
 func initialTerritoryAvailabilities(ctx context.Context, client *asc.Client, selected []string, allTerritories bool, selection asc.TerritoryAvailabilityCreate) ([]asc.TerritoryAvailabilityCreate, error) {
-	first, err := client.GetTerritories(ctx, asc.Limit[asc.TerritoriesOption](200))
+	catalog, err := shared.FetchTerritoryCatalogIDs(ctx, client)
 	if err != nil {
-		return nil, fmt.Errorf("fetch territories: %w", err)
+		return nil, err
 	}
-	pages, err := asc.PaginateAll(ctx, first, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
-		return client.GetTerritories(ctx, asc.NextURL[asc.TerritoriesOption](next))
-	})
-	if err != nil {
-		return nil, fmt.Errorf("fetch territories: %w", err)
-	}
-	catalog := pages.(*asc.TerritoriesResponse)
-	if len(catalog.Data) == 0 {
-		return nil, fmt.Errorf("territory catalog is empty; availability was not created")
-	}
-	known := make(map[string]bool, len(catalog.Data))
-	for _, territory := range catalog.Data {
-		id := strings.ToUpper(strings.TrimSpace(territory.ID))
-		if id == "" {
-			return nil, fmt.Errorf("territory catalog contains an empty ID")
-		}
+	known := make(map[string]bool, len(catalog))
+	for _, id := range catalog {
 		known[id] = true
 	}
 	result := make([]asc.TerritoryAvailabilityCreate, 0, len(known))
@@ -49,8 +35,7 @@ func initialTerritoryAvailabilities(ctx context.Context, client *asc.Client, sel
 		result = append(result, selection)
 		delete(known, id)
 	}
-	for _, territory := range catalog.Data {
-		id := strings.ToUpper(strings.TrimSpace(territory.ID))
+	for _, id := range catalog {
 		if !known[id] {
 			continue
 		}
