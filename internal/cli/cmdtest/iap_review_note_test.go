@@ -86,6 +86,10 @@ func TestIAPReviewNoteRequestAttributes(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(matcher, asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro"}}}`))
+			if test.args[1] == "setup" {
+				reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/versions", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
+				reg.Register(asctest.POST("/v1/inAppPurchaseVersions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchaseVersions","id":"ver-1","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}}`))
+			}
 
 			if _, _, err := runCommand(t, test.args); err != nil {
 				t.Fatalf("run error: %v", err)

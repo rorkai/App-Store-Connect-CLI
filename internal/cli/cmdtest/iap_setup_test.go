@@ -16,6 +16,7 @@ import (
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 type iapSetupOutput struct {
@@ -49,7 +50,21 @@ type iapSetupOutput struct {
 	} `json:"steps"`
 }
 
-const iapSetupLegacyLocalizationWarning = "Warning: localization flags on `asc iap setup` use the deprecated v1 localization resource. After setup, create or resolve an IAP version, then use `asc iap versions localizations create --version-id \"IAP_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`.\n"
+// withNewIAPVersion answers the version lookup and create that setup sends after
+// creating iap-1 the way App Store Connect does for a new in-app purchase: no
+// version exists until one is created.
+func withNewIAPVersion(t *testing.T, next roundTripFunc) roundTripFunc {
+	t.Helper()
+	return func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v2/inAppPurchases/iap-1/versions":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v2/inAppPurchases/iap-1/versions"},"meta":{"paging":{"total":0,"limit":200}}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/inAppPurchaseVersions":
+			return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseVersions","id":"ver-1","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}}`), nil
+		}
+		return next(req)
+	}
+}
 
 func TestIAPHelpShowsSetupCommand(t *testing.T) {
 	root := RootCommand("1.2.3")
@@ -216,7 +231,7 @@ func TestIAPSetupCreateOnlySuccess(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -323,7 +338,7 @@ func TestIAPSetupVerificationRequiresRequestedAttributes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
-			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			client := stubClient(t, withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 				requests++
 				status := http.StatusOK
 				if requests == 1 {
@@ -392,7 +407,7 @@ func TestIAPSetupCreateOnlyNoVerifySkipsReadback(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		if req.Method != http.MethodPost || req.URL.Path != "/v2/inAppPurchases" {
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
@@ -496,7 +511,7 @@ func TestIAPSetupCreateLocalizationAndPricingSuccess(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -517,15 +532,24 @@ func TestIAPSetupCreateLocalizationAndPricingSuccess(t *testing.T) {
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		case 2:
-			if req.Method != http.MethodPost || req.URL.Path != "/v1/inAppPurchaseLocalizations" {
+			if req.Method != http.MethodPost || req.URL.Path != "/v2/inAppPurchaseLocalizations" {
 				t.Fatalf("unexpected localization request: %s %s", req.Method, req.URL.Path)
 			}
-			var payload asc.InAppPurchaseLocalizationCreateRequest
+			var payload struct {
+				Data struct {
+					Attributes struct {
+						Name        string `json:"name"`
+						Locale      string `json:"locale"`
+						Description string `json:"description"`
+					} `json:"attributes"`
+					Relationships asc.InAppPurchaseLocalizationV2CreateRelationships `json:"relationships"`
+				} `json:"data"`
+			}
 			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 				t.Fatalf("decode localization payload: %v", err)
 			}
-			if payload.Data.Relationships.InAppPurchaseV2.Data.ID != "iap-1" {
-				t.Fatalf("expected localization to target iap-1, got %q", payload.Data.Relationships.InAppPurchaseV2.Data.ID)
+			if payload.Data.Relationships.Version.Data.ID != "ver-1" {
+				t.Fatalf("expected localization to target version ver-1, got %q", payload.Data.Relationships.Version.Data.ID)
 			}
 			if payload.Data.Attributes.Name != "Second Draft Pro" || payload.Data.Attributes.Locale != "en-US" || payload.Data.Attributes.Description != "Lifetime access" {
 				t.Fatalf("unexpected localization payload: %+v", payload.Data.Attributes)
@@ -590,7 +614,7 @@ func TestIAPSetupCreateLocalizationAndPricingSuccess(t *testing.T) {
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		case 6:
-			if req.Method != http.MethodGet || req.URL.Path != "/v2/inAppPurchases/iap-1/inAppPurchaseLocalizations" {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/inAppPurchaseVersions/ver-1/localizations" {
 				t.Fatalf("unexpected verify localizations request: %s %s", req.Method, req.URL.Path)
 			}
 			body := `{"data":[{"type":"inAppPurchaseLocalizations","id":"loc-1","attributes":{"name":"Second Draft Pro","locale":"en-US","description":"Lifetime access"}}],"links":{"next":""}}`
@@ -677,8 +701,8 @@ func TestIAPSetupCreateLocalizationAndPricingSuccess(t *testing.T) {
 		}
 	})
 
-	if stderr != iapSetupLegacyLocalizationWarning {
-		t.Fatalf("stderr = %q, want exact deprecation warning %q", stderr, iapSetupLegacyLocalizationWarning)
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
 	if requestCount != 8 {
 		t.Fatalf("expected create, localization, resolution, schedule, and verify reads, got %d requests", requestCount)
@@ -715,7 +739,7 @@ func TestIAPSetupNormalizesBaseTerritory(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -782,7 +806,7 @@ func TestIAPSetupRefreshesContextsAcrossPricingAndVerification(t *testing.T) {
 	var priceScheduleDeadlineRemaining time.Duration
 	var verifyDeadlineRemaining time.Duration
 	requestCount := 0
-	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -946,7 +970,7 @@ func TestIAPSetupRefreshesContextsAcrossLocalizationCreationAndVerification(t *t
 	var localizationCreateDeadlineRemaining time.Duration
 	var localizationVerifyDeadlineRemaining time.Duration
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -963,7 +987,7 @@ func TestIAPSetupRefreshesContextsAcrossLocalizationCreationAndVerification(t *t
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		case 2:
-			if req.Method != http.MethodPost || req.URL.Path != "/v1/inAppPurchaseLocalizations" {
+			if req.Method != http.MethodPost || req.URL.Path != "/v2/inAppPurchaseLocalizations" {
 				t.Fatalf("unexpected localization create request: %s %s", req.Method, req.URL.Path)
 			}
 			deadline, ok := req.Context().Deadline()
@@ -991,7 +1015,7 @@ func TestIAPSetupRefreshesContextsAcrossLocalizationCreationAndVerification(t *t
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		case 4:
-			if req.Method != http.MethodGet || req.URL.Path != "/v2/inAppPurchases/iap-1/inAppPurchaseLocalizations" {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/inAppPurchaseVersions/ver-1/localizations" {
 				t.Fatalf("unexpected localization verify request: %s %s", req.Method, req.URL.Path)
 			}
 			deadline, ok := req.Context().Deadline()
@@ -1039,8 +1063,8 @@ func TestIAPSetupRefreshesContextsAcrossLocalizationCreationAndVerification(t *t
 		}
 	})
 
-	if stderr != iapSetupLegacyLocalizationWarning {
-		t.Fatalf("stderr = %q, want exact deprecation warning %q", stderr, iapSetupLegacyLocalizationWarning)
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
 	if requestCount != 4 {
 		t.Fatalf("expected create, localization create, and verify reads, got %d requests", requestCount)
@@ -1073,7 +1097,7 @@ func TestIAPSetupFutureStartDateVerificationSucceeds(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -1252,7 +1276,7 @@ func TestIAPSetupCurrentPriceVerificationUsesNumericComparison(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -1394,7 +1418,7 @@ func TestIAPSetupTierVerificationFailsOnWrongAppliedPrice(t *testing.T) {
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -1506,7 +1530,7 @@ func TestIAPSetupExplicitPricePointVerificationFailsOnWrongAppliedPrice(t *testi
 	})
 
 	requestCount := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = withNewIAPVersion(t, func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:
@@ -1591,5 +1615,138 @@ func TestIAPSetupExplicitPricePointVerificationFailsOnWrongAppliedPrice(t *testi
 	}
 	if !strings.Contains(result.Error, "current price mismatch") {
 		t.Fatalf("expected explicit price-point mismatch, got %+v", result)
+	}
+}
+
+// iapSetupVersionFake models the App Store Connect resources setup touches:
+// a new in-app purchase has no version until one is created, and
+// version-scoped localizations need an existing version.
+type iapSetupVersionFake struct {
+	t             *testing.T
+	provisioned   bool
+	versions      []string
+	localizations map[string][]string
+	createdLocale string
+}
+
+func (f *iapSetupVersionFake) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.t.Helper()
+	path := req.URL.Path
+	switch {
+	case req.Method == http.MethodPost && path == "/v2/inAppPurchases":
+		if f.provisioned {
+			f.versions = append(f.versions, "ver-existing")
+		}
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro Lifetime","productId":"lifetime","inAppPurchaseType":"NON_CONSUMABLE","state":"MISSING_METADATA"}}}`), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1":
+		return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro Lifetime","productId":"lifetime","inAppPurchaseType":"NON_CONSUMABLE","state":"MISSING_METADATA"}}}`), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/versions":
+		items := make([]string, 0, len(f.versions))
+		for _, id := range f.versions {
+			items = append(items, `{"type":"inAppPurchaseVersions","id":"`+id+`","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}`)
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{"self":"https://api.appstoreconnect.apple.com/v2/inAppPurchases/iap-1/versions"}}`), nil
+	case req.Method == http.MethodPost && path == "/v1/inAppPurchaseVersions":
+		var payload asc.InAppPurchaseVersionCreateRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode version payload: %v", err)
+		}
+		if payload.Data.Relationships.InAppPurchase.Data.ID != "iap-1" {
+			f.t.Fatalf("version created for %q, want iap-1", payload.Data.Relationships.InAppPurchase.Data.ID)
+		}
+		f.versions = append(f.versions, "ver-created")
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseVersions","id":"ver-created","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}}`), nil
+	case req.Method == http.MethodPost && path == "/v2/inAppPurchaseLocalizations":
+		var payload struct {
+			Data struct {
+				Attributes struct {
+					Locale string `json:"locale"`
+				} `json:"attributes"`
+				Relationships asc.InAppPurchaseLocalizationV2CreateRelationships `json:"relationships"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode localization payload: %v", err)
+		}
+		versionID := payload.Data.Relationships.Version.Data.ID
+		if !slices.Contains(f.versions, versionID) {
+			return jsonHTTPResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`), nil
+		}
+		f.localizations[versionID] = append(f.localizations[versionID], "loc-1")
+		f.createdLocale = payload.Data.Attributes.Locale
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US","description":"Lifetime access"}}}`), nil
+	case req.Method == http.MethodGet && strings.HasPrefix(path, "/v1/inAppPurchaseVersions/") && strings.HasSuffix(path, "/localizations"):
+		versionID := strings.TrimSuffix(strings.TrimPrefix(path, "/v1/inAppPurchaseVersions/"), "/localizations")
+		items := make([]string, 0)
+		for _, id := range f.localizations[versionID] {
+			items = append(items, `{"type":"inAppPurchaseLocalizations","id":"`+id+`","attributes":{"name":"Pro","locale":"en-US","description":"Lifetime access"}}`)
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
+	}
+	f.t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+	return nil, nil
+}
+
+func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
+	baseArgs := []string{"iap", "setup", "--app", "app-1", "--type", "NON_CONSUMABLE", "--reference-name", "Pro Lifetime", "--product-id", "lifetime", "--output", "json"}
+	localizationArgs := []string{"--locale", "en-US", "--display-name", "Pro", "--description", "Lifetime access"}
+
+	for _, tc := range []struct {
+		name             string
+		provisioned      bool
+		args             []string
+		wantVersionID    string
+		wantLocalization bool
+	}{
+		{name: "creates version without localization flags", wantVersionID: "ver-created"},
+		{name: "localizes the created version", args: localizationArgs, wantVersionID: "ver-created", wantLocalization: true},
+		{name: "reuses provisioned version", provisioned: true, args: localizationArgs, wantVersionID: "ver-existing", wantLocalization: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := &iapSetupVersionFake{t: t, provisioned: tc.provisioned, localizations: map[string][]string{}}
+			asctest.SwapDefaultTransport(t, fake)
+
+			stdout, stderr, err := runCommand(t, append(slices.Clone(baseArgs), tc.args...))
+			if err != nil {
+				t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+			}
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			var result struct {
+				iapSetupOutput
+				VersionID string `json:"versionId"`
+				Steps     []struct {
+					Name   string `json:"name"`
+					Status string `json:"status"`
+					ID     string `json:"id"`
+				} `json:"steps"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if len(fake.versions) != 1 || fake.versions[0] != tc.wantVersionID {
+				t.Fatalf("versions after setup = %v, want [%s]", fake.versions, tc.wantVersionID)
+			}
+			if result.Status != "ok" || result.VersionID != tc.wantVersionID {
+				t.Fatalf("status=%q versionId=%q, want ok and %q", result.Status, result.VersionID, tc.wantVersionID)
+			}
+			if len(result.Steps) < 2 || result.Steps[1].Name != "create_version" || result.Steps[1].Status != "completed" || result.Steps[1].ID != tc.wantVersionID {
+				t.Fatalf("expected completed create_version step for %s after create_iap, got %+v", tc.wantVersionID, result.Steps)
+			}
+			gotLocalizations := fake.localizations[tc.wantVersionID]
+			if tc.wantLocalization {
+				if len(gotLocalizations) != 1 || result.LocalizationID != "loc-1" || fake.createdLocale != "en-US" {
+					t.Fatalf("expected one en-US localization on %s reported as loc-1, got %v (receipt %q)", tc.wantVersionID, gotLocalizations, result.LocalizationID)
+				}
+				if result.Verification.LocalizationExists == nil || !*result.Verification.LocalizationExists {
+					t.Fatalf("expected localization verified on the version, got %+v", result.Verification)
+				}
+			} else if len(gotLocalizations) != 0 || result.LocalizationID != "" {
+				t.Fatalf("expected no localization, got %v (receipt %q)", gotLocalizations, result.LocalizationID)
+			}
+		})
 	}
 }

@@ -1,7 +1,6 @@
 package iap
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -65,43 +64,5 @@ func TestIAP441ParentHelpPromotesVersionScopedResources(t *testing.T) {
 	setup := newIAPSetupCommand(d)
 	if strings.Contains(setup.LongHelp, " --locale ") {
 		t.Fatalf("setup LongHelp still teaches deprecated localization flags: %q", setup.LongHelp)
-	}
-	if !strings.Contains(setup.LongHelp, "deprecated v1 localization resource") {
-		t.Fatalf("setup LongHelp lacks localization migration guidance: %q", setup.LongHelp)
-	}
-}
-
-func TestIAPSetupWarnsOnlyForLegacyLocalization(t *testing.T) {
-	tests := []struct {
-		name             string
-		localizationArgs []string
-		wantWarning      bool
-	}{
-		{"without localization", nil, false},
-		{"with localization", []string{"--locale", "en-US", "--display-name", "Pro"}, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			d, stdout, stderrBuf := newTestDeps(nil)
-			cmd := newIAPSetupCommand(d)
-			args := []string{"--app", "123", "--type", "NON_CONSUMABLE", "--reference-name", "Pro", "--product-id", "com.example.pro", "--tier", "-1"}
-			args = append(args, tt.localizationArgs...)
-			if err := cmd.FlagSet.Parse(args); err != nil {
-				t.Fatalf("parse: %v", err)
-			}
-			_ = cmd.Exec(context.Background(), cmd.FlagSet.Args())
-			stderr := stderrBuf.String()
-			if stdout.Len() != 0 {
-				t.Fatalf("stdout = %q, want empty", stdout.String())
-			}
-			gotWarning := strings.Contains(stderr, "Warning:")
-			if gotWarning != tt.wantWarning {
-				t.Fatalf("stderr = %q, warning = %v, want %v", stderr, gotWarning, tt.wantWarning)
-			}
-			if tt.wantWarning && strings.Count(stderr, "Warning:") != 1 {
-				t.Fatalf("stderr = %q, want exactly one warning", stderr)
-			}
-		})
 	}
 }

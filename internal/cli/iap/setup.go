@@ -16,6 +16,7 @@ import (
 
 const (
 	iapSetupStepCreateIAP           = "create_iap"
+	iapSetupStepCreateVersion       = "create_version"
 	iapSetupStepCreateLocalization  = "create_localization"
 	iapSetupStepResolvePricePoint   = "resolve_price_point"
 	iapSetupStepCreatePriceSchedule = "create_price_schedule"
@@ -67,6 +68,7 @@ type iapSetupResult struct {
 	Locale               string                `json:"locale,omitempty"`
 	BaseTerritory        string                `json:"baseTerritory,omitempty"`
 	IAPID                string                `json:"iapId,omitempty"`
+	VersionID            string                `json:"versionId,omitempty"`
 	LocalizationID       string                `json:"localizationId,omitempty"`
 	PriceScheduleID      string                `json:"priceScheduleId,omitempty"`
 	ResolvedPricePointID string                `json:"resolvedPricePointId,omitempty"`
@@ -127,14 +129,16 @@ The setup command is create-oriented: use it when you want a one-shot happy
 path for a new IAP. Existing low-level commands remain available for partial
 updates, repair flows, and advanced cases.
 
+Setup also creates the in-app purchase version (or reuses one App Store
+Connect already provisioned) and reports it as versionId. The localization
+flags create a localization on that version. Use the version ID with
+"asc iap versions" commands to add images, more localizations, or submit it
+for review.
+
 By default, setup reads the created state back from App Store Connect and
 verifies the resulting IAP, localization, and current price. Use
 --no-verify to skip that postcondition check when speed matters more than
 confirmed final state.
-
-The localization flags use Apple's deprecated v1 localization resource and
-remain only for compatibility. For new workflows, create or resolve an IAP
-version, then use "asc iap versions localizations" commands.
 
 Examples:
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime"
@@ -208,7 +212,6 @@ Examples:
 				if opts.DisplayName == "" {
 					return d.UsageError("--display-name is required when localization flags are provided")
 				}
-				fmt.Fprintln(d.IO.ErrOut, "Warning: localization flags on `asc iap setup` use the deprecated v1 localization resource. After setup, create or resolve an IAP version, then use `asc iap versions localizations create --version-id \"IAP_VERSION_ID\" --name \"NAME\" --locale \"LOCALE\"`.")
 			}
 
 			if flagSet(fs, "price-point-id") && opts.PricePointID == "" {
@@ -276,7 +279,7 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		ReferenceName: opts.ReferenceName,
 		Locale:        opts.Locale,
 		BaseTerritory: opts.BaseTerritory,
-		Steps:         make([]iapSetupStepResult, 0, 4),
+		Steps:         make([]iapSetupStepResult, 0, 6),
 	}
 
 	client, err := d.Client()
@@ -320,6 +323,25 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		ID:     result.IAPID,
 	})
 
+	versionID, err := resolveIAPImportVersionID(ctx, d, client, result.IAPID)
+	if err != nil {
+		result.Status = "error"
+		result.Error = err.Error()
+		result.FailedStep = iapSetupStepCreateVersion
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepCreateVersion,
+			Status:  "failed",
+			Message: err.Error(),
+		})
+		return result, fmt.Errorf("iap setup: %w", err)
+	}
+	result.VersionID = versionID
+	result.Steps = append(result.Steps, iapSetupStepResult{
+		Name:   iapSetupStepCreateVersion,
+		Status: "completed",
+		ID:     result.VersionID,
+	})
+
 	if opts.Locale == "" && opts.DisplayName == "" && opts.Description == "" {
 		result.Steps = append(result.Steps, iapSetupStepResult{
 			Name:    iapSetupStepCreateLocalization,
@@ -327,12 +349,13 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Message: "no localization flags provided",
 		})
 	} else {
+		attrs := asc.InAppPurchaseLocalizationV2CreateAttributes{Name: opts.DisplayName, Locale: opts.Locale}
+		if opts.Description != "" {
+			description := opts.Description
+			attrs.Description = &asc.NullableString{Value: &description}
+		}
 		locCtx, locCancel := d.Timeout(ctx)
-		localizationResp, err := client.CreateInAppPurchaseLocalization(locCtx, result.IAPID, asc.InAppPurchaseLocalizationCreateAttributes{ //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
-			Name:        opts.DisplayName,
-			Locale:      opts.Locale,
-			Description: opts.Description,
-		})
+		localizationResp, err := client.CreateInAppPurchaseLocalizationV2(locCtx, result.VersionID, attrs)
 		locCancel()
 		if err != nil {
 			result.Status = "error"
@@ -546,7 +569,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 	hasLocalization := opts.Locale != "" || opts.DisplayName != "" || opts.Description != ""
 	if hasLocalization {
 		locCtx, locCancel := d.Timeout(ctx)
-		locResp, err := client.GetInAppPurchaseLocalizations(locCtx, result.IAPID, asc.Limit[asc.IAPLocalizationsOption](200)) //nolint:staticcheck // Compatibility path retained during the App Store Connect API 4.4.1 deprecation window.
+		locResp, err := client.GetInAppPurchaseVersionLocalizations(locCtx, result.VersionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))
 		locCancel()
 		if err != nil {
 			verification.Status = "failed"
@@ -770,11 +793,12 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 		format,
 		pretty,
 		func() error {
-			headers := []string{"Status", "Verification", "IAP ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
+			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
 			rows := [][]string{{
 				result.Status,
 				iapSetupVerificationStatus(result.Verification),
 				result.IAPID,
+				result.VersionID,
 				result.LocalizationID,
 				result.PriceScheduleID,
 				result.ResolvedPricePointID,
@@ -786,11 +810,12 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 			return nil
 		},
 		func() error {
-			headers := []string{"Status", "Verification", "IAP ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
+			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
 			rows := [][]string{{
 				result.Status,
 				iapSetupVerificationStatus(result.Verification),
 				result.IAPID,
+				result.VersionID,
 				result.LocalizationID,
 				result.PriceScheduleID,
 				result.ResolvedPricePointID,
