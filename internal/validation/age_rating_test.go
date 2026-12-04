@@ -1,11 +1,17 @@
 package validation
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
-func TestAgeRatingChecks_Incomplete(t *testing.T) {
-	checks := AgeRatingChecks(&AgeRatingDeclaration{})
-	if !hasCheckID(checks, "age_rating.missing_field") {
-		t.Fatalf("expected missing field check")
+func TestAgeRatingChecks_UnansweredDeclarationIsOneBlocker(t *testing.T) {
+	checks := AgeRatingChecks(&AgeRatingDeclaration{AppInfoID: "info-1"})
+	if len(checks) != 1 || checks[0].ID != "age_rating.missing_field" || checks[0].Field != "" {
+		t.Fatalf("checks = %+v, want one age_rating.missing_field for the whole declaration", checks)
+	}
+	if !strings.Contains(checks[0].Message, "datingAndRelationships, sharedLocation") || !strings.HasSuffix(checks[0].Message, "violenceRealisticProlongedGraphicOrSadistic") {
+		t.Fatalf("message = %q, want every unanswered question listed", checks[0].Message)
 	}
 }
 

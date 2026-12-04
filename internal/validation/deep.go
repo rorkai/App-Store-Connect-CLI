@@ -179,6 +179,16 @@ func publicAPIResolutionCommand(report Report, check CheckResult) fixCommand {
 	case "age_rating.missing_field":
 		appID := strings.TrimSpace(report.AppID)
 		appInfoID := strings.TrimSpace(check.ageRatingAppInfoID)
+		if len(check.ageRatingMissingFields) > 0 && appID != "" && appInfoID != "" {
+			command := fmt.Sprintf("asc age-rating edit --app %q --app-info-id %q", appID, appInfoID)
+			for _, missing := range check.ageRatingMissingFields {
+				flag, values := ageRatingResolutionField(missing)
+				command += fmt.Sprintf(" --%s %q", flag, values)
+			}
+			fix := userFix(command)
+			fix.note = ageRatingLevelPlaceholder + " is NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE, INFREQUENT, or FREQUENT; --all-none answers NONE or false to every question when that is the developer's declaration"
+			return fix
+		}
 		if flag, values := ageRatingResolutionField(field); appID != "" && appInfoID != "" && flag != "" {
 			fix := userFix(fmt.Sprintf("asc age-rating edit --app %q --app-info-id %q --%s %q", appID, appInfoID, flag, values))
 			if values == ageRatingLevelPlaceholder {
