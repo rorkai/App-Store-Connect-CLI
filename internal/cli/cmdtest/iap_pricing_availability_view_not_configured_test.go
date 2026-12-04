@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,19 +22,55 @@ const iapAvailabilityNotConfiguredBody = `{"errors":[{"id":"3ee73c04-a4b6-48e1-b
 const iapNotFoundBody = `{"errors":[{"id":"6a1d8b64-3d4e-4a1c-9d0e-2f7c3b5a9e10","status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'inAppPurchases' with id '9000000001'"}]}`
 
 func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	useServerTransport(t, newNotFoundServer(t, "/v2/inAppPurchases/9000000001/inAppPurchaseAvailability", iapAvailabilityNotConfiguredBody))
+	for _, test := range []struct {
+		name     string
+		args     []string
+		wantHint string
+	}{
+		{
+			name:     "IAP ID only",
+			args:     []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001", "--output", "json"},
+			wantHint: `asc iap pricing availability set --iap-id 9000000001 --territories "USA"`,
+		},
+		{
+			name:     "explicit app",
+			args:     []string{"iap", "pricing", "availability", "view", "--app", "123456789", "--iap-id", "9000000001", "--output", "json"},
+			wantHint: `asc iap pricing availability set --app 123456789 --iap-id 9000000001 --territories "USA"`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/inAppPurchasesV2" && req.URL.Query().Get("filter[productId]") != "":
+					_, _ = w.Write([]byte(`{"data":[],"links":{}}`))
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/inAppPurchasesV2":
+					_, _ = w.Write([]byte(`{"data":[{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Pro","productId":"com.example.pro"}}],"links":{}}`))
+				case req.Method == http.MethodGet && req.URL.Path == "/v2/inAppPurchases/9000000001/inAppPurchaseAvailability":
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(iapAvailabilityNotConfiguredBody))
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+					http.Error(w, "unexpected request", http.StatusInternalServerError)
+				}
+			}))
+			t.Cleanup(server.Close)
+			useServerTransport(t, server)
 
-	stdout, stderr, runErr := runRootCommand(t, []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001", "--output", "json"})
+			stdout, stderr, runErr := runRootCommand(t, test.args)
 
-	assertNotConfiguredExpectedNegative(t, runErr)
-	wantStderr := `In-app purchase 9000000001 has no availability configured yet; create it with: asc iap pricing availability set --iap-id 9000000001 --territories "USA"` + "\n"
-	if stderr != wantStderr {
-		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
-	}
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
+			assertNotConfiguredExpectedNegative(t, runErr)
+			wantStderr := "In-app purchase 9000000001 has no availability configured yet; create it with: " + test.wantHint + "\n"
+			if stderr != wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+			}
+			if stdout != "" {
+				t.Fatalf("expected empty stdout, got %q", stdout)
+			}
+		})
 	}
 }
 
