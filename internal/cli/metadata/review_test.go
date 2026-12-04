@@ -1,12 +1,14 @@
 package metadata
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -276,5 +278,30 @@ func TestMetadataPlanOptionsIfExistsFailMatchesUnsetHash(t *testing.T) {
 	}
 	if skipHash == failHash {
 		t.Fatal("--if-exists skip must change the plan hash")
+	}
+}
+
+func TestReviewDetailsPlanDirectoryFileReturnsClassifiedLocalError(t *testing.T) {
+	deps := metadataTestDeps()
+	deps.Client = func() (*asc.Client, error) {
+		t.Fatal("review details plan must fail on unreadable --file before creating an API client")
+		return nil, nil
+	}
+
+	dir := t.TempDir()
+	cmd := NewReviewDetailsCommand(deps)
+	err := cmd.ParseAndRun(context.Background(), []string{"plan", "--version-id", "VER_ID", "--file", dir})
+	if err == nil {
+		t.Fatal("expected error when passing a directory to --file")
+	}
+	if !shared.IsValidationError(err) {
+		t.Fatalf("expected validation failure for directory --file, got %T: %v", err, err)
+	}
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	if !ok {
+		t.Fatalf("expected diagnostic metadata on directory --file error, got %v", err)
+	}
+	if diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--file" {
+		t.Fatalf("diagnostic = %+v, want code %q parameter %q", diagnostic, shared.DiagnosticInvalidInput, "--file")
 	}
 }
