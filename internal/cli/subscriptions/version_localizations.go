@@ -388,7 +388,7 @@ func resolveNewestSubscriptionVersionID(ctx context.Context, d *shared.Deps, cli
 		}
 	}
 	if newestID == "" {
-		return "", fmt.Errorf("subscription %s has no versions; create one with: asc subscriptions versions create --subscription-id %q", subscriptionID, subscriptionID)
+		return "", shared.WithDiagnostic(fmt.Errorf("subscription %s has no versions; create one with: asc subscriptions versions create --subscription-id %q", subscriptionID, subscriptionID), shared.DiagnosticResourceNotFound, "--subscription-id")
 	}
 	return newestID, nil
 }

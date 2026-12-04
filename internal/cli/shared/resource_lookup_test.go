@@ -278,6 +278,10 @@ func TestResolveIAPID_WithAppContextRejectsNumericResourceOutsideSelectedApp(t *
 	if !strings.Contains(err.Error(), `in-app purchase resource ID "2024" is not a member of selected app "app-1"`) {
 		t.Fatalf("expected selected-app resource-ID diagnostic, got %v", err)
 	}
+	// Catches a selector miss being reported as an unclassified failure.
+	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticResourceNotFound {
+		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found", diagnostic, ok)
+	}
 	if stub.calls != 2 {
 		t.Fatalf("expected product and full-scan lookups before rejection, got %d calls", stub.calls)
 	}
