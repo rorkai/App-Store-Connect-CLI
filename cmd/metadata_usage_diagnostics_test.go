@@ -53,7 +53,7 @@ func TestRunMetadataRequiredInputsAreConciseAndStructured(t *testing.T) {
 		{
 			name:          "pull missing dir",
 			args:          []string{"metadata", "pull", "--app", "app-1", "--version", "1.2.3"},
-			wantError:     "--dir is required",
+			wantError:     "--dir is required. Pass the local directory to write the metadata files to, for example: asc metadata pull --app APP_ID --version VERSION --dir ./metadata",
 			wantParameter: "--dir",
 		},
 		{
