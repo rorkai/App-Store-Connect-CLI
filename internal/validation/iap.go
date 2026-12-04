@@ -82,7 +82,7 @@ func iapReviewReadinessChecks(iaps []IAP) []CheckResult {
 
 		label := formatIAPLabel(iap)
 		message := fmt.Sprintf("%s is %s", label, state)
-		remediation := remediationForIAPState(state)
+		remediation := remediationForIAPState(state, iap.ID)
 
 		checks = append(checks, CheckResult{
 			ID:           "iap.review_readiness.needs_attention",
@@ -92,6 +92,7 @@ func iapReviewReadinessChecks(iaps []IAP) []CheckResult {
 			ResourceID:   strings.TrimSpace(iap.ID),
 			Message:      message,
 			Remediation:  remediation,
+			Resolution:   resolutionForIAPState(state, iap.ID),
 		})
 	}
 
@@ -114,12 +115,13 @@ func formatIAPLabel(iap IAP) string {
 	}
 }
 
-func remediationForIAPState(state string) string {
+func remediationForIAPState(state, iapID string) string {
+	iapID = fallbackString(strings.TrimSpace(iapID), "IAP_ID")
 	switch strings.ToUpper(strings.TrimSpace(state)) {
 	case "MISSING_METADATA":
-		return "Complete required metadata for this in-app purchase in App Store Connect"
+		return fmt.Sprintf("Check what is set with `asc iap versions list --iap-id %[1]q --include localizations` and `asc iap pricing summary --iap-id %[1]q`, then add what is missing: a version (`asc iap versions create --iap-id %[1]q`), a version localization (`asc iap versions localizations create --version-id \"VERSION_ID\" --locale \"LOCALE\" --name \"NAME\"`), availability (`asc iap pricing availability set --iap-id %[1]q --territories \"TERRITORIES\"`), a price (`asc iap pricing schedules create --iap-id %[1]q --base-territory \"TERRITORY\" --price \"PRICE\"`), and a review screenshot (`asc iap review-screenshots create --iap-id %[1]q --file \"PATH\"`)", iapID)
 	case "READY_TO_SUBMIT":
-		return "Submit this in-app purchase for review in App Store Connect"
+		return "Nothing is missing. Add this in-app purchase's version to the app's review submission (the one that holds the app version, for a first in-app purchase) with the resolution commands"
 	case "DEVELOPER_ACTION_NEEDED":
 		return "Resolve developer action required issues for this in-app purchase in App Store Connect"
 	case "REJECTED":
@@ -130,5 +132,21 @@ func remediationForIAPState(state string) string {
 		return "Wait for this in-app purchase content to finish processing in App Store Connect"
 	default:
 		return "Review this in-app purchase in App Store Connect and submit it for review if needed"
+	}
+}
+
+// resolutionForIAPState returns the commands that send a complete in-app
+// purchase to App Review as an inAppPurchaseVersions review item.
+func resolutionForIAPState(state, iapID string) *Resolution {
+	if strings.ToUpper(strings.TrimSpace(state)) != "READY_TO_SUBMIT" {
+		return nil
+	}
+	return &Resolution{
+		Fixability: FixabilityAPIFixable,
+		Commands: []string{
+			fmt.Sprintf("asc iap versions list --iap-id %q", fallbackString(strings.TrimSpace(iapID), "IAP_ID")),
+			`asc review items add --submission "SUBMISSION_ID" --item-type inAppPurchaseVersions --item-id "VERSION_ID"`,
+		},
+		NeedsUserInput: true,
 	}
 }

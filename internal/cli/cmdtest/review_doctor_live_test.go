@@ -19,11 +19,14 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 		state           string
 		missingKeywords bool
 		wantBlocker     string
+		wantNextAction  string
 	}{
 		{name: "modern live state", state: "READY_FOR_DISTRIBUTION"},
 		{name: "legacy live state", state: "READY_FOR_SALE"},
 		{name: "live metadata blocker", state: "READY_FOR_DISTRIBUTION", missingKeywords: true, wantBlocker: "metadata.required.keywords"},
-		{name: "non-live state remains blocked", state: "IN_REVIEW", wantBlocker: "version.state.editable"},
+		{name: "waiting for review", state: "WAITING_FOR_REVIEW", wantNextAction: "The version is in App Review. Track progress with `asc review status --app \"app-1\"`."},
+		{name: "in review", state: "IN_REVIEW", wantNextAction: "The version is in App Review. Track progress with `asc review status --app \"app-1\"`."},
+		{name: "other non-editable state remains blocked", state: "WAITING_FOR_EXPORT_COMPLIANCE", wantBlocker: "version.state.editable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
@@ -90,8 +93,12 @@ func TestReviewDoctorLiveVersionReadiness(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.wantBlocker == "" {
-				if len(result.BlockingChecks) != 0 || result.NextAction != "No action needed." {
-					t.Fatalf("expected live version to need no action, got %s", stdout)
+				wantNextAction := test.wantNextAction
+				if wantNextAction == "" {
+					wantNextAction = "No action needed."
+				}
+				if len(result.BlockingChecks) != 0 || result.NextAction != wantNextAction {
+					t.Fatalf("expected no blockers and next action %q, got %s", wantNextAction, stdout)
 				}
 			} else if len(result.BlockingChecks) != 1 || result.BlockingChecks[0].ID != test.wantBlocker || result.NextAction != result.BlockingChecks[0].Remediation {
 				t.Fatalf("expected %s blocker and remediation, got %s", test.wantBlocker, stdout)
