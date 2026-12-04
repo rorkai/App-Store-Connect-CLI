@@ -47,7 +47,7 @@ func newSubscriptionsPricesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	dryRun := fs.Bool("dry-run", false, "Preview scheduled prices that would be deleted without deleting them (bulk mode)")
 	confirm := fs.Bool("confirm", false, "Confirm deletion (required unless --dry-run in bulk mode)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue deleting remaining scheduled prices when a request fails (bulk mode)")
-	workers := fs.Int("workers", defaultEqualizeWorkers, "Number of concurrent delete requests (bulk mode)")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent delete requests in bulk mode (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

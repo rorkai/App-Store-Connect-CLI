@@ -241,7 +241,11 @@ func newIAPPriceSchedulesCreateCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID:2024-03-01"
   asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --tier 5 --start-date "2024-03-01"
-  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --price "4.99" --start-date "2024-03-01"`,
+  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --price "4.99" --start-date "2024-03-01"
+
+To set purchasing-power-parity prices in every priced territory from one base
+price, use asc iap pricing ppp: review the plan with --dry-run, then rerun the
+same command with --confirm to apply it.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {

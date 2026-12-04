@@ -110,7 +110,7 @@ func newSubscriptionsPricesImportCommand(d *shared.Deps) *ffcli.Command {
 	dryRun := fs.Bool("dry-run", false, "Validate and resolve price points without creating subscription prices")
 	confirm := fs.Bool("confirm", false, "Confirm creating subscription prices (required unless --dry-run)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue processing rows after failures (default true)")
-	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests (1-%d)", asc.BulkMutatingRequestLimit))
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

@@ -743,6 +743,8 @@ var firstClassCommands = map[string]string{
 	"GET /v1/builds":                       "asc builds list --app APP_ID",
 	"GET /v1/builds/{id}":                  "asc builds info --build-id {id}",
 	"GET /v1/betaGroups":                   "asc testflight groups list --app APP_ID",
+	"GET /v1/territories":                  "asc pricing territories list",
+	"GET /v1/appStoreReviewDetails/{id}":   "asc review details-get --id {id}",
 	"GET /v1/reviewSubmissions":            "asc review submissions list --app APP_ID",
 	"POST /v1/reviewSubmissionItems":       "asc review items add --submission SUBMISSION_ID --item-type ITEM_TYPE --item-id ITEM_ID",
 	"PATCH /v1/ageRatingDeclarations/{id}": "asc age-rating edit --id {id}",
@@ -753,6 +755,10 @@ var firstClassCommands = map[string]string{
 	"GET /v1/appStoreVersions/{id}/appStoreVersionLocalizations":  "asc localizations list --version {id}",
 	"PATCH /v1/appStoreVersionLocalizations/{id}":                 "asc localizations update --id {id}",
 	"GET /v1/appStoreVersionLocalizations/{id}/appScreenshotSets": "asc screenshots list --version-localization {id}",
+	"GET /v2/inAppPurchases/{id}/inAppPurchaseLocalizations":      "asc iap view --id {id} --include inAppPurchaseLocalizations",
+	"GET /v2/inAppPurchases/{id}/appStoreReviewScreenshot":        "asc iap review-screenshots view --iap-id {id}",
+	"GET /v2/inAppPurchases/{id}/iapPriceSchedule":                "asc iap pricing schedules view --iap-id {id}",
+	"GET /v2/inAppPurchases/{id}/inAppPurchaseAvailability":       "asc iap pricing availability view --iap-id {id}",
 }
 
 // requestError adds one next step to an App Store Connect rejection of the

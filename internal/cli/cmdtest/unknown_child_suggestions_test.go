@@ -66,9 +66,9 @@ func TestUnknownChildSuggestionsAcrossCommandGroups(t *testing.T) {
 			args: []string{"iap", "localizations"},
 			wantStderr: "Error: unknown command `asc iap localizations`\n" +
 				"Try:\n" +
-				"  asc iap view --id IAP_ID --include inAppPurchaseLocalizations\n" +
 				"  asc iap versions list --iap-id IAP_ID\n" +
 				"  asc iap versions localizations list --version-id VERSION_ID\n" +
+				"  asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME\n" +
 				"For help:\n" +
 				"  asc iap --help\n",
 		},

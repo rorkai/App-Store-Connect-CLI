@@ -103,7 +103,10 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 --if-exists controls what happens when App Store Connect answers 409 because
 the locale already exists on that version. fail (default) returns the error.
 skip reads the existing localization back, prints it unchanged, and exits 0.
-Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+Any other 409 keeps failing.
+
+Examples:
+  asc iap versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Pro"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
 			if vid == "" {
