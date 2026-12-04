@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -60,6 +61,7 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 		http.DefaultTransport = originalTransport
 	})
 
+	var mu sync.Mutex
 	seenTerritories := map[string]int{}
 	currencyReads := 0
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -67,7 +69,9 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 			t.Fatalf("expected only GET in dry-run, got %s %s", req.Method, req.URL.Path)
 		}
 		if req.URL.Path == "/v1/territories" {
+			mu.Lock()
 			currencyReads++
+			mu.Unlock()
 			if req.URL.Query().Get("cursor") == "" {
 				if req.URL.Query().Get("fields[territories]") != "currency" {
 					t.Fatalf("expected currency field, got %s", req.URL.RawQuery)
@@ -81,7 +85,9 @@ func TestSubscriptionsPricesImport_DryRunResolvesASCExportAliasWithoutMutations(
 		}
 		territory := req.URL.Query().Get("filter[territory]")
 		assertSubscriptionPricePointImportQuery(t, req, territory)
+		mu.Lock()
 		seenTerritories[territory]++
+		mu.Unlock()
 
 		switch territory {
 		case "USA":
