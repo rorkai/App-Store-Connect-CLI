@@ -1,13 +1,16 @@
 package cmd
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
 )
 
 // TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs pins where a guessed
-// read verb resolves: `get` to the group's `view`, and `get` or `view` to a
-// group's `info` leaf when it has no `view`. Everything a real subcommand or a
+// read verb resolves: `get` or `info` to the group's `view`, and `get` or
+// `view` to a group's `info` leaf when it has no `view`. Everything a real subcommand or a
 // leaf's own arguments already claim is left as written.
 func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 	tests := []struct {
@@ -20,6 +23,10 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "root flag before the command", args: "--profile p apps get --id 1", want: "--profile p apps view --id 1"},
 		{name: "get on a group whose read leaf is info", args: "builds get --build-id B", want: "builds info --build-id B"},
 		{name: "view on a group whose read leaf is info", args: "builds view --build-id B", want: "builds info --build-id B"},
+		{name: "info on a group with view", args: "versions info --version-id V", want: "versions view --version-id V"},
+		{name: "info after a real subgroup", args: "review submissions info --id S", want: "review submissions-get --id S"},
+		{name: "real info leaf is not rewritten", args: "builds info --build-id B", want: "builds info --build-id B"},
+		{name: "real info group is not rewritten", args: "apps info list --app A", want: "apps info list --app A"},
 		{name: "info that is a group is not a read leaf", args: "app-setup get --app 1", want: "app-setup get --app 1"},
 		{name: "group with neither view nor info", args: "review submissions frobnicate --id S", want: "review submissions frobnicate --id S"},
 		{name: "real subcommand", args: "versions list --app 1", want: "versions list --app 1"},
@@ -138,5 +145,34 @@ func TestCommandPathAliasesResolveToRealCommands(t *testing.T) {
 				t.Fatalf("%s %s targets %q, which does not resolve", group, token, target)
 			}
 		}
+	}
+}
+
+// TestReadVerbAliasesNeverShadowRealSubcommands walks the whole tree: wherever
+// a group has a real child named like a read verb alias (`apps info`, `builds
+// info`, `versions view`), that child still runs, and nothing is rewritten.
+func TestReadVerbAliasesNeverShadowRealSubcommands(t *testing.T) {
+	root := RootCommand("1.0.0")
+	checked := 0
+	var walk func(command *ffcli.Command, path []string)
+	walk = func(command *ffcli.Command, path []string) {
+		for _, sub := range command.Subcommands {
+			if sub == nil {
+				continue
+			}
+			subPath := append(slices.Clone(path), sub.Name)
+			if _, ok := readVerbAliases[sub.Name]; ok {
+				args := append(slices.Clone(subPath), "--help")
+				if got := resolveCommandAliases(root, args); !slices.Equal(got, args) {
+					t.Errorf("asc %s rewritten to %q", strings.Join(args, " "), got)
+				}
+				checked++
+			}
+			walk(sub, subPath)
+		}
+	}
+	walk(root, nil)
+	if checked == 0 {
+		t.Fatal("no real subcommand is named like a read verb alias")
 	}
 }

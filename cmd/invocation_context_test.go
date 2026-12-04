@@ -441,8 +441,8 @@ func TestCommonCommandPathRecoveryRequiresExactUnknownPrefix(t *testing.T) {
 	tests := [][]string{
 		{"builds", "show", "--build-id", "BUILD_ID"},
 		{"builds", "get", "--build-id", "BUILD_ID"},
-		{"versions", "information", "--version-id", "VERSION_ID"},
-		{" versions ", "info", "--version-id", "VERSION_ID"},
+		{"reviewsubmissions", "lists", "--app", "APP_ID"},
+		{" reviewsubmissions ", "list", "--app", "APP_ID"},
 		{"reviewsubmissions", "get", "--id", "SUBMISSION_ID"},
 		{"testflight", "groups", "build", "list", "--build-id", "BUILD_ID"},
 	}
@@ -459,21 +459,11 @@ func TestCommonCommandPathRecoveryRejectsUnsupportedSuffix(t *testing.T) {
 	root := RootCommand("1.0.0")
 	analysis := invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}
 	tests := [][]string{
-		{"versions", "info"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include", "unknown"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include", "build", "--include-build"},
-		{"versions", "info", "--version-id", "ONE", "--id", "TWO"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--output", "yaml"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build", "maybe"},
-		{"versions", "info", "--version-id", "VERSION_ID", "localizations"},
-		{"versions", "info", "--version-id"},
-		{"versions", "info", "--version-id", "--include-build"},
-		{"versions", "info", "--version-id", ""},
-		{"versions", "info", "--version-id="},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build", ""},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build="},
-		{"versions", "info", "---version-id", "VERSION_ID"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build=maybe"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "--output", "yaml"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "localizations"},
+		{"reviewsubmissions", "list", "---app", "APP_ID"},
+		{"reviewsubmissions", "list", "--app"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "--paginate=maybe"},
 		{"reviewsubmissions", "list", "--limit=abc"},
 		{"reviewsubmissions", "list", "--app", "APP_ID", "--limit", ""},
 		{"reviewsubmissions", "list", "--app", "APP_ID", "--limit="},
@@ -506,14 +496,8 @@ func TestCommonCommandPathRecoveryAcceptsCompleteDestinationFlags(t *testing.T) 
 	root := RootCommand("1.0.0")
 	analysis := invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}
 	tests := [][]string{
-		{"versions", "info", "--version-id", "VERSION_ID"},
-		{"versions", "info", "--version-id=VERSION_ID"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build", "true"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build", "false"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include", "build", "--include-build=false"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include="},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include", ""},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "--paginate", "true"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "--paginate", "false"},
 		{"reviewsubmissions", "list", "--app", "APP_ID", "--limit=10"},
 		{"reviewsubmissions", "list", "--app", "APP_ID", "--limit", "10"},
 		{"reviewsubmissions", "list", "--app", "APP_ID", "--platform="},
@@ -541,8 +525,6 @@ func TestCommonCommandPathRecoveryAcceptsTerminalHelp(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"versions", "info", "--help"}, "asc versions view --help"},
-		{[]string{"versions", "info", "-h"}, "asc versions view -h"},
 		{[]string{"reviewsubmissions", "list", "--help"}, "asc review submissions list --help"},
 		{[]string{"reviewsubmissions", "list", "-h"}, "asc review submissions list -h"},
 		{[]string{"testflight", "groups", "builds", "list", "--help"}, "asc testflight groups list --help"},
@@ -564,9 +546,9 @@ func TestCommonCommandPathRecoveryRejectsNonTerminalHelp(t *testing.T) {
 	root := RootCommand("1.0.0")
 	analysis := invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}
 	for _, args := range [][]string{
-		{"versions", "info", "--help=true"},
-		{"versions", "info", "--help", "--version-id", "VERSION_ID"},
-		{"versions", "info", "-h", "false"},
+		{"reviewsubmissions", "list", "--help=true"},
+		{"reviewsubmissions", "list", "--help", "--app", "APP_ID"},
+		{"reviewsubmissions", "list", "-h", "false"},
 	} {
 		if invalid, suggested, _, ok := commonCommandPathRecovery(root, analysis, args); ok {
 			t.Fatalf("commonCommandPathRecovery(%q) = (%q, %q, true), want no recovery", args, invalid, suggested)
@@ -626,23 +608,23 @@ func TestCommonCommandPathRecoveryOmitsConsumedReportFlags(t *testing.T) {
 		{
 			args: []string{
 				"--report", "junit", "--report-file", "/tmp/junit.xml", "--profile", "Team Profile",
-				"versions", "info", "--version-id", "VERSION_ID",
+				"reviewsubmissions", "list", "--app", "APP_ID",
 			},
-			want: "asc --profile 'Team Profile' versions view --version-id VERSION_ID",
+			want: "asc --profile 'Team Profile' review submissions list --app APP_ID",
 		},
 		{
 			args: []string{
 				"--report=junit", "--report-file=/tmp/junit.xml", "--profile", "report",
-				"versions", "info", "--version-id=VERSION_ID",
+				"reviewsubmissions", "list", "--app=APP_ID",
 			},
-			want: "asc --profile report versions view --version-id=VERSION_ID",
+			want: "asc --profile report review submissions list --app=APP_ID",
 		},
 		{
 			args: []string{
 				"--profile", "--report", "--report=junit", "--report-file=/tmp/junit.xml",
-				"versions", "info", "--version-id", "VERSION_ID",
+				"reviewsubmissions", "list", "--app", "APP_ID",
 			},
-			want: "asc --profile --report versions view --version-id VERSION_ID",
+			want: "asc --profile --report review submissions list --app APP_ID",
 		},
 	}
 
@@ -665,12 +647,8 @@ func TestCommonCommandPathRecoveryRendersSuffixForSafeShellCopy(t *testing.T) {
 		want string
 	}{
 		{
-			args: []string{"versions", "info", "--version-id", "VERSION ID; $(not-a-command)"},
-			want: "asc versions view --version-id 'VERSION ID; $(not-a-command)'",
-		},
-		{
-			args: []string{"versions", "info", "--id", "VERSION_ID"},
-			want: "asc versions view --version-id VERSION_ID",
+			args: []string{"reviewsubmissions", "list", "--app", "APP ID; $(not-a-command)"},
+			want: "asc review submissions list --app 'APP ID; $(not-a-command)'",
 		},
 	}
 	for _, test := range tests {
@@ -713,15 +691,15 @@ func TestCommonCommandPathRecoveryForWindowsRequiresPortableArgs(t *testing.T) {
 	analysis := invocationAnalysis{shape: telemetry.InvocationShapeUnknownChild}
 
 	_, suggested, _, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
-		"versions", "info", "--version-id", "VERSION_ID",
+		"reviewsubmissions", "list", "--app", "APP_ID",
 	}, "windows")
-	if !ok || suggested != "asc versions view --version-id VERSION_ID" {
+	if !ok || suggested != "asc review submissions list --app APP_ID" {
 		t.Fatalf("portable Windows recovery = (%q, %t), want exact semantic retry", suggested, ok)
 	}
 
-	for _, value := range []string{"VERSION ID", "", "100%", `C:\\version`} {
+	for _, value := range []string{"APP ID", "100%", `C:\\app`} {
 		if invalid, suggested, _, ok := commonCommandPathRecoveryForOS(root, analysis, []string{
-			"versions", "info", "--version-id", value,
+			"reviewsubmissions", "list", "--app", value,
 		}, "windows"); ok {
 			t.Fatalf("Windows recovery for %q = (%q, %q, true), want generic fallback", value, invalid, suggested)
 		}

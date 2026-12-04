@@ -17,13 +17,6 @@ const (
 		"  next build number    asc builds next-build-number --app APP_ID\n" +
 		"  upload a build       asc builds upload --app APP_ID --ipa IPA_PATH\n" +
 		"  wait for processing  asc builds wait --app APP_ID --latest\n"
-
-	versionsTaskHintBlock = "Common tasks:\n" +
-		"  list versions      asc versions list --app APP_ID\n" +
-		"  view a version     asc versions view --version-id VERSION_ID\n" +
-		"  create a version   asc versions create --app APP_ID --version VERSION\n" +
-		"  attach a build     asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID\n" +
-		"  release a version  asc versions release --version-id VERSION_ID --confirm\n"
 )
 
 func TestRun_UnknownChildAppendsCuratedTaskHints(t *testing.T) {
