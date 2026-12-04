@@ -135,6 +135,35 @@ func withAppStoreVersionNotFoundDiagnostics(ctx context.Context, client *asc.Cli
 	return appendAppStoreVersionDiagnostics(notFound, lines)
 }
 
+// WithNoDefaultAppStoreVersionReadDiagnostics appends the app's versions on
+// every platform to a failed default-version selection for a read, which
+// considers only editable and live versions, and the exact retry when one
+// listed version can be read. An empty or failed listing returns notFound.
+func WithNoDefaultAppStoreVersionReadDiagnostics(ctx context.Context, client *asc.Client, appID string, retryCommand AppStoreVersionRetryCommand, notFound error) error {
+	appID = strings.TrimSpace(appID)
+	listing, err := readAppStoreVersionDiagnosticListing(ctx, client, appID, "")
+	if err != nil || len(listing.Rows) == 0 {
+		return notFound
+	}
+	safeAppID := sanitizeAmbiguousText(appID)
+	lines := []string{fmt.Sprintf("Existing App Store versions for app %q (newest first):", safeAppID)}
+	lines = append(lines, formatAppStoreVersionDiagnosticRows(listing, safeAppID, "")...)
+	var targets []appStoreVersionDiagnosticRow
+	for _, row := range listing.Rows {
+		platform, err := NormalizeAppStoreVersionPlatform(row.Platform)
+		if err == nil && row.exactReadTarget && IsAppStoreVersionString(row.VersionString) {
+			row.Platform = platform
+			targets = append(targets, row)
+		}
+	}
+	if len(targets) == 1 {
+		lines = append(lines, "Retry with that version: "+retryCommand(targets[0].VersionString, targets[0].Platform))
+	} else {
+		lines = append(lines, "Retry with one of the listed version strings and its platform.")
+	}
+	return appendAppStoreVersionDiagnostics(notFound, lines)
+}
+
 func noExistingAppStoreVersionReadLine(version, platform string) string {
 	if platform == "" {
 		return fmt.Sprintf("No existing App Store versions match version %q; no exact version and platform are available to retry.", version)
