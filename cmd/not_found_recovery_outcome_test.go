@@ -19,6 +19,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 		name          string
 		args          []string
 		path          string
+		lookupPath    string
 		missingType   string
 		wantHint      string
 		wantParameter string
@@ -27,8 +28,9 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			name:          "performance diagnostics list",
 			args:          []string{"performance", "diagnostics", "list", "--build-id", "build-1"},
 			path:          "/v1/builds/build-1/diagnosticSignatures",
+			lookupPath:    "/v1/builds/build-1",
 			missingType:   "/v1/builds/{id}/diagnosticSignatures",
-			wantHint:      "Hint: The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id \"build-1\"`.\n",
+			wantHint:      "Hint: No build has ID \"build-1\". --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.\n",
 			wantParameter: "--build-id",
 		},
 		{
@@ -78,7 +80,7 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "")
 
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				if req.Method != http.MethodGet || req.URL.Path != test.path {
+				if req.Method != http.MethodGet || (req.URL.Path != test.path && req.URL.Path != test.lookupPath) {
 					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 				}
 				w.Header().Set("Content-Type", "application/json")
