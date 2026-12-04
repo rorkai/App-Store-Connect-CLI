@@ -99,8 +99,8 @@ their ordinary non-executable file modes.
 
 `python3 scripts/test_release_provenance.py` exercises the publication shell with
 local fixtures, including changed bytes, a wrong source commit and identity
-records signed separately from the binaries. It runs under
-the read-only release rehearsal's `release-guardrails` target. These fixtures do
+records signed separately from the binaries. It runs in the Go test suite
+through `release_workflow_test.go`. These fixtures do
 not sign or publish attestations and do not validate hosted OIDC issuance.
 
 The workflow uses GitHub's [artifact attestation action](https://github.com/actions/attest)

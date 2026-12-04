@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from release_rehearsal import expected_artifact_names
+from assemble_release_candidate import expected_artifact_names
 
 
 CHECKSUM_LINE = re.compile(r"^([0-9a-fA-F]{64}) ([ *])(.+)$")

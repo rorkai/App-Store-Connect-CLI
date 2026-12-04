@@ -136,7 +136,7 @@ missing backend, failure propagation, and older-source workflow fallback.
 The existing release job subsequently signs and notarizes the binaries and
 assembles immutable release candidates. Existing asset names and Homebrew
 consumption remain unchanged. Older source refs without the helper retain their
-previous build path. The ordinary cross-build rehearsal remains untagged; the
+previous build path. Ordinary `make build-all` cross-builds remain untagged; the
 separate native macOS CI job qualifies the actual release builder.
 
 Dependency licenses are embedded in the `third-party-notices` guide so raw
