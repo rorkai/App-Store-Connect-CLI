@@ -278,6 +278,14 @@ Examples:
 				if !*replaceInReview {
 					return withReplaceInReviewHint(err, resolvedAppID, resolvedVersionID, buildID)
 				}
+				if len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0 {
+					checkCtx, checkCancel := d.Timeout(ctx)
+					err := submitcli.CheckReviewSubmitSubscriptionSelectors(checkCtx, client, resolvedAppID, *subscriptionIDs, *subscriptionGroupIDs)
+					checkCancel()
+					if err != nil {
+						return fmt.Errorf("review submit: %w", err)
+					}
+				}
 				if err := cancelSubmissionForReplace(ctx, d, client, holder.ID, resolvedVersionID); err != nil {
 					return fmt.Errorf("review submit: %w", err)
 				}

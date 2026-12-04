@@ -630,6 +630,39 @@ func resolveReviewSubscriptionGroupRecord(subscriptions []ReviewSubscriptionReco
 	return selected, nil
 }
 
+// CheckReviewSubmitSubscriptionSelectors resolves --subscription-id and
+// --subscription-group-id and checks that each named subscription has a
+// version to submit, without reading drafts, so a caller can stop before a
+// step it cannot undo.
+func CheckReviewSubmitSubscriptionSelectors(ctx context.Context, client *asc.Client, appID string, subscriptionSelectors, groupSelectors []string) error {
+	subscriptions, err := LoadAPIReviewSubscriptions(ctx, client, appID)
+	if err != nil {
+		return err
+	}
+	for _, selector := range subscriptionSelectors {
+		selected, err := FindReviewSubscriptionRecord(subscriptions, strings.TrimSpace(selector))
+		if err != nil {
+			return fmt.Errorf("subscription lookup for app %q failed: %w", appID, WithReviewSelectorDiagnostic(err, "--subscription-id"))
+		}
+		if strings.EqualFold(selected.State, "MISSING_METADATA") {
+			return ReviewSubscriptionMissingMetadataError("", appID, selected.ID)
+		}
+		subVersionID, states, err := ResolveReviewSubscriptionVersion(ctx, client, selected.ID)
+		if err != nil {
+			return err
+		}
+		if subVersionID == "" {
+			return ReviewSubscriptionNoVersionError("", selected.ID, states)
+		}
+	}
+	for _, selector := range groupSelectors {
+		if _, err := resolveReviewSubscriptionGroupRecord(subscriptions, strings.TrimSpace(selector), "--subscription-group-id"); err != nil {
+			return fmt.Errorf("subscription group lookup for app %q failed: %w", appID, WithReviewSelectorDiagnostic(err, "--subscription-group-id"))
+		}
+	}
+	return nil
+}
+
 // PlanReviewSubmitSubscriptions resolves repeatable --subscription-id and
 // --subscription-group-id flags into deduplicated, ready-to-stage items for an
 // already-chosen app version in `asc review submit`.
