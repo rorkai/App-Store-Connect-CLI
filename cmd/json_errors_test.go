@@ -185,21 +185,42 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	dirFile := filepath.Join(dir, "private-review-dir")
+	if err := os.Mkdir(dirFile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := filepath.Join(dir, "private-unreadable-review.json")
+	if err := os.WriteFile(unreadable, []byte(`{}`), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	metadataDir := filepath.Join(dir, "private-metadata-dir")
+	ageRatingDir := filepath.Join(metadataDir, "age-rating.json")
+	if err := os.MkdirAll(ageRatingDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name    string
 		command string
 		path    string
 		kind    shared.DiagnosticCode
+		exit    int
+		args    []string
 	}{
-		{"missing file", "plan", filepath.Join(dir, "missing-review.json"), shared.DiagnosticFileNotFound},
-		{"plan schema", "plan", invalid, shared.DiagnosticFileInvalidFormat},
-		{"set schema", "set", invalid, shared.DiagnosticFileInvalidFormat},
-		{"plan empty", "plan", empty, shared.DiagnosticFileInvalidFormat},
-		{"set empty", "set", empty, shared.DiagnosticFileInvalidFormat},
-		{"plan password", "plan", password, shared.DiagnosticFileInvalidFormat},
-		{"set password", "set", password, shared.DiagnosticFileInvalidFormat},
+		{"missing file", "plan", filepath.Join(dir, "missing-review.json"), shared.DiagnosticFileNotFound, ExitUsage, nil},
+		{"plan schema", "plan", invalid, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"set schema", "set", invalid, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"plan empty", "plan", empty, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"set empty", "set", empty, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"plan password", "plan", password, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"set password", "set", password, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"plan directory", "plan", dirFile, shared.DiagnosticInvalidInput, ExitError, nil},
+		{"plan permission denied", "plan", unreadable, shared.DiagnosticFilePermissionDenied, ExitError, nil},
+		{"metadata plan age-rating directory", "", ageRatingDir, shared.DiagnosticInvalidInput, ExitError, []string{"--error-format=json", "metadata", "plan", "--app", "123", "--version", "1.2.3", "--dir", metadataDir, "--include", "age-rating"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.kind == shared.DiagnosticFilePermissionDenied && os.Geteuid() == 0 {
+				t.Skip("root ignores 0000 file permissions")
+			}
 			deps := shared.DefaultDeps()
 			deps.Client = func() (*asc.Client, error) {
 				t.Fatal("review file must be validated before making an API client")
@@ -207,8 +228,11 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 			}
 			var stdout, stderr bytes.Buffer
 			deps.IO.Out, deps.IO.ErrOut = &stdout, &stderr
-			args := []string{"--error-format=json", "review", "details", test.command, "--version-id", "fixture-version", "--file", test.path}
-			if got := RunWithDeps(args, "test-version", deps); got != ExitUsage || stdout.Len() != 0 {
+			args := test.args
+			if args == nil {
+				args = []string{"--error-format=json", "review", "details", test.command, "--version-id", "fixture-version", "--file", test.path}
+			}
+			if got := RunWithDeps(args, "test-version", deps); got != test.exit || stdout.Len() != 0 {
 				t.Fatalf("exit = %d, stdout = %q, stderr = %q", got, stdout.String(), stderr.String())
 			}
 			var envelope struct {
@@ -217,8 +241,8 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
 				t.Fatalf("decode stderr %q: %v", stderr.String(), err)
 			}
-			if envelope.Error.Type != string(test.kind) || envelope.Error.ExitCode != ExitUsage {
-				t.Fatalf("error = %+v, want %s with exit %d", envelope.Error, test.kind, ExitUsage)
+			if envelope.Error.Type != string(test.kind) || envelope.Error.ExitCode != test.exit {
+				t.Fatalf("error = %+v, want %s with exit %d", envelope.Error, test.kind, test.exit)
 			}
 			if test.kind == shared.DiagnosticFileInvalidFormat {
 				for _, recovery := range []string{"--file", "JSON object", "asc review details plan --help", "@env:", "@file:"} {
@@ -227,7 +251,7 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 					}
 				}
 			}
-			if strings.Contains(stderr.String(), filepath.Base(test.path)) || strings.Contains(stderr.String(), "private_fixture_field") || strings.Contains(stderr.String(), "private-password-fixture") {
+			if strings.Contains(stderr.String(), filepath.Base(test.path)) || strings.Contains(stderr.String(), "private") {
 				t.Fatalf("JSON stderr contains private file details: %q", stderr.String())
 			}
 		})
