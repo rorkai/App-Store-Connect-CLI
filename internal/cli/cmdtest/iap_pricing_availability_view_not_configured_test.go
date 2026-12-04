@@ -30,12 +30,12 @@ func TestIAPPricingAvailabilityViewNotConfiguredIsExpectedNegative(t *testing.T)
 		{
 			name:     "IAP ID only",
 			args:     []string{"iap", "pricing", "availability", "view", "--iap-id", "9000000001", "--output", "json"},
-			wantHint: `asc iap pricing availability set --iap-id 9000000001 --territories "USA"`,
+			wantHint: `asc iap pricing availability set --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
 		},
 		{
 			name:     "explicit app",
 			args:     []string{"iap", "pricing", "availability", "view", "--app", "123456789", "--iap-id", "9000000001", "--output", "json"},
-			wantHint: `asc iap pricing availability set --app 123456789 --iap-id 9000000001 --territories "USA"`,
+			wantHint: `asc iap pricing availability set --app 123456789 --iap-id 9000000001 --all-territories, or choose territories with --territories "USA"`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

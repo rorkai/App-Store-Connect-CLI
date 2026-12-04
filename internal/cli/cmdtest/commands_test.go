@@ -940,7 +940,12 @@ func TestIAPValidationErrors(t *testing.T) {
 		{
 			name:    "iap availability set missing territories",
 			args:    []string{"iap", "pricing", "availability", "set", "--iap-id", "IAP_ID"},
-			wantErr: "--territories is required",
+			wantErr: "--territories or --all-territories is required",
+		},
+		{
+			name:    "iap availability set territories and all-territories",
+			args:    []string{"iap", "pricing", "availability", "set", "--iap-id", "IAP_ID", "--territories", "USA", "--all-territories"},
+			wantErr: "--territories and --all-territories are mutually exclusive",
 		},
 		{
 			name:    "iap content get missing iap-id",

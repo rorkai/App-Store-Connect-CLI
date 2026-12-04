@@ -24,7 +24,8 @@ func newIAPAvailabilityCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap pricing availability view --iap-id "IAP_ID"
-  asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"`,
+  asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"
+  asc iap pricing availability set --iap-id "IAP_ID" --all-territories`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -97,7 +98,7 @@ Examples:
 						}
 						appArg = "--app " + asc.SanitizeTerminalText(appValue) + " "
 					}
-					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --territories \"USA\"\n", safeIAPID, appArg, safeIAPID)
+					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --all-territories, or choose territories with --territories \"USA\"\n", safeIAPID, appArg, safeIAPID)
 					return shared.NewNotConfiguredReportedError(fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue))
 				}
 				return fmt.Errorf("iap pricing availability view: failed to fetch: %w", err)
@@ -114,18 +115,23 @@ func newIAPAvailabilitySetCommand(d *shared.Deps) *ffcli.Command {
 
 	appID := addIAPLookupAppFlag(fs)
 	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name")
-	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	territories := shared.BindOnceCSVFlag(fs, "territories", "Territory inputs (comma-separated; accepts alpha-2, alpha-3, or exact English country names; required unless --all-territories)")
+	allTerritories := fs.Bool("all-territories", false, "Make the in-app purchase available in every territory in Apple's current territory catalog (mutually exclusive with --territories)")
 	availableInNew := fs.Bool("available-in-new-territories", false, "Include new territories automatically")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "set",
-		ShortUsage: "asc iap pricing availability set --iap-id \"IAP_ID\" --territories \"US,Canada\"",
+		ShortUsage: "asc iap pricing availability set --iap-id \"IAP_ID\" (--territories \"US,Canada\" | --all-territories)",
 		ShortHelp:  "Set in-app purchase availability in territories.",
 		LongHelp: `Set in-app purchase availability in territories.
 
+--all-territories selects every territory in Apple's current territory catalog
+instead of a --territories list.
+
 Examples:
-  asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"`,
+  asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"
+  asc iap pricing availability set --iap-id "IAP_ID" --all-territories --available-in-new-territories`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -138,12 +144,21 @@ Examples:
 				return d.RequiredFlag("--iap-id")
 			}
 
-			territoryIDs, err := shared.NormalizeASCTerritoryCSV(territories.String())
-			if err != nil {
-				return d.UsageError(err.Error())
+			if territories.Provided() && *allTerritories {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --territories and --all-territories are mutually exclusive")
+				return shared.WithDiagnostic(shared.InvalidValueUsageError("--all-territories"), shared.DiagnosticConflictingInput, "--all-territories")
 			}
-			if len(territoryIDs) == 0 {
-				return d.RequiredFlag("--territories")
+			var territoryIDs []string
+			if !*allTerritories {
+				normalized, err := shared.NormalizeASCTerritoryCSV(territories.String())
+				if err != nil {
+					return d.UsageError(err.Error())
+				}
+				if len(normalized) == 0 {
+					fmt.Fprintln(d.IO.ErrOut, "Error: --territories or --all-territories is required")
+					return shared.MissingRequiredUsageError("--territories")
+				}
+				territoryIDs = normalized
 			}
 
 			client, err := d.Client()
@@ -158,6 +173,13 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			if *allTerritories {
+				territoryIDs, err = shared.FetchTerritoryCatalogIDs(requestCtx, client)
+				if err != nil {
+					return fmt.Errorf("iap availability set: %w", err)
+				}
+			}
 
 			resp, err := client.CreateInAppPurchaseAvailability(requestCtx, iapValue, *availableInNew, territoryIDs)
 			if err != nil {
