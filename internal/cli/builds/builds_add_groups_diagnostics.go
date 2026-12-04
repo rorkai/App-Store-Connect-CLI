@@ -48,24 +48,9 @@ func reportBuildBetaGroupAssignmentFailure(
 		appleUnprocessableDetail(apiErr),
 	)
 
-	var lines []string
-	recoveryHint := "Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying."
-	switch strings.ToUpper(strings.TrimSpace(apiErr.Code)) {
-	case "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW":
-		lines = []string{
-			"Another build of this app is already in Beta App Review; Apple allows only one build in external beta review at a time.",
-			"Inspect active beta review submissions: asc testflight review submissions list --app \"APP_ID\"",
-			"Wait for the active beta review to finish before retrying.",
-		}
-		recoveryHint = "Another build of this app is already in Beta App Review. Inspect active submissions with asc testflight review submissions list --app APP_ID and wait for the active review to finish before retrying."
-	case "ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION":
-		lines = []string{
-			"External beta distribution requires a TestFlight beta app description.",
-			"Create a localization with a description: asc testflight app-localizations create --app \"APP_ID\" --locale \"en-US\" --description \"DESCRIPTION\"",
-			"Or update an existing localization: asc testflight app-localizations update --id \"LOCALIZATION_ID\" --description \"DESCRIPTION\" (find IDs with asc testflight app-localizations list --app \"APP_ID\")",
-		}
-		recoveryHint = "External beta distribution requires a TestFlight beta app description. Set one with asc testflight app-localizations create --app APP_ID --locale en-US --description DESCRIPTION or asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION, then retry."
-	default:
+	lines, recoveryHint, matched := specific422AssignmentGuidance(apiErr)
+	if !matched {
+		recoveryHint = "Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying."
 		lines = readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups))
 	}
 
@@ -136,6 +121,42 @@ func reportBuildBetaGroupAssignmentDryRun(
 	}, *output.Output, *output.Pretty)
 }
 
+func specific422AssignmentGuidance(apiErr *asc.APIError) ([]string, string, bool) {
+	codes := apiErr.AllCodes
+	if len(codes) == 0 {
+		codes = []string{apiErr.Code}
+	}
+	for _, code := range codes {
+		switch strings.ToUpper(strings.TrimSpace(code)) {
+		case "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW":
+			return []string{
+				"Another build of this app is already in Beta App Review; Apple allows only one build in external beta review at a time.",
+				"Inspect active beta review submissions: asc testflight review submissions list --app \"APP_ID\"",
+				"Wait for the active beta review to finish before retrying.",
+			}, "Another build of this app is already in Beta App Review. Inspect active submissions with asc testflight review submissions list --app APP_ID and wait for the active review to finish before retrying.", true
+		case "ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION":
+			return []string{
+				"External beta distribution requires a TestFlight beta app description.",
+				"Create a localization with a description: asc testflight app-localizations create --app \"APP_ID\" --locale \"en-US\" --description \"DESCRIPTION\"",
+				"Or update an existing localization: asc testflight app-localizations update --id \"LOCALIZATION_ID\" --description \"DESCRIPTION\" (find IDs with asc testflight app-localizations list --app \"APP_ID\")",
+			}, "External beta distribution requires a TestFlight beta app description. Set one with asc testflight app-localizations create --app APP_ID --locale en-US --description DESCRIPTION or asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION (find IDs with asc testflight app-localizations list --app APP_ID), then retry.", true
+		}
+	}
+	return nil, "", false
+}
+
+func readBuildStateLines(ctx context.Context, client *asc.Client, buildID string) []string {
+	build, err := client.GetBuild(ctx, buildID)
+	if err != nil || build == nil {
+		return nil
+	}
+	var lines []string
+	if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
+		lines = append(lines, summary)
+	}
+	return append(lines, buildStateGuidance(buildID, build.Data.Attributes)...)
+}
+
 func readBuildBetaGroupStateDiagnostics(
 	ctx context.Context,
 	client *asc.Client,
@@ -145,27 +166,17 @@ func readBuildBetaGroupStateDiagnostics(
 	diagnosticCtx, cancel := context.WithTimeout(ctx, buildBetaGroupDiagnosticBudget)
 	defer cancel()
 
-	var buildLines []string
-	fetchBuild := func() {
-		if build, err := client.GetBuild(diagnosticCtx, buildID); err == nil && build != nil {
-			if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
-				buildLines = append(buildLines, summary)
-			}
-			buildLines = append(buildLines, buildStateGuidance(buildID, build.Data.Attributes)...)
-		}
-	}
-
 	if !includesExternal {
-		fetchBuild()
-		return buildLines
+		return readBuildStateLines(diagnosticCtx, client, buildID)
 	}
 
+	var buildLines []string
 	var externalLines []string
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		fetchBuild()
+		buildLines = readBuildStateLines(diagnosticCtx, client, buildID)
 	}()
 	go func() {
 		defer wg.Done()

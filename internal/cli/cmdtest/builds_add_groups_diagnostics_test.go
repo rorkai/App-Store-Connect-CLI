@@ -372,22 +372,24 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 			build(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"processingState":"FAILED","expired":false}}}`).
 			detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"MISSING_EXPORT_COMPLIANCE"}}}`)
 	}
+	wantPrefix := []string{
+		"GET /v1/builds/build-1/app",
+		"GET /v1/apps/app-1/betaGroups",
+		"GET /v1/builds/build-1",
+		"GET /v1/builds/build-1/buildBetaDetail",
+		"POST /v1/builds/build-1/relationships/betaGroups",
+	}
+	wantTail := []string{
+		"GET /v1/builds/build-1",
+		"GET /v1/builds/build-1/buildBetaDetail",
+	}
 	fixture := newFixture(t)
 	fixture.reg.Install()
 	_, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
 	if runErr == nil {
 		t.Fatal("expected HTTP 422 failure")
 	}
-	assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
-		"GET /v1/builds/build-1/app",
-		"GET /v1/apps/app-1/betaGroups",
-		"GET /v1/builds/build-1",
-		"GET /v1/builds/build-1/buildBetaDetail",
-		"POST /v1/builds/build-1/relationships/betaGroups",
-	}, []string{
-		"GET /v1/builds/build-1",
-		"GET /v1/builds/build-1/buildBetaDetail",
-	})
+	assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), wantPrefix, wantTail)
 	if rootcmd.ExitCodeFromError(runErr) != rootcmd.HTTPStatusToExitCode(http.StatusUnprocessableEntity) {
 		t.Fatalf("exit code = %d, want HTTP 422 mapping", rootcmd.ExitCodeFromError(runErr))
 	}
@@ -422,20 +424,71 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 		if code != rootcmd.ExitHTTPUnprocessable || stdout != "" {
 			t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, fixture.requests())
 		}
-		assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
-			"GET /v1/builds/build-1/app",
-			"GET /v1/apps/app-1/betaGroups",
-			"GET /v1/builds/build-1",
-			"GET /v1/builds/build-1/buildBetaDetail",
-			"POST /v1/builds/build-1/relationships/betaGroups",
-		}, []string{
-			"GET /v1/builds/build-1",
-			"GET /v1/builds/build-1/buildBetaDetail",
-		})
+		assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), wantPrefix, wantTail)
 		checkStateRecoveryHint(t, stderr, rootcmd.ExitHTTPUnprocessable, http.StatusUnprocessableEntity,
 			[]string{"asc builds info --build-id BUILD_ID", "processing", "export compliance"},
 			[]string{"build-1", "group-1", "The selected beta group is not eligible"})
 	})
+}
+
+func TestBuildsAddGroupsSpecific422JSONErrorSkipsPostFailureDiagnostics(t *testing.T) {
+	tests := []struct {
+		name     string
+		postBody string
+		detail   string
+		wantHint []string
+	}{
+		{
+			name:     "another build in review",
+			postBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW","title":"Another build is in review.","detail":"Another build of this app is already in beta app review."}]}`,
+			detail:   "Another build of this app is already in beta app review.",
+			wantHint: []string{
+				"Beta App Review",
+				"asc testflight review submissions list --app APP_ID",
+			},
+		},
+		{
+			name:     "missing beta app description",
+			postBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION","title":"Missing beta app description.","detail":"A beta app description is required before distributing to external testers."}]}`,
+			detail:   "A beta app description is required before distributing to external testers.",
+			wantHint: []string{
+				"TestFlight beta app description",
+				"asc testflight app-localizations create --app APP_ID --locale en-US --description DESCRIPTION",
+				"asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION",
+				"find IDs with asc testflight app-localizations list --app APP_ID",
+			},
+		},
+	}
+
+	wantRequests := []string{
+		"GET /v1/builds/build-1/app",
+		"GET /v1/apps/app-1/betaGroups",
+		"GET /v1/builds/build-1",
+		"GET /v1/builds/build-1/buildBetaDetail",
+		"POST /v1/builds/build-1/relationships/betaGroups",
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+				groups(addGroupsExternalGroupsBody).
+				build(http.StatusOK, addGroupsReadyBuildBody).
+				detail(http.StatusOK, addGroupsReadyDetailBody).
+				post(http.StatusUnprocessableEntity, tc.postBody)
+
+			stdout, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
+				"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
+			if code != 32 || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, fixture.requests())
+			}
+			if !reflect.DeepEqual(fixture.requests(), wantRequests) {
+				t.Fatalf("requests = %v, want %v (0 post-failure diagnostic GETs)", fixture.requests(), wantRequests)
+			}
+			checkStateRecoveryHint(t, stderr, 32, http.StatusUnprocessableEntity,
+				tc.wantHint,
+				[]string{"build-1", "group-1", tc.detail})
+		})
+	}
 }
 
 func TestBuildsAddGroups422NamesInternalGroupWithAccessToAllBuilds(t *testing.T) {

@@ -81,6 +81,7 @@ func TestReportBuildBetaGroupAssignmentFailureSpecific422Guidance(t *testing.T) 
 	tests := []struct {
 		name            string
 		code            string
+		allCodes        []string
 		title           string
 		detail          string
 		wantStderrParts []string
@@ -91,6 +92,21 @@ func TestReportBuildBetaGroupAssignmentFailureSpecific422Guidance(t *testing.T) 
 			code:   "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW",
 			title:  "Another build is in review.",
 			detail: "Another build of this app is already in beta app review.",
+			wantStderrParts: []string{
+				"Another build of this app is already in Beta App Review",
+				"asc testflight review submissions list",
+			},
+			wantHintParts: []string{
+				"Beta App Review",
+				"asc testflight review submissions list",
+			},
+		},
+		{
+			name:     "another build in review as secondary error code",
+			code:     "ENTITY_UNPROCESSABLE",
+			allCodes: []string{"ENTITY_UNPROCESSABLE", "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW"},
+			title:    "Entity cannot be processed.",
+			detail:   "Another build of this app is already in beta app review.",
 			wantStderrParts: []string{
 				"Another build of this app is already in Beta App Review",
 				"asc testflight review submissions list",
@@ -114,6 +130,7 @@ func TestReportBuildBetaGroupAssignmentFailureSpecific422Guidance(t *testing.T) 
 				"TestFlight beta app description",
 				"asc testflight app-localizations create",
 				"asc testflight app-localizations update",
+				"find IDs with asc testflight app-localizations list --app APP_ID",
 			},
 		},
 	}
@@ -129,6 +146,7 @@ func TestReportBuildBetaGroupAssignmentFailureSpecific422Guidance(t *testing.T) 
 
 			apiErr := &asc.APIError{
 				Code:       tc.code,
+				AllCodes:   tc.allCodes,
 				Title:      tc.title,
 				Detail:     tc.detail,
 				StatusCode: http.StatusUnprocessableEntity,
