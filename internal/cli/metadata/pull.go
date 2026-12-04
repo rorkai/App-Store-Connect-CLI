@@ -153,7 +153,7 @@ Examples:
 						return fmt.Errorf("metadata pull: %w", readErr)
 					}
 					if len(versions.Data) > 0 || versions.Links.Next != "" {
-						return fmt.Errorf("metadata pull: %w", err)
+						return fmt.Errorf("metadata pull: %w", shared.WithNoDefaultAppStoreVersionReadDiagnostics(versionCtx, client, resolvedAppID, metadataVersionRetryCommand, err))
 					}
 					fmt.Fprintln(d.IO.ErrOut, "No App Store version exists yet. Pulling app-info metadata only.")
 				}

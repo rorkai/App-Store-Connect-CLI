@@ -91,8 +91,9 @@ func TestMetadataPullDefaultVersionSelectionErrorsDoNotWriteFiles(t *testing.T) 
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			if test.name == "unselectable" {
-				reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "limit=1"),
-					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"in-review","attributes":{"appVersionState":"IN_REVIEW"}}]}`))
+				inReview := `{"data":[{"type":"appStoreVersions","id":"in-review","attributes":{"versionString":"1.0","platform":"IOS","appVersionState":"IN_REVIEW"}}]}`
+				reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "limit=1"), asctest.JSON(http.StatusOK, inReview))
+				reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "limit=200"), asctest.JSON(http.StatusOK, inReview))
 			}
 			for _, query := range []string{editableVersionStateQuery, removedEditableStateQuery, liveVersionStateQuery, liveVersionModernStateQuery} {
 				if body, ok := test.versions[query]; ok {
@@ -114,6 +115,9 @@ func TestMetadataPullDefaultVersionSelectionErrorsDoNotWriteFiles(t *testing.T) 
 			}
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if test.name == "unselectable" && !strings.Contains(runErr.Error(), "Retry with that version: --version 1.0 --platform IOS") {
+				t.Fatalf("error = %q, want the existing in-review version's retry", runErr)
 			}
 			if _, err := os.Stat(outputDir); !os.IsNotExist(err) {
 				t.Fatalf("selection failure created output path %q: %v", outputDir, err)
