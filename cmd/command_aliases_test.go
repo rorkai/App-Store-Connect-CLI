@@ -20,6 +20,8 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "root flag before the command", args: "--profile p apps get --id 1", want: "--profile p apps view --id 1"},
 		{name: "get on a group whose read leaf is info", args: "builds get --build-id B", want: "builds info --build-id B"},
 		{name: "view on a group whose read leaf is info", args: "builds view --build-id B", want: "builds info --build-id B"},
+		{name: "show on a group with view", args: "iap show --id I", want: "iap view --id I"},
+		{name: "show after a real subgroup", args: "review submissions show --id S", want: "review submissions-get --id S"},
 		{name: "info that is a group is not a read leaf", args: "app-setup get --app 1", want: "app-setup get --app 1"},
 		{name: "group with neither view nor info", args: "review submissions frobnicate --id S", want: "review submissions frobnicate --id S"},
 		{name: "real subcommand", args: "versions list --app 1", want: "versions list --app 1"},

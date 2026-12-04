@@ -21,7 +21,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		args       []string
 		want       []string
 	}{
-		{"curated child", "unknown_command", []string{"apps", "show"}, []string{"asc apps view --id APP_ID"}},
+		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
 		{"task fallback", "unknown_command", []string{"builds", "buils"}, []string{"asc builds list --app APP_ID"}},
 		{"app ID operand", "unknown_command", []string{"versions", "123456789"}, []string{"asc versions list --app APP_ID"}},
 		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3"}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER"}},
