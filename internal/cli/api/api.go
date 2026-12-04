@@ -492,6 +492,9 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 
 	path, rawQuery, _ := strings.Cut(pathPart, "?")
 	values = url.Values{}
+	if part, corrected, ok := paddedQueryPart(rawQuery); ok {
+		return "", nil, false, d.UsageErrorf("api: PATH query part %q has whitespace around its name or value, which Apple receives as part of it; pass ?%s", part, corrected)
+	}
 	if rawQuery != "" {
 		parsedValues, err := url.ParseQuery(rawQuery)
 		if err != nil {
@@ -535,6 +538,28 @@ func normalizePath(d *shared.Deps, method, raw string) (path string, values url.
 		}
 	}
 	return path, values, unversioned, nil
+}
+
+// paddedQueryPart returns the first &-separated part of rawQuery whose name
+// or value has leading or trailing whitespace, such as `filter[app]=123 ` from
+// `?filter[app]=123 &limit=2`, and the query with every part trimmed.
+// Apple reads that whitespace as part of the name or value, so the request
+// silently matches nothing.
+func paddedQueryPart(rawQuery string) (part, corrected string, ok bool) {
+	parts := strings.Split(rawQuery, "&")
+	trimmed := make([]string, 0, len(parts))
+	for _, candidate := range parts {
+		key, value, hasValue := strings.Cut(candidate, "=")
+		if !ok && (strings.TrimSpace(key) != key || strings.TrimSpace(value) != value) {
+			part, ok = candidate, true
+		}
+		item := strings.TrimSpace(key)
+		if hasValue {
+			item += "=" + strings.TrimSpace(value)
+		}
+		trimmed = append(trimmed, item)
+	}
+	return part, strings.Join(trimmed, "&"), ok
 }
 
 var apiVersions = []string{"/v1", "/v2", "/v3"}

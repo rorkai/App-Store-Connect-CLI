@@ -241,6 +241,16 @@ func TestAPIUsageErrorsRunBeforeAuth(t *testing.T) {
 			wantErr: "api: --query must be key=value",
 		},
 		{
+			name:    "whitespace around an inline PATH query value",
+			args:    []string{"api", "GET", "/v1/builds?filter[app]=123 &limit=2"},
+			wantErr: `api: PATH query part "filter[app]=123 " has whitespace around its name or value, which Apple receives as part of it; pass ?filter[app]=123&limit=2`,
+		},
+		{
+			name:    "whitespace around an inline query value in a full URL",
+			args:    []string{"api", "GET", "https://api.appstoreconnect.apple.com/v1/builds?limit=2& filter[app]=123"},
+			wantErr: `api: PATH query part " filter[app]=123" has whitespace around its name or value, which Apple receives as part of it; pass ?limit=2&filter[app]=123`,
+		},
+		{
 			name:    "ampersand-joined pairs in one --query",
 			args:    []string{"api", "GET", "/v1/builds", "--query", "filter[app]=123&limit=2"},
 			wantErr: `api: --query takes one key=value pair, got "filter[app]=123&limit=2"; pass each pair as its own --query: --query "filter[app]=123" --query "limit=2"`,
