@@ -171,8 +171,8 @@ Examples:
 			}
 
 			numWorkers := *workers
-			if numWorkers < 1 || numWorkers > asc.BulkMutatingRequestLimit {
-				return d.UsageErrorf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)
+			if err := validateBulkWorkers(d, fs, numWorkers, *continueOnError); err != nil {
+				return err
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err

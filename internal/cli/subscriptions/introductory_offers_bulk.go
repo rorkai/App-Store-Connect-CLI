@@ -69,9 +69,9 @@ type introductoryOfferBulkDeleteOptions struct {
 	pretty              bool
 }
 
-func validateIntroductoryOfferWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continueOnError bool) error {
+func validateBulkWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continueOnError bool) error {
 	if workers < 1 || workers > asc.BulkMutatingRequestLimit {
-		return d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit))
+		return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)), shared.DiagnosticInvalidInput, "--workers")
 	}
 	if !continueOnError && workers > 1 && flagWasProvided(fs, "workers") {
 		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--workers")

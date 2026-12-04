@@ -379,7 +379,7 @@ Timeouts:
 			if !useAllTerritories && flagWasProvided(fs, "workers") {
 				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories"), shared.DiagnosticConflictingInput, "--workers")
 			}
-			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 
@@ -593,7 +593,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)
@@ -684,7 +684,7 @@ Examples:
 				return d.PrintOutput(&asc.AssetDeleteResult{ID: id, Deleted: true}, *output.Output, *output.Pretty)
 			}
 
-			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)

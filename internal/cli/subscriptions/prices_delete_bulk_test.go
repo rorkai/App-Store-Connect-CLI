@@ -225,6 +225,13 @@ func TestPricesDeleteValidationErrors(t *testing.T) {
 			wantParam: "--workers",
 		},
 		{
+			name:      "workers above 1 with continue-on-error=false",
+			args:      []string{"--subscription-id", "sub-1", "--all-territories", "--workers", "4", "--continue-on-error=false", "--confirm"},
+			wantErr:   "--workers cannot exceed 1 with --continue-on-error=false",
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--workers",
+		},
+		{
 			name:     "missing territory and all-territories",
 			args:     []string{"--subscription-id", "sub-1"},
 			wantErr:  "--territory or --all-territories is required with --subscription-id",
@@ -608,7 +615,6 @@ func TestPricesDeleteBulk_ContinueOnErrorFalseStopsAfterFirstFailure(t *testing.
 		"--subscription-id", "1234567890",
 		"--all-territories",
 		"--continue-on-error=false",
-		"--workers", "4",
 		"--confirm",
 		"--output", "json",
 	)

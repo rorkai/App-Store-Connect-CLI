@@ -348,21 +348,27 @@ func TestSubscriptionsPricesImport_WorkersFlagValidation(t *testing.T) {
 		t.Fatalf("WriteFile() error: %v", err)
 	}
 
-	for _, workers := range []string{"0", "17"} {
-		t.Run("workers="+workers, func(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"--workers", "0"}, "--workers must be between 1 and 16"},
+		{[]string{"--workers", "17"}, "--workers must be between 1 and 16"},
+		{[]string{"--workers", "4", "--continue-on-error=false"}, "--workers cannot exceed 1 with --continue-on-error=false"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			d, stderr := newSubscriptionsTestDeps()
 			cmd := newSubscriptionsPricesImportCommand(d)
-			err := cmd.ParseAndRun(context.Background(), []string{
+			err := cmd.ParseAndRun(context.Background(), append([]string{
 				"--subscription-id", "8000000001",
 				"--input", csvPath,
-				"--workers", workers,
 				"--dry-run",
-			})
+			}, tc.args...))
 			if !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("expected flag.ErrHelp, got %v", err)
 			}
-			if !strings.Contains(stderr.String(), "--workers must be between 1 and 16") {
-				t.Fatalf("stderr = %q, want --workers range error", stderr.String())
+			if !strings.Contains(stderr.String(), tc.wantErr) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), tc.wantErr)
 			}
 		})
 	}
@@ -502,7 +508,6 @@ func TestSubscriptionsPricesImport_FailFastStopsDeterministically(t *testing.T) 
 	runErr := cmd.ParseAndRun(context.Background(), []string{
 		"--subscription-id", "8000000001",
 		"--input", csvPath,
-		"--workers", "4",
 		"--continue-on-error=false",
 		"--output", "json",
 		"--confirm",
