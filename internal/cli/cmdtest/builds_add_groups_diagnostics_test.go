@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,20 @@ func (f *addGroupsDiagnosticsFixture) requests() []string {
 		requests = append(requests, req.Method+" "+req.URL.Path)
 	}
 	return requests
+}
+
+func assertAddGroupsRequestsWithConcurrentTail(t *testing.T, got, wantPrefix, wantTail []string) {
+	t.Helper()
+	if len(got) != len(wantPrefix)+len(wantTail) || !reflect.DeepEqual(got[:len(wantPrefix)], wantPrefix) {
+		t.Fatalf("requests = %v, want prefix %v + tail %v", got, wantPrefix, wantTail)
+	}
+	gotTail := slices.Clone(got[len(wantPrefix):])
+	wantTailSorted := slices.Clone(wantTail)
+	slices.Sort(gotTail)
+	slices.Sort(wantTailSorted)
+	if !reflect.DeepEqual(gotTail, wantTailSorted) {
+		t.Fatalf("requests = %v, want prefix %v + tail %v", got, wantPrefix, wantTail)
+	}
 }
 
 func (f *addGroupsDiagnosticsFixture) count(request string) int {
@@ -136,15 +151,13 @@ func TestBuildsAddGroupsDryRunDoesNotPostAndReportsAdvisoryState(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("unexpected error: %v (stderr=%q)", runErr, stderr)
 	}
-	wantRequests := []string{
+	assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
 		"GET /v1/builds/build-1/app",
 		"GET /v1/apps/app-1/betaGroups",
+	}, []string{
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
-	}
-	if !reflect.DeepEqual(fixture.requests(), wantRequests) {
-		t.Fatalf("requests = %v, want %v", fixture.requests(), wantRequests)
-	}
+	})
 	if fixture.postCount() != 0 {
 		t.Fatalf("postCount = %d, want zero", fixture.postCount())
 	}
@@ -178,15 +191,13 @@ func TestBuildsAddGroupsDryRunSkipsInternalAndPlansExternal(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("unexpected error: %v (stderr=%q)", runErr, stderr)
 	}
-	wantRequests := []string{
+	assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
 		"GET /v1/builds/build-1/app",
 		"GET /v1/apps/app-1/betaGroups",
+	}, []string{
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
-	}
-	if !reflect.DeepEqual(fixture.requests(), wantRequests) {
-		t.Fatalf("requests = %v, want %v", fixture.requests(), wantRequests)
-	}
+	})
 	for _, want := range []string{`"groupIds":["group-external"]`, `"action":"would-add"`, `"dryRun":true`} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("stdout = %q, want %q", stdout, want)
@@ -367,18 +378,16 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 	if runErr == nil {
 		t.Fatal("expected HTTP 422 failure")
 	}
-	wantRequests := []string{
+	assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
 		"GET /v1/builds/build-1/app",
 		"GET /v1/apps/app-1/betaGroups",
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
 		"POST /v1/builds/build-1/relationships/betaGroups",
+	}, []string{
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
-	}
-	if !reflect.DeepEqual(fixture.requests(), wantRequests) {
-		t.Fatalf("requests = %v, want %v", fixture.requests(), wantRequests)
-	}
+	})
 	if rootcmd.ExitCodeFromError(runErr) != rootcmd.HTTPStatusToExitCode(http.StatusUnprocessableEntity) {
 		t.Fatalf("exit code = %d, want HTTP 422 mapping", rootcmd.ExitCodeFromError(runErr))
 	}
@@ -410,9 +419,19 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 		fixture := newFixture(t)
 		stdout, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
 			"builds", "add-groups", "--build-id", "build-1", "--group", "group-1", "--output", "json")
-		if code != rootcmd.ExitHTTPUnprocessable || stdout != "" || !reflect.DeepEqual(fixture.requests(), wantRequests) {
+		if code != rootcmd.ExitHTTPUnprocessable || stdout != "" {
 			t.Fatalf("exit %d, stdout %q, stderr %q, requests %v", code, stdout, stderr, fixture.requests())
 		}
+		assertAddGroupsRequestsWithConcurrentTail(t, fixture.requests(), []string{
+			"GET /v1/builds/build-1/app",
+			"GET /v1/apps/app-1/betaGroups",
+			"GET /v1/builds/build-1",
+			"GET /v1/builds/build-1/buildBetaDetail",
+			"POST /v1/builds/build-1/relationships/betaGroups",
+		}, []string{
+			"GET /v1/builds/build-1",
+			"GET /v1/builds/build-1/buildBetaDetail",
+		})
 		checkStateRecoveryHint(t, stderr, rootcmd.ExitHTTPUnprocessable, http.StatusUnprocessableEntity,
 			[]string{"asc builds info --build-id BUILD_ID", "processing", "export compliance"},
 			[]string{"build-1", "group-1", "The selected beta group is not eligible"})

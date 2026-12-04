@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -46,7 +47,28 @@ func reportBuildBetaGroupAssignmentFailure(
 		buildID,
 		appleUnprocessableDetail(apiErr),
 	)
-	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups))
+
+	var lines []string
+	recoveryHint := "Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying."
+	switch strings.ToUpper(strings.TrimSpace(apiErr.Code)) {
+	case "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW":
+		lines = []string{
+			"Another build of this app is already in Beta App Review; Apple allows only one build in external beta review at a time.",
+			"Inspect active beta review submissions: asc testflight review submissions list --app \"APP_ID\"",
+			"Wait for the active beta review to finish before retrying.",
+		}
+		recoveryHint = "Another build of this app is already in Beta App Review. Inspect active submissions with asc testflight review submissions list --app APP_ID and wait for the active review to finish before retrying."
+	case "ENTITY_UNPROCESSABLE.MISSING_BETA_APP_DESCRIPTION":
+		lines = []string{
+			"External beta distribution requires a TestFlight beta app description.",
+			"Create a localization with a description: asc testflight app-localizations create --app \"APP_ID\" --locale \"en-US\" --description \"DESCRIPTION\"",
+			"Or update an existing localization: asc testflight app-localizations update --id \"LOCALIZATION_ID\" --description \"DESCRIPTION\" (find IDs with asc testflight app-localizations list --app \"APP_ID\")",
+		}
+		recoveryHint = "External beta distribution requires a TestFlight beta app description. Set one with asc testflight app-localizations create --app APP_ID --locale en-US --description DESCRIPTION or asc testflight app-localizations update --id LOCALIZATION_ID --description DESCRIPTION, then retry."
+	default:
+		lines = readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups))
+	}
+
 	for _, group := range groups {
 		if group.IsInternalGroup && group.HasAccessToAllBuilds {
 			lines = append(lines, fmt.Sprintf("Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal", group.NameForDisplay(), group.ID))
@@ -68,8 +90,7 @@ func reportBuildBetaGroupAssignmentFailure(
 		shared.DiagnosticStateNotReady,
 		"",
 	)
-	return shared.WithJSONRecoveryHint(reported,
-		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
+	return shared.WithJSONRecoveryHint(reported, recoveryHint)
 }
 
 func reportBuildBetaGroupAssignmentDryRun(
@@ -124,24 +145,43 @@ func readBuildBetaGroupStateDiagnostics(
 	diagnosticCtx, cancel := context.WithTimeout(ctx, buildBetaGroupDiagnosticBudget)
 	defer cancel()
 
-	lines := make([]string, 0, 4)
-	if build, err := client.GetBuild(diagnosticCtx, buildID); err == nil && build != nil {
-		if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
-			lines = append(lines, summary)
+	var buildLines []string
+	fetchBuild := func() {
+		if build, err := client.GetBuild(diagnosticCtx, buildID); err == nil && build != nil {
+			if summary := formatCurrentBuildState(build.Data.Attributes); summary != "" {
+				buildLines = append(buildLines, summary)
+			}
+			buildLines = append(buildLines, buildStateGuidance(buildID, build.Data.Attributes)...)
 		}
-		lines = append(lines, buildStateGuidance(buildID, build.Data.Attributes)...)
 	}
 
-	if includesExternal {
+	if !includesExternal {
+		fetchBuild()
+		return buildLines
+	}
+
+	var externalLines []string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		fetchBuild()
+	}()
+	go func() {
+		defer wg.Done()
 		if detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID); err == nil && detail != nil {
 			state := strings.ToUpper(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState))
 			if state != "" {
-				lines = append(lines, "Current external beta state: externalBuildState="+state)
-				lines = append(lines, externalBetaStateGuidance(buildID, state)...)
+				externalLines = append(externalLines, "Current external beta state: externalBuildState="+state)
+				externalLines = append(externalLines, externalBetaStateGuidance(buildID, state)...)
 			}
 		}
-	}
+	}()
+	wg.Wait()
 
+	lines := make([]string, 0, len(buildLines)+len(externalLines))
+	lines = append(lines, buildLines...)
+	lines = append(lines, externalLines...)
 	return lines
 }
 
