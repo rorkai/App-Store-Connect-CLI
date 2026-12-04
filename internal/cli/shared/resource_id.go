@@ -110,6 +110,51 @@ func (v *resourceIDValue) Get() any {
 	return v.String()
 }
 
+// repeatableResourceIDValue is a repeatable flag.Value that collects bare
+// resource IDs or API self-links into target while rejecting empty entries.
+type repeatableResourceIDValue struct {
+	target       *[]string
+	resourceType string
+}
+
+// BindRepeatableResourceIDFlag registers a repeatable string flag that accepts
+// bare IDs (or selectors) and API self-links for resourceType, rejecting empty
+// values and mismatched self-links during flag parsing.
+func BindRepeatableResourceIDFlag(fs *flag.FlagSet, name, resourceType, usage string) *[]string {
+	target := new([]string)
+	fs.Var(&repeatableResourceIDValue{target: target, resourceType: resourceType}, name, usage)
+	return target
+}
+
+func (v *repeatableResourceIDValue) storage() any {
+	return v.target
+}
+
+func (v *repeatableResourceIDValue) String() string {
+	if v == nil || v.target == nil {
+		return ""
+	}
+	return strings.Join(*v.target, ",")
+}
+
+func (v *repeatableResourceIDValue) Set(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fmt.Errorf("value cannot be empty")
+	}
+	id, err := ResourceIDFromValue(trimmed, v.resourceType)
+	if err != nil {
+		return err
+	}
+	*v.target = append(*v.target, id)
+	return nil
+}
+
+// Get returns the joined values so the flag satisfies flag.Getter.
+func (v *repeatableResourceIDValue) Get() any {
+	return v.String()
+}
+
 // AppIDFlagValue normalizes the value of an --app flag that keeps a plain
 // string default (for example one seeded from ASC_APP_ID) and so cannot be
 // bound with BindResourceIDFlag without changing its help text. It accepts an

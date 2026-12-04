@@ -152,6 +152,41 @@ func TestBindResourceIDFlag(t *testing.T) {
 	})
 }
 
+func TestBindRepeatableResourceIDFlag(t *testing.T) {
+	t.Run("normalizes self-links, keeps selectors, and marks flag repeatable", func(t *testing.T) {
+		fs := flag.NewFlagSet("test", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		subIDs := BindRepeatableResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID")
+		if !IsRepeatableFlag(fs.Lookup("subscription-id")) {
+			t.Fatal("expected subscription-id to be reported as repeatable")
+		}
+		err := fs.Parse([]string{
+			"--subscription-id", "https://api.appstoreconnect.apple.com/v1/subscriptions/sub-1",
+			"--subscription-id", "com.example.annual",
+		})
+		if err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if len(*subIDs) != 2 || (*subIDs)[0] != "sub-1" || (*subIDs)[1] != "com.example.annual" {
+			t.Fatalf("values = %#v, want [sub-1 com.example.annual]", *subIDs)
+		}
+		if got := fs.Lookup("subscription-id").Value.String(); got != "sub-1,com.example.annual" {
+			t.Fatalf("String() = %q, want sub-1,com.example.annual", got)
+		}
+	})
+
+	t.Run("rejects empty value and wrong self-link type", func(t *testing.T) {
+		for _, val := range []string{"   ", "https://api.appstoreconnect.apple.com/v1/apps/123"} {
+			fs := flag.NewFlagSet("test", flag.ContinueOnError)
+			fs.SetOutput(io.Discard)
+			BindRepeatableResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID")
+			if err := fs.Parse([]string{"--subscription-id", val}); err == nil {
+				t.Fatalf("expected parse error for %q", val)
+			}
+		}
+	})
+}
+
 func TestResolveAppIDAcceptsAppSelfLink(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "https://api.appstoreconnect.apple.com/v1/apps/env-app")
 	if got := ResolveAppID(""); got != "env-app" {

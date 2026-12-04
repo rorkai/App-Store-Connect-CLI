@@ -554,6 +554,9 @@ func TestSelfLinkCoverageRejectsWrongType(t *testing.T) {
 		{args: []string{"app-setup", "info", "set"}, flag: "app", wantType: "apps", deps: true},
 		{args: []string{"app-setup", "categories", "set"}, flag: "app", wantType: "apps", deps: true},
 		{args: []string{"categories", "set"}, flag: "app", wantType: "apps", deps: true},
+		// Repeatable selector-style resource ID flags on review submit.
+		{args: []string{"review", "submit"}, flag: "subscription-id", wantType: "subscriptions", deps: true},
+		{args: []string{"review", "submit"}, flag: "subscription-group-id", wantType: "subscriptionGroups", deps: true},
 	}
 
 	for _, test := range tests {
@@ -706,9 +709,11 @@ func isCommaSeparatedIDFlag(f *flag.Flag) bool {
 }
 
 // selfLinkFlagResourceType reports the resource type bound to a flag created
-// by shared.BindResourceIDFlag.
+// by shared.BindResourceIDFlag or shared.BindRepeatableResourceIDFlag.
 func selfLinkFlagResourceType(f *flag.Flag) (string, bool) {
-	if fmt.Sprintf("%T", f.Value) != "*shared.resourceIDValue" {
+	switch fmt.Sprintf("%T", f.Value) {
+	case "*shared.resourceIDValue", "*shared.repeatableResourceIDValue":
+	default:
 		return "", false
 	}
 	field := reflect.ValueOf(f.Value).Elem().FieldByName("resourceType")

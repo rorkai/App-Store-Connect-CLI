@@ -294,3 +294,26 @@ func TestReviewSubmitReplaceInReviewNamesCancelWhenResubmitFails(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestReviewSubmitReplaceInReviewChecksSubscriptionsBeforeCanceling(t *testing.T) {
+	reg := asctest.NewRegistry(t)
+	registerReviewSubmitInReviewWithOtherBuild(reg)
+	registerReviewSubmitOpenSubmissions(reg, "WAITING_FOR_REVIEW")
+	reg.Register(asctest.GET("/v1/apps/app-1/subscriptionGroups", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Starter"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/subscriptionGroups"}}`))
+	reg.Register(asctest.GET("/v1/subscriptionGroups/group-1/subscriptions", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"READY_TO_SUBMIT","groupLevel":1}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptionGroups/group-1/subscriptions"}}`))
+
+	_, stderr, err := runReviewSubmitWithClock(t, reg, 10*time.Second, "--app", "app-1", "--version-id", "version-1", "--build-id", "build-1", "--subscription-id", "com.example.yearly", "--replace-in-review", "--confirm", "--output", "json")
+	if err == nil {
+		t.Fatalf("expected an error for an unknown subscription (stderr=%q)", stderr)
+	}
+	if !strings.Contains(err.Error(), "com.example.yearly") {
+		t.Fatalf("err = %q, want it to name the unknown subscription", err.Error())
+	}
+	for _, request := range reviewSubmitRequests(reg) {
+		if strings.HasPrefix(request, "PATCH ") {
+			t.Fatalf("requests = %v, want no PATCH: the in-review submission must not be canceled", reviewSubmitRequests(reg))
+		}
+	}
+}
