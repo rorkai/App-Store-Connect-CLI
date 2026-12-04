@@ -156,23 +156,44 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		if commitDecodeErr != nil {
 			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("parse video commit %s: %w", result.VideoID, commitDecodeErr))
 		}
-		if (committed.Data.ID != "" && committed.Data.ID != result.VideoID) || (committed.Data.Type != "" && committed.Data.Type != "appAssetLibraryVideos") {
+		if committed.Data.ID != result.VideoID || committed.Data.Type != "appAssetLibraryVideos" {
 			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit response does not identify reserved video %s", result.VideoID))
 		}
-		result.Uploaded = true
-		attrs := committed.Data.Attributes
-		if attrs.State == "FAILED" {
-			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
-		}
+		committedState := committed.Data.Attributes.State
 		frameState := ""
-		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.State != nil {
-			frameState = attrs.PreviewFrameImage.State.State
+		if committed.Data.Attributes.PreviewFrameImage != nil && committed.Data.Attributes.PreviewFrameImage.State != nil {
+			frameState = committed.Data.Attributes.PreviewFrameImage.State.State
+		}
+		if committedState == "" {
+			getRaw, err := request("GET", path, nil)
+			if err != nil {
+				return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("confirm video %s commit: %w", result.VideoID, err))
+			}
+			var current assetLibraryVideoUploadResponse
+			if err := json.Unmarshal(getRaw, &current); err != nil {
+				return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("parse video commit confirmation %s: %w", result.VideoID, err))
+			}
+			if current.Data.ID != result.VideoID || current.Data.Type != "appAssetLibraryVideos" {
+				return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit confirmation does not identify reserved video %s", result.VideoID))
+			}
+			committedState = current.Data.Attributes.State
+			if current.Data.Attributes.SpecID != "" {
+				result.SpecID = current.Data.Attributes.SpecID
+			}
+			if current.Data.Attributes.PreviewFrameImage != nil && current.Data.Attributes.PreviewFrameImage.State != nil {
+				frameState = current.Data.Attributes.PreviewFrameImage.State.State
+			}
+		}
+		if committedState == "" || committedState == "AWAITING_UPLOAD" {
+			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("video %s upload commit not confirmed (state %q)", result.VideoID, committedState))
+		}
+		result.Uploaded = true
+		result.State = committedState
+		if result.State == "FAILED" {
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
 		}
 		if previewFrameTimeCode != "" && frameState == "FAILED" {
 			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s preview frame reached FAILED", result.VideoID))
-		}
-		if result.State == "AWAITING_UPLOAD" {
-			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s upload commit not confirmed (state %q)", result.VideoID, result.State))
 		}
 		return result, nil
 	}

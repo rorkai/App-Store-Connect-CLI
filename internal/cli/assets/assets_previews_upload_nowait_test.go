@@ -193,7 +193,7 @@ func TestAssetsPreviewsUploadCommandNoWaitCommitFailuresRollback(t *testing.T) {
 		},
 		{
 			name:      "assetDeliveryState FAILED",
-			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"FAILED","errors":[{"code":"UPLOAD_FAILED","message":"corrupt"}]}}}}`,
+			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"FAILED","errors":[{"code":"UPLOAD_FAILED","description":"corrupt"}]}}}}`,
 			wantErr:   "UPLOAD_FAILED: corrupt",
 		},
 		{
