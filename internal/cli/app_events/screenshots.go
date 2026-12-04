@@ -262,6 +262,12 @@ Examples:
 				return flag.ErrHelp
 			}
 
+			file, info, err := openAssetFile(pathValue)
+			if err != nil {
+				return fmt.Errorf("app-events screenshots create: %w", err)
+			}
+			defer file.Close()
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("app-events screenshots create: %w", err)
@@ -274,12 +280,6 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("app-events screenshots create: %w", err)
 			}
-
-			file, info, err := openAssetFile(pathValue)
-			if err != nil {
-				return fmt.Errorf("app-events screenshots create: %w", err)
-			}
-			defer file.Close()
 
 			resp, err := client.CreateAppEventScreenshot(requestCtx, resolvedLocalizationID, info.Name(), info.Size(), normalizedAssetType)
 			if err != nil {

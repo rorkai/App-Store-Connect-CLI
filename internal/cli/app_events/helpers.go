@@ -315,11 +315,11 @@ func resolveAppEventLocalizationID(ctx context.Context, d *shared.Deps, client *
 
 func openAssetFile(path string) (*os.File, os.FileInfo, error) {
 	if err := asc.ValidateAssetFile(path); err != nil {
-		return nil, nil, err
+		return nil, nil, shared.ClassifyLocalFileError(err, "--path", shared.DiagnosticFileInvalidFormat)
 	}
 	file, err := shared.OpenExistingNoFollow(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, shared.ClassifyLocalFileError(err, "--path", "")
 	}
 	info, err := file.Stat()
 	if err != nil {

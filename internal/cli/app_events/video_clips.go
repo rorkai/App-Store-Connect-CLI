@@ -272,6 +272,12 @@ Examples:
 				return err
 			}
 
+			file, info, err := openAssetFile(pathValue)
+			if err != nil {
+				return fmt.Errorf("app-events video-clips create: %w", err)
+			}
+			defer file.Close()
+
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("app-events video-clips create: %w", err)
@@ -284,12 +290,6 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("app-events video-clips create: %w", err)
 			}
-
-			file, info, err := openAssetFile(pathValue)
-			if err != nil {
-				return fmt.Errorf("app-events video-clips create: %w", err)
-			}
-			defer file.Close()
 
 			resp, err := client.CreateAppEventVideoClip(requestCtx, resolvedLocalizationID, info.Name(), info.Size(), normalizedAssetType, timeCode)
 			if err != nil {
