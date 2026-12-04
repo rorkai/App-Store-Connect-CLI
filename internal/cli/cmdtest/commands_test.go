@@ -1326,7 +1326,7 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 		{
 			name:    "subscriptions pricing prices delete missing price-id",
 			args:    []string{"subscriptions", "pricing", "prices", "delete", "--confirm"},
-			wantErr: "--price-id is required",
+			wantErr: "--price-id or --subscription-id is required",
 		},
 		{
 			name:    "subscriptions pricing prices delete missing confirm",

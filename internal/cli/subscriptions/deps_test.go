@@ -53,7 +53,7 @@ func TestSubscriptionsUsageErrorsWriteToDepsStderr(t *testing.T) {
 		{[]string{"pricing", "price-points", "equalizations"}, "Error: --price-point-id is required\n"},
 		{[]string{"pricing", "price-points", "list"}, "Error: --subscription-id is required\n"},
 		{[]string{"pricing", "price-points", "view"}, "Error: --price-point-id is required\n"},
-		{[]string{"pricing", "prices", "delete"}, "Error: --price-id is required\n"},
+		{[]string{"pricing", "prices", "delete"}, "Error: --price-id or --subscription-id is required\n"},
 		{[]string{"pricing", "prices", "import"}, "Error: --subscription-id is required\n"},
 		{[]string{"pricing", "prices", "list"}, "Error: --subscription-id is required\n"},
 		{[]string{"pricing", "prices", "set"}, "Error: --subscription-id is required\n"},

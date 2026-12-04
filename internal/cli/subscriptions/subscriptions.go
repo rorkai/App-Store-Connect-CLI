@@ -1792,31 +1792,6 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 	}
 }
 
-// newSubscriptionsPricesDeleteCommand returns the subscriptions prices delete subcommand.
-func newSubscriptionsPricesDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		Deps:        d,
-		FlagSetName: "prices delete",
-		Name:        "delete",
-		ShortUsage:  "asc subscriptions prices delete --price-id \"PRICE_ID\" --confirm",
-		ShortHelp:   "Delete a subscription price.",
-		LongHelp: `Delete a subscription price.
-
-Examples:
-  asc subscriptions prices delete --price-id "PRICE_ID" --confirm`,
-		IDFlag:             "price-id",
-		IDUsage:            "Subscription price ID",
-		IDType:             "subscriptionPrices",
-		RequiredDiagnostic: true,
-		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteSubscriptionPrice(ctx, id)
-		},
-		Result: func(id string) any {
-			return &asc.DeleteResult{ID: id, Deleted: true}
-		},
-	})
-}
-
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
 func NewSubscriptionsAvailabilityCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("availability", flag.ExitOnError)

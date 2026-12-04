@@ -32,6 +32,7 @@ func ensureOutputRegistryPopulated() {
 	outputRegistryOnce.Do(func() {
 		registerAllOutputRenderers()
 		registerValidationRenderers()
+		registerSubscriptionPriceBulkDeleteRenderers()
 	})
 }
 
