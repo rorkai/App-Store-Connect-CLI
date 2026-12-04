@@ -420,51 +420,75 @@ func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 }
 
 func TestBuildsAddGroups422NamesInternalGroupWithAccessToAllBuilds(t *testing.T) {
-	// Apple's live response when the request includes an internal group that
-	// has access to all builds. It still adds the other groups in the request.
-	const allBuilds422 = `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Builds cannot be assigned to this internal group.","detail":"Cannot add internal group to a build."}]}`
-	newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
-		fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
-			groups(`{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}]}`).
-			build(http.StatusOK, addGroupsReadyBuildBody).
-			detail(http.StatusOK, addGroupsReadyDetailBody).
-			build(http.StatusOK, addGroupsReadyBuildBody).
-			detail(http.StatusOK, addGroupsReadyDetailBody)
-		fixture.reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}]}`),
-			asctest.JSON(http.StatusUnprocessableEntity, allBuilds422))
-		fixture.groupInput = "group-1,group-2"
-		return fixture
-	}
-
-	fixture := newFixture(t)
-	fixture.reg.Install()
-	_, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, "--submit", "--confirm")
-	if runErr == nil {
-		t.Fatal("expected HTTP 422 failure")
-	}
-	for _, want := range []string{
-		`Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal`,
-		`Retry without the all-builds group: asc builds add-groups --build-id "build-1" --group "group-2" --submit --confirm`,
+	const retryLine = `Retry without the all-builds group: asc builds add-groups --build-id "build-1" --group "group-2" --submit --confirm`
+	for _, testCase := range []struct {
+		name      string
+		body      string
+		wantType  string
+		wantHint  []string
+		private   []string
+		wantRetry bool
+	}{
+		{
+			// Apple's live response when the request includes an internal group that
+			// has access to all builds. It still adds the other groups in the request.
+			name:      "all-builds group rejected",
+			body:      `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE","title":"Builds cannot be assigned to this internal group.","detail":"Cannot add internal group to a build."}]}`,
+			wantType:  `"type":"conflicting_input"`,
+			wantHint:  []string{"has access to all builds", "--skip-internal"},
+			private:   []string{"build-1", "group-1", "processing"},
+			wantRetry: true,
+		},
+		{
+			name:     "other 422 is not attributed to the all-builds group",
+			body:     `{"errors":[{"status":"422","code":"STATE_ERROR.ENTITY_STATE_INVALID","detail":"The build is not ready."}]}`,
+			wantType: `"type":"state_not_ready"`,
+			wantHint: []string{"asc builds info --build-id BUILD_ID", "export compliance"},
+			private:  []string{"build-1", "group-1", "--skip-internal"},
+		},
 	} {
-		if !strings.Contains(stderr, want) {
-			t.Fatalf("stderr = %q, want %q", stderr, want)
-		}
-	}
+		t.Run(testCase.name, func(t *testing.T) {
+			newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
+				fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t)}).
+					groups(`{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"QA","isInternalGroup":true,"hasAccessToAllBuilds":true}},{"type":"betaGroups","id":"group-2","attributes":{"name":"Beta","isInternalGroup":false}}]}`).
+					build(http.StatusOK, addGroupsReadyBuildBody).
+					detail(http.StatusOK, addGroupsReadyDetailBody).
+					build(http.StatusOK, addGroupsReadyBuildBody).
+					detail(http.StatusOK, addGroupsReadyDetailBody)
+				fixture.reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"},{"type":"betaGroups","id":"group-2"}]}`),
+					asctest.JSON(http.StatusUnprocessableEntity, testCase.body))
+				fixture.groupInput = "group-1,group-2"
+				return fixture
+			}
 
-	t.Run("json", func(t *testing.T) {
-		fixture := newFixture(t)
-		stdout, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
-			"builds", "add-groups", "--build-id", "build-1", "--group", "group-1,group-2", "--output", "json")
-		if code != rootcmd.ExitHTTPUnprocessable || stdout != "" {
-			t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
-		}
-		if !strings.Contains(stderr, `"type":"conflicting_input"`) {
-			t.Fatalf("stderr = %q, want conflicting_input type", stderr)
-		}
-		checkStateRecoveryHint(t, stderr, rootcmd.ExitHTTPUnprocessable, http.StatusUnprocessableEntity,
-			[]string{"has access to all builds", "--skip-internal"},
-			[]string{"build-1", "group-1", "processing"})
-	})
+			fixture := newFixture(t)
+			fixture.reg.Install()
+			_, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, "--submit", "--confirm")
+			if runErr == nil {
+				t.Fatal("expected HTTP 422 failure")
+			}
+			if want := `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal`; !strings.Contains(stderr, want) {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			if strings.Contains(stderr, retryLine) != testCase.wantRetry {
+				t.Fatalf("stderr = %q, want retry line present = %t", stderr, testCase.wantRetry)
+			}
+
+			t.Run("json", func(t *testing.T) {
+				fixture := newFixture(t)
+				stdout, stderr, code := runWithDeps(t, stubClient(t, fixture.reg), "--error-format", "json",
+					"builds", "add-groups", "--build-id", "build-1", "--group", "group-1,group-2", "--output", "json")
+				if code != rootcmd.ExitHTTPUnprocessable || stdout != "" {
+					t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+				}
+				if !strings.Contains(stderr, testCase.wantType) {
+					t.Fatalf("stderr = %q, want %s", stderr, testCase.wantType)
+				}
+				checkStateRecoveryHint(t, stderr, rootcmd.ExitHTTPUnprocessable, http.StatusUnprocessableEntity,
+					testCase.wantHint, testCase.private)
+			})
+		})
+	}
 }
 
 func TestBuildsAddGroupsNon422DoesNotReadPostFailureDiagnostics(t *testing.T) {
