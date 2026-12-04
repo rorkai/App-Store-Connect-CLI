@@ -25,9 +25,6 @@ type assetLibraryVideoNoWaitKey struct{}
 // WithAssetLibraryVideoNoWait skips processing polling after the video upload
 // is committed.
 func WithAssetLibraryVideoNoWait(ctx context.Context) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	return context.WithValue(ctx, assetLibraryVideoNoWaitKey{}, true)
 }
 

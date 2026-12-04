@@ -113,14 +113,14 @@ func assetsPreviewsUploadCommandWithDependencies(d *shared.Deps, deps previewUpl
 	assetLibrary := fs.Bool("asset-library", false, "Upload to the Asset Library and place on the localization instead of using a preview set")
 	placementGroup := fs.String("placement-group", "", "Placement group to use with --asset-library (defaults to the group Apple publishes for --device-type)")
 	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video (e.g., 00:00:05:00 or 00:00:05.000); not available with --asset-library")
-	noWait := fs.Bool("no-wait", false, "Return once each preview is uploaded and committed instead of waiting for App Store Connect processing; check later with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`")
+	noWait := fs.Bool("no-wait", false, "Return once each preview is uploaded and committed instead of waiting for its asset delivery state to reach COMPLETE; check later with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "upload",
 		ShortUsage: "asc video-previews upload --version-localization \"VERSION_LOCALIZATION_ID\" --path \"./previews\" --device-type \"IPHONE_65\"",
-		ShortHelp:  "Upload previews for a localization (waits for processing unless --no-wait is set).",
+		ShortHelp:  "Upload previews for a localization.",
 		LongHelp: `Upload previews for a localization.
 
 --version-localization is the App Store version localization resource ID
@@ -140,7 +140,7 @@ ID. Nothing is deleted automatically; inspect the placements before retrying.
 Use --dry-run to see the library, group and capacity without changing anything.
 
 --no-wait returns once each preview is uploaded and committed instead of
-waiting for App Store Connect processing; check later with
+waiting for its asset delivery state to reach COMPLETE; check later with
 asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
 --no-wait cannot be combined with --asset-library, --time-code, or
 --poll-interval.
@@ -891,16 +891,10 @@ func ensurePreviewSet(ctx context.Context, client *asc.Client, localizationID, p
 type previewNoWaitKey struct{}
 
 func withPreviewNoWait(ctx context.Context, noWait bool) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	return context.WithValue(ctx, previewNoWaitKey{}, noWait)
 }
 
 func previewNoWaitFromContext(ctx context.Context) bool {
-	if ctx == nil {
-		return false
-	}
 	value, _ := ctx.Value(previewNoWaitKey{}).(bool)
 	return value
 }
