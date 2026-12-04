@@ -361,6 +361,11 @@ Examples:
 						return d.UsageError("--remote cannot be combined with --" + name)
 					}
 				}
+				for _, f := range [][2]string{{"team-id", cleanTeam}, {"container", cleanContainer}} {
+					if err := validatePathSegmentFlag(f[0], f[1]); err != nil {
+						return d.UsageError(err.Error())
+					}
+				}
 				client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
 				if err != nil {
 					return err

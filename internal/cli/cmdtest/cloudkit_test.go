@@ -692,10 +692,28 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			wantErr:      `the diff names development schema "..", not --development-schema "dev-uuid-1"`,
 		},
 		{
-			name:     "dot-dot container refuses before any request",
-			args:     []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "..", "--confirm", "--development-schema", "dev-uuid-1"},
-			diffBody: changed,
-			wantErr:  `invalid CloudKit container ".."`,
+			name:       "dot-dot container refuses before any request",
+			args:       []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "..", "--confirm", "--development-schema", "dev-uuid-1"},
+			wantStderr: `--container must not be "." or ".."`,
+			wantExit:   rootcmd.ExitUsage,
+		},
+		{
+			name:       "dot-dot team ID refuses before any request",
+			args:       []string{"cloudkit", "schema", "promote", "--team-id", "..", "--container", "iCloud.com.example.app", "--dry-run"},
+			wantStderr: `--team-id must not be "." or ".."`,
+			wantExit:   rootcmd.ExitUsage,
+		},
+		{
+			name:       "dot-dot pinned development schema refuses before any request",
+			args:       append(slices.Clone(promote), "--confirm", "--development-schema", ".."),
+			wantStderr: `--development-schema must not be "." or ".."`,
+			wantExit:   rootcmd.ExitUsage,
+		},
+		{
+			name:       "remote diff refuses a dot-dot container before any request",
+			args:       []string{"cloudkit", "schema", "diff", "--team-id", "TEAM123", "--container", "..", "--remote"},
+			wantStderr: `--container must not be "." or ".."`,
+			wantExit:   rootcmd.ExitUsage,
 		},
 		{
 			name:         "non-JSON promote response is not reported as requested",

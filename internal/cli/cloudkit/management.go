@@ -295,6 +295,11 @@ Examples:
 			if flagWasSet(fs, "development-schema") && wantSchema == "" {
 				return d.UsageError("--development-schema must not be empty")
 			}
+			for _, f := range [][2]string{{"team-id", cleanTeam}, {"container", cleanContainer}, {"development-schema", wantSchema}} {
+				if err := validatePathSegmentFlag(f[0], f[1]); err != nil {
+					return d.UsageError(err.Error())
+				}
+			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
