@@ -421,6 +421,26 @@ func TestReviewSubmitWithSubscriptionsRollback(t *testing.T) {
 			wantCancelCall: true,
 		},
 		{
+			name: "submit failure with an unknown outcome keeps every item and the created draft",
+			register: func(reg *asctest.Registry) {
+				registerCommon(reg, "", "")
+				reg.Register(asctest.POST("/v1/reviewSubmissions").JSONBody(`{"data":{"type":"reviewSubmissions","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
+					asctest.JSON(http.StatusCreated, `{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
+				registerSubmissionReadAndItems(reg, "rs-new", reviewSubmissionItemsCollectionJSON("rs-new"))
+				reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "appStoreVersion", "appStoreVersions", "version-1"), reviewSubmissionItemCreatedResponse("item-v"))
+				reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"), reviewSubmissionItemCreatedResponse("item-gv1"))
+				reg.Register(reviewSubmissionItemCreateMatcher("rs-new", "subscriptionVersion", "subscriptionVersions", "sv-1"), reviewSubmissionItemCreatedResponse("item-sv1"))
+				registerSubmissionReadAndItems(reg, "rs-new", reviewSubmissionItemsCollectionJSON("rs-new",
+					reviewSubmissionItemJSON("item-v", "appStoreVersion", "appStoreVersions", "version-1"),
+					reviewSubmissionItemJSON("item-gv1", "subscriptionGroupVersion", "subscriptionGroupVersions", "gv-1"),
+					reviewSubmissionItemJSON("item-sv1", "subscriptionVersion", "subscriptionVersions", "sv-1"),
+				))
+				reg.Register(asctest.PATCH("/v1/reviewSubmissions/rs-new").JSONBody(`{"data":{"type":"reviewSubmissions","id":"rs-new","attributes":{"submitted":true}}}`),
+					asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`))
+			},
+			wantStderr: []string{"Preserved newly created review submission rs-new"},
+		},
+		{
 			name: "staging failure on second subscription item rolls back version and earlier group item",
 			register: func(reg *asctest.Registry) {
 				registerCommon(reg, "", "")

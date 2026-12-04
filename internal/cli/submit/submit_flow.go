@@ -533,12 +533,12 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 
 	submitResp, err := client.SubmitReviewSubmission(submitCtx, submissionIDToSubmit)
 	if err != nil {
-		printSubmissionErrorHints(d.IO.ErrOut, err, submissionErrorHintContext{AppID: appID, Platform: platform, VersionID: versionID})
-		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
+		if hasSubscriptions && reviewSubmissionRejected(err) && (len(runAddedItems) > 0 || draftChoice.Created) {
 			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
 		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
+		printSubmissionErrorHints(d.IO.ErrOut, err, submissionErrorHintContext{AppID: appID, Platform: platform, VersionID: versionID})
 		return result, fmt.Errorf("submit review: submit for review: %w", err)
 	}
 
@@ -546,6 +546,15 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	result.SubmittedDate = strings.TrimSpace(submitResp.Data.Attributes.SubmittedDate)
 	result.ReviewItems = reviewReceiptItems(versionID, finalItems.targetVersionItemID, finalItems.stagedItems, subPlan.NamedKeys)
 	return result, nil
+}
+
+// reviewSubmissionRejected reports whether App Store Connect answered the
+// submit with a client error, so the submission is known to be unsubmitted.
+// After a timeout, transport error or 5xx the submit may have gone through,
+// and undoing it could pull a live submission from review.
+func reviewSubmissionRejected(err error) bool {
+	var apiErr *asc.APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500
 }
 
 func refreshPlannedItemsForRecoveredDraft(
