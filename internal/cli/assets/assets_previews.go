@@ -113,13 +113,14 @@ func assetsPreviewsUploadCommandWithDependencies(d *shared.Deps, deps previewUpl
 	assetLibrary := fs.Bool("asset-library", false, "Upload to the Asset Library and place on the localization instead of using a preview set")
 	placementGroup := fs.String("placement-group", "", "Placement group to use with --asset-library (defaults to the group Apple publishes for --device-type)")
 	timeCode := fs.String("time-code", "", "Poster frame timecode, set after Apple finishes processing each video (e.g., 00:00:05:00 or 00:00:05.000); not available with --asset-library")
+	noWait := fs.Bool("no-wait", false, "Return once each preview is uploaded and committed instead of waiting for App Store Connect processing; check later with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "upload",
 		ShortUsage: "asc video-previews upload --version-localization \"VERSION_LOCALIZATION_ID\" --path \"./previews\" --device-type \"IPHONE_65\"",
-		ShortHelp:  "Upload previews for a localization.",
+		ShortHelp:  "Upload previews for a localization (waits for processing unless --no-wait is set).",
 		LongHelp: `Upload previews for a localization.
 
 --version-localization is the App Store version localization resource ID
@@ -137,6 +138,12 @@ placements. Existing placements are kept. If upload or placement fails, the
 command exits non-zero and prints a receipt with each file's asset and placement
 ID. Nothing is deleted automatically; inspect the placements before retrying.
 Use --dry-run to see the library, group and capacity without changing anything.
+
+--no-wait returns once each preview is uploaded and committed instead of
+waiting for App Store Connect processing; check later with
+asc video-previews list --version-localization VERSION_LOCALIZATION_ID.
+--no-wait cannot be combined with --asset-library, --time-code, or
+--poll-interval.
 
 --time-code sets the poster frame of every uploaded file after Apple finishes
 processing its video, which can take minutes and counts against
@@ -157,6 +164,7 @@ Examples:
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews/duo.mp4" --device-type "IPHONE_DUO"
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65"
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews/preview.mov" --device-type "IPHONE_65"
+  asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews/preview.mov" --device-type "IPHONE_65" --no-wait
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews/preview.mov" --device-type "IPHONE_65" --time-code "00:00:05:00"
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65" --skip-existing
   asc video-previews upload --version-localization "VERSION_LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65" --replace --confirm
@@ -194,10 +202,19 @@ Examples:
 			if *confirm && !*replace {
 				return d.UsageError("--confirm only applies to --replace")
 			}
+			if *noWait && *assetLibrary {
+				return d.UsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
+			}
+			if *noWait && flagWasSet(fs, "poll-interval") {
+				return d.UsageError("--no-wait cannot be combined with --poll-interval")
+			}
 			frameTimeCode := strings.TrimSpace(*timeCode)
 			if flagWasSet(fs, "time-code") {
 				if *assetLibrary {
 					return d.UsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
+				}
+				if *noWait {
+					return d.UsageError("--no-wait cannot be combined with --time-code; set the poster frame later with asc video-previews set-poster-frame")
 				}
 				if !isValidPreviewFrameTimeCode(frameTimeCode) {
 					return d.UsageError("--time-code must be in HH:MM:SS:FF or HH:MM:SS.mmm format (e.g., 00:00:05:00 or 00:00:05.000)")
@@ -247,6 +264,7 @@ Examples:
 				return nil
 			}
 
+			ctx = withPreviewNoWait(ctx, *noWait)
 			result, err := uploadPreviews(ctx, d, client, locID, previewType, files, *skipExisting, *replace, *dryRun, frameTimeCode)
 			if hasAppPreviewUploadResultOutput(result) {
 				if printErr := d.PrintOutput(&result, *output.Output, *output.Pretty); printErr != nil {
@@ -870,6 +888,41 @@ func ensurePreviewSet(ctx context.Context, client *asc.Client, localizationID, p
 	return created.Data, nil
 }
 
+type previewNoWaitKey struct{}
+
+func withPreviewNoWait(ctx context.Context, noWait bool) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, previewNoWaitKey{}, noWait)
+}
+
+func previewNoWaitFromContext(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	value, _ := ctx.Value(previewNoWaitKey{}).(bool)
+	return value
+}
+
+func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
+	if attrs.VideoDeliveryState != nil && attrs.VideoDeliveryState.State != nil {
+		if state := strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)); state != "" {
+			errs := make([]asc.ErrorDetail, 0, len(attrs.VideoDeliveryState.Errors))
+			for _, detail := range attrs.VideoDeliveryState.Errors {
+				errs = append(errs, asc.ErrorDetail{Code: detail.Code, Message: detail.Message, Description: detail.Description})
+			}
+			return state, errs
+		}
+	}
+	if attrs.AssetDeliveryState != nil {
+		if state := strings.ToUpper(strings.TrimSpace(attrs.AssetDeliveryState.State)); state != "" {
+			return state, attrs.AssetDeliveryState.Errors
+		}
+	}
+	return "", nil
+}
+
 func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
 	if err := asc.ValidateImageFile(filePath); err != nil {
 		return asc.AssetUploadResultItem{}, err
@@ -905,8 +958,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: %w", err))
 	}
 	result.AssetID = created.Data.ID
-	if created.Data.Attributes.AssetDeliveryState != nil {
-		result.State = created.Data.Attributes.AssetDeliveryState.State
+	if state, _ := previewDeliveryState(created.Data.Attributes); state != "" {
+		result.State = state
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
 		return result, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("reserve preview: no upload operations returned for %q", info.Name()))
@@ -920,13 +973,36 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 	if err != nil {
 		return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("commit preview %s: %w", created.Data.ID, err))
 	}
-	if updated.Data.Attributes.AssetDeliveryState != nil {
-		result.State = updated.Data.Attributes.AssetDeliveryState.State
-	}
-
-	state, err := waitForPreviewDelivery(ctx, client, created.Data.ID)
+	state, stateErrs := previewDeliveryState(updated.Data.Attributes)
 	if state != "" {
 		result.State = state
+	}
+	if previewNoWaitFromContext(ctx) {
+		if state == "" {
+			fetched, err := client.GetAppPreview(ctx, created.Data.ID)
+			if err != nil {
+				return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("fetch preview %s after commit: %w", created.Data.ID, err))
+			}
+			state, stateErrs = previewDeliveryState(fetched.Data.Attributes)
+			if state != "" {
+				result.State = state
+			}
+		}
+		switch state {
+		case "FAILED":
+			err := fmt.Errorf("preview %s delivery failed: %s", created.Data.ID, formatAssetErrors(stateErrs))
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, ""))
+		case "":
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("preview %s upload commit not confirmed: missing delivery state", created.Data.ID))
+		case "AWAITING_UPLOAD":
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("preview %s upload commit not confirmed: delivery state %q", created.Data.ID, state))
+		}
+		return result, nil
+	}
+
+	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID)
+	if waitedState != "" {
+		result.State = waitedState
 	}
 	if err != nil {
 		return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("wait for preview %s processing: %w", created.Data.ID, err))

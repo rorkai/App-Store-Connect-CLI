@@ -20,6 +20,17 @@ func WithCreativeVideoPlacementReadiness(ctx context.Context) context.Context {
 	return context.WithValue(ctx, creativeVideoPlacementReadinessKey{}, true)
 }
 
+type assetLibraryVideoNoWaitKey struct{}
+
+// WithAssetLibraryVideoNoWait skips processing polling after the video upload
+// is committed.
+func WithAssetLibraryVideoNoWait(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, assetLibraryVideoNoWaitKey{}, true)
+}
+
 type assetLibraryVideoUploadResponse struct {
 	Data struct {
 		ID         string `json:"id"`
@@ -127,8 +138,43 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 	if err != nil {
 		return result, err
 	}
-	if _, err := request("PATCH", path, body); err != nil {
+	raw, err = request("PATCH", path, body)
+	if err != nil {
 		return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit video %s: %w", result.VideoID, err))
+	}
+	var committed assetLibraryVideoUploadResponse
+	commitDecodeErr := json.Unmarshal(raw, &committed)
+	if commitDecodeErr == nil {
+		if committed.Data.Attributes.State != "" {
+			result.State = committed.Data.Attributes.State
+		}
+		if committed.Data.Attributes.SpecID != "" {
+			result.SpecID = committed.Data.Attributes.SpecID
+		}
+	}
+	if noWait, _ := ctx.Value(assetLibraryVideoNoWaitKey{}).(bool); noWait {
+		if commitDecodeErr != nil {
+			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("parse video commit %s: %w", result.VideoID, commitDecodeErr))
+		}
+		if (committed.Data.ID != "" && committed.Data.ID != result.VideoID) || (committed.Data.Type != "" && committed.Data.Type != "appAssetLibraryVideos") {
+			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("commit response does not identify reserved video %s", result.VideoID))
+		}
+		result.Uploaded = true
+		attrs := committed.Data.Attributes
+		if attrs.State == "FAILED" {
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s processing reached FAILED", result.VideoID))
+		}
+		frameState := ""
+		if attrs.PreviewFrameImage != nil && attrs.PreviewFrameImage.State != nil {
+			frameState = attrs.PreviewFrameImage.State.State
+		}
+		if previewFrameTimeCode != "" && frameState == "FAILED" {
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s preview frame reached FAILED", result.VideoID))
+		}
+		if result.State == "AWAITING_UPLOAD" {
+			return result, WithUploadPhase(UploadPhaseProcessing, fmt.Errorf("video %s upload commit not confirmed (state %q)", result.VideoID, result.State))
+		}
+		return result, nil
 	}
 	result.Uploaded = true
 	_, err = PollMediaUntil(ctx, func(context.Context) (struct{}, bool, error) {

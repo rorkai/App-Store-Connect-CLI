@@ -83,3 +83,158 @@ func TestCreativeVideoPlacementReadinessPreservesStandaloneUploads(t *testing.T)
 		})
 	}
 }
+
+func TestUploadAssetLibraryVideoNoWaitSkipsPolling(t *testing.T) {
+	var transfers atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPut || string(data) != "abc" {
+			t.Errorf("transfer %s %q", r.Method, data)
+		}
+		transfers.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	response := func(status int, body string) *http.Response {
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+	}
+	calls := []string{}
+	client := newTestClient(t, func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+		response(201, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+		response(200, `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UPLOAD_COMPLETE","specId":"video-spec"}}}`),
+	)
+
+	file := createTempAssetFile(t, []byte("abc"))
+	defer file.Close()
+
+	ctx := WithAssetLibraryVideoNoWait(context.Background())
+	result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", "", nil)
+	if err != nil {
+		t.Fatalf("UploadAssetLibraryVideoWithCategory() error = %v", err)
+	}
+	if result.VideoID != "video1" || !result.Uploaded || result.Ready || result.State != "UPLOAD_COMPLETE" || result.SpecID != "video-spec" {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(calls) != 2 || calls[0] != "POST /v1/appAssetLibraryVideos" || calls[1] != "PATCH /v1/appAssetLibraryVideos/video1" {
+		t.Fatalf("calls = %v, want reserve POST and commit PATCH with 0 polling GETs", calls)
+	}
+	if transfers.Load() != 1 {
+		t.Fatalf("transfers = %d, want 1", transfers.Load())
+	}
+}
+
+func TestUploadAssetLibraryVideoNoWaitCommitValidation(t *testing.T) {
+	tests := []struct {
+		name         string
+		nilCtx       bool
+		timeCode     string
+		patchBody    string
+		wantErr      string
+		wantPhase    UploadPhase
+		wantUploaded bool
+	}{
+		{
+			name:         "nil context allowed",
+			nilCtx:       true,
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantUploaded: true,
+		},
+		{
+			name:      "malformed patch json",
+			patchBody: `{"data":`,
+			wantErr:   "parse video commit video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:      "mismatched id",
+			patchBody: `{"data":{"type":"appAssetLibraryVideos","id":"video-other","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantErr:   "does not identify reserved video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:      "mismatched type",
+			patchBody: `{"data":{"type":"appAssetLibraryImages","id":"video1","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantErr:   "does not identify reserved video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:         "failed video state",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"FAILED"}}}`,
+			wantErr:      "processing reached FAILED",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+		{
+			name:         "failed preview frame state with time code",
+			timeCode:     "00:00:03:00",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"PROCESSING","previewFrameImage":{"state":{"state":"FAILED"}}}}}`,
+			wantErr:      "preview frame reached FAILED",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+		{
+			name:         "stale awaiting upload state",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD"}}}`,
+			wantErr:      "upload commit not confirmed",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+		{
+			name:         "omitted state preserves awaiting upload from reserve",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1"}}`,
+			wantErr:      "upload commit not confirmed",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			response := func(status int, body string) *http.Response {
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+			}
+			calls := []string{}
+			client := newTestClient(t, func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) },
+				response(201, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+				response(200, tc.patchBody),
+			)
+
+			file := createTempAssetFile(t, []byte("abc"))
+			defer file.Close()
+
+			var ctx context.Context
+			if tc.nilCtx {
+				ctx = WithAssetLibraryVideoNoWait(ctx)
+			} else {
+				ctx = WithAssetLibraryVideoNoWait(context.Background())
+			}
+
+			result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", tc.timeCode, nil)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want substring %q", err, tc.wantErr)
+				}
+				if UploadPhaseOf(err) != tc.wantPhase || result.FailedPhase != string(tc.wantPhase) {
+					t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, tc.wantPhase)
+				}
+			}
+			if result.Uploaded != tc.wantUploaded {
+				t.Fatalf("result.Uploaded = %v, want %v", result.Uploaded, tc.wantUploaded)
+			}
+			if len(calls) != 2 {
+				t.Fatalf("calls = %v, want 2 calls (POST + PATCH)", calls)
+			}
+		})
+	}
+}

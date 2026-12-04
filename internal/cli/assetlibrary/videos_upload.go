@@ -64,9 +64,10 @@ func videosUploadCommand(d *shared.Deps) *ffcli.Command {
 	category := fs.String("category", "CREATIVE_ASSETS", "Asset category: CREATIVE_ASSETS or APP_SCREENSHOTS_AND_PREVIEWS")
 	referenceName := bindUploadReferenceNameFlag(fs)
 	timeCode := fs.String("time-code", "", "Poster frame time code: HH:MM:SS:FF or HH:MM:SS.mmm")
+	noWait := fs.Bool("no-wait", false, "Return once the video is uploaded and committed instead of waiting for App Store Connect processing; check later with `asc asset-library videos view --id VIDEO_ID`")
 	pollInterval := shared.BindMediaPollIntervalFlag(fs)
 	output := d.BindOutputFlags(fs)
-	return &ffcli.Command{Name: "upload", ShortUsage: "asc asset-library videos upload (--library-id ID | --app APP) --file video.mp4 [flags]", ShortHelp: "Upload a video to the Asset Library and wait for processing.", LongHelp: `Upload a video independently of an app version, placement or review submission.
+	return &ffcli.Command{Name: "upload", ShortUsage: "asc asset-library videos upload (--library-id ID | --app APP) --file video.mp4 [flags]", ShortHelp: "Upload a video to the Asset Library (waits for processing unless --no-wait is set).", LongHelp: `Upload a video independently of an app version, placement or review submission.
 
 Requires ffprobe (FFmpeg) to inspect the file. Dimensions, frame rate, duration,
 audio and file size must match Apple's current asset reference specifications.
@@ -75,15 +76,30 @@ Apple commonly takes 10 to 15 minutes to process one). Failures after reservatio
 a partial receipt with the video ID and failedPhase, the step that stopped:
 transfer, commit or processing. No automatic deletion occurs.
 
---time-code sets the poster frame on the upload request, and the command waits
-for Apple to finish that frame. A frame Apple cannot generate fails the command.
+--no-wait returns once the video is uploaded and committed instead of polling
+for App Store Connect processing; check later with
+asc asset-library videos view --id VIDEO_ID. --no-wait cannot be combined with
+--poll-interval.
+
+--time-code sets the poster frame on the upload request. By default the command
+waits for Apple to finish that frame, and a frame Apple cannot generate fails
+the command. With --no-wait, --time-code is still sent on the upload request
+without waiting for Apple to finish generating the frame.
 
 Examples:
   asc asset-library videos upload --app APP_ID --file ./header.mp4
   asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4
+  asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4 --no-wait
   asc asset-library videos upload --library-id LIBRARY_ID --file ./duo-preview.mp4 --category APP_SCREENSHOTS_AND_PREVIEWS
   asc asset-library videos upload --library-id LIBRARY_ID --file ./cms-8f3a21.mp4 --reference-name "Hero en-US 3.14"
   asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4 --time-code 00:00:03:00`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
+		if *noWait {
+			pollSet := false
+			fs.Visit(func(f *flag.Flag) { pollSet = pollSet || f.Name == "poll-interval" })
+			if pollSet {
+				return d.UsageError("asset-library videos upload: --no-wait cannot be combined with --poll-interval")
+			}
+		}
 		ctx, pollErr := pollInterval.ApplyWith(ctx, d)
 		if pollErr != nil {
 			return pollErr
@@ -139,6 +155,9 @@ Examples:
 		}
 		uploadCtx, cancel := libraryVideoUploadContext(ctx, d)
 		defer cancel()
+		if *noWait {
+			uploadCtx = asc.WithAssetLibraryVideoNoWait(uploadCtx)
+		}
 		result, uploadErr := client.UploadAssetLibraryVideoWithCategory(uploadCtx, d.IO.ErrOut, id, filepath.Base(source), staged.file, staged.size, selected, selectedReferenceName, selectedTimeCode, d.Timeout)
 		if uploadErr == nil || result.VideoID != "" {
 			if err := d.PrintOutput(&result, *output.Output, *output.Pretty); err != nil {
