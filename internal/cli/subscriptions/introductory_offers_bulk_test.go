@@ -190,7 +190,6 @@ func TestIntroductoryCreateContinueOnErrorFalseForcesSequential(t *testing.T) {
 		"--offer-mode", "FREE_TRIAL",
 		"--number-of-periods", "1",
 		"--all-territories",
-		"--workers", "4",
 		"--continue-on-error=false",
 		"--output", "json",
 	}); err != nil {
@@ -340,9 +339,16 @@ func TestIntroductoryUpdateValidationErrors(t *testing.T) {
 		wantDiagnostic shared.DiagnosticCode
 	}{
 		{
-			name:       "id and subscription-id conflict",
-			args:       []string{"--id", "offer-1", "--subscription-id", "8000000001", "--end-date", "2026-06-01", "--all-territories", "--confirm"},
-			wantSubstr: "--id and --subscription-id are mutually exclusive",
+			name:           "id and subscription-id conflict",
+			args:           []string{"--id", "offer-1", "--subscription-id", "8000000001", "--end-date", "2026-06-01", "--all-territories", "--confirm"},
+			wantSubstr:     "--id and --subscription-id are mutually exclusive",
+			wantDiagnostic: shared.DiagnosticConflictingInput,
+		},
+		{
+			name:           "bulk explicit workers with continue-on-error false",
+			args:           []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "4", "--continue-on-error=false"},
+			wantSubstr:     "--workers cannot exceed 1 with --continue-on-error=false",
+			wantDiagnostic: shared.DiagnosticConflictingInput,
 		},
 		{
 			name:           "neither id nor subscription-id",
@@ -540,9 +546,16 @@ func TestIntroductoryDeleteValidationErrors(t *testing.T) {
 		wantDiagnostic shared.DiagnosticCode
 	}{
 		{
-			name:       "id and subscription-id conflict",
-			args:       []string{"--id", "offer-1", "--subscription-id", "8000000001", "--all-territories", "--confirm"},
-			wantSubstr: "--id and --subscription-id are mutually exclusive",
+			name:           "id and subscription-id conflict",
+			args:           []string{"--id", "offer-1", "--subscription-id", "8000000001", "--all-territories", "--confirm"},
+			wantSubstr:     "--id and --subscription-id are mutually exclusive",
+			wantDiagnostic: shared.DiagnosticConflictingInput,
+		},
+		{
+			name:           "bulk explicit workers with continue-on-error false",
+			args:           []string{"--subscription-id", "8000000001", "--all-territories", "--confirm", "--workers", "4", "--continue-on-error=false"},
+			wantSubstr:     "--workers cannot exceed 1 with --continue-on-error=false",
+			wantDiagnostic: shared.DiagnosticConflictingInput,
 		},
 		{
 			name:       "offer-id alias and subscription-id conflict",
@@ -740,12 +753,12 @@ func TestIntroductoryBulkUpdateAndDeleteContinueOnErrorFalseStopsAfterFirst(t *t
 			name:     "update",
 			method:   http.MethodPatch,
 			isUpdate: true,
-			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--workers", "4", "--continue-on-error=false", "--output", "json"},
+			args:     []string{"--subscription-id", "8000000001", "--all-territories", "--end-date", "2026-06-01", "--confirm", "--continue-on-error=false", "--output", "json"},
 		},
 		{
 			name:   "delete",
 			method: http.MethodDelete,
-			args:   []string{"--subscription-id", "8000000001", "--all-territories", "--confirm", "--workers", "4", "--continue-on-error=false", "--output", "json"},
+			args:   []string{"--subscription-id", "8000000001", "--all-territories", "--confirm", "--continue-on-error=false", "--output", "json"},
 		},
 	}
 
@@ -936,24 +949,44 @@ func TestIntroductoryBulkUpdateAndDeleteReadOnlyAndRateLimitHints(t *testing.T) 
 	})
 }
 
-func TestIntroductoryCreateRejectsWorkersWithoutAllTerritories(t *testing.T) {
-	d, stderr := newSubscriptionsTestDeps()
-	cmd := newSubscriptionsIntroductoryOffersCreateCommand(d)
-	if err := cmd.FlagSet.Parse([]string{
+func TestIntroductoryCreateRejectsConflictingWorkers(t *testing.T) {
+	base := []string{
 		"--subscription-id", "8000000001",
 		"--offer-duration", "ONE_MONTH",
 		"--offer-mode", "FREE_TRIAL",
 		"--number-of-periods", "1",
-		"--territory", "USA",
-		"--workers", "4",
-	}); err != nil {
-		t.Fatalf("parse error: %v", err)
 	}
-	err := cmd.Exec(context.Background(), nil)
-	assertUsageError(t, err, stderr.String(), "--workers requires --all-territories")
-	diag, ok := shared.DiagnosticFromError(err)
-	if !ok || diag.Code != shared.DiagnosticConflictingInput {
-		t.Fatalf("diagnostic = %+v (ok=%t), want %q", diag, ok, shared.DiagnosticConflictingInput)
+	tests := []struct {
+		name       string
+		args       []string
+		wantSubstr string
+	}{
+		{
+			name:       "workers without all-territories",
+			args:       []string{"--territory", "USA", "--workers", "4"},
+			wantSubstr: "--workers requires --all-territories",
+		},
+		{
+			name:       "explicit workers with continue-on-error false",
+			args:       []string{"--all-territories", "--workers", "4", "--continue-on-error=false"},
+			wantSubstr: "--workers cannot exceed 1 with --continue-on-error=false",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d, stderr := newSubscriptionsTestDeps()
+			cmd := newSubscriptionsIntroductoryOffersCreateCommand(d)
+			if err := cmd.FlagSet.Parse(append(append([]string{}, base...), tc.args...)); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			assertUsageError(t, err, stderr.String(), tc.wantSubstr)
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != shared.DiagnosticConflictingInput || diag.Parameter != "--workers" {
+				t.Fatalf("diagnostic = %+v (ok=%t), want %q on --workers", diag, ok, shared.DiagnosticConflictingInput)
+			}
+		})
 	}
 }
 

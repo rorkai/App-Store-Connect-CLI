@@ -271,7 +271,7 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
 	dryRun := fs.Bool("dry-run", false, "Print a summary without creating offers; single-territory mode makes no network requests")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue creating offers after a territory fails")
-	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for --all-territories (1-%d)", asc.BulkMutatingRequestLimit))
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for --all-territories (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -379,7 +379,7 @@ Timeouts:
 			if !useAllTerritories && flagWasProvided(fs, "workers") {
 				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories"), shared.DiagnosticConflictingInput, "--workers")
 			}
-			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 
@@ -533,7 +533,7 @@ func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Comm
 	dryRun := fs.Bool("dry-run", false, "Preview bulk updates without modifying offers (requires --subscription-id)")
 	confirm := fs.Bool("confirm", false, "Confirm bulk updates (required with --subscription-id unless --dry-run)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue updating offers after an offer fails")
-	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk updates (1-%d)", asc.BulkMutatingRequestLimit))
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk updates (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -552,7 +552,7 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return d.UsageError("--id and --subscription-id are mutually exclusive")
+				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
 				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
@@ -593,7 +593,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)
@@ -636,7 +636,7 @@ func newSubscriptionsIntroductoryOffersDeleteCommand(d *shared.Deps) *ffcli.Comm
 	dryRun := fs.Bool("dry-run", false, "Preview bulk deletions without deleting offers (requires --subscription-id)")
 	confirm := fs.Bool("confirm", false, "Confirm deletion (required unless --dry-run in bulk mode)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue deleting offers after an offer fails")
-	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk deletions (1-%d)", asc.BulkMutatingRequestLimit))
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk deletions (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -655,7 +655,7 @@ Examples:
 			id := strings.TrimSpace(*offerID)
 			subID := strings.TrimSpace(*subscriptionID)
 			if id != "" && subID != "" {
-				return d.UsageError("--id and --subscription-id are mutually exclusive")
+				return shared.WithDiagnostic(d.UsageError("--id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--id")
 			}
 			if id == "" && subID == "" {
 				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
@@ -684,7 +684,7 @@ Examples:
 				return d.PrintOutput(&asc.AssetDeleteResult{ID: id, Deleted: true}, *output.Output, *output.Pretty)
 			}
 
-			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+			if err := validateIntroductoryOfferWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)
