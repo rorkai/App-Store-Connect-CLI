@@ -459,6 +459,31 @@ func TestCloudKitManagementListRequestWiring(t *testing.T) {
 	}
 }
 
+func TestCloudKitContainersListRejectsDotTeamIDBeforeRequest(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	for _, teamID := range []string{"..", " . "} {
+		t.Run(teamID, func(t *testing.T) {
+			requests := 0
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				return cloudKitJSONResponse(http.StatusOK, `{"containers":[]}`), nil
+			})
+			_, stderr, err := runRootWithHTTPTransport(t, nil, transport, "cloudkit", "containers", "list", "--team-id", teamID, "--output", "json")
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitUsage {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitUsage, err)
+			}
+			if want := "Error: --team-id must not be \".\" or \"..\"\n"; !strings.HasPrefix(stderr, want) {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			if requests != 0 {
+				t.Fatalf("requests = %d, want 0", requests)
+			}
+		})
+	}
+}
+
 func TestCloudKitContainersListPaginateFollowsNextKey(t *testing.T) {
 	isolateCloudKitEnv(t)
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")

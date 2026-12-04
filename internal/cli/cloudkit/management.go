@@ -143,6 +143,9 @@ Examples:
 			if cleanTeam == "" {
 				return d.RequiredFlag("--team-id")
 			}
+			if err := validatePathSegmentFlag("team-id", cleanTeam); err != nil {
+				return d.UsageError(err.Error())
+			}
 			if *limit < 0 {
 				return d.UsageError("--limit must be a positive number")
 			}
