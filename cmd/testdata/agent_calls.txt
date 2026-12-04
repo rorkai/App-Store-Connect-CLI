@@ -951,7 +951,7 @@ ok versions create --app X --version X --platform X --copyright X --release-type
 ok versions create --app X --version X --platform X --copyright X --release-type X --if-exists X
 ok versions create --app X --version X --platform X --release-type X --copyright X --copy-metadata-from X --exclude-fields X --if-exists X --output X
 ok versions get --app X --version-id X --output X
-unknown-command versions info --version-id X --include X --output X
+ok versions info --version-id X --include X --output X
 unknown-flag versions list --app X --filter X --output X
 ok versions list --app X --output X X -n -i X X X
 ok versions list --app X --output X X X X -- X X --app X --output X
@@ -1189,7 +1189,7 @@ unknown-command review detail --app X --output X
 unknown-command review detail view --app X --version X --platform X --output X
 unknown-command review details contacts list --version-id X --output X
 unknown-flag review details create --app X --version-id X --first-name X --last-name X --phone X --email X --output X
-unknown-command review details info --id X --output X
+ok review details info --id X --output X
 ok review details view --id X --output X
 unknown-flag review details-create --app X --version X --platform X --first-name X --last-name X --phone X --email X --output X
 unknown-flag review details-create --app X --version-id X --first-name X --last-name X --phone X --email X --output X
@@ -1285,8 +1285,8 @@ unknown-flag testflight groups builds --app X --group X
 unknown-command testflight groups builds X --output X
 ok testflight groups builds add --help
 unknown-flag testflight groups create --app X --name X --external --output X
-unknown-command testflight groups info --group X --output X X ---; X X X -- X X X X --group X --output X
-unknown-command testflight groups info --id X --output X
+unknown-flag testflight groups info --group X --output X X ---; X X X -- X X X X --group X --output X
+ok testflight groups info --id X --output X
 unknown-flag testflight groups testers add --group-id X --email X --first-name X --output X
 ok testflight groups testers add --help
 unknown-command testflight groups update --help
@@ -1334,7 +1334,7 @@ ok versions get --version-id X --include X
 ok versions get --version-id X --include-build
 ok versions get --version-id X --output X --pretty
 unknown-command versions get-build --version-id X --output X
-unknown-command versions info --app X --version X --platform X
+ok versions info --app X --version X --platform X
 unknown-flag versions list --app X --filter X
 unknown-flag versions list --app X --platform X --filter X --output X
 unknown-flag versions list --app-version X --output X
@@ -1369,7 +1369,7 @@ unknown-command apps info X
 unknown-flag testflight groups testers list --app X --group X --output X
 unknown-flag web privacy catalog --app X --output X
 unknown-flag analytics instances --report-id X --output X
-unknown-command versions info --version-id X --json
+ok versions info --version-id X --json
 ok review attachments ls --review-detail X
 unknown-flag builds list --filter app=X,version=X
 unknown-flag builds list --filter app:X

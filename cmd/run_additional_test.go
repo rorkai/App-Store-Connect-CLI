@@ -1675,16 +1675,10 @@ func TestRun_CommonWrongCommandPathsRecoverInOneStep(t *testing.T) {
 		wantCommand string
 	}{
 		{
-			name:        "version info",
-			args:        []string{"--profile", "Team Profile", "versions", "info", "--version-id", "VERSION_ID", "--include-build"},
-			wantStderr:  "Error: unknown command `asc versions info`\nTry:\n  asc --profile 'Team Profile' versions view --version-id VERSION_ID --include-build\nFor help:\n  asc versions --help\n",
-			wantCommand: "asc versions",
-		},
-		{
-			name:        "version info with spaced false boolean",
-			args:        []string{"versions", "info", "--version-id", "VERSION_ID", "--include-build", "false"},
-			wantStderr:  "Error: unknown command `asc versions info`\nTry:\n  asc versions view --version-id VERSION_ID --include-build false\nFor help:\n  asc versions --help\n",
-			wantCommand: "asc versions",
+			name:        "joined review submissions after a root flag with spaced false boolean",
+			args:        []string{"--profile", "Team Profile", "reviewsubmissions", "list", "--app", "APP_ID", "--paginate", "false"},
+			wantStderr:  "Error: unknown command `asc reviewsubmissions list`\nTry:\n  asc --profile 'Team Profile' review submissions list --app APP_ID --paginate false\nFor help:\n  asc --help\n",
+			wantCommand: "asc",
 		},
 		{
 			name:        "joined review submissions",
@@ -1705,34 +1699,16 @@ func TestRun_CommonWrongCommandPathsRecoverInOneStep(t *testing.T) {
 			wantCommand: "asc",
 		},
 		{
-			name:        "version info help",
-			args:        []string{"versions", "info", "--help"},
-			wantStderr:  "Error: unknown command `asc versions info`\nTry:\n  asc versions view --help\nFor help:\n  asc versions --help\n",
-			wantCommand: "asc versions",
-		},
-		{
 			name:        "joined review submissions short help",
 			args:        []string{"reviewsubmissions", "list", "-h"},
 			wantStderr:  "Error: unknown command `asc reviewsubmissions list`\nTry:\n  asc review submissions list -h\nFor help:\n  asc --help\n",
 			wantCommand: "asc",
 		},
 		{
-			name:        "version info with empty optional include",
-			args:        []string{"versions", "info", "--version-id", "VERSION_ID", "--include="},
-			wantStderr:  "Error: unknown command `asc versions info`\nTry:\n  asc versions view --version-id VERSION_ID --include=\nFor help:\n  asc versions --help\n",
-			wantCommand: "asc versions",
-		},
-		{
 			name:        "joined review submissions with empty optional platform",
 			args:        []string{"reviewsubmissions", "list", "--app", "APP_ID", "--platform="},
 			wantStderr:  "Error: unknown command `asc reviewsubmissions list`\nTry:\n  asc review submissions list --app APP_ID --platform=\nFor help:\n  asc --help\n",
 			wantCommand: "asc",
-		},
-		{
-			name:        "version info with spaced empty optional include",
-			args:        []string{"versions", "info", "--version-id", "VERSION_ID", "--include", ""},
-			wantStderr:  "Error: unknown command `asc versions info`\nTry:\n  asc versions view --version-id VERSION_ID --include ''\nFor help:\n  asc versions --help\n",
-			wantCommand: "asc versions",
 		},
 		{
 			name:        "joined review submissions with spaced empty optional platform",
@@ -1847,16 +1823,17 @@ func TestRun_CommonWrongCommandPathDoesNotCopyInvalidTypedValues(t *testing.T) {
 
 func TestRun_CommonWrongCommandPathDoesNotCopyUnsupportedSuffix(t *testing.T) {
 	tests := [][]string{
-		{"versions", "info", "--version-id", "VERSION_ID", "localizations"},
-		{"versions", "info", "--version-id", "--include-build"},
-		{"versions", "info", "--version-id="},
-		{"versions", "info", "---version-id", "VERSION_ID"},
-		{"versions", "info", "--version-id", "VERSION_ID", "--include-build=maybe"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "localizations"},
+		{"reviewsubmissions", "list", "--app"},
+		{"reviewsubmissions", "list", "---app", "APP_ID"},
+		{"reviewsubmissions", "list", "--app", "APP_ID", "--paginate=maybe"},
 	}
-	want := "Error: unknown command `asc versions info`\n" +
-		versionsTaskHintBlock +
+	want := "Error: unknown command `asc reviewsubmissions`\n" +
+		"Try:\n" +
+		"  asc reviews --help\n" +
+		"  asc review --help\n" +
 		"For help:\n" +
-		"  asc versions --help\n"
+		"  asc --help\n"
 
 	for _, args := range tests {
 		resetReportFlags(t)
@@ -1910,7 +1887,7 @@ func TestRun_CommonWrongCommandPathWritesJUnitReport(t *testing.T) {
 		if code := Run([]string{
 			"--report", "junit",
 			"--report-file", reportPath,
-			"versions", "info", "--version-id", "VERSION_ID",
+			"reviewsubmissions", "list", "--app", "APP_ID",
 		}, "1.0.0"); code != ExitUsage {
 			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
 		}
@@ -1919,11 +1896,11 @@ func TestRun_CommonWrongCommandPathWritesJUnitReport(t *testing.T) {
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	wantStderr := "Error: unknown command `asc versions info`\n" +
+	wantStderr := "Error: unknown command `asc reviewsubmissions list`\n" +
 		"Try:\n" +
-		"  asc versions view --version-id VERSION_ID\n" +
+		"  asc review submissions list --app APP_ID\n" +
 		"For help:\n" +
-		"  asc versions --help\n"
+		"  asc --help\n"
 	if stderr != wantStderr || strings.Contains(stderr, reportPath) {
 		t.Fatalf("stderr = %q, want %q without report path", stderr, wantStderr)
 	}
@@ -1944,10 +1921,10 @@ func TestRun_CommonWrongCommandPathWritesJUnitReport(t *testing.T) {
 	if err := xml.Unmarshal(data, &suite); err != nil {
 		t.Fatalf("xml.Unmarshal() error: %v", err)
 	}
-	if suite.Failures != 1 || len(suite.TestCases) != 1 || suite.TestCases[0].Name != "asc versions" {
+	if suite.Failures != 1 || len(suite.TestCases) != 1 || suite.TestCases[0].Name != "asc" {
 		t.Fatalf("unexpected JUnit payload: %+v", suite)
 	}
-	if got, want := suite.TestCases[0].Failure.Message, "unknown command `asc versions info`"; got != want {
+	if got, want := suite.TestCases[0].Failure.Message, "unknown command `asc reviewsubmissions list`"; got != want {
 		t.Fatalf("failure message = %q, want %q", got, want)
 	}
 }
@@ -1958,7 +1935,7 @@ func TestRun_CommonWrongCommandPathPreservesRootFlagValueNamedReport(t *testing.
 
 	stdout, stderr := captureCommandOutput(t, func() {
 		if code := Run([]string{
-			"--profile", "--report", "versions", "info", "--version-id", "VERSION_ID",
+			"--profile", "--report", "reviewsubmissions", "list", "--app", "APP_ID",
 		}, "1.0.0"); code != ExitUsage {
 			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
 		}
@@ -1967,11 +1944,11 @@ func TestRun_CommonWrongCommandPathPreservesRootFlagValueNamedReport(t *testing.
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	want := "Error: unknown command `asc versions info`\n" +
+	want := "Error: unknown command `asc reviewsubmissions list`\n" +
 		"Try:\n" +
-		"  asc --profile --report versions view --version-id VERSION_ID\n" +
+		"  asc --profile --report review submissions list --app APP_ID\n" +
 		"For help:\n" +
-		"  asc versions --help\n"
+		"  asc --help\n"
 	if stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}

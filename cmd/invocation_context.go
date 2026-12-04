@@ -41,11 +41,6 @@ type commandPathRecoveryRule struct {
 
 var commonCommandPathRecoveryRules = []commandPathRecoveryRule{
 	{
-		invalid:     []string{"versions", "info"},
-		destination: []string{"versions", "view"},
-		validate:    validateVersionsViewRecovery,
-	},
-	{
 		invalid:     []string{"reviewsubmissions", "list"},
 		destination: []string{"review", "submissions", "list"},
 		validate:    validateReviewSubmissionsListRecovery,
@@ -458,34 +453,6 @@ func commandSuffixUsesDefinedFlags(command *ffcli.Command, suffix []string) (map
 // These validators intentionally mirror only side-effect-free checks performed
 // before authentication by the mapped destinations. Keep their tests in
 // sync when those commands add or change semantic flag constraints.
-func validateVersionsViewRecovery(fs *flag.FlagSet, provided map[string]struct{}) bool {
-	versionID := strings.TrimSpace(recoveryFlagValue(fs, "version-id"))
-	legacyID := strings.TrimSpace(recoveryFlagValue(fs, "id"))
-	_, versionIDSet := provided["version-id"]
-	_, legacyIDSet := provided["id"]
-	if legacyIDSet && versionIDSet && versionID != legacyID {
-		return false
-	}
-	if versionID == "" {
-		versionID = legacyID
-	}
-	if versionID == "" {
-		return false
-	}
-
-	include := recoveryFlagValue(fs, "include")
-	if _, err := shared.NormalizeSelection(include, []string{
-		"ageRatingDeclaration", "app", "appStoreVersionLocalizations", "build",
-		"appStoreVersionPhasedRelease", "gameCenterAppVersion", "routingAppCoverage",
-		"appStoreReviewDetail", "appStoreVersionSubmission", "appClipDefaultExperience",
-		"appStoreVersionExperiments", "appStoreVersionExperimentsV2", "alternativeDistributionPackage",
-	}, "--include"); err != nil {
-		return false
-	}
-	return len(shared.SplitCSV(include)) == 0 ||
-		(!recoveryBoolFlagValue(fs, "include-build") && !recoveryBoolFlagValue(fs, "include-submission"))
-}
-
 func validateReviewSubmissionsListRecovery(fs *flag.FlagSet, provided map[string]struct{}) bool {
 	next := recoveryFlagValue(fs, "next")
 	if shared.ValidateNextURL(next) != nil {
