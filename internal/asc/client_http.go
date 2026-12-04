@@ -443,6 +443,10 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 		return nil, err
 	}
 
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
+
 	if debugSettings.verboseHTTP {
 		debugLogger.Info(
 			"→ HTTP Request",
@@ -496,6 +500,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 
 		if isRetryableHTTPStatus(resp.StatusCode) {
 			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
+			if resp.StatusCode == http.StatusTooManyRequests {
+				c.recordRateLimitCooldown(retryAfter)
+			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
 			if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 && resp.StatusCode == http.StatusTooManyRequests {

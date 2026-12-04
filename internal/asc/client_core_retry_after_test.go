@@ -579,6 +579,195 @@ func TestClientDo_RateLimitWithHugeNumericRetryAfterFailsWithoutRetry(t *testing
 	}
 }
 
+func TestClientDo_SharedRateLimitCooldownDelaysConcurrentSibling(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var firstAttempts atomic.Int32
+	var siblingAttempts atomic.Int32
+	var siblingDispatchedAt atomic.Int64
+
+	var firstErr, siblingErr error
+	synctest.Test(t, func(*testing.T) {
+		start := time.Now()
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				if firstAttempts.Add(1) == 1 {
+					w.Header().Set("Retry-After", "2")
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			case "/v1/apps/sibling":
+				siblingAttempts.Add(1)
+				siblingDispatchedAt.Store(int64(time.Since(start)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		firstDone := make(chan struct{})
+		go func() {
+			defer close(firstDone)
+			_, firstErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+		}()
+
+		synctest.Wait()
+
+		siblingDone := make(chan struct{})
+		go func() {
+			defer close(siblingDone)
+			_, siblingErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/sibling", nil)
+		}()
+
+		<-firstDone
+		<-siblingDone
+	})
+
+	if firstErr != nil {
+		t.Fatalf("first request error: %v", firstErr)
+	}
+	if siblingErr != nil {
+		t.Fatalf("sibling request error: %v", siblingErr)
+	}
+	if got := firstAttempts.Load(); got != 2 {
+		t.Fatalf("first attempts = %d, want 2", got)
+	}
+	if got := siblingAttempts.Load(); got != 1 {
+		t.Fatalf("sibling attempts = %d, want 1", got)
+	}
+	if dispatched := time.Duration(siblingDispatchedAt.Load()); dispatched < 2*time.Second {
+		t.Fatalf("sibling dispatched after %s, want >= 2s cooldown", dispatched)
+	}
+}
+
+func TestClientDo_SharedRateLimitCooldownIgnoresHugeRetryAfter(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "2s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var siblingAttempts atomic.Int32
+	var firstErr, siblingErr error
+	var siblingElapsed time.Duration
+
+	synctest.Test(t, func(*testing.T) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "3600")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/sibling":
+				siblingAttempts.Add(1)
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		_, firstErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		siblingStart := time.Now()
+		_, siblingErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/sibling", nil)
+		siblingElapsed = time.Since(siblingStart)
+	})
+
+	if firstErr == nil || !strings.Contains(firstErr.Error(), "retry cap") {
+		t.Fatalf("first error = %v, want retry-cap error", firstErr)
+	}
+	if siblingErr != nil {
+		t.Fatalf("sibling request error: %v", siblingErr)
+	}
+	if got := siblingAttempts.Load(); got != 1 {
+		t.Fatalf("sibling attempts = %d, want 1", got)
+	}
+	if siblingElapsed > 100*time.Millisecond {
+		t.Fatalf("sibling waited %s, want immediate dispatch when Retry-After exceeds MaxDelay", siblingElapsed)
+	}
+}
+
+func TestClientDo_SharedRateLimitCooldownReturnsContextErrorOnCancel(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var siblingAttempts atomic.Int32
+	var siblingErr error
+	var elapsed time.Duration
+
+	synctest.Test(t, func(*testing.T) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/sibling":
+				siblingAttempts.Add(1)
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		siblingCtx, cancel := context.WithCancel(context.Background())
+		start := time.Now()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, siblingErr = client.do(siblingCtx, http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/sibling", nil)
+		}()
+
+		synctest.Wait()
+		cancel()
+		<-done
+		elapsed = time.Since(start)
+	})
+
+	if !errors.Is(siblingErr, context.Canceled) {
+		t.Fatalf("sibling error = %v, want context.Canceled", siblingErr)
+	}
+	if got := siblingAttempts.Load(); got != 0 {
+		t.Fatalf("sibling attempts = %d, want 0", got)
+	}
+	if elapsed > 100*time.Millisecond {
+		t.Fatalf("cancel took %s, want immediate return", elapsed)
+	}
+}
+
 func inProcessTransport(handler http.Handler) http.RoundTripper {
 	return roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		recorder := httptest.NewRecorder()

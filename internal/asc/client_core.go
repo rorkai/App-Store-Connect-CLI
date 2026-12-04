@@ -676,6 +676,9 @@ type Client struct {
 
 	bulkMutatingRequestLimiterOnce sync.Once
 	bulkMutatingRequestLimiter     chan struct{}
+
+	rateLimitMu    sync.Mutex
+	rateLimitUntil time.Time
 }
 
 // NewClient creates a new ASC client.
@@ -810,4 +813,47 @@ func WithBulkMutatingRequestLimit(ctx context.Context) context.Context {
 func usesBulkMutatingRequestLimit(ctx context.Context) bool {
 	bulk, _ := ctx.Value(bulkMutatingRequestLimitKey{}).(bool)
 	return bulk
+}
+
+func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
+	if retryAfter <= 0 {
+		return
+	}
+	maxDelay := ResolveRetryOptions().MaxDelay
+	if maxDelay <= 0 {
+		maxDelay = DefaultMaxDelay
+	}
+	if retryAfter > maxDelay {
+		return
+	}
+	until := time.Now().Add(retryAfter)
+	c.rateLimitMu.Lock()
+	if until.After(c.rateLimitUntil) {
+		c.rateLimitUntil = until
+	}
+	c.rateLimitMu.Unlock()
+}
+
+func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
+	c.rateLimitMu.Lock()
+	until := c.rateLimitUntil
+	c.rateLimitMu.Unlock()
+
+	wait := time.Until(until)
+	if wait <= 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
