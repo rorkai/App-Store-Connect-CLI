@@ -27,7 +27,7 @@ func waitForAppEventScreenshotDelivery(ctx context.Context, d *shared.Deps, clie
 			case "COMPLETE":
 				return resp, nil
 			case "FAILED":
-				return resp, fmt.Errorf("asset %s delivery failed: %s", screenshotID, formatAppEventStateErrors(errors))
+				return resp, appEventDeliveryFailedError("asset", screenshotID, errors, "asc app-events screenshots delete --screenshot-id")
 			}
 		}
 
@@ -54,7 +54,7 @@ func waitForAppEventVideoClipDelivery(ctx context.Context, d *shared.Deps, clien
 			case "COMPLETE":
 				return resp, nil
 			case "FAILED":
-				return resp, fmt.Errorf("video clip %s delivery failed: %s", clipID, formatAppEventStateErrors(errors))
+				return resp, appEventDeliveryFailedError("video clip", clipID, errors, "asc app-events video-clips delete --clip-id")
 			}
 		}
 
@@ -78,6 +78,14 @@ func resolveAppEventVideoState(attrs asc.AppEventVideoClipAttributes) (string, [
 		return strings.ToUpper(strings.TrimSpace(*attrs.VideoDeliveryState.State)), attrs.VideoDeliveryState.Errors
 	}
 	return resolveAppEventAssetState(attrs.AssetDeliveryState)
+}
+
+// appEventDeliveryFailedError reports media that App Store Connect could not
+// process. The failed asset stays attached to the localization, and a new
+// upload of the same asset type is refused until it is deleted.
+func appEventDeliveryFailedError(kind, id string, details []asc.StateDetail, deleteCommand string) error {
+	err := fmt.Errorf("%s %s delivery failed: %s; delete it with %s %q --confirm, then upload a corrected file", kind, id, formatAppEventStateErrors(details), deleteCommand, id)
+	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--path")
 }
 
 func formatAppEventStateErrors(details []asc.StateDetail) string {

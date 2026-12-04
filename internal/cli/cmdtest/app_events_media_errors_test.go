@@ -1,0 +1,93 @@
+package cmdtest
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+)
+
+// Catches an unusable --path being reported only after the localization lookup
+// reached App Store Connect, and being reported as an unclassified failure.
+func TestAppEventMediaCreateRejectsUnusablePathBeforeRequests(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.png")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatalf("write empty file: %v", err)
+	}
+	missing := filepath.Join(dir, "missing.png")
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantCode shared.DiagnosticCode
+	}{
+		{"screenshot missing file", []string{"app-events", "screenshots", "create", "--event-id", "EVENT_1", "--path", missing, "--asset-type", "EVENT_CARD"}, shared.DiagnosticFileNotFound},
+		{"screenshot empty file", []string{"app-events", "screenshots", "create", "--event-id", "EVENT_1", "--path", empty, "--asset-type", "EVENT_CARD"}, shared.DiagnosticFileInvalidFormat},
+		{"video clip missing file", []string{"app-events", "video-clips", "create", "--event-id", "EVENT_1", "--path", missing, "--asset-type", "EVENT_CARD"}, shared.DiagnosticFileNotFound},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, err := runRootWithDeps(t, stubClient(t, asctest.NewRegistry(t)), test.args...)
+
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != test.wantCode || diagnostic.Parameter != "--path" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s for --path; err=%v", diagnostic, ok, test.wantCode, err)
+			}
+			if !shared.IsValidationError(err) {
+				t.Fatalf("err = %v, want a validation error", err)
+			}
+		})
+	}
+}
+
+// Catches a FAILED delivery being reported as an unclassified failure without
+// the delete step a retry needs: App Store Connect refuses another upload of
+// the same asset type while the failed screenshot remains.
+func TestAppEventScreenshotsCreateFailedDeliveryNamesDeleteStep(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	path := filepath.Join(t.TempDir(), "card.png")
+	if err := os.WriteFile(path, []byte("card-bytes"), 0o600); err != nil {
+		t.Fatalf("write screenshot: %v", err)
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appEventScreenshots":
+			return statusJSONResponse(`{"data":{"type":"appEventScreenshots","id":"shot-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/shot-1","length":10,"offset":0}]}}}`), nil
+		case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appEventScreenshots/shot-1":
+			return statusJSONResponse(`{"data":{"type":"appEventScreenshots","id":"shot-1"}}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appEventScreenshots/shot-1":
+			return statusJSONResponse(`{"data":{"type":"appEventScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"FAILED"},"appEventAssetType":"EVENT_CARD"}}}`), nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+	installDefaultTransport(t, transport)
+
+	_, _, err := runRootWithDeps(t, stubClient(t, transport),
+		"app-events", "screenshots", "create",
+		"--localization-id", "LOC_1",
+		"--path", path,
+		"--asset-type", "EVENT_CARD",
+	)
+
+	const wantStep = `delete it with asc app-events screenshots delete --screenshot-id "shot-1" --confirm`
+	if err == nil || !strings.Contains(err.Error(), wantStep) {
+		t.Fatalf("err = %v, want it to contain %q", err, wantStep)
+	}
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	if !ok || diagnostic.Code != shared.DiagnosticFileInvalidFormat || !shared.IsValidationError(err) {
+		t.Fatalf("diagnostic = %+v (ok=%v), validation=%v; want a file_invalid_format validation error", diagnostic, ok, shared.IsValidationError(err))
+	}
+}
