@@ -185,27 +185,32 @@ func TestAssetsPreviewsUploadCommandNoWaitCommitFailuresRollback(t *testing.T) {
 		patchBody string
 		getBody   string
 		wantErr   string
+		wantPhase asc.UploadPhase
 	}{
 		{
 			name:      "videoDeliveryState FAILED",
 			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"bad codec"}]},"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`,
 			wantErr:   "VIDEO_INVALID: bad codec",
+			wantPhase: asc.UploadPhaseProcessing,
 		},
 		{
 			name:      "assetDeliveryState FAILED",
 			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"FAILED","errors":[{"code":"UPLOAD_FAILED","description":"corrupt"}]}}}}`,
 			wantErr:   "UPLOAD_FAILED: corrupt",
+			wantPhase: asc.UploadPhaseProcessing,
 		},
 		{
 			name:      "state remains AWAITING_UPLOAD",
 			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`,
 			wantErr:   `delivery state "AWAITING_UPLOAD"`,
+			wantPhase: asc.UploadPhaseCommit,
 		},
 		{
 			name:      "state omitted on both patch and fallback get",
 			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov"}}}`,
 			getBody:   `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov"}}}`,
 			wantErr:   "missing delivery state",
+			wantPhase: asc.UploadPhaseCommit,
 		},
 	}
 
@@ -271,8 +276,8 @@ func TestAssetsPreviewsUploadCommandNoWaitCommitFailuresRollback(t *testing.T) {
 			if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 				t.Fatalf("unmarshal stdout %q: %v", stdout.String(), err)
 			}
-			if len(got.Failures) != 1 || got.Failures[0].FailedPhase != string(asc.UploadPhaseCommit) {
-				t.Fatalf("failures = %+v, want 1 failure with failedPhase=commit", got.Failures)
+			if len(got.Failures) != 1 || got.Failures[0].FailedPhase != string(tc.wantPhase) {
+				t.Fatalf("failures = %+v, want 1 failure with failedPhase=%s", got.Failures, tc.wantPhase)
 			}
 		})
 	}

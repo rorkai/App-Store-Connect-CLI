@@ -991,7 +991,7 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		switch state {
 		case "FAILED":
 			err := fmt.Errorf("preview %s delivery failed: %s", created.Data.ID, formatAssetErrors(stateErrs))
-			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, ""))
+			return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, ""))
 		case "":
 			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("preview %s upload commit not confirmed: missing delivery state", created.Data.ID))
 		case "AWAITING_UPLOAD":
