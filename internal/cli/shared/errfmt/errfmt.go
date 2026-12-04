@@ -235,9 +235,19 @@ var conflictNextSteps = map[string]string{
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
 }
 
+// nameTakenCode is Apple's 409 code for an app name that an app on another
+// developer account already uses.
+const (
+	nameTakenCode     = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+	nameTakenNextStep = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+)
+
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
+	"asc apps rename":          {nameTakenCode: nameTakenNextStep},
+	"asc app-setup info set":   {nameTakenCode: nameTakenNextStep},
+	"asc localizations update": {nameTakenCode: nameTakenNextStep},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 	},
