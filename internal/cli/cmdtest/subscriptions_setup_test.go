@@ -1905,6 +1905,11 @@ func runSubscriptionsSetupPriceFailureCase(t *testing.T, mode subscriptionsSetup
 	wantStderr := ""
 	if runErr != nil {
 		wantStderr = "Error: subscriptions setup: " + result.FailedStep + ": " + result.Error + "\n"
+		// Catches the failure report dropping the next step the root error
+		// renderer gives every other command for a transport failure.
+		if mode == subscriptionsSetupPriceFailureUnappliedEOF || mode == subscriptionsSetupPriceFailureForcedRepairUnchanged {
+			wantStderr += "Hint: Check your network connection and proxy settings (HTTPS_PROXY), then retry.\n"
+		}
 	}
 	if stderr != wantStderr {
 		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
