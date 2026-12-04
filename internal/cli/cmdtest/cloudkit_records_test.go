@@ -12,10 +12,12 @@ import (
 	"encoding/pem"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,6 +205,39 @@ func TestCloudKitRecordsQueryMapsHTTPStatusToExitCode(t *testing.T) {
 	)
 	if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitNotFound {
 		t.Fatalf("exit = %d, want %d (err=%v)", got, rootcmd.ExitNotFound, err)
+	}
+}
+
+// A redirect would resend the signature headers and the body to another host.
+func TestCloudKitRecordsQueryRefusesRedirects(t *testing.T) {
+	setupCloudKitServerKey(t)
+	var otherHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		otherHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "api.apple-cloudkit.com" {
+			return http.DefaultTransport.RoundTrip(req)
+		}
+		resp, err := jsonResponse(http.StatusTemporaryRedirect, `{}`)
+		resp.Header.Set("Location", other.URL+"/database/1/x")
+		return resp, err
+	})
+
+	_, _, err := runRootWithHTTPTransport(t, nil, transport,
+		"cloudkit", "records", "query",
+		"--container", "iCloud.com.example.app",
+		"--environment", "production",
+		"--type", "Article",
+		"--output", "json",
+	)
+	if rootcmd.ExitCodeFromError(err) == rootcmd.ExitSuccess {
+		t.Fatalf("exit = 0, want non-zero on a redirect (err=%v)", err)
+	}
+	if n := otherHits.Load(); n != 0 {
+		t.Fatalf("redirect target received %d request(s), want 0", n)
 	}
 }
 

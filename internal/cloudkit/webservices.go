@@ -68,7 +68,7 @@ func NewClient(keyID string, key *ecdsa.PrivateKey, opts ...ClientOption) (*Clie
 		return nil, fmt.Errorf("%w: key ID and private key are required", ErrServerKey)
 	}
 	c := &Client{
-		httpClient: &http.Client{Timeout: asc.ResolveTimeout()},
+		httpClient: &http.Client{Timeout: asc.ResolveTimeout(), CheckRedirect: refuseRedirect},
 		baseURL:    DefaultWebServicesBaseURL,
 		keyID:      keyID,
 		key:        key,
@@ -86,7 +86,15 @@ func NewClient(keyID string, key *ecdsa.PrivateKey, opts ...ClientOption) (*Clie
 
 // WithTransport sets the HTTP transport.
 func WithTransport(transport http.RoundTripper) ClientOption {
-	return func(c *Client) { c.httpClient = &http.Client{Timeout: c.httpClient.Timeout, Transport: transport} }
+	return func(c *Client) {
+		c.httpClient = &http.Client{Timeout: c.httpClient.Timeout, Transport: transport, CheckRedirect: refuseRedirect}
+	}
+}
+
+// refuseRedirect keeps a redirect from resending the signature headers and
+// the request body to another host; the 3xx is returned as an API error.
+func refuseRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
 }
 
 // WithBaseURL overrides the CloudKit Web Services host.
