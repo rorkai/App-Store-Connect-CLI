@@ -768,6 +768,281 @@ func TestClientDo_SharedRateLimitCooldownReturnsContextErrorOnCancel(t *testing.
 	}
 }
 
+func TestClientDo_SharedRateLimitCooldownFailsFastWhenDeadlineShorterThanWait(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var siblingAttempts atomic.Int32
+	var siblingErr error
+	var elapsed time.Duration
+
+	synctest.Test(t, func(*testing.T) {
+		var firstAttempts atomic.Int32
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				if firstAttempts.Add(1) == 1 {
+					w.Header().Set("Retry-After", "3")
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			case "/v1/apps/sibling":
+				siblingAttempts.Add(1)
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		firstDone := make(chan struct{})
+		go func() {
+			defer close(firstDone)
+			_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+		}()
+
+		synctest.Wait()
+
+		siblingCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		_, siblingErr = client.do(siblingCtx, http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/sibling", nil)
+		elapsed = time.Since(start)
+
+		<-firstDone
+	})
+
+	if siblingErr == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !IsRetryDelayExceeded(siblingErr) {
+		t.Fatalf("expected retry-delay-exceeded error, got %v", siblingErr)
+	}
+	if errors.Is(siblingErr, context.DeadlineExceeded) {
+		t.Fatalf("did not expect context.DeadlineExceeded, got %v", siblingErr)
+	}
+	if got := siblingAttempts.Load(); got != 0 {
+		t.Fatalf("sibling attempts = %d, want 0", got)
+	}
+	if elapsed >= 100*time.Millisecond {
+		t.Fatalf("elapsed = %s, want immediate fail-fast (< 100ms)", elapsed)
+	}
+}
+
+func TestClientDo_SharedRateLimitCooldownPostDoesNotHoldLimiterOrShrinkDeadline(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var postErr error
+	var mutatingSlotsDuringWait int
+	var bulkSlotsDuringWait int
+	var dispatchedAt atomic.Int64
+	var requestRemainingBudget atomic.Int64
+
+	synctest.Test(t, func(*testing.T) {
+		start := time.Now()
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/mutate":
+				dispatchedAt.Store(int64(time.Since(start)))
+				if deadline, ok := r.Context().Deadline(); ok {
+					requestRemainingBudget.Store(int64(time.Until(deadline)))
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		postCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, postErr = client.do(postCtx, http.MethodPost, "https://api.appstoreconnect.apple.com/v1/apps/mutate", strings.NewReader(`{}`))
+		}()
+
+		synctest.Wait()
+		mutatingSlotsDuringWait = len(client.getMutatingRequestLimiter())
+		bulkSlotsDuringWait = len(client.getBulkMutatingRequestLimiter())
+
+		<-done
+	})
+
+	if postErr != nil {
+		t.Fatalf("POST error: %v", postErr)
+	}
+	if mutatingSlotsDuringWait != 0 || bulkSlotsDuringWait != 0 {
+		t.Fatalf("limiter slots held during cooldown = (%d, %d), want (0, 0)", mutatingSlotsDuringWait, bulkSlotsDuringWait)
+	}
+	if got := time.Duration(dispatchedAt.Load()); got < 2*time.Second {
+		t.Fatalf("POST dispatched after %s, want >= 2s", got)
+	}
+	if got := time.Duration(requestRemainingBudget.Load()); got < 4500*time.Millisecond {
+		t.Fatalf("POST requestCtx remaining budget = %s, want >= 4.5s", got)
+	}
+}
+
+func TestClientDo_SharedRateLimitCooldownReWaitsWhenExtended(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "10s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var waiterErr error
+	var waiterDispatchedAt atomic.Int64
+
+	synctest.Test(t, func(*testing.T) {
+		start := time.Now()
+		inflightEntered := make(chan struct{})
+		releaseInflight := make(chan struct{})
+
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/inflight":
+				close(inflightEntered)
+				<-releaseInflight
+				w.Header().Set("Retry-After", "4")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/waiter":
+				waiterDispatchedAt.Store(int64(time.Since(start)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		inflightDone := make(chan struct{})
+		go func() {
+			defer close(inflightDone)
+			_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/inflight", nil)
+		}()
+		<-inflightEntered
+
+		_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		waiterDone := make(chan struct{})
+		go func() {
+			defer close(waiterDone)
+			_, waiterErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/waiter", nil)
+		}()
+
+		synctest.Wait()
+		time.Sleep(time.Second)
+		close(releaseInflight)
+		<-inflightDone
+		<-waiterDone
+	})
+
+	if waiterErr != nil {
+		t.Fatalf("waiter error: %v", waiterErr)
+	}
+	if got := time.Duration(waiterDispatchedAt.Load()); got < 5*time.Second {
+		t.Fatalf("waiter dispatched after %s, want >= 5s after cooldown extension", got)
+	}
+}
+
+func TestClientDoStream_RespectsAndRecordsSharedRateLimitCooldown(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var streamErr, afterErr error
+	var streamDispatchedAt atomic.Int64
+	var afterDispatchedAt atomic.Int64
+
+	synctest.Test(t, func(*testing.T) {
+		start := time.Now()
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/salesReports":
+				streamDispatchedAt.Store(int64(time.Since(start)))
+				w.Header().Set("Retry-After", "2")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/after":
+				afterDispatchedAt.Store(int64(time.Since(start)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		resp, err := client.doStream(context.Background(), "https://api.appstoreconnect.apple.com/v1/salesReports", "application/a-gzip")
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		streamErr = err
+
+		_, afterErr = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/after", nil)
+	})
+
+	if streamErr == nil {
+		t.Fatal("expected 429 error from doStream, got nil")
+	}
+	if afterErr != nil {
+		t.Fatalf("after request error: %v", afterErr)
+	}
+	if got := time.Duration(streamDispatchedAt.Load()); got < 2*time.Second {
+		t.Fatalf("doStream dispatched after %s, want >= 2s", got)
+	}
+	if got := time.Duration(afterDispatchedAt.Load()); got < 4*time.Second {
+		t.Fatalf("after request dispatched after %s, want >= 4s after doStream 429", got)
+	}
+}
+
 func inProcessTransport(handler http.Handler) http.RoundTripper {
 	return roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		recorder := httptest.NewRecorder()

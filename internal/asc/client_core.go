@@ -457,8 +457,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 			return result, nil
 		}
 
-		// Check if error is retryable
-		if !shouldRetry(err) {
+		if IsRetryDelayExceeded(err) || !shouldRetry(err) {
 			return zero, err
 		}
 
@@ -816,14 +815,7 @@ func usesBulkMutatingRequestLimit(ctx context.Context) bool {
 }
 
 func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
-	if retryAfter <= 0 {
-		return
-	}
-	maxDelay := ResolveRetryOptions().MaxDelay
-	if maxDelay <= 0 {
-		maxDelay = DefaultMaxDelay
-	}
-	if retryAfter > maxDelay {
+	if retryAfter <= 0 || retryAfter > ResolveRetryOptions().MaxDelay {
 		return
 	}
 	until := time.Now().Add(retryAfter)
@@ -835,25 +827,38 @@ func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
 }
 
 func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
-	c.rateLimitMu.Lock()
-	until := c.rateLimitUntil
-	c.rateLimitMu.Unlock()
+	for {
+		c.rateLimitMu.Lock()
+		until := c.rateLimitUntil
+		c.rateLimitMu.Unlock()
 
-	wait := time.Until(until)
-	if wait <= 0 {
-		return nil
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+		wait := time.Until(until)
+		if wait <= 0 {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			remaining := time.Until(deadline)
+			if remaining <= wait {
+				cause := &RetryableError{
+					Err:        buildRetryableError(http.StatusTooManyRequests, wait.Round(time.Millisecond), nil),
+					RetryAfter: wait,
+				}
+				return &retryDelayExceededError{err: fmt.Errorf(
+					"rate limited: active cooldown requires waiting %s, which cannot be honored before the context deadline (%s remaining): %w",
+					wait.Round(time.Millisecond), max(remaining, 0).Round(time.Millisecond), cause,
+				)}
+			}
+		}
 
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 }

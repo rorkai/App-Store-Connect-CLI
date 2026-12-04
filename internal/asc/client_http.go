@@ -24,20 +24,23 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
+func (c *Client) validateRequest(ctx context.Context, method, path string) error {
+	if err := validateAPIPath(path); err != nil {
+		return err
+	}
+	if err := readonly.Check(ctx, method, readonly.Target(path)); err != nil {
+		return err
+	}
+	if err := c.validateRequestHost(path); err != nil {
+		return err
+	}
+	return c.validateEnterpriseOperation(ctx, method, path)
+}
+
 // newRequest creates a new HTTP request with JWT authentication and returns the
 // active API key ID paired with the request's token.
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, string, error) {
-	if err := validateAPIPath(path); err != nil {
-		return nil, "", err
-	}
-	if err := readonly.Check(ctx, method, readonly.Target(path)); err != nil {
-		return nil, "", err
-	}
-
-	if err := c.validateRequestHost(path); err != nil {
-		return nil, "", err
-	}
-	if err := c.validateEnterpriseOperation(ctx, method, path); err != nil {
+	if err := c.validateRequest(ctx, method, path); err != nil {
 		return nil, "", err
 	}
 
@@ -365,6 +368,10 @@ func (c *Client) doWithMutatingRequestLimiter(ctx context.Context, request func(
 
 	requestTimeout, hasDeadline := requestTimeoutBudget(ctx)
 
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
+
 	// Ordinary writes take a default-limit slot first, then a slot under the
 	// client-wide ceiling; bulk writes take only the ceiling slot. Bulk writes
 	// never hold a default-limit slot, so the fixed acquisition order cannot
@@ -435,15 +442,18 @@ func deriveMutatingRequestContext(ctx context.Context, requestTimeout time.Durat
 }
 
 func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader, httpClient *http.Client) ([]byte, error) {
+	if err := c.validateRequest(ctx, method, path); err != nil {
+		return nil, err
+	}
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
+
 	start := time.Now()
 	debugSettings := resolveDebugSettings()
 
 	req, keyID, err := c.newRequest(ctx, method, path, body)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := c.waitForRateLimitCooldown(ctx); err != nil {
 		return nil, err
 	}
 
@@ -936,6 +946,12 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {
+	if err := c.validateRequest(ctx, http.MethodGet, path); err != nil {
+		return nil, err
+	}
+	if err := c.waitForRateLimitCooldown(ctx); err != nil {
+		return nil, err
+	}
 	req, _, err := c.newRequest(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err
@@ -949,6 +965,9 @@ func (c *Client) doStream(ctx context.Context, path string, accept string) (*htt
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			c.recordRateLimitCooldown(parseRetryAfterHeader(resp.Header.Get("Retry-After")))
+		}
 		respBody, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
