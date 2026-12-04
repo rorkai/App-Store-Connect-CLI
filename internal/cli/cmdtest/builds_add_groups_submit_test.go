@@ -24,11 +24,11 @@ func registerAddGroupsExternalPreflight(reg *asctest.Registry, externalBuildStat
 
 // registerAddGroupsVersionReviewReads answers the reads for builds of build-1's
 // version in beta app review: the build's app and version, then that version's
-// builds whose submission is waiting for or in review.
+// unexpired builds whose submission is waiting for or in review.
 func registerAddGroupsVersionReviewReads(reg *asctest.Registry, inReviewBody string) {
 	reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"version-1"}}}}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[preReleaseVersion]=version-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "limit=2"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[preReleaseVersion]=version-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[expired]=false", "limit=2"),
 		asctest.JSON(http.StatusOK, inReviewBody))
 }
 
