@@ -37,6 +37,43 @@ type SubscriptionIntroductoryOfferCreateSummaryFailure struct {
 	Error     string `json:"error"`
 }
 
+// SubscriptionIntroductoryOfferBulkFailure records an introductory offer that
+// could not be updated or deleted in a bulk operation.
+type SubscriptionIntroductoryOfferBulkFailure struct {
+	OfferID   string `json:"offerId"`
+	Territory string `json:"territory,omitempty"`
+	Error     string `json:"error"`
+}
+
+// SubscriptionIntroductoryOfferUpdateSummary describes a bulk introductory-offer
+// update operation.
+type SubscriptionIntroductoryOfferUpdateSummary struct {
+	SubscriptionID  string                                     `json:"subscriptionId"`
+	Territories     []string                                   `json:"territories,omitempty"`
+	AllTerritories  bool                                       `json:"allTerritories"`
+	EndDate         string                                     `json:"endDate,omitempty"`
+	DryRun          bool                                       `json:"dryRun"`
+	ContinueOnError bool                                       `json:"continueOnError"`
+	Total           int                                        `json:"total"`
+	Updated         int                                        `json:"updated"`
+	Failed          int                                        `json:"failed"`
+	Failures        []SubscriptionIntroductoryOfferBulkFailure `json:"failures,omitempty"`
+}
+
+// SubscriptionIntroductoryOfferDeleteSummary describes a bulk introductory-offer
+// delete operation.
+type SubscriptionIntroductoryOfferDeleteSummary struct {
+	SubscriptionID  string                                     `json:"subscriptionId"`
+	Territories     []string                                   `json:"territories,omitempty"`
+	AllTerritories  bool                                       `json:"allTerritories"`
+	DryRun          bool                                       `json:"dryRun"`
+	ContinueOnError bool                                       `json:"continueOnError"`
+	Total           int                                        `json:"total"`
+	Deleted         int                                        `json:"deleted"`
+	Failed          int                                        `json:"failed"`
+	Failures        []SubscriptionIntroductoryOfferBulkFailure `json:"failures,omitempty"`
+}
+
 func subscriptionGroupsRows(resp *SubscriptionGroupsResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Reference Name"}
 	rows := make([][]string, 0, len(resp.Data))
@@ -335,6 +372,54 @@ func subscriptionIntroductoryOfferCreateSummaryFailureRows(summary *Subscription
 		rows = append(rows, []string{failure.Territory, failure.Error})
 	}
 	return []string{"Failed Territory", "Error"}, rows
+}
+
+func subscriptionIntroductoryOfferUpdateSummaryRows(summary *SubscriptionIntroductoryOfferUpdateSummary) ([]string, [][]string) {
+	headers := []string{"Subscription ID"}
+	row := []string{summary.SubscriptionID}
+	if len(summary.Territories) > 0 {
+		headers = append(headers, "Territories")
+		row = append(row, strings.Join(summary.Territories, ","))
+	}
+	if summary.EndDate != "" {
+		headers = append(headers, "End Date")
+		row = append(row, summary.EndDate)
+	}
+	headers = append(headers, "Dry Run", "Total", "Updated", "Failed")
+	row = append(
+		row,
+		fmt.Sprintf("%t", summary.DryRun),
+		fmt.Sprintf("%d", summary.Total),
+		fmt.Sprintf("%d", summary.Updated),
+		fmt.Sprintf("%d", summary.Failed),
+	)
+	return headers, [][]string{row}
+}
+
+func subscriptionIntroductoryOfferDeleteSummaryRows(summary *SubscriptionIntroductoryOfferDeleteSummary) ([]string, [][]string) {
+	headers := []string{"Subscription ID"}
+	row := []string{summary.SubscriptionID}
+	if len(summary.Territories) > 0 {
+		headers = append(headers, "Territories")
+		row = append(row, strings.Join(summary.Territories, ","))
+	}
+	headers = append(headers, "Dry Run", "Total", "Deleted", "Failed")
+	row = append(
+		row,
+		fmt.Sprintf("%t", summary.DryRun),
+		fmt.Sprintf("%d", summary.Total),
+		fmt.Sprintf("%d", summary.Deleted),
+		fmt.Sprintf("%d", summary.Failed),
+	)
+	return headers, [][]string{row}
+}
+
+func subscriptionIntroductoryOfferBulkFailureRows(failures []SubscriptionIntroductoryOfferBulkFailure) ([]string, [][]string) {
+	rows := make([][]string, 0, len(failures))
+	for _, failure := range failures {
+		rows = append(rows, []string{failure.OfferID, failure.Territory, failure.Error})
+	}
+	return []string{"Failed Offer ID", "Territory", "Error"}, rows
 }
 
 func subscriptionPriceRelationshipIDs(raw json.RawMessage) (string, string, error) {

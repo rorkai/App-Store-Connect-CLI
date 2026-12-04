@@ -231,6 +231,45 @@ func TestPrintMarkdown_SubscriptionIntroductoryOfferCreateSummary(t *testing.T) 
 	}
 }
 
+func TestPrintTableAndMarkdown_SubscriptionIntroductoryOfferUpdateAndDeleteSummaries(t *testing.T) {
+	updateSummary := &SubscriptionIntroductoryOfferUpdateSummary{
+		SubscriptionID: "sub-1",
+		Territories:    []string{"USA", "GBR"},
+		EndDate:        "2026-06-01",
+		DryRun:         false,
+		Total:          2,
+		Updated:        1,
+		Failed:         1,
+		Failures: []SubscriptionIntroductoryOfferBulkFailure{{
+			OfferID:   "offer-gbr",
+			Territory: "GBR",
+			Error:     "conflict",
+		}},
+	}
+
+	tableOut := captureStdout(t, func() error { return PrintTable(updateSummary) })
+	for _, want := range []string{"Subscription ID", "sub-1", "USA,GBR", "2026-06-01", "Updated", "Failed Offer ID", "offer-gbr", "conflict"} {
+		if !strings.Contains(tableOut, want) {
+			t.Fatalf("update table missing %q: %s", want, tableOut)
+		}
+	}
+
+	deleteSummary := &SubscriptionIntroductoryOfferDeleteSummary{
+		SubscriptionID: "sub-1",
+		AllTerritories: true,
+		DryRun:         true,
+		Total:          3,
+		Deleted:        3,
+	}
+
+	mdOut := captureStdout(t, func() error { return PrintMarkdown(deleteSummary) })
+	for _, want := range []string{"Subscription ID", "sub-1", "Dry Run", "true", "Deleted", "3"} {
+		if !strings.Contains(mdOut, want) {
+			t.Fatalf("delete markdown missing %q: %s", want, mdOut)
+		}
+	}
+}
+
 func TestPrintTable_SubscriptionGracePeriod(t *testing.T) {
 	resp := &SubscriptionGracePeriodResponse{
 		Data: Resource[SubscriptionGracePeriodAttributes]{

@@ -36,7 +36,7 @@ func TestSubscriptionsUsageErrorsWriteToDepsStderr(t *testing.T) {
 		{[]string{"retention-messages", "list", "--app", "A1", "--subscription-fields", "name"}, "Error: subscriptions retention-messages list: --subscription-fields requires --include subscriptions\n"},
 		{[]string{"review", "screenshots", "view", "--screenshot-id", "X1", "--subscription-fields", "bogus"}, "Error: --subscription-fields must be one of: "},
 		{[]string{"review", "app-store-screenshot", "view", "--subscription-id", "S1", "--subscription-fields", "bogus"}, "Error: --subscription-fields must be one of: "},
-		{[]string{"offers", "introductory", "delete"}, "Error: --id is required\n"},
+		{[]string{"offers", "introductory", "delete"}, "Error: --id or --subscription-id is required\n"},
 		{[]string{"offers", "promotional", "delete"}, "Error: --id is required\n"},
 		{[]string{"offers", "promotional", "prices"}, "Error: --id is required\n"},
 		{[]string{"offers", "offer-codes", "one-time-codes", "list"}, "Error: --offer-code-id is required\n"},

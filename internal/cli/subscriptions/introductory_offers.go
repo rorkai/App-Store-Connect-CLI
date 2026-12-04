@@ -2,12 +2,9 @@ package subscriptions
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -274,6 +271,7 @@ func newSubscriptionsIntroductoryOffersCreateCommand(d *shared.Deps) *ffcli.Comm
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
 	dryRun := fs.Bool("dry-run", false, "Print a summary without creating offers; single-territory mode makes no network requests")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue creating offers after a territory fails")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for --all-territories (1-%d)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -378,6 +376,10 @@ Timeouts:
 				}
 			}
 
+			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+				return err
+			}
+
 			if err := d.RequireAppForStableSelector(d.ResolveAppID(*appID), id, "--subscription-id"); err != nil {
 				return err
 			}
@@ -430,6 +432,7 @@ Timeouts:
 					attrs,
 					*dryRun,
 					*continueOnError,
+					*workers,
 					*output.Output,
 					*output.Pretty,
 				)
@@ -485,166 +488,8 @@ func summarizeSubscriptionIntroductoryOfferCreateDryRun(d *shared.Deps,
 	return d.PrintOutput(summary, output, pretty)
 }
 
-func createSubscriptionIntroductoryOffersForAllTerritories(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	subscriptionID string,
-	attrs asc.SubscriptionIntroductoryOfferCreateAttributes,
-	dryRun bool,
-	continueOnError bool,
-	output string,
-	pretty bool,
-) error {
-	availabilityID, territories, err := fetchIntroductoryOfferAvailabilityTerritories(ctx, d, client, subscriptionID)
-	if err != nil {
-		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
-	}
-
-	existing, err := fetchIntroductoryOfferTerritories(ctx, d, client, subscriptionID, attrs.TargetSubscriptionPlanType)
-	if err != nil {
-		return fmt.Errorf("subscriptions introductory-offers create: %w", err)
-	}
-
-	summary := &asc.SubscriptionIntroductoryOfferCreateSummary{
-		SubscriptionID:  subscriptionID,
-		AvailabilityID:  availabilityID,
-		AllTerritories:  true,
-		DryRun:          dryRun,
-		ContinueOnError: continueOnError,
-		Total:           len(territories),
-	}
-
-	// The first failure supplies the exit code and outcome, unless a read-only
-	// refusal occurred, which keeps its own exit code.
-	var operationErr, refused, firstFailure error
-	rateLimited := 0
-	for _, territoryID := range territories {
-		if _, ok := existing[territoryID]; ok {
-			appendSubscriptionIntroductoryOfferCreateBulkSkip(summary, territoryID, "introductory offer already exists for territory")
-			continue
-		}
-
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			appendSubscriptionIntroductoryOfferCreateBulkFailure(summary, territoryID, ctxErr)
-			operationErr = ctxErr
-			break
-		}
-
-		if dryRun {
-			summary.Created++
-			continue
-		}
-
-		createCtx, createCancel := d.Timeout(ctx)
-		_, err := client.CreateSubscriptionIntroductoryOffer(createCtx, subscriptionID, attrs, territoryID, "")
-		createCancel()
-		if err != nil {
-			appendSubscriptionIntroductoryOfferCreateBulkFailure(summary, territoryID, err)
-			refused = shared.KeepReadOnlyRefusal(refused, err)
-			if firstFailure == nil {
-				firstFailure = err
-			}
-			if isSubscriptionIntroductoryOfferRateLimited(err) {
-				rateLimited++
-			}
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				operationErr = ctxErr
-				break
-			}
-			if !continueOnError {
-				break
-			}
-			continue
-		}
-
-		summary.Created++
-	}
-
-	if err := d.PrintOutput(summary, output, pretty); err != nil {
-		return err
-	}
-	if operationErr != nil {
-		return shared.NewReportedError(fmt.Errorf("subscriptions introductory-offers create: operation stopped: %w", operationErr))
-	}
-	if summary.Failed > 0 {
-		cause := refused
-		if cause == nil {
-			cause = firstFailure
-		}
-		err := fmt.Errorf("subscriptions introductory-offers create: %d territor%s failed", summary.Failed, pluralizeIntroductoryOfferCreateTerritories(summary.Failed))
-		if rateLimited > 0 {
-			hinted := &shared.HintedError{
-				Err:  err,
-				Hint: fmt.Sprintf("App Store Connect rate-limited %d territor%s; rerun the same command later. Territories that already have an introductory offer are skipped.", rateLimited, pluralizeIntroductoryOfferCreateTerritories(rateLimited)),
-			}
-			return shared.WithJSONRecoveryHint(shared.NewReportedError(shared.NewErrorWithCause(hinted, cause)),
-				"Inspect the territory results. After rate limiting clears, repeat the same all-territories command to continue; existing offers are skipped for the selected plan.")
-		}
-		return shared.NewReportedError(shared.NewErrorWithCause(err, cause))
-	}
-	return nil
-}
-
-// isSubscriptionIntroductoryOfferRateLimited reports whether App Store Connect
-// refused a create with HTTP 429, after the client's own retries ran out.
-func isSubscriptionIntroductoryOfferRateLimited(err error) bool {
-	var statusErr interface{ HTTPStatusCode() int }
-	return errors.As(err, &statusErr) && statusErr.HTTPStatusCode() == http.StatusTooManyRequests
-}
-
 func contextWithSubscriptionIntroductoryOfferCreateTimeout(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
 	return d.ResolvedTimeout(ctx, subscriptionIntroductoryOfferCreateTimeout)
-}
-
-func fetchIntroductoryOfferAvailabilityTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string) (string, []string, error) {
-	availabilityCtx, availabilityCancel := d.Timeout(ctx)
-	availability, err := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionID)
-	availabilityCancel()
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to fetch subscription availability: %w", err)
-	}
-
-	availabilityID := strings.TrimSpace(availability.Data.ID)
-	if availabilityID == "" {
-		return "", nil, fmt.Errorf("subscription availability readback returned empty id")
-	}
-
-	territoriesCtx, territoriesCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionAvailabilityAvailableTerritories(territoriesCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
-	territoriesCancel()
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to fetch subscription availability territories: %w", err)
-	}
-
-	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionAvailabilityAvailableTerritories(pageCtx, availabilityID, asc.NextURL[asc.SubscriptionAvailabilityTerritoriesOption](nextURL))
-	})
-	if err != nil {
-		return "", nil, fmt.Errorf("paginate subscription availability territories: %w", err)
-	}
-
-	typed, ok := allPages.(*asc.TerritoriesResponse)
-	if !ok {
-		return "", nil, fmt.Errorf("unexpected subscription availability territories response type %T", allPages)
-	}
-
-	territories := make([]string, 0, len(typed.Data))
-	seen := make(map[string]struct{}, len(typed.Data))
-	for _, territory := range typed.Data {
-		id := strings.ToUpper(strings.TrimSpace(territory.ID))
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		territories = append(territories, id)
-	}
-	return availabilityID, territories, nil
 }
 
 // withIntroductoryOfferExistsHint names the existing offer and the commands
@@ -672,147 +517,47 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	}, recovery)
 }
 
-// fetchIntroductoryOfferTerritories returns the territories that already have an
-// offer, each with one of its offer IDs. With a target plan type, offers known
-// to target the other plan don't count.
-func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string]string, error) {
-	offersCtx, offersCancel := d.Timeout(ctx)
-	firstPage, err := client.GetSubscriptionIntroductoryOffers(offersCtx, subscriptionID, asc.Limit[asc.SubscriptionIntroductoryOffersOption](200))
-	offersCancel()
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch existing introductory offers: %w", err)
-	}
-
-	allPages, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
-		return client.GetSubscriptionIntroductoryOffers(pageCtx, subscriptionID, asc.NextURL[asc.SubscriptionIntroductoryOffersOption](nextURL))
-	})
-	if err != nil {
-		return nil, fmt.Errorf("paginate existing introductory offers: %w", err)
-	}
-
-	typed, ok := allPages.(*asc.SubscriptionIntroductoryOffersResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected introductory offers response type %T", allPages)
-	}
-
-	existing := make(map[string]string, len(typed.Data))
-	for _, offer := range typed.Data {
-		existingPlanType := offer.Attributes.TargetSubscriptionPlanType
-		if targetPlanType != "" && existingPlanType != "" && existingPlanType != targetPlanType {
-			continue
-		}
-		territoryID := introductoryOfferTerritoryID(offer)
-		if territoryID == "" {
-			continue
-		}
-		if _, ok := existing[territoryID]; !ok {
-			existing[territoryID] = offer.ID
-		}
-	}
-	return existing, nil
-}
-
-func introductoryOfferTerritoryID(offer asc.Resource[asc.SubscriptionIntroductoryOfferAttributes]) string {
-	if len(offer.Relationships) != 0 {
-		var relationships struct {
-			Territory *struct {
-				Data struct {
-					ID string `json:"id"`
-				} `json:"data"`
-			} `json:"territory"`
-		}
-		if err := json.Unmarshal(offer.Relationships, &relationships); err == nil && relationships.Territory != nil {
-			if territoryID := strings.ToUpper(strings.TrimSpace(relationships.Territory.Data.ID)); territoryID != "" {
-				return territoryID
-			}
-		}
-	}
-	return introductoryOfferTerritoryIDFromEncodedID(offer.ID)
-}
-
-func introductoryOfferTerritoryIDFromEncodedID(id string) string {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return ""
-	}
-
-	decoded, err := base64.RawURLEncoding.DecodeString(id)
-	if err != nil {
-		decoded, err = base64.StdEncoding.DecodeString(id)
-		if err != nil {
-			return ""
-		}
-	}
-
-	// ASC currently omits territory relationships from introductory offer lists,
-	// but the opaque offer ID contains the App Store territory code under "i".
-	var payload struct {
-		Territory string `json:"i"`
-	}
-	if err := json.Unmarshal(decoded, &payload); err != nil {
-		return ""
-	}
-
-	territoryID, err := ascterritory.Normalize(payload.Territory)
-	if err != nil {
-		return strings.ToUpper(strings.TrimSpace(payload.Territory))
-	}
-	return territoryID
-}
-
-func appendSubscriptionIntroductoryOfferCreateBulkSkip(summary *asc.SubscriptionIntroductoryOfferCreateSummary, territoryID, reason string) {
-	if summary == nil {
-		return
-	}
-	summary.Skipped++
-	summary.Skips = append(summary.Skips, asc.SubscriptionIntroductoryOfferCreateSummarySkip{
-		Territory: territoryID,
-		Reason:    reason,
-	})
-}
-
-func appendSubscriptionIntroductoryOfferCreateBulkFailure(summary *asc.SubscriptionIntroductoryOfferCreateSummary, territoryID string, err error) {
-	if summary == nil || err == nil {
-		return
-	}
-	summary.Failed++
-	summary.Failures = append(summary.Failures, asc.SubscriptionIntroductoryOfferCreateSummaryFailure{
-		Territory: territoryID,
-		Error:     err.Error(),
-	})
-}
-
-func pluralizeIntroductoryOfferCreateTerritories(n int) string {
-	if n == 1 {
-		return "y"
-	}
-	return "ies"
-}
-
 // newSubscriptionsIntroductoryOffersUpdateCommand returns the introductory offers update subcommand.
 func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("introductory-offers update", flag.ExitOnError)
 
 	offerID := shared.BindResourceIDFlag(fs, "id", "subscriptionIntroductoryOffers", "Introductory offer ID")
+	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
+	appID := addSubscriptionLookupAppFlag(fs)
+	allTerritories := fs.Bool("all-territories", false, "Update introductory offers across all territories for the subscription (requires --subscription-id)")
+	territory := fs.String("territory", "", "Territories to update (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
 	endDate := fs.String("end-date", "", "End date (YYYY-MM-DD)")
+	dryRun := fs.Bool("dry-run", false, "Preview bulk updates without modifying offers (requires --subscription-id)")
+	confirm := fs.Bool("confirm", false, "Confirm bulk updates (required with --subscription-id unless --dry-run)")
+	continueOnError := fs.Bool("continue-on-error", true, "Continue updating offers after an offer fails")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk updates (1-%d)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "update",
 		ShortUsage: "asc subscriptions introductory-offers update [flags]",
 		ShortHelp:  "Update an introductory offer.",
-		LongHelp: `Update an introductory offer.
+		LongHelp: `Update an introductory offer or bulk-update offers for a subscription.
 
 Examples:
-  asc subscriptions introductory-offers update --id "OFFER_ID" --end-date "2026-02-01"`,
+  asc subscriptions introductory-offers update --id "OFFER_ID" --end-date "2026-02-01"
+  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --all-territories --end-date "2026-06-01" --confirm
+  asc subscriptions introductory-offers update --subscription-id "SUB_ID" --territory USA,GBR --end-date "2026-06-01" --dry-run`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*offerID)
-			if id == "" {
-				return d.RequiredFlag("--id")
+			subID := strings.TrimSpace(*subscriptionID)
+			if id != "" && subID != "" {
+				return d.UsageError("--id and --subscription-id are mutually exclusive")
+			}
+			if id == "" && subID == "" {
+				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+			}
+			if id != "" {
+				if err := validateIntroductoryOfferSingleModeFlags(d, fs, true); err != nil {
+					return err
+				}
 			}
 			if strings.TrimSpace(*endDate) == "" {
 				return d.UpdateFlagRequired(fs, endDate)
@@ -824,51 +569,143 @@ Examples:
 				return flag.ErrHelp
 			}
 
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers update: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
 			attrs := asc.SubscriptionIntroductoryOfferUpdateAttributes{
 				EndDate: &normalizedEndDate,
 			}
 
-			resp, err := client.UpdateSubscriptionIntroductoryOffer(requestCtx, id, attrs)
-			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers update: failed to update: %w", err)
+			if id != "" {
+				client, err := d.Client()
+				if err != nil {
+					return fmt.Errorf("subscriptions introductory-offers update: %w", err)
+				}
+
+				requestCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+
+				resp, err := client.UpdateSubscriptionIntroductoryOffer(requestCtx, id, attrs)
+				if err != nil {
+					return fmt.Errorf("subscriptions introductory-offers update: failed to update: %w", err)
+				}
+
+				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+				return err
+			}
+			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)
+			if err != nil {
+				return err
+			}
+			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+				return err
+			}
+			if err := d.RequireAppForStableSelector(d.ResolveAppID(*appID), subID, "--subscription-id"); err != nil {
+				return err
+			}
+
+			return executeBulkIntroductoryOfferUpdate(ctx, d, introductoryOfferBulkUpdateOptions{
+				subscriptionID:      subID,
+				appID:               *appID,
+				selectedTerritories: selectedTerritories,
+				allTerritories:      *allTerritories,
+				endDate:             normalizedEndDate,
+				dryRun:              *dryRun,
+				continueOnError:     *continueOnError,
+				workers:             *workers,
+				output:              *output.Output,
+				pretty:              *output.Pretty,
+			}, attrs)
 		},
 	}
 }
 
 // newSubscriptionsIntroductoryOffersDeleteCommand returns the introductory offers delete subcommand.
 func newSubscriptionsIntroductoryOffersDeleteCommand(d *shared.Deps) *ffcli.Command {
-	command := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
-		Deps:        d,
-		FlagSetName: "introductory-offers delete",
-		Name:        "delete",
-		ShortUsage:  "asc subscriptions introductory-offers delete --id \"OFFER_ID\" --confirm",
-		ShortHelp:   "Delete an introductory offer.",
-		LongHelp: `Delete an introductory offer.
+	fs := d.NewFlagSet("introductory-offers delete", flag.ExitOnError)
+
+	offerID := shared.BindResourceIDFlag(fs, "id", "subscriptionIntroductoryOffers", "Introductory offer ID")
+	shared.BindFlagAlias(fs, "offer-id", "id")
+	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
+	appID := addSubscriptionLookupAppFlag(fs)
+	allTerritories := fs.Bool("all-territories", false, "Delete introductory offers across all territories for the subscription (requires --subscription-id)")
+	territory := fs.String("territory", "", "Territories to delete (comma-separated; alpha-2, alpha-3, or English name; requires --subscription-id)")
+	dryRun := fs.Bool("dry-run", false, "Preview bulk deletions without deleting offers (requires --subscription-id)")
+	confirm := fs.Bool("confirm", false, "Confirm deletion (required unless --dry-run in bulk mode)")
+	continueOnError := fs.Bool("continue-on-error", true, "Continue deleting offers after an offer fails")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests for bulk deletions (1-%d)", asc.BulkMutatingRequestLimit))
+	output := d.BindOutputFlags(fs)
+
+	return &ffcli.Command{
+		Name:       "delete",
+		ShortUsage: "asc subscriptions introductory-offers delete [flags]",
+		ShortHelp:  "Delete an introductory offer.",
+		LongHelp: `Delete an introductory offer or bulk-delete offers for a subscription.
 
 Examples:
-  asc subscriptions introductory-offers delete --id "OFFER_ID" --confirm`,
-		IDFlag:             "id",
-		IDUsage:            "Introductory offer ID",
-		IDType:             "subscriptionIntroductoryOffers",
-		RequiredDiagnostic: true,
-		Delete: func(ctx context.Context, client *asc.Client, id string) error {
-			return client.DeleteSubscriptionIntroductoryOffer(ctx, id)
+  asc subscriptions introductory-offers delete --id "OFFER_ID" --confirm
+  asc subscriptions introductory-offers delete --subscription-id "SUB_ID" --all-territories --confirm
+  asc subscriptions introductory-offers delete --subscription-id "SUB_ID" --territory USA,GBR --dry-run`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			id := strings.TrimSpace(*offerID)
+			subID := strings.TrimSpace(*subscriptionID)
+			if id != "" && subID != "" {
+				return d.UsageError("--id and --subscription-id are mutually exclusive")
+			}
+			if id == "" && subID == "" {
+				return shared.WithDiagnostic(d.UsageError("--id or --subscription-id is required"), shared.DiagnosticRequiredInputMissing, "")
+			}
+
+			if id != "" {
+				if err := validateIntroductoryOfferSingleModeFlags(d, fs, false); err != nil {
+					return err
+				}
+				if err := d.RequireConfirm(*confirm); err != nil {
+					return err
+				}
+
+				client, err := d.Client()
+				if err != nil {
+					return fmt.Errorf("subscriptions introductory-offers delete: %w", err)
+				}
+
+				requestCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+
+				if err := client.DeleteSubscriptionIntroductoryOffer(requestCtx, id); err != nil {
+					return fmt.Errorf("subscriptions introductory-offers delete: failed to delete: %w", err)
+				}
+
+				return d.PrintOutput(&asc.AssetDeleteResult{ID: id, Deleted: true}, *output.Output, *output.Pretty)
+			}
+
+			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
+				return err
+			}
+			selectedTerritories, err := validateIntroductoryOfferBulkTerritorySelector(d, fs, *territory, *allTerritories)
+			if err != nil {
+				return err
+			}
+			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+				return err
+			}
+			if err := d.RequireAppForStableSelector(d.ResolveAppID(*appID), subID, "--subscription-id"); err != nil {
+				return err
+			}
+
+			return executeBulkIntroductoryOfferDelete(ctx, d, introductoryOfferBulkDeleteOptions{
+				subscriptionID:      subID,
+				appID:               *appID,
+				selectedTerritories: selectedTerritories,
+				allTerritories:      *allTerritories,
+				dryRun:              *dryRun,
+				continueOnError:     *continueOnError,
+				workers:             *workers,
+				output:              *output.Output,
+				pretty:              *output.Pretty,
+			})
 		},
-		Result: func(id string) any {
-			return &asc.AssetDeleteResult{ID: id, Deleted: true}
-		},
-	})
-	shared.BindFlagAlias(command.FlagSet, "offer-id", "id")
-	return command
+	}
 }
