@@ -251,6 +251,12 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 	},
+	"asc iap versions create": {
+		"STATE_ERROR.ALREADY_EXISTS": "An in-app purchase has one version in progress at a time. Inspect the version Apple names with `asc iap versions view --version-id VERSION_ID` and change that version instead of creating another.",
+	},
+	"asc subscriptions versions create": {
+		"STATE_ERROR.ALREADY_EXISTS": "A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
+	},
 }
 
 func conflictNextStep(path string, err error) string {

@@ -25,6 +25,11 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 
 	const reviewItemBody = `{"data":{"type":"reviewSubmissionItems","relationships":{"reviewSubmission":{"data":{"type":"reviewSubmissions","id":"sub-1"}},"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`
 
+	// Apple's code and title when an in-app purchase or subscription already
+	// has an in-flight version, observed live on POST /v1/inAppPurchaseVersions
+	// and POST /v1/subscriptionVersions.
+	const inflightVersionBody = `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS","title":"Version already exists.","detail":"Apple conflict detail."}]}`
+
 	tests := []struct {
 		args                []string
 		lookupTester        bool
@@ -53,6 +58,18 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			request:  asctest.POST("/v1/appCustomProductPageLocalizations/loc-1/relationships/searchKeywords").JSONBody(`{"data":[{"type":"appKeywords","id":"alpha"}]}`),
 			body:     `{"errors":[{"status":"409","code":"STATE_ERROR.NO_RELEASED_LOCALIZATION","title":"The request cannot be fulfilled because of the state of another resource.","detail":"Apple conflict detail."}]}`,
 			wantHint: "Hint: Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+		},
+		{
+			args:     []string{"iap", "versions", "create", "--iap-id", "iap-1"},
+			request:  asctest.POST("/v1/inAppPurchaseVersions").JSONBody(`{"data":{"type":"inAppPurchaseVersions","relationships":{"inAppPurchase":{"data":{"type":"inAppPurchases","id":"iap-1"}}}}}`),
+			body:     inflightVersionBody,
+			wantHint: "Hint: An in-app purchase has one version in progress at a time. Inspect the version Apple names with `asc iap versions view --version-id VERSION_ID` and change that version instead of creating another.",
+		},
+		{
+			args:     []string{"subscriptions", "versions", "create", "--subscription-id", "100000002"},
+			request:  asctest.POST("/v1/subscriptionVersions").JSONBody(`{"data":{"type":"subscriptionVersions","relationships":{"subscription":{"data":{"type":"subscriptions","id":"100000002"}}}}}`),
+			body:     inflightVersionBody,
+			wantHint: "Hint: A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
 		},
 		{
 			args:     []string{"review", "items", "add", "--submission", "sub-1", "--item-type", "appStoreVersions", "--item-id", "version-1"},
