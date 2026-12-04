@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -89,7 +90,14 @@ Examples:
 			if err != nil {
 				if asc.IsMissingResourceOfType(err, "inAppPurchaseAvailabilities") {
 					safeIAPID := asc.SanitizeTerminalText(iapValue)
-					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set --iap-id %s --territories \"USA\"\n", safeIAPID, safeIAPID)
+					appArg := ""
+					if appValue := strings.TrimSpace(d.ResolveAppID(*appID)); appValue != "" {
+						if !shared.IsNumericAppID(appValue) {
+							appValue = strconv.Quote(appValue)
+						}
+						appArg = "--app " + asc.SanitizeTerminalText(appValue) + " "
+					}
+					fmt.Fprintf(d.IO.ErrOut, "In-app purchase %s has no availability configured yet; create it with: asc iap pricing availability set %s--iap-id %s --territories \"USA\"\n", safeIAPID, appArg, safeIAPID)
 					return shared.NewNotConfiguredReportedError(fmt.Errorf("iap pricing availability view: in-app purchase %q has no availability configured", iapValue))
 				}
 				return fmt.Errorf("iap pricing availability view: failed to fetch: %w", err)
