@@ -376,6 +376,9 @@ Timeouts:
 				}
 			}
 
+			if !useAllTerritories && flagWasProvided(fs, "workers") {
+				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories"), shared.DiagnosticConflictingInput, "--workers")
+			}
 			if err := validateIntroductoryOfferWorkers(d, *workers); err != nil {
 				return err
 			}

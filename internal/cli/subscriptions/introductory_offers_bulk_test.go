@@ -883,22 +883,130 @@ func TestIntroductoryBulkUpdateAndDeleteReadOnlyAndRateLimitHints(t *testing.T) 
 		})
 	}
 
-	t.Run("read-only refusal keeps precedence over operationErr", func(t *testing.T) {
-		err := formatBulkIntroductoryOfferError(
-			"subscriptions introductory-offers update",
-			"offer",
-			"offers",
-			"",
-			"Inspect the offer results.",
-			introductoryOfferBulkResult{
-				failures:     []introductoryOfferBulkFailureItem{{index: 0, err: readonly.ErrRefused}},
-				operationErr: context.Canceled,
-				refused:      readonly.ErrRefused,
-				firstFailure: readonly.ErrRefused,
-			},
-		)
+	t.Run("read-only refusal keeps precedence over cancellation", func(t *testing.T) {
+		t.Setenv(readonly.EnvVar, "1")
+		var fetched atomic.Bool
+		var mutatingCalls atomic.Int32
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers" {
+				fetched.Store(true)
+				return introJSONResp(http.StatusOK, offersBody), nil
+			}
+			mutatingCalls.Add(1)
+			return introJSONResp(http.StatusOK, `{}`), nil
+		})
+
+		execCtx, execCancel := context.WithCancel(context.Background())
+		defer execCancel()
+
+		d, _ := newIntroBulkTestDeps(t, rt)
+		baseTimeout := d.Timeout
+		d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+			reqCtx, reqCancel := baseTimeout(ctx)
+			if fetched.Load() {
+				return reqCtx, func() {
+					reqCancel()
+					execCancel()
+				}
+			}
+			return reqCtx, reqCancel
+		}
+
+		cmd := newSubscriptionsIntroductoryOffersUpdateCommand(d)
+		if err := cmd.FlagSet.Parse([]string{
+			"--subscription-id", "8000000001",
+			"--all-territories",
+			"--end-date", "2026-06-01",
+			"--confirm",
+			"--workers", "1",
+			"--output", "json",
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		err := cmd.Exec(execCtx, nil)
 		if !errors.Is(err, readonly.ErrRefused) {
 			t.Fatalf("err = %v, want errors.Is(readonly.ErrRefused)", err)
 		}
+		if !strings.Contains(err.Error(), "operation stopped") {
+			t.Fatalf("err = %v, want cancellation context preserved", err)
+		}
+		if got := mutatingCalls.Load(); got != 0 {
+			t.Fatalf("expected 0 mutating HTTP calls in read-only mode, got %d", got)
+		}
 	})
+}
+
+func TestIntroductoryCreateRejectsWorkersWithoutAllTerritories(t *testing.T) {
+	d, stderr := newSubscriptionsTestDeps()
+	cmd := newSubscriptionsIntroductoryOffersCreateCommand(d)
+	if err := cmd.FlagSet.Parse([]string{
+		"--subscription-id", "8000000001",
+		"--offer-duration", "ONE_MONTH",
+		"--offer-mode", "FREE_TRIAL",
+		"--number-of-periods", "1",
+		"--territory", "USA",
+		"--workers", "4",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	err := cmd.Exec(context.Background(), nil)
+	assertUsageError(t, err, stderr.String(), "--workers requires --all-territories")
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticConflictingInput {
+		t.Fatalf("diagnostic = %+v (ok=%t), want %q", diag, ok, shared.DiagnosticConflictingInput)
+	}
+}
+
+func TestIntroductoryBulkUpdateAndDeleteRejectUnmatchedTerritories(t *testing.T) {
+	const offersBody = `{"data":[` +
+		`{"type":"subscriptionIntroductoryOffers","id":"offer-usa","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}` +
+		`],"links":{}}`
+
+	tests := []struct {
+		name          string
+		isUpdate      bool
+		args          []string
+		wantErrSubstr string
+	}{
+		{
+			name:          "update",
+			isUpdate:      true,
+			args:          []string{"--subscription-id", "8000000001", "--territory", "USA,FRA", "--end-date", "2026-06-01", "--confirm", "--output", "json"},
+			wantErrSubstr: "introductory offer not found for territories: FRA",
+		},
+		{
+			name:          "delete",
+			args:          []string{"--subscription-id", "8000000001", "--territory", "USA,FRA", "--confirm", "--output", "json"},
+			wantErrSubstr: "introductory offer not found for territories: FRA",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var mutatingCalls atomic.Int32
+			rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers" {
+					return introJSONResp(http.StatusOK, offersBody), nil
+				}
+				mutatingCalls.Add(1)
+				return introJSONResp(http.StatusOK, `{}`), nil
+			})
+
+			d, _ := newIntroBulkTestDeps(t, rt)
+			cmd := newSubscriptionsIntroductoryOffersDeleteCommand(d)
+			if tc.isUpdate {
+				cmd = newSubscriptionsIntroductoryOffersUpdateCommand(d)
+			}
+			if err := cmd.FlagSet.Parse(tc.args); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErrSubstr) {
+				t.Fatalf("err = %v, want substring %q", err, tc.wantErrSubstr)
+			}
+			if got := mutatingCalls.Load(); got != 0 {
+				t.Fatalf("expected 0 mutating HTTP calls when territory is unmatched, got %d", got)
+			}
+		})
+	}
 }

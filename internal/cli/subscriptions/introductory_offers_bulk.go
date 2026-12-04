@@ -617,8 +617,10 @@ func fetchIntroductoryOfferTargets(ctx context.Context, d *shared.Deps, client *
 	}
 
 	var filterSet map[string]struct{}
+	var matched map[string]struct{}
 	if len(selectedTerritories) > 0 {
 		filterSet = make(map[string]struct{}, len(selectedTerritories))
+		matched = make(map[string]struct{}, len(selectedTerritories))
 		for _, t := range selectedTerritories {
 			filterSet[t] = struct{}{}
 		}
@@ -631,11 +633,23 @@ func fetchIntroductoryOfferTargets(ctx context.Context, d *shared.Deps, client *
 			if _, ok := filterSet[terr]; !ok {
 				continue
 			}
+			matched[terr] = struct{}{}
 		}
 		targets = append(targets, introductoryOfferTarget{
 			offerID:   offer.ID,
 			territory: terr,
 		})
+	}
+	if len(selectedTerritories) > 0 {
+		missing := make([]string, 0)
+		for _, t := range selectedTerritories {
+			if _, ok := matched[t]; !ok {
+				missing = append(missing, t)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, fmt.Errorf("introductory offer not found for territories: %s", strings.Join(missing, ", "))
+		}
 	}
 	return targets, nil
 }
