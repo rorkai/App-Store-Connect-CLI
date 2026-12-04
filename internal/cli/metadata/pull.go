@@ -98,7 +98,7 @@ Examples:
 
 			dirValue := strings.TrimSpace(*dir)
 			if dirValue == "" {
-				return metadataRequiredInputError(d, "--dir", "--dir is required")
+				return metadataRequiredInputError(d, "--dir", "--dir is required. Pass the local directory to write the metadata files to, for example: asc metadata pull --app APP_ID --version VERSION --dir ./metadata")
 			}
 
 			platformValue := strings.TrimSpace(*platform)

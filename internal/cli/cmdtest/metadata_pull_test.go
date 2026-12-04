@@ -39,7 +39,7 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 		{
 			name:          "missing dir",
 			args:          []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3"},
-			wantStderr:    "Error: --dir is required\n",
+			wantStderr:    "Error: --dir is required. Pass the local directory to write the metadata files to, for example: asc metadata pull --app APP_ID --version VERSION --dir ./metadata\n",
 			wantParameter: "--dir",
 			wantConcise:   true,
 		},
