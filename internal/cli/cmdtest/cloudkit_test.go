@@ -114,7 +114,8 @@ func TestCloudKitCKToolFailuresExitNonZeroWithJSONError(t *testing.T) {
 func TestCloudKitSchemaExportStdoutAndFlagValidation(t *testing.T) {
 	isolateCloudKitEnv(t)
 
-	const sampleSchema = "DEFINE SCHEMA\nRECORD TYPE Article (\n  title STRING\n);\n"
+	// The comment carries cktool's validation-failure text; an export must still pass it through.
+	const sampleSchema = "DEFINE SCHEMA\n// Schema validation failed here before title was added.\nRECORD TYPE Article (\n  title STRING\n);\n"
 	called := false
 	restore := cloudkit.SetRunCKToolForTesting(func(_ context.Context, _ []string, _ []string, _ io.Reader, stdout, _ io.Writer) error {
 		called = true

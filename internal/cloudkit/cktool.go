@@ -40,8 +40,8 @@ var cktoolAuthFailures = []string{
 	"Session has expired or is invalid",
 }
 
-// cktoolValidationFailure is the line cktool prints when the server rejects a
-// schema, which it can do while still exiting 0.
+// cktoolValidationFailure is the line cktool's validate and import print when
+// the server rejects a schema, which they can do while still exiting 0.
 const cktoolValidationFailure = "Schema validation failed"
 
 func buildCKToolEnv() []string {
@@ -75,12 +75,23 @@ func execCKTool(ctx context.Context, args []string) (string, string, error) {
 		}
 		return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %w", args[0], err)
 	}
-	for _, output := range []string{stdout.String(), stderr.String()} {
+	return stdout.String(), stderr.String(), nil
+}
+
+// schemaCheckMessage returns cktool's validate or import message, or an error
+// when cktool reports a rejected schema while exiting 0. Export output is a
+// schema, so it is never checked for this text.
+func schemaCheckMessage(command, stdout, stderr string) (string, error) {
+	for _, output := range []string{stdout, stderr} {
 		if strings.Contains(output, cktoolValidationFailure) {
-			return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %s", args[0], strings.TrimSpace(output))
+			return "", fmt.Errorf("cktool %s failed: %s", command, strings.TrimSpace(output))
 		}
 	}
-	return stdout.String(), stderr.String(), nil
+	msg := strings.TrimSpace(stdout)
+	if msg == "" {
+		msg = strings.TrimSpace(stderr)
+	}
+	return msg, nil
 }
 
 // ExportSchema exports a container's .ckdb schema using cktool.
@@ -111,11 +122,7 @@ func ValidateSchema(ctx context.Context, teamID, containerID, environment, fileP
 	if err != nil {
 		return "", err
 	}
-	msg := strings.TrimSpace(stdout)
-	if msg == "" {
-		msg = strings.TrimSpace(stderr)
-	}
-	return msg, nil
+	return schemaCheckMessage(args[0], stdout, stderr)
 }
 
 // ImportSchema imports a local .ckdb schema file into the development environment.
@@ -141,9 +148,5 @@ func ImportSchema(ctx context.Context, teamID, containerID, environment, filePat
 	if err != nil {
 		return "", err
 	}
-	msg := strings.TrimSpace(stdout)
-	if msg == "" {
-		msg = strings.TrimSpace(stderr)
-	}
-	return msg, nil
+	return schemaCheckMessage(args[0], stdout, stderr)
 }
