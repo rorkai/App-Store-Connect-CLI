@@ -223,6 +223,9 @@ func normalizeAppEventTerritorySchedule(start, end, publishStart, territories st
 	case allTerritories:
 		territoryValues = nil
 	}
+	if publishValue == "" {
+		return appEventSchedule{}, fmt.Errorf("--publish-start is required with a schedule; App Store Connect rejects a schedule without a publish start")
+	}
 
 	return appEventSchedule{
 		schedule:       buildAppEventTerritorySchedule(territoryValues, publishValue, startValue, endValue),

@@ -259,6 +259,7 @@ func TestAppEventsCreateReportsScheduleFailureOutcome(t *testing.T) {
 				"--name", "Launch",
 				"--event-type", "CHALLENGE",
 				"--start", "2026-06-01T00:00:00Z",
+				"--publish-start", "2026-05-18T00:00:00Z",
 				"--end", "2026-06-30T23:59:59Z",
 				"--territories", "USA",
 			)
@@ -349,6 +350,7 @@ func TestAppEventsCreateTerritoriesAllUsesAppAvailability(t *testing.T) {
 				"--app", "app-123",
 				"--name", "Launch",
 				"--start", "2026-06-01T00:00:00Z",
+				"--publish-start", "2026-05-18T00:00:00Z",
 				"--end", "2026-06-30T23:59:59Z",
 				"--territories", "all",
 			)
