@@ -470,3 +470,181 @@ func TestOfferCodesGenerateInvalidEnvironmentFailsBeforeHTTP(t *testing.T) {
 		t.Fatalf("expected environment validation error, got %q", stderr)
 	}
 }
+
+func offerCodeCSVResponse(body string) asctest.Responder {
+	return func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Header:     http.Header{"Content-Type": []string{"text/csv"}},
+		}, nil
+	}
+}
+
+func TestOfferCodesValuesRedeemURL(t *testing.T) {
+	t.Run("text stdout with explicit --app", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nABC123\nDEF456\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"subscriptions", "offers", "offer-codes", "values",
+			"--batch-id", "batch-1",
+			"--redeem-url",
+			"--app", "6837858011",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		want := "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n" +
+			"https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=DEF456\n"
+		if stdout != want {
+			t.Fatalf("stdout = %q, want %q", stdout, want)
+		}
+	})
+
+	t.Run("csv file with explicit --app", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nABC123\nDEF456\n"))
+
+		outputPath := filepath.Join(t.TempDir(), "redeem-codes.csv")
+		stdout, stderr, err := runCommand(t, []string{
+			"subscriptions", "offers", "offer-codes", "values",
+			"--batch-id", "batch-1",
+			"--redeem-url",
+			"--app", "6837858011",
+			"--output", outputPath,
+			"--format", "csv",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stdout != "" {
+			t.Fatalf("expected empty stdout, got %q", stdout)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		data, err := os.ReadFile(outputPath)
+		if err != nil {
+			t.Fatalf("read output: %v", err)
+		}
+		want := "code,redeem_url\n" +
+			"ABC123,https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n" +
+			"DEF456,https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=DEF456\n"
+		if got := string(data); got != want {
+			t.Fatalf("csv = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("uses ASC_APP_ID fallback when --app is omitted", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+		t.Setenv("ASC_APP_ID", "6837858011")
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nABC123\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"subscriptions", "offers", "offer-codes", "values",
+			"--batch-id", "batch-1",
+			"--redeem-url",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		want := "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n"
+		if stdout != want {
+			t.Fatalf("stdout = %q, want %q", stdout, want)
+		}
+	})
+
+	t.Run("--app without --redeem-url fails before HTTP", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+
+		assertUsageExitCode(t, []string{
+			"subscriptions", "offers", "offer-codes", "values",
+			"--batch-id", "batch-1",
+			"--app", "6837858011",
+		}, "--app requires --redeem-url")
+		if len(reg.Requests()) != 0 {
+			t.Fatalf("expected no HTTP requests, got %d", len(reg.Requests()))
+		}
+	})
+}
+
+func TestOfferCodesGenerateRedeemURLFile(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes").JSONBody(`{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31"},"relationships":{"offerCode":{"data":{"type":"subscriptionOfferCodes","id":"offer-1"}}}}}`),
+		asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true}}}`))
+	reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+		offerCodeCSVResponse("code\nABC123\nDEF456\n"))
+
+	outputPath := filepath.Join(t.TempDir(), "generated-redeem-urls.txt")
+	stdout, stderr, err := runCommand(t, []string{
+		"subscriptions", "offers", "offer-codes", "generate",
+		"--offer-code-id", "offer-1",
+		"--quantity", "500",
+		"--expiration-date", "2026-12-31",
+		"--output", outputPath,
+		"--redeem-url",
+		"--app", "6837858011",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	var out struct {
+		Data struct {
+			ID         string `json:"id"`
+			Type       string `json:"type"`
+			Attributes struct {
+				NumberOfCodes int `json:"numberOfCodes"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("unmarshal stdout JSON: %v\nstdout=%q", err, stdout)
+	}
+	if out.Data.ID != "batch-1" || out.Data.Type != "subscriptionOfferCodeOneTimeUseCodes" || out.Data.Attributes.NumberOfCodes != 500 {
+		t.Fatalf("unexpected stdout response: %+v", out)
+	}
+
+	data, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatalf("read output file: %v", err)
+	}
+	want := "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n" +
+		"https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=DEF456\n"
+	if got := string(data); got != want {
+		t.Fatalf("output file = %q, want %q", got, want)
+	}
+}

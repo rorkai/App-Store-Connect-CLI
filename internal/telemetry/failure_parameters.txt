@@ -806,6 +806,7 @@
 --recurrence-duration
 --recurrence-rule
 --recurrence-start-date
+--redeem-url
 --ref-name
 --reference-name
 --refresh

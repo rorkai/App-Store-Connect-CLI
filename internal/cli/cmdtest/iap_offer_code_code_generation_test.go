@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -210,4 +211,136 @@ func TestIAPOfferCodesOneTimeCodesCreateSuccess(t *testing.T) {
 	if out.Data.Attributes.NumberOfCodes != 500 {
 		t.Fatalf("expected numberOfCodes 500, got %d", out.Data.Attributes.NumberOfCodes)
 	}
+}
+
+func TestIAPOfferCodesOneTimeCodesValuesValidationErrors(t *testing.T) {
+	setupUsageExitCodeEnv(t)
+	t.Setenv("ASC_APP_ID", "")
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{
+			name:    "--app without --redeem-url",
+			args:    []string{"iap", "offer-codes", "one-time-codes", "values", "--one-time-code-id", "batch-1", "--app", "6837858011"},
+			wantErr: "--app requires --redeem-url",
+		},
+		{
+			name:    "--redeem-url without app ID",
+			args:    []string{"iap", "offer-codes", "one-time-codes", "values", "--one-time-code-id", "batch-1", "--redeem-url"},
+			wantErr: "--app is required",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assertUsageExitCode(t, test.args, test.wantErr)
+		})
+	}
+}
+
+func TestIAPOfferCodesOneTimeCodesValuesOutput(t *testing.T) {
+	t.Run("without --redeem-url omits redeemUrls from JSON", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/inAppPurchaseOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nIAP111\nIAP222\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"iap", "offer-codes", "one-time-codes", "values",
+			"--one-time-code-id", "batch-1",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		var out map[string]any
+		if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+			t.Fatalf("unmarshal json: %v\nstdout=%q", err, stdout)
+		}
+		if _, exists := out["redeemUrls"]; exists {
+			t.Fatalf("expected redeemUrls omitted, got %s", stdout)
+		}
+		codes, ok := out["codes"].([]any)
+		if !ok || len(codes) != 2 || codes[0] != "IAP111" || codes[1] != "IAP222" {
+			t.Fatalf("unexpected codes: %#v", out["codes"])
+		}
+	})
+
+	t.Run("with --redeem-url --app includes redeemUrls in JSON", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/inAppPurchaseOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nIAP111\nIAP222\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"iap", "offer-codes", "one-time-codes", "values",
+			"--one-time-code-id", "batch-1",
+			"--redeem-url",
+			"--app", "6837858011",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		var out struct {
+			Codes      []string `json:"codes"`
+			RedeemURLs []string `json:"redeemUrls"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+			t.Fatalf("unmarshal json: %v\nstdout=%q", err, stdout)
+		}
+		if len(out.Codes) != 2 || out.Codes[0] != "IAP111" || out.Codes[1] != "IAP222" {
+			t.Fatalf("unexpected codes: %#v", out.Codes)
+		}
+		wantURLs := []string{
+			"https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=IAP111",
+			"https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=IAP222",
+		}
+		if len(out.RedeemURLs) != 2 || out.RedeemURLs[0] != wantURLs[0] || out.RedeemURLs[1] != wantURLs[1] {
+			t.Fatalf("redeemUrls = %#v, want %#v", out.RedeemURLs, wantURLs)
+		}
+	})
+
+	t.Run("with --redeem-url --app renders Redeem URL column in table", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/inAppPurchaseOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nIAP111\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"iap", "offer-codes", "one-time-codes", "values",
+			"--one-time-code-id", "batch-1",
+			"--redeem-url",
+			"--app", "6837858011",
+			"--output", "table",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		if !strings.Contains(stdout, "Code") || !strings.Contains(stdout, "Redeem URL") {
+			t.Fatalf("expected Code and Redeem URL headers in table, got %q", stdout)
+		}
+		if !strings.Contains(stdout, "IAP111") || !strings.Contains(stdout, "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=IAP111") {
+			t.Fatalf("expected code and redeem URL in table, got %q", stdout)
+		}
+	})
 }

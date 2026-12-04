@@ -51,6 +51,19 @@ func offerCodePriceRelationshipIDs(raw json.RawMessage) (string, string, error) 
 }
 
 func offerCodeValuesRows(result *OfferCodeValuesResult) ([]string, [][]string) {
+	if len(result.RedeemURLs) > 0 {
+		headers := []string{"Code", "Redeem URL"}
+		rows := make([][]string, 0, len(result.Codes))
+		for i, code := range result.Codes {
+			redeemURL := ""
+			if i < len(result.RedeemURLs) {
+				redeemURL = result.RedeemURLs[i]
+			}
+			rows = append(rows, []string{SanitizeTerminalText(code), SanitizeTerminalText(redeemURL)})
+		}
+		return headers, rows
+	}
+
 	headers := []string{"Code"}
 	rows := make([][]string, 0, len(result.Codes))
 	for _, code := range result.Codes {

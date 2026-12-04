@@ -391,6 +391,8 @@ func newIAPOfferCodesOneTimeCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("offer-codes one-time-codes values", flag.ExitOnError)
 
 	oneTimeCodeID := shared.BindResourceIDFlag(fs, "one-time-code-id", "inAppPurchaseOfferCodeOneTimeUseCodes", "One-time use code batch ID")
+	redeemURL := fs.Bool("redeem-url", false, "Output Apple App Store redemption URLs (requires --app or ASC_APP_ID)")
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); used with --redeem-url")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -400,13 +402,18 @@ func newIAPOfferCodesOneTimeCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Fetch one-time use offer code values for a batch.
 
 Examples:
-  asc iap offer-codes one-time-codes values --one-time-code-id "ONE_TIME_USE_CODE_ID"`,
+  asc iap offer-codes one-time-codes values --one-time-code-id "ONE_TIME_USE_CODE_ID"
+  asc iap offer-codes one-time-codes values --one-time-code-id "ONE_TIME_USE_CODE_ID" --redeem-url --app "APP_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			id := strings.TrimSpace(*oneTimeCodeID)
 			if id == "" {
 				return d.RequiredFlag("--one-time-code-id")
+			}
+			resolvedAppID, err := offercodes.ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			if err != nil {
+				return err
 			}
 
 			client, err := d.Client()
@@ -423,6 +430,12 @@ Examples:
 			}
 
 			result := &asc.OfferCodeValuesResult{Codes: values}
+			if resolvedAppID != "" && len(values) > 0 {
+				result.RedeemURLs = make([]string, len(values))
+				for i, code := range values {
+					result.RedeemURLs[i] = asc.OfferCodeRedeemURL(resolvedAppID, code)
+				}
+			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}

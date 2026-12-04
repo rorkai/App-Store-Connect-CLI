@@ -5,15 +5,30 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 )
+
+const offerCodeRedeemBaseURL = "https://apps.apple.com/redeem"
 
 // SubscriptionOfferCodeOneTimeUseCodesResponse is the response from list endpoints.
 type SubscriptionOfferCodeOneTimeUseCodesResponse = Response[SubscriptionOfferCodeOneTimeUseCodeAttributes]
 
 // OfferCodeValuesResult represents parsed offer code values output.
 type OfferCodeValuesResult struct {
-	Codes []string `json:"codes"`
+	Codes      []string `json:"codes"`
+	RedeemURLs []string `json:"redeemUrls,omitempty"`
+}
+
+// OfferCodeRedeemURL builds the Apple App Store redemption URL for an app ID and offer code.
+func OfferCodeRedeemURL(appID, code string) string {
+	trimmedAppID := strings.TrimSpace(appID)
+	trimmedCode := strings.TrimSpace(code)
+	return fmt.Sprintf("%s?ctx=offercodes&id=%s&code=%s",
+		offerCodeRedeemBaseURL,
+		url.QueryEscape(trimmedAppID),
+		url.QueryEscape(trimmedCode),
+	)
 }
 
 // SubscriptionOfferCodeOneTimeUseCodeCreateAttributes describes attributes for generating offer codes.
