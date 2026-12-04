@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -202,6 +203,7 @@ func TestSubscriptionsPricesImport_PlanTypeColumnAndDefault(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			setupAuth(t)
 			t.Chdir(t.TempDir())
+			var postsMu sync.Mutex
 			posts := map[string]string{}
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch {
@@ -220,7 +222,9 @@ func TestSubscriptionsPricesImport_PlanTypeColumnAndDefault(t *testing.T) {
 					if err := json.Unmarshal([]byte(post.attributes), &attrs); err != nil {
 						t.Fatalf("decode attributes: %v", err)
 					}
+					postsMu.Lock()
 					posts[post.territory] = attrs.PlanType
+					postsMu.Unlock()
 					return jsonResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"created"}}`)
 				default:
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
