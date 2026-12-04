@@ -565,8 +565,8 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 		wantExit     int
 	}{
 		{
-			name:         "confirm promotes the diff's development schema",
-			args:         append(slices.Clone(promote), "--confirm"),
+			name:         "confirm promotes the pinned development schema",
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			diffBody:     changed,
 			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
 			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-0","recordTypeOperations":1,"roleOperations":0,"requested":true,"response":{}}`,
@@ -581,10 +581,11 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 			wantStderr:   "--confirm --development-schema dev-uuid-1",
 		},
 		{
-			name:         "pinned development schema that matches promotes",
-			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
-			diffBody:     changed,
-			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
+			name:       "confirm without a pinned development schema refuses before any request",
+			args:       append(slices.Clone(promote), "--confirm"),
+			diffBody:   changed,
+			wantStderr: "--development-schema is required with --confirm; run with --dry-run",
+			wantExit:   rootcmd.ExitUsage,
 		},
 		{
 			name:         "pinned development schema that changed refuses before promoting",
@@ -595,27 +596,27 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 		},
 		{
 			name:         "blank development schema UUID refuses before promoting",
-			args:         append(slices.Clone(promote), "--confirm"),
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			diffBody:     withUUID(`" "`),
 			wantRequests: []string{"GET " + base + "/diff"},
-			wantErr:      "has no developmentSchemaUUID",
+			wantErr:      `the diff names development schema "", not --development-schema "dev-uuid-1"`,
 		},
 		{
 			name:         "dot-dot development schema UUID refuses before promoting",
-			args:         append(slices.Clone(promote), "--confirm"),
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			diffBody:     withUUID(`".."`),
 			wantRequests: []string{"GET " + base + "/diff"},
-			wantErr:      `invalid CloudKit schema UUID ".."`,
+			wantErr:      `the diff names development schema "..", not --development-schema "dev-uuid-1"`,
 		},
 		{
 			name:     "dot-dot container refuses before any request",
-			args:     []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "..", "--confirm"},
+			args:     []string{"cloudkit", "schema", "promote", "--team-id", "TEAM123", "--container", "..", "--confirm", "--development-schema", "dev-uuid-1"},
 			diffBody: changed,
 			wantErr:  `invalid CloudKit container ".."`,
 		},
 		{
 			name:         "non-JSON promote response is not reported as requested",
-			args:         append(slices.Clone(promote), "--confirm"),
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			diffBody:     changed,
 			promoteBody:  "<html>ok</html>",
 			wantRequests: []string{"GET " + base + "/diff", "POST " + base + "/dev-uuid-1/promote"},
@@ -623,7 +624,7 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 		},
 		{
 			name:         "read-only refuses before promoting",
-			args:         append(slices.Clone(promote), "--confirm"),
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			readOnly:     true,
 			diffBody:     changed,
 			wantRequests: []string{"GET " + base + "/diff"},
@@ -631,7 +632,7 @@ func TestCloudKitSchemaPromoteUsesDiffSchemaUUID(t *testing.T) {
 		},
 		{
 			name:         "matching schemas succeed without promoting",
-			args:         append(slices.Clone(promote), "--confirm"),
+			args:         append(slices.Clone(promote), "--confirm", "--development-schema", "dev-uuid-1"),
 			diffBody:     unchanged,
 			wantRequests: []string{"GET " + base + "/diff"},
 			wantStdout:   `{"container":"iCloud.com.example.app","developmentSchemaUUID":"dev-uuid-1","productionSchemaUUID":"prod-uuid-1","recordTypeOperations":0,"roleOperations":0,"requested":false}`,

@@ -235,14 +235,14 @@ func schemaPromoteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit schema promote", flag.ExitOnError)
 	teamID := fs.String("team-id", "", "Apple Developer Program team ID")
 	container := fs.String("container", "", "iCloud container identifier")
-	developmentSchema := fs.String("development-schema", "", "Refuse to promote unless the diff names this development schema UUID (printed by --dry-run)")
+	developmentSchema := fs.String("development-schema", "", "Development schema UUID to promote, as printed by --dry-run (required with --confirm)")
 	dryRun := fs.Bool("dry-run", false, "Print the operations promotion would apply without promoting")
 	confirm := fs.Bool("confirm", false, "Confirm deploying the development schema to production (required unless --dry-run)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "promote",
-		ShortUsage: "asc cloudkit schema promote --team-id ID --container ID (--confirm | --dry-run) [--development-schema UUID]",
+		ShortUsage: "asc cloudkit schema promote --team-id ID --container ID (--dry-run | --confirm --development-schema UUID)",
 		ShortHelp:  "Deploy the development schema to production.",
 		LongHelp: `Deploy a CloudKit container's development schema to production.
 
@@ -253,9 +253,9 @@ with requested set to false. Deploying to production cannot be undone: record
 types and fields added to production cannot be deleted.
 
 With --dry-run, prints the operations promotion would apply, the same output as
-asc cloudkit schema diff --remote, and promotes nothing. Pass the development
-schema UUID it reports to --development-schema so --confirm refuses if the
-development schema changed in between.
+asc cloudkit schema diff --remote, and promotes nothing, then reports the
+development schema UUID. --confirm requires that UUID in --development-schema
+and refuses unless the fresh diff names the same UUID.
 
 requested is true when CloudKit answered the promote request with a 2xx status;
 response holds its body, if any.
@@ -289,6 +289,9 @@ Examples:
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
+			}
+			if !*dryRun && wantSchema == "" {
+				return d.UsageError("--development-schema is required with --confirm; run with --dry-run to print the development schema UUID")
 			}
 
 			client, err := cloudkitcore.NewManagementClient(d.HTTPTransport())
