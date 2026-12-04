@@ -60,6 +60,7 @@ func NewAssetsScreenshotsValidateCommand(d *shared.Deps) *ffcli.Command {
 
 	path := fs.String("path", "", "Path to screenshot file or directory")
 	deviceType := fs.String("device-type", "", "Device type (e.g., IPHONE_65 or IPAD_PRO_3GEN_129)")
+	shared.BindFlagAlias(fs, "display-type", "device-type")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{

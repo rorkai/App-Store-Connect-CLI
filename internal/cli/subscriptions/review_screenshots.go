@@ -47,17 +47,20 @@ func newSubscriptionsReviewScreenshotsGetCommand(d *shared.Deps) *ffcli.Command 
 	fs := d.NewFlagSet("review-screenshots view", flag.ExitOnError)
 
 	screenshotID := shared.BindResourceIDFlag(fs, "screenshot-id", "subscriptionAppStoreReviewScreenshots", "Review screenshot ID")
+	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
+	appID := addSubscriptionLookupAppFlag(fs)
 	subscriptionFields := fs.String("subscription-fields", "", "Included subscription fields (comma-separated)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "view",
-		ShortUsage: "asc subscriptions review-screenshots view --screenshot-id \"SHOT_ID\"",
-		ShortHelp:  "View a review screenshot by ID.",
-		LongHelp: `View a review screenshot by ID.
+		ShortUsage: "asc subscriptions review-screenshots view --screenshot-id \"SHOT_ID\" | --subscription-id \"SUB_ID\"",
+		ShortHelp:  "View a review screenshot by ID or subscription.",
+		LongHelp: `View a review screenshot by ID or subscription.
 
 Examples:
-  asc subscriptions review-screenshots view --screenshot-id "SHOT_ID"`,
+  asc subscriptions review-screenshots view --screenshot-id "SHOT_ID"
+  asc subscriptions review-screenshots view --subscription-id "SUB_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -66,8 +69,16 @@ Examples:
 				return err
 			}
 			id := strings.TrimSpace(*screenshotID)
-			if id == "" {
+			subID := strings.TrimSpace(*subscriptionID)
+			explicitAppValue := strings.TrimSpace(*appID)
+			if id == "" && subID == "" {
 				return d.RequiredFlag("--screenshot-id")
+			}
+			if id != "" && subID != "" {
+				return shared.WithDiagnostic(d.UsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")
+			}
+			if id != "" && explicitAppValue != "" {
+				return shared.WithDiagnostic(d.UsageError("--app scopes --subscription-id; pass --app with --subscription-id, not with --screenshot-id"), shared.DiagnosticConflictingInput, "--app")
 			}
 
 			client, err := d.Client()
@@ -75,14 +86,35 @@ Examples:
 				return fmt.Errorf("subscriptions review-screenshots view: %w", err)
 			}
 
+			opts := []asc.SubscriptionAppStoreReviewScreenshotOption{
+				asc.WithSubscriptionAppStoreReviewScreenshotSubscriptionFields(selectedSubscriptionFields),
+				asc.WithSubscriptionAppStoreReviewScreenshotInclude(includeRelationshipForFields(selectedSubscriptionFields, "subscription")),
+			}
+
+			if subID != "" {
+				subID, err = resolveSubscriptionLookupIDWithTimeout(ctx, d, client, *appID, subID)
+				if err != nil {
+					return err
+				}
+
+				requestCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+
+				resp, err := client.GetSubscriptionAppStoreReviewScreenshotForSubscription(requestCtx, subID, opts...)
+				if err != nil {
+					return fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err)
+				}
+				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
+					return fmt.Errorf("subscriptions review-screenshots view: no App Store review screenshot found for subscription %q: %w", subID, asc.ErrNotFound)
+				}
+
+				return d.PrintOutput(resp, *output.Output, *output.Pretty)
+			}
+
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resp, err := client.GetSubscriptionAppStoreReviewScreenshot(
-				requestCtx, id,
-				asc.WithSubscriptionAppStoreReviewScreenshotSubscriptionFields(selectedSubscriptionFields),
-				asc.WithSubscriptionAppStoreReviewScreenshotInclude(includeRelationshipForFields(selectedSubscriptionFields, "subscription")),
-			)
+			resp, err := client.GetSubscriptionAppStoreReviewScreenshot(requestCtx, id, opts...)
 			if err != nil {
 				return fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err)
 			}

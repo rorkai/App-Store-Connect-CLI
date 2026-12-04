@@ -226,6 +226,12 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 		return fmt.Errorf("%s: %w", command, err)
 	}
 	if _, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, resolvedAppID, versionValue, ""); err != nil {
+		if appSelector.Source == shared.AppSelectorFromConfiguration {
+			if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
+				err = fmt.Errorf("%w. For an intentional standalone ID, set ASC_APP_ID=", err)
+				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
+			}
+		}
 		return fmt.Errorf("%s: %w", command, err)
 	}
 	return nil
@@ -492,7 +498,9 @@ Any other 409 keeps failing.`,
 func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("details-update", flag.ExitOnError)
 
-	detailID := shared.BindResourceIDFlag(fs, "id", "appStoreReviewDetails", "App Store review detail ID (required)")
+	detailID := shared.BindResourceIDFlag(fs, "id", "appStoreReviewDetails", "App Store review detail ID")
+	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID: update that version's review detail")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact name: require --version-id to be this app's")
 	contactFirstName := fs.String("contact-first-name", "", "Contact first name")
 	contactLastName := fs.String("contact-last-name", "", "Contact last name")
 	contactEmail := fs.String("contact-email", "", "Contact email")
@@ -506,12 +514,12 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "details-update",
-		ShortUsage: "asc review details-update --id \"DETAIL_ID\" [flags]",
+		ShortUsage: "asc review details-update --id \"DETAIL_ID\" | --version-id \"VERSION_ID\" [flags]",
 		ShortHelp:  "Update App Store review details.",
 		LongHelp: `Update App Store review details.
 
-When ASC_APP_ID or saved config selects an app, the detail must belong to it.
-For a standalone --id, set ASC_APP_ID=.
+When --app, ASC_APP_ID, or saved config selects an app, the detail or version
+must belong to it. For a standalone --id, set ASC_APP_ID= and omit --app.
 
 ` + "`--notes`" + ` allow at most 4,000 characters, and +1 phone numbers need 10 digits
 after the country code. These are checked before any request.
@@ -522,13 +530,22 @@ Do not use placeholder demo credentials just to satisfy the field shape.
 
 Examples:
   asc review details-update --id "DETAIL_ID" --notes "Reviewer can use the guest flow from the welcome screen."
+  asc review details-update --version-id "VERSION_ID" --notes "Reviewer can use the guest flow from the welcome screen."
   asc review details-update --id "DETAIL_ID" --demo-account-required=true --demo-account-name "reviewer@example.com" --demo-account-password "rotated-password" --notes "This account has full reviewer access."`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			detailValue := strings.TrimSpace(*detailID)
-			if detailValue == "" {
+			versionValue := strings.TrimSpace(*versionID)
+			explicitAppValue := strings.TrimSpace(*appID)
+			if detailValue == "" && versionValue == "" {
 				return d.RequiredFlag("--id")
+			}
+			if detailValue != "" && versionValue != "" {
+				return shared.WithDiagnostic(d.UsageError("--id and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+			}
+			if detailValue != "" && explicitAppValue != "" {
+				return shared.WithDiagnostic(d.UsageError("--app scopes --version-id; pass --app with --version-id, not with --id"), shared.DiagnosticConflictingInput, "--app")
 			}
 			visited := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) {
@@ -554,17 +571,33 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
-			appSelector := d.ResolveAppSelector("")
+			appSelector := d.ResolveAppSelector(explicitAppValue)
 			requestCtx = reviewDetailsReadContext(requestCtx, appSelector)
 
-			if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, "review details-update"); err != nil {
-				return err
+			var existing *asc.AppStoreReviewDetailResponse
+			if detailValue != "" {
+				if err := verifyReviewDetailsDetailOwner(requestCtx, client, appSelector, detailValue, "review details-update"); err != nil {
+					return err
+				}
+			} else {
+				if err := verifyReviewDetailsVersionOwner(requestCtx, client, appSelector, versionValue, "review details-update"); err != nil {
+					return err
+				}
+				existing, err = client.GetAppStoreReviewDetailForVersion(requestCtx, versionValue)
+				if err != nil {
+					return fmt.Errorf("review details-update: failed to fetch review detail for version: %w", err)
+				}
+				if existing == nil || strings.TrimSpace(existing.Data.ID) == "" {
+					return fmt.Errorf("review details-update: no review detail found for version %q: %w", versionValue, asc.ErrNotFound)
+				}
+				detailValue = strings.TrimSpace(existing.Data.ID)
 			}
 
 			if err := validateReviewDetailUpdateDemoCredentials(d,
 				requestCtx,
 				client,
 				detailValue,
+				existing,
 				visited,
 				*demoAccountRequired,
 				strings.TrimSpace(*demoAccountName),
@@ -678,6 +711,7 @@ func validateReviewDetailUpdateDemoCredentials(d *shared.Deps,
 	ctx context.Context,
 	client *asc.Client,
 	detailID string,
+	existing *asc.AppStoreReviewDetailResponse,
 	visited map[string]bool,
 	demoAccountRequired bool,
 	demoAccountName string,
@@ -691,9 +725,13 @@ func validateReviewDetailUpdateDemoCredentials(d *shared.Deps,
 		return validateReviewDetailDemoCredentialValues(d, demoAccountName, demoAccountPassword)
 	}
 
-	resp, err := client.GetAppStoreReviewDetail(ctx, detailID)
-	if err != nil {
-		return fmt.Errorf("review details-update: failed to fetch existing review details for demo credential validation: %w", err)
+	resp := existing
+	if resp == nil {
+		var err error
+		resp, err = client.GetAppStoreReviewDetail(ctx, detailID)
+		if err != nil {
+			return fmt.Errorf("review details-update: failed to fetch existing review details for demo credential validation: %w", err)
+		}
 	}
 
 	return validateReviewDetailDemoCredentialsWithExisting(d, resp.Data.Attributes, visited, demoAccountName, demoAccountPassword)

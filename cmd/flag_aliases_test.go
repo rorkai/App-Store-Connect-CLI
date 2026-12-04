@@ -45,6 +45,7 @@ const (
 // flagAliases lists every accepted alias: removing one is a visible change,
 // so the test fails until it is taken out of this table too.
 var flagAliases = []flagAliasCase{
+	{"analytics download", "dir", "output-dir"},
 	{"analytics sales", "output-file", "output"},
 	{"analytics sales", "output-path", "output"},
 	{"api", "data", "body"},
@@ -130,6 +131,7 @@ var flagAliases = []flagAliasCase{
 	{"review items-list", "submission-id", "submission"},
 	{"review submit", "build", "build-id|build-number"},
 	{"screenshots list", "localization-id", "version-localization"},
+	{"screenshots validate", "display-type", "device-type"},
 	{"subscriptions list", "group", "group-id"},
 	{"subscriptions list", "subscription-group", "group-id"},
 	{"subscriptions list", "subscription-group-id", "group-id"},
