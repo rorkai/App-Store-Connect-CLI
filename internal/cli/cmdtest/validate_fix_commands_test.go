@@ -72,10 +72,14 @@ func TestValidateBlockersCarryTheirFixCommand(t *testing.T) {
 		{checkID: "metadata.required.keywords", field: "keywords", userInput: true, want: []string{`asc localizations update --id "ver-loc-1" --keywords "KEYWORDS"`}},
 		{checkID: "metadata.required.support_url", field: "supportUrl", userInput: true, want: []string{`asc localizations update --id "ver-loc-1" --support-url "SUPPORT_URL"`}},
 		{checkID: "legal.required.copyright", field: "copyright", userInput: true, want: []string{`asc versions update --version-id "ver-1" --copyright "YEAR RIGHTS_HOLDER"`}},
-		{checkID: "age_rating.missing_field", field: "sharedLocation", userInput: true, want: []string{`asc age-rating edit --app "app-1" --app-info-id "info-1" --shared-location "TRUE_OR_FALSE"`}},
-		{checkID: "age_rating.missing_field", field: "datingAndRelationships", userInput: true, want: []string{`asc age-rating edit --app "app-1" --app-info-id "info-1" --dating-and-relationships "TRUE_OR_FALSE"`}},
-		{checkID: "age_rating.missing_field", field: "advertising", userInput: true, want: []string{`asc age-rating edit --app "app-1" --app-info-id "info-1" --advertising "TRUE_OR_FALSE"`}},
-		{checkID: "age_rating.missing_field", field: "alcoholTobaccoOrDrugUseOrReferences", userInput: true, want: []string{`asc age-rating edit --app "app-1" --app-info-id "info-1" --alcohol-tobacco-drug-use "LEVEL"`}, note: "LEVEL is NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE, INFREQUENT, or FREQUENT"},
+		{checkID: "age_rating.missing_field", userInput: true, want: []string{`asc age-rating edit --app "app-1" --app-info-id "info-1"` +
+			` --dating-and-relationships "TRUE_OR_FALSE" --shared-location "TRUE_OR_FALSE" --advertising "TRUE_OR_FALSE" --gambling "TRUE_OR_FALSE"` +
+			` --health-or-wellness-topics "TRUE_OR_FALSE" --loot-box "TRUE_OR_FALSE" --messaging-and-chat "TRUE_OR_FALSE" --parental-controls "TRUE_OR_FALSE"` +
+			` --age-assurance "TRUE_OR_FALSE" --social-media "TRUE_OR_FALSE" --social-media-age-restricted "TRUE_OR_FALSE" --unrestricted-web-access "TRUE_OR_FALSE"` +
+			` --user-generated-content "TRUE_OR_FALSE" --alcohol-tobacco-drug-use "LEVEL" --contests "LEVEL" --gambling-simulated "LEVEL"` +
+			` --guns-or-other-weapons "LEVEL" --medical-treatment "LEVEL" --profanity-humor "LEVEL" --sexual-content-graphic-nudity "LEVEL"` +
+			` --sexual-content-nudity "LEVEL" --horror-fear "LEVEL" --mature-suggestive "LEVEL" --violence-cartoon "LEVEL" --violence-realistic "LEVEL"` +
+			` --violence-realistic-graphic "LEVEL"`}, note: "LEVEL is NONE, INFREQUENT_OR_MILD, FREQUENT_OR_INTENSE, INFREQUENT, or FREQUENT; --all-none"},
 		{checkID: "availability.missing", field: "appAvailabilityV2", userInput: true, want: []string{`asc pricing availability create --app "app-1" --territory "TERRITORIES" --available true --available-in-new-territories "TRUE_OR_FALSE"`}},
 		{checkID: "pricing.schedule.missing", field: "appPriceSchedule", userInput: true, want: []string{
 			`asc pricing schedule create --app "app-1" --price-point "PRICE_POINT_ID" --base-territory "BASE_TERRITORY"`,
@@ -131,8 +135,8 @@ func TestValidateAgeRatingFixUsesSelectedAppInfo(t *testing.T) {
 				{"type":"appInfos","id":"info-1","attributes":{"state":%q},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-next"}}}},
 				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"},"relationships":{"ageRatingDeclaration":{"data":{"type":"ageRatingDeclarations","id":"age-live"}}}}
 			],"included":[
-				{"type":"ageRatingDeclarations","id":"age-live","attributes":{}},
-				{"type":"ageRatingDeclarations","id":"age-next","attributes":{}}
+				{"type":"ageRatingDeclarations","id":"age-live","attributes":{"advertising":false}},
+				{"type":"ageRatingDeclarations","id":"age-next","attributes":{"advertising":false}}
 			]}`, tt.nextInfoState)
 			report, err := runValidateReport(t, fixture)
 			if err == nil || !strings.Contains(err.Error(), "blocking issue(s)") {

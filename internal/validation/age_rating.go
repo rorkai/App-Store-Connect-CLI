@@ -76,8 +76,10 @@ func AgeRatingChecks(declaration *AgeRatingDeclaration) []CheckResult {
 		{field: "userGeneratedContent", value: declaration.UserGeneratedContent},
 	}
 
+	var missing []string
 	for _, item := range requiredBools {
 		if item.value == nil {
+			missing = append(missing, item.field)
 			checks = append(checks, missingAgeRatingField(item.field, declaration.AppInfoID))
 		}
 	}
@@ -103,12 +105,26 @@ func AgeRatingChecks(declaration *AgeRatingDeclaration) []CheckResult {
 
 	for _, item := range requiredEnums {
 		if item.value == nil || strings.TrimSpace(*item.value) == "" {
+			missing = append(missing, item.field)
 			checks = append(checks, missingAgeRatingField(item.field, declaration.AppInfoID))
 			continue
 		}
 		if !validAgeRatingLevel(*item.value) {
 			checks = append(checks, invalidAgeRatingField(item.field, *item.value))
 		}
+	}
+
+	// A declaration with no answers at all is one blocker with one fix, not
+	// one per question.
+	if len(missing) == len(requiredBools)+len(requiredEnums) {
+		checks = []CheckResult{{
+			ageRatingAppInfoID:     declaration.AppInfoID,
+			ageRatingMissingFields: missing,
+			ID:                     "age_rating.missing_field",
+			Severity:               SeverityError,
+			Message:                "age rating declaration is unanswered: " + strings.Join(missing, ", "),
+			Remediation:            "Answer every age rating question",
+		}}
 	}
 
 	checks = append(checks, validateOptionalEnum("ageRatingOverride", declaration.AgeRatingOverride, ageRatingOverrideValues)...)
