@@ -16,6 +16,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	validatecmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/validate"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
@@ -422,7 +423,7 @@ Examples:
 				return printErr
 			}
 			if runErr != nil {
-				writeSubscriptionsSetupFailure(d.IO.ErrOut, &result)
+				writeSubscriptionsSetupFailure(d.IO.ErrOut, &result, runErr)
 				return shared.NewStderrReportedError(runErr)
 			}
 			return nil
@@ -430,7 +431,7 @@ Examples:
 	}
 }
 
-func writeSubscriptionsSetupFailure(w io.Writer, result *subscriptionsSetupResult) {
+func writeSubscriptionsSetupFailure(w io.Writer, result *subscriptionsSetupResult, err error) {
 	fmt.Fprintf(w, "Error: subscriptions setup: %s: %s\n", result.FailedStep, shared.SanitizeTerminal(result.Error))
 	for _, diagnostic := range result.Diagnostics {
 		for _, row := range diagnostic.Rows {
@@ -438,6 +439,9 @@ func writeSubscriptionsSetupFailure(w io.Writer, result *subscriptionsSetupResul
 				fmt.Fprintf(w, "- %s: %s\n", row.Label, shared.SanitizeTerminal(row.Remediation))
 			}
 		}
+	}
+	if hint := errfmt.Classify(err).Hint; hint != "" {
+		fmt.Fprintf(w, "Hint: %s\n", shared.SanitizeTerminal(hint))
 	}
 }
 
