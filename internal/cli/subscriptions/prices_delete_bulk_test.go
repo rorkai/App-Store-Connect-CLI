@@ -507,6 +507,10 @@ func TestPricesDeleteBulk_UnmatchedTerritoryFailsBeforeAnyDelete(t *testing.T) {
 	if !strings.Contains(err.Error(), "DEU, JPN") {
 		t.Fatalf("err = %q, want deterministic unmatched territories 'DEU, JPN'", err.Error())
 	}
+	// Catches an unmatched territory being reported as an unclassified failure.
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--territory" || !shared.IsValidationError(err) {
+		t.Fatalf("diagnostic = %+v (ok=%v), want a resource_not_found validation error for --territory", diagnostic, ok)
+	}
 	if deleteCalls.Load() != 0 {
 		t.Fatalf("deleteCalls = %d, want 0", deleteCalls.Load())
 	}
@@ -516,9 +520,11 @@ func TestPricesDeleteBulk_DryRunIssuesZeroDeletes(t *testing.T) {
 	now := time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC)
 
 	var deleteCalls atomic.Int32
+	var seenPlanFilter string
 	client := newPricesDeleteTestClient(t, func(r *http.Request) (*http.Response, error) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions/1234567890/prices":
+			seenPlanFilter = r.URL.Query().Get("filter[planType]")
 			return jsonResponse(http.StatusOK, subscriptionPricesPageJSON(
 				subscriptionPriceItem("price-1", "USA", "2026-07-01", "UPFRONT"),
 				subscriptionPriceItem("price-2", "GBR", "2026-07-01", "UPFRONT"),
@@ -554,6 +560,19 @@ func TestPricesDeleteBulk_DryRunIssuesZeroDeletes(t *testing.T) {
 	}
 	if !summary.DryRun || summary.Total != 2 || summary.Deleted != 0 || !slices.Equal(summary.Territories, []string{"USA", "GBR"}) {
 		t.Fatalf("summary = %+v", summary)
+	}
+	// Catches a dry run that counts the scheduled prices without naming them.
+	wantPrices := []asc.SubscriptionPriceBulkDeleteTarget{
+		{Territory: "USA", PriceID: "price-1", StartDate: "2026-07-01", PlanType: "UPFRONT"},
+		{Territory: "GBR", PriceID: "price-2", StartDate: "2026-07-01", PlanType: "UPFRONT"},
+	}
+	if !slices.Equal(summary.Prices, wantPrices) {
+		t.Fatalf("prices = %+v, want %+v", summary.Prices, wantPrices)
+	}
+	// Catches an omitted --plan-type leaving MONTHLY scheduled prices to
+	// Apple's unfiltered default instead of requesting both plans.
+	if seenPlanFilter != "MONTHLY,UPFRONT" {
+		t.Fatalf("filter[planType] = %q, want MONTHLY,UPFRONT", seenPlanFilter)
 	}
 }
 

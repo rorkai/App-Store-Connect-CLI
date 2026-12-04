@@ -5,6 +5,15 @@ import (
 	"strings"
 )
 
+// SubscriptionPriceBulkDeleteTarget is one scheduled price a bulk deletion
+// selects.
+type SubscriptionPriceBulkDeleteTarget struct {
+	Territory string `json:"territory"`
+	PriceID   string `json:"priceId"`
+	StartDate string `json:"startDate"`
+	PlanType  string `json:"planType"`
+}
+
 // SubscriptionPriceBulkDeleteFailure records one failed scheduled price deletion.
 type SubscriptionPriceBulkDeleteFailure struct {
 	Territory string `json:"territory"`
@@ -27,6 +36,7 @@ type SubscriptionPriceBulkDeleteSummary struct {
 	Total           int                                  `json:"total"`
 	Deleted         int                                  `json:"deleted"`
 	Failed          int                                  `json:"failed"`
+	Prices          []SubscriptionPriceBulkDeleteTarget  `json:"prices,omitempty"`
 	Failures        []SubscriptionPriceBulkDeleteFailure `json:"failures,omitempty"`
 }
 
@@ -34,6 +44,9 @@ func registerSubscriptionPriceBulkDeleteRenderers() {
 	registerDirect(func(v *SubscriptionPriceBulkDeleteSummary, render func([]string, [][]string)) error {
 		h, r := subscriptionPriceBulkDeleteSummaryRows(v)
 		render(h, r)
+		if len(v.Prices) > 0 {
+			render([]string{"Territory", "Price ID", "Start Date", "Plan Type"}, subscriptionPriceBulkDeleteTargetRows(v.Prices))
+		}
 		if len(v.Failures) > 0 {
 			fh, fr := subscriptionPriceBulkDeleteFailureRows(v)
 			render(fh, fr)
@@ -70,6 +83,14 @@ func subscriptionPriceBulkDeleteSummaryRows(summary *SubscriptionPriceBulkDelete
 		fmt.Sprintf("%d", summary.Failed),
 	)
 	return headers, [][]string{row}
+}
+
+func subscriptionPriceBulkDeleteTargetRows(prices []SubscriptionPriceBulkDeleteTarget) [][]string {
+	rows := make([][]string, 0, len(prices))
+	for _, price := range prices {
+		rows = append(rows, []string{price.Territory, price.PriceID, price.StartDate, price.PlanType})
+	}
+	return rows
 }
 
 func subscriptionPriceBulkDeleteFailureRows(summary *SubscriptionPriceBulkDeleteSummary) ([]string, [][]string) {

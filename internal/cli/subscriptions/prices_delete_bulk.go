@@ -17,13 +17,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-type subscriptionPriceBulkDeleteTarget struct {
-	priceID   string
-	territory string
-	startDate string
-	planType  string
-}
-
 type subscriptionPriceBulkDeleteOutcome struct {
 	attempted bool
 	err       error
@@ -226,6 +219,7 @@ Examples:
 				DryRun:          *dryRun,
 				ContinueOnError: *continueOnError,
 				Total:           len(targets),
+				Prices:          targets,
 			}
 
 			if *dryRun || len(targets) == 0 {
@@ -275,24 +269,24 @@ func fetchSubscriptionPricesForBulkDelete(
 	planFilter asc.SubscriptionPlanType,
 ) ([]asc.Resource[asc.SubscriptionPriceAttributes], error) {
 	ctx = asc.WithNoRedirectReads(ctx)
+	// Without --plan-type, ask for both plans rather than rely on Apple's
+	// unfiltered default.
+	if planFilter == "" {
+		planFilter = asc.SubscriptionPlanTypeMonthly + "," + asc.SubscriptionPlanTypeUpfront
+	}
 	query := url.Values{
 		"fields[subscriptionPrices]": []string{"startDate,preserved,planType,territory"},
+		"filter[planType]":           []string{string(planFilter)},
 		"include":                    []string{"territory"},
 		"limit":                      []string{"200"},
 	}
-	var pinnedQuery url.Values
-	if planFilter != "" {
-		query.Set("filter[planType]", string(planFilter))
-		pinnedQuery = url.Values{"filter[planType]": []string{string(planFilter)}}
-	}
+	pinnedQuery := url.Values{"filter[planType]": query["filter[planType]"]}
 
 	firstOpts := []asc.SubscriptionPricesOption{
 		asc.Limit[asc.SubscriptionPricesOption](200),
 		asc.WithSubscriptionPricesInclude([]string{"territory"}),
 		asc.WithSubscriptionPricesFields([]string{"startDate", "preserved", "planType", "territory"}),
-	}
-	if planFilter != "" {
-		firstOpts = append(firstOpts, asc.WithSubscriptionPricesPlanType(planFilter))
+		asc.WithSubscriptionPricesPlanType(planFilter),
 	}
 
 	fetchPage := func(nextURL string) (*asc.SubscriptionPricesResponse, error) {
@@ -355,7 +349,7 @@ func filterSubscriptionPriceBulkDeleteTargets(
 	normalizedPlanType asc.SubscriptionPlanType,
 	allTerritories bool,
 	territories []string,
-) ([]subscriptionPriceBulkDeleteTarget, error) {
+) ([]asc.SubscriptionPriceBulkDeleteTarget, error) {
 	var requested map[string]struct{}
 	var matched map[string]bool
 	if !allTerritories {
@@ -366,7 +360,7 @@ func filterSubscriptionPriceBulkDeleteTargets(
 		}
 	}
 
-	targets := make([]subscriptionPriceBulkDeleteTarget, 0, len(prices))
+	targets := make([]asc.SubscriptionPriceBulkDeleteTarget, 0, len(prices))
 	for _, price := range prices {
 		rawStart := strings.TrimSpace(price.Attributes.StartDate)
 		if rawStart == "" {
@@ -398,11 +392,11 @@ func filterSubscriptionPriceBulkDeleteTargets(
 			matched[territoryID] = true
 		}
 
-		targets = append(targets, subscriptionPriceBulkDeleteTarget{
-			priceID:   strings.TrimSpace(price.ID),
-			territory: territoryID,
-			startDate: rawStart,
-			planType:  string(price.Attributes.PlanType),
+		targets = append(targets, asc.SubscriptionPriceBulkDeleteTarget{
+			Territory: territoryID,
+			PriceID:   strings.TrimSpace(price.ID),
+			StartDate: rawStart,
+			PlanType:  string(effectivePlanType),
 		})
 	}
 
@@ -414,7 +408,11 @@ func filterSubscriptionPriceBulkDeleteTargets(
 			}
 		}
 		if len(unmatched) > 0 {
-			return nil, fmt.Errorf("subscriptions prices delete: no matching scheduled prices found for territories: %s", strings.Join(unmatched, ", "))
+			return nil, shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("subscriptions prices delete: no matching scheduled prices found for territories: %s", strings.Join(unmatched, ", "))),
+				shared.DiagnosticResourceNotFound,
+				"--territory",
+			)
 		}
 	}
 
@@ -426,7 +424,7 @@ func executeSubscriptionPriceBulkDeletes(
 	d *shared.Deps,
 	client *asc.Client,
 	summary *asc.SubscriptionPriceBulkDeleteSummary,
-	targets []subscriptionPriceBulkDeleteTarget,
+	targets []asc.SubscriptionPriceBulkDeleteTarget,
 	workers int,
 	continueOnError bool,
 	outputFormat string,
@@ -457,7 +455,7 @@ func executeSubscriptionPriceBulkDeletes(
 					return
 				}
 				deleteCtx, deleteCancel := d.Timeout(bulkCtx)
-				err := client.DeleteSubscriptionPrice(deleteCtx, targets[idx].priceID)
+				err := client.DeleteSubscriptionPrice(deleteCtx, targets[idx].PriceID)
 				deleteCancel()
 				outcomes[idx] = subscriptionPriceBulkDeleteOutcome{
 					attempted: true,
@@ -494,10 +492,10 @@ enqueueLoop:
 			target := targets[idx]
 			summary.Failed++
 			summary.Failures = append(summary.Failures, asc.SubscriptionPriceBulkDeleteFailure{
-				Territory: target.territory,
-				PriceID:   target.priceID,
-				StartDate: target.startDate,
-				PlanType:  target.planType,
+				Territory: target.Territory,
+				PriceID:   target.PriceID,
+				StartDate: target.StartDate,
+				PlanType:  target.PlanType,
 				Error:     outcome.err.Error(),
 			})
 			refused = shared.KeepReadOnlyRefusal(refused, outcome.err)
