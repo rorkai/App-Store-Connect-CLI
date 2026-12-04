@@ -46,6 +46,8 @@ func newReviewSubmitCommand(d *shared.Deps) *ffcli.Command {
 	confirm := fs.Bool("confirm", false, "Confirm submission (required unless --dry-run)")
 	dryRun := fs.Bool("dry-run", false, "Preview the review submission flow without mutating")
 	replaceInReview := fs.Bool("replace-in-review", false, "Cancel the submission that already holds the version in review with another build, wait for the cancel, then submit (requires --confirm)")
+	subscriptionIDs := shared.BindRepeatableResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or name to stage and submit with the version (repeatable)")
+	subscriptionGroupIDs := shared.BindRepeatableResourceIDFlag(fs, "subscription-group-id", "subscriptionGroups", "Subscription group ID or reference name to stage and submit with the version (repeatable)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -84,11 +86,20 @@ before submitting (and with --dry-run), with how to remove it first, and the
 JSON receipt lists every submitted item in reviewItems, with named false for
 the items the command line did not name.
 
+Pass repeatable --subscription-id or --subscription-group-id flags to stage
+and submit subscriptions alongside the app version in one step. Each named
+subscription (and any unapproved group's submittable group version) is staged
+idempotently, marked named true in reviewItems, previewed without mutations by
+--dry-run, and rolled back (removing only items added by this run) if a later
+step fails.
+
 Examples:
   asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --confirm
   asc review submit --app "123456789" --version "1.2.3" --build-number "45" --confirm
   asc review submit --app "123456789" --version "1.2.3" --build-number "46" --wait --confirm
   asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --dry-run
+  asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --subscription-id "SUB_ID" --confirm
+  asc review submit --app "123456789" --version "1.2.3" --build-id "BUILD_ID" --subscription-group-id "GROUP_ID" --dry-run
   asc review submit --app "123456789" --version-id "VERSION_ID" --build-id "BUILD_ID" --replace-in-review --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -190,7 +201,8 @@ Examples:
 						return reviewSubmitResult{}, err
 					}
 				}
-				if existingSubmissionID != "" {
+				hasSubscriptions := len(*subscriptionIDs) > 0 || len(*subscriptionGroupIDs) > 0
+				if existingSubmissionID != "" && !hasSubscriptions {
 					return reviewSubmitResult{
 						AppID:            resolvedAppID,
 						Version:          versionString,
@@ -209,16 +221,21 @@ Examples:
 				if err := submitcli.SubmissionAgeRatingPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, 0, "asc review submit"); err != nil {
 					return reviewSubmitResult{}, err
 				}
-				submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
+				if !hasSubscriptions {
+					submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
+				}
 
 				submitResult, err := submitcli.SubmitResolvedVersionWith(requestCtx, d, client, submitcli.SubmitResolvedVersionOptions{
-					AppID:                    resolvedAppID,
-					VersionID:                resolvedVersionID,
-					BuildID:                  buildID,
-					Platform:                 effectivePlatform,
-					EnsureBuildAttached:      true,
-					LookupExistingSubmission: false,
-					DryRun:                   *dryRun,
+					AppID:                      resolvedAppID,
+					VersionID:                  resolvedVersionID,
+					BuildID:                    buildID,
+					Platform:                   effectivePlatform,
+					SubscriptionIDs:            *subscriptionIDs,
+					SubscriptionGroupIDs:       *subscriptionGroupIDs,
+					ExistingLegacySubmissionID: existingSubmissionID,
+					EnsureBuildAttached:        true,
+					LookupExistingSubmission:   false,
+					DryRun:                     *dryRun,
 					Emit: func(message string) {
 						fmt.Fprintln(d.IO.ErrOut, message)
 					},

@@ -17,10 +17,10 @@ func addVersionToSubmissionOrRecover(
 	client *asc.Client,
 	submissionID, versionID, appID, platform string,
 	emit func(string),
-) (string, error) {
+) (string, string, error) {
 	alreadyAttached, preflightErr := validateReviewSubmissionBeforeAdd(ctx, client, submissionID, appID, platform, versionID)
 	if preflightErr != nil {
-		return "", preflightErr
+		return "", "", preflightErr
 	}
 	if alreadyAttached {
 		message := fmt.Sprintf("Version already attached to review submission %s; skipping duplicate add.", strings.TrimSpace(submissionID))
@@ -29,18 +29,22 @@ func addVersionToSubmissionOrRecover(
 		} else {
 			fmt.Fprintln(stderr, message)
 		}
-		return strings.TrimSpace(submissionID), nil
+		return strings.TrimSpace(submissionID), "", nil
 	}
 
-	_, err := client.AddReviewSubmissionItem(ctx, submissionID, versionID)
+	resp, err := client.AddReviewSubmissionItem(ctx, submissionID, versionID)
 	if err == nil {
-		return submissionID, nil
+		addedItemID := ""
+		if resp != nil {
+			addedItemID = strings.TrimSpace(resp.Data.ID)
+		}
+		return submissionID, addedItemID, nil
 	}
 
 	conflict := extractSubmissionConflict(err)
 	conflictSubmissionID := strings.TrimSpace(conflict.SubmissionID)
 	if conflict.Kind != submissionConflictAlreadyAttached || conflictSubmissionID == "" {
-		return "", err
+		return "", "", err
 	}
 	if _, verifyErr := verifyReviewSubmissionForSubmit(ctx, client, conflictSubmissionID, appID, platform, versionID); verifyErr != nil {
 		reuseErr := fmt.Errorf(
@@ -51,7 +55,7 @@ func addVersionToSubmissionOrRecover(
 		if shared.IsValidationError(verifyErr) {
 			reuseErr = shared.WithDiagnostic(reuseErr, shared.DiagnosticResourceConflict, "")
 		}
-		return "", reuseErr
+		return "", "", reuseErr
 	}
 
 	message := fmt.Sprintf("Version already in review submission %s, reusing it.", conflictSubmissionID)
@@ -60,7 +64,7 @@ func addVersionToSubmissionOrRecover(
 	} else {
 		fmt.Fprintln(stderr, message)
 	}
-	return conflictSubmissionID, nil
+	return conflictSubmissionID, "", nil
 }
 
 // validateReviewSubmissionBeforeAdd re-reads the submission immediately before

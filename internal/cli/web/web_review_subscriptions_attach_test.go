@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 )
 
 // TestRollbackReviewSubscriptionItemsRunsAfterTheCommandContextEnds covers a
@@ -38,11 +39,11 @@ func TestRollbackReviewSubscriptionItemsRunsAfterTheCommandContextEnds(t *testin
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	addErr := errors.New("add subscriptionVersions \"ver-1\": context canceled")
-	items := []reviewSubscriptionReviewItem{
+	items := []submitcli.ReviewSubscriptionStagedItem{
 		{ItemType: "subscriptionGroupVersions", ResourceID: "gv-1", ReviewSubmissionItemID: "item-existing"},
 		{ItemType: "appStoreVersions", ResourceID: "version-1", ReviewSubmissionItemID: "item-added", Added: true},
 	}
-	err = rollbackReviewSubscriptionItems(ctx, d, client, reviewSubscriptionDraftChoice{ID: "rs-new", Created: true}, items, addErr)
+	err = submitcli.RollbackReviewSubscriptionItems(ctx, d, client, submitcli.ReviewSubscriptionDraftChoice{ID: "rs-new", Created: true}, items, addErr, nil)
 
 	if !errors.Is(err, addErr) {
 		t.Fatalf("rollback error = %v, want it to wrap the add error", err)
@@ -75,10 +76,10 @@ func TestRollbackReviewSubscriptionItemsKeepsADraftAppStoreConnectWontCancel(t *
 	d, _, _ := newWebTestDeps()
 
 	addErr := errors.New("add subscriptionVersions \"ver-1\": conflict")
-	items := []reviewSubscriptionReviewItem{
+	items := []submitcli.ReviewSubscriptionStagedItem{
 		{ItemType: "appStoreVersions", ResourceID: "version-1", ReviewSubmissionItemID: "item-added", Added: true},
 	}
-	err = rollbackReviewSubscriptionItems(context.Background(), d, client, reviewSubscriptionDraftChoice{ID: "rs-new", Created: true}, items, addErr)
+	err = submitcli.RollbackReviewSubscriptionItems(context.Background(), d, client, submitcli.ReviewSubscriptionDraftChoice{ID: "rs-new", Created: true}, items, addErr, nil)
 
 	if !errors.Is(err, addErr) {
 		t.Fatalf("rollback error = %v, want it to wrap the add error", err)

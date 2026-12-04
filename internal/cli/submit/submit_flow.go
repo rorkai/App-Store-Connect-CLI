@@ -26,15 +26,18 @@ type BuildAttachmentResult struct {
 // SubmitResolvedVersionOptions configures the shared App Store submission flow
 // used by submit, release, and publish surfaces.
 type SubmitResolvedVersionOptions struct {
-	AppID                    string
-	VersionID                string
-	BuildID                  string
-	Platform                 string
-	RequestTimeout           time.Duration
-	EnsureBuildAttached      bool
-	LookupExistingSubmission bool
-	DryRun                   bool
-	Emit                     func(string)
+	AppID                      string
+	VersionID                  string
+	BuildID                    string
+	Platform                   string
+	SubscriptionIDs            []string
+	SubscriptionGroupIDs       []string
+	ExistingLegacySubmissionID string
+	RequestTimeout             time.Duration
+	EnsureBuildAttached        bool
+	LookupExistingSubmission   bool
+	DryRun                     bool
+	Emit                       func(string)
 }
 
 // SubmitResolvedVersionResult captures the outcome of creating/submitting a
@@ -324,10 +327,38 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			}
 			result.BuildAttachment = &attachment
 		}
+		if len(opts.SubscriptionIDs) > 0 || len(opts.SubscriptionGroupIDs) > 0 {
+			verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+			verifyErr := verifyOpenSubmissionIncludesSubscriptions(
+				verifyCtx,
+				client,
+				appID,
+				versionID,
+				openSubmission,
+				opts.SubscriptionIDs,
+				opts.SubscriptionGroupIDs,
+			)
+			verifyCancel()
+			if verifyErr != nil {
+				return result, fmt.Errorf("submit review: %w", verifyErr)
+			}
+		}
 		result.AlreadySubmitted = true
 		result.SubmissionID = openSubmission.id
 		emit(fmt.Sprintf("Version %s is already in review submission %s (%s); nothing to submit.", versionID, openSubmission.id, openSubmission.state))
 		return result, nil
+	}
+
+	if openSubmission.id == "" && strings.TrimSpace(opts.ExistingLegacySubmissionID) != "" && (len(opts.SubscriptionIDs) > 0 || len(opts.SubscriptionGroupIDs) > 0) {
+		return result, fmt.Errorf("submit review: %w", reviewSubmissionConflict(
+			fmt.Errorf(
+				"version %s is already submitted (submission %s), which cannot stage requested subscriptions; cancel it with `asc submit cancel --version-id %q --confirm` before resubmitting",
+				versionID,
+				strings.TrimSpace(opts.ExistingLegacySubmissionID),
+				versionID,
+			),
+			"",
+		))
 	}
 
 	// Read-only, so --dry-run runs it too and names the same draft items the
@@ -343,6 +374,24 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		return result, fmt.Errorf("submit review: prepare review submission: %w", err)
 	}
 
+	hasSubscriptions := len(opts.SubscriptionIDs) > 0 || len(opts.SubscriptionGroupIDs) > 0
+	var subPlan ReviewSubmitSubscriptionPlan
+	if hasSubscriptions {
+		subPlanCtx, subPlanCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+		subPlan, err = PlanReviewSubmitSubscriptions(
+			subPlanCtx,
+			client,
+			appID,
+			preparedSubmission.reuseSubmissionID,
+			opts.SubscriptionIDs,
+			opts.SubscriptionGroupIDs,
+		)
+		subPlanCancel()
+		if err != nil {
+			return result, fmt.Errorf("submit review: %w", err)
+		}
+	}
+
 	if opts.EnsureBuildAttached {
 		attachmentCtx, attachmentCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 		attachment, attachmentErr := ensureBuildAttached(attachmentCtx, d, client, versionID, opts.BuildID, opts.DryRun)
@@ -353,10 +402,25 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 	}
 
+	for _, notice := range subPlan.SkipNotices {
+		emit(shared.SanitizeTerminal(notice))
+	}
+	for _, note := range subPlan.CompanionNotes {
+		emit(shared.SanitizeTerminal(note))
+	}
+
 	if opts.DryRun {
 		result.WouldSubmit = true
-		emitUnnamedReviewItems(emit, preparedSubmission.reuseSubmissionID, versionID, preparedSubmission.stagedItems, true)
-		result.ReviewItems = reviewReceiptItems(versionID, preparedSubmission.versionItemID, preparedSubmission.stagedItems)
+		emitDryRunPlannedSubscriptions(emit, preparedSubmission.reuseSubmissionID, subPlan)
+		unnamedStaged := filterUnnamedStagedItems(preparedSubmission.stagedItems, subPlan.NamedKeys)
+		emitUnnamedReviewItems(emit, preparedSubmission.reuseSubmissionID, versionID, unnamedStaged, true)
+		result.ReviewItems = reviewReceiptItemsForDryRun(
+			versionID,
+			preparedSubmission.versionItemID,
+			preparedSubmission.reuseSubmissionID,
+			subPlan,
+			unnamedStaged,
+		)
 		return result, nil
 	}
 
@@ -388,8 +452,15 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		submissionIDToSubmit = createdSubmissionID
 	}
 
+	draftChoice := ReviewSubscriptionDraftChoice{
+		ID:      submissionIDToSubmit,
+		Created: createdSubmissionID != "",
+	}
+	runAddedItems := make([]ReviewSubscriptionStagedItem, 0, 1+len(subPlan.Planned))
+
 	if !preparedSubmission.reuseSubmissionHasVersion {
-		submissionIDToSubmit, err = addVersionToSubmissionOrRecover(
+		var addedVersionItemID string
+		submissionIDToSubmit, addedVersionItemID, err = addVersionToSubmissionOrRecover(
 			submitCtx,
 			d.IO.ErrOut,
 			client,
@@ -400,13 +471,43 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			emit,
 		)
 		if err != nil {
-			if createdSubmissionID != "" {
+			if hasSubscriptions && draftChoice.Created {
+				err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+			} else if createdSubmissionID != "" {
 				preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 			}
 			return result, fmt.Errorf("submit review: add version to submission: %w", err)
 		}
-		if createdSubmissionID != "" && submissionIDToSubmit != createdSubmissionID {
-			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
+		if addedVersionItemID != "" {
+			runAddedItems = append(runAddedItems, ReviewSubscriptionStagedItem{
+				ItemType:               string(asc.ResourceTypeAppStoreVersions),
+				ResourceID:             versionID,
+				ReviewSubmissionItemID: addedVersionItemID,
+				Added:                  true,
+			})
+		}
+		if submissionIDToSubmit != draftChoice.ID {
+			if createdSubmissionID != "" {
+				preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
+			}
+			draftChoice = ReviewSubscriptionDraftChoice{ID: submissionIDToSubmit, Created: false}
+			if len(subPlan.Planned) > 0 {
+				if err := refreshPlannedItemsForRecoveredDraft(submitCtx, client, &subPlan, submissionIDToSubmit); err != nil {
+					return result, fmt.Errorf("submit review: %w", err)
+				}
+			}
+		}
+	}
+
+	if len(subPlan.Planned) > 0 {
+		stagedResults, err := ApplyReviewSubscriptionItems(submitCtx, d, client, subPlan.Drafts, draftChoice, subPlan.Planned, runAddedItems, emit)
+		if err != nil {
+			return result, fmt.Errorf("submit review: stage subscription items: %w", err)
+		}
+		for _, item := range stagedResults {
+			if item.Added {
+				runAddedItems = append(runAddedItems, item)
+			}
 		}
 	}
 
@@ -419,32 +520,137 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		versionID,
 	)
 	if err != nil {
-		if submissionIDToSubmit == createdSubmissionID {
+		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
+			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
 		return result, fmt.Errorf("submit review: final submission validation: %w", err)
 	}
 
-	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, finalItems.stagedItems, false)
+	unnamedFinal := filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys)
+	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, unnamedFinal, false)
 
 	submitResp, err := client.SubmitReviewSubmission(submitCtx, submissionIDToSubmit)
 	if err != nil {
-		if submissionIDToSubmit == createdSubmissionID {
+		printSubmissionErrorHints(d.IO.ErrOut, err, submissionErrorHintContext{AppID: appID, Platform: platform, VersionID: versionID})
+		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
+			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
-		printSubmissionErrorHints(d.IO.ErrOut, err, submissionErrorHintContext{AppID: appID, Platform: platform, VersionID: versionID})
 		return result, fmt.Errorf("submit review: submit for review: %w", err)
 	}
 
 	result.SubmissionID = strings.TrimSpace(submitResp.Data.ID)
 	result.SubmittedDate = strings.TrimSpace(submitResp.Data.Attributes.SubmittedDate)
-	result.ReviewItems = reviewReceiptItems(versionID, finalItems.targetVersionItemID, finalItems.stagedItems)
+	result.ReviewItems = reviewReceiptItems(versionID, finalItems.targetVersionItemID, finalItems.stagedItems, subPlan.NamedKeys)
 	return result, nil
 }
 
+func refreshPlannedItemsForRecoveredDraft(
+	ctx context.Context,
+	client *asc.Client,
+	plan *ReviewSubmitSubscriptionPlan,
+	recoveredDraftID string,
+) error {
+	if err := CollectReviewSubscriptionDraftItems(ctx, client, recoveredDraftID, plan.Drafts.Items); err != nil {
+		return fmt.Errorf("inspect recovered submission %s: %w", recoveredDraftID, err)
+	}
+	for _, p := range plan.Planned {
+		if existing, ok := plan.Drafts.Items[ReviewItemKey(p.ItemType, p.ResourceID)]; ok && existing.SubmissionID != strings.TrimSpace(recoveredDraftID) {
+			return reviewSubmissionConflict(
+				fmt.Errorf(
+					"%s %s is already on review submission %s; remove it there first with `asc review items remove --id %q --confirm`",
+					p.ItemType,
+					p.ResourceID,
+					existing.SubmissionID,
+					existing.ItemID,
+				),
+				"",
+			)
+		}
+	}
+	return nil
+}
+
+func filterUnnamedStagedItems(staged []asc.ReviewSubmissionReceiptItem, namedKeys map[string]bool) []asc.ReviewSubmissionReceiptItem {
+	if len(staged) == 0 || len(namedKeys) == 0 {
+		return staged
+	}
+	unnamed := make([]asc.ReviewSubmissionReceiptItem, 0, len(staged))
+	for _, item := range staged {
+		if namedKeys[ReviewItemKey(asc.ReviewSubmissionItemType(item.Type), item.ID)] {
+			continue
+		}
+		unnamed = append(unnamed, item)
+	}
+	return unnamed
+}
+
+func emitDryRunPlannedSubscriptions(emit func(string), reuseSubmissionID string, plan ReviewSubmitSubscriptionPlan) {
+	if emit == nil || len(plan.Planned) == 0 {
+		return
+	}
+	target := strings.TrimSpace(reuseSubmissionID)
+	for _, p := range plan.Planned {
+		if existing, ok := plan.Drafts.Items[ReviewItemKey(p.ItemType, p.ResourceID)]; ok && target != "" && existing.SubmissionID == target {
+			emit(shared.SanitizeTerminal(fmt.Sprintf(
+				"Would submit existing %s %s on review submission %s (review item %s).",
+				p.ItemType, p.ResourceID, target, existing.ItemID,
+			)))
+			continue
+		}
+		if target != "" {
+			emit(shared.SanitizeTerminal(fmt.Sprintf(
+				"Would stage and submit %s %s on review submission %s.",
+				p.ItemType, p.ResourceID, target,
+			)))
+			continue
+		}
+		emit(shared.SanitizeTerminal(fmt.Sprintf(
+			"Would stage and submit %s %s on a new review submission.",
+			p.ItemType, p.ResourceID,
+		)))
+	}
+}
+
+func reviewReceiptItemsForDryRun(
+	versionID, versionItemID, reuseSubmissionID string,
+	plan ReviewSubmitSubscriptionPlan,
+	unnamedStaged []asc.ReviewSubmissionReceiptItem,
+) []asc.ReviewSubmissionReceiptItem {
+	items := make([]asc.ReviewSubmissionReceiptItem, 0, 1+len(plan.Planned)+len(unnamedStaged))
+	items = append(items, asc.ReviewSubmissionReceiptItem{
+		Type:                   string(asc.ResourceTypeAppStoreVersions),
+		ID:                     strings.TrimSpace(versionID),
+		ReviewSubmissionItemID: strings.TrimSpace(versionItemID),
+		Named:                  true,
+	})
+	trimmedReuse := strings.TrimSpace(reuseSubmissionID)
+	for _, p := range plan.Planned {
+		itemID := ""
+		if existing, ok := plan.Drafts.Items[ReviewItemKey(p.ItemType, p.ResourceID)]; ok && trimmedReuse != "" && existing.SubmissionID == trimmedReuse {
+			itemID = existing.ItemID
+		}
+		items = append(items, asc.ReviewSubmissionReceiptItem{
+			Type:                   string(p.ItemType),
+			ID:                     strings.TrimSpace(p.ResourceID),
+			ReviewSubmissionItemID: itemID,
+			Named:                  true,
+		})
+	}
+	for _, item := range unnamedStaged {
+		item.Named = false
+		items = append(items, item)
+	}
+	return items
+}
+
 // reviewReceiptItems lists what a submission sends to App Review: the version
-// the command line named, then any staged subscription items it did not name.
-func reviewReceiptItems(versionID, versionItemID string, staged []asc.ReviewSubmissionReceiptItem) []asc.ReviewSubmissionReceiptItem {
+// the command line named, then any staged subscription items (with Named true
+// when requested on the command line and false otherwise).
+func reviewReceiptItems(versionID, versionItemID string, staged []asc.ReviewSubmissionReceiptItem, namedKeys map[string]bool) []asc.ReviewSubmissionReceiptItem {
 	items := make([]asc.ReviewSubmissionReceiptItem, 0, 1+len(staged))
 	items = append(items, asc.ReviewSubmissionReceiptItem{
 		Type:                   string(asc.ResourceTypeAppStoreVersions),
@@ -453,7 +659,7 @@ func reviewReceiptItems(versionID, versionItemID string, staged []asc.ReviewSubm
 		Named:                  true,
 	})
 	for _, item := range staged {
-		item.Named = false
+		item.Named = namedKeys[ReviewItemKey(asc.ReviewSubmissionItemType(item.Type), item.ID)]
 		items = append(items, item)
 	}
 	return items

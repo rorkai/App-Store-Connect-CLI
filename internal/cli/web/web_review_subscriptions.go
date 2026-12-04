@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	submitcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -321,62 +322,33 @@ func renderReviewSubscriptionMutationMarkdown(d *shared.Deps, payload reviewSubs
 	return nil
 }
 
+func toReviewSubscriptionRecords(subscriptions []webcore.ReviewSubscription) []submitcli.ReviewSubscriptionRecord {
+	records := make([]submitcli.ReviewSubscriptionRecord, len(subscriptions))
+	for i, subscription := range subscriptions {
+		records[i] = submitcli.ReviewSubscriptionRecord{
+			ID:                 subscription.ID,
+			GroupID:            subscription.GroupID,
+			GroupReferenceName: subscription.GroupReferenceName,
+			ProductID:          subscription.ProductID,
+			Name:               subscription.Name,
+			State:              subscription.State,
+		}
+	}
+	return records
+}
+
 func findReviewSubscription(subscriptions []webcore.ReviewSubscription, selector string) (*webcore.ReviewSubscription, error) {
-	selector = strings.TrimSpace(selector)
-	if selector == "" {
-		return nil, fmt.Errorf("subscription selector is required")
-	}
-
-	var idMatches []webcore.ReviewSubscription
-	for _, subscription := range subscriptions {
-		if strings.TrimSpace(subscription.ID) == selector {
-			idMatches = append(idMatches, subscription)
-		}
-	}
-	switch len(idMatches) {
-	case 1:
-		match := idMatches[0]
-		return &match, nil
-	case 0:
-	default:
-		candidates := make([]shared.ExactSelectorCandidate, 0, len(idMatches))
-		for _, match := range idMatches {
-			candidates = append(candidates, shared.ExactSelectorCandidate{
-				ID:        strings.TrimSpace(match.ID),
-				ProductID: strings.TrimSpace(match.ProductID),
-				Name:      strings.TrimSpace(match.Name),
-			})
-		}
-		return nil, &shared.AmbiguousSelectionError{
-			Kind:             "subscription",
-			Description:      fmt.Sprintf("%q by id", selector),
-			Flag:             "--subscription-id",
-			Candidates:       shared.ExactSelectorAmbiguousCandidates(candidates),
-			DisplayTextLimit: shared.AmbiguousDiagnosticTextLimit,
-		}
-	}
-
-	candidates := make([]shared.ExactSelectorCandidate, 0, len(subscriptions))
-	for _, subscription := range subscriptions {
-		candidates = append(candidates, shared.ExactSelectorCandidate{
-			ID:        strings.TrimSpace(subscription.ID),
-			ProductID: strings.TrimSpace(subscription.ProductID),
-			Name:      strings.TrimSpace(subscription.Name),
-		})
-	}
-
-	candidate, err := shared.ResolveExactSelectorCandidate(selector, "subscription", candidates)
+	selected, err := submitcli.FindReviewSubscriptionRecord(toReviewSubscriptionRecords(subscriptions), selector)
 	if err != nil {
 		return nil, err
 	}
-
 	for i := range subscriptions {
-		if strings.TrimSpace(subscriptions[i].ID) == strings.TrimSpace(candidate.ID) {
+		if strings.TrimSpace(subscriptions[i].ID) == strings.TrimSpace(selected.ID) {
 			match := subscriptions[i]
 			return &match, nil
 		}
 	}
-	return nil, fmt.Errorf("subscription %q resolved to %q but was not present in review results", selector, candidate.ID)
+	return nil, fmt.Errorf("subscription %q resolved to %q but was not present in review results", strings.TrimSpace(selector), selected.ID)
 }
 
 func findReviewSubscriptionsByGroup(subscriptions []webcore.ReviewSubscription, groupID string) []webcore.ReviewSubscription {
@@ -393,85 +365,19 @@ func findReviewSubscriptionsByGroup(subscriptions []webcore.ReviewSubscription, 
 	return filtered
 }
 
-// findReviewSubscriptionGroup resolves one group from the app-scoped review
-// listing. The listing contains one row per subscription, so group IDs must be
-// deduplicated before a human-readable group-name lookup can be considered
-// unambiguous.
 func findReviewSubscriptionGroup(subscriptions []webcore.ReviewSubscription, selector string) (*webcore.ReviewSubscription, error) {
-	selector = strings.TrimSpace(selector)
-	if selector == "" {
-		return nil, fmt.Errorf("subscription group selector is required")
-	}
-
-	groups := make([]webcore.ReviewSubscription, 0)
-	groupIndexes := make(map[string]int)
-	for _, subscription := range subscriptions {
-		groupID := strings.TrimSpace(subscription.GroupID)
-		if groupID == "" {
-			continue
-		}
-		if index, ok := groupIndexes[groupID]; ok {
-			// Prefer the row that contains a label if the included resource was
-			// incomplete on an earlier subscription row.
-			if strings.TrimSpace(groups[index].GroupReferenceName) == "" && strings.TrimSpace(subscription.GroupReferenceName) != "" {
-				groups[index].GroupReferenceName = strings.TrimSpace(subscription.GroupReferenceName)
-			}
-			continue
-		}
-		groupIndexes[groupID] = len(groups)
-		groups = append(groups, webcore.ReviewSubscription{
-			GroupID:            groupID,
-			GroupReferenceName: strings.TrimSpace(subscription.GroupReferenceName),
-		})
-	}
-
-	for _, group := range groups {
-		if strings.TrimSpace(group.GroupID) == selector {
-			match := group
-			return &match, nil
-		}
-	}
-
-	candidates := make([]shared.ExactSelectorCandidate, 0, len(groups))
-	for _, group := range groups {
-		candidates = append(candidates, shared.ExactSelectorCandidate{
-			ID:   strings.TrimSpace(group.GroupID),
-			Name: strings.TrimSpace(group.GroupReferenceName),
-		})
-	}
-	candidate, err := shared.ResolveExactSelectorCandidate(selector, "subscription group", candidates)
+	selected, err := submitcli.FindReviewSubscriptionGroupRecord(toReviewSubscriptionRecords(subscriptions), selector)
 	if err != nil {
 		return nil, err
 	}
-	for _, group := range groups {
-		if strings.TrimSpace(group.GroupID) == strings.TrimSpace(candidate.ID) {
-			match := group
-			return &match, nil
-		}
-	}
-	return nil, fmt.Errorf("subscription group %q resolved to %q but was not present in review results", selector, candidate.ID)
+	return &webcore.ReviewSubscription{
+		GroupID:            selected.GroupID,
+		GroupReferenceName: selected.GroupReferenceName,
+	}, nil
 }
 
 func withReviewSelectorDiagnostic(err error, parameter string) error {
-	if err == nil {
-		return nil
-	}
-	// Lookup failures caused by an HTTP response, transport, or context must
-	// retain their existing classification. Only local selector-resolution
-	// failures are validation diagnostics.
-	lower := strings.ToLower(err.Error())
-	if !shared.IsAmbiguousSelection(err) &&
-		!strings.Contains(lower, "selector") &&
-		!strings.Contains(lower, "not found") &&
-		!strings.Contains(lower, " matches ") &&
-		!strings.Contains(lower, "unexpected resource type") {
-		return err
-	}
-	code := shared.DiagnosticInvalidInput
-	if strings.Contains(lower, "not found") {
-		code = shared.DiagnosticResourceNotFound
-	}
-	return shared.WithDiagnostic(shared.NewValidationError(err), code, parameter)
+	return submitcli.WithReviewSelectorDiagnostic(err, parameter)
 }
 
 func reviewSubscriptionGroupLabel(subscriptions []webcore.ReviewSubscription, groupID string) string {

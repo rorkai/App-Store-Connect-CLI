@@ -203,6 +203,10 @@ func IsRepeatableFlag(f *flag.Flag) bool {
 	if f == nil {
 		return false
 	}
-	_, ok := f.Value.(*MultiStringFlag)
-	return ok
+	switch f.Value.(type) {
+	case *MultiStringFlag, *repeatableResourceIDValue:
+		return true
+	default:
+		return false
+	}
 }
