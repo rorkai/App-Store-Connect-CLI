@@ -31,26 +31,6 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc versions --help\n",
 		},
 		{
-			name: "apps show no longer dumps the group usage",
-			args: []string{"apps", "show"},
-			wantStderr: "Error: unknown command `asc apps show`\n" +
-				"Try:\n" +
-				"  asc apps view --id APP_ID\n" +
-				"  asc apps info view --app APP_ID\n" +
-				"For help:\n" +
-				"  asc apps --help\n",
-		},
-		{
-			name: "localizations show points at the single-localization view",
-			args: []string{"localizations", "show"},
-			wantStderr: "Error: unknown command `asc localizations show`\n" +
-				"Try:\n" +
-				"  asc localizations view --id LOCALIZATION_ID\n" +
-				"  asc localizations list --version VERSION_ID\n" +
-				"For help:\n" +
-				"  asc localizations --help\n",
-		},
-		{
 			name: "age-rating set no longer dumps the group usage",
 			args: []string{"age-rating", "set"},
 			wantStderr: "Error: unknown command `asc age-rating set`\n" +
@@ -79,16 +59,6 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc auth switch --name PROFILE\n" +
 				"For help:\n" +
 				"  asc auth --help\n",
-		},
-		{
-			name: "builds show maps to builds info",
-			args: []string{"builds", "show"},
-			wantStderr: "Error: unknown command `asc builds show`\n" +
-				"Try:\n" +
-				"  asc builds info --build-id BUILD_ID\n" +
-				"  asc builds list --app APP_ID\n" +
-				"For help:\n" +
-				"  asc builds --help\n",
 		},
 		{
 			name: "builds distribute points at publish testflight and builds add-groups",
@@ -493,9 +463,9 @@ func TestRun_UnknownChildTelemetryNeverCarriesThePositionalToken(t *testing.T) {
 		{name: "former legacy child", args: []string{"auth", "whoami"}, token: "whoami", wantCommand: "asc auth", wantChild: "other"},
 		{name: "near match", args: []string{"builds", "lsit"}, token: "lsit", wantCommand: "asc builds", wantChild: "other"},
 		{name: "no suggestion", args: []string{"builds", "qqqqq"}, token: "qqqqq", wantCommand: "asc builds", wantChild: "other"},
-		{name: "allowlisted child", args: []string{"apps", "show"}, wantCommand: "asc apps", wantChild: "show"},
-		{name: "flag value is skipped", args: []string{"--profile", "list", "apps", "show"}, wantCommand: "asc apps", wantChild: "show"},
-		{name: "inline flag value is skipped", args: []string{"--profile=list", "apps", "show"}, wantCommand: "asc apps", wantChild: "show"},
+		{name: "allowlisted child", args: []string{"apps", "status"}, wantCommand: "asc apps", wantChild: "status"},
+		{name: "flag value is skipped", args: []string{"--profile", "list", "apps", "status"}, wantCommand: "asc apps", wantChild: "status"},
+		{name: "inline flag value is skipped", args: []string{"--profile=list", "apps", "status"}, wantCommand: "asc apps", wantChild: "status"},
 	}
 
 	for _, test := range tests {
@@ -540,9 +510,9 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 		wantStderr string
 	}{
 		{
-			name: "show reaches view and list in a group the curated table never mentions",
-			args: []string{"accessibility", "show"},
-			wantStderr: "Error: unknown command `asc accessibility show`\n" +
+			name: "fetch reaches view and list in a group the curated table never mentions",
+			args: []string{"accessibility", "fetch"},
+			wantStderr: "Error: unknown command `asc accessibility fetch`\n" +
 				"Try:\n" +
 				"  asc accessibility view --help\n" +
 				"  asc accessibility list --help\n" +
@@ -688,30 +658,15 @@ func TestGenericChildAliasesStayCleanAndReachable(t *testing.T) {
 // not append a flagless spelling of a target the curated entry already covers.
 func TestUnknownChildCuratedSynonymsOutrankGenericAliases(t *testing.T) {
 	root := RootCommand("1.0.0")
-	apps := resolveCommandPath(root, []string{"apps"})
-	if apps == nil {
-		t.Fatal("apps group does not resolve")
+	ageRating := resolveCommandPath(root, []string{"age-rating"})
+	if ageRating == nil {
+		t.Fatal("age-rating group does not resolve")
 	}
 
-	got := unknownChildSuggestions(apps, "asc apps", "show")
-	want := unknownChildSynonyms["asc apps"]["show"]
+	got := unknownChildSuggestions(ageRating, "asc age-rating", "set")
+	want := unknownChildSynonyms["asc age-rating"]["set"]
 	if !slices.Equal(got, want) {
 		t.Fatalf("unknownChildSuggestions() = %v, want the curated entries %v", got, want)
-	}
-}
-
-// A review submission is read by ID with the sibling `submissions-get`; a caller
-// who guesses `show` gets only the group's one child, `list`, without it.
-func TestUnknownChildReviewSubmissionsShowNamesTheSubmissionRead(t *testing.T) {
-	root := RootCommand("1.0.0")
-	submissions := resolveCommandPath(root, []string{"review", "submissions"})
-	if submissions == nil {
-		t.Fatal("review submissions group does not resolve")
-	}
-
-	got := unknownChildSuggestions(submissions, "asc review submissions", "show")
-	if len(got) == 0 || got[0] != "asc review submissions-get --id SUBMISSION_ID" {
-		t.Fatalf("unknownChildSuggestions(show) = %v, want the submission read first", got)
 	}
 }
 
@@ -809,9 +764,6 @@ func documentedExamples(root *ffcli.Command, path []string) []string {
 // rather than its examples, because every documented example of that command
 // also passes flags it does not require. Each entry records what was checked.
 var synonymsVerifiedAgainstValidation = map[string]string{
-	// subscriptions.go: list rejects only --group-id together with --app, so
-	// --app alone lists across groups; every --app example adds --paginate.
-	"asc subscriptions list --app APP_ID": "list accepts --app on its own",
 	// age_rating.go: edit requires only a selector (--id or --app), so a single
 	// declaration flag is enough; every example sets two or more.
 	"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND": "edit requires only a selector",

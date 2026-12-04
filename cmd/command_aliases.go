@@ -10,11 +10,12 @@ import (
 
 // readVerbAliases lists, per read verb callers guess, the subcommand names that
 // verb means, in preference order. Callers coming from other CLIs and REST
-// habits try `get` for the command asc names `view`, `get` or `view` for the
-// few groups whose single-resource read is `info`, and the shell's `ls` for
-// `list`.
+// habits try `get` or `show` for the command asc names `view`, `get`, `show` or
+// `view` for the few groups whose single-resource read is `info`, and the
+// shell's `ls` for `list`.
 var readVerbAliases = map[string][]string{
 	"get":  {"view", "info"},
+	"show": {"view", "info"},
 	"view": {"info"},
 	"ls":   {"list"},
 }

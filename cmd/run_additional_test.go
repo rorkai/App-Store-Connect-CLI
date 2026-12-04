@@ -474,9 +474,9 @@ func TestRun_UnknownInputReportWriteFailureReturnsExitError(t *testing.T) {
 		},
 		{
 			name:       "allowlisted unknown command",
-			args:       []string{"builds", "show"},
-			wantPrefix: "Error: unknown command `asc builds show`\n",
-			wantChild:  "show",
+			args:       []string{"builds", "status"},
+			wantPrefix: "Error: unknown command `asc builds status`\n",
+			wantChild:  "status",
 		},
 		{
 			name:       "unknown flag",
