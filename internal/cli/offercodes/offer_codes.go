@@ -29,7 +29,7 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 	environment := fs.String("environment", "", "Offer code environment: PRODUCTION or SANDBOX")
 	outputPath := fs.String("output", "", "Output file path for offer codes")
 	redeemURL := fs.Bool("redeem-url", false, "Write Apple App Store redemption URLs to --output (requires --output and --app or ASC_APP_ID)")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); used with --redeem-url")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID); used with --redeem-url")
 	output := shared.BindMetadataOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -38,8 +38,8 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Generate one-time use offer codes for a subscription offer.",
 		LongHelp: `Generate one-time use offer codes for a subscription offer.
 
-Apple enforces batch-size limits server-side (production batches typically
-require 500–25,000 codes, while SANDBOX accepts smaller batches such as 10).
+Apple enforces batch sizes server-side: production batches must be
+500–25,000 codes, and SANDBOX batches 10–10,000.
 
 Examples:
   asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01"
@@ -85,6 +85,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("offer-codes generate: %w", err)
+			}
 
 			req := asc.SubscriptionOfferCodeOneTimeUseCodeCreateRequest{
 				Data: asc.SubscriptionOfferCodeOneTimeUseCodeCreateData{
@@ -146,7 +151,7 @@ func NewOfferCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 	outputPath := fs.String("output", "", "Output file path for offer codes")
 	outputFormat := fs.String("format", "text", "Output file format: text, csv")
 	redeemURL := fs.Bool("redeem-url", false, "Output Apple App Store redemption URLs (requires --app or ASC_APP_ID)")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); used with --redeem-url")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID); used with --redeem-url")
 
 	return &ffcli.Command{
 		Name:       "values",
@@ -185,6 +190,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("offer-codes values: %w", err)
+			}
 
 			codes, err := client.GetSubscriptionOfferCodeOneTimeUseCodeValues(requestCtx, trimmedID)
 			if err != nil {

@@ -576,6 +576,33 @@ func TestOfferCodesValuesRedeemURL(t *testing.T) {
 		}
 	})
 
+	t.Run("resolves a bundle ID --app to the numeric app ID", func(t *testing.T) {
+		setupAuth(t)
+		t.Setenv("ASC_APP_ID", "")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+		reg := asctest.NewRegistry(t)
+		reg.Install()
+		reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.offers", "limit=200"),
+			asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"6837858011","attributes":{"bundleId":"com.example.offers"}}]}`))
+		reg.Register(asctest.GET("/v1/subscriptionOfferCodeOneTimeUseCodes/batch-1/values"),
+			offerCodeCSVResponse("code\nABC123\n"))
+
+		stdout, stderr, err := runCommand(t, []string{
+			"subscriptions", "offers", "offer-codes", "values",
+			"--batch-id", "batch-1",
+			"--redeem-url",
+			"--app", "com.example.offers",
+		})
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		want := "https://apps.apple.com/redeem?ctx=offercodes&id=6837858011&code=ABC123\n"
+		if stdout != want {
+			t.Fatalf("stdout = %q, want %q", stdout, want)
+		}
+	})
+
 	t.Run("--app without --redeem-url fails before HTTP", func(t *testing.T) {
 		setupAuth(t)
 		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

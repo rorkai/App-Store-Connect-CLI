@@ -392,7 +392,7 @@ func newIAPOfferCodesOneTimeCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 
 	oneTimeCodeID := shared.BindResourceIDFlag(fs, "one-time-code-id", "inAppPurchaseOfferCodeOneTimeUseCodes", "One-time use code batch ID")
 	redeemURL := fs.Bool("redeem-url", false, "Output Apple App Store redemption URLs (requires --app or ASC_APP_ID)")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID); used with --redeem-url")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID); used with --redeem-url")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -423,6 +423,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("iap offer-codes one-time-codes values: %w", err)
+			}
 
 			values, err := client.GetInAppPurchaseOfferCodeOneTimeUseCodeValues(requestCtx, id)
 			if err != nil {
