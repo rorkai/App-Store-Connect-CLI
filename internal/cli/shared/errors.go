@@ -408,8 +408,10 @@ func classifyUsageMessage(message string) UsageErrorKind {
 	if strings.Contains(lower, "required") {
 		return UsageErrorMissingRequired
 	}
-	if strings.Contains(lower, "invalid") || strings.Contains(lower, "unsupported") || strings.Contains(lower, "must be") {
-		return UsageErrorInvalidValue
+	for _, phrase := range []string{"invalid", "unsupported", "not supported", "must be", "must not", "cannot be", "mutually exclusive"} {
+		if strings.Contains(lower, phrase) {
+			return UsageErrorInvalidValue
+		}
 	}
 	return UsageErrorOther
 }
