@@ -83,3 +83,141 @@ func TestCreativeVideoPlacementReadinessPreservesStandaloneUploads(t *testing.T)
 		})
 	}
 }
+
+func TestUploadAssetLibraryVideoNoWaitCommitValidation(t *testing.T) {
+	tests := []struct {
+		name         string
+		timeCode     string
+		patchBody    string
+		getBody      string
+		wantErr      string
+		wantPhase    UploadPhase
+		wantUploaded bool
+		wantState    string
+		wantSpecID   string
+		wantCalls    int
+	}{
+		{
+			name:      "malformed patch json",
+			patchBody: `{"data":`,
+			wantErr:   "parse video commit video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:      "mismatched id",
+			patchBody: `{"data":{"type":"appAssetLibraryVideos","id":"video-other","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantErr:   "does not identify reserved video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:      "mismatched type",
+			patchBody: `{"data":{"type":"appAssetLibraryImages","id":"video1","attributes":{"state":"UPLOAD_COMPLETE"}}}`,
+			wantErr:   "does not identify reserved video video1",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:         "failed video state",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"FAILED"}}}`,
+			wantErr:      "processing reached FAILED",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+		{
+			name:         "failed preview frame state with time code",
+			timeCode:     "00:00:03:00",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UPLOAD_COMPLETE","previewFrameImage":{"state":{"state":"FAILED"}}}}}`,
+			wantErr:      "preview frame reached FAILED",
+			wantPhase:    UploadPhaseProcessing,
+			wantUploaded: true,
+		},
+		{
+			name:      "stale awaiting upload state",
+			patchBody: `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD"}}}`,
+			wantErr:   "upload commit not confirmed",
+			wantPhase: UploadPhaseCommit,
+		},
+		{
+			name:         "omitted patch state confirmed by single fallback get",
+			patchBody:    `{"data":{"type":"appAssetLibraryVideos","id":"video1"}}`,
+			getBody:      `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"UPLOAD_COMPLETE","specId":"video-spec"}}}`,
+			wantUploaded: true,
+			wantState:    "UPLOAD_COMPLETE",
+			wantSpecID:   "video-spec",
+			wantCalls:    3,
+		},
+		{
+			name:      "omitted patch state fallback get awaiting upload",
+			patchBody: `{"data":{"type":"appAssetLibraryVideos","id":"video1"}}`,
+			getBody:   `{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD"}}}`,
+			wantErr:   "upload commit not confirmed",
+			wantPhase: UploadPhaseCommit,
+			wantCalls: 3,
+		},
+		{
+			name:      "omitted patch state fallback get omits state",
+			patchBody: `{"data":{"type":"appAssetLibraryVideos","id":"video1"}}`,
+			getBody:   `{"data":{"type":"appAssetLibraryVideos","id":"video1"}}`,
+			wantErr:   "upload commit not confirmed",
+			wantPhase: UploadPhaseCommit,
+			wantCalls: 3,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			response := func(status int, body string) *http.Response {
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+			}
+			responses := []*http.Response{
+				response(201, fmt.Sprintf(`{"data":{"type":"appAssetLibraryVideos","id":"video1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)),
+				response(200, tc.patchBody),
+			}
+			if tc.getBody != "" {
+				responses = append(responses, response(200, tc.getBody))
+			}
+			calls := []string{}
+			client := newTestClient(t, func(r *http.Request) { calls = append(calls, r.Method+" "+r.URL.Path) }, responses...)
+
+			file := createTempAssetFile(t, []byte("abc"))
+			defer file.Close()
+
+			ctx := WithAssetLibraryVideoNoWait(context.Background())
+
+			result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, "CREATIVE_ASSETS", "", tc.timeCode, nil)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			} else {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want substring %q", err, tc.wantErr)
+				}
+				if UploadPhaseOf(err) != tc.wantPhase || result.FailedPhase != string(tc.wantPhase) {
+					t.Fatalf("phase = %q / result.FailedPhase = %q, want %q", UploadPhaseOf(err), result.FailedPhase, tc.wantPhase)
+				}
+			}
+			if result.Uploaded != tc.wantUploaded {
+				t.Fatalf("result.Uploaded = %v, want %v", result.Uploaded, tc.wantUploaded)
+			}
+			if tc.wantState != "" && result.State != tc.wantState {
+				t.Fatalf("result.State = %q, want %q", result.State, tc.wantState)
+			}
+			if tc.wantSpecID != "" && result.SpecID != tc.wantSpecID {
+				t.Fatalf("result.SpecID = %q, want %q", result.SpecID, tc.wantSpecID)
+			}
+			wantCalls := tc.wantCalls
+			if wantCalls == 0 {
+				wantCalls = 2
+			}
+			if len(calls) != wantCalls {
+				t.Fatalf("calls = %v, want %d calls", calls, wantCalls)
+			}
+		})
+	}
+}
