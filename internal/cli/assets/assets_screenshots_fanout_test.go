@@ -487,6 +487,19 @@ func TestCollectLocaleAssetFilesErrorsOnInvalidLocaleDirectoryWithMatchingScreen
 	}
 }
 
+func TestCollectLocaleAssetFilesPointsFlatScreenshotDirectoryAtLocaleFlag(t *testing.T) {
+	rootDir := t.TempDir()
+	writeAssetsTestPNGWithSize(t, rootDir, "01-home.png", 1242, 2688)
+
+	_, err := collectLocaleAssetFiles(rootDir, asc.CanonicalScreenshotDisplayTypeForAPI("APP_IPHONE_65"))
+	if err == nil {
+		t.Fatal("expected missing locale directories error")
+	}
+	if !strings.Contains(err.Error(), "add --locale LOCALE") {
+		t.Fatalf("expected the error to name --locale, got %v", err)
+	}
+}
+
 func TestCollectLocaleAssetFilesRejectsDuplicateCanonicalLocales(t *testing.T) {
 	rootDir := t.TempDir()
 	enUSDir := filepath.Join(rootDir, "en-US", "iphone")
