@@ -22,6 +22,16 @@ func registerAddGroupsExternalPreflight(reg *asctest.Registry, externalBuildStat
 		asctest.JSON(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"`+externalBuildState+`"}}}`))
 }
 
+// registerAddGroupsVersionReviewReads answers the reads for builds of build-1's
+// version in beta app review: the build's app and version, then that version's
+// builds whose submission is waiting for or in review.
+func registerAddGroupsVersionReviewReads(reg *asctest.Registry, inReviewBody string) {
+	reg.Register(asctest.GET("/v1/builds/build-1", "include=app,preReleaseVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"version-1"}}}}}`))
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[preReleaseVersion]=version-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "limit=2"),
+		asctest.JSON(http.StatusOK, inReviewBody))
+}
+
 func registerAddGroupsPost(reg *asctest.Registry, groupID string) {
 	reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"`+groupID+`"}]}`),
 		asctest.JSON(http.StatusNoContent, ""))
@@ -43,6 +53,7 @@ func TestBuildsAddGroupsSubmitCreatesBetaReviewSubmissionForExternalGroups(t *te
 	reg.Install()
 	registerAddGroupsLookups(reg, addGroupsExternalQABody)
 	registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_SUBMISSION")
+	registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{}}`)
 	registerAddGroupsPost(reg, "group-external")
 	reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
 		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`))
@@ -59,6 +70,8 @@ func TestBuildsAddGroupsSubmitCreatesBetaReviewSubmissionForExternalGroups(t *te
 		"GET /v1/apps/app-1/betaGroups",
 		"GET /v1/builds/build-1",
 		"GET /v1/builds/build-1/buildBetaDetail",
+		"GET /v1/builds/build-1",
+		"GET /v1/builds",
 		"POST /v1/builds/build-1/relationships/betaGroups",
 		"GET /v1/builds/build-1/betaAppReviewSubmission",
 		"POST /v1/betaAppReviewSubmissions",
@@ -214,6 +227,7 @@ func TestBuildsAddGroupsSubmitExplainsMissingExternalTestingInfo(t *testing.T) {
 	reg.Install()
 	registerAddGroupsLookups(reg, addGroupsExternalQABody)
 	registerAddGroupsExternalPreflight(reg, "READY_FOR_BETA_SUBMISSION")
+	registerAddGroupsVersionReviewReads(reg, `{"data":[],"links":{}}`)
 	registerAddGroupsPost(reg, "group-external")
 	reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"),
 		asctest.JSON(http.StatusOK, `{"data":null,"links":{}}`))

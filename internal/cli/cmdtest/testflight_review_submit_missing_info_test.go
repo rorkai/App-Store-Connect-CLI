@@ -110,6 +110,14 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			},
 		},
 		{
+			name:       "version closed for beta review",
+			submitBody: `{"errors":[{"status":"422","title":"Cannot accept new beta review submission.","detail":"This version and prior versions are closed for beta review submission. Please create a new version to upload a build for external testing."}]}`,
+			wantAdded: []string{
+				"\nApp Store Connect no longer accepts beta app review submissions for this build's version number, so retrying or editing TestFlight information does not help.",
+				`Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id "NEW_BUILD_ID" --confirm`,
+			},
+		},
+		{
 			name:       "build already submitted",
 			submitBody: betaReviewInvalidQCStateBody,
 			submission: `{"data":{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"APPROVED"}}}`,
@@ -133,6 +141,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			case test.inReview != "":
 				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
 				reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW"), asctest.JSON(http.StatusOK, test.inReview))
+			case test.localizations == "":
 			default:
 				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
 				reg.Register(asctest.GET("/v1/betaAppLocalizations", "filter[app]=app-1"), asctest.JSON(http.StatusOK, test.localizations))

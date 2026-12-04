@@ -1766,6 +1766,10 @@ func (emptyBuildPreflightClient) GetBuildBuildBetaDetail(context.Context, string
 	return nil, nil
 }
 
+func (emptyBuildPreflightClient) GetBuilds(context.Context, string, ...asc.BuildsOption) (*asc.BuildsResponse, error) {
+	return nil, nil
+}
+
 // unansweredTransport never answers: a request ends only when its context
 // does, as with a server that accepts and stays silent.
 type unansweredTransport struct{}
