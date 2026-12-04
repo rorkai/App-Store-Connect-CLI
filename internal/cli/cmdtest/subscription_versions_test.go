@@ -138,6 +138,11 @@ func TestSubscriptionVersionLocalizationsListBySubscription(t *testing.T) {
 				if runErr == nil || !strings.Contains(runErr.Error(), test.wantErr) {
 					t.Fatalf("run error = %v, want %q", runErr, test.wantErr)
 				}
+				// Catches a versionless subscription being reported as an
+				// unclassified failure instead of a missing resource.
+				if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--subscription-id" {
+					t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found for --subscription-id", diagnostic, ok)
+				}
 				if stdout != "" {
 					t.Fatalf("stdout = %q, want empty", stdout)
 				}

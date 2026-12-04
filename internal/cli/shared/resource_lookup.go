@@ -31,6 +31,12 @@ func (e selectorNotFoundError) Is(target error) bool {
 	return target == errSelectorNotFound
 }
 
+// Diagnostic classifies the miss as a missing resource. The selector flag is
+// left unset because commands bind the selector to different flags.
+func (e selectorNotFoundError) Diagnostic() Diagnostic {
+	return Diagnostic{Code: DiagnosticResourceNotFound}
+}
+
 type selectorAmbiguousError struct {
 	resourceName string
 	fieldName    string
