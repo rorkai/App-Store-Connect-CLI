@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -34,11 +35,15 @@ const (
 type buildBetaGroupPreflightClient interface {
 	GetBuild(ctx context.Context, buildID string, opts ...asc.BuildOption) (*asc.BuildResponse, error)
 	GetBuildBuildBetaDetail(ctx context.Context, buildID string) (*asc.BuildBetaDetailResponse, error)
+	GetBuilds(ctx context.Context, appID string, opts ...asc.BuildsOption) (*asc.BuildsResponse, error)
 }
 
 // BuildBetaGroupPreflightOptions controls diagnostics for the assignment.
 type BuildBetaGroupPreflightOptions struct {
 	OperationName string
+	// Submit also checks that App Store Connect would accept a beta app
+	// review submission for the build once the groups are added.
+	Submit bool
 }
 
 type buildBetaGroupPrecondition struct {
@@ -101,7 +106,94 @@ func preflightBuildBetaGroupAssignmentTo(
 	if precondition, ok := evaluateBuildBetaGroupExternalState(buildID, build.Data.Attributes, detail.Data.Attributes.ExternalBuildState); ok {
 		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, precondition)
 	}
+	if !opts.Submit || !strings.EqualFold(strings.TrimSpace(detail.Data.Attributes.ExternalBuildState), externalBetaStateReadyForBetaSubmission) {
+		return nil
+	}
+
+	other, err := FindOtherBuildInBetaReview(ctx, client, buildID)
+	if err != nil {
+		return reportBuildBetaGroupPreflightUnknown(stderr, opts.OperationName, buildID, "beta app review state of the other builds of its version", err)
+	}
+	if other != nil {
+		return reportBuildBetaGroupPrecondition(stderr, opts.OperationName, buildBetaGroupPrecondition{
+			Summary: fmt.Sprintf("build %s cannot be submitted for beta app review: %s", buildID, OtherBuildInBetaReviewSummary(*other)),
+			Fix: fmt.Sprintf(
+				"Wait for that review to finish, then run again. Check it with: asc testflight review submissions list --build-id %q\nOr add the groups now without --submit, and submit once that review finishes: asc testflight review submit --build-id %q --confirm",
+				strings.TrimSpace(other.ID),
+				buildID,
+			),
+		})
+	}
 	return nil
+}
+
+type buildTrainReviewClient interface {
+	GetBuild(ctx context.Context, buildID string, opts ...asc.BuildOption) (*asc.BuildResponse, error)
+	GetBuilds(ctx context.Context, appID string, opts ...asc.BuildsOption) (*asc.BuildsResponse, error)
+}
+
+type buildTrainRelationships struct {
+	App               *asc.Relationship `json:"app,omitempty"`
+	PreReleaseVersion *asc.Relationship `json:"preReleaseVersion,omitempty"`
+}
+
+// FindOtherBuildInBetaReview returns another build of buildID's version (its
+// pre-release version, or train) whose beta app review submission is waiting
+// for or in review, or nil when there is none. App Store Connect refuses a
+// submission while another build of the same train is in beta review
+// (ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW).
+func FindOtherBuildInBetaReview(ctx context.Context, client buildTrainReviewClient, buildID string) (*asc.Resource[asc.BuildAttributes], error) {
+	buildID = strings.TrimSpace(buildID)
+	build, err := client.GetBuild(ctx, buildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
+	if err != nil {
+		return nil, err
+	}
+	if build == nil {
+		return nil, errors.New("the build response was empty")
+	}
+	var relationships buildTrainRelationships
+	if len(build.Data.Relationships) > 0 {
+		if err := json.Unmarshal(build.Data.Relationships, &relationships); err != nil {
+			return nil, fmt.Errorf("parse build %q relationships: %w", buildID, err)
+		}
+	}
+	appID, versionID := "", ""
+	if relationships.App != nil {
+		appID = strings.TrimSpace(relationships.App.Data.ID)
+	}
+	if relationships.PreReleaseVersion != nil {
+		versionID = strings.TrimSpace(relationships.PreReleaseVersion.Data.ID)
+	}
+	if appID == "" || versionID == "" {
+		return nil, fmt.Errorf("the build response for %q named no app or version", buildID)
+	}
+
+	builds, err := client.GetBuilds(ctx, appID,
+		asc.WithBuildsPreReleaseVersion(versionID),
+		asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
+		asc.Limit[asc.BuildsOption](2),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if builds == nil {
+		return nil, errors.New("the builds response was empty")
+	}
+	for i := range builds.Data {
+		if strings.TrimSpace(builds.Data[i].ID) != buildID {
+			return &builds.Data[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// OtherBuildInBetaReviewSummary names a build FindOtherBuildInBetaReview found.
+func OtherBuildInBetaReviewSummary(other asc.Resource[asc.BuildAttributes]) string {
+	label := "build " + strings.TrimSpace(other.ID)
+	if number := strings.TrimSpace(other.Attributes.Version); number != "" {
+		label += " (build number " + number + ")"
+	}
+	return label + " of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version until that review finishes"
 }
 
 func evaluateBuildBetaGroupBuildState(buildID string, attributes asc.BuildAttributes, includesExternal bool) (buildBetaGroupPrecondition, bool) {

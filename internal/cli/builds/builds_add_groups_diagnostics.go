@@ -47,7 +47,7 @@ func reportBuildBetaGroupAssignmentFailure(
 		buildID,
 		appleUnprocessableDetail(apiErr),
 	)
-	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups))
+	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups), false)
 	otherGroupIDs := make([]string, 0, len(groups))
 	for _, group := range groups {
 		if group.IsInternalGroup && group.HasAccessToAllBuilds {
@@ -116,7 +116,7 @@ func reportBuildBetaGroupAssignmentDryRun(
 	if len(groupIDs) == 0 {
 		fmt.Fprintf(d.IO.ErrOut, "No groups to add for build %s after applying filters\n", buildID)
 	} else {
-		lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, plan.IncludesExternalGroup())
+		lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, plan.IncludesExternalGroup(), true)
 		for _, line := range lines {
 			fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(line))
 		}
@@ -143,6 +143,7 @@ func readBuildBetaGroupStateDiagnostics(
 	client *asc.Client,
 	buildID string,
 	includesExternal bool,
+	checkBetaReviewTrain bool,
 ) []string {
 	diagnosticCtx, cancel := context.WithTimeout(ctx, buildBetaGroupDiagnosticBudget)
 	defer cancel()
@@ -161,6 +162,11 @@ func readBuildBetaGroupStateDiagnostics(
 			if state != "" {
 				lines = append(lines, "Current external beta state: externalBuildState="+state)
 				lines = append(lines, externalBetaStateGuidance(buildID, state)...)
+				if checkBetaReviewTrain && state == "READY_FOR_BETA_SUBMISSION" {
+					if other, err := shared.FindOtherBuildInBetaReview(diagnosticCtx, client, buildID); err == nil && other != nil {
+						lines = append(lines, "A beta app review submission (--submit) would be refused: "+shared.OtherBuildInBetaReviewSummary(*other))
+					}
+				}
 			}
 		}
 	}

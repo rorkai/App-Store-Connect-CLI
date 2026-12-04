@@ -63,6 +63,9 @@ func ExplainBetaReviewSubmissionError(ctx context.Context, client buildBetaRevie
 		explanation = describeAnotherBuildInBetaReview(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
+		explanation = describeClosedBetaReviewVersion(apiErr)
+	}
+	if explanation == "" {
 		explanation = describeMissingBetaReviewInfo(ctx, client, buildID, apiErr)
 	}
 	if explanation == "" {
@@ -137,6 +140,20 @@ func describeAnotherBuildInBetaReview(ctx context.Context, client betaReviewRead
 			"Once it is reviewed, run again: asc testflight review submit --build-id %q --confirm",
 		label, inReviewID, buildID,
 	)
+}
+
+// describeClosedBetaReviewVersion explains Apple's 422 "This version and
+// prior versions are closed for beta review submission.", which no retry or
+// TestFlight edit clears: only a build of a new version number can be
+// submitted.
+func describeClosedBetaReviewVersion(apiErr *asc.APIError) string {
+	if !slices.ContainsFunc(append([]string{apiErr.Title, apiErr.Detail}, apiErr.AllDetails...), func(text string) bool {
+		return strings.Contains(strings.ToLower(text), "closed for beta review submission")
+	}) {
+		return ""
+	}
+	return "App Store Connect no longer accepts beta app review submissions for this build's version number, so retrying or editing TestFlight information does not help.\n" +
+		"Raise the version number (CFBundleShortVersionString), upload a new build, and submit that build: asc testflight review submit --build-id \"NEW_BUILD_ID\" --confirm"
 }
 
 func describeMissingBetaReviewInfo(ctx context.Context, client betaReviewReadinessClient, buildID string, apiErr *asc.APIError) string {

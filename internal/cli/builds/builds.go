@@ -47,9 +47,11 @@ a later assignment will be accepted.
 
 Normal assignments verify the current build processing and expiry before
 sending the relationship request. Assignments that include an external group
-also verify encryption, audience, and beta-review state. If App Store Connect
-does not provide enough state to prove readiness, the command stops without
-sending that request.`,
+also verify encryption, audience, and beta-review state. With --submit, the
+command also stops when another build of the same version is waiting for or in
+beta app review, since App Store Connect accepts one submission per version at
+a time. If App Store Connect does not provide enough state to prove
+readiness, the command stops without sending that request.`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -103,6 +105,7 @@ sending that request.`,
 			}
 			if err := d.PreflightBuildBetaGroupAssignment(requestCtx, client, buildID, plan, shared.BuildBetaGroupPreflightOptions{
 				OperationName: "builds add-groups",
+				Submit:        *submit,
 			}); err != nil {
 				return err
 			}

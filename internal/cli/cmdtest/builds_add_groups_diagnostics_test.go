@@ -350,6 +350,57 @@ func TestBuildsAddGroupsSubmitBlocksInFlightReviewBeforeAnyPost(t *testing.T) {
 	}
 }
 
+// App Store Connect refuses a beta app review submission while another build of
+// the same version is in review ("Another build in the same train is already
+// in beta review.", ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW). --submit
+// stops before adding any group, and --dry-run reports it.
+func TestBuildsAddGroupsReportsOtherBuildOfVersionInBetaReview(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantErr bool
+		want    []string
+	}{
+		{
+			name:    "submit",
+			args:    []string{"--submit", "--confirm"},
+			wantErr: true,
+			want: []string{
+				"Error: builds add-groups: build build-1 cannot be submitted for beta app review: build build-0 (build number 41) of the same version is already waiting for or in beta app review",
+				`asc testflight review submissions list --build-id "build-0"`,
+			},
+		},
+		{
+			name: "dry run",
+			args: []string{"--dry-run"},
+			want: []string{"A beta app review submission (--submit) would be refused: build build-0 (build number 41) of the same version"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newAddGroupsDiagnosticsFixture(t).
+				groups(addGroupsExternalGroupsBody).
+				build(http.StatusOK, addGroupsReadyBuildBody).
+				detail(http.StatusOK, `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"externalBuildState":"READY_FOR_BETA_SUBMISSION"}}}`)
+			registerAddGroupsVersionReviewReads(fixture.reg, `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{}}`)
+
+			_, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, tc.args...)
+			if (runErr != nil) != tc.wantErr {
+				t.Fatalf("error = %v, want error %t (stderr=%q)", runErr, tc.wantErr, stderr)
+			}
+			for _, request := range fixture.requests() {
+				if strings.HasPrefix(request, "POST ") {
+					t.Fatalf("requests = %v, want no POST", fixture.requests())
+				}
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
+			}
+		})
+	}
+}
+
 func TestBuildsAddGroupsDiagnoses422AfterAssignment(t *testing.T) {
 	newFixture := func(t *testing.T) *addGroupsDiagnosticsFixture {
 		t.Helper()
