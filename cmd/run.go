@@ -371,6 +371,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	}
 
 	if runErr != nil {
+		runErr = explainConfiguredAppScope(runErr, analysis.command, d)
 		diagnosticErr = runErr
 		if commandName == "asc screenshots list" && diagnosticCodeFromError(runErr) == string(shared.DiagnosticConflictingInput) {
 			if hinted, ok := errors.AsType[*shared.HintedError](runErr); ok {
@@ -405,6 +406,28 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		InvocationShape: analysis.shape,
 	}, apiOperation))
 	return ExitSuccess
+}
+
+// explainConfiguredAppScope adds the fix to a resource-outside-the-app error
+// when the app came from ASC_APP_ID or the config default instead of --app.
+func explainConfiguredAppScope(err error, command *ffcli.Command, d *shared.Deps) error {
+	mismatch, ok := errors.AsType[*shared.AppScopeMismatchError](err)
+	if !ok || command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+		return err
+	}
+	if _, hinted := errors.AsType[*shared.HintedError](err); hinted {
+		return err
+	}
+	explicit := false
+	command.FlagSet.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "app" })
+	if explicit {
+		return err
+	}
+	hint := d.ConfiguredAppScopeHint(mismatch)
+	if hint == "" {
+		return err
+	}
+	return &shared.HintedError{Err: err, Hint: hint}
 }
 
 // withAPIOperation adds what `asc api` recorded while it ran to the

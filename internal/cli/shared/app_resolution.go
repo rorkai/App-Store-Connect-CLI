@@ -90,7 +90,7 @@ func ResolveOwnedAppStoreVersionByID(ctx context.Context, client *asc.Client, ap
 		return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 	}
 	if !strings.EqualFold(strings.TrimSpace(relatedAppID), strings.TrimSpace(appID)) {
-		mismatch := fmt.Errorf("version %q belongs to app %q, not %q", trimmedVersionID, relatedAppID, appID)
+		mismatch := &AppScopeMismatchError{Err: fmt.Errorf("version %q belongs to app %q, not %q", trimmedVersionID, relatedAppID, appID), OwnerAppID: relatedAppID, SelectedAppID: appID}
 		return asc.Resource[asc.AppStoreVersionAttributes]{}, WithDiagnostic(NewValidationError(mismatch), DiagnosticInvalidInput, "--version-id")
 	}
 	resolvedPlatform := strings.TrimSpace(string(resp.Data.Attributes.Platform))
@@ -200,7 +200,7 @@ func resolveOwnedAppInfoIDTo(ctx context.Context, stderr io.Writer, client *asc.
 		return "", err
 	}
 	if !strings.EqualFold(strings.TrimSpace(ownerAppID), resolvedAppID) {
-		return "", fmt.Errorf("app info %q belongs to app %q, not %q", resolvedAppInfoID, ownerAppID, resolvedAppID)
+		return "", &AppScopeMismatchError{Err: fmt.Errorf("app info %q belongs to app %q, not %q", resolvedAppInfoID, ownerAppID, resolvedAppID), OwnerAppID: ownerAppID, SelectedAppID: resolvedAppID}
 	}
 	return resolvedAppInfoID, nil
 }
