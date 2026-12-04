@@ -73,7 +73,7 @@ Examples:
   asc subscriptions promoted-purchases create --app "APP_ID" --product-id "SUB_ID" --visible-for-all-users true
   asc subscriptions promoted-purchases create --app "APP_ID" --product-id "SUB_ID" --visible-for-all-users true --enabled true`,
 		ProductType:    "SUBSCRIPTION",
-		ProductIDUsage: "Subscription ID",
+		ProductIDUsage: "Subscription ID, product ID, or exact current name",
 		Deps:           d,
 	})
 }
