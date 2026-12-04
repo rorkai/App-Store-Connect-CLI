@@ -295,6 +295,9 @@ func recordsTarget(d *shared.Deps, container, environment, zone string) (cloudki
 	if cleanContainer == "" {
 		return cloudkitcore.Target{}, d.RequiredFlag("--container")
 	}
+	if cleanContainer == "." || cleanContainer == ".." {
+		return cloudkitcore.Target{}, d.UsageError(`--container must not be "." or ".."`)
+	}
 	if strings.TrimSpace(environment) == "" {
 		return cloudkitcore.Target{}, d.RequiredFlag("--environment")
 	}

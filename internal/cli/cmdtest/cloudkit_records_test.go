@@ -533,21 +533,27 @@ func TestCloudKitRecordsUpsertRefusesBeforeAnyRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		setup    func(t *testing.T)
+		extra    []string
 		wantExit int
+		wantErr  string
 	}{
 		{name: "read-only", setup: func(t *testing.T) {
 			setupCloudKitServerKey(t)
 			t.Setenv("ASC_READ_ONLY", "1")
 		}, wantExit: rootcmd.ExitReadOnly},
 		{name: "no server key", setup: isolateCloudKitEnv, wantExit: rootcmd.ExitAuth},
+		{name: "dot-dot container", setup: isolateCloudKitEnv, extra: []string{"--container", ".."}, wantExit: rootcmd.ExitUsage, wantErr: `--container must not be "." or ".."`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.setup(t)
 			file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}}]`)
 			fake := &ckFake{t: t, respond: func(string, int, []byte) (int, string) { return http.StatusOK, `{"records":[]}` }}
-			_, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm")...)
+			_, _, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, append([]string{"--confirm"}, tc.extra...)...)...)
 			if got := rootcmd.ExitCodeFromError(err); got != tc.wantExit {
 				t.Fatalf("exit = %d, want %d (err=%v)", got, tc.wantExit, err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
 			}
 			if len(fake.requests) != 0 {
 				t.Fatalf("requests = %d, want none", len(fake.requests))
