@@ -549,7 +549,7 @@ func analyticsViewLookupMiss(err error, parameter string, moreReports bool) erro
 	if moreReports {
 		hint = "Add --paginate to the same command to search the remaining report pages."
 	}
-	return shared.WithJSONRecoveryHint(analyticsNotFoundError(err, parameter), hint)
+	return analyticsNotFoundError(shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint), parameter)
 }
 
 // newAnalyticsDownloadCommand downloads analytics report data.
