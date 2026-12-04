@@ -85,6 +85,17 @@ func TestDiffSchemasRecordTypeSummaryIgnoresCommentsAndQuotes(t *testing.T) {
 			wantChanged: []string{"A"},
 		},
 		{
+			name:        "dash comments",
+			from:        "RECORD TYPE A (\n  -- see (notes\n  a STRING\n);\nRECORD TYPE B (\n  b STRING\n);",
+			to:          "RECORD TYPE A (\n  -- ) other note\n  a STRING\n);\nRECORD TYPE B (\n  b INT64\n);",
+			wantChanged: []string{"B"},
+		},
+		{
+			name: "block comments",
+			from: "/* RECORD TYPE Old ( x STRING ); */\nRECORD TYPE A (\n  /* name ( */ a STRING\n);",
+			to:   "RECORD TYPE A (\n  a STRING /* ) */\n);",
+		},
+		{
 			name:        "quoted names",
 			from:        "RECORD TYPE \"My Type\" ( a STRING );\nRECORD TYPE \"My Other\" ( a STRING );",
 			to:          "RECORD TYPE \"My Type\" ( a INT64 );",

@@ -40,6 +40,10 @@ var cktoolAuthFailures = []string{
 	"Session has expired or is invalid",
 }
 
+// cktoolValidationFailure is the line cktool prints when the server rejects a
+// schema, which it can do while still exiting 0.
+const cktoolValidationFailure = "Schema validation failed"
+
 func buildCKToolEnv() []string {
 	base := os.Environ()
 	filtered := make([]string, 0, len(base))
@@ -70,6 +74,11 @@ func execCKTool(ctx context.Context, args []string) (string, string, error) {
 			return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %s: %w", args[0], detail, err)
 		}
 		return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %w", args[0], err)
+	}
+	for _, output := range []string{stdout.String(), stderr.String()} {
+		if strings.Contains(output, cktoolValidationFailure) {
+			return stdout.String(), stderr.String(), fmt.Errorf("cktool %s failed: %s", args[0], strings.TrimSpace(output))
+		}
 	}
 	return stdout.String(), stderr.String(), nil
 }

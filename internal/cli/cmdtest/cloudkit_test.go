@@ -25,40 +25,64 @@ func isolateCloudKitEnv(t *testing.T) {
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "")
 }
 
-func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
+func TestCloudKitCKToolFailuresExitNonZeroWithJSONError(t *testing.T) {
 	isolateCloudKitEnv(t)
 
-	// Messages captured from cktool 1.0.23001 with no saved token and with a revoked token.
+	schemaFile := filepath.Join(t.TempDir(), "schema.ckdb")
+	if err := os.WriteFile(schemaFile, []byte("DEFINE SCHEMA\nRECORD TYPE Note ( title STRING );\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	schemaArgs := func(command string, args ...string) []string {
+		return append([]string{"cloudkit", "schema", command, "--team-id", "TEAM123", "--container", "iCloud.com.example.app"}, args...)
+	}
 	cktoolHint := "xcrun cktool save-token --type management"
-	exportArgs := []string{"cloudkit", "schema", "export", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--environment", "development"}
+	exportArgs := schemaArgs("export", "--environment", "development")
+
+	// Messages captured from cktool 1.0.23001 with no saved token and with a revoked token;
+	// the validation message is a string in the cktool 1.0.23001 binary.
 	for _, tc := range []struct {
 		name     string
 		args     []string
+		stdout   string
 		stderr   string
+		runErr   error
+		wantExit int
 		wantHint string
 	}{
 		{
 			name:     "management API without token",
 			args:     []string{"cloudkit", "teams", "list"},
+			wantExit: rootcmd.ExitAuth,
 			wantHint: "Set CLOUDKIT_MANAGEMENT_TOKEN to a CloudKit management token.",
 		},
 		{
 			name:     "no token",
 			args:     exportArgs,
-			wantHint: cktoolHint,
 			stderr:   "Error: No management token found in arguments, CLOUDKIT_MANAGEMENT_TOKEN environment variable, or built-in methods. (See: save-token)\nUsage: cktool export-schema [--token <token>] --team-id <team-id> --container-id <container-id> --environment <environment> [--output-file <output-file>]\n",
+			runErr:   errors.New("exit status 1"),
+			wantExit: rootcmd.ExitAuth,
+			wantHint: cktoolHint,
 		},
 		{
 			name:     "rejected token",
 			args:     exportArgs,
-			wantHint: cktoolHint,
 			stderr:   "An error occurred while performing the command.\nOperation: export\nSession has expired or is invalid. A new management token may be required.\n",
+			runErr:   errors.New("exit status 1"),
+			wantExit: rootcmd.ExitAuth,
+			wantHint: cktoolHint,
+		},
+		{
+			name:     "schema validation failed with exit 0",
+			args:     schemaArgs("validate", "--file", schemaFile),
+			stdout:   "Schema validation failed without an error message.\n",
+			wantExit: rootcmd.ExitError,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			restore := cloudkit.SetRunCKToolForTesting(func(_ context.Context, _ []string, _ []string, _ io.Reader, _ io.Writer, stderr io.Writer) error {
+			restore := cloudkit.SetRunCKToolForTesting(func(_ context.Context, _ []string, _ []string, _ io.Reader, stdout io.Writer, stderr io.Writer) error {
+				_, _ = io.WriteString(stdout, tc.stdout)
 				_, _ = io.WriteString(stderr, tc.stderr)
-				return errors.New("exit status 1")
+				return tc.runErr
 			})
 			t.Cleanup(restore)
 
@@ -66,8 +90,8 @@ func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
 			stdout, stderr := captureOutput(t, func() {
 				exitCode = rootcmd.Run(append([]string{"--error-format", "json"}, tc.args...), "1.2.3")
 			})
-			if exitCode != rootcmd.ExitAuth {
-				t.Fatalf("exit code = %d, want %d (stdout=%q stderr=%q)", exitCode, rootcmd.ExitAuth, stdout, stderr)
+			if exitCode != tc.wantExit {
+				t.Fatalf("exit code = %d, want %d (stdout=%q stderr=%q)", exitCode, tc.wantExit, stdout, stderr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected empty stdout on JSON error, got %q", stdout)
@@ -85,13 +109,13 @@ func TestCloudKitManagementTokenFailuresExitAuthWithHint(t *testing.T) {
 			if err := json.Unmarshal([]byte(stderr[idx:]), &envelope); err != nil {
 				t.Fatalf("unmarshal JSON error %q: %v", stderr[idx:], err)
 			}
-			if envelope.Error.ExitCode != rootcmd.ExitAuth {
-				t.Fatalf("envelope exit_code = %d, want %d", envelope.Error.ExitCode, rootcmd.ExitAuth)
+			if envelope.Error.ExitCode != tc.wantExit {
+				t.Fatalf("envelope exit_code = %d, want %d", envelope.Error.ExitCode, tc.wantExit)
 			}
 			if !strings.Contains(envelope.Error.Hint, tc.wantHint) {
 				t.Fatalf("hint = %q, want %q", envelope.Error.Hint, tc.wantHint)
 			}
-			if tc.wantHint != cktoolHint && strings.Contains(envelope.Error.Hint, "save-token") {
+			if tc.args[1] != "schema" && strings.Contains(envelope.Error.Hint, "save-token") {
 				t.Fatalf("hint = %q, management API commands cannot use a cktool-saved token", envelope.Error.Hint)
 			}
 		})
