@@ -1936,7 +1936,7 @@ func TestReviewCommandDetailsValidationErrors(t *testing.T) {
 		{
 			name:    "review details-get missing id",
 			args:    []string{"review", "details-get"},
-			wantErr: "--id is required",
+			wantErr: "Error: --id, --version-id, or --app is required",
 		},
 		{
 			name:    "review details-for-version missing version id",
