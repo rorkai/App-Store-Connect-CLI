@@ -194,7 +194,7 @@ Examples:
 
 			finalResp, err := createOrResumeSubscriptionReviewScreenshot(ctx, d, client, id, snapshot, info, checksum.Hash)
 			if err != nil {
-				return fmt.Errorf("subscriptions review-screenshots create: %w", err)
+				return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("subscriptions review-screenshots create: %w", err), snapshot, info.Size())
 			}
 
 			return d.PrintOutput(finalResp, *output.Output, *output.Pretty)

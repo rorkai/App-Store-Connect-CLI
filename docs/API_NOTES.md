@@ -300,6 +300,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months.
 - `/v1/subscriptionPricePoints/{id}/adjustedEqualizations` accepts only `filter[planType]=MONTHLY` (rejects `UPFRONT`).
 - Unavailable in `USA`; the CLI strips that territory before writing monthly-commitment plan availability.
 
+## Review screenshot transparency
+
+- A subscription App Review screenshot (`POST /v1/subscriptionAppStoreReviewScreenshots`) with translucent pixels fails delivery with `assetDeliveryState.errors` `[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"IMAGE_INCORRECT_DIMENSIONS"}]` even at a documented size: a translucent RGBA 1242x2688 PNG failed, while the same size as RGB, and as RGBA with every pixel opaque, reached `COMPLETE` (observed 2026-12-04). The failed screenshot stays attached until it is deleted. The review screenshot create and update commands name transparency as the likely cause when the uploaded file has translucent pixels.
+
 ## Subscription Plan Availability
 
 - `GET /v1/subscriptions/{id}/planAvailabilities?include=availableTerritories` caps `limit[availableTerritories]` at 50; complete territory lists require `GET /v1/subscriptionPlanAvailabilities/{id}/relationships/availableTerritories` or `GET /v1/subscriptionPlanAvailabilities/{id}/availableTerritories` (`limit=200`, cursor-paginated; the latter backs `plan-availability available-territories`).

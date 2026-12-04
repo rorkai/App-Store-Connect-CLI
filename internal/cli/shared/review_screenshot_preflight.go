@@ -76,5 +76,34 @@ func ReviewScreenshotDeliveryError(group, screenshotID string, details []asc.Sta
 		quotedID = "SCREENSHOT_ID"
 	}
 	message := fmt.Sprintf("screenshot %s delivery failed: %s; run %s delete --screenshot-id %s --confirm, then upload a corrected file", screenshotID, reason, group, quotedID)
-	return WithDiagnostic(NewValidationError(errors.New(SanitizeTerminal(message))), DiagnosticInvalidInput, "--file")
+	failure := reviewScreenshotDeliveryFailure{err: errors.New(SanitizeTerminal(message)), details: details}
+	return WithDiagnostic(NewValidationError(failure), DiagnosticInvalidInput, "--file")
+}
+
+type reviewScreenshotDeliveryFailure struct {
+	err     error
+	details []asc.StateDetail
+}
+
+func (e reviewScreenshotDeliveryFailure) Error() string { return e.err.Error() }
+
+func (e reviewScreenshotDeliveryFailure) Unwrap() error { return e.err }
+
+// ExplainTranslucentReviewScreenshot adds the likely cause to a review
+// screenshot delivery failure: App Store Connect reports a screenshot with
+// transparent pixels as IMAGE_INCORRECT_DIMENSIONS even at a supported size.
+// err is returned unchanged unless the uploaded file has transparent pixels.
+func ExplainTranslucentReviewScreenshot(err error, file io.ReaderAt, size int64) error {
+	failure, ok := errors.AsType[reviewScreenshotDeliveryFailure](err)
+	if !ok {
+		return err
+	}
+	incorrectDimensions := false
+	for _, detail := range failure.details {
+		incorrectDimensions = incorrectDimensions || strings.EqualFold(strings.TrimSpace(detail.Code), "IMAGE_INCORRECT_DIMENSIONS")
+	}
+	if !incorrectDimensions || !asc.ReviewScreenshotHasTranslucentPixels(file, size) {
+		return err
+	}
+	return &HintedError{Err: err, Hint: "The file has transparent pixels, which App Store Connect reports as IMAGE_INCORRECT_DIMENSIONS even at a supported size. Flatten it onto an opaque background and re-export it, then delete the failed screenshot and upload again."}
 }

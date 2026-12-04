@@ -214,7 +214,7 @@ Examples:
 			defer verifyCancel()
 			finalResp, verifyErr := waitForIAPReviewScreenshotDelivery(verifyCtx, client, screenshotID)
 			if verifyErr != nil {
-				return fmt.Errorf("iap review-screenshots create: %w", verifyErr)
+				return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots create: %w", verifyErr), snapshot, info.Size())
 			}
 
 			return d.PrintOutput(finalResp, *output.Output, *output.Pretty)
@@ -305,7 +305,7 @@ Examples:
 				defer uploadCancel()
 				updated, err := updateIAPReviewScreenshotFromFile(requestCtx, client, id, snapshot, file.Name(), info.Size(), checksum.Hash)
 				if err != nil {
-					return fmt.Errorf("iap review-screenshots update: %w", err)
+					return shared.ExplainTranslucentReviewScreenshot(fmt.Errorf("iap review-screenshots update: %w", err), snapshot, info.Size())
 				}
 				return d.PrintOutput(updated, *output.Output, *output.Pretty)
 			}
