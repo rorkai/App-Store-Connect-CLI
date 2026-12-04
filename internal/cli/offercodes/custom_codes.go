@@ -25,7 +25,7 @@ func NewOfferCodeCustomCodesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc offer-codes custom-codes list --offer-code-id "OFFER_CODE_ID"
   asc offer-codes custom-codes view --custom-code-id "CUSTOM_CODE_ID"
-  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 10
+  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500
   asc offer-codes custom-codes update --custom-code-id "CUSTOM_CODE_ID" --active false`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -111,8 +111,8 @@ func newOfferCodeCustomCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Create custom codes for a subscription offer.
 
 Examples:
-  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 10
-  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 10 --expiration-date "2026-02-01"`,
+  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500
+  asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500 --expiration-date "2026-02-01"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -126,8 +126,8 @@ Examples:
 				return d.RequiredFlag("--code")
 			}
 
-			if *quantity <= 0 {
-				return d.RequiredFlag("--quantity")
+			if err := validatePositiveQuantity(d, fs, *quantity); err != nil {
+				return err
 			}
 
 			var normalizedExpiration *string

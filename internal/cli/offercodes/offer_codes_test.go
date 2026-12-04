@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"path/filepath"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -13,11 +14,15 @@ import (
 )
 
 func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
 	tests := []struct {
-		name       string
-		build      func(*shared.Deps) *ffcli.Command
-		args       []string
-		wantStderr string
+		name           string
+		build          func(*shared.Deps) *ffcli.Command
+		args           []string
+		wantStderr     string
+		wantDiagnostic *shared.Diagnostic
 	}{
 		{
 			name:       "values without batch ID",
@@ -31,9 +36,79 @@ func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
 			wantStderr: "Error: --format must be text or csv\n",
 		},
 		{
+			name:           "values with --app without --redeem-url",
+			build:          NewOfferCodesValuesCommand,
+			args:           []string{"--batch-id", "BATCH", "--app", "6837858011"},
+			wantStderr:     "Error: --app requires --redeem-url\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--app"},
+		},
+		{
+			name:           "values with --redeem-url without app ID",
+			build:          NewOfferCodesValuesCommand,
+			args:           []string{"--batch-id", "BATCH", "--redeem-url"},
+			wantStderr:     "Error: --app is required\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticRequiredInputMissing, Parameter: "--app"},
+		},
+		{
 			name:       "generate without offer code ID",
 			build:      NewOfferCodesGenerateCommand,
 			wantStderr: "Error: --offer-code-id is required\n\n",
+		},
+		{
+			name:           "generate without quantity",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--expiration-date", "2026-12-31"},
+			wantStderr:     "Error: --quantity is required\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticRequiredInputMissing, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate with explicit zero quantity",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "0", "--expiration-date", "2026-12-31"},
+			wantStderr:     "Error: --quantity must be a positive integer\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate with explicit negative quantity",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "-5", "--expiration-date", "2026-12-31"},
+			wantStderr:     "Error: --quantity must be a positive integer\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate with --redeem-url without --output",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2026-12-31", "--redeem-url"},
+			wantStderr:     "Error: --redeem-url requires --output\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--redeem-url"},
+		},
+		{
+			name:           "generate with --app without --redeem-url",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2026-12-31", "--output", "./codes.txt", "--app", "6837858011"},
+			wantStderr:     "Error: --app requires --redeem-url\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--app"},
+		},
+		{
+			name:           "generate with --redeem-url without app ID",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2026-12-31", "--output", "./codes.txt", "--redeem-url"},
+			wantStderr:     "Error: --app is required\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticRequiredInputMissing, Parameter: "--app"},
+		},
+		{
+			name:           "custom code create with explicit zero quantity",
+			build:          newOfferCodeCustomCodesCreateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--code", "SPRING", "--quantity", "0"},
+			wantStderr:     "Error: --quantity must be a positive integer\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "custom code create with explicit negative quantity",
+			build:          newOfferCodeCustomCodesCreateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--code", "SPRING", "--quantity", "-5"},
+			wantStderr:     "Error: --quantity must be a positive integer\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
 		},
 		{
 			name:       "custom code create with a bad expiration date",
@@ -58,7 +133,8 @@ func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
 			if err := cmd.FlagSet.Parse(test.args); err != nil {
 				t.Fatalf("parse error: %v", err)
 			}
-			if err := cmd.Exec(context.Background(), cmd.FlagSet.Args()); !errors.Is(err, flag.ErrHelp) {
+			err := cmd.Exec(context.Background(), cmd.FlagSet.Args())
+			if !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("expected flag.ErrHelp, got %v", err)
 			}
 			if stdout.Len() != 0 {
@@ -66,6 +142,15 @@ func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
 			}
 			if stderr.String() != test.wantStderr {
 				t.Fatalf("stderr = %q, want %q", stderr.String(), test.wantStderr)
+			}
+			if test.wantDiagnostic != nil {
+				got, ok := shared.DiagnosticFromError(err)
+				if !ok {
+					t.Fatalf("expected diagnostic %+v, got none", *test.wantDiagnostic)
+				}
+				if got.Code != test.wantDiagnostic.Code || got.Parameter != test.wantDiagnostic.Parameter {
+					t.Fatalf("diagnostic = %+v, want %+v", got, *test.wantDiagnostic)
+				}
 			}
 		})
 	}

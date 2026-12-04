@@ -28,6 +28,8 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 	expirationDate := fs.String("expiration-date", "", "Expiration date (YYYY-MM-DD) (required)")
 	environment := fs.String("environment", "", "Offer code environment: PRODUCTION or SANDBOX")
 	outputPath := fs.String("output", "", "Output file path for offer codes")
+	redeemURL := fs.Bool("redeem-url", false, "Write Apple App Store redemption URLs to --output (requires --output and --app or ASC_APP_ID)")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID); used with --redeem-url")
 	output := shared.BindMetadataOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -36,9 +38,13 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Generate one-time use offer codes for a subscription offer.",
 		LongHelp: `Generate one-time use offer codes for a subscription offer.
 
+Apple enforces batch sizes server-side: production batches must be
+500–25,000 codes, and SANDBOX batches 10–10,000.
+
 Examples:
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "2026-02-01"
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "2026-02-01" --output "./offer-codes.txt"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01" --output "./offer-codes.txt"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01" --output "./offer-urls.txt" --redeem-url --app "APP_ID"
   asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "2026-02-01" --environment SANDBOX`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -51,8 +57,8 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: --offer-code-id is required\n\n")
 				return shared.MissingRequiredUsageError("--offer-code-id")
 			}
-			if *quantity <= 0 {
-				return d.RequiredFlag("--quantity")
+			if err := validatePositiveQuantity(d, fs, *quantity); err != nil {
+				return err
 			}
 			normalizedExpirationDate, err := normalizeOfferCodeExpirationDate(*expirationDate)
 			if err != nil {
@@ -64,6 +70,13 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
 			}
+			if *redeemURL && strings.TrimSpace(*outputPath) == "" {
+				return shared.WithDiagnostic(d.UsageError("--redeem-url requires --output"), shared.DiagnosticInvalidInput, "--redeem-url")
+			}
+			resolvedAppID, err := ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			if err != nil {
+				return err
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -72,6 +85,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("offer-codes generate: %w", err)
+			}
 
 			req := asc.SubscriptionOfferCodeOneTimeUseCodeCreateRequest{
 				Data: asc.SubscriptionOfferCodeOneTimeUseCodeCreateData{
@@ -108,7 +126,7 @@ Examples:
 						writeErr = fmt.Errorf("offer-codes generate: failed to fetch values: %w", err)
 					} else if len(codes) == 0 {
 						writeErr = fmt.Errorf("offer-codes generate: no codes returned to write")
-					} else if err := writeOfferCodesFile(*outputPath, codes, "text"); err != nil {
+					} else if err := writeOfferCodesFile(*outputPath, codes, "text", resolvedAppID); err != nil {
 						writeErr = fmt.Errorf("offer-codes generate: %w", err)
 					}
 				}
@@ -132,6 +150,8 @@ func NewOfferCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 	id := shared.BindResourceIDFlag(fs, "batch-id", "subscriptionOfferCodeOneTimeUseCodes", "One-time use offer code batch ID (required)")
 	outputPath := fs.String("output", "", "Output file path for offer codes")
 	outputFormat := fs.String("format", "text", "Output file format: text, csv")
+	redeemURL := fs.Bool("redeem-url", false, "Output Apple App Store redemption URLs (requires --app or ASC_APP_ID)")
+	appID := fs.String("app", "", "App Store Connect app ID, bundle ID, or exact app name (or ASC_APP_ID); used with --redeem-url")
 
 	return &ffcli.Command{
 		Name:       "values",
@@ -141,8 +161,9 @@ func NewOfferCodesValuesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc offer-codes values --batch-id "ONE_TIME_USE_CODE_ID"
+  asc offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --redeem-url --app "APP_ID"
   asc offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.txt"
-  asc offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.csv" --format csv`,
+  asc offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.csv" --format csv --redeem-url --app "APP_ID"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -157,6 +178,10 @@ Examples:
 			if err != nil {
 				return err
 			}
+			resolvedAppID, err := ResolveRedeemURLAppID(d, fs, *redeemURL, *appID)
+			if err != nil {
+				return err
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -165,6 +190,11 @@ Examples:
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+
+			resolvedAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, resolvedAppID)
+			if err != nil {
+				return fmt.Errorf("offer-codes values: %w", err)
+			}
 
 			codes, err := client.GetSubscriptionOfferCodeOneTimeUseCodeValues(requestCtx, trimmedID)
 			if err != nil {
@@ -175,15 +205,50 @@ Examples:
 			}
 
 			if strings.TrimSpace(*outputPath) != "" {
-				if err := writeOfferCodesFile(*outputPath, codes, format); err != nil {
+				if err := writeOfferCodesFile(*outputPath, codes, format, resolvedAppID); err != nil {
 					return fmt.Errorf("offer-codes values: %w", err)
 				}
 				return nil
 			}
 
-			return writeOfferCodes(d.IO.Out, codes, format)
+			return writeOfferCodes(d.IO.Out, codes, format, resolvedAppID)
 		},
 	}
+}
+
+func flagProvided(fs *flag.FlagSet, name string) bool {
+	provided := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			provided = true
+		}
+	})
+	return provided
+}
+
+func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) error {
+	if quantity > 0 {
+		return nil
+	}
+	if flagProvided(fs, "quantity") {
+		return shared.WithDiagnostic(d.UsageError("--quantity must be a positive integer"), shared.DiagnosticInvalidInput, "--quantity")
+	}
+	return d.RequiredFlag("--quantity")
+}
+
+// ResolveRedeemURLAppID validates --redeem-url and --app combinations and resolves the app ID when --redeem-url is enabled.
+func ResolveRedeemURLAppID(d *shared.Deps, fs *flag.FlagSet, redeemURL bool, appID string) (string, error) {
+	if flagProvided(fs, "app") && !redeemURL {
+		return "", shared.WithDiagnostic(d.UsageError("--app requires --redeem-url"), shared.DiagnosticInvalidInput, "--app")
+	}
+	if !redeemURL {
+		return "", nil
+	}
+	resolved := strings.TrimSpace(d.ResolveAppID(appID))
+	if resolved == "" {
+		return "", d.RequiredFlag("--app")
+	}
+	return resolved, nil
 }
 
 func normalizeOfferCodeExpirationDate(value string) (string, error) {
@@ -203,7 +268,7 @@ func normalizeOfferCodeValuesFormat(d *shared.Deps, value string) (string, error
 	}
 }
 
-func writeOfferCodesFile(path string, codes []string, format string) error {
+func writeOfferCodesFile(path string, codes []string, format, redeemAppID string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil
@@ -220,16 +285,20 @@ func writeOfferCodesFile(path string, codes []string, format string) error {
 	}
 	defer file.Close()
 
-	if err := writeOfferCodes(file, codes, format); err != nil {
+	if err := writeOfferCodes(file, codes, format, redeemAppID); err != nil {
 		return err
 	}
 	return file.Sync()
 }
 
-func writeOfferCodes(w io.Writer, codes []string, format string) error {
+func writeOfferCodes(w io.Writer, codes []string, format, redeemAppID string) error {
 	if format == "csv" {
 		writer := csv.NewWriter(w)
-		if err := writer.Write([]string{"code"}); err != nil {
+		header := []string{"code"}
+		if redeemAppID != "" {
+			header = []string{"code", "redeem_url"}
+		}
+		if err := writer.Write(header); err != nil {
 			return err
 		}
 		for _, code := range codes {
@@ -237,7 +306,11 @@ func writeOfferCodes(w io.Writer, codes []string, format string) error {
 			if trimmed == "" {
 				continue
 			}
-			if err := writer.Write([]string{trimmed}); err != nil {
+			row := []string{trimmed}
+			if redeemAppID != "" {
+				row = []string{trimmed, asc.OfferCodeRedeemURL(redeemAppID, trimmed)}
+			}
+			if err := writer.Write(row); err != nil {
 				return err
 			}
 		}
@@ -250,7 +323,11 @@ func writeOfferCodes(w io.Writer, codes []string, format string) error {
 		if trimmed == "" {
 			continue
 		}
-		if _, err := fmt.Fprintln(w, trimmed); err != nil {
+		line := trimmed
+		if redeemAppID != "" {
+			line = asc.OfferCodeRedeemURL(redeemAppID, trimmed)
+		}
+		if _, err := fmt.Fprintln(w, line); err != nil {
 			return err
 		}
 	}
