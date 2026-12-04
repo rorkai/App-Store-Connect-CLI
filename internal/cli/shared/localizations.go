@@ -346,7 +346,7 @@ func setIfNotEmpty(values map[string]string, key, value string) {
 func ReadLocalizationStrings(inputPath string, locales []string) (map[string]map[string]string, error) {
 	info, err := os.Stat(inputPath)
 	if err != nil {
-		return nil, err
+		return nil, ClassifyLocalFileError(err, "--path", "")
 	}
 
 	filter := make(map[string]bool)

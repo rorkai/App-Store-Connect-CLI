@@ -72,6 +72,18 @@ func TestReadLocalizationStrings_FileLocale(t *testing.T) {
 	}
 }
 
+// Catches a --path that does not exist being reported by localizations upload,
+// app-setup localizations upload, and localizations diff as an unclassified
+// failure instead of a missing file.
+func TestReadLocalizationStrings_MissingPathIsFileNotFound(t *testing.T) {
+	_, err := ReadLocalizationStrings(filepath.Join(t.TempDir(), "missing"), nil)
+
+	diagnostic, ok := DiagnosticFromError(err)
+	if !ok || diagnostic.Code != DiagnosticFileNotFound || diagnostic.Parameter != "--path" || !IsValidationError(err) {
+		t.Fatalf("err = %v, diagnostic = %+v (ok=%v); want a file_not_found validation error for --path", err, diagnostic, ok)
+	}
+}
+
 func TestReadLocalizationStrings_RejectsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target.strings")
