@@ -539,7 +539,8 @@ Examples:
 			versionValue := strings.TrimSpace(*versionID)
 			explicitAppValue := strings.TrimSpace(*appID)
 			if detailValue == "" && versionValue == "" {
-				return d.RequiredFlag("--id")
+				fmt.Fprintln(d.IO.ErrOut, "Error: --id or --version-id is required")
+				return shared.MissingRequiredUsageError("--id")
 			}
 			if detailValue != "" && versionValue != "" {
 				return shared.WithDiagnostic(d.UsageError("--id and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")

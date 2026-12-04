@@ -72,7 +72,8 @@ Examples:
 			subID := strings.TrimSpace(*subscriptionID)
 			explicitAppValue := strings.TrimSpace(*appID)
 			if id == "" && subID == "" {
-				return d.RequiredFlag("--screenshot-id")
+				fmt.Fprintln(d.IO.ErrOut, "Error: --screenshot-id or --subscription-id is required")
+				return shared.MissingRequiredUsageError("--screenshot-id")
 			}
 			if id != "" && subID != "" {
 				return shared.WithDiagnostic(d.UsageError("--screenshot-id and --subscription-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--subscription-id")

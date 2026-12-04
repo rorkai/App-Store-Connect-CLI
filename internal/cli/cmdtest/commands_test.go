@@ -1556,7 +1556,7 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 		{
 			name:    "subscriptions review screenshots get missing screenshot-id",
 			args:    []string{"subscriptions", "review", "screenshots", "view"},
-			wantErr: "--screenshot-id is required",
+			wantErr: "Error: --screenshot-id or --subscription-id is required",
 		},
 		{
 			name:    "apps subscription-grace-period get missing app",
@@ -1951,7 +1951,7 @@ func TestReviewCommandDetailsValidationErrors(t *testing.T) {
 		{
 			name:    "review details-update missing id",
 			args:    []string{"review", "details-update", "--notes", "hi"},
-			wantErr: "--id is required",
+			wantErr: "Error: --id or --version-id is required",
 		},
 		{
 			name:    "review details-update missing fields",
