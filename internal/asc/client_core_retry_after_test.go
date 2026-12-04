@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func rateLimitedError(retryAfter time.Duration) error {
@@ -1040,6 +1042,63 @@ func TestClientDoStream_RespectsAndRecordsSharedRateLimitCooldown(t *testing.T) 
 	}
 	if got := time.Duration(afterDispatchedAt.Load()); got < 4*time.Second {
 		t.Fatalf("after request dispatched after %s, want >= 4s after doStream 429", got)
+	}
+}
+
+func TestClientDo_SharedRateLimitCooldownRefusesReadOnlyPostImmediately(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_MAX_DELAY", "5s")
+	t.Setenv(readonly.EnvVar, "1")
+	resetConfigCacheForTest()
+	t.Cleanup(resetConfigCacheForTest)
+
+	var postAttempts atomic.Int32
+	var postErr error
+	var elapsed time.Duration
+
+	synctest.Test(t, func(*testing.T) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/apps/first":
+				w.Header().Set("Retry-After", "3")
+				w.WriteHeader(http.StatusTooManyRequests)
+			case "/v1/apps/mutate":
+				postAttempts.Add(1)
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+
+		client := &Client{
+			httpClient: &http.Client{Transport: inProcessTransport(handler)},
+			keyID:      "KEY123",
+			issuerID:   "ISS456",
+			privateKey: testJWTPrivateKey(t),
+		}
+
+		_, _ = client.do(context.Background(), http.MethodGet, "https://api.appstoreconnect.apple.com/v1/apps/first", nil)
+
+		postCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+
+		start := time.Now()
+		_, postErr = client.do(postCtx, http.MethodPost, "https://api.appstoreconnect.apple.com/v1/apps/mutate", strings.NewReader(`{}`))
+		elapsed = time.Since(start)
+	})
+
+	if !errors.Is(postErr, readonly.ErrRefused) {
+		t.Fatalf("POST error = %v, want readonly.ErrRefused", postErr)
+	}
+	if IsRetryDelayExceeded(postErr) {
+		t.Fatalf("did not expect retry-delay-exceeded error, got %v", postErr)
+	}
+	if got := postAttempts.Load(); got != 0 {
+		t.Fatalf("POST attempts = %d, want 0", got)
+	}
+	if elapsed >= 100*time.Millisecond {
+		t.Fatalf("elapsed = %s, want immediate refusal (< 100ms)", elapsed)
 	}
 }
 

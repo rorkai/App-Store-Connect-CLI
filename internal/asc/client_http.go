@@ -203,9 +203,9 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 	}
 	if shouldLimitMutatingMethod(method) {
 		if ctx.Value(guardedMutationAttemptKey{}) != nil {
-			return c.doWithMutatingRequestLimiter(ctx, request)
+			return c.doWithMutatingRequestLimiter(ctx, method, path, request)
 		}
-		return c.doMutation(ctx, request, isRateLimitRejection)
+		return c.doMutation(ctx, method, path, request, isRateLimitRejection)
 	}
 
 	return request(ctx)
@@ -295,15 +295,15 @@ func (c *Client) doIdempotentMutation(ctx context.Context, method, path string, 
 			return request(ctx)
 		}, ResolveRetryOptions())
 	}
-	return c.doMutation(ctx, request, IsRetryable)
+	return c.doMutation(ctx, method, path, request, IsRetryable)
 }
 
 // doMutation sends a mutating request under the write concurrency limiter,
 // replaying it while shouldRetry accepts the failure. Each attempt re-acquires
 // a limiter slot so backoff never holds write capacity.
-func (c *Client) doMutation(ctx context.Context, request func(context.Context) ([]byte, error), shouldRetry func(error) bool) ([]byte, error) {
+func (c *Client) doMutation(ctx context.Context, method, path string, request func(context.Context) ([]byte, error), shouldRetry func(error) bool) ([]byte, error) {
 	return withRetry(ctx, func() ([]byte, error) {
-		return c.doWithMutatingRequestLimiter(ctx, request)
+		return c.doWithMutatingRequestLimiter(ctx, method, path, request)
 	}, ResolveRetryOptions(), shouldRetry)
 }
 
@@ -361,9 +361,12 @@ func isRateLimitRejection(err error) bool {
 	return retryable.HTTPStatusCode() == http.StatusTooManyRequests
 }
 
-func (c *Client) doWithMutatingRequestLimiter(ctx context.Context, request func(context.Context) ([]byte, error)) ([]byte, error) {
+func (c *Client) doWithMutatingRequestLimiter(ctx context.Context, method, path string, request func(context.Context) ([]byte, error)) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("wait for mutating request slot: %w", err)
+	}
+	if err := c.validateRequest(ctx, method, path); err != nil {
+		return nil, err
 	}
 
 	requestTimeout, hasDeadline := requestTimeoutBudget(ctx)
