@@ -115,9 +115,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
 		"localizations": {
-			"asc iap view --id IAP_ID --include inAppPurchaseLocalizations",
 			"asc iap versions list --iap-id IAP_ID",
 			"asc iap versions localizations list --version-id VERSION_ID",
+			"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
 		},
 		"prices":       {"asc iap pricing summary --app APP_ID"},
 		"price-points": {"asc iap pricing price-points list --iap-id IAP_ID"},

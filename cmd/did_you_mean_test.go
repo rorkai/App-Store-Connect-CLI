@@ -311,9 +311,9 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"iap", "localizations", "list", "--iap-id", "IAP_ID"},
 			group: "asc iap",
 			want: []string{
-				"asc iap view --id IAP_ID --include inAppPurchaseLocalizations",
 				"asc iap versions list --iap-id IAP_ID",
 				"asc iap versions localizations list --version-id VERSION_ID",
+				"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
 			},
 		},
 		{
