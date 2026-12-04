@@ -367,7 +367,7 @@ func TestBuildsAddGroupsReportsOtherBuildOfVersionInBetaReview(t *testing.T) {
 			wantErr: true,
 			want: []string{
 				"Error: builds add-groups: build build-1 cannot be submitted for beta app review: build build-0 (build number 41) of the same version is already waiting for or in beta app review",
-				`Check it with: asc testflight review submissions list --build-id "build-0". Or add the groups now`,
+				`Check it with: asc testflight review submissions list --build-id "build-0"; or add the groups now`,
 			},
 		},
 		{
