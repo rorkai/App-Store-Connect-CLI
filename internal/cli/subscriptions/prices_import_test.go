@@ -851,3 +851,284 @@ func TestSubscriptionsPricesImport_AutoStartDateFailureEmitsSummaryAndRunsExplic
 		t.Fatalf("unexpected results: %+v", summary.Results)
 	}
 }
+
+func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
+	t.Chdir(t.TempDir())
+	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
+
+	t.Run("retries after empty readback and completes remaining rows", func(t *testing.T) {
+		var mu sync.Mutex
+		postedDates := make(map[string][]string)
+		var pricesReads atomic.Int32
+		var usaPosts atomic.Int32
+
+		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+				pricesReads.Add(1)
+				return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
+				return pricesImportJSONResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"APPROVED"}}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+				return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+				body, _ := io.ReadAll(req.Body)
+				var payload struct {
+					Data struct {
+						Attributes struct {
+							StartDate string `json:"startDate"`
+						} `json:"attributes"`
+						Relationships struct {
+							Territory struct {
+								Data struct {
+									ID string `json:"id"`
+								} `json:"data"`
+							} `json:"territory"`
+						} `json:"relationships"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(body, &payload); err != nil {
+					t.Errorf("unmarshal post payload: %v", err)
+					return pricesImportJSONResponse(http.StatusBadRequest, `{}`), nil
+				}
+				territory := payload.Data.Relationships.Territory.Data.ID
+				startDate := payload.Data.Attributes.StartDate
+				mu.Lock()
+				postedDates[territory] = append(postedDates[territory], startDate)
+				mu.Unlock()
+				if territory == "USA" && usaPosts.Add(1) == 1 {
+					return pricesImportJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","detail":"transient"}]}`), nil
+				}
+				return pricesImportJSONResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-new"}}`), nil
+			default:
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				return pricesImportJSONResponse(http.StatusNotFound, `{}`), nil
+			}
+		})
+
+		csvPath := filepath.Join(t.TempDir(), "prices.csv")
+		csvBody := "territory,price,price_point_id\nUSA,9.99,pp-usa\nCAN,12.99,pp-can\n"
+		if err := os.WriteFile(csvPath, []byte(csvBody), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+
+		d, stdout := newPricesImportTestDeps(t, rt, now)
+		cmd := newSubscriptionsPricesImportCommand(d)
+		if err := cmd.ParseAndRun(context.Background(), []string{
+			"--subscription-id", "8000000001",
+			"--input", csvPath,
+			"--workers", "4",
+			"--output", "json",
+			"--confirm",
+		}); err != nil {
+			t.Fatalf("ParseAndRun() error: %v", err)
+		}
+
+		if pricesReads.Load() < 2 {
+			t.Fatalf("subscription prices reads = %d, want >= 2 (initial + readback after 500)", pricesReads.Load())
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(postedDates["USA"]) != 2 || postedDates["USA"][0] != "2026-10-01" || postedDates["USA"][1] != "2026-10-01" {
+			t.Fatalf("USA posted dates = %v, want [2026-10-01 2026-10-01]", postedDates["USA"])
+		}
+		if len(postedDates["CAN"]) != 1 || postedDates["CAN"][0] != "2026-10-01" {
+			t.Fatalf("CAN posted dates = %v, want [2026-10-01]", postedDates["CAN"])
+		}
+
+		var summary subscriptionPriceImportSummary
+		if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+			t.Fatalf("unmarshal summary: %v", err)
+		}
+		if summary.Created != 2 || summary.Failed != 0 {
+			t.Fatalf("unexpected summary: %+v", summary)
+		}
+	})
+
+	t.Run("reconciles via readback without duplicate post when 500 applied", func(t *testing.T) {
+		var usaPosts atomic.Int32
+		var canPosts atomic.Int32
+		var pricesReads atomic.Int32
+
+		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+				if pricesReads.Add(1) == 1 {
+					return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
+				}
+				return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}},{"type":"subscriptionPrices","id":"price-usa","attributes":{"startDate":"2026-10-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-usa"}}}}],"links":{}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
+				return pricesImportJSONResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"APPROVED"}}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+				return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+				body, _ := io.ReadAll(req.Body)
+				var payload struct {
+					Data struct {
+						Relationships struct {
+							Territory struct {
+								Data struct {
+									ID string `json:"id"`
+								} `json:"data"`
+							} `json:"territory"`
+						} `json:"relationships"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(body, &payload); err != nil {
+					t.Errorf("unmarshal post payload: %v", err)
+					return pricesImportJSONResponse(http.StatusBadRequest, `{}`), nil
+				}
+				if payload.Data.Relationships.Territory.Data.ID == "USA" {
+					usaPosts.Add(1)
+					return pricesImportJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","detail":"transient"}]}`), nil
+				}
+				canPosts.Add(1)
+				return pricesImportJSONResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-can"}}`), nil
+			default:
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				return pricesImportJSONResponse(http.StatusNotFound, `{}`), nil
+			}
+		})
+
+		csvPath := filepath.Join(t.TempDir(), "prices.csv")
+		csvBody := "territory,price,price_point_id\nUSA,9.99,pp-usa\nCAN,12.99,pp-can\n"
+		if err := os.WriteFile(csvPath, []byte(csvBody), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+
+		d, stdout := newPricesImportTestDeps(t, rt, now)
+		cmd := newSubscriptionsPricesImportCommand(d)
+		if err := cmd.ParseAndRun(context.Background(), []string{
+			"--subscription-id", "8000000001",
+			"--input", csvPath,
+			"--workers", "4",
+			"--output", "json",
+			"--confirm",
+		}); err != nil {
+			t.Fatalf("ParseAndRun() error: %v", err)
+		}
+
+		if usaPosts.Load() != 1 {
+			t.Fatalf("USA posts = %d, want 1", usaPosts.Load())
+		}
+		if canPosts.Load() != 1 {
+			t.Fatalf("CAN posts = %d, want 1", canPosts.Load())
+		}
+		var summary subscriptionPriceImportSummary
+		if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+			t.Fatalf("unmarshal summary: %v", err)
+		}
+		if summary.Reconciled != 1 || summary.Created != 1 || summary.Failed != 0 {
+			t.Fatalf("unexpected summary: %+v", summary)
+		}
+	})
+}
+
+func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerritory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
+
+	type recordedPost struct {
+		territory    string
+		pricePointID string
+		startDate    string
+	}
+	var mu sync.Mutex
+	var usaPosts []recordedPost
+	var canPosts []recordedPost
+
+	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+			return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001":
+			return pricesImportJSONResponse(http.StatusOK, `{"data":{"type":"subscriptions","id":"8000000001","attributes":{"state":"APPROVED"}}}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionPriceTiers":
+			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+			body, _ := io.ReadAll(req.Body)
+			var payload struct {
+				Data struct {
+					Attributes struct {
+						StartDate string `json:"startDate"`
+					} `json:"attributes"`
+					Relationships struct {
+						Territory struct {
+							Data struct {
+								ID string `json:"id"`
+							} `json:"data"`
+						} `json:"territory"`
+						SubscriptionPricePoint struct {
+							Data struct {
+								ID string `json:"id"`
+							} `json:"data"`
+						} `json:"subscriptionPricePoint"`
+					} `json:"relationships"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Errorf("unmarshal post payload: %v", err)
+				return pricesImportJSONResponse(http.StatusBadRequest, `{}`), nil
+			}
+			rec := recordedPost{
+				territory:    payload.Data.Relationships.Territory.Data.ID,
+				pricePointID: payload.Data.Relationships.SubscriptionPricePoint.Data.ID,
+				startDate:    payload.Data.Attributes.StartDate,
+			}
+			mu.Lock()
+			switch rec.territory {
+			case "USA":
+				usaPosts = append(usaPosts, rec)
+			case "CAN":
+				canPosts = append(canPosts, rec)
+			}
+			mu.Unlock()
+			return pricesImportJSONResponse(http.StatusCreated, `{"data":{"type":"subscriptionPrices","id":"price-new"}}`), nil
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return pricesImportJSONResponse(http.StatusNotFound, `{}`), nil
+		}
+	})
+
+	csvPath := filepath.Join(t.TempDir(), "prices.csv")
+	csvBody := "territory,price,start_date,price_point_id\nUSA,9.99,2026-10-15,pp-usa-explicit\nUSA,10.99,,pp-usa-auto\nCAN,12.99,,pp-can-auto\n"
+	if err := os.WriteFile(csvPath, []byte(csvBody), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	d, stdout := newPricesImportTestDeps(t, rt, now)
+	cmd := newSubscriptionsPricesImportCommand(d)
+	if err := cmd.ParseAndRun(context.Background(), []string{
+		"--subscription-id", "8000000001",
+		"--input", csvPath,
+		"--continue-on-error=true",
+		"--workers", "4",
+		"--output", "json",
+		"--confirm",
+	}); err != nil {
+		t.Fatalf("ParseAndRun() error: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(usaPosts) != 2 {
+		t.Fatalf("USA posts = %+v, want 2 posts", usaPosts)
+	}
+	if usaPosts[0].pricePointID != "pp-usa-explicit" || usaPosts[0].startDate != "2026-10-15" {
+		t.Fatalf("USA first post = %+v, want pp-usa-explicit 2026-10-15", usaPosts[0])
+	}
+	if usaPosts[1].pricePointID != "pp-usa-auto" || usaPosts[1].startDate != "2026-10-01" {
+		t.Fatalf("USA second post = %+v, want pp-usa-auto 2026-10-01", usaPosts[1])
+	}
+	if len(canPosts) != 1 || canPosts[0].pricePointID != "pp-can-auto" || canPosts[0].startDate != "2026-10-01" {
+		t.Fatalf("CAN posts = %+v, want [pp-can-auto 2026-10-01]", canPosts)
+	}
+
+	var summary subscriptionPriceImportSummary
+	if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+		t.Fatalf("unmarshal summary: %v", err)
+	}
+	if summary.Created != 3 || summary.Failed != 0 {
+		t.Fatalf("unexpected summary: %+v", summary)
+	}
+}

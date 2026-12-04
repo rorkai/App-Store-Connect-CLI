@@ -370,6 +370,18 @@ Examples:
 				return nil
 			}
 
+			adoptEarliestDate := func(resolvedRow subscriptionPriceImportResolvedRow, earliest time.Time, sourceErr error) (subscriptionPriceImportResolvedRow, reconciledMutationStatus, error) {
+				if earliest.After(autoEffectiveAt) {
+					fmt.Fprintf(d.IO.ErrOut, "App Store Connect rejected %s as too soon; scheduling price changes for %s\n", autoDate, earliest.Format(equalizeDateLayout))
+					autoDate = earliest.Format(equalizeDateLayout)
+					autoEffectiveAt = earliest
+					resolvedRow.startDate = autoDate
+					status, rowErr := writeRow(resolvedRow)
+					return resolvedRow, status, rowErr
+				}
+				return resolvedRow, "", sourceErr
+			}
+
 			writeAutoScheduledProbe := func(resolvedRow subscriptionPriceImportResolvedRow) (subscriptionPriceImportResolvedRow, reconciledMutationStatus, bool, error) {
 				resolvedRow.startDate = autoDate
 				checkTiers := checkTiersForRow(resolvedRow)
@@ -395,17 +407,29 @@ Examples:
 					return resolvedRow, reconciledMutationCreated, true, nil
 				}
 				if earliest, ok := appleEarliestSubscriptionPriceStartDate(probeErr); ok {
-					if earliest.After(autoEffectiveAt) {
-						fmt.Fprintf(d.IO.ErrOut, "App Store Connect rejected %s as too soon; scheduling price changes for %s\n", autoDate, earliest.Format(equalizeDateLayout))
-						autoDate = earliest.Format(equalizeDateLayout)
-						autoEffectiveAt = earliest
-						resolvedRow.startDate = autoDate
-						status, rowErr := writeRow(resolvedRow)
-						return resolvedRow, status, true, rowErr
-					}
-					return resolvedRow, "", true, probeErr
+					updatedRow, status, err := adoptEarliestDate(resolvedRow, earliest, probeErr)
+					return updatedRow, status, true, err
 				}
-				return resolvedRow, "", !isRowSpecificProbeError(probeErr), probeErr
+				if isRowSpecificProbeError(probeErr) || !shared.IsTransientMutationError(ctx, probeErr) {
+					return resolvedRow, "", false, probeErr
+				}
+				refreshed, readErr := fetchSubscriptionPriceImportStateForPlans(bulkWriteCtx, d, client, summary.SubscriptionID, statePlanFilter)
+				if readErr != nil {
+					return resolvedRow, "", false, fmt.Errorf("mutation and readback failed: %w", errors.Join(probeErr, readErr))
+				}
+				stateIndex.merge(refreshed)
+				if refreshed.matches(resolvedRow) {
+					return resolvedRow, reconciledMutationReconciled, true, nil
+				}
+				status, retryErr := writeRow(resolvedRow)
+				if retryErr == nil {
+					return resolvedRow, status, true, nil
+				}
+				if earliest, ok := appleEarliestSubscriptionPriceStartDate(retryErr); ok {
+					updatedRow, status, err := adoptEarliestDate(resolvedRow, earliest, retryErr)
+					return updatedRow, status, true, err
+				}
+				return resolvedRow, "", false, retryErr
 			}
 
 			if *dryRun {
@@ -512,6 +536,17 @@ Examples:
 						for i := firstUnmatchedEmptyStart; i < len(outcomes); i++ {
 							if outcomes[i].done || outcomes[i].row.startDate != "" {
 								continue
+							}
+							for j := 0; j < i; j++ {
+								if outcomes[j].done ||
+									outcomes[j].row.territoryID != outcomes[i].row.territoryID ||
+									outcomes[j].row.planType != outcomes[i].row.planType {
+									continue
+								}
+								status, rowErr := writeRow(outcomes[j].row)
+								outcomes[j].status = status
+								outcomes[j].err = rowErr
+								outcomes[j].done = true
 							}
 							if stateIndex.matches(withStartDate(outcomes[i].row, autoDate)) {
 								outcomes[i].row.startDate = autoDate
