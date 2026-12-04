@@ -333,3 +333,33 @@ func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestAnalyticsDownloadDirAliasBindsOutputDir(t *testing.T) {
+	existingDir := t.TempDir()
+	_, _, err := runAnalyticsCommand(t, []string{
+		"analytics", "download",
+		"--request-id", "11111111-1111-1111-1111-111111111111",
+		"--instance-id", "22222222-2222-2222-2222-222222222222",
+		"--all-segments",
+		"--dir", existingDir,
+	})
+	if err == nil {
+		t.Fatal("expected error for existing --dir target, got nil")
+	}
+	if !strings.Contains(err.Error(), "output directory already exists") || !strings.Contains(err.Error(), existingDir) {
+		t.Fatalf("error = %v, want existing-directory error naming %q", err, existingDir)
+	}
+
+	_, stderr, err := runAnalyticsCommand(t, []string{
+		"analytics", "download",
+		"--request-id", "11111111-1111-1111-1111-111111111111",
+		"--instance-id", "22222222-2222-2222-2222-222222222222",
+		"--dir", existingDir,
+	})
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected ErrHelp when --dir used without --all-segments, got %v", err)
+	}
+	if !strings.Contains(stderr, "--output-dir requires --all-segments") {
+		t.Fatalf("stderr = %q, want --output-dir requires --all-segments", stderr)
+	}
+}

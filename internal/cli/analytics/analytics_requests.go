@@ -564,6 +564,7 @@ func newAnalyticsDownloadCommand(d *shared.Deps) *ffcli.Command {
 	outputFlags := shared.BindMetadataOutputFlags(fs)
 	allSegments := fs.Bool("all-segments", false, "Download every segment of the report instance")
 	outputDir := fs.String("output-dir", "", "New output directory with an existing parent (required with --all-segments or --report)")
+	shared.BindFlagAlias(fs, "dir", "output-dir")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); with --report, find the app's request instead of --request-id")
 	report := fs.String("report", "", "Report name or ID to download from the app's active ONGOING (else ONE_TIME_SNAPSHOT) request")
 	category := fs.String("category", "", "With --report, the report category: "+strings.Join(analyticsReportCategories, ", "))

@@ -837,8 +837,8 @@ ok review details-for-version --version-id X --output X X X
 ok review details-update --id X --contact-first-name X --contact-last-name X --contact-email X
 ok review details-update --id X --contact-first-name X --contact-last-name X --contact-email X --contact-phone X --demo-account-required=X --notes
 ok review details-update --id X --demo-account-required=X --demo-account-name X --notes X --output X
-unknown-flag review details-update --version-id X --demo-account-required X --if-exists X --output X
-unknown-flag review details-update --version-id X --demo-account-required=X
+ok review details-update --version-id X --demo-account-required X --if-exists X --output X
+ok review details-update --version-id X --demo-account-required=X
 unknown-flag review items add --submission X --item-type X --item-id X --confirm
 ok review items remove --help
 ok review items update --id X --resolved X
@@ -1201,7 +1201,7 @@ ok review details-get --version-id X
 ok review details-get --version-id X --pretty
 unknown-flag review details-update --version-id X --demo-account-required=X --if-exists X --output X
 unknown-flag review details-update --version-id X --demo-account-required=X --if-exists X --pretty
-unknown-flag review details-update --version-id X --demo-account-required=X --output X
+ok review details-update --version-id X --demo-account-required=X --output X
 ok review doctor --json
 unknown-command review messages --help
 unknown-command review messages --team X --asc-app-id X --output X
@@ -1252,9 +1252,9 @@ unknown-flag subscriptions pricing --help; X X X X --help; X X X X X --help
 unknown-flag subscriptions pricing availability available-territories --id X --paginate --output X
 unknown-flag subscriptions pricing availability edit --subscription-id X --all-territories --available X --available-in-new-territories X
 unknown-flag subscriptions pricing prices set --subscription-id X --price-point X --confirm
-unknown-flag subscriptions review screenshots get --subscription-id X --output X
+ok subscriptions review screenshots get --subscription-id X --output X
 unknown-flag subscriptions review screenshots update --subscription-id X --file X --checksum X --output X
-unknown-flag subscriptions review screenshots view --subscription-id X --output X
+ok subscriptions review screenshots view --subscription-id X --output X
 unknown-command subscriptions review-screenshots view --subscription-id X --output X
 unknown-command subscriptions submit --help
 unknown-flag subscriptions versions localizations update --id X --description X --confirm
