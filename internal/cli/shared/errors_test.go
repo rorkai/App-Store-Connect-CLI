@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -101,6 +102,25 @@ func TestNewReportedUsageErrorNormalizesUnknownKind(t *testing.T) {
 	err := NewReportedUsageError(UsageErrorKind("unknown"), "--app is required")
 	if got := ClassifyUsageError(err); got != UsageErrorMissingRequired {
 		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
+	}
+}
+
+func TestUsageErrorClassifiesRefusedValuesAndCombinations(t *testing.T) {
+	tests := []struct {
+		message string
+		want    UsageErrorKind
+	}{
+		{"--build-id cannot be combined with --app, --latest, or --build-number", UsageErrorInvalidValue},
+		{"--version 1_0 is not supported for --type SALES --subtype SUMMARY --frequency DAILY", UsageErrorInvalidValue},
+		{"--branch must not be empty", UsageErrorInvalidValue},
+		{"--tag and --branch are mutually exclusive", UsageErrorInvalidValue},
+		{"--overwrite requires --path", UsageErrorOther},
+	}
+	for _, test := range tests {
+		err := usageErrorTo(io.Discard, test.message)
+		if got := ClassifyUsageError(err); got != test.want {
+			t.Errorf("ClassifyUsageError(%q) = %q, want %q", test.message, got, test.want)
+		}
 	}
 }
 
