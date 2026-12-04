@@ -87,8 +87,8 @@ func diffRecordTypeBlocks(fromLines, toLines []string) (added, removed, changed 
 var recordTypeHeader = regexp.MustCompile(`^(?i:RECORD\s+TYPE)\s+("(?:[^"\\]|\\.)*"|[^\s(]+)`)
 
 // parseRecordTypeBlocks maps each RECORD TYPE name to its definition with
-// whitespace collapsed. Parentheses inside quoted identifiers and // comments
-// do not count toward the block's nesting.
+// whitespace collapsed. Comments (//, --, /* */) are dropped, and parentheses
+// inside quoted identifiers do not count toward the block's nesting.
 func parseRecordTypeBlocks(lines []string) map[string]string {
 	text := strings.Join(lines, "\n")
 	blocks := make(map[string]string)
@@ -100,12 +100,23 @@ func parseRecordTypeBlocks(lines []string) map[string]string {
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		switch {
-		case c == '/' && i+1 < len(text) && text[i+1] == '/':
+		case (c == '/' || c == '-') && i+1 < len(text) && text[i+1] == c:
 			end := strings.IndexByte(text[i:], '\n')
 			if end < 0 {
 				i = len(text)
 			} else {
 				i += end - 1
+			}
+			continue
+		case c == '/' && i+1 < len(text) && text[i+1] == '*':
+			end := strings.Index(text[i+2:], "*/")
+			if end < 0 {
+				i = len(text)
+			} else {
+				i += end + 3
+			}
+			if inBlock {
+				body.WriteByte(' ')
 			}
 			continue
 		case c == '"':
