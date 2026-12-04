@@ -255,7 +255,7 @@ func resolveIAPCandidate(ctx context.Context, client iapSelectorClient, appID, s
 		}
 		candidate, err = resolveExactNameCandidate(selector, "in-app purchase", candidates)
 		if errors.Is(err, errSelectorNotFound) {
-			return ExactSelectorCandidate{}, fmt.Errorf("in-app purchase resource ID %q is not a member of selected app %q: %w", selector, appID, err)
+			return ExactSelectorCandidate{}, &AppScopeMismatchError{Err: fmt.Errorf("in-app purchase resource ID %q is not a member of selected app %q: %w", selector, appID, err), SelectedAppID: appID}
 		}
 		return candidate, err
 	}
@@ -307,7 +307,7 @@ func resolveSubscriptionCandidate(ctx context.Context, client subscriptionSelect
 		}
 		candidate, err = resolveExactNameCandidate(selector, "subscription", candidates)
 		if errors.Is(err, errSelectorNotFound) {
-			return ExactSelectorCandidate{}, fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err)
+			return ExactSelectorCandidate{}, &AppScopeMismatchError{Err: fmt.Errorf("subscription resource ID %q is not a member of selected app %q: %w", selector, appID, err), SelectedAppID: appID}
 		}
 		return candidate, err
 	}
