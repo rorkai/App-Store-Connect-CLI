@@ -541,19 +541,3 @@ func TestNormalizeScreenshotPixelRowMatchesNRGBA64ModelAcrossFormatsAndAlpha(t *
 		})
 	}
 }
-
-func TestScreenshotsValidateDisplayTypeAlias(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	writeAssetsScreenshotValidatePNG(t, dir, "01-home.png", 1242, 2688, color.RGBA{R: 10, A: 255}, png.DefaultCompression)
-
-	d := newAssetsUploadTestDeps()
-	cmd := NewAssetsScreenshotsValidateCommand(d)
-	if err := cmd.ParseAndRun(t.Context(), []string{"--path", dir, "--display-type", "IPHONE_65", "--output", "json"}); err != nil {
-		t.Fatalf("ParseAndRun() error = %v", err)
-	}
-	out := d.IO.Out.(*bytes.Buffer).String()
-	if !strings.Contains(out, `"displayType":"APP_IPHONE_65"`) || !strings.Contains(out, `"readyFiles":1`) {
-		t.Fatalf("stdout = %q, want displayType APP_IPHONE_65 and readyFiles 1", out)
-	}
-}

@@ -25,7 +25,7 @@ func validateAnalyticsSegmentDownloadFlags(d *shared.Deps, fs *flag.FlagSet, all
 	provided := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
 	if !allSegments {
-		if provided["output-dir"] || provided["dir"] {
+		if provided["output-dir"] {
 			return d.UsageError("--output-dir requires --all-segments")
 		}
 		return nil
