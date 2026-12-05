@@ -287,6 +287,36 @@ func NewTelemetryWindow(start, end time.Time) TelemetryWindow {
 	}
 }
 
+// LogsWindow is the body of a logs2 query. Apple ignores startTime and
+// endTime here; earliestTime is inclusive and latestTime exclusive.
+type LogsWindow struct {
+	EarliestTime string      `json:"earliestTime"`
+	LatestTime   string      `json:"latestTime"`
+	Query        *LogsFilter `json:"query,omitempty"`
+}
+
+// LogsFilter narrows a logs2 query with the keys CloudKit Console sends.
+type LogsFilter struct {
+	OperationType []string `json:"operationType,omitempty"`
+	OverallStatus []string `json:"overallStatus,omitempty"`
+	Error         []string `json:"error,omitempty"`
+	Platform      []string `json:"platform,omitempty"`
+	Database      string   `json:"database,omitempty"`
+	Zone          string   `json:"zone,omitempty"`
+	UserIDs       []string `json:"userIds,omitempty"`
+	RequestIDs    []string `json:"requestIds,omitempty"`
+}
+
+// NewLogsWindow formats a logs2 body for [start, end) with filter.
+func NewLogsWindow(start, end time.Time, filter LogsFilter) LogsWindow {
+	window := NewTelemetryWindow(start, end)
+	body := LogsWindow{EarliestTime: window.StartTime, LatestTime: window.EndTime}
+	if len(filter.OperationType)+len(filter.OverallStatus)+len(filter.Error)+len(filter.Platform)+len(filter.UserIDs)+len(filter.RequestIDs) > 0 || filter.Database != "" || filter.Zone != "" {
+		body.Query = &filter
+	}
+	return body
+}
+
 // LogsQuery returns the query of a logs2 request.
 func LogsQuery(limit int) url.Values {
 	query := url.Values{}

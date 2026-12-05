@@ -340,6 +340,7 @@
 --entity
 --env-file
 --environment
+--error
 --error-format
 --event-id
 --event-localization
@@ -659,6 +660,7 @@
 --only-testing
 --only-unresponded
 --open
+--operation
 --opt-in
 --order-id
 --org
