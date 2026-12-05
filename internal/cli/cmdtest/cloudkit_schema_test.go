@@ -387,18 +387,32 @@ func cloudKitResetPlan(reset bool) string {
 }
 
 func TestCloudKitSchemaResetWithoutConfirmOnlyPrintsThePlan(t *testing.T) {
-	isolateCloudKitEnv(t)
-	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
-	var got []cloudKitSchemaRequest
-	stdout, stderr, code := runCloudKit(t, cloudKitSchemaFake(t, &got, cloudKitSchemaApple), "",
-		"cloudkit", "schema", "reset", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json")
-	if code != rootcmd.ExitUsage || strings.TrimSpace(stdout) != cloudKitResetPlan(false) || !strings.Contains(stderr, "--confirm is required") {
-		t.Fatalf("exit %d, stdout %q, stderr %q; want the plan and a usage error", code, stdout, stderr)
-	}
-	for _, r := range got {
-		if r.method != http.MethodGet {
-			t.Fatalf("sent %s %s without --confirm", r.method, r.path)
-		}
+	for _, tc := range []struct {
+		flag       string
+		wantExit   int
+		wantStderr string
+	}{
+		{flag: "--dry-run", wantExit: rootcmd.ExitSuccess},
+		{wantExit: rootcmd.ExitUsage, wantStderr: "--confirm is required"},
+	} {
+		t.Run("flag "+tc.flag, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			var got []cloudKitSchemaRequest
+			args := []string{"cloudkit", "schema", "reset", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--output", "json"}
+			if tc.flag != "" {
+				args = append(args, tc.flag)
+			}
+			stdout, stderr, code := runCloudKit(t, cloudKitSchemaFake(t, &got, cloudKitSchemaApple), "", args...)
+			if code != tc.wantExit || strings.TrimSpace(stdout) != cloudKitResetPlan(false) || !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want the plan and exit %d", code, stdout, stderr, tc.wantExit)
+			}
+			for _, r := range got {
+				if r.method != http.MethodGet {
+					t.Fatalf("sent %s %s without --confirm", r.method, r.path)
+				}
+			}
+		})
 	}
 }
 

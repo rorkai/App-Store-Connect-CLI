@@ -34,8 +34,9 @@ func subscriptionsCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `List, view, create and delete CloudKit subscriptions.
 
 A subscription asks CloudKit to send a push notification when records change.
-asc creates query subscriptions in the public database; Apple offers no way to
-create subscriptions in the private or shared database outside an app.
+asc creates query subscriptions in the public database. asc's supported
+credentials can't create subscriptions in the private or shared database;
+apps (or CloudKit JS with a signed-in user) can.
 
 ` + subscriptionsCredentialsHelp + `
 
@@ -63,15 +64,15 @@ type subscriptionFlags struct {
 	serverKey serverKeyFlags
 }
 
-func bindSubscriptionFlags(fs *flag.FlagSet) subscriptionFlags {
-	return subscriptionFlags{scope: bindScopeFlags(fs, cloudkitcore.DatabasePublic, false), serverKey: bindServerKeyFlags(fs)}
+func bindSubscriptionFlags(fs *flag.FlagSet, databases ...string) subscriptionFlags {
+	return subscriptionFlags{scope: bindScopeFlags(fs, databases...), serverKey: bindServerKeyFlags(fs)}
 }
 
 // client returns the scope and its subscriptions client: CloudKit Web
 // Services for the public database with a server-to-server key, the user-token
-// database API otherwise. databases lists the databases the command accepts.
-func (f subscriptionFlags) client(d *shared.Deps, databases ...string) (cloudkitcore.Scope, cloudkitcore.SubscriptionsClient, error) {
-	scope, err := f.scope.scope(d, databases...)
+// database API otherwise.
+func (f subscriptionFlags) client(d *shared.Deps) (cloudkitcore.Scope, cloudkitcore.SubscriptionsClient, error) {
+	scope, err := f.scope.scope(d)
 	if err != nil {
 		return scope, nil, err
 	}
@@ -132,7 +133,7 @@ func subscriptionIDFlag(d *shared.Deps, value string) (string, error) {
 
 func subscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit subscriptions list", flag.ExitOnError)
-	flags := bindSubscriptionFlags(fs)
+	flags := bindSubscriptionFlags(fs, allDatabases()...)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "list",
@@ -157,7 +158,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, client, err := flags.client(d, allDatabases()...)
+			scope, client, err := flags.client(d)
 			if err != nil {
 				return err
 			}
@@ -178,12 +179,12 @@ Examples:
 
 func subscriptionsViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit subscriptions view", flag.ExitOnError)
-	flags := bindSubscriptionFlags(fs)
+	flags := bindSubscriptionFlags(fs, allDatabases()...)
 	id := fs.String("id", "", "Subscription ID")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "view",
-		ShortUsage: "asc cloudkit subscriptions view --container ID --environment ENV --id ID [flags]",
+		ShortUsage: "asc cloudkit subscriptions view --container ID --environment ENV [--database DB] --id ID [flags]",
 		ShortHelp:  "Show one CloudKit subscription.",
 		LongHelp: `Show one CloudKit subscription.
 
@@ -207,7 +208,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			scope, client, err := flags.client(d, allDatabases()...)
+			scope, client, err := flags.client(d)
 			if err != nil {
 				return err
 			}
@@ -228,7 +229,8 @@ Examples:
 
 func subscriptionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit subscriptions create", flag.ExitOnError)
-	flags := bindSubscriptionFlags(fs)
+	flags := bindSubscriptionFlags(fs, cloudkitcore.DatabasePublic)
+	fs.Lookup("auth").Usage = "Credential to use: server (a server-to-server key, the only credential that can create subscriptions)"
 	recordType := fs.String("type", "", "Record type the subscription watches")
 	var filters shared.MultiStringFlag
 	fs.Var(&filters, "filter", `Only records matching "field <comparator> value" (repeatable; all must match)`)
@@ -249,16 +251,19 @@ func subscriptionsCreateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Create a query subscription in the public database.
 
 CloudKit replaces a subscription that has the same ID, so asc refuses an --id
-that already exists (exit 5); delete it first to change it. Creating in
-production needs --confirm.
+that already exists (exit 5); delete it first to change it. --dry-run checks
+the ID and prints the subscription without creating it. Creating in
+production needs --confirm; without it asc prints the subscription and exits
+2.
 
 Filters are "field <comparator> value". Comparators are CloudKit names, such
 as EQUALS or BEGINS_WITH, or ==, !=, <, <=, >, >=. A value is a quoted string,
 a JSON list, a number, true, false, or a bare string.
 
 Credentials: a server-to-server key from --key-id and --private-key, or
-ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH. Apple's user-token API
-cannot create subscriptions.
+ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH. The CloudKit user
+token cannot create subscriptions, so --auth user, --database private or
+shared, and a missing server-to-server key are usage errors (exit 2).
 
 Examples:
   asc cloudkit subscriptions create --container iCloud.com.example.app --environment development --type Article --fires-on create,update --alert-body "New article"
@@ -273,7 +278,13 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := flags.scope.scope(d, cloudkitcore.DatabasePublic)
+			if db := strings.TrimSpace(*flags.scope.database); db == cloudkitcore.DatabasePrivate || db == cloudkitcore.DatabaseShared {
+				return d.UsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; apps (or CloudKit JS with a signed-in user) can", db)
+			}
+			if strings.EqualFold(strings.TrimSpace(*flags.serverKey.auth), "user") {
+				return d.UsageError("--auth user: the CloudKit user token cannot create subscriptions; use a server-to-server key")
+			}
+			scope, err := flags.scope.scope(d)
 			if err != nil {
 				return err
 			}
@@ -308,7 +319,8 @@ Examples:
 					return err
 				}
 			}
-			if err := requireWriteAllowed(ctx, d, scope, *dryRun, *confirm, "subscription create"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, isProduction(scope), "subscription create")
+			if err != nil {
 				return err
 			}
 			backend, err := flags.serverKey.backend(d, scope)
@@ -317,8 +329,7 @@ Examples:
 			}
 			web, ok := backend.(*cloudkitcore.WebServicesClient)
 			if !ok {
-				hint := fmt.Sprintf("Pass --key-id and --private-key, or set %s and %s, with a server-to-server key from CloudKit Console > Settings > Tokens & Keys.", keyIDEnvVar, privateKeyPathEnvVar)
-				return shared.WithJSONRecoveryHint(&shared.HintedError{Err: fmt.Errorf("%w: creating a subscription needs a server-to-server key; Apple's user-token API cannot create subscriptions", cloudkitcore.ErrAuth), Hint: hint}, hint)
+				return d.UsageErrorf("creating a subscription needs a server-to-server key, which the CloudKit user token cannot replace: pass --key-id and --private-key, or set %s and %s, with a key from CloudKit Console > Settings > Tokens & Keys", keyIDEnvVar, privateKeyPathEnvVar)
 			}
 			noteBackend(d, web)
 			if idSet {
@@ -338,13 +349,16 @@ Examples:
 				Environment:    scope.Environment,
 				Database:       scope.Database,
 				SubscriptionID: subscription.ID,
-				DryRun:         *dryRun,
+				DryRun:         plan,
 			}
-			if *dryRun {
+			if plan {
 				if result.Subscription, err = json.Marshal(subscription.WebServicesBody()); err != nil {
 					return err
 				}
-				return d.PrintOutput(result, format, *output.Pretty)
+				if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+					return err
+				}
+				return confirmRequired(d, plan, *dryRun, "create a subscription in production")
 			}
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
@@ -366,19 +380,21 @@ Examples:
 
 func subscriptionsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit subscriptions delete", flag.ExitOnError)
-	flags := bindSubscriptionFlags(fs)
+	flags := bindSubscriptionFlags(fs, allDatabases()...)
 	id := fs.String("id", "", "Subscription ID")
 	dryRun := fs.Bool("dry-run", false, "Check the subscription exists without deleting it")
 	confirm := fs.Bool("confirm", false, "Confirm the deletion")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "delete",
-		ShortUsage: "asc cloudkit subscriptions delete --container ID --environment ENV --id ID --confirm [flags]",
+		ShortUsage: "asc cloudkit subscriptions delete --container ID --environment ENV [--database DB] --id ID (--dry-run | --confirm) [flags]",
 		ShortHelp:  "Delete a CloudKit subscription.",
 		LongHelp: `Delete a CloudKit subscription.
 
 asc checks the subscription exists first, because CloudKit reports success for
-an ID it does not have; a missing subscription exits 4.
+an ID it does not have; a missing subscription exits 4. --dry-run stops after
+that check. Deleting needs --confirm; without it asc prints the check and
+exits 2.
 
 ` + subscriptionsCredentialsHelp + `
 
@@ -399,10 +415,11 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, true, "subscription delete")
+			if err != nil {
 				return err
 			}
-			scope, client, err := flags.client(d, allDatabases()...)
+			scope, client, err := flags.client(d)
 			if err != nil {
 				return err
 			}
@@ -418,9 +435,9 @@ Examples:
 				Environment:    scope.Environment,
 				Database:       scope.Database,
 				SubscriptionID: subscriptionID,
-				DryRun:         *dryRun,
 			}
-			if !*dryRun {
+			result.DryRun = plan
+			if !plan {
 				reqCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 				if err := client.DeleteSubscription(reqCtx, scope, subscriptionID); err != nil {
@@ -428,7 +445,10 @@ Examples:
 				}
 				result.Deleted = true
 			}
-			return d.PrintOutput(result, format, *output.Pretty)
+			if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+				return err
+			}
+			return confirmRequired(d, plan, *dryRun, "delete the subscription")
 		},
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"reflect"
@@ -67,6 +68,8 @@ type QueryRequest struct {
 	Fields     []string
 	Limit      int
 	Paginate   bool
+	// Continuation resumes a query at the marker an earlier page returned.
+	Continuation string
 }
 
 // QueryResult is Apple's query response with the records of every fetched
@@ -520,6 +523,33 @@ func databaseValueType(value any) (string, error) {
 		return strings.TrimSuffix(element, "Type") + "ListType", nil
 	}
 	return "", fmt.Errorf("cannot infer the CloudKit type of %v; set \"type\" in the field, for example {\"type\": \"timestampType\", \"value\": ...}", value)
+}
+
+// FailureClass returns asc.ErrConflict, asc.ErrNotFound or ErrAuth when every
+// per-record failure is a conflict, a missing record or a rejected
+// credential, so the command exits as it would for that whole-request error,
+// and nil otherwise. The database API reports a stale change tag as
+// invalid-parameters with an "oplock error" reason.
+func FailureClass(failures []asc.CloudKitRecordFailure) error {
+	var class error
+	for _, f := range failures {
+		var c error
+		switch {
+		case f.ServerErrorCode == "CONFLICT", f.ServerErrorCode == "ATOMIC_ERROR", strings.Contains(f.Reason, "oplock error"):
+			c = asc.ErrConflict
+		case f.ServerErrorCode == "NOT_FOUND":
+			c = asc.ErrNotFound
+		case isAuthServerErrorCode(f.ServerErrorCode):
+			c = ErrAuth
+		default:
+			return nil
+		}
+		if class != nil && !errors.Is(class, c) {
+			return nil
+		}
+		class = c
+	}
+	return class
 }
 
 func sanitize(s string) string { return asc.SanitizeTerminalText(strings.TrimSpace(s)) }

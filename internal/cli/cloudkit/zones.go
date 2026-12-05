@@ -24,14 +24,14 @@ func zonesCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc cloudkit zones <subcommand> [flags]",
 		ShortHelp:  "List and delete CloudKit record zones.",
 		LongHelp: `List and delete record zones in a CloudKit private or shared database.
-Private database zones are created by an app that uses the container, on a
-device signed in to the Apple Account: Apple refuses zone creation with a
-user token.
+asc's supported credentials can't create zones; apps (or CloudKit JS with a
+signed-in user) can.
 
 ` + zonesTokenHelp + `
 
 Examples:
   asc cloudkit zones list --container iCloud.com.example.app --environment development
+  asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --dry-run
   asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -74,7 +74,7 @@ var zoneHeaders = []string{"Zone", "Type", "Atomic"}
 
 func zonesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit zones list", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, false)
+	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
 	paginate := fs.Bool("paginate", false, "Fetch every page")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
@@ -101,7 +101,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -126,8 +126,8 @@ func bindZoneNameFlag(fs *flag.FlagSet) *string {
 	return fs.String("name", "", "Zone name")
 }
 
-func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string, databases ...string) (cloudkitcore.Scope, error) {
-	scope, err := scopeFlags.scope(d, databases...)
+func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string) (cloudkitcore.Scope, error) {
+	scope, err := scopeFlags.scope(d)
 	if err != nil {
 		return scope, err
 	}
@@ -146,16 +146,19 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string, databases ...
 
 func zonesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit zones delete", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, false)
+	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
 	name := bindZoneNameFlag(fs)
+	dryRun := fs.Bool("dry-run", false, "Check the zone exists without deleting it")
 	confirm := fs.Bool("confirm", false, "Confirm deleting the zone and every record in it")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "delete",
-		ShortUsage: "asc cloudkit zones delete --container ID --environment ENV [--database private|shared] --name ZONE --confirm",
+		ShortUsage: "asc cloudkit zones delete --container ID --environment ENV [--database private|shared] --name ZONE (--dry-run | --confirm)",
 		ShortHelp:  "Delete a record zone and every record in it.",
 		LongHelp: `Delete a record zone and every record in it from a CloudKit private or
-shared database. Needs --confirm.
+shared database. --dry-run checks the zone exists and deletes nothing.
+Deleting needs --confirm; without it asc runs the same check and exits 2. A
+missing zone exits 4.
 
 ` + zonesTokenHelp + `
 
@@ -171,30 +174,60 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := zoneScope(d, scopeFlags, *name, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
+			scope, err := zoneScope(d, scopeFlags, *name)
 			if err != nil {
 				return err
 			}
-			if err := d.RequireConfirm(*confirm); err != nil {
-				return err
-			}
-			if err := requireWriteAllowed(ctx, d, scope, false, true, "zones delete"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, true, "zones delete")
+			if err != nil {
 				return err
 			}
 			client, err := userTokenClient(d)
 			if err != nil {
 				return err
 			}
-			if err := client.DeleteZone(ctx, scope); err != nil {
-				return explainRecordsError(err, client.Name())
-			}
-			return d.PrintOutput(&asc.CloudKitZoneDeleteResult{
+			result := &asc.CloudKitZoneDeleteResult{
 				Container:   scope.Container,
 				Environment: scope.Environment,
 				Database:    scope.Database,
 				Zone:        scope.Zone,
-				Deleted:     true,
-			}, format, *output.Pretty)
+			}
+			if plan {
+				if err := requireZone(ctx, client, scope); err != nil {
+					return err
+				}
+			} else {
+				if err := client.DeleteZone(ctx, scope); err != nil {
+					return explainRecordsError(err, client.Name())
+				}
+				result.Deleted = true
+			}
+			if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+				return err
+			}
+			return confirmRequired(d, plan, *dryRun, "delete the zone and every record in it")
 		},
 	}
+}
+
+// requireZone fails with a not-found error unless scope's zone exists.
+func requireZone(ctx context.Context, client *cloudkitcore.DatabaseClient, scope cloudkitcore.Scope) error {
+	raw, err := client.ListZones(ctx, scope, true)
+	if err != nil {
+		return explainRecordsError(err, client.Name())
+	}
+	var body struct {
+		Zones []cloudkitZone `json:"zones"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return fmt.Errorf("decode CloudKit zones: %w", err)
+	}
+	for _, z := range body.Zones {
+		if z.ZoneName == scope.Zone {
+			return nil
+		}
+	}
+	hint := fmt.Sprintf("List zones with `asc cloudkit zones list --container %s --environment %s --database %s`.", scope.Container, scope.Environment, scope.Database)
+	err = shared.WithDiagnostic(fmt.Errorf("zone %q does not exist: %w", scope.Zone, asc.ErrNotFound), shared.DiagnosticResourceNotFound, "--name")
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }

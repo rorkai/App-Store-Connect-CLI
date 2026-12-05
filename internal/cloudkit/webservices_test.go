@@ -1,11 +1,13 @@
 package cloudkit
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -47,6 +49,61 @@ func TestQueryRetriesThrottledReadWithCappedRetryAfter(t *testing.T) {
 	}
 	if want := []time.Duration{MaxRetryAfter, 2 * time.Second}; !slices.Equal(delays, want) {
 		t.Fatalf("delays = %v, want %v", delays, want)
+	}
+}
+
+func TestQueryPaginationStopsOnRepeatedMarker(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error: %v", err)
+	}
+	var markers []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ContinuationMarker string `json:"continuationMarker"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		markers = append(markers, body.ContinuationMarker)
+		if len(markers) > 3 {
+			t.Fatal("query kept following a repeated marker")
+		}
+		_, _ = w.Write([]byte(`{"records":[{"recordName":"a"}],"continuationMarker":"M1"}`))
+	}))
+	defer server.Close()
+
+	client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL))
+	result, err := client.QueryRecords(context.Background(), Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}, QueryRequest{
+		RecordType: "Article", Paginate: true, Continuation: "M0",
+	})
+	if err != nil {
+		t.Fatalf("QueryRecords() error: %v", err)
+	}
+	if !slices.Equal(markers, []string{"M0", "M1"}) || len(result.Records) != 2 || result.Continuation != "" {
+		t.Fatalf("markers sent = %q, records = %d, continuation = %q; want M0 then M1 once, 2 records and no marker", markers, len(result.Records), result.Continuation)
+	}
+}
+
+func TestWebServicesReportsOversizedResponse(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error: %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"records":[],"pad":"`))
+		_, _ = w.Write(bytes.Repeat([]byte("x"), maxWebResponse))
+		_, _ = w.Write([]byte(`"}`))
+	}))
+	defer server.Close()
+
+	client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL))
+	scope := Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}
+	_, queryErr := client.QueryRecords(context.Background(), scope, QueryRequest{RecordType: "Article"})
+	_, listErr := client.ListSubscriptions(context.Background(), scope)
+	want := fmt.Sprintf("CloudKit response exceeds %d bytes", maxWebResponse)
+	for _, err := range []error{queryErr, listErr} {
+		if err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
 	}
 }
 

@@ -180,7 +180,11 @@ func (c *WebServicesClient) QueryRecords(ctx context.Context, scope Scope, req Q
 	if len(req.Fields) > 0 {
 		body["desiredKeys"] = req.Fields
 	}
+	if req.Continuation != "" {
+		body["continuationMarker"] = req.Continuation
+	}
 	result := &QueryResult{Records: []json.RawMessage{}, ContinuationKey: "continuationMarker"}
+	seen := map[string]bool{}
 	for {
 		var page struct {
 			Records            []json.RawMessage `json:"records"`
@@ -194,6 +198,11 @@ func (c *WebServicesClient) QueryRecords(ctx context.Context, scope Scope, req Q
 		if !req.Paginate || page.ContinuationMarker == "" {
 			return result, nil
 		}
+		if len(page.Records) == 0 || seen[page.ContinuationMarker] {
+			result.Continuation = ""
+			return result, nil
+		}
+		seen[page.ContinuationMarker] = true
 		body["continuationMarker"] = page.ContinuationMarker
 	}
 }
@@ -591,10 +600,10 @@ func (c *WebServicesClient) do(ctx context.Context, subpath string, payload, out
 		if err != nil {
 			return fmt.Errorf("CloudKit request failed: %w", err)
 		}
-		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxWebResponse))
+		respBody, readErr := readWebResponse(resp.Body)
 		_ = resp.Body.Close()
 		if readErr != nil {
-			return fmt.Errorf("read CloudKit response: %w", readErr)
+			return readErr
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			if err := json.Unmarshal(respBody, out); err != nil {
@@ -615,6 +624,18 @@ func (c *WebServicesClient) do(ctx context.Context, subpath string, payload, out
 			return err
 		}
 	}
+}
+
+// readWebResponse reads a response body of at most maxWebResponse bytes.
+func readWebResponse(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxWebResponse+1))
+	if err != nil {
+		return nil, fmt.Errorf("read CloudKit response: %w", err)
+	}
+	if len(data) > maxWebResponse {
+		return nil, fmt.Errorf("CloudKit response exceeds %d bytes", maxWebResponse)
+	}
+	return data, nil
 }
 
 func parseWebServicesError(status int, body []byte, retryAfterHeader string) *WebServicesError {

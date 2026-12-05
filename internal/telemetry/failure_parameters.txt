@@ -222,6 +222,7 @@
 --contests
 --context
 --continuation-offset
+--continuation-token
 --continue-on-error
 --contract-config-id
 --copy-fields

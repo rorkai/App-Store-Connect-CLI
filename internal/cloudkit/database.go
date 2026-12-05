@@ -135,6 +135,9 @@ func (c *DatabaseClient) QueryRecords(ctx context.Context, scope Scope, req Quer
 	if len(req.Fields) > 0 {
 		body["requestedFields"] = req.Fields
 	}
+	if req.Continuation != "" {
+		body["continuationToken"] = req.Continuation
+	}
 	result := &QueryResult{Records: []json.RawMessage{}, ContinuationKey: "continuationToken"}
 	seen := map[string]bool{}
 	for {
@@ -200,18 +203,20 @@ func (c *DatabaseClient) LookupRecords(ctx context.Context, scope Scope, names [
 	if err != nil {
 		return nil, nil, err
 	}
+	existing, err := existingResults(names, results, nil)
+	if err != nil {
+		return nil, nil, err
+	}
 	var missing []string
-	for i, r := range results {
-		if r.Type != "existing" {
-			missing = append(missing, names[i])
+	for _, name := range names {
+		if _, ok := existing[name]; !ok {
+			missing = append(missing, name)
 		}
 	}
 	return raw, missing, nil
 }
 
-// lookupExisting returns the records among names that exist. A NOT_FOUND
-// error or a deleted result means the record is absent; any other error
-// fails the lookup.
+// lookupExisting returns the records among names that exist.
 func (c *DatabaseClient) lookupExisting(ctx context.Context, scope Scope, names []string) (map[string]RecordSummary, error) {
 	existing := make(map[string]RecordSummary, len(names))
 	for start := 0; start < len(names); start += MaxBatchSize {
@@ -220,18 +225,31 @@ func (c *DatabaseClient) lookupExisting(ctx context.Context, scope Scope, names 
 		if err != nil {
 			return nil, err
 		}
-		for i, r := range results {
-			switch {
-			case r.Type == "existing":
-				rec, err := SummarizeRecord(r.Record)
-				if err != nil {
-					return nil, err
-				}
-				existing[batch[i]] = rec
-			case r.Type == "deleted", r.ErrorCode == "NOT_FOUND":
-			default:
-				return nil, &RecordError{RecordName: batch[i], ServerErrorCode: r.ErrorCode, Reason: r.Message}
+		if _, err := existingResults(batch, results, existing); err != nil {
+			return nil, err
+		}
+	}
+	return existing, nil
+}
+
+// existingResults adds the records among names that exist to existing,
+// allocating it when nil. A NOT_FOUND error or a deleted result means the
+// record is absent; any other error fails the lookup.
+func existingResults(names []string, results []recordResult, existing map[string]RecordSummary) (map[string]RecordSummary, error) {
+	if existing == nil {
+		existing = make(map[string]RecordSummary, len(names))
+	}
+	for i, r := range results {
+		switch {
+		case r.Type == "existing":
+			rec, err := SummarizeRecord(r.Record)
+			if err != nil {
+				return nil, err
 			}
+			existing[names[i]] = rec
+		case r.Type == "deleted", r.ErrorCode == "NOT_FOUND":
+		default:
+			return nil, &RecordError{RecordName: names[i], ServerErrorCode: r.ErrorCode, Reason: r.Message}
 		}
 	}
 	return existing, nil
