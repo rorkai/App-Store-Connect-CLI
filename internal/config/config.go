@@ -218,6 +218,13 @@ type StoreKitConfig struct {
 	Keys           []StoreKitCredential `json:"keys,omitempty"`
 }
 
+// CloudKitConfig stores CloudKit tokens when the keychain is bypassed or
+// unavailable.
+type CloudKitConfig struct {
+	ManagementToken string `json:"management_token,omitempty"`
+	UserToken       string `json:"user_token,omitempty"`
+}
+
 // Config holds the application configuration
 type Config struct {
 	KeyID            string             `json:"key_id"`
@@ -246,6 +253,7 @@ type Config struct {
 
 	Ads      AdsConfig      `json:"ads,omitempty"`
 	StoreKit StoreKitConfig `json:"storekit,omitempty"`
+	CloudKit CloudKitConfig `json:"cloudkit,omitzero"`
 }
 
 // ErrNotFound is returned when the config file doesn't exist

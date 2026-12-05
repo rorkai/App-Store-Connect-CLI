@@ -58,7 +58,7 @@ func TestTestBinaryDropsInheritedCredentialVariablesOnce(t *testing.T) {
 	if os.Getenv(reportVariable) == "1" {
 		report := map[string]string{}
 		for _, entry := range os.Environ() {
-			if name, value, _ := strings.Cut(entry, "="); strings.HasPrefix(name, "ASC_") {
+			if name, value, _ := strings.Cut(entry, "="); strings.HasPrefix(name, "ASC_") || strings.HasPrefix(name, "CLOUDKIT_") {
 				report[name] = value
 			}
 		}
@@ -68,7 +68,7 @@ func TestTestBinaryDropsInheritedCredentialVariablesOnce(t *testing.T) {
 
 	var inherited []string
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "ASC_") {
+		if !strings.HasPrefix(entry, "ASC_") && !strings.HasPrefix(entry, "CLOUDKIT_") {
 			inherited = append(inherited, entry)
 		}
 	}
@@ -90,6 +90,7 @@ func TestTestBinaryDropsInheritedCredentialVariablesOnce(t *testing.T) {
 
 	fromShell := run("ASC_KEY_ID=developer-key", "ASC_PRIVATE_KEY_PATH=/developer/key.p8", "ASC_CONFIG_PATH=/developer/config.json",
 		"ASC_APP_ID=developer-app", "ASC_ADS_CLIENT_ID=developer-ads", "ASC_WEB_APPLE_ID=developer@example.com",
+		"CLOUDKIT_MANAGEMENT_TOKEN=developer-ck-management", "CLOUDKIT_USER_TOKEN=developer-ck-user",
 		"ASC_BYPASS_KEYCHAIN=0", "ASC_UPDATE_GOLDEN=1", "ASC_EXAMPLE_HELPER_PROCESS=1")
 	want := map[string]string{isolatedVariable: "1", "ASC_BYPASS_KEYCHAIN": "0", "ASC_UPDATE_GOLDEN": "1", "ASC_EXAMPLE_HELPER_PROCESS": "1"}
 	if !maps.Equal(fromShell, want) {
