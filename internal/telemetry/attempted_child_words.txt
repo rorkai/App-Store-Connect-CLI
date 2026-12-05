@@ -8,6 +8,7 @@ actors
 ad-accounts
 ad-groups
 add-groups
+admin
 ads
 advanced-commerce
 advanced-experiences
@@ -81,6 +82,7 @@ compare
 compile
 completion
 config
+console
 containers
 content
 content-rights
@@ -184,6 +186,7 @@ locations
 log
 login
 logout
+logs
 macos-versions
 manifest
 marketplace

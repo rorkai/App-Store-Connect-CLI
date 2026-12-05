@@ -252,6 +252,7 @@
 --customer-consented
 --customer-eligibilities
 --data
+--database
 --date
 --dating-and-relationships
 --days
@@ -601,6 +602,7 @@
 --messaging-and-chat
 --metadata-dir
 --method
+--metric
 --metric-type
 --min-players
 --min-price

@@ -86,7 +86,7 @@ asc <subcommand> [flags]
 - `alternative-distribution` - Manage alternative distribution resources.
 - `nominations` - Manage featuring nominations.
 - `game-center` - Manage Game Center resources in App Store Connect.
-- `cloudkit` - Manage CloudKit teams, containers and subscriptions.
+- `cloudkit` - Manage CloudKit schemas, records, subscriptions, deploys, telemetry and logs.
 
 ### TestFlight and Builds
 

@@ -1366,6 +1366,7 @@
         },
         "x-asc-source": [
           "Login",
+          "LoginCloudKitConsole",
           "LoginWithClient"
         ]
       }
@@ -1419,6 +1420,7 @@
         },
         "x-asc-source": [
           "Login",
+          "LoginCloudKitConsole",
           "LoginWithClient"
         ]
       }
@@ -1459,6 +1461,7 @@
         },
         "x-asc-source": [
           "Login",
+          "LoginCloudKitConsole",
           "LoginWithClient"
         ]
       }
@@ -2860,6 +2863,36 @@
         },
         "x-asc-source": [
           "Client.GetCIEncryptionKey"
+        ]
+      }
+    },
+    "/dashboard/": {
+      "servers": [
+        {
+          "url": "https://icloud.developer.apple.com"
+        }
+      ],
+      "get": {
+        "tags": [
+          "CloudKitConsole"
+        ],
+        "operationId": "cloudKitConsoleDashboard_getInstance",
+        "responses": {
+          "2XX": {
+            "description": "Success. The client follows redirects to Apple sign-in and reads the sign-in page's widget configuration and callback form."
+          },
+          "default": {
+            "description": "Error. The client reads the status code."
+          }
+        },
+        "security": [],
+        "x-asc-hand-written": true,
+        "x-asc-observed": {
+          "code": "2026-12-05"
+        },
+        "x-asc-source": [
+          "LoginCloudKitConsole",
+          "RefreshCloudKitConsoleSession"
         ]
       }
     },
@@ -9982,6 +10015,35 @@
           "Client.CreateDeveloperWebsitePushID",
           "Client.DeleteDeveloperWebsitePushID",
           "Client.GetDeveloperWebsitePushID"
+        ]
+      }
+    },
+    "/users/current": {
+      "servers": [
+        {
+          "url": "https://api.icloud.apple.com"
+        }
+      ],
+      "get": {
+        "tags": [
+          "CloudKitConsole"
+        ],
+        "operationId": "cloudKitConsoleUser_getInstance",
+        "responses": {
+          "2XX": {
+            "description": "Success. The client reads no fields from the body; the status says whether the session is accepted."
+          },
+          "default": {
+            "description": "Error. The client reads the status code."
+          }
+        },
+        "security": [],
+        "x-asc-hand-written": true,
+        "x-asc-observed": {
+          "code": "2026-12-05"
+        },
+        "x-asc-source": [
+          "ProbeCloudKitConsoleSession"
         ]
       }
     },
@@ -20487,6 +20549,10 @@
     {
       "source": "Client.DownloadTransactionTaxReport",
       "description": "Report archive link read from the report status response."
+    },
+    {
+      "source": "FinishCloudKitConsoleSignIn",
+      "description": "Sign-in callback form action read from the CloudKit Console sign-in page."
     }
   ]
 }
