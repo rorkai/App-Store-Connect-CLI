@@ -158,6 +158,32 @@ func TestCloudKitKeysCreateGeneratesThePrivateKey(t *testing.T) {
 	}
 }
 
+func TestCloudKitKeysCreateRefusesSymlinkedOutBeforeCreating(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "ci-key.pem")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	transport, got := consoleFake(t, map[string][]string{
+		"POST " + consoleSecretsPath: {`{"secret":{"secretId":"key-2","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}}`},
+	}, nil)
+	_, stderr, code := runCloudKit(t, transport, "", keysArgs("create", "--name", "CI", "--out", link, "--overwrite")...)
+	for _, req := range *got {
+		if req.method == http.MethodPost {
+			t.Fatalf("sent %q, want no POST", requestLines(*got))
+		}
+	}
+	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "refusing to overwrite symlink") {
+		t.Fatalf("exit %d, stderr %q, want a usage error refusing the symlink", code, stderr)
+	}
+}
+
 func TestCloudKitKeysErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
