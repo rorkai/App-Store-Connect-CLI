@@ -413,6 +413,7 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		{args: []string{"builds", "list", "--filter", "app:1234567890", "--sort", "-uploadedDate"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890"},
 		{args: []string{"builds", "list", "--filter[app]=1234567890", "--output", "json"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 1234567890"},
 		{args: []string{"builds", "list", "--filter[app]", "1234567890"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 1234567890"},
+		{args: []string{"builds", "list", "--filter", "app", "1234567890"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890"},
 		{args: []string{"builds", "list", "--filter=app=com.example.app"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app com.example.app"},
 		{args: []string{"builds", "list", "--filter[app]=My App"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 'My App'"},
 		{args: []string{"builds", "list", "--filter[APP]=1234567890"}, command: "asc builds list", flag: "--filter[APP]", wantTry: "asc builds list --app 1234567890"},

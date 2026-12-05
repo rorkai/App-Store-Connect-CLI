@@ -43,8 +43,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing availability view --app APP_ID",
 			"asc pricing availability edit --app APP_ID --territory TERRITORIES --available true",
 		},
-		"privacy": {"asc web privacy pull --app APP_ID"},
-		"beta":    {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+		"privacy":  {"asc web privacy pull --app APP_ID"},
+		"beta":     {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+		"feedback": {"asc testflight feedback list --app APP_ID"},
 
 		"app-info-localizations": {
 			"asc localizations list --app APP_ID --type app-info",

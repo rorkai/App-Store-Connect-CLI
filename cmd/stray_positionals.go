@@ -141,10 +141,10 @@ func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []
 		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0]); ok {
 			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 		}
-	} else if len(operands) == 1 {
+	} else if len(reported) == 1 {
 		if name, ok := strayOperandFlagName(commandName, flagSet); ok {
 			safeHint = "Pass the value by flag. Try " + commandName + " --" + name + " VALUE."
-			if hint, rendered := strayPositionalHint(commandName, name, operands[0], runtime.GOOS); rendered {
+			if hint, rendered := strayPositionalHint(commandName, name, reported[0], runtime.GOOS); rendered {
 				fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
 			}
 		}
