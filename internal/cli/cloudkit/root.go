@@ -33,6 +33,7 @@ Examples:
 			authCommand(d),
 			teamsCommand(d),
 			containersCommand(d),
+			schemaCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp

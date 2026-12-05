@@ -207,6 +207,7 @@
 --contact-first-name
 --contact-last-name
 --contact-phone
+--container
 --container-file-path
 --contains-proprietary-cryptography
 --contains-third-party-cryptography
@@ -361,6 +362,8 @@
 --external
 --external-beta-state
 --fail-on
+--fail-on-breaking
+--fail-on-changes
 --fail-on-invalid
 --fallback-url
 --family
