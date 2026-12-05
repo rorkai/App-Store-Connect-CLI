@@ -100,7 +100,7 @@ Examples:
 				if diff, err = fetchSchemaDiff(ctx, c.client, resolved.path); err != nil {
 					return err
 				}
-				if !diff.UpdatesFields() {
+				if diff.OperationCount() == 0 {
 					return nil
 				}
 				if development, err = c.client.Export(ctx, resolved.path+"/environments/DEVELOPMENT/schema/export"); err != nil {
@@ -112,8 +112,16 @@ Examples:
 			if err != nil {
 				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
 			}
+			planned := diff.Plan(string(development), string(production))
+			if diff.OperationCount() > 0 {
+				exported, err := cloudkitcore.DiffSchemas(ctx, "development", "production", string(development), string(production), true)
+				if err != nil {
+					return err
+				}
+				planned.AddedLines, planned.RemovedLines, planned.UnifiedDiff, planned.Warnings = exported.AddedLines, exported.RemovedLines, exported.UnifiedDiff, exported.Warnings
+			}
 			result := schemaDeployResult{
-				CloudKitSchemaDiffResult: diff.Plan(string(development), string(production)),
+				CloudKitSchemaDiffResult: planned,
 				TeamID:                   resolved.teamID,
 				DevelopmentSchemaUUID:    diff.DevelopmentSchemaUUID,
 				ProductionSchemaUUID:     diff.ProductionSchemaUUID,

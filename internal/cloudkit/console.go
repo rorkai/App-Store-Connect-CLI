@@ -198,23 +198,6 @@ func (d SchemaDiff) OperationCount() int {
 	return n
 }
 
-// UpdatesFields reports whether the diff updates a field of a record type
-// both environments have. Apple's operation names only the development type,
-// so Plan needs both schemas to tell a type change from an index change.
-func (d SchemaDiff) UpdatesFields() bool {
-	for _, rt := range d.RecordTypeOperations {
-		if consoleOp(rt.OperationType) != "UPDATE" {
-			continue
-		}
-		for _, f := range rt.Fields {
-			if consoleOp(f.OperationType) == "UPDATE" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // Each operation below keeps, in UnknownKeys, the keys of Apple's object it
 // does not model; Plan reports them as unknown changes.
 
