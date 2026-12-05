@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -190,27 +189,19 @@ Examples:
 	}
 }
 
-// consoleLogoutOutput is the result of console logout.
-type consoleLogoutOutput struct {
-	AppleID string `json:"appleId"`
-	Removed bool   `json:"removed"`
-}
-
 func consoleLogoutCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit console logout", flag.ExitOnError)
 	appleID := bindConsoleAppleIDFlag(fs)
 	confirm := fs.Bool("confirm", false, "Confirm removing the cached CloudKit Console session")
-	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "logout",
-		ShortUsage: "asc cloudkit console logout --confirm [--apple-id EMAIL] [flags]",
+		ShortUsage: "asc cloudkit console logout --confirm [--apple-id EMAIL]",
 		ShortHelp:  "Remove the cached CloudKit Console session.",
-		LongHelp: `Remove the CloudKit Console session cached for an Apple Account. The
-account's asc web session is left alone.
+		LongHelp: `Remove the cached CloudKit Console session. The account's asc web
+session is left alone.
 
 Examples:
-  asc cloudkit console logout --confirm
-  asc cloudkit console logout --apple-id "user@example.com" --confirm --output json`,
+  asc cloudkit console logout --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -220,10 +211,6 @@ Examples:
 			if !*confirm {
 				return d.RequiredFlag("--confirm")
 			}
-			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
-			if err != nil {
-				return d.UsageError(err.Error())
-			}
 			account := webcli.CloudKitConsoleAppleID(*appleID)
 			if account == "" {
 				return d.RequiredFlag("--apple-id")
@@ -232,10 +219,12 @@ Examples:
 			if err != nil {
 				return err
 			}
-			result := consoleLogoutOutput{AppleID: account, Removed: removed}
-			return d.PrintOutputRows(result, format, *output.Pretty,
-				[]string{"Apple Account", "Removed"},
-				[][]string{{result.AppleID, strconv.FormatBool(result.Removed)}})
+			if removed {
+				fmt.Fprintf(d.IO.ErrOut, "Removed the CloudKit Console session for %s.\n", account)
+			} else {
+				fmt.Fprintf(d.IO.ErrOut, "No CloudKit Console session was cached for %s.\n", account)
+			}
+			return nil
 		},
 	}
 }

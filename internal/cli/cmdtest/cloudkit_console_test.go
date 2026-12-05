@@ -587,22 +587,6 @@ func TestCloudKitLogsPaginateMovesTheWindowBack(t *testing.T) {
 	}
 }
 
-func TestCloudKitConsoleLogoutPrintsAResult(t *testing.T) {
-	isolateCloudKitEnv(t)
-	seedConsoleSession(t)
-	transport, got := consoleFake(t, map[string][]string{}, nil)
-	args := []string{"cloudkit", "console", "logout", "--apple-id", consoleTestAppleID, "--confirm", "--output", "json"}
-	for _, want := range []string{`{"appleId":"dev@example.com","removed":true}`, `{"appleId":"dev@example.com","removed":false}`} {
-		stdout, stderr, code := runCloudKit(t, transport, "", args...)
-		if code != rootcmd.ExitSuccess || strings.TrimSpace(stdout) != want {
-			t.Fatalf("exit = %d, stdout = %q, stderr = %q; want %s", code, stdout, stderr, want)
-		}
-	}
-	if len(*got) != 0 {
-		t.Fatalf("requests = %v, want none", *got)
-	}
-}
-
 func TestCloudKitConsoleUsageErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name string

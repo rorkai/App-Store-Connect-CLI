@@ -203,10 +203,10 @@ func persistedSessionIdentityMatches(sess persistedSession, stamp time.Time, gen
 func DeleteAllSessions() error {
 	selection := resolveBackendSelection()
 	if selection.backend == sessionBackendOff {
-		return errors.Join(deleteAllSessionsLocked(selection), deleteAllCloudKitConsoleSessions())
+		return deleteAllSessionsLocked(selection)
 	}
 	return withSessionDeleteAllLock(selection, func() error {
-		return errors.Join(deleteAllSessionsLocked(selection), deleteAllCloudKitConsoleSessions())
+		return deleteAllSessionsLocked(selection)
 	})
 }
 
