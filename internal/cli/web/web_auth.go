@@ -1782,6 +1782,12 @@ func restoreCachedWebProvider(ctx context.Context, d *shared.Deps, session, cach
 	if cached == nil || cached.ProviderID == 0 {
 		return nil
 	}
+	// A sign-in checked with CloudKit Console never asks App Store Connect for
+	// its provider, so it keeps the cached one for the next asc web command.
+	if webcore.ChecksCloudKitConsoleSession(ctx) {
+		session.ProviderID, session.DeveloperTeamID = cached.ProviderID, cached.DeveloperTeamID
+		return nil
+	}
 	if session.ProviderID != cached.ProviderID {
 		if refuseSwitchUnder != "" {
 			refused := &webcore.ProviderSwitchRefusedError{
@@ -1935,11 +1941,7 @@ Manage Apple web-session authentication used by "asc web" commands.
 // newWebAuthLoginCommand creates or refreshes a web session.
 func newWebAuthLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web auth login", flag.ExitOnError)
-	noPrompt := fs.Bool("no-prompt", false, "Disable interactive password and verification-code prompts")
-
-	appleID := fs.String("apple-id", "", "Apple Account email (defaults to "+webAppleIDEnv+", then the last or only cached session)")
-	twoFactorCodeCommand := fs.String("two-factor-code-command", "", "Shell command that prints the 2FA code to stdout if verification is required")
-	twoFactorDelivery := bindTwoFactorDeliveryFlags(fs)
+	signInFlags := BindSignInFlags(fs)
 	providerID := fs.Int64("provider-id", 0, "Numeric App Store Connect provider ID to select for this web session (refused in read-only mode when it names another provider)")
 	publicProviderID := fs.String("public-provider-id", "", "Public App Store Connect provider/team ID to select for this web session (refused in read-only mode when it names another provider)")
 	output := d.BindOutputFlags(fs)
@@ -2040,25 +2042,14 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := refuseUnderWebBroker(d, "asc web auth login"); err != nil {
-				return err
-			}
-			preference, err := twoFactorDelivery.resolveWith(d)
-			if err != nil {
-				return err
-			}
 			selection := webcore.ProviderSelection{
 				ProviderID:        *providerID,
 				PublicProviderID:  *publicProviderID,
 				RefuseSwitchUnder: providerSwitchRefusalSetting(nil),
 			}
-			signInCtx := contextWithTwoFactorPreference(contextForWebSignIn(ctx), preference)
-			if *noPrompt {
-				signInCtx = context.WithValue(signInCtx, webNoPromptContextKey{}, true)
-			}
-			session, source, err := callResolveSessionForProviderSelectionWith(signInCtx, d, *appleID, "", "", *twoFactorCodeCommand, selection)
+			session, source, err := signInFlags.signIn(ctx, d, "asc web auth login", selection)
 			if err != nil {
-				return classifyWebAuthLoginError(err)
+				return err
 			}
 
 			// Provider selection is a request, so its budget starts once the

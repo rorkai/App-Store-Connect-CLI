@@ -1,14 +1,52 @@
 package cmdtest
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
+
+func TestCloudKitAuthStatusRejectsAConsoleSessionTheSetupCheckRefuses(t *testing.T) {
+	isolateCloudKitEnv(t)
+	dir := seedConsoleSession(t)
+	t.Setenv("ASC_WEB_APPLE_ID", consoleTestAppleID)
+	var requests []string
+	fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+		requests = append(requests, c.method+" "+c.path)
+		if c.method+" "+c.path == "GET /users/current/setup" {
+			return 421, `{"code":421,"message":"user-authentication-required"}`
+		}
+		t.Errorf("unexpected request %s %s", c.method, c.path)
+		return http.StatusNotFound, `{}`
+	}}
+	sum := sha256.Sum256([]byte(consoleTestAppleID))
+	sessionPath := filepath.Join(dir, "session-"+hex.EncodeToString(sum[:])+".json")
+	before, err := os.ReadFile(sessionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runCloudKitRecords(t, fake, "cloudkit", "auth", "status", "--output", "json")
+	if code != rootcmd.ExitAuth || !strings.Contains(stderr, "Apple rejected the consoleSession credentials") {
+		t.Fatalf("exit %d, stderr %q, want exit 3 naming the rejected Console session", code, stderr)
+	}
+	if !slices.Equal(requests, []string{"GET /users/current/setup"}) {
+		t.Fatalf("requests = %q, want only the session check", requests)
+	}
+	if !strings.Contains(stdout, `"accepted":false`) || !strings.Contains(stdout, "asc cloudkit console login") || strings.Contains(stdout, consoleTestCookie) {
+		t.Fatalf("stdout = %s, want a rejected session with the sign-in hint", stdout)
+	}
+	if after, err := os.ReadFile(sessionPath); err != nil || string(after) != string(before) {
+		t.Fatalf("cached session changed (%v), want no writes", err)
+	}
+}
 
 func TestCloudKitAuthStatusReportsEveryCredentialAndExits3OnARejection(t *testing.T) {
 	setupCloudKitServerKey(t)
@@ -24,6 +62,8 @@ func TestCloudKitAuthStatusReportsEveryCredentialAndExits3OnARejection(t *testin
 			return http.StatusOK, `{"userRecordName":"_key_owner"}`
 		case "GET " + ckUserDBPath + "PRIVATE/zones":
 			return http.StatusOK, ckUserZonesBody
+		case "GET /users/current/setup":
+			return http.StatusNoContent, ""
 		case "GET /users/current/teams":
 			return http.StatusOK, cloudKitOneTeamBody
 		case "GET " + consoleContainerPath + "/environments/DEVELOPMENT/settings":
@@ -56,7 +96,7 @@ func TestCloudKitAuthStatusReportsEveryCredentialAndExits3OnARejection(t *testin
 	if user.UserRecordName != "_owner" || key.Type != "serverKey" || key.Accepted == nil || !*key.Accepted || key.UserRecordName != "_key_owner" {
 		t.Fatalf("user = %+v, key = %+v, want both accepted with their user records", user, key)
 	}
-	if session.Type != "consoleSession" || session.AppleID != consoleTestAppleID || !slices.Equal(session.Teams, []string{"TEAM123"}) || session.Accepted == nil || *session.Accepted || !strings.Contains(session.Error, "console status") {
+	if session.Type != "consoleSession" || session.AppleID != consoleTestAppleID || !slices.Equal(session.Teams, []string{"TEAM123"}) || session.Accepted == nil || *session.Accepted || !strings.Contains(session.Error, "asc cloudkit console login") {
 		t.Fatalf("session = %+v, want the account's teams and a rejected container read", session)
 	}
 }

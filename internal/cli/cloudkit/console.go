@@ -18,15 +18,10 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-const consoleSessionHelp = `Uses your Apple Account web session (CloudKit Console). Sign in once with
-asc cloudkit console login.`
+const consoleSessionHelp = `Uses the Apple Account's asc web session, checked with CloudKit Console.
+Sign in once with asc cloudkit console login (or asc web auth login).`
 
 const consoleLoginHint = "Run `asc cloudkit console login`."
-
-var (
-	signInCloudKitConsoleFn = webcli.SignInCloudKitConsole
-	finishConsoleSignInFn   = webcore.FinishCloudKitConsoleSignIn
-)
 
 func consoleCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit console", flag.ExitOnError)
@@ -38,19 +33,18 @@ func consoleCommand(d *shared.Deps) *ffcli.Command {
 
 CloudKit Console's API reaches what management tokens cannot: production
 schema deploys, schema history, telemetry, logs and container settings.
-asc signs in the way the Console does and keeps the session in the web
-session cache, beside the account's asc web session.
+It accepts the Apple sign-in of the account's asc web session, so Console
+commands use that session and sign in again the way asc web commands do
+when it expires.
 
 Examples:
   asc cloudkit console login --apple-id "user@example.com"
-  asc cloudkit console status
-  asc cloudkit console logout --confirm`,
+  asc cloudkit console status`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
 			consoleLoginCommand(d),
 			consoleStatusCommand(d),
-			consoleLogoutCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
@@ -62,6 +56,8 @@ Examples:
 type consoleStatus struct {
 	AppleID       string `json:"appleId"`
 	Authenticated bool   `json:"authenticated"`
+	Expired       bool   `json:"expired,omitempty"`
+	Source        string `json:"source,omitempty"`
 	Teams         []struct {
 		TeamID   string `json:"teamId"`
 		TeamName string `json:"teamName"`
@@ -81,9 +77,7 @@ func printConsoleStatus(d *shared.Deps, status consoleStatus, format string, pre
 
 func consoleLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit console login", flag.ExitOnError)
-	appleID := fs.String("apple-id", "", "Apple Account email (defaults to ASC_WEB_APPLE_ID, then the only cached session)")
-	twoFactorCodeCommand := fs.String("two-factor-code-command", "", "Shell command that prints the 2FA code to stdout if verification is required")
-	noPrompt := fs.Bool("no-prompt", false, "Disable interactive password and verification-code prompts")
+	signIn := webcli.BindSignInFlags(fs)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "login",
@@ -91,13 +85,15 @@ func consoleLoginCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Sign in to CloudKit Console.",
 		LongHelp: `Sign in to CloudKit Console with your Apple Account.
 
-The password comes from ASC_WEB_PASSWORD or a terminal prompt and is never
-saved. Apple skips 2FA when this Mac is already trusted from an asc web
-sign-in; otherwise enter the code when asked, or pass
---two-factor-code-command (or ASC_WEB_2FA_CODE_COMMAND).
+Signs in exactly like asc web auth login, with the same password, 2FA and
+session cache, and saves the account's web session. CloudKit Console, not
+App Store Connect, decides whether the sign-in works, so an Apple Account
+without App Store Connect access signs in too. A cached session the Console
+still accepts is reused. Such an account should stick to asc cloudkit
+commands: asc web commands check the session with App Store Connect, which
+rejects it, and then discard it.
 
-The session is saved in the web session cache directory (~/.asc/web, or
-ASC_WEB_SESSION_CACHE_DIR) as its own file.
+See asc web auth login --help for the password, 2FA and automation options.
 
 Examples:
   asc cloudkit console login --apple-id "user@example.com"`,
@@ -111,43 +107,28 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			account := webcli.CloudKitConsoleAppleID(*appleID)
-			if account == "" {
-				return d.RequiredFlag("--apple-id")
-			}
-			session, err := signInCloudKitConsoleFn(ctx, d, account, *twoFactorCodeCommand, *noPrompt)
+			session, source, err := signIn.SignInCloudKitConsole(ctx, d)
 			if err != nil {
 				return err
 			}
-			// Save the Apple sign-in before the Console handshake, so a failed
-			// handshake can be retried with console status without signing in again.
-			if err := webcore.PersistCloudKitConsoleSession(session); err != nil {
-				return err
-			}
-			reqCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-			if err := finishConsoleSignInFn(reqCtx, session); err != nil {
-				return fmt.Errorf("signed in to Apple, but CloudKit Console did not accept the session: %w", err)
-			}
-			if err := webcore.PersistCloudKitConsoleSession(session); err != nil {
-				return err
-			}
-			client := cloudkitcore.NewConsoleClient(session.Client.Jar, d.HTTPTransport())
-			return printConsoleTeams(reqCtx, d, client, account, format, *output.Pretty)
+			c := newConsole(d, session)
+			return c.run(ctx, func(ctx context.Context) error {
+				return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
+			})
 		},
 	}
 }
 
-func printConsoleTeams(ctx context.Context, d *shared.Deps, client *cloudkitcore.ConsoleClient, appleID, format string, pretty bool) error {
-	raw, err := client.Get(ctx, "/users/current/teams", nil)
+func printConsoleTeams(ctx context.Context, d *shared.Deps, c *console, source, format string, pretty bool) error {
+	raw, err := c.client.Get(ctx, "/users/current/teams", nil)
 	if err != nil {
-		return explainConsoleError(err, appleID, "", "")
+		return err
 	}
-	status := consoleStatus{AppleID: appleID, Authenticated: true}
+	status := consoleStatus{}
 	if err := json.Unmarshal(raw, &status); err != nil {
 		return fmt.Errorf("decode CloudKit teams: %w", err)
 	}
-	status.AppleID, status.Authenticated = appleID, true
+	status.AppleID, status.Authenticated, status.Source = c.appleID, true, source
 	return printConsoleStatus(d, status, format, pretty)
 }
 
@@ -159,9 +140,11 @@ func consoleStatusCommand(d *shared.Deps) *ffcli.Command {
 		Name:       "status",
 		ShortUsage: "asc cloudkit console status [--apple-id EMAIL]",
 		ShortHelp:  "Check the CloudKit Console session.",
-		LongHelp: `Check that CloudKit Console accepts the cached session, renewing the
-Console's part of it from the Apple sign-in when needed, and list the teams
-it reaches. An expired session exits 3.
+		LongHelp: `Check that CloudKit Console accepts the account's web session and list
+the teams it reaches. source says whether the cached session was used
+(cache) or asc signed in again (auto-reauth). Without a session the Console
+accepts, it prints authenticated false and exits 3; expired is true when a
+cached session exists but the Console no longer accepts it.
 
 ` + consoleSessionHelp + `
 
@@ -178,148 +161,115 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			console, err := openConsole(d, *appleID)
+			c, source, err := openConsole(ctx, d, *appleID)
+			if authErr, ok := errors.AsType[*consoleAuthError](err); ok {
+				if printErr := printConsoleStatus(d, consoleStatus{AppleID: authErr.appleID, Expired: authErr.expired}, format, *output.Pretty); printErr != nil {
+					return printErr
+				}
+			}
 			if err != nil {
 				return err
 			}
-			return console.run(ctx, func(ctx context.Context) error {
-				return printConsoleTeams(ctx, d, console.client, console.appleID, format, *output.Pretty)
+			return c.run(ctx, func(ctx context.Context) error {
+				return printConsoleTeams(ctx, d, c, source, format, *output.Pretty)
 			})
 		},
 	}
 }
 
-func consoleLogoutCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit console logout", flag.ExitOnError)
-	appleID := bindConsoleAppleIDFlag(fs)
-	confirm := fs.Bool("confirm", false, "Confirm removing the cached CloudKit Console session")
-	return &ffcli.Command{
-		Name:       "logout",
-		ShortUsage: "asc cloudkit console logout --confirm [--apple-id EMAIL]",
-		ShortHelp:  "Remove the cached CloudKit Console session.",
-		LongHelp: `Remove the cached CloudKit Console session. The account's asc web
-session is left alone.
-
-Examples:
-  asc cloudkit console logout --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := rejectUnexpectedArgs(d, args); err != nil {
-				return err
-			}
-			if !*confirm {
-				return d.RequiredFlag("--confirm")
-			}
-			account := webcli.CloudKitConsoleAppleID(*appleID)
-			if account == "" {
-				return d.RequiredFlag("--apple-id")
-			}
-			removed, err := webcore.DeleteCloudKitConsoleSession(account)
-			if err != nil {
-				return err
-			}
-			if removed {
-				fmt.Fprintf(d.IO.ErrOut, "Removed the CloudKit Console session for %s.\n", account)
-			} else {
-				fmt.Fprintf(d.IO.ErrOut, "No CloudKit Console session was cached for %s.\n", account)
-			}
-			return nil
-		},
-	}
-}
-
 func bindConsoleAppleIDFlag(fs *flag.FlagSet) *string {
-	return fs.String("apple-id", "", "Apple Account of the CloudKit Console session (defaults to ASC_WEB_APPLE_ID, then the only cached session)")
+	return fs.String("apple-id", "", "Apple Account of the web session (defaults to ASC_WEB_APPLE_ID, then the last or only cached session)")
 }
 
-// console is a CloudKit Console client on a cached session.
+// console is a CloudKit Console client on an asc web session.
 type console struct {
 	d       *shared.Deps
 	appleID string
-	session *webcore.AuthSession
 	client  *cloudkitcore.ConsoleClient
 }
 
-// openConsole loads the cached CloudKit Console session of the Apple Account.
-func openConsole(d *shared.Deps, appleIDFlag string) (*console, error) {
-	appleID := webcli.CloudKitConsoleAppleID(appleIDFlag)
-	if appleID == "" {
-		return nil, consoleSessionError("", webcore.ErrCloudKitConsoleSessionMissing)
-	}
-	session, err := webcore.LoadCloudKitConsoleSession(appleID)
-	if err != nil {
-		if errors.Is(err, webcore.ErrCloudKitConsoleSessionMissing) {
-			return nil, consoleSessionError(appleID, err)
-		}
-		return nil, err
-	}
+func newConsole(d *shared.Deps, session *webcore.AuthSession) *console {
 	return &console{
 		d:       d,
-		appleID: appleID,
-		session: session,
-		client:  cloudkitcore.NewConsoleClient(session.Client.Jar, d.HTTPTransport()),
-	}, nil
+		appleID: session.UserEmail,
+		client:  cloudkitcore.NewConsoleClient(webcore.CloudKitConsoleJar(session.Client.Jar), d.HTTPTransport()),
+	}
+}
+
+// openConsole resolves the account's web session, signing in again when
+// CloudKit Console no longer accepts it and the web session can.
+func openConsole(ctx context.Context, d *shared.Deps, appleIDFlag string) (*console, string, error) {
+	session, source, err := webcli.ResolveCloudKitConsoleSession(ctx, d, appleIDFlag)
+	if errors.Is(err, shared.ErrMissingWebSession) {
+		appleID := webcli.CloudKitConsoleAppleID(appleIDFlag)
+		_, cached, _ := webcore.LoadCachedSession(appleID)
+		return nil, "", consoleSessionError(appleID, cached)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if appleID := strings.TrimSpace(appleIDFlag); appleID != "" && !strings.EqualFold(session.UserEmail, appleID) {
+		return nil, "", fmt.Errorf("the web session belongs to %s, not %s", session.UserEmail, appleID)
+	}
+	return newConsole(d, session), source, nil
 }
 
 // run calls fn with a request timeout. When the Console rejects the session,
-// it renews the Console's part of it from the Apple sign-in once, saves it,
-// and calls fn again; a rejected Apple sign-in is reported as expired.
+// it resolves the web session again, which signs in again the way asc web
+// commands do, and calls fn once more; a second rejection is reported as
+// expired.
 func (c *console) run(ctx context.Context, fn func(context.Context) error) error {
-	reqCtx, cancel := c.d.Timeout(ctx)
-	defer cancel()
-	err := fn(reqCtx)
+	err := c.call(ctx, fn)
 	if !isConsoleSessionRejected(err) {
 		return err
 	}
-	httpClient := &http.Client{Jar: c.session.Client.Jar, Transport: c.d.HTTPTransport()}
-	if refreshErr := webcore.RefreshCloudKitConsoleSession(reqCtx, httpClient); refreshErr != nil {
-		return consoleSessionError(c.appleID, webcore.ErrCloudKitConsoleSessionRejected)
+	renewed, _, err := openConsole(ctx, c.d, c.appleID)
+	if err != nil {
+		return err
 	}
-	_ = webcore.PersistCloudKitConsoleSession(c.session)
-	err = fn(reqCtx)
+	c.client = renewed.client
+	err = c.call(ctx, fn)
 	if isConsoleSessionRejected(err) {
-		return consoleSessionError(c.appleID, webcore.ErrCloudKitConsoleSessionRejected)
+		return consoleSessionError(c.appleID, true)
 	}
 	return err
 }
 
+func (c *console) call(ctx context.Context, fn func(context.Context) error) error {
+	reqCtx, cancel := c.d.Timeout(shared.ContextWithoutTimeout(ctx))
+	defer cancel()
+	return fn(reqCtx)
+}
+
 func isConsoleSessionRejected(err error) bool {
-	if errors.Is(err, webcore.ErrCloudKitConsoleSessionRejected) {
-		return true
-	}
 	apiErr, ok := errors.AsType[*cloudkitcore.APIError](err)
 	return ok && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == 421)
 }
 
 type consoleAuthError struct {
 	appleID string
-	cause   error
+	expired bool
 }
 
 func (e *consoleAuthError) Error() string {
-	if e.appleID == "" {
+	switch {
+	case e.appleID == "":
 		return "no CloudKit Console session: pass --apple-id or sign in first"
+	case e.expired:
+		return "CloudKit Console session for " + e.appleID + " expired"
 	}
-	if errors.Is(e.cause, webcore.ErrCloudKitConsoleSessionMissing) {
-		return "no CloudKit Console session for " + e.appleID
-	}
-	return "CloudKit Console session for " + e.appleID + " expired"
+	return "no CloudKit Console session for " + e.appleID
 }
 
-func (e *consoleAuthError) Unwrap() []error { return []error{e.cause, cloudkitcore.ErrAuth} }
+func (e *consoleAuthError) Unwrap() error { return cloudkitcore.ErrAuth }
 
-func consoleSessionError(appleID string, cause error) error {
-	err := &consoleAuthError{appleID: appleID, cause: cause}
+func consoleSessionError(appleID string, expired bool) error {
+	err := &consoleAuthError{appleID: appleID, expired: expired}
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: consoleLoginHint}, consoleLoginHint)
 }
 
-// explainConsoleError names the team or container a 403 or 404 is about,
-// and maps a rejected session to the sign-in hint.
+// explainConsoleError names the team or container a 403 or 404 is about.
 func explainConsoleError(err error, appleID, teamID, containerID string) error {
-	if isConsoleSessionRejected(err) {
-		return consoleSessionError(appleID, webcore.ErrCloudKitConsoleSessionRejected)
-	}
 	apiErr, ok := errors.AsType[*cloudkitcore.APIError](err)
 	if !ok || (apiErr.StatusCode != http.StatusForbidden && apiErr.StatusCode != http.StatusNotFound) {
 		return err
@@ -428,7 +378,7 @@ func runConsoleRead(ctx context.Context, d *shared.Deps, flags consoleTargetFlag
 // runConsoleReadFiltered is runConsoleRead with the body passed through
 // filter, when non-nil, before it is printed.
 func runConsoleReadFiltered(ctx context.Context, d *shared.Deps, flags consoleTargetFlags, format string, pretty bool, suffix string, headers []string, rows func(json.RawMessage) ([][]string, error), filter func(json.RawMessage) (json.RawMessage, error)) error {
-	c, err := openConsole(d, *flags.appleID)
+	c, _, err := openConsole(ctx, d, *flags.appleID)
 	if err != nil {
 		return err
 	}

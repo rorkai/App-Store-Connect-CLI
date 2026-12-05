@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -206,15 +208,15 @@ whether Apple accepts them: the management token (one request to list
 teams), the user token, the server-to-server key (from --key-id and
 --private-key, or ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH;
 the private key file must hold a P-256 key), and the CloudKit Console
-session (one request to list its teams).
+session (one session check, then one request to list its teams).
 
 With --container, it also checks the user token with one request that lists
 the zones of the container's private database, the server-to-server key
 with one users/caller request to the public database, and the Console
 session with one request for the environment's settings. The user token and
 key rows show the CloudKit user record each acts as. Tokens and key IDs are
-shown redacted. auth status never renews the Console session; run
-asc cloudkit console status for that. It exits 3 when Apple rejects a
+shown redacted. auth status never signs in or writes the web session; run
+asc cloudkit console login for that. It exits 3 when Apple rejects a
 credential it checked.
 
 Examples:
@@ -358,22 +360,36 @@ func serverKeyStatus(ctx context.Context, d *shared.Deps, keyIDFlag, keyPathFlag
 	return entry
 }
 
-// consoleSessionStatus reports the cached CloudKit Console session: the
-// teams it reaches and, with a container, whether it reaches the
-// environment's settings. It never renews the session.
+const consoleRejectedHint = "CloudKit Console rejected the session; run `asc cloudkit console login` or `asc web auth login`"
+
+// consoleSessionStatus reports the account's cached web session as CloudKit
+// Console sees it: whether the Console accepts it, the teams it reaches and,
+// with a container, whether it reaches the environment's settings. It never
+// signs in and never writes the session.
 func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag string, scope cloudkitcore.Scope) authStatusCredential {
 	entry := authStatusCredential{Type: "consoleSession"}
-	c, err := openConsole(d, appleIDFlag)
+	session, ok, err := webcore.LoadCachedSession(webcli.CloudKitConsoleAppleID(appleIDFlag))
 	if err != nil {
-		if errors.Is(err, webcore.ErrCloudKitConsoleSessionMissing) {
-			return entry
-		}
 		entry.Error = err.Error()
 		return entry
 	}
+	if !ok || session == nil || session.Client == nil {
+		return entry
+	}
+	c := newConsole(d, session)
 	entry.Configured, entry.Source, entry.AppleID = true, "web session cache", c.appleID
 	reqCtx, cancel := d.Timeout(ctx)
 	defer cancel()
+	err = webcore.ProbeCloudKitConsoleSession(reqCtx, &http.Client{Jar: session.Client.Jar, Transport: d.HTTPTransport()})
+	if errors.Is(err, webcore.ErrCloudKitConsoleSessionRejected) {
+		entry.Accepted = new(false)
+		entry.Error = consoleRejectedHint
+		return entry
+	}
+	if err != nil {
+		setAccepted(&entry, err)
+		return entry
+	}
 	raw, err := c.client.Get(reqCtx, "/users/current/teams", nil)
 	if err == nil {
 		var teams cloudkitcore.TeamsResponse
@@ -394,7 +410,7 @@ func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag strin
 	}
 	if isConsoleSessionRejected(err) {
 		entry.Accepted = new(false)
-		entry.Error = "CloudKit Console rejected the session; run `asc cloudkit console status` to renew it, or `asc cloudkit console login`"
+		entry.Error = consoleRejectedHint
 		return entry
 	}
 	setAccepted(&entry, err)

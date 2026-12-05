@@ -3923,3 +3923,53 @@ func TestLoginRenewsBudgetAfterCredentialPrompt(t *testing.T) {
 		t.Fatalf("credential wait consumed login budget: %v", err)
 	}
 }
+
+func TestResolveCloudKitConsoleSessionKeepsTheCachedProvider(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	origTryResume := tryResumeSessionFn
+	origLoadCachedSession := loadCachedSessionFn
+	origPersistWebSession := persistWebSessionFn
+	origWebLoginWithClient := webLoginWithClientFn
+	origSelectProvider := selectWebProviderFn
+	t.Cleanup(func() {
+		tryResumeSessionFn = origTryResume
+		loadCachedSessionFn = origLoadCachedSession
+		persistWebSessionFn = origPersistWebSession
+		webLoginWithClientFn = origWebLoginWithClient
+		selectWebProviderFn = origSelectProvider
+	})
+	t.Setenv(webPasswordEnv, "env-secret")
+
+	tryResumeSessionFn = func(ctx context.Context, username string) (*webcore.AuthSession, bool, error) {
+		return nil, false, webcore.ErrCachedSessionExpired
+	}
+	loadCachedSessionFn = func(username string) (*webcore.AuthSession, bool, error) {
+		return &webcore.AuthSession{Client: &http.Client{}, UserEmail: "user@example.com", ProviderID: 222, DeveloperTeamID: "TEAM222"}, true, nil
+	}
+	webLoginWithClientFn = func(ctx context.Context, client *http.Client, creds webcore.LoginCredentials) (*webcore.AuthSession, error) {
+		if !webcore.ChecksCloudKitConsoleSession(ctx) {
+			t.Fatal("sign-in did not carry the CloudKit Console check")
+		}
+		return &webcore.AuthSession{Client: client, UserEmail: "user@example.com"}, nil
+	}
+	selectWebProviderFn = func(context.Context, *webcore.AuthSession, webcore.ProviderSelection) error {
+		t.Fatal("a CloudKit Console sign-in must not switch the App Store Connect provider")
+		return nil
+	}
+	var persisted []webcore.AuthSession
+	persistWebSessionFn = func(session *webcore.AuthSession) error {
+		persisted = append(persisted, webcore.AuthSession{ProviderID: session.ProviderID, DeveloperTeamID: session.DeveloperTeamID})
+		return nil
+	}
+
+	session, source, err := ResolveCloudKitConsoleSession(context.Background(), d, "user@example.com")
+	if err != nil {
+		t.Fatalf("ResolveCloudKitConsoleSession returned error: %v", err)
+	}
+	if source != "auto-reauth" || session.ProviderID != 222 || session.DeveloperTeamID != "TEAM222" {
+		t.Fatalf("source %q, provider %d, team %q, want auto-reauth on 222/TEAM222", source, session.ProviderID, session.DeveloperTeamID)
+	}
+	if len(persisted) != 1 || persisted[0].ProviderID != 222 || persisted[0].DeveloperTeamID != "TEAM222" {
+		t.Fatalf("persisted %+v, want provider 222 and team TEAM222", persisted)
+	}
+}
