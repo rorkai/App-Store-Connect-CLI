@@ -90,6 +90,20 @@ func BreakingChanges(candidate, deployed string) []asc.CloudKitSchemaChange {
 	return changes
 }
 
+// Removals returns the changes that drop or redefine something the target
+// schema has: removed record types, fields, indexes and roles, and changed
+// field types.
+func Removals(changes []asc.CloudKitSchemaChange) []asc.CloudKitSchemaChange {
+	removed := []asc.CloudKitSchemaChange{}
+	for _, c := range changes {
+		switch c.Kind {
+		case ChangeRecordTypeRemoved, ChangeFieldRemoved, ChangeIndexRemoved, ChangeRoleRemoved, ChangeFieldTypeChanged:
+			removed = append(removed, c)
+		}
+	}
+	return removed
+}
+
 type schemaModel struct {
 	recordTypes map[string]map[string]schemaField
 	grants      map[string]map[string]string

@@ -29,7 +29,7 @@ func registerAllOutputRenderers() {
 	registerRows(notarizationPackageResultRows)
 	registerRows(cloudKitSchemaExportRows)
 	registerRows(cloudKitSchemaValidateRows)
-	registerRows(cloudKitSchemaImportRows)
+	registerDirectTo(cloudKitSchemaImportTables)
 	registerDirectTo(cloudKitSchemaResetTables)
 	registerDirectTo(cloudKitSchemaDiffTables)
 	registerDirect(func(v *DeveloperSystemStatusReport, render func([]string, [][]string)) error {

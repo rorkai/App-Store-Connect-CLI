@@ -202,7 +202,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			return runSchemaValidate(ctx, d, fs, args, target, *filePath, output, false, *strict)
+			return runSchemaValidate(ctx, d, fs, args, target, *filePath, output, *strict)
 		},
 	}
 }
@@ -211,30 +211,35 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit schema import", flag.ExitOnError)
 	target := bindSchemaTarget(fs)
 	filePath := fs.String("file", "", "Path to a .ckdb schema file")
-	dryRun := fs.Bool("dry-run", false, "Validate the file without importing it")
+	dryRun := fs.Bool("dry-run", false, "Validate the file and list what it would remove, without importing it")
+	allowDeletions := fs.Bool("allow-deletions", false, "Import even if the file removes or redefines record types, fields or indexes development has")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "import",
-		ShortUsage: "asc cloudkit schema import [--team-id ID] --container ID --file FILE [--dry-run]",
+		ShortUsage: "asc cloudkit schema import [--team-id ID] --container ID --file FILE [--dry-run] [--allow-deletions]",
 		ShortHelp:  "Import a .ckdb file into the development environment.",
 		LongHelp: `Replace the container's development schema with a .ckdb schema file.
 
 Apple accepts imports into development only, so there is no --environment
-flag; deploy development to production in CloudKit Console. Apple refuses a
-schema with a parse error and leaves development unchanged. With --dry-run,
-the file is validated and nothing is imported.
+flag; deploy development to production in CloudKit Console.
+
+The file is validated first; Apple's parse error exits 1 and nothing is
+imported. Then the current development schema is exported and compared with
+the file. An import replaces the whole schema, so record types, fields and
+indexes development has and the file lacks, and changed field types, would
+be lost along with their data. They are listed in removed, and the import is
+refused with exit 2 unless --allow-deletions is passed. With --dry-run,
+nothing is imported and nothing is refused.
 
 ` + managementTokenHelp + `
 
 Examples:
   asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb --dry-run
-  asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb`,
+  asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb
+  asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb --allow-deletions`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if *dryRun {
-				return runSchemaValidate(ctx, d, fs, args, target, *filePath, output, true, false)
-			}
 			if err := rejectUnexpectedArgs(d, args); err != nil {
 				return err
 			}
@@ -255,23 +260,64 @@ Examples:
 			}
 			reqCtx, cancel := d.Timeout(ctx)
 			defer cancel()
+			validation, err := client.ValidateSchema(reqCtx, team, target.containerID(), schema)
+			if err != nil {
+				return explainError(err)
+			}
+			if !validation.IsValid {
+				return withHint(fmt.Errorf("%s: Apple rejected %s: %s", fs.Name(), file, validationMessage(validation)), schemaFixHint)
+			}
+			current, err := client.ExportSchema(reqCtx, team, target.containerID(), "DEVELOPMENT")
+			if err != nil {
+				return explainError(err)
+			}
+			diff, err := cloudkitcore.DiffSchemas(reqCtx, file, "development", string(schema), string(current), false)
+			if err != nil {
+				return err
+			}
+			result := &asc.CloudKitSchemaImportResult{
+				Container:   target.containerID(),
+				Environment: "development",
+				File:        file,
+				DryRun:      *dryRun,
+				Removed:     cloudkitcore.Removals(diff.Changes),
+				Warnings:    diff.Warnings,
+			}
+			if *dryRun {
+				if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+					return err
+				}
+				return reportWarnings(d, fs.Name(), result.Warnings, format, false)
+			}
+			if len(result.Removed) > 0 && !*allowDeletions {
+				if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+					return err
+				}
+				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file %s --environment development), or pass --allow-deletions to drop them and their data", fs.Name(), file, len(result.Removed), file)
+			}
 			if err := client.ImportSchema(reqCtx, team, target.containerID(), schema); err != nil {
 				if apiErr, ok := errors.AsType[*cloudkitcore.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
 					return withHint(err, schemaFixHint+" Development was not changed.")
 				}
 				return explainError(err)
 			}
-			return d.PrintOutput(&asc.CloudKitSchemaImportResult{
-				Container:   target.containerID(),
-				Environment: "development",
-				File:        file,
-				Imported:    true,
-			}, format, *output.Pretty)
+			result.Imported = true
+			if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
+				return err
+			}
+			return reportWarnings(d, fs.Name(), result.Warnings, format, false)
 		},
 	}
 }
 
-func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, args []string, target schemaTarget, filePath string, output shared.OutputFlags, dryRun, strict bool) error {
+func validationMessage(v cloudkitcore.SchemaValidation) string {
+	if message := strings.TrimSpace(v.ErrorMessage); message != "" {
+		return message
+	}
+	return "no error message"
+}
+
+func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, args []string, target schemaTarget, filePath string, output shared.OutputFlags, strict bool) error {
 	if err := rejectUnexpectedArgs(d, args); err != nil {
 		return err
 	}
@@ -297,11 +343,7 @@ func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, ar
 		return explainError(err)
 	}
 	if !result.IsValid {
-		message := strings.TrimSpace(result.ErrorMessage)
-		if message == "" {
-			message = "no error message"
-		}
-		return withHint(fmt.Errorf("%s: Apple rejected %s: %s", fs.Name(), file, message), schemaFixHint)
+		return withHint(fmt.Errorf("%s: Apple rejected %s: %s", fs.Name(), file, validationMessage(result)), schemaFixHint)
 	}
 	warnings := cloudkitcore.LintSchema(string(schema))
 	if err := d.PrintOutput(&asc.CloudKitSchemaValidateResult{
@@ -309,7 +351,6 @@ func runSchemaValidate(ctx context.Context, d *shared.Deps, fs *flag.FlagSet, ar
 		Environment: "development",
 		File:        file,
 		Valid:       true,
-		DryRun:      dryRun,
 		Warnings:    warnings,
 	}, format, *output.Pretty); err != nil {
 		return err

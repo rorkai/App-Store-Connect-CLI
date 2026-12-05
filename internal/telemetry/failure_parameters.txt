@@ -42,6 +42,7 @@
 --all-segments
 --all-territories
 --allow-deletes
+--allow-deletions
 --allow-external-metadata
 --allow-external-screenshots
 --allow-external-xcconfig

@@ -15,23 +15,27 @@ type CloudKitSchemaExportResult struct {
 }
 
 // CloudKitSchemaValidateResult is the result of asc cloudkit schema validate
-// and asc cloudkit schema import --dry-run for a schema Apple accepted.
+// for a schema Apple accepted.
 type CloudKitSchemaValidateResult struct {
 	Container   string `json:"container"`
 	Environment string `json:"environment"`
 	File        string `json:"file"`
 	Valid       bool   `json:"valid"`
-	DryRun      bool   `json:"dryRun,omitempty"`
 	// Warnings lint the file.
 	Warnings []CloudKitSchemaWarning `json:"warnings"`
 }
 
-// CloudKitSchemaImportResult is the receipt of asc cloudkit schema import.
+// CloudKitSchemaImportResult is the receipt, or with --dry-run the plan, of
+// asc cloudkit schema import. Removed lists what development has that the
+// file removes or redefines.
 type CloudKitSchemaImportResult struct {
-	Container   string `json:"container"`
-	Environment string `json:"environment"`
-	File        string `json:"file"`
-	Imported    bool   `json:"imported"`
+	Container   string                  `json:"container"`
+	Environment string                  `json:"environment"`
+	File        string                  `json:"file"`
+	DryRun      bool                    `json:"dryRun,omitempty"`
+	Imported    bool                    `json:"imported"`
+	Removed     []CloudKitSchemaChange  `json:"removed"`
+	Warnings    []CloudKitSchemaWarning `json:"warnings"`
 }
 
 // CloudKitSchemaResetResult is the plan, and with --confirm the receipt, of
@@ -92,13 +96,14 @@ func cloudKitSchemaExportRows(r *CloudKitSchemaExportResult) ([]string, [][]stri
 }
 
 func cloudKitSchemaValidateRows(r *CloudKitSchemaValidateResult) ([]string, [][]string) {
-	return []string{"Container", "Environment", "File", "Valid", "Dry Run"},
-		[][]string{{r.Container, r.Environment, r.File, strconv.FormatBool(r.Valid), strconv.FormatBool(r.DryRun)}}
+	return []string{"Container", "Environment", "File", "Valid", "Warnings"},
+		[][]string{{r.Container, r.Environment, r.File, strconv.FormatBool(r.Valid), strconv.Itoa(len(r.Warnings))}}
 }
 
-func cloudKitSchemaImportRows(r *CloudKitSchemaImportResult) ([]string, [][]string) {
-	return []string{"Container", "Environment", "File", "Imported"},
-		[][]string{{r.Container, r.Environment, r.File, strconv.FormatBool(r.Imported)}}
+func cloudKitSchemaImportTables(w io.Writer, r *CloudKitSchemaImportResult, render func([]string, [][]string)) error {
+	render([]string{"Container", "Environment", "File", "Dry Run", "Imported", "Removed"},
+		[][]string{{r.Container, r.Environment, r.File, strconv.FormatBool(r.DryRun), strconv.FormatBool(r.Imported), strconv.Itoa(len(r.Removed))}})
+	return renderCloudKitSchemaChanges(w, r.Removed, render)
 }
 
 func cloudKitSchemaResetTables(w io.Writer, r *CloudKitSchemaResetResult, render func([]string, [][]string)) error {
