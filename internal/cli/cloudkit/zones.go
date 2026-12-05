@@ -24,8 +24,8 @@ func zonesCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc cloudkit zones <subcommand> [flags]",
 		ShortHelp:  "List and delete CloudKit record zones.",
 		LongHelp: `List and delete record zones in a CloudKit private or shared database.
-asc's supported credentials can't create zones; apps (or CloudKit JS with a
-signed-in user) can.
+asc's supported credentials can't create zones; an app on a device signed in
+to the Apple Account creates them.
 
 ` + zonesTokenHelp + `
 

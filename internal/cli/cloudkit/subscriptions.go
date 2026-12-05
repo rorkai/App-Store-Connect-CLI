@@ -36,7 +36,7 @@ func subscriptionsCommand(d *shared.Deps) *ffcli.Command {
 A subscription asks CloudKit to send a push notification when records change.
 asc creates query subscriptions in the public database. asc's supported
 credentials can't create subscriptions in the private or shared database;
-apps (or CloudKit JS with a signed-in user) can.
+an app on a device signed in to the Apple Account creates them.
 
 ` + subscriptionsCredentialsHelp + `
 
@@ -279,7 +279,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			if db := strings.TrimSpace(*flags.scope.database); db == cloudkitcore.DatabasePrivate || db == cloudkitcore.DatabaseShared {
-				return d.UsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; apps (or CloudKit JS with a signed-in user) can", db)
+				return d.UsageErrorf("--database %s: asc's supported credentials can't create subscriptions in the private or shared database; an app on a device signed in to the Apple Account creates them", db)
 			}
 			if strings.EqualFold(strings.TrimSpace(*flags.serverKey.auth), "user") {
 				return d.UsageError("--auth user: the CloudKit user token cannot create subscriptions; use a server-to-server key")
