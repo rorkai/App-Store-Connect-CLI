@@ -31,9 +31,9 @@ func newSubscriptionsIntroductoryOffersImportCommand(d *shared.Deps) *ffcli.Comm
 	startDate := fs.String("start-date", "", "Default start date (YYYY-MM-DD)")
 	endDate := fs.String("end-date", "", "Default end date (YYYY-MM-DD)")
 	targetPlanType := d.BindTargetSubscriptionPlanTypeFlag(fs)
-	dryRun := fs.Bool("dry-run", false, "Validate input and print summary without creating offers")
+	dryRun := fs.Bool("dry-run", false, "Read the subscription's existing offers, validate input against them, and print the summary without writing anything")
 	confirm := fs.Bool("confirm", false, "Confirm creating introductory offers (required unless --dry-run)")
-	continueOnError := fs.Bool("continue-on-error", true, "Continue processing rows after runtime failures (default true)")
+	continueOnError := fs.Bool("continue-on-error", true, "Continue with the remaining rows when creating an offer fails; rows that overlap existing offers stop the import before any offer is created")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -167,7 +167,7 @@ Examples:
 					overlaps[i] = existing
 				}
 			}
-			overlapErr := subscriptionIntroductoryOfferImportOverlapError(summary.SubscriptionID, resolvedRows, overlaps)
+			overlapErr := subscriptionIntroductoryOfferImportOverlapError(resolvedRows, overlaps)
 
 			if *dryRun {
 				for i, row := range resolvedRows {
@@ -186,8 +186,13 @@ Examples:
 					if existing, ok := overlaps[i]; ok {
 						item.Status = "conflict"
 						item.Error = "overlaps " + describeSubscriptionIntroductoryOfferImportExisting(existing)
+						summary.Failed++
+					} else if stateIndex.matches(row) {
+						item.Status = string(reconciledMutationSkipped)
+						summary.Skipped++
 					} else {
 						summary.Created++
+						stateIndex.add(row)
 					}
 					summary.Results = append(summary.Results, item)
 				}
@@ -548,12 +553,13 @@ func describeSubscriptionIntroductoryOfferImportExisting(offer subscriptionIntro
 	return fmt.Sprintf("offer %s: %s, %s, %d period(s), %s, %s", offer.offerID, offer.offerMode, offer.offerDuration, offer.numberOfPeriods, start, end)
 }
 
-func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, rows []subscriptionIntroductoryOfferImportResolvedRow, overlaps map[int]subscriptionIntroductoryOfferImportResolvedRow) error {
+func subscriptionIntroductoryOfferImportOverlapError(rows []subscriptionIntroductoryOfferImportResolvedRow, overlaps map[int]subscriptionIntroductoryOfferImportResolvedRow) error {
 	if len(overlaps) == 0 {
 		return nil
 	}
 	details := make([]string, 0, len(overlaps))
-	territories := make([]string, 0, len(overlaps))
+	deletes := make([]string, 0, len(overlaps))
+	endings := make([]string, 0, len(overlaps))
 	seen := make(map[string]struct{}, len(overlaps))
 	for i, row := range rows {
 		existing, ok := overlaps[i]
@@ -561,18 +567,24 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, rows
 			continue
 		}
 		details = append(details, fmt.Sprintf("%s (row %d, %s)", row.territory, row.row, describeSubscriptionIntroductoryOfferImportExisting(existing)))
-		if _, ok := seen[row.territory]; !ok {
-			seen[row.territory] = struct{}{}
-			territories = append(territories, row.territory)
+		if _, ok := seen[existing.offerID]; ok {
+			continue
+		}
+		seen[existing.offerID] = struct{}{}
+		deletes = append(deletes, fmt.Sprintf("`asc subscriptions offers introductory delete --id %s --confirm`", existing.offerID))
+		if existing.endDate != "" {
+			endings = append(endings, fmt.Sprintf("%s ends %s", existing.offerID, existing.endDate))
 		}
 	}
 	err := shared.NewErrorWithCause(
 		fmt.Errorf("subscriptions introductory-offers import: %d row(s) overlap an existing introductory offer in the same territory: %s", len(details), strings.Join(details, "; ")),
 		asc.ErrConflict,
 	)
-	hint := fmt.Sprintf("Delete the existing offers with `asc subscriptions offers introductory delete --subscription-id %s --territory %s --confirm` and rerun, or set --start-date after each existing offer's end date.",
-		subscriptionID, strings.Join(territories, ","))
-	recovery := "Rows overlap existing introductory offers in the same territory. Delete them with asc subscriptions offers introductory delete --subscription-id SUB_ID --territory TERRITORIES --confirm and rerun, or set --start-date after each existing offer's end date."
+	hint := "Delete each overlapping offer and rerun: " + strings.Join(deletes, ", ") + "."
+	if len(endings) > 0 {
+		hint += " Or set the row's start date on or after the existing offer's end date: " + strings.Join(endings, ", ") + "."
+	}
+	recovery := "Rows overlap existing introductory offers in the same territory. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun, or, when the existing offer has an end date, set the row's start date on or after it."
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err:  shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"),
 		Hint: hint,
