@@ -41,6 +41,35 @@ func withDoubleDashFlagName(message string) string {
 	return message[:loc[1]] + "-" + message[loc[1]:]
 }
 
+var goFlagParseErrorValue = regexp.MustCompile(`^invalid value ("(?:[^"\\]|\\.)*") for flag --([^\s:]+): parse error$`)
+
+// withDurationFlagHint replaces the standard flag package's generic parse
+// error for a duration flag with the form the flag accepts.
+func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
+	match := goFlagParseErrorValue.FindStringSubmatch(message)
+	if match == nil || flagSet == nil {
+		return message
+	}
+	f := flagSet.Lookup(match[2])
+	if f == nil {
+		return message
+	}
+	getter, ok := f.Value.(flag.Getter)
+	if !ok {
+		return message
+	}
+	if _, ok := getter.Get().(time.Duration); !ok {
+		return message
+	}
+	example := "30s"
+	if value, err := strconv.Unquote(match[1]); err == nil {
+		if _, err := strconv.ParseUint(value, 10, 64); err == nil {
+			example = value + "s"
+		}
+	}
+	return strings.TrimSuffix(message, "parse error") + "use a duration with a unit, such as " + example + " or 15m"
+}
+
 var emitTelemetry = telemetry.EmitWithContext
 
 // Run executes the CLI using the provided args (not including argv[0]) and version string.
@@ -232,7 +261,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		} else if strings.HasPrefix(badFlagSyntax, "bad flag syntax:") {
 			fmt.Fprintf(d.IO.ErrOut, "Error: %s\nFor help:\n  asc --help\n", shared.SanitizeTerminal(badFlagSyntax))
 		} else {
-			printParseFailure(d.IO.ErrOut, parseErr, parseOutput.String(), analysis, parseFailureHelpCommand(root, args, parseOutput.owner))
+			printParseFailure(d.IO.ErrOut, parseErr, parseOutput.String(), parseOutput.flagSet, analysis, parseFailureHelpCommand(root, args, parseOutput.owner))
 		}
 		// Every non-help error returned by command-tree parsing is invalid usage,
 		// including NoExecError cases that do not write flag output.
@@ -693,7 +722,7 @@ func markLeadingSearchFlagTerminator(root *ffcli.Command, args []string) []strin
 	return args
 }
 
-func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, analysis invocationAnalysis, commandName string) {
+func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, flagSet *flag.FlagSet, analysis invocationAnalysis, commandName string) {
 	if !analysis.unknownFlag || !isUnknownFlagParseFailure(parseErr, parseOutput) {
 		if parseOutput != "" {
 			firstLine, _, _ := strings.Cut(strings.TrimSpace(parseOutput), "\n")
@@ -701,7 +730,7 @@ func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, ana
 				fmt.Fprintf(
 					stderr,
 					"Error: %s\nFor help:\n  %s --help\n",
-					shared.SanitizeTerminal(withDoubleDashFlagName(firstLine)),
+					shared.SanitizeTerminal(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet)),
 					commandName,
 				)
 			}
@@ -759,17 +788,20 @@ func emitImmediateTelemetry(
 
 type parseOutputBuffer struct {
 	bytes.Buffer
-	owner string
+	owner   string
+	flagSet *flag.FlagSet
 }
 
 type scopedParseWriter struct {
-	output *parseOutputBuffer
-	owner  string
+	output  *parseOutputBuffer
+	owner   string
+	flagSet *flag.FlagSet
 }
 
 func (w scopedParseWriter) Write(data []byte) (int, error) {
 	if len(data) > 0 {
 		w.output.owner = w.owner
+		w.output.flagSet = w.flagSet
 	}
 	return w.output.Write(data)
 }
@@ -791,7 +823,7 @@ func prepareFlagParsing(command *ffcli.Command, args []string, output *parseOutp
 			output:  command.FlagSet.Output(),
 		})
 		command.FlagSet.Init(command.FlagSet.Name(), flag.ContinueOnError)
-		command.FlagSet.SetOutput(scopedParseWriter{output: output, owner: strings.Join(path, " ")})
+		command.FlagSet.SetOutput(scopedParseWriter{output: output, owner: strings.Join(path, " "), flagSet: command.FlagSet})
 
 		var next *ffcli.Command
 		var remaining []string
