@@ -1368,6 +1368,15 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 			return nil, "", false, nil
 		}
 		if ok {
+			// Apple resumes a session on its default provider, which can differ
+			// from the one the session was saved with.
+			if cachedProviderID := resumed.CachedProviderID(); restoreCachedProvider && cachedProviderID != 0 && resumed.ProviderID != cachedProviderID {
+				cached := &webcore.AuthSession{ProviderID: cachedProviderID, DeveloperTeamID: resumed.DeveloperTeamID}
+				if err := restoreCachedWebProvider(ctx, d, resumed, cached, refuseProviderSwitchUnder); err != nil {
+					return nil, "", false, err
+				}
+				printSessionCacheWriteWarningWith(d, persistWebSessionFn(resumed))
+			}
 			return resumed, "cache", true, nil
 		}
 		if !cacheExpired {
