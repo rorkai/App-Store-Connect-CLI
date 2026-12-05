@@ -132,7 +132,7 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 	}
 	scope := cloudkitcore.Scope{
 		Container:   strings.TrimSpace(*f.container),
-		Environment: strings.TrimSpace(*f.environment),
+		Environment: strings.ToLower(strings.TrimSpace(*f.environment)),
 		Database:    database,
 	}
 	if f.zone != nil {

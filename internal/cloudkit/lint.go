@@ -106,6 +106,9 @@ func summarize(result asc.CloudKitSchemaDiffResult, toIsProduction bool) string 
 	if n := counts[ChangePermissionsChanged]; n > 0 {
 		clauses = append(clauses, plural(n, "permission change", "permission changes"))
 	}
+	if n := counts[ChangeUnknown]; n > 0 {
+		clauses = append(clauses, plural(n, "change asc cannot read", "changes asc cannot read"))
+	}
 	summary := strings.Join(clauses, "; ")
 	if toIsProduction {
 		summary += fmt.Sprintf("; %d breaking", len(result.BreakingChanges))

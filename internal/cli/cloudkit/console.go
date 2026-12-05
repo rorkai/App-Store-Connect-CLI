@@ -412,7 +412,7 @@ func parseEnvironmentFlag(d *shared.Deps, value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
 		return "", d.RequiredFlag("--environment")
 	}
-	env, err := cloudkitcore.ParseEnvironment(strings.ToLower(strings.TrimSpace(value)))
+	env, err := cloudkitcore.ParseEnvironment(value)
 	if err != nil {
 		return "", d.UsageError(err.Error())
 	}

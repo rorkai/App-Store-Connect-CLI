@@ -208,7 +208,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			userScope := cloudkitcore.Scope{Container: strings.TrimSpace(*container), Environment: strings.TrimSpace(*environment)}
+			userScope := cloudkitcore.Scope{Container: strings.TrimSpace(*container), Environment: strings.ToLower(strings.TrimSpace(*environment))}
 			if userScope.Container != "" {
 				if _, err := cloudkitcore.PathSegment("container", userScope.Container); err != nil {
 					return d.UsageError(err.Error())

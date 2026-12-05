@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 )
 
 // Bodies below follow responses captured from CloudKit Console's API
@@ -26,8 +29,13 @@ const (
 
 	consoleEmptyDiff       = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[],"roleOperations":[]}`
 	consoleCreateDiff      = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":false,"productionSchemaUUID":"prod-uuid-0","recordTypeOperations":[{"fields":[{"isUserCreated":true,"name":"title","operationType":"CREATE","simpleIndexes":[{"index":"QUERYABLE","operationType":"CREATE"}],"type":"stringType"}],"indexes":[{"index":{"fieldName":"title","indexType":"QUERYABLE","name":"_basicIndex_title:QUERYABLE","type":"QUERYABLE"},"name":"_basicIndex_title:QUERYABLE","operationType":"CREATE"}],"operationType":"CREATE","recordIdType":"stringType","recordTypeName":"Note","roles":[{"operationType":"CREATE","permission":"READ","roleId":0,"roleName":"_world"}]}],"roleOperations":[]}`
-	consoleDeleteFieldDiff = `{"developmentSchemaUUID":"dev-uuid-2","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[{"isUserCreated":true,"name":"body","operationType":"DELETE","simpleIndexes":[],"type":"stringType"}],"indexes":[],"operationType":"MODIFY","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
-	consoleDeleteIndexDiff = `{"developmentSchemaUUID":"dev-uuid-2","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[],"indexes":[{"name":"_basicIndex_title:SORTABLE","operationType":"DELETE"}],"operationType":"MODIFY","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
+	consoleDeleteFieldDiff = `{"developmentSchemaUUID":"dev-uuid-2","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[{"isUserCreated":true,"name":"body","operationType":"DELETE","simpleIndexes":[],"type":"stringType"}],"indexes":[],"operationType":"UPDATE","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
+	consoleDeleteIndexDiff = `{"developmentSchemaUUID":"dev-uuid-2","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[],"indexes":[{"name":"_basicIndex_title:SORTABLE","operationType":"DELETE"}],"operationType":"UPDATE","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
+	consoleIndexAddDiff    = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":false,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[{"isQueryable":true,"isSearchable":false,"isSortable":false,"isUserCreated":true,"name":"body","operationType":"UPDATE","simpleIndexes":[{"index":"QUERYABLE","operationType":"CREATE"}],"type":"stringType"}],"indexes":[{"index":{"type":"basic","fieldName":"body","indexType":"QUERYABLE","name":"_basicIndex_body:QUERYABLE"},"name":"_basicIndex_body:QUERYABLE","operationType":"CREATE"}],"operationType":"UPDATE","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
+	consoleTypeChangeDiff  = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":false,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[{"fields":[{"isUserCreated":true,"name":"body","operationType":"UPDATE","simpleIndexes":[{"index":"QUERYABLE","operationType":"CREATE"}],"type":"int64Type"}],"indexes":[{"name":"_basicIndex_body:QUERYABLE","operationType":"CREATE"}],"operationType":"UPDATE","recordIdType":"stringType","recordTypeName":"Note","roles":[]}],"roleOperations":[]}`
+	consoleUnknownOpDiff   = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":false,"productionSchemaUUID":"prod-uuid-1","recordTypeOperations":[],"roleOperations":[],"zoneOperations":[{"operationType":"CREATE","zoneName":"Shared"}]}`
+	consoleDeployedDiff    = `{"developmentSchemaUUID":"dev-uuid-1","isDeployedToProd":true,"productionSchemaUUID":"prod-uuid-2","recordTypeOperations":[],"roleOperations":[]}`
+	consoleNoteSchema      = "DEFINE SCHEMA\n\n    RECORD TYPE Note (\n        \"___recordID\"   REFERENCE QUERYABLE,\n        body            %s,\n        GRANT READ TO \"_world\"\n    );\n"
 	consoleUnauthenticated = `{"code":401,"message":"authentication-failed","reason":"There was a problem with your request.","requestUuid":"0b4f3c2a-9a51-4d7e-8c2e-3c1d2f4e5a6b"}`
 )
 
@@ -111,22 +119,41 @@ func requestLines(got []consoleRequest) []string {
 func TestCloudKitSchemaDeploy(t *testing.T) {
 	diffPath := "GET " + consoleContainerPath + "/schema/diff"
 	promotePath := "POST " + consoleContainerPath + "/schema/dev-uuid-1/promote"
+	devExport := "GET " + consoleContainerPath + "/environments/DEVELOPMENT/schema/export"
+	prodExport := "GET " + consoleContainerPath + "/environments/PRODUCTION/schema/export"
 	for _, tc := range []struct {
 		name         string
 		args         []string
 		diffs        []string
+		devType      string
 		wantRequests []string
 		wantCode     int
 		wantStdout   []string
 		wantStderr   string
 	}{
 		{
-			name:         "dry run is the default without confirm",
+			name:         "neither dry run nor confirm prints the plan and requires confirm",
 			diffs:        []string{consoleCreateDiff},
-			wantRequests: []string{diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport},
+			wantCode:     rootcmd.ExitUsage,
+			wantStdout:   []string{`"dryRun":true`, `"deployed":false`, `"kind":"recordTypeAdded"`},
+			wantStderr:   "--confirm is required",
+		},
+		{
+			name:         "dry run wins over confirm",
+			args:         []string{"--dry-run", "--confirm"},
+			diffs:        []string{consoleCreateDiff},
+			wantRequests: []string{diffPath, devExport, prodExport},
 			wantCode:     rootcmd.ExitSuccess,
 			wantStdout:   []string{`"dryRun":true`, `"deployed":false`, `"from":"development","to":"production"`, `"changes":[{"recordType":"Note","kind":"recordTypeAdded","severity":"nonBreaking","detail":"record type only in development"}]`, `"breakingChanges":[]`},
 			wantStderr:   "Dry run: pass --confirm to deploy 1 change(s) to production.",
+		},
+		{
+			name:         "up to date without flags exits 0",
+			diffs:        []string{consoleEmptyDiff},
+			wantRequests: []string{diffPath},
+			wantCode:     rootcmd.ExitSuccess,
+			wantStdout:   []string{`"hasChanges":false`},
 		},
 		{
 			name:         "up to date never promotes",
@@ -140,7 +167,7 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 			name:         "confirm promotes the development schema and verifies production",
 			args:         []string{"--confirm"},
 			diffs:        []string{consoleCreateDiff, consoleEmptyDiff},
-			wantRequests: []string{diffPath, promotePath, diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport, promotePath, diffPath},
 			wantCode:     rootcmd.ExitSuccess,
 			wantStdout:   []string{`"deployed":true`, `"verified":true`, `"dryRun":false`},
 		},
@@ -148,16 +175,16 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 			name:         "confirm fails when production still differs",
 			args:         []string{"--confirm"},
 			diffs:        []string{consoleCreateDiff, consoleCreateDiff},
-			wantRequests: []string{diffPath, promotePath, diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport, promotePath, diffPath},
 			wantCode:     rootcmd.ExitError,
 			wantStdout:   []string{`"deployed":true`, `"verified":false`},
-			wantStderr:   "production still differs from development by 1 change(s)",
+			wantStderr:   "CloudKit does not show development schema dev-uuid-1 in production (production schema prod-uuid-0, 1 operation(s) left)",
 		},
 		{
 			name:         "a deleted field is refused even with confirm",
 			args:         []string{"--confirm"},
 			diffs:        []string{consoleDeleteFieldDiff},
-			wantRequests: []string{diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport},
 			wantCode:     rootcmd.ExitError,
 			wantStdout:   []string{`"breakingChanges":[{"recordType":"Note","field":"body","kind":"fieldRemoved","severity":"breaking"`},
 			wantStderr:   "refusing to deploy to production: Apple does not allow fieldRemoved Note.body in production",
@@ -166,14 +193,43 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 			name:         "fail-on-breaking refuses a deleted index in a dry run",
 			args:         []string{"--fail-on-breaking"},
 			diffs:        []string{consoleDeleteIndexDiff},
-			wantRequests: []string{diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport},
 			wantCode:     rootcmd.ExitError,
 			wantStderr:   "--fail-on-breaking and 1 breaking change(s): indexRemoved Note.title",
 		},
 		{
+			name:         "an index added to an existing field deploys",
+			args:         []string{"--confirm"},
+			diffs:        []string{consoleIndexAddDiff, consoleDeployedDiff},
+			devType:      "STRING QUERYABLE",
+			wantRequests: []string{diffPath, devExport, prodExport, promotePath, diffPath},
+			wantCode:     rootcmd.ExitSuccess,
+			wantStdout:   []string{`"changes":[{"recordType":"Note","field":"body","kind":"indexAdded","severity":"nonBreaking","detail":"QUERYABLE"}]`, `"breakingChanges":[]`, `"deployed":true`, `"verified":true`},
+		},
+		{
+			name:         "a field type change is refused",
+			args:         []string{"--confirm"},
+			diffs:        []string{consoleTypeChangeDiff},
+			devType:      "INT64 QUERYABLE",
+			wantRequests: []string{diffPath, devExport, prodExport},
+			wantCode:     rootcmd.ExitError,
+			wantStdout:   []string{`{"recordType":"Note","field":"body","kind":"fieldTypeChanged","severity":"breaking","detail":"STRING -\u003e INT64"}`},
+			wantStderr:   "Apple does not allow fieldTypeChanged Note.body in production",
+		},
+		{
+			name:         "an operation asc cannot read is refused, not up to date",
+			args:         []string{"--confirm"},
+			diffs:        []string{consoleUnknownOpDiff},
+			wantRequests: []string{diffPath, devExport, prodExport},
+			wantCode:     rootcmd.ExitError,
+			wantStdout:   []string{`"hasChanges":true`, `"kind":"unknown","severity":"breaking","detail":"Apple's diff has 1 zoneOperations"`},
+			wantStderr:   "asc cannot read 1 change(s) in Apple's diff",
+		},
+		{
 			name:         "a deleted index is only reported without fail-on-breaking",
+			args:         []string{"--dry-run"},
 			diffs:        []string{consoleDeleteIndexDiff},
-			wantRequests: []string{diffPath},
+			wantRequests: []string{diffPath, devExport, prodExport},
 			wantCode:     rootcmd.ExitSuccess,
 			wantStdout:   []string{`{"recordType":"Note","field":"title","kind":"indexRemoved","severity":"breaking","detail":"SORTABLE"}`},
 		},
@@ -181,7 +237,14 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCloudKitEnv(t)
 			seedConsoleSession(t)
-			routes := map[string][]string{diffPath: tc.diffs, promotePath: {`{}`}}
+			devType := tc.devType
+			if devType == "" {
+				devType = "STRING"
+			}
+			routes := map[string][]string{
+				diffPath: tc.diffs, promotePath: {`{}`},
+				devExport: {fmt.Sprintf(consoleNoteSchema, devType)}, prodExport: {fmt.Sprintf(consoleNoteSchema, "STRING")},
+			}
 			transport, got := consoleFake(t, routes, nil)
 			args := append([]string{"cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--output", "json"}, tc.args...)
 			stdout, stderr, code := runCloudKit(t, transport, "", args...)
@@ -206,17 +269,180 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 	}
 }
 
+func TestCloudKitSchemaDeployPlanShowsTheSchemaDiff(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	diffPath := "GET " + consoleContainerPath + "/schema/diff"
+	devExport := "GET " + consoleContainerPath + "/environments/DEVELOPMENT/schema/export"
+	prodExport := "GET " + consoleContainerPath + "/environments/PRODUCTION/schema/export"
+	development := "DEFINE SCHEMA\n\n    RECORD TYPE Note (\n        \"___recordID\"   REFERENCE,\n        body            STRING QUERYABLE,\n        GRANT READ TO \"_world\"\n    );\n"
+	production := fmt.Sprintf(consoleNoteSchema, "STRING")
+	transport, _ := consoleFake(t, map[string][]string{diffPath: {consoleIndexAddDiff}, devExport: {development}, prodExport: {production}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--dry-run", "--output", "json")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d; stderr = %q", code, stderr)
+	}
+	var got asc.CloudKitSchemaDiffResult
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("stdout = %q: %v", stdout, err)
+	}
+	want, err := cloudkitcore.DiffSchemas(t.Context(), "development", "production", development, production, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want.AddedLines == 0 || len(want.Warnings) == 0 {
+		t.Fatalf("fixture has no line changes or warnings: %+v", want)
+	}
+	if got.AddedLines != want.AddedLines || got.RemovedLines != want.RemovedLines || got.UnifiedDiff != want.UnifiedDiff || !slices.Equal(got.Warnings, want.Warnings) {
+		t.Fatalf("deploy plan = +%d/-%d %q %v, schema diff = +%d/-%d %q %v", got.AddedLines, got.RemovedLines, got.UnifiedDiff, got.Warnings, want.AddedLines, want.RemovedLines, want.UnifiedDiff, want.Warnings)
+	}
+}
+
+func TestCloudKitSchemaDeployPromotesOnceWhenVerifyIsRejected(t *testing.T) {
+	diffPath := consoleContainerPath + "/schema/diff"
+	promotePath := consoleContainerPath + "/schema/dev-uuid-1/promote"
+	for _, tc := range []struct {
+		name       string
+		renewed    bool
+		wantCode   int
+		wantStdout []string
+	}{
+		{"renewed session verifies without promoting again", true, rootcmd.ExitSuccess, []string{`"deployed":true`, `"verified":true`}},
+		{"expired session still prints the receipt", false, rootcmd.ExitAuth, []string{`"deployed":true`, `"verified":false`, `"error":"deployed, but could not verify production: CloudKit Console session for ` + consoleTestAppleID + ` expired"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			diffs, promotes := 0, 0
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Host + " " + req.URL.Path {
+				case "api.icloud.apple.com " + diffPath:
+					diffs++
+					switch {
+					case diffs == 1:
+						return cloudKitJSONResponse(http.StatusOK, consoleCreateDiff), nil
+					case diffs == 2 || !tc.renewed:
+						return cloudKitJSONResponse(http.StatusUnauthorized, consoleUnauthenticated), nil
+					}
+					return cloudKitJSONResponse(http.StatusOK, consoleDeployedDiff), nil
+				case "api.icloud.apple.com " + promotePath:
+					promotes++
+					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
+				case "api.icloud.apple.com " + consoleContainerPath + "/environments/DEVELOPMENT/schema/export", "api.icloud.apple.com " + consoleContainerPath + "/environments/PRODUCTION/schema/export":
+					return cloudKitJSONResponse(http.StatusOK, fmt.Sprintf(consoleNoteSchema, "STRING")), nil
+				case "api.icloud.apple.com /users/current":
+					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
+				case "icloud.developer.apple.com /dashboard/":
+					if tc.renewed {
+						return cloudKitJSONResponse(http.StatusOK, "<html>dashboard</html>"), nil
+					}
+					resp := cloudKitJSONResponse(http.StatusFound, "")
+					resp.Header.Set("Location", "https://idmsa.apple.com/IDMSWebAuth/signin")
+					return resp, nil
+				case "idmsa.apple.com /IDMSWebAuth/signin":
+					return cloudKitJSONResponse(http.StatusOK, "<html>sign in</html>"), nil
+				}
+				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				return nil, nil
+			})
+			stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--confirm", "--output", "json")
+			if code != tc.wantCode {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, tc.wantCode, stderr)
+			}
+			if promotes != 1 {
+				t.Fatalf("promote sent %d times, want exactly once", promotes)
+			}
+			for _, want := range tc.wantStdout {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %q, want %q", stdout, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCloudKitSchemaDeployPromoteOutcomes(t *testing.T) {
+	diffPath := consoleContainerPath + "/schema/diff"
+	promotePath := consoleContainerPath + "/schema/dev-uuid-1/promote"
+	for _, tc := range []struct {
+		name         string
+		promote      []int
+		wantPromotes int
+		wantCode     int
+		wantStdout   []string
+		wantStderr   string
+	}{
+		{"a 401 renews the session and promotes once more", []int{http.StatusUnauthorized, http.StatusOK}, 2, rootcmd.ExitSuccess, []string{`"deployed":true`, `"verified":true`}, ""},
+		{"a redirect is an unknown outcome and is not retried", []int{http.StatusFound}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "asc cloudkit schema diff --container iCloud.com.example.app --from development --to production"},
+		{"a 5xx is an unknown outcome", []int{http.StatusBadGateway}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "may or may not have reached production"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			diffs, promotes := 0, 0
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Host + " " + req.URL.Path {
+				case "api.icloud.apple.com " + diffPath:
+					diffs++
+					if diffs == 1 {
+						return cloudKitJSONResponse(http.StatusOK, consoleCreateDiff), nil
+					}
+					return cloudKitJSONResponse(http.StatusOK, consoleDeployedDiff), nil
+				case "api.icloud.apple.com " + promotePath:
+					status := tc.promote[min(promotes, len(tc.promote)-1)]
+					promotes++
+					switch status {
+					case http.StatusOK:
+						return cloudKitJSONResponse(status, `{}`), nil
+					case http.StatusUnauthorized:
+						return cloudKitJSONResponse(status, consoleUnauthenticated), nil
+					}
+					resp := cloudKitJSONResponse(status, "")
+					resp.Header.Set("Location", "https://idmsa.apple.com/IDMSWebAuth/signin")
+					return resp, nil
+				case "api.icloud.apple.com " + consoleContainerPath + "/environments/DEVELOPMENT/schema/export", "api.icloud.apple.com " + consoleContainerPath + "/environments/PRODUCTION/schema/export":
+					return cloudKitJSONResponse(http.StatusOK, fmt.Sprintf(consoleNoteSchema, "STRING")), nil
+				case "api.icloud.apple.com /users/current":
+					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
+				case "icloud.developer.apple.com /dashboard/":
+					return cloudKitJSONResponse(http.StatusOK, "<html>dashboard</html>"), nil
+				}
+				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				return nil, nil
+			})
+			stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--confirm", "--output", "json")
+			if code != tc.wantCode {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, tc.wantCode, stderr)
+			}
+			if promotes != tc.wantPromotes {
+				t.Fatalf("promote sent %d times, want %d", promotes, tc.wantPromotes)
+			}
+			for _, want := range tc.wantStdout {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %q, want %q", stdout, want)
+				}
+			}
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
+			}
+		})
+	}
+}
+
 func TestCloudKitSchemaDeployRefusedUnderReadOnly(t *testing.T) {
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
 	diffPath := "GET " + consoleContainerPath + "/schema/diff"
-	transport, got := consoleFake(t, map[string][]string{diffPath: {consoleCreateDiff}}, nil)
+	devExport := "GET " + consoleContainerPath + "/environments/DEVELOPMENT/schema/export"
+	prodExport := "GET " + consoleContainerPath + "/environments/PRODUCTION/schema/export"
+	export := []string{fmt.Sprintf(consoleNoteSchema, "STRING")}
+	transport, got := consoleFake(t, map[string][]string{diffPath: {consoleCreateDiff}, devExport: export, prodExport: export}, nil)
 	_, stderr, code := runCloudKit(t, transport, "", "--read-only", "cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--confirm")
 	if code != rootcmd.ExitReadOnly {
 		t.Fatalf("exit code = %d, want %d; stderr = %q", code, rootcmd.ExitReadOnly, stderr)
 	}
-	if lines := requestLines(*got); !slices.Equal(lines, []string{diffPath}) {
-		t.Fatalf("requests = %q, want only the diff", lines)
+	if lines := requestLines(*got); !slices.Equal(lines, []string{diffPath, devExport, prodExport}) {
+		t.Fatalf("requests = %q, want only reads", lines)
 	}
 }
 
@@ -513,7 +739,6 @@ func TestCloudKitConsoleUsageErrors(t *testing.T) {
 		want string
 	}{
 		{"deploy needs a container", []string{"schema", "deploy"}, "--container is required"},
-		{"dry run and confirm conflict", []string{"schema", "deploy", "--container", "C", "--dry-run", "--confirm"}, "--dry-run and --confirm are mutually exclusive"},
 		{"history needs an environment", []string{"schema", "history", "--container", "C"}, "--environment is required"},
 		{"unknown environment", []string{"admin", "roles", "--container", "C", "--environment", "staging"}, "--environment must be development or production"},
 		{"unknown metric", []string{"telemetry", "--container", "C", "--environment", "production", "--metric", "cpu"}, "--metric must be one of:"},

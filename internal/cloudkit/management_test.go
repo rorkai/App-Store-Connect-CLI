@@ -136,7 +136,7 @@ func TestParseEnvironmentSendsUppercase(t *testing.T) {
 	for _, tc := range []struct{ in, want, wantErr string }{
 		{in: "development", want: "DEVELOPMENT"},
 		{in: "production", want: "PRODUCTION"},
-		{in: "DEVELOPMENT", wantErr: "--environment must be development or production"},
+		{in: " Production ", want: "PRODUCTION"},
 		{in: "staging", wantErr: "--environment must be development or production"},
 	} {
 		got, err := ParseEnvironment(tc.in)

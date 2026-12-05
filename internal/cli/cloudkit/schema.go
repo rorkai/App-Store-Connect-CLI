@@ -176,7 +176,7 @@ Examples:
 			}
 			return d.PrintOutput(&asc.CloudKitSchemaExportResult{
 				Container:   target.containerID(),
-				Environment: strings.TrimSpace(*environment),
+				Environment: strings.ToLower(strings.TrimSpace(*environment)),
 				Out:         written,
 				Bytes:       len(data),
 			}, format, *output.Pretty)
@@ -504,7 +504,7 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			if *failOnBreaking && toAPI != "PRODUCTION" {
 				return d.UsageError("--fail-on-breaking requires " + toFlag + " production")
 			}
-			fromLabel := strings.TrimSpace(fromValue)
+			fromLabel := strings.ToLower(strings.TrimSpace(fromValue))
 			var fromSchema []byte
 			if fileMode {
 				if fromLabel, fromSchema, err = readSchemaFlag(d, *filePath); err != nil {
@@ -526,7 +526,7 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			if err != nil {
 				return explainError(err)
 			}
-			result, err := cloudkitcore.DiffSchemas(reqCtx, fromLabel, strings.TrimSpace(toValue), string(fromSchema), string(toSchema), toAPI == "PRODUCTION")
+			result, err := cloudkitcore.DiffSchemas(reqCtx, fromLabel, strings.ToLower(strings.TrimSpace(toValue)), string(fromSchema), string(toSchema), toAPI == "PRODUCTION")
 			if err != nil {
 				return err
 			}
