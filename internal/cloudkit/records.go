@@ -272,6 +272,9 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 		if r.RecordName == "" {
 			return nil, fmt.Errorf("record[%d]: recordName is required", i)
 		}
+		if r.RecordName == "." || r.RecordName == ".." {
+			return nil, fmt.Errorf("record[%d]: recordName must not be %q or %q", i, ".", "..")
+		}
 		if _, dup := seen[r.RecordName]; dup {
 			return nil, fmt.Errorf("duplicate recordName %q", r.RecordName)
 		}
@@ -291,6 +294,9 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 			if json.Unmarshal(value, &dict) == nil {
 				_, hasValue := dict["value"]
 				_, hasFile := dict["file"]
+				if _, isAsset := AssetFilePath(value); hasFile && !isAsset {
+					return nil, fmt.Errorf(`record %q field %q: only an asset field, {"type": "ASSETID", "file": PATH}, can name a file`, r.RecordName, name)
+				}
 				if hasValue || hasFile {
 					continue
 				}

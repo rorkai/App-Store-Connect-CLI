@@ -31,7 +31,7 @@ func AssetFilePath(raw json.RawMessage) (string, bool) {
 	if json.Unmarshal(raw, &dict) != nil || dict.File == nil {
 		return "", false
 	}
-	return *dict.File, dict.Type == "ASSETID" || dict.Type == "assetType" || dict.Type == ""
+	return *dict.File, dict.Type == "ASSETID" || dict.Type == "assetType"
 }
 
 // uploadAssetFields uploads the asset files among fields with upload and

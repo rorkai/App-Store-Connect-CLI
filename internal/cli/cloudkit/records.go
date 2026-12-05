@@ -692,8 +692,8 @@ bare value. Web Services infers the type of a bare value; with a user token
 strings are sent as strings, integers as INT64, other numbers as DOUBLE, true
 and false as 1 and 0, and lists of those as lists.
 
-An asset field is {"type": "ASSETID", "file": PATH}, with PATH relative to
-the records file, or --asset FIELD=PATH for a file with one record. Assets go
+An asset field is {"type": "ASSETID", "file": PATH}, with PATH inside the
+records file's directory, or --asset FIELD=PATH for a file with one record. Assets go
 to the public database only: CloudKit encrypts private and shared database
 assets with keys only a device has. asc checks
 every asset file (at most 250 MB) before any request, uploads it when the

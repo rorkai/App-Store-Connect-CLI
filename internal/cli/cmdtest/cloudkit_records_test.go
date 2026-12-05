@@ -1365,9 +1365,11 @@ func TestCloudKitRecordsUpsertUploadsAssetFiles(t *testing.T) {
 }
 
 func TestCloudKitRecordsUpsertChecksAssetFilesBeforeAnyRequest(t *testing.T) {
+	const outsideFile = `{"recordName":"n1","recordType":"Note","fields":{"cover":{"type":"ASSETID","file":"OUTSIDE"}}}`
 	for _, tc := range []struct {
 		name    string
 		size    int64
+		record  string
 		extra   []string
 		wantErr string
 	}{
@@ -1375,10 +1377,23 @@ func TestCloudKitRecordsUpsertChecksAssetFilesBeforeAnyRequest(t *testing.T) {
 		{name: "missing file", size: -1, wantErr: "cover.png: no such file\n"},
 		{name: "over the size limit", size: 250<<20 + 1, wantErr: "limited to 262144000 bytes"},
 		{name: "private database", size: 4, extra: []string{"--database", "private"}, wantErr: "asc uploads assets only to the public database"},
+		{name: "absolute path", size: 4, record: outsideFile, wantErr: "must stay inside the records file's directory; pass a file elsewhere with --asset cover=PATH"},
+		{name: "parent path", size: 4, record: strings.Replace(outsideFile, "OUTSIDE", "../OUTSIDE", 1), wantErr: "must stay inside the records file's directory"},
+		{name: "file on a field without an asset type", size: 4, record: `{"recordName":"n1","recordType":"Note","fields":{"title":{"value":"hello","file":"cover.png"}}}`, wantErr: `field "title": only an asset field`},
+		{name: "dot-dot record name", size: 4, record: `{"recordName":"..","recordType":"Note","fields":{"title":"x"}}`, wantErr: `recordName must not be "." or ".."`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupCloudKitUserToken(t)
 			dir := t.TempDir()
+			secret := filepath.Join(t.TempDir(), "id_ed25519")
+			if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			record := `{"recordName":"n1","recordType":"Note","fields":{"cover":{"type":"ASSETID","file":"cover.png"}}}`
+			if tc.record != "" {
+				record = strings.Replace(tc.record, "../OUTSIDE", filepath.Join("..", filepath.Base(filepath.Dir(secret)), "id_ed25519"), 1)
+				record = strings.Replace(record, "OUTSIDE", secret, 1)
+			}
 			if tc.size >= 0 {
 				f, err := os.Create(filepath.Join(dir, "cover.png"))
 				if err != nil {
@@ -1390,7 +1405,7 @@ func TestCloudKitRecordsUpsertChecksAssetFilesBeforeAnyRequest(t *testing.T) {
 				_ = f.Close()
 			}
 			path := filepath.Join(dir, "records.json")
-			if err := os.WriteFile(path, []byte(`[{"recordName":"n1","recordType":"Note","fields":{"cover":{"type":"ASSETID","file":"cover.png"}}}]`), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte("["+record+"]"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fake := &ckUserFake{respond: func(ckCall, int) (int, string) {
@@ -1403,7 +1418,7 @@ func TestCloudKitRecordsUpsertChecksAssetFilesBeforeAnyRequest(t *testing.T) {
 				}
 				return
 			}
-			if code == rootcmd.ExitSuccess || !strings.Contains(stderr, tc.wantErr) || len(fake.calls) != 0 {
+			if code != rootcmd.ExitUsage || !strings.Contains(stderr, tc.wantErr) || len(fake.calls) != 0 {
 				t.Fatalf("exit %d, stderr %q, calls %d; want %q before any request", code, stderr, len(fake.calls), tc.wantErr)
 			}
 		})
