@@ -1,6 +1,7 @@
 package cloudkit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 const (
@@ -48,26 +50,39 @@ func NewManagementClient(token string, transport http.RoundTripper, after func(t
 	}
 }
 
-// get sends GET path?query and decodes the 2xx body into out. It retries 429
-// and 503 responses up to maxRetries times, waiting for Apple's
-// retryAfterSeconds or Retry-After, and returns the error at once when Apple
-// asks for a longer wait than maxRetryDelay.
+// get sends GET path?query and decodes the 2xx body into out.
 func (c *ManagementClient) get(ctx context.Context, path string, query url.Values, out any) error {
 	requestURL := managementBaseURL + path
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
 	}
+	data, err := c.do(ctx, http.MethodGet, requestURL, "application/json", "", nil)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("decode CloudKit response: %w", err)
+	}
+	return nil
+}
+
+// do sends method requestURL with body and returns the 2xx body. It refuses a
+// mutating method in read-only mode before sending anything. It retries 429
+// and 503 responses up to maxRetries times, waiting for Apple's
+// retryAfterSeconds or Retry-After, and returns the error at once when Apple
+// asks for a longer wait than maxRetryDelay.
+func (c *ManagementClient) do(ctx context.Context, method, requestURL, accept, contentType string, body []byte) ([]byte, error) {
+	if err := readonly.Check(ctx, method, readonly.Target(requestURL)); err != nil {
+		return nil, err
+	}
 	for attempt := 0; ; attempt++ {
-		data, retryAfter, err := c.send(ctx, requestURL)
+		data, retryAfter, err := c.send(ctx, method, requestURL, accept, contentType, body)
 		if err == nil {
-			if err := json.Unmarshal(data, out); err != nil {
-				return fmt.Errorf("decode CloudKit response: %w", err)
-			}
-			return nil
+			return data, nil
 		}
 		apiErr, ok := errors.AsType[*APIError](err)
 		if !ok || (apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusServiceUnavailable) || attempt == maxRetries {
-			return err
+			return nil, err
 		}
 		delay := retryAfter
 		if apiErr.RetryAfterSeconds > 0 {
@@ -77,23 +92,30 @@ func (c *ManagementClient) get(ctx context.Context, path string, query url.Value
 			delay = fallbackBackoff << attempt
 		}
 		if delay > maxRetryDelay {
-			return err
+			return nil, err
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return nil, ctx.Err()
 		case <-c.after(delay):
 		}
 	}
 }
 
-func (c *ManagementClient) send(ctx context.Context, requestURL string) ([]byte, time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
+func (c *ManagementClient) send(ctx context.Context, method, requestURL, accept, contentType string, body []byte) ([]byte, time.Duration, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
 	if err != nil {
 		return nil, 0, fmt.Errorf("create CloudKit request: %w", err)
 	}
 	req.Header.Set(managementTokenHeader, c.token)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("CloudKit request failed: %w", err)
