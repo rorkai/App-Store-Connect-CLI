@@ -518,6 +518,13 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			wantStderr:   `Internal group "QA" (group-1) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal`,
 			wantFailure:  true,
 		},
+		{
+			name:         "other 422 after the external group was added",
+			groupInput:   "group-1,group-2",
+			internalResp: asctest.JSON(http.StatusUnprocessableEntity, stateBody),
+			wantStderr:   "Beta groups group-2 were already added to build build-1. Rerunning the same command is safe",
+			wantFailure:  true,
+		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			fixture := (&addGroupsDiagnosticsFixture{reg: asctest.NewRegistry(t), groupInput: testCase.groupInput}).

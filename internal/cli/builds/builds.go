@@ -140,7 +140,17 @@ readiness, the command stops without sending that request.`,
 						)
 					}
 				default:
-					return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err)
+					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err)
+					if len(addResult.AddedGroupIDs) == 0 {
+						return err
+					}
+					rerun := "Rerunning the same command is safe, because App Store Connect accepts adding a group the build already has."
+					if *submit {
+						rerun += " The beta app review was not submitted."
+					}
+					fmt.Fprintf(d.IO.ErrOut, "Beta groups %s were already added to build %s. %s\n",
+						shared.SanitizeTerminal(strings.Join(addResult.AddedGroupIDs, ", ")), buildID, rerun)
+					return shared.WithJSONRecoveryHint(err, "The other beta groups were already added to the build. "+rerun)
 				}
 			}
 
