@@ -74,7 +74,7 @@ func TestTestFlightBetaTestersAddOutput(t *testing.T) {
 	}
 }
 
-func TestTestFlightBetaTestersAddSendsRelationshipsInOneCreate(t *testing.T) {
+func TestTestFlightBetaTestersAddCreateRelationships(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "100ms")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	t.Setenv("ASC_APP_ID", "")
@@ -101,10 +101,10 @@ func TestTestFlightBetaTestersAddSendsRelationshipsInOneCreate(t *testing.T) {
 			want:         `{` + groups + `}`,
 		},
 		{
-			name:         "groups and builds",
+			name:         "groups and builds create with groups, then attach builds",
 			args:         []string{"--app", "app-1", "--group", "Beta", "--build-id", "build-1, build-2,build-1"},
-			wantRequests: []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/builds/build-2/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters"},
-			want:         `{` + groups + `,` + builds + `}`,
+			wantRequests: []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/builds/build-2/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"},
+			want:         `{` + groups + `}`,
 		},
 		{
 			name:         "builds alone need neither a group nor an app",
@@ -137,6 +137,9 @@ func TestTestFlightBetaTestersAddSendsRelationshipsInOneCreate(t *testing.T) {
 			}
 			reg.Register(asctest.POST("/v1/betaTesters").JSONBody(`{"data":{"type":"betaTesters","attributes":{"email":"tester@example.com"},"relationships":`+test.want+`}}`),
 				asctest.JSON(http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}}`))
+			if slices.Contains(test.args, "--group") && slices.Contains(test.args, "--build-id") {
+				reg.Register(asctest.POST("/v1/betaTesters/tester-1/relationships/builds").JSONBody(`{"data":[{"type":"builds","id":"build-1"},{"type":"builds","id":"build-2"}]}`), asctest.JSON(http.StatusNoContent, ""))
+			}
 
 			args := append([]string{"testflight", "testers", "add", "--email", "tester@example.com"}, test.args...)
 			// Each response fits ASC_TIMEOUT while the complete add takes longer.
@@ -155,7 +158,7 @@ func TestTestFlightBetaTestersAddSendsRelationshipsInOneCreate(t *testing.T) {
 			var requests []string
 			for _, req := range reg.Requests() {
 				requests = append(requests, req.Method+" "+req.URL.Path)
-				if req.Method == http.MethodPost {
+				if req.Method == http.MethodPost && req.URL.Path == "/v1/betaTesters" {
 					if got := createRequestRelationships(t, req.Body); got != test.want {
 						t.Fatalf("relationships = %s, want %s", got, test.want)
 					}
@@ -165,6 +168,106 @@ func TestTestFlightBetaTestersAddSendsRelationshipsInOneCreate(t *testing.T) {
 				t.Fatalf("requests = %v, want %v", requests, test.wantRequests)
 			}
 		})
+	}
+}
+
+// Apple rejects a POST /v1/betaTesters that carries more than one
+// relationship, so a new tester with --group and --build-id is created in its
+// groups first and the builds are attached afterwards. When that attach fails,
+// rerunning the same command must finish the job.
+func TestTestFlightBetaTestersAddGroupAndBuildRerunAfterFailedBuildAttach(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var requests []string
+	groupCreated, testerCreated, inGroup, onBuild, failAttach := false, false, false, false, true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, req.Method+" "+req.URL.Path)
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		status, response := http.StatusOK, ""
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/builds/build-1/relationships/app":
+			response = `{"data":{"type":"apps","id":"app-1"}}`
+		case "GET /v1/apps/app-1/betaGroups":
+			response = `{"data":[]}`
+			if groupCreated {
+				response = `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Friends & testers","isInternalGroup":false}}]}`
+			}
+		case "POST /v1/betaGroups":
+			groupCreated = true
+			status, response = http.StatusCreated, `{"data":{"type":"betaGroups","id":"group-1","attributes":{"name":"Friends & testers","isInternalGroup":false}}}`
+		case "GET /v1/betaTesters":
+			response = `{"data":[]}`
+			if testerCreated {
+				response = `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}]}`
+			}
+		case "POST /v1/betaTesters":
+			var relationships map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(createRequestRelationships(t, body)), &relationships); err != nil {
+				t.Error(err)
+			}
+			if len(relationships) > 1 {
+				status, response = http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR","title":"There is a problem with the request entity","detail":"Only one relationship should be included when creating betaTesters"}]}`
+				break
+			}
+			_, inGroup = relationships["betaGroups"]
+			testerCreated = true
+			status, response = http.StatusCreated, `{"data":{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}}`
+		case "POST /v1/betaTesters/tester-1/relationships/builds":
+			if failAttach {
+				failAttach = false
+				status, response = http.StatusUnprocessableEntity, `{"errors":[{"status":"422","code":"ENTITY_ERROR","title":"Build cannot be assigned","detail":"Build cannot be assigned"}]}`
+				break
+			}
+			onBuild = true
+			status = http.StatusNoContent
+		case "GET /v1/betaTesters/tester-1/relationships/betaGroups":
+			response = `{"data":[]}`
+			if inGroup {
+				response = `{"data":[{"type":"betaGroups","id":"group-1"}]}`
+			}
+		case "GET /v1/builds/build-1/relationships/individualTesters":
+			response = `{"data":[]}`
+			if onBuild {
+				response = `{"data":[{"type":"betaTesters","id":"tester-1"}]}`
+			}
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			status = http.StatusBadRequest
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, response)
+	}))
+	t.Cleanup(server.Close)
+
+	args := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--first-name", "Tester", "--create-missing-groups", "--group", "Friends & testers", "--build-id", "build-1", "--output", "json"}
+
+	stdout, stderr, code := runWithDeps(t, stubServerClient(t, server), args...)
+	wantRequests := []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "POST /v1/betaGroups", "POST /v1/betaTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
+	if code == 0 || stdout != "" || !slices.Equal(requests, wantRequests) {
+		t.Fatalf("first run: code=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
+	}
+	for _, want := range []string{"tester tester-1 was created, but attaching build(s) build-1 failed", "Rerun the same command"} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("first run stderr = %q, want it to contain %q", stderr, want)
+		}
+	}
+
+	requests = nil
+	stdout, stderr, code = runWithDeps(t, stubServerClient(t, server), args...)
+	wantRequests = []string{"GET /v1/builds/build-1/relationships/app", "GET /v1/apps/app-1/betaGroups", "GET /v1/betaTesters", "GET /v1/betaTesters/tester-1/relationships/betaGroups", "GET /v1/builds/build-1/relationships/individualTesters", "POST /v1/betaTesters/tester-1/relationships/builds"}
+	if code != 0 || !strings.Contains(stdout, `"id":"tester-1"`) || !slices.Equal(requests, wantRequests) {
+		t.Fatalf("rerun: code=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
+	}
+	if want := "testers add: tester@example.com is already tester tester-1; added it to build(s) build-1\n"; stderr != want {
+		t.Fatalf("rerun stderr = %q, want %q", stderr, want)
+	}
+	if !inGroup || !onBuild {
+		t.Fatalf("tester must end in the group and on the build: inGroup=%v onBuild=%v", inGroup, onBuild)
 	}
 }
 
