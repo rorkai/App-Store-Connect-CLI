@@ -394,11 +394,10 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 			if at, err := time.Parse(time.RFC3339Nano, entry.Time); err == nil && at.Before(oldest) {
 				oldest = at
 			}
-			key := entry.RequestID + "|" + entry.Time + "|" + entry.OperationType
-			if seen[key] {
+			if seen[string(item)] {
 				continue
 			}
-			seen[key] = true
+			seen[string(item)] = true
 			added++
 			result.body.Logs = append(result.body.Logs, item)
 			result.rows = append(result.rows, []string{entry.Time, entry.OperationType, entry.OverallStatus, entry.Database, entry.Platform, entry.ExecutionTimeMs, entry.RequestID})

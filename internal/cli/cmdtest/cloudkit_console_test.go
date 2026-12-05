@@ -757,6 +757,39 @@ func TestCloudKitLogsPaginateMovesTheWindowBack(t *testing.T) {
 	}
 }
 
+func TestCloudKitLogsKeepsEntriesThatDifferOnlyOutsideTheKeyFields(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	notes := strings.Replace(consoleLogEntry("r2", "2026-12-05T15:53:14.807Z"), "_defaultZone", "Notes", 1)
+	pages := []string{
+		`{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:56:11.812Z") + `,` + consoleLogEntry("r2", "2026-12-05T15:53:14.807Z") + `,` + notes + `],"totalCount":3}`,
+		`{"logs":[` + notes + `,` + consoleLogEntry("r3", "2026-12-05T15:50:00.000Z") + `],"totalCount":2}`,
+	}
+	transport, _ := consoleFake(t, map[string][]string{consoleLogsRoute: pages}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "3", "--paginate", "--output", "json")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	var out struct {
+		Logs []struct {
+			RequestID string `json:"requestId"`
+			Zone      string `json:"zone"`
+		} `json:"logs"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout = %q: %v", stdout, err)
+	}
+	var got []string
+	for _, l := range out.Logs {
+		got = append(got, l.RequestID+"/"+l.Zone)
+	}
+	want := []string{"r1/_defaultZone", "r2/_defaultZone", "r2/Notes", "r3/_defaultZone"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("logs = %v, want %v", got, want)
+	}
+}
+
 func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
