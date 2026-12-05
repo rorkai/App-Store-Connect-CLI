@@ -282,6 +282,24 @@ func resumeFromPersistedSession(ctx context.Context, sess persistedSession) (*Au
 	return session, true, nil
 }
 
+// persistResumedSession saves, best effort, the cookies a resume refreshed. A
+// session Apple resumed on another provider is saved only once the caller
+// restores the cached provider, so the cache keeps its provider and team.
+func persistResumedSession(s *AuthSession) {
+	if cached := s.CachedProviderID(); cached == 0 || cached == s.ProviderID {
+		_ = PersistSession(s)
+	}
+}
+
+// CachedProviderID returns the provider the session was saved with, or 0 when
+// it was not resumed from the cache.
+func (s *AuthSession) CachedProviderID() int64 {
+	if s == nil || s.cachedSession == nil {
+		return 0
+	}
+	return s.cachedSession.ProviderID
+}
+
 // resumeCloudKitConsoleSession resumes a cached web session that CloudKit
 // Console accepts, keeping the provider it was saved with.
 func resumeCloudKitConsoleSession(ctx context.Context, client *http.Client, sess persistedSession) (*AuthSession, bool, error) {
@@ -595,8 +613,7 @@ func TryResumeSessionFromSource(ctx context.Context, username string, source Cac
 	if err != nil || !ok || resumed == nil {
 		return resumed, ok, err
 	}
-	// Best effort: persist refreshed cookies after successful session validation.
-	_ = PersistSession(resumed)
+	persistResumedSession(resumed)
 	return resumed, true, nil
 }
 
@@ -690,7 +707,6 @@ func TryResumeLastSession(ctx context.Context) (*AuthSession, bool, error) {
 	if err != nil || !ok || resumed == nil {
 		return nil, ok, err
 	}
-	// Best effort: persist refreshed cookies after successful session validation.
-	_ = PersistSession(resumed)
+	persistResumedSession(resumed)
 	return resumed, true, nil
 }
