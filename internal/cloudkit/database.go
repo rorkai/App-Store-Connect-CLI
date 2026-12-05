@@ -544,15 +544,28 @@ func (c *DatabaseClient) RecordChanges(ctx context.Context, scope Scope, changeT
 }
 
 // CheckToken lists the zones of container's private database in environment:
-// the cheapest read that proves Apple accepts the user token. Apple answers
-// 401 for getSessionUser with a user token.
-func (c *DatabaseClient) CheckToken(ctx context.Context, container, environment string) error {
+// the cheapest read that proves Apple accepts the user token. It returns the
+// token's user record name, which owns those zones. Apple answers 401 for
+// getSessionUser with a user token.
+func (c *DatabaseClient) CheckToken(ctx context.Context, container, environment string) (string, error) {
 	path, err := databasePath(Scope{Container: container, Environment: environment, Database: DatabasePrivate}, "/zones")
 	if err != nil {
-		return err
+		return "", err
 	}
-	var raw json.RawMessage
-	return c.do(ctx, http.MethodGet, path, nil, nil, &raw)
+	var body struct {
+		Zones []struct {
+			OwnerRecordName string `json:"ownerRecordName"`
+		} `json:"zones"`
+	}
+	if err := c.do(ctx, http.MethodGet, path, nil, nil, &body); err != nil {
+		return "", err
+	}
+	for _, zone := range body.Zones {
+		if zone.OwnerRecordName != "" {
+			return sanitize(zone.OwnerRecordName), nil
+		}
+	}
+	return "", nil
 }
 
 // do sends method path?query with body as JSON and decodes a 2xx body into
