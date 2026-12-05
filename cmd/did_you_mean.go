@@ -45,6 +45,33 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 		"privacy": {"asc web privacy pull --app APP_ID"},
 		"beta":    {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+
+		"app-info-localizations": {
+			"asc localizations list --app APP_ID --type app-info",
+			"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
+		},
+		"app-info-localization": {
+			"asc localizations list --app APP_ID --type app-info",
+			"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
+		},
+		"app-store-version-localizations": {
+			"asc localizations list --version VERSION_ID",
+			"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+		},
+		"app-store-version-localization": {
+			"asc localizations list --version VERSION_ID",
+			"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+		},
+		"app-store-versions":  {"asc versions list --app APP_ID", "asc versions view --version-id VERSION_ID"},
+		"app-store-version":   {"asc versions list --app APP_ID", "asc versions view --version-id VERSION_ID"},
+		"subscription-groups": {"asc subscriptions groups list --app APP_ID"},
+		"subscription-group":  {"asc subscriptions groups list --app APP_ID"},
+		"beta-groups":         {"asc testflight groups list --app APP_ID"},
+		"beta-group":          {"asc testflight groups list --app APP_ID"},
+		"beta-testers":        {"asc testflight testers list --app APP_ID"},
+		"beta-tester":         {"asc testflight testers list --app APP_ID"},
+		"in-app-purchases":    {"asc iap list --app APP_ID"},
+		"in-app-purchase":     {"asc iap list --app APP_ID"},
 	},
 	"asc age-rating": {
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
