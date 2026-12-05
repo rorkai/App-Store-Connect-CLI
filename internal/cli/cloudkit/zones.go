@@ -22,8 +22,9 @@ func zonesCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "zones",
 		ShortUsage: "asc cloudkit zones <subcommand> [flags]",
-		ShortHelp:  "List and delete CloudKit record zones.",
-		LongHelp: `List and delete record zones in a CloudKit private or shared database.
+		ShortHelp:  "List, delete and follow changes to CloudKit record zones.",
+		LongHelp: `List and delete record zones in a CloudKit private or shared database,
+and list the zones changed since a sync token.
 asc's supported credentials can't create zones; apps (or CloudKit JS with a
 signed-in user) can.
 
@@ -32,12 +33,14 @@ signed-in user) can.
 Examples:
   asc cloudkit zones list --container iCloud.com.example.app --environment development
   asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --dry-run
-  asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --confirm`,
+  asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --confirm
+  asc cloudkit zones changes --container iCloud.com.example.app --environment development`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
 			zonesListCommand(d),
 			zonesDeleteCommand(d),
+			zonesChangesCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
