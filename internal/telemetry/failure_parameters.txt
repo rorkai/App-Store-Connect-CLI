@@ -33,6 +33,7 @@
 --agreement-id
 --agreement-text
 --alcohol-tobacco-drug-use
+--alert-body
 --all
 --all-apps
 --all-devices
@@ -106,6 +107,7 @@
 --available-only
 --background-asset-id
 --background-asset-version-fields
+--badge
 --base-price
 --base-price-point
 --base-territory
@@ -214,6 +216,7 @@
 --container-file-path
 --contains-proprietary-cryptography
 --contains-third-party-cryptography
+--content-available
 --content-id
 --content-rights
 --contests
@@ -389,6 +392,8 @@
 --filter-result
 --filter-tester
 --fingerprints
+--fires-on
+--fires-once
 --first-name
 --fix
 --fix-permissions
@@ -967,6 +972,7 @@
 --social-media
 --social-media-age-restricted
 --sort
+--sound
 --source
 --source-branch
 --source-format

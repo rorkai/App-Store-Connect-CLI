@@ -237,7 +237,8 @@ carried past flag parsing on purpose, so callers keep a plain `*string`.
   team IDs for `xcodebuild`, the cached Apple Account value on
   `asc validate --apple-id`, `asc xcode install --device-id` (a local
   CoreDevice identifier), the `asc storekit` flags, which address
-  `api.storekit.apple.com` and local StoreKit configuration files, and
+  `api.storekit.apple.com` and local StoreKit configuration files, the
+  `asc cloudkit` flags, which name CloudKit containers and subscriptions, and
   `asc telemetry enable --install-id`, a switch for local telemetry state.
 - Flags whose resource type depends on another flag:
   `asc review items add --item-id` (and its `asc review items-add` alias)
@@ -428,7 +429,7 @@ self-link normalizer, unless it is comma-separated, is an identifier flag
 (`--bundle-id`, `--product-id`, `--vendor-id`, `--team-id`, credentials, and
 similar), sits under an excluded command tree (`asc web`,
 `asc versions rating-reset`, `asc ads`, `asc storekit`, `asc notarization`,
-`asc xcode`, `asc auth`), or has a reasoned entry in its exclusion list. A
+`asc cloudkit`, `asc xcode`, `asc auth`), or has a reasoned entry in its exclusion list. A
 stale exclusion also fails the test, so the list tracks the tree.
 
 ## Alternatives considered
