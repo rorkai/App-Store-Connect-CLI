@@ -46,6 +46,7 @@ Examples:
 			recordsCommand(d),
 			zonesCommand(d),
 			keysCommand(d),
+			tokensCommand(d),
 			subscriptionsCommand(d),
 			consoleCommand(d),
 			telemetryCommand(d),
