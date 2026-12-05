@@ -517,6 +517,7 @@ func TestCloudKitConsoleUsageErrors(t *testing.T) {
 		{"history needs an environment", []string{"schema", "history", "--container", "C"}, "--environment is required"},
 		{"unknown environment", []string{"admin", "roles", "--container", "C", "--environment", "staging"}, "--environment must be development or production"},
 		{"unknown metric", []string{"telemetry", "--container", "C", "--environment", "production", "--metric", "cpu"}, "--metric must be one of:"},
+		{"fixed granularity takes no window", []string{"telemetry", "--container", "C", "--environment", "production", "--granularity", "week", "--since", "2h"}, "--granularity week returns Apple's fixed window"},
 		{"since and start conflict", []string{"logs", "--container", "C", "--environment", "production", "--since", "1h", "--start", "2026-12-05T00:00:00Z"}, "--since and --start are mutually exclusive"},
 		{"logs limit bound", []string{"logs", "--container", "C", "--environment", "production", "--limit", "1001"}, "--limit must be between 1 and 1000"},
 		{"unknown log operation", []string{"logs", "--container", "C", "--environment", "production", "--operation", "RecordQuery,RecordScan"}, "--operation must be one of:"},
