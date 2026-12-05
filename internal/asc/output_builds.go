@@ -411,6 +411,10 @@ func buildExpireAllResultRows(result *BuildExpireAllResult) ([]string, [][]strin
 func buildBetaGroupsUpdateRows(result *BuildBetaGroupsUpdateResult) ([]string, [][]string) {
 	headers := []string{"Build ID", "Group IDs", "Action"}
 	rows := [][]string{{result.BuildID, strings.Join(result.GroupIDs, ", "), result.Action}}
+	if len(result.AlreadyCoveredGroupIDs) > 0 {
+		headers = append(headers, "Already Covered Group IDs")
+		rows[0] = append(rows[0], strings.Join(result.AlreadyCoveredGroupIDs, ", "))
+	}
 	return headers, rows
 }
 
