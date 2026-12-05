@@ -328,19 +328,25 @@ func (c *WebServicesClient) UpsertRecords(ctx context.Context, scope Scope, req 
 	if req.DryRun {
 		return result, nil
 	}
-	ops := make([]modifyOperation, len(plan))
-	for i, p := range plan {
-		fields, err := convertFieldTypes(p.record.Fields, databaseToWebServicesType, nil)
-		if err != nil {
-			return nil, fmt.Errorf("record %q: %w", p.record.RecordName, err)
+	ops := make([]modifyOperation, 0, len(plan))
+	for _, p := range plan {
+		fields, err := uploadAssetFields(ctx, p.record.Fields, req.OpenAsset, "ASSETID", c.assetUploader(scope, p.op.RecordType, p.op.RecordName))
+		if err == nil {
+			fields, err = convertFieldTypes(fields, databaseToWebServicesType, nil)
 		}
-		ops[i] = modifyOperation{OperationType: p.op.OperationType, Record: modifyRecord{
+		if err != nil {
+			result.Failures = append(result.Failures, asc.CloudKitRecordFailure{RecordName: p.op.RecordName, OperationType: p.op.OperationType, Reason: err.Error()})
+			continue
+		}
+		op := modifyOperation{OperationType: p.op.OperationType, Record: modifyRecord{
 			RecordName: p.op.RecordName, RecordType: p.op.RecordType, Fields: fields,
 		}}
 		if p.op.OperationType == OperationUpdate {
-			ops[i].Record.RecordChangeTag = p.op.RecordChangeTag
+			op.Record.RecordChangeTag = p.op.RecordChangeTag
 		}
+		ops = append(ops, op)
 	}
+	result.Batches = (len(ops) + batchSize - 1) / batchSize
 	err = c.modify(ctx, scope, ops, batchSize, &modifyTally{
 		batches:   &result.BatchesCompleted,
 		failures:  &result.Failures,
@@ -358,6 +364,34 @@ func (c *WebServicesClient) UpsertRecords(ctx context.Context, scope Scope, req 
 	})
 	result.Failed = len(result.Failures)
 	return result, err
+}
+
+// assetUploader returns the upload of one asset field of a record: Web
+// Services assets/upload hands out a URL, and the bytes go there.
+func (c *WebServicesClient) assetUploader(scope Scope, recordType, recordName string) func(context.Context, string, io.Reader, int64) (json.RawMessage, error) {
+	return func(ctx context.Context, field string, body io.Reader, size int64) (json.RawMessage, error) {
+		subpath := fmt.Sprintf("/database/1/%s/%s/public/assets/upload", url.PathEscape(scope.Container), url.PathEscape(scope.Environment))
+		request := map[string]any{"tokens": []map[string]string{{"recordName": recordName, "recordType": recordType, "fieldName": field}}}
+		if zone := webZoneID(scope); zone != nil {
+			request["zoneID"] = zone
+		}
+		var resp struct {
+			Tokens []struct {
+				URL string `json:"url"`
+			} `json:"tokens"`
+		}
+		if err := c.do(ctx, subpath, request, &resp); err != nil {
+			return nil, err
+		}
+		if len(resp.Tokens) != 1 {
+			return nil, fmt.Errorf("CloudKit assets/upload returned %d upload URLs for 1 asset", len(resp.Tokens))
+		}
+		return putAssetBytes(ctx, c.uploadClient(), resp.Tokens[0].URL, body, size)
+	}
+}
+
+func (c *WebServicesClient) uploadClient() *http.Client {
+	return &http.Client{Transport: c.httpClient.Transport, Timeout: asc.ResolveUploadTimeout(), CheckRedirect: refuseRedirect}
 }
 
 // DeleteRecords looks the named records up and deletes the ones that exist

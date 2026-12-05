@@ -266,7 +266,10 @@ func (c *DatabaseClient) UpsertRecords(ctx context.Context, scope Scope, req Ups
 		return result, nil
 	}
 	for i, p := range plan {
-		fields, err := convertFieldTypes(p.record.Fields, webServicesToDatabaseType, databaseValueType)
+		fields, err := uploadAssetFields(ctx, p.record.Fields, req.OpenAsset, "assetType", c.assetUploader(scope, p.op.RecordType))
+		if err == nil {
+			fields, err = convertFieldTypes(fields, webServicesToDatabaseType, databaseValueType)
+		}
 		if err != nil {
 			result.Failures = append(result.Failures, asc.CloudKitRecordFailure{RecordName: p.op.RecordName, OperationType: p.op.OperationType, Reason: err.Error()})
 			continue
@@ -310,6 +313,25 @@ func (c *DatabaseClient) UpsertRecords(ctx context.Context, scope Scope, req Ups
 	return result, nil
 }
 
+// assetUploader returns the upload of one asset field of a record:
+// createAssetUploadUrl hands out a URL, and the bytes go there.
+func (c *DatabaseClient) assetUploader(scope Scope, recordType string) func(context.Context, string, io.Reader, int64) (json.RawMessage, error) {
+	return func(ctx context.Context, field string, body io.Reader, size int64) (json.RawMessage, error) {
+		path, err := zonePath(scope, "/assetUploadUrls")
+		if err != nil {
+			return nil, err
+		}
+		var resp struct {
+			URL string `json:"url"`
+		}
+		if err := c.do(ctx, http.MethodPost, path, nil, map[string]any{"recordType": recordType, "fieldName": field, "size": size}, &resp); err != nil {
+			return nil, err
+		}
+		client := &http.Client{Transport: c.httpClient.Transport, Timeout: asc.ResolveUploadTimeout(), CheckRedirect: refuseRedirect}
+		return putAssetBytes(ctx, client, resp.URL, body, size)
+	}
+}
+
 // recordFailure records err for one record operation and reports whether the
 // run must stop: after a rejected token, or when the outcome is unknown.
 func (c *DatabaseClient) recordFailure(err error, name, operation string, failures *[]asc.CloudKitRecordFailure, unsure *int) bool {
@@ -322,7 +344,9 @@ func (c *DatabaseClient) recordFailure(err error, name, operation string, failur
 	return errors.Is(err, ErrAuth)
 }
 
-// DeleteRecords deletes the named records one deleteRecord call each. With
+// DeleteRecords looks the named records up and deletes the ones that exist,
+// one deleteRecord call each; Apple answers 204 for an absent record, so
+// absent records are reported as NOT_FOUND failures from the lookup. With
 // dryRun it only looks them up.
 func (c *DatabaseClient) DeleteRecords(ctx context.Context, scope Scope, names []string, dryRun bool) (*asc.CloudKitRecordsDeleteResult, error) {
 	recordsPath, err := zonePath(scope, "/records/")
@@ -330,16 +354,16 @@ func (c *DatabaseClient) DeleteRecords(ctx context.Context, scope Scope, names [
 		return nil, err
 	}
 	result := newDeleteResult(c.Name(), scope, "", dryRun)
+	existing, err := c.lookupExisting(ctx, scope, names)
+	if err != nil {
+		return nil, err
+	}
+	found := matchExisting(result, names, existing)
 	if dryRun {
-		existing, err := c.lookupExisting(ctx, scope, names)
-		if err != nil {
-			return nil, err
-		}
-		result.RecordNames = matchExisting(result, names, existing)
+		result.RecordNames = found
 		return result, nil
 	}
-	result.Matched = len(names)
-	for i, name := range names {
+	for i, name := range found {
 		err := c.do(ctx, http.MethodDelete, recordsPath+url.PathEscape(name), nil, nil, nil)
 		if err == nil {
 			result.Deleted++
@@ -347,7 +371,7 @@ func (c *DatabaseClient) DeleteRecords(ctx context.Context, scope Scope, names [
 			continue
 		}
 		if c.recordFailure(err, name, OperationDelete, &result.Failures, &result.NotConfirmed) {
-			result.NotSent = len(names) - i - 1
+			result.NotSent = len(found) - i - 1
 			result.Error = err.Error()
 			result.Failed = len(result.Failures)
 			return result, fmt.Errorf("CloudKit delete of record %q failed; %d record(s) failed, %d not confirmed, %d not sent: %w",
@@ -482,6 +506,54 @@ func (c *DatabaseClient) DeleteZone(ctx context.Context, scope Scope) error {
 		return err
 	}
 	return c.do(ctx, http.MethodDelete, path, nil, nil, nil)
+}
+
+// RecordChanges runs queryRecordChanges on a custom zone from changeToken
+// (empty for the start of the zone's history). With paginate it follows
+// changeToken while Apple reports moreComing and returns every result in one
+// body holding the last changeToken.
+func (c *DatabaseClient) RecordChanges(ctx context.Context, scope Scope, changeToken string, limit int, paginate bool) (json.RawMessage, error) {
+	path, err := zonePath(scope, "/changes")
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{}
+	if limit > 0 {
+		body["resultsLimit"] = limit
+	}
+	var results []json.RawMessage
+	for {
+		if changeToken != "" {
+			body["changeToken"] = changeToken
+		}
+		var raw json.RawMessage
+		if err := c.do(readonly.WithReadIntent(ctx), http.MethodPost, path, nil, body, &raw); err != nil {
+			return nil, err
+		}
+		if !paginate {
+			return raw, nil
+		}
+		var page struct {
+			RecordResults []json.RawMessage `json:"recordResults"`
+			MoreComing    bool              `json:"moreComing"`
+			ChangeToken   string            `json:"changeToken"`
+		}
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return nil, fmt.Errorf("decode CloudKit response: %w", err)
+		}
+		results = append(results, page.RecordResults...)
+		previous := changeToken
+		changeToken = page.ChangeToken
+		if !page.MoreComing || changeToken == "" || changeToken == previous {
+			if results == nil {
+				results = []json.RawMessage{}
+			}
+			if changeToken == "" {
+				changeToken = previous
+			}
+			return json.Marshal(map[string]any{"recordResults": results, "moreComing": page.MoreComing, "changeToken": changeToken})
+		}
+	}
 }
 
 // CheckToken lists the zones of container's private database in environment:

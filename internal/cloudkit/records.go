@@ -237,7 +237,8 @@ type InputRecord struct {
 
 // ParseInputRecords decodes a JSON array of records, or {"records": [...]}.
 // A field given as a bare value is wrapped as {"value": ...}; a field that is
-// already an object with a "value" key is sent as is.
+// already an object with a "value" key, or an asset file given as
+// {"type": "ASSETID", "file": PATH}, is kept as is.
 func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, error) {
 	trimmed := bytes.TrimSpace(data)
 	var records []InputRecord
@@ -283,7 +284,9 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 		for name, value := range r.Fields {
 			var dict map[string]json.RawMessage
 			if json.Unmarshal(value, &dict) == nil {
-				if _, ok := dict["value"]; ok {
+				_, hasValue := dict["value"]
+				_, hasFile := dict["file"]
+				if hasValue || hasFile {
 					continue
 				}
 			}
@@ -299,7 +302,10 @@ func ParseInputRecords(data []byte, defaultRecordType string) ([]InputRecord, er
 
 // UpsertRequest configures UpsertRecords.
 type UpsertRequest struct {
-	Records   []InputRecord
+	Records []InputRecord
+	// OpenAsset opens the asset files the records name; nil when they name
+	// none.
+	OpenAsset AssetOpener
 	Force     bool
 	DryRun    bool
 	BatchSize int
