@@ -2,18 +2,71 @@ package web
 
 import (
 	"context"
-	"os"
+	"flag"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-var cloudKitConsoleLoginFn = webcore.LoginCloudKitConsole
+// SignInFlags are the sign-in flags of `asc web auth login`.
+type SignInFlags struct {
+	noPrompt             *bool
+	appleID              *string
+	twoFactorCodeCommand *string
+	twoFactorDelivery    twoFactorDeliveryFlags
+}
+
+// BindSignInFlags binds the sign-in flags of `asc web auth login` to fs.
+func BindSignInFlags(fs *flag.FlagSet) SignInFlags {
+	return SignInFlags{
+		noPrompt:             fs.Bool("no-prompt", false, "Disable interactive password and verification-code prompts"),
+		appleID:              fs.String("apple-id", "", "Apple Account email (defaults to "+webAppleIDEnv+", then the last or only cached session)"),
+		twoFactorCodeCommand: fs.String("two-factor-code-command", "", "Shell command that prints the 2FA code to stdout if verification is required"),
+		twoFactorDelivery:    bindTwoFactorDeliveryFlags(fs),
+	}
+}
+
+// signIn signs in the way `asc web auth login` does and saves the web session.
+func (f SignInFlags) signIn(ctx context.Context, d *shared.Deps, command string, selection webcore.ProviderSelection) (*webcore.AuthSession, string, error) {
+	if err := refuseUnderWebBroker(d, command); err != nil {
+		return nil, "", err
+	}
+	preference, err := f.twoFactorDelivery.resolveWith(d)
+	if err != nil {
+		return nil, "", err
+	}
+	ctx = contextWithTwoFactorPreference(contextForWebSignIn(ctx), preference)
+	if *f.noPrompt {
+		ctx = context.WithValue(ctx, webNoPromptContextKey{}, true)
+	}
+	session, source, err := callResolveSessionForProviderSelectionWith(ctx, d, *f.appleID, "", "", *f.twoFactorCodeCommand, selection)
+	if err != nil {
+		return nil, "", classifyWebAuthLoginError(err)
+	}
+	return session, source, nil
+}
+
+// SignInCloudKitConsole signs in the way `asc web auth login` does, checking
+// the session with CloudKit Console in place of App Store Connect, and saves
+// it as the account's web session.
+func (f SignInFlags) SignInCloudKitConsole(ctx context.Context, d *shared.Deps) (*webcore.AuthSession, string, error) {
+	return f.signIn(webcore.WithCloudKitConsoleSessionCheck(ctx), d, "asc cloudkit console login", webcore.ProviderSelection{})
+}
+
+// ResolveCloudKitConsoleSession returns the account's web session once
+// CloudKit Console accepts it, signing in again the way other web commands do
+// when it expired.
+func ResolveCloudKitConsoleSession(ctx context.Context, d *shared.Deps, appleID string) (*webcore.AuthSession, string, error) {
+	if err := refuseUnderWebBroker(d, "asc cloudkit console"); err != nil {
+		return nil, "", err
+	}
+	return callResolveSessionForProviderSelectionWith(webcore.WithCloudKitConsoleSessionCheck(ctx), d, appleID, "", "", "", webcore.ProviderSelection{})
+}
 
 // CloudKitConsoleAppleID returns the Apple Account a CloudKit Console command
-// uses: the flag value, then ASC_WEB_APPLE_ID, then the only account with a
-// cached CloudKit Console or web session. It is empty when none applies.
+// uses: the flag value, then ASC_WEB_APPLE_ID, then the last or only cached
+// web session. It is empty when none applies.
 func CloudKitConsoleAppleID(flagValue string) string {
 	if appleID := strings.TrimSpace(flagValue); appleID != "" {
 		return appleID
@@ -21,39 +74,6 @@ func CloudKitConsoleAppleID(flagValue string) string {
 	if appleID := envAppleID(); appleID != "" {
 		return appleID
 	}
-	if ids, err := webcore.CloudKitConsoleAppleIDs(); err == nil && len(ids) == 1 {
-		return ids[0]
-	}
-	if appleID, err := webcore.DefaultCachedAppleID(); err == nil {
-		return strings.TrimSpace(appleID)
-	}
-	return ""
-}
-
-// SignInCloudKitConsole signs appleID in to the CloudKit Console with the
-// password from ASC_WEB_PASSWORD or a terminal prompt, and a 2FA code from the
-// terminal or twoFactorCodeCommand when Apple asks for one. The password is
-// never saved. The returned session still needs
-// webcore.FinishCloudKitConsoleSignIn.
-func SignInCloudKitConsole(ctx context.Context, d *shared.Deps, appleID, twoFactorCodeCommand string, noPrompt bool) (*webcore.AuthSession, error) {
-	ctx = contextForWebSignIn(ctx)
-	if noPrompt {
-		ctx = context.WithValue(ctx, webNoPromptContextKey{}, true)
-	}
-	password, err := readPasswordFromInput(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !webPasswordProvided(password) {
-		return nil, passwordRequiredUsageErrorWith(d)
-	}
-	command := strings.TrimSpace(twoFactorCodeCommand)
-	if command == "" {
-		command = strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))
-	}
-	session, err := loginWithOptionalTwoFactorUsing(ctx, d, "Signing in to CloudKit Console", appleID, password, "", cloudKitConsoleLoginFn, nil, nil, command)
-	if err != nil {
-		return nil, classifyWebAuthLoginError(err)
-	}
-	return session, nil
+	appleID, _ := webcore.DefaultCachedAppleID()
+	return strings.TrimSpace(appleID)
 }

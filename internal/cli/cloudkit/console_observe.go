@@ -138,7 +138,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			c, err := openConsole(d, *target.appleID)
+			c, _, err := openConsole(ctx, d, *target.appleID)
 			if err != nil {
 				return err
 			}
@@ -295,7 +295,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			c, err := openConsole(d, *target.appleID)
+			c, _, err := openConsole(ctx, d, *target.appleID)
 			if err != nil {
 				return err
 			}

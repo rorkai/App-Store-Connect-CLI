@@ -252,6 +252,9 @@ func resumeFromPersistedSession(ctx context.Context, sess persistedSession) (*Au
 		return cachedProviderMetadata(sess), false, nil
 	}
 	client := newWebHTTPClient(newSessionCookieTrackingJarWithCached(jar, &sess), http.DefaultTransport)
+	if ChecksCloudKitConsoleSession(ctx) {
+		return resumeCloudKitConsoleSession(ctx, client, sess)
+	}
 	info, err := sessionInfoFetcher(ctx, client)
 	if err != nil {
 		if isSessionInfoAuthExpired(err) {
@@ -277,6 +280,30 @@ func resumeFromPersistedSession(ctx context.Context, sess persistedSession) (*Au
 	applySessionInfo(session, info)
 	session.DeveloperTeamID = strings.TrimSpace(sess.DeveloperTeamID)
 	return session, true, nil
+}
+
+// resumeCloudKitConsoleSession resumes a cached web session that CloudKit
+// Console accepts, keeping the provider it was saved with.
+func resumeCloudKitConsoleSession(ctx context.Context, client *http.Client, sess persistedSession) (*AuthSession, bool, error) {
+	if err := ProbeCloudKitConsoleSession(ctx, client); err != nil {
+		if errors.Is(err, ErrCloudKitConsoleSessionRejected) {
+			return nil, false, ErrCachedSessionExpired
+		}
+		if ctx.Err() != nil {
+			return cachedProviderMetadata(sess), false, nil
+		}
+		return cachedProviderMetadata(sess), false, fmt.Errorf("%w: %w", ErrCachedSessionUnverified, err)
+	}
+	cached := sess
+	return &AuthSession{
+		Client:           client,
+		UserEmail:        strings.TrimSpace(sess.UserEmail),
+		ProviderID:       sess.ProviderID,
+		DeveloperTeamID:  strings.TrimSpace(sess.DeveloperTeamID),
+		cachedUpdatedAt:  sess.UpdatedAt,
+		cachedGeneration: sess.Generation,
+		cachedSession:    &cached,
+	}, true, nil
 }
 
 func cachedProviderMetadata(sess persistedSession) *AuthSession {

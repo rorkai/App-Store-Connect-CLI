@@ -149,16 +149,6 @@ type AuthSession struct {
 	twoFactorCodeRequested bool
 	twoFactorPreference    appleauth.TwoFactorPreference
 	securityKeyChallenge   *appleauth.SecurityKeyChallenge
-
-	// signInHeaders are extra headers the sign-in widget of a non-App Store
-	// Connect Apple surface sends with every sign-in and 2FA request.
-	signInHeaders http.Header
-	// skipSessionInfo leaves App Store Connect's session endpoint out of 2FA
-	// finalization, for sessions that sign in to another Apple surface.
-	skipSessionInfo bool
-	// consoleSignIn is the CloudKit Console sign-in page a pending Console
-	// sign-in finishes on.
-	consoleSignIn *cloudKitConsoleSignInPage
 }
 
 // ProviderSelection identifies the App Store Connect provider/team a web
@@ -878,6 +868,12 @@ func loginWithHTTPClient(ctx context.Context, client *http.Client, creds LoginCr
 		return nil, fmt.Errorf("srp login failed: %w", err)
 	}
 
+	if ChecksCloudKitConsoleSession(ctx) {
+		if err := ProbeCloudKitConsoleSession(ctx, client); err != nil {
+			return nil, err
+		}
+		return &AuthSession{Client: client, ServiceKey: serviceKey, UserEmail: strings.TrimSpace(creds.Username)}, nil
+	}
 	info, err := getSessionInfo(ctx, client)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session info: %w", err)
@@ -1348,7 +1344,6 @@ func signinInit(ctx context.Context, client *http.Client, username, aBase64, ser
 	req.Header.Set("X-Apple-Widget-Key", serviceKey)
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 	req.Header.Set("Accept", "application/json, text/javascript")
-	applySignInHeaders(ctx, req)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -1401,7 +1396,6 @@ func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 s
 	if strings.TrimSpace(hashcash) != "" {
 		req.Header.Set("X-Apple-HC", hashcash)
 	}
-	applySignInHeaders(ctx, req)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -1417,12 +1411,10 @@ func signinComplete(ctx context.Context, client *http.Client, username, m1, m2 s
 	}
 	if resp.StatusCode == http.StatusOK {
 		logWebAuthHTTP("signin_complete", req, resp, respBody, nil)
-		recordSignInCompletion(ctx, resp, respBody)
 		return nil
 	}
 	if resp.StatusCode == http.StatusConflict {
 		logWebAuthHTTP("signin_complete", req, resp, respBody, nil)
-		recordSignInCompletion(ctx, resp, respBody)
 		return &TwoFactorRequiredError{
 			AppleIDSessionID: strings.TrimSpace(resp.Header.Get("X-Apple-ID-Session-Id")),
 			SCNT:             strings.TrimSpace(resp.Header.Get("scnt")),
@@ -1669,9 +1661,6 @@ func appleSessionHeaders(session *AuthSession) http.Header {
 	header.Set("X-Apple-ID-Session-Id", session.AppleIDSessionID)
 	header.Set("X-Apple-Widget-Key", session.ServiceKey)
 	header.Set("scnt", session.SCNT)
-	for key, values := range session.signInHeaders {
-		header[key] = append([]string(nil), values...)
-	}
 	return header
 }
 
@@ -1886,7 +1875,10 @@ func finalizeTwoFactor(ctx context.Context, session *AuthSession) error {
 		}
 	}
 	_ = body
-	if session.skipSessionInfo {
+	if ChecksCloudKitConsoleSession(ctx) {
+		if err := ProbeCloudKitConsoleSession(ctx, session.Client); err != nil {
+			return &TwoFactorFinalizationError{Err: err}
+		}
 		return nil
 	}
 
