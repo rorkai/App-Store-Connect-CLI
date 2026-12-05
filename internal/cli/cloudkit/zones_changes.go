@@ -84,7 +84,7 @@ Examples:
 				return err
 			}
 			if format != "json" {
-				fmt.Fprintf(d.IO.ErrOut, "Sync token: %s\n", page.ChangeToken)
+				fmt.Fprintf(d.IO.ErrOut, "Sync token: %s\n", shared.SanitizeTerminal(page.ChangeToken))
 				if page.MoreComing {
 					fmt.Fprintln(d.IO.ErrOut, "More changes are available; use --paginate or pass the sync token again.")
 				}

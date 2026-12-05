@@ -379,7 +379,7 @@ Examples:
 				return err
 			}
 			if format != "json" {
-				fmt.Fprintf(d.IO.ErrOut, "Sync token: %s\n", page.ChangeToken)
+				fmt.Fprintf(d.IO.ErrOut, "Sync token: %s\n", shared.SanitizeTerminal(page.ChangeToken))
 				if page.MoreComing {
 					fmt.Fprintln(d.IO.ErrOut, "More changes are available; use --paginate or pass the sync token again.")
 				}
@@ -505,7 +505,7 @@ Examples:
 				return err
 			}
 			if result.Continuation != "" && format != "json" {
-				fmt.Fprintf(d.IO.ErrOut, "More records are available; pass --continuation-token %s for the next page, or use --paginate.\n", result.Continuation)
+				fmt.Fprintf(d.IO.ErrOut, "More records are available; pass --continuation-token %s for the next page, or use --paginate.\n", shared.SanitizeTerminal(result.Continuation))
 			}
 			return downloads.save(ctx, d, result.Records)
 		},

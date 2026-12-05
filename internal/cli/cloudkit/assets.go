@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -153,14 +154,14 @@ func downloadAssets(ctx context.Context, d *shared.Deps, records []json.RawMessa
 			errs = append(errs, fmt.Errorf("record %q field %q: %w", asset.RecordName, asset.Field, err))
 			continue
 		}
-		fmt.Fprintf(d.IO.ErrOut, "Saved %s\n", path)
+		fmt.Fprintf(d.IO.ErrOut, "Saved %s\n", shared.SanitizeTerminal(path))
 	}
 	return errors.Join(errs...)
 }
 
 func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset cloudkitcore.RecordAsset, overwrite bool) (string, error) {
 	for _, part := range []string{asset.RecordName, asset.Field} {
-		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) {
+		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, `/\`) || asc.HasInterpretedTerminalSequence(part) {
 			return "", fmt.Errorf("cannot save to a file named %q", part)
 		}
 	}
@@ -176,7 +177,7 @@ func downloadAsset(ctx context.Context, d *shared.Deps, root rootfs.Root, asset 
 	} else {
 		_, err = root.CreateNewFrom(name, body, 0o644)
 		if errors.Is(err, os.ErrExist) {
-			return "", fmt.Errorf("%s already exists; pass --overwrite to replace it", filepath.Join(root.Path(), name))
+			return "", fmt.Errorf("%s already exists; pass --overwrite to replace it", shared.SanitizeTerminal(filepath.Join(root.Path(), name)))
 		}
 	}
 	if err != nil {

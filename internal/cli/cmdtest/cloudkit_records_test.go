@@ -1270,6 +1270,32 @@ func TestCloudKitRecordsChangesPrintsTheSyncTokenAndRefusesDefaultZone(t *testin
 	}
 }
 
+// Tokens come from Apple; the stderr lines that show them must not pass
+// terminal escape sequences through.
+func TestCloudKitTokenLinesStripTerminalControls(t *testing.T) {
+	const token = `T9\u001b]0;PWNED\u0007`
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		answer string
+		want   string
+	}{
+		{name: "records changes", args: []string{"cloudkit", "records", "changes", "--zone", "Notes"}, answer: `{"changeToken":"` + token + `","moreComing":false,"recordResults":[]}`, want: "Sync token: T9]0;PWNED\n"},
+		{name: "zones changes", args: []string{"cloudkit", "zones", "changes"}, answer: `{"changeToken":"` + token + `","moreComing":false,"zones":[]}`, want: "Sync token: T9]0;PWNED\n"},
+		{name: "records query", args: []string{"cloudkit", "records", "query", "--database", "private", "--type", "Note"}, answer: `{"records":[],"continuationToken":"` + token + `"}`, want: "pass --continuation-token T9]0;PWNED for the next page"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			fake := &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, tc.answer }}
+			args := append(tc.args, "--container", "iCloud.com.example.app", "--environment", "development", "--output", "table")
+			_, stderr, code := runCloudKitRecords(t, fake, args...)
+			if code != rootcmd.ExitSuccess || !strings.Contains(stderr, tc.want) || strings.ContainsAny(stderr, "\x1b\x07") {
+				t.Fatalf("exit %d, stderr %q; want %q with no control characters", code, stderr, tc.want)
+			}
+		})
+	}
+}
+
 const ckAssetHost = "cvws.icloud-content.com"
 
 // The upload fixtures follow Web Services assets/upload and the database
@@ -1466,6 +1492,26 @@ func TestCloudKitRecordsViewDownloadsAssets(t *testing.T) {
 	_, stderr, code = runCloudKitRecords(t, transport, append(args, "--overwrite")...)
 	if got, _ := os.ReadFile(want); code != rootcmd.ExitSuccess || string(got) != png {
 		t.Fatalf("exit %d, stderr %q, file %q; want it replaced with --overwrite", code, stderr, got)
+	}
+}
+
+// A record name is Apple-supplied; one with control characters must not
+// become a directory name or reach the terminal.
+func TestCloudKitRecordsViewRefusesControlCharactersInAssetPaths(t *testing.T) {
+	setupCloudKitUserToken(t)
+	lookup := `{"recordResults":[{"type":"existing","recordName":"note-1","record":{"recordName":"\u001b]0;PWNED\u0007note","recordType":"Note","recordChangeTag":"t1","fields":{"cover":{"type":"assetType","value":{"downloadUrl":"https://` + ckAssetHost + `/B/${f}","size":3}}}}}]}`
+	api := &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, lookup }}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != ckAssetHost {
+			return api.RoundTrip(req)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"image/png"}}, Body: io.NopCloser(strings.NewReader("abc"))}, nil
+	})
+	dir := t.TempDir()
+	_, stderr, code := runCloudKitRecords(t, transport, ckDevArgs("cloudkit", "records", "view", "--database", "private", "--name", "note-1", "--download-assets", dir)...)
+	entries, _ := os.ReadDir(dir)
+	if code == rootcmd.ExitSuccess || !strings.Contains(stderr, "cannot save to a file named") || strings.ContainsAny(stderr, "\x1b\x07") || len(entries) != 0 {
+		t.Fatalf("exit %d, stderr %q, %d entries; want the asset refused with nothing written", code, stderr, len(entries))
 	}
 }
 
