@@ -16,11 +16,12 @@ import (
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 )
 
-// Key bodies follow CKDBSecretsResponse and CKDBSecretResponse of Apple's
-// cktool (ACPAPIKit) for GET and POST .../environments/{E}/secrets.
+// Key bodies follow CloudKit Console's GET .../environments/{E}/secrets
+// response, captured for a test container, and CKDBSecretResponse of Apple's
+// cktool (ACPAPIKit) for POST.
 const (
 	consoleSecretsPath = consoleContainerPath + "/environments/DEVELOPMENT/secrets"
-	consoleSecretsBody = `{"secrets":[{"secretId":"key-1","type":"publicKey","name":"CI","value":"MFkw","active":true},{"secretId":"token-1","type":"apiToken","name":"Web","value":"t","active":true}]}`
+	consoleSecretsBody = `{"secrets":[{"secretId":"key-1","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}]}`
 )
 
 func keysArgs(args ...string) []string {
@@ -48,7 +49,7 @@ func TestCloudKitKeysRequestShape(t *testing.T) {
 	if err := os.WriteFile(pubPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	created := `{"secret":{"secretId":"key-2","type":"publicKey","name":"CI","value":"MFkw","active":true}}`
+	created := `{"secret":{"secretId":"key-2","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}}`
 	for _, tc := range []struct {
 		name         string
 		args         []string
@@ -66,7 +67,7 @@ func TestCloudKitKeysRequestShape(t *testing.T) {
 			name:         "create registers the public key",
 			args:         keysArgs("create", "--name", "CI", "--public-key", pubPath),
 			wantRequests: []string{"POST " + consoleSecretsPath},
-			wantBody:     `{"name":"CI","type":"publicKey","value":"` + publicKeyValue(t, pub) + `"}`,
+			wantBody:     `{"name":"CI","type":"PUBLIC_KEY","value":"` + publicKeyValue(t, pub) + `"}`,
 			wantStdout:   `{"container":"iCloud.com.example.app","environment":"development","keyId":"key-2","name":"CI"}`,
 		},
 		{
@@ -110,7 +111,7 @@ func TestCloudKitKeysCreateGeneratesThePrivateKey(t *testing.T) {
 	seedConsoleSession(t)
 	out := filepath.Join(t.TempDir(), "ci-key.pem")
 	transport, got := consoleFake(t, map[string][]string{
-		"POST " + consoleSecretsPath: {`{"secret":{"secretId":"key-2","type":"publicKey","name":"CI","value":"MFkw","active":true}}`},
+		"POST " + consoleSecretsPath: {`{"secret":{"secretId":"key-2","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}}`},
 	}, nil)
 	_, stderr, code := runCloudKit(t, transport, "", keysArgs("create", "--name", "CI", "--out", out)...)
 	if code != rootcmd.ExitSuccess || len(*got) != 1 {
@@ -153,7 +154,7 @@ func TestCloudKitKeysErrors(t *testing.T) {
 	}{
 		{name: "create needs a key source", args: keysArgs("create", "--name", "CI"), wantCode: rootcmd.ExitUsage, wantStderr: "--public-key or --out is required"},
 		{name: "revoke needs confirm", args: keysArgs("revoke", "--key-id", "key-1"), wantCode: rootcmd.ExitUsage, wantStderr: "--confirm"},
-		{name: "revoke refuses an unknown key", args: keysArgs("revoke", "--key-id", "nope", "--confirm"), wantCode: rootcmd.ExitUsage, wantStderr: "no server-to-server key nope"},
+		{name: "revoke refuses an unknown key", args: keysArgs("revoke", "--key-id", "nope", "--confirm"), wantCode: rootcmd.ExitNotFound, wantStderr: "no server-to-server key nope"},
 		{name: "a rejected create removes the generated key", args: keysArgs("create", "--name", "CI", "--out", "KEYFILE"), status: http.StatusBadRequest, wantCode: rootcmd.ExitHTTPBadRequest, wantStderr: "bad-request", wantNoFile: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

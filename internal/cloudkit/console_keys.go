@@ -17,7 +17,7 @@ import (
 )
 
 // ServerKeyType is the CKDBSecretType of a server-to-server key.
-const ServerKeyType = "publicKey"
+const ServerKeyType = "PUBLIC_KEY"
 
 // ServerKey is the part of Apple's CKDBSecret that describes a
 // server-to-server key. SecretID is the key ID requests are signed with.

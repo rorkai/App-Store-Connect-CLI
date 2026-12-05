@@ -8,12 +8,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -102,8 +104,8 @@ func keysListCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List an environment's server-to-server keys.",
 		LongHelp: `List the server-to-server keys of a container environment.
 
-JSON output is Apple's response body unchanged; it also holds the
-environment's API tokens. The table shows only server-to-server keys.
+JSON output is Apple's response body unchanged. The table shows only
+server-to-server keys.
 
 ` + consoleSessionHelp + `
 
@@ -209,7 +211,7 @@ Examples:
 			case *overwrite && outPath == "":
 				return d.UsageError("--overwrite needs --out")
 			}
-			if err := readonly.Check(ctx, "POST", "CloudKit keys create"); err != nil {
+			if err := readonly.Check(ctx, http.MethodPost, "CloudKit keys create"); err != nil {
 				return err
 			}
 			var value string
@@ -224,6 +226,9 @@ Examples:
 					return d.InvalidInputErrorf("--public-key: %v", err)
 				}
 			} else {
+				if privatePEM, value, err = cloudkitcore.GenerateServerKey(); err != nil {
+					return err
+				}
 				if !*overwrite {
 					if reserved, err = shared.OpenNewFileNoFollow(outPath, 0o600); err != nil {
 						if errors.Is(err, os.ErrExist) {
@@ -232,9 +237,6 @@ Examples:
 						return fmt.Errorf("write private key: %w", err)
 					}
 					defer reserved.Close()
-				}
-				if privatePEM, value, err = cloudkitcore.GenerateServerKey(); err != nil {
-					return err
 				}
 			}
 			var created cloudkitcore.ServerKey
@@ -361,7 +363,7 @@ Examples:
 				return err
 			}
 			if !*dryRun {
-				if err := readonly.Check(ctx, "DELETE", "CloudKit keys revoke"); err != nil {
+				if err := readonly.Check(ctx, http.MethodDelete, "CloudKit keys revoke"); err != nil {
 					return err
 				}
 			}
@@ -378,7 +380,7 @@ Examples:
 					}
 				}
 				if !found {
-					return d.UsageErrorf("no server-to-server key %s in %s; list keys with `asc cloudkit keys list`", id, strings.ToLower(env))
+					return fmt.Errorf("no server-to-server key %s in %s; list keys with `asc cloudkit keys list`: %w", id, strings.ToLower(env), asc.ErrNotFound)
 				}
 				if *dryRun {
 					return nil
