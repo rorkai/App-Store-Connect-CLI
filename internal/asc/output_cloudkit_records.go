@@ -112,9 +112,23 @@ func cloudKitRecordsUpsertTables(r *CloudKitRecordsUpsertResult, render func([]s
 			strconv.Itoa(r.NotConfirmed), strconv.Itoa(r.NotSent), fmt.Sprintf("%d/%d", r.BatchesCompleted, r.Batches),
 		}})
 	if len(r.Operations) > 0 {
+		written := make(map[string]string, len(r.Records))
+		for _, raw := range r.Records {
+			var record struct {
+				RecordName      string `json:"recordName"`
+				RecordChangeTag string `json:"recordChangeTag"`
+			}
+			if json.Unmarshal(raw, &record) == nil && record.RecordChangeTag != "" {
+				written[record.RecordName] = record.RecordChangeTag
+			}
+		}
 		rows := make([][]string, 0, len(r.Operations))
 		for _, op := range r.Operations {
-			rows = append(rows, []string{op.RecordName, op.RecordType, op.OperationType, op.RecordChangeTag})
+			tag := op.RecordChangeTag
+			if after, ok := written[op.RecordName]; ok {
+				tag = after
+			}
+			rows = append(rows, []string{op.RecordName, op.RecordType, op.OperationType, tag})
 		}
 		render([]string{"Record Name", "Record Type", "Operation", "Change Tag"}, rows)
 	}
