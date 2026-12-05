@@ -76,9 +76,9 @@ func telemetryCommand(d *shared.Deps) *ffcli.Command {
 	target := bindConsoleTargetFlags(fs)
 	environment := bindEnvironmentFlag(fs)
 	metric := fs.String("metric", "requests", "Metric: "+sortedMetricNames())
-	since := fs.String("since", "", "Window ending now, such as 1h, 24h or 168h (default 24h)")
+	since := fs.String("since", "24h", "Window ending now, such as 1h, 24h or 168h")
 	start := fs.String("start", "", "Window start, RFC 3339 (instead of --since)")
-	end := fs.String("end", "", "Window end, RFC 3339 (default now)")
+	end := fs.String("end", "", "Window end, RFC 3339 (default: now)")
 	granularity := fs.String("granularity", "custom", "Bucketing: custom (Apple picks the bucket for the window), day, week or month")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
@@ -123,11 +123,7 @@ Examples:
 			if !slices.Contains(telemetryGranularities, grain) {
 				return d.UsageErrorf("--granularity must be one of: %s", strings.Join(telemetryGranularities, ", "))
 			}
-			window := *since
-			if strings.TrimSpace(window) == "" && strings.TrimSpace(*start) == "" {
-				window = "24h"
-			}
-			from, to, err := timeWindow(d, window, *start, *end)
+			from, to, err := timeWindow(d, sinceFlag(fs, *since), *start, *end)
 			if err != nil {
 				return err
 			}
@@ -183,31 +179,65 @@ Examples:
 
 const maxLogsPerPage = 1000
 
+// Log filter values CloudKit Console offers (GET /v1/logs/database/teams/{team}/containers/{container}/supportedTypes).
+var (
+	logOperations = []string{"AssetUploadTokenFetch", "DatabaseChanges", "RecordDelete", "RecordFetch", "RecordModify", "RecordQuery", "RecordResolveToken", "RecordSave", "ShareAccept", "ShareAccess", "ShareDecline", "ShareMetadataFetch", "SubscriptionCreate", "SubscriptionDelete", "SubscriptionFetch", "SubscriptionModify", "UserRetrieve", "WebAuthTokenFetch", "ZoneChanges", "ZoneDelete", "ZoneFetch", "ZoneModify", "ZoneSave", "Other"}
+	logStatuses   = []string{"SUCCESS", "USER_ERROR", "SERVICE_UNAVAILABLE", "SERVER_ERROR"}
+	logErrors     = []string{"ACCESS_DENIED", "BAD_REQUEST", "CONFLICT", "INTERNAL_ERROR", "NOT_FOUND", "QUOTA_EXCEEDED", "THROTTLED", "TRY_AGAIN_LATER", "VALIDATING_REFERENCE_ERROR", "ZONE_NOT_FOUND", "OTHER"}
+	logPlatforms  = []string{"iPhone", "iPad", "Mac", "Watch", "AppleTV", "HomePod", "Vision", "Other"}
+)
+
+// logFilterValues splits a comma-separated flag and maps each value to
+// Apple's spelling, ignoring case.
+func logFilterValues(d *shared.Deps, name, value string, allowed []string) ([]string, error) {
+	values := shared.SplitUniqueCSV(value)
+	for i, v := range values {
+		j := slices.IndexFunc(allowed, func(a string) bool { return strings.EqualFold(a, v) })
+		if j < 0 {
+			return nil, d.UsageErrorf("--%s must be one of: %s", name, strings.Join(allowed, ", "))
+		}
+		values[i] = allowed[j]
+	}
+	return values, nil
+}
+
 func logsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit logs", flag.ExitOnError)
 	target := bindConsoleTargetFlags(fs)
 	environment := bindEnvironmentFlag(fs)
-	since := fs.String("since", "", "Window ending now, such as 30m, 1h or 24h (default 1h)")
+	since := fs.String("since", "1h", "Window ending now, such as 30m, 1h or 24h (Apple keeps 7 days)")
 	start := fs.String("start", "", "Window start, RFC 3339 (instead of --since)")
-	end := fs.String("end", "", "Window end, RFC 3339 (default now)")
+	end := fs.String("end", "", "Window end, RFC 3339, exclusive (default: now)")
 	limit := fs.Int("limit", 100, "Maximum log entries per page (1-1000)")
 	paginate := fs.Bool("paginate", false, "Fetch every entry in the window")
+	operation := fs.String("operation", "", "Only these operations, comma-separated, such as RecordQuery,RecordModify")
+	status := fs.String("status", "", "Only these statuses, comma-separated: "+strings.Join(logStatuses, ", "))
+	errorCode := fs.String("error", "", "Only these errors, comma-separated, such as NOT_FOUND,THROTTLED")
+	platform := fs.String("platform", "", "Only these platforms, comma-separated: "+strings.Join(logPlatforms, ", "))
+	database := fs.String("database", "", "Only this database: public, private or shared")
+	zone := fs.String("zone", "", "Only this zone name")
+	user := fs.String("user", "", "Only these CloudKit user record names, comma-separated")
+	requestID := fs.String("request-id", "", "Only these request IDs, comma-separated")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "logs",
-		ShortUsage: "asc cloudkit logs --container ID --environment development|production [--since 1h] [--limit N] [--paginate]",
+		ShortUsage: "asc cloudkit logs --container ID --environment development|production [--since 1h] [--operation NAME] [--limit N] [--paginate]",
 		ShortHelp:  "Read a container's database operation logs.",
 		LongHelp: `Read the database operation logs CloudKit Console shows for a container
-environment, newest first.
+environment, newest first. Filters match CloudKit Console's log filters.
 
-JSON output is Apple's response body. With --paginate, asc pages back from
-the end of the window and returns every entry in one body.
+JSON output has Apple's log entries in logs, their count in totalCount,
+and truncated: true when the page was full, so the window may hold older
+entries. Rerun with --paginate, or with --end set to nextEnd to read the
+next page (it may repeat entries from that millisecond). With --paginate,
+asc pages back from the end of the window and returns every entry.
 
 ` + consoleSessionHelp + `
 
 Examples:
   asc cloudkit logs --container iCloud.com.example.app --environment production
-  asc cloudkit logs --container iCloud.com.example.app --environment development --since 24h --paginate --output json`,
+  asc cloudkit logs --container iCloud.com.example.app --environment production --status USER_ERROR,SERVER_ERROR --since 24h
+  asc cloudkit logs --container iCloud.com.example.app --environment development --operation RecordQuery --database public --paginate --output json`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -228,11 +258,29 @@ Examples:
 			if *limit < 1 || *limit > maxLogsPerPage {
 				return d.UsageErrorf("--limit must be between 1 and %d", maxLogsPerPage)
 			}
-			window := *since
-			if strings.TrimSpace(window) == "" && strings.TrimSpace(*start) == "" {
-				window = "1h"
+			var filter cloudkitcore.LogsFilter
+			if filter.OperationType, err = logFilterValues(d, "operation", *operation, logOperations); err != nil {
+				return err
 			}
-			from, to, err := timeWindow(d, window, *start, *end)
+			if filter.OverallStatus, err = logFilterValues(d, "status", *status, logStatuses); err != nil {
+				return err
+			}
+			if filter.Error, err = logFilterValues(d, "error", *errorCode, logErrors); err != nil {
+				return err
+			}
+			if filter.Platform, err = logFilterValues(d, "platform", *platform, logPlatforms); err != nil {
+				return err
+			}
+			if db := strings.ToLower(strings.TrimSpace(*database)); db != "" {
+				if !slices.Contains(databaseTypes, db) {
+					return d.UsageErrorf("--database must be one of: %s", strings.Join(databaseTypes, ", "))
+				}
+				filter.Database = strings.ToUpper(db)
+			}
+			filter.Zone = strings.TrimSpace(*zone)
+			filter.UserIDs = shared.SplitUniqueCSV(*user)
+			filter.RequestIDs = shared.SplitUniqueCSV(*requestID)
+			from, to, err := timeWindow(d, sinceFlag(fs, *since), *start, *end)
 			if err != nil {
 				return err
 			}
@@ -241,30 +289,48 @@ Examples:
 				return err
 			}
 			var resolved consoleTarget
-			var entries []json.RawMessage
-			var rows [][]string
-			err = c.run(ctx, func(ctx context.Context) error {
+			if err := c.run(ctx, func(ctx context.Context) error {
 				var err error
-				if resolved, err = target.resolve(ctx, d, c); err != nil {
-					return err
-				}
-				path := "/v1/logs/database" + strings.TrimPrefix(resolved.path, "/v1/database") + "/environments/" + env + "/logs2"
-				entries, rows, err = fetchLogs(ctx, c.client, path, from, to, *limit, *paginate)
+				resolved, err = target.resolve(ctx, d, c)
 				return err
-			})
+			}); err != nil {
+				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
+			}
+			path := "/v1/logs/database" + strings.TrimPrefix(resolved.path, "/v1/database") + "/environments/" + env + "/logs2"
+			page := func(window cloudkitcore.LogsWindow) (json.RawMessage, error) {
+				var raw json.RawMessage
+				err := c.run(ctx, func(ctx context.Context) error {
+					var err error
+					raw, err = c.client.Query(ctx, path, cloudkitcore.LogsQuery(*limit), window)
+					return err
+				})
+				return raw, err
+			}
+			result, err := fetchLogs(page, from, to, filter, *limit, *paginate)
 			if err != nil {
 				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
 			}
-			raw, err := json.Marshal(struct {
-				Logs       []json.RawMessage `json:"logs"`
-				TotalCount int               `json:"totalCount"`
-			}{Logs: entries, TotalCount: len(entries)})
+			raw, err := json.Marshal(result.body)
 			if err != nil {
 				return err
 			}
-			return printRaw(d, raw, format, *output.Pretty, []string{"Time", "Operation", "Status", "Database", "Platform", "Ms", "Request"}, rows)
+			if result.body.Truncated && format != "json" {
+				fmt.Fprintf(d.IO.ErrOut, "Showing the newest %d entries; the window may hold more. Use --paginate, or --end %s for the next page.\n", len(result.body.Logs), result.body.NextEnd)
+			}
+			return printRaw(d, raw, format, *output.Pretty, []string{"Time", "Operation", "Status", "Database", "Platform", "Ms", "Request"}, result.rows)
 		},
 	}
+}
+
+// sinceFlag returns --since, or "" when only its default applies and
+// --start was given.
+func sinceFlag(fs *flag.FlagSet, since string) string {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == "since" })
+	if !set && strings.TrimSpace(fs.Lookup("start").Value.String()) != "" {
+		return ""
+	}
+	return since
 }
 
 type logEntry struct {
@@ -277,30 +343,45 @@ type logEntry struct {
 	RequestID       string `json:"requestId"`
 }
 
+type logsBody struct {
+	Logs       []json.RawMessage `json:"logs"`
+	TotalCount int               `json:"totalCount"`
+	Truncated  bool              `json:"truncated"`
+	NextEnd    string            `json:"nextEnd,omitempty"`
+}
+
+type logsResult struct {
+	body logsBody
+	rows [][]string
+}
+
 // fetchLogs reads logs newest first. Apple's logs2 has no page cursor, so
 // --paginate moves the window's end back to the oldest entry of each full
-// page and drops entries it already has.
-func fetchLogs(ctx context.Context, client *cloudkitcore.ConsoleClient, path string, from, to time.Time, limit int, paginate bool) ([]json.RawMessage, [][]string, error) {
-	entries := []json.RawMessage{}
-	rows := [][]string{}
+// page and drops entries it already has. Each page gets its own timeout.
+func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from, to time.Time, filter cloudkitcore.LogsFilter, limit int, paginate bool) (logsResult, error) {
+	result := logsResult{body: logsBody{Logs: []json.RawMessage{}}, rows: [][]string{}}
 	seen := map[string]bool{}
 	for {
-		raw, err := client.Query(ctx, path, cloudkitcore.LogsQuery(limit), cloudkitcore.NewTelemetryWindow(from, to))
+		raw, err := page(cloudkitcore.NewLogsWindow(from, to, filter))
 		if err != nil {
-			return nil, nil, err
+			return logsResult{}, err
 		}
-		var page struct {
-			Logs []json.RawMessage `json:"logs"`
+		var body struct {
+			Logs       []json.RawMessage `json:"logs"`
+			TotalCount *int              `json:"totalCount"`
 		}
-		if err := json.Unmarshal(raw, &page); err != nil {
-			return nil, nil, fmt.Errorf("decode CloudKit logs: %w", err)
+		if err := json.Unmarshal(raw, &body); err != nil {
+			return logsResult{}, fmt.Errorf("decode CloudKit logs: %w", err)
 		}
 		added := 0
 		oldest := to
-		for _, item := range page.Logs {
+		for _, item := range body.Logs {
 			var entry logEntry
 			if err := json.Unmarshal(item, &entry); err != nil {
-				return nil, nil, fmt.Errorf("decode CloudKit log entry: %w", err)
+				return logsResult{}, fmt.Errorf("decode CloudKit log entry: %w", err)
+			}
+			if at, err := time.Parse(time.RFC3339Nano, entry.Time); err == nil && at.Before(oldest) {
+				oldest = at
 			}
 			key := entry.RequestID + "|" + entry.Time + "|" + entry.OperationType
 			if seen[key] {
@@ -308,18 +389,32 @@ func fetchLogs(ctx context.Context, client *cloudkitcore.ConsoleClient, path str
 			}
 			seen[key] = true
 			added++
-			entries = append(entries, item)
-			rows = append(rows, []string{entry.Time, entry.OperationType, entry.OverallStatus, entry.Database, entry.Platform, entry.ExecutionTimeMs, entry.RequestID})
-			if at, err := time.Parse(time.RFC3339Nano, entry.Time); err == nil && at.Before(oldest) {
-				oldest = at
+			result.body.Logs = append(result.body.Logs, item)
+			result.rows = append(result.rows, []string{entry.Time, entry.OperationType, entry.OverallStatus, entry.Database, entry.Platform, entry.ExecutionTimeMs, entry.RequestID})
+		}
+		full := len(body.Logs) >= limit && oldest.After(from)
+		// latestTime is exclusive: keep the oldest millisecond in the next
+		// window, since entries sharing it may not all have fit in this page.
+		next := oldest.Add(time.Millisecond)
+		if !paginate {
+			result.body.TotalCount = len(result.body.Logs)
+			if body.TotalCount != nil {
+				result.body.TotalCount = *body.TotalCount
 			}
+			if full {
+				result.body.Truncated = true
+				result.body.NextEnd = next.UTC().Format("2006-01-02T15:04:05.000Z")
+			}
+			return result, nil
 		}
-		if !paginate || len(page.Logs) < limit || added == 0 || !oldest.After(from) {
-			return entries, rows, nil
+		if !full {
+			result.body.TotalCount = len(result.body.Logs)
+			return result, nil
 		}
-		// Keep the oldest millisecond in the next window: entries sharing it
-		// may not all have fit in this page.
-		to = oldest.Add(time.Millisecond)
+		if added == 0 || !next.Before(to) {
+			return logsResult{}, fmt.Errorf("more than %d log entries share %s, so --paginate cannot page past them; rerun with a larger --limit", limit, oldest.UTC().Format(time.RFC3339Nano))
+		}
+		to = next
 	}
 }
 

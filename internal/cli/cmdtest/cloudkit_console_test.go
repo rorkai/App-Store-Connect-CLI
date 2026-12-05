@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -361,21 +362,39 @@ func TestCloudKitConsoleReadRequestShape(t *testing.T) {
 	}
 }
 
+const consoleLogsRoute = "POST /v1/logs/database/teams/TEAM123/containers/iCloud.com.example.app/environments/PRODUCTION/logs2"
+
+func consoleLogEntry(id, at string) string {
+	return `{"database":"PUBLIC","executionTimeMs":"12","interfaceType":"WEB","operationType":"RecordQuery","overallStatus":"SUCCESS","platform":"Other","requestId":"` + id + `","time":"` + at + `","userId":"_u","zone":"_defaultZone"}`
+}
+
+type timeoutTag struct{}
+
 func TestCloudKitLogsPaginateMovesTheWindowBack(t *testing.T) {
 	isolateCloudKitEnv(t)
 	seedConsoleSession(t)
-	logsPath := "POST /v1/logs/database/teams/TEAM123/containers/iCloud.com.example.app/environments/PRODUCTION/logs2"
-	entry := func(id, at string) string {
-		return `{"database":"PUBLIC","executionTimeMs":"12","interfaceType":"WEB","operationType":"RecordQuery","overallStatus":"SUCCESS","platform":"Other","requestId":"` + id + `","time":"` + at + `","userId":"_u"}`
-	}
 	pages := []string{
-		`{"logs":[` + entry("r1", "2026-12-05T15:56:11.812Z") + `,` + entry("r2", "2026-12-05T15:53:14.807Z") + `],"totalCount":2}`,
-		`{"logs":[` + entry("r2", "2026-12-05T15:53:14.807Z") + `,` + entry("r3", "2026-12-05T15:50:00.000Z") + `],"totalCount":2}`,
-		`{"logs":[` + entry("r4", "2026-12-05T15:40:00.000Z") + `],"totalCount":1}`,
+		`{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:56:11.812Z") + `,` + consoleLogEntry("r2", "2026-12-05T15:53:14.807Z") + `],"totalCount":2}`,
+		`{"logs":[` + consoleLogEntry("r2", "2026-12-05T15:53:14.807Z") + `,` + consoleLogEntry("r3", "2026-12-05T15:50:00.000Z") + `],"totalCount":2}`,
+		`{"logs":[` + consoleLogEntry("r4", "2026-12-05T15:40:00.000Z") + `],"totalCount":1}`,
 	}
-	transport, got := consoleFake(t, map[string][]string{logsPath: pages}, nil)
-	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
-		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2", "--paginate", "--output", "json")
+	transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: pages}, nil)
+	var timeouts []any
+	tagging := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		timeouts = append(timeouts, req.Context().Value(timeoutTag{}))
+		return transport.RoundTrip(req)
+	})
+	d, stdout, stderr := newTestDeps(t, nil)
+	d.HTTPTransport = func() http.RoundTripper { return tagging }
+	calls := 0
+	d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		calls++
+		return context.WithCancel(context.WithValue(ctx, timeoutTag{}, calls))
+	}
+	code := rootcmd.RunWithDeps([]string{
+		"cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2", "--paginate", "--output", "json",
+	}, "1.2.3", d)
 	if code != rootcmd.ExitSuccess {
 		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
 	}
@@ -383,22 +402,106 @@ func TestCloudKitLogsPaginateMovesTheWindowBack(t *testing.T) {
 		Logs []struct {
 			RequestID string `json:"requestId"`
 		} `json:"logs"`
-		TotalCount int `json:"totalCount"`
+		TotalCount int  `json:"totalCount"`
+		Truncated  bool `json:"truncated"`
 	}
-	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		t.Fatalf("stdout = %q: %v", stdout, err)
 	}
 	var ids []string
 	for _, l := range out.Logs {
 		ids = append(ids, l.RequestID)
 	}
-	if !slices.Equal(ids, []string{"r1", "r2", "r3", "r4"}) || out.TotalCount != 4 {
-		t.Fatalf("logs = %v (total %d), want r1..r4 once each", ids, out.TotalCount)
+	if !slices.Equal(ids, []string{"r1", "r2", "r3", "r4"}) || out.TotalCount != 4 || out.Truncated {
+		t.Fatalf("logs = %v (total %d, truncated %v), want r1..r4 once each, complete", ids, out.TotalCount, out.Truncated)
 	}
 	wantEnds := []string{"2026-12-05T16:00:00.000Z", "2026-12-05T15:53:14.808Z", "2026-12-05T15:50:00.001Z"}
 	for i, req := range *got {
-		if !strings.Contains(req.query, "limit=2") || !strings.Contains(req.body, `"startTime":"2026-12-05T15:00:00.000Z"`) || !strings.Contains(req.body, `"endTime":"`+wantEnds[i]+`"`) {
-			t.Fatalf("request %d = %+v, want limit=2 and window ending %s", i, req, wantEnds[i])
+		want := `{"earliestTime":"2026-12-05T15:00:00.000Z","latestTime":"` + wantEnds[i] + `"}`
+		if !strings.Contains(req.query, "limit=2") || req.body != want {
+			t.Fatalf("request %d = %+v, want limit=2 and body %s", i, req, want)
+		}
+	}
+	if len(timeouts) != 3 || timeouts[0] == timeouts[1] || timeouts[1] == timeouts[2] {
+		t.Fatalf("request timeouts = %v, want a fresh timeout per page", timeouts)
+	}
+}
+
+func TestCloudKitLogsReportsTruncationAndSendsFilters(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	page := `{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:56:11.812Z") + `,` + consoleLogEntry("r2", "2026-12-05T15:53:14.807Z") + `],"totalCount":2}`
+	base := []string{
+		"cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2",
+		"--operation", "recordquery,RecordModify", "--status", "user_error", "--error", "not_found", "--platform", "iphone", "--database", "private", "--zone", "Notes", "--user", "_u1,_u2", "--request-id", "r9",
+	}
+
+	transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", append(base, "--output", "json")...)
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	wantBody := `{"earliestTime":"2026-12-05T15:00:00.000Z","latestTime":"2026-12-05T16:00:00.000Z","query":{"operationType":["RecordQuery","RecordModify"],"overallStatus":["USER_ERROR"],"error":["NOT_FOUND"],"platform":["iPhone"],"database":"PRIVATE","zone":"Notes","userIds":["_u1","_u2"],"requestIds":["r9"]}}`
+	if len(*got) != 1 || (*got)[0].body != wantBody {
+		t.Fatalf("requests = %+v, want one with body %s", *got, wantBody)
+	}
+	var out struct {
+		Logs       []json.RawMessage `json:"logs"`
+		TotalCount int               `json:"totalCount"`
+		Truncated  bool              `json:"truncated"`
+		NextEnd    string            `json:"nextEnd"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout = %q: %v", stdout, err)
+	}
+	if len(out.Logs) != 2 || out.TotalCount != 2 || !out.Truncated || out.NextEnd != "2026-12-05T15:53:14.808Z" {
+		t.Fatalf("output = %+v, want 2 logs, truncated, nextEnd 2026-12-05T15:53:14.808Z", out)
+	}
+
+	transport, _ = consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+	_, stderr, code = runCloudKit(t, transport, "", append(base, "--output", "table")...)
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, "--end 2026-12-05T15:53:14.808Z") {
+		t.Fatalf("exit code = %d, stderr = %q, want a note naming the next --end", code, stderr)
+	}
+}
+
+func TestCloudKitLogsPaginateFailsWhenAPageCannotAdvance(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	page := `{"logs":[` + consoleLogEntry("r1", "2026-12-05T15:50:00.000Z") + `,` + consoleLogEntry("r2", "2026-12-05T15:50:00.000Z") + `],"totalCount":2}`
+	transport, got := consoleFake(t, map[string][]string{consoleLogsRoute: {page}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "logs", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "production", "--start", "2026-12-05T15:00:00Z", "--end", "2026-12-05T16:00:00Z", "--limit", "2", "--paginate", "--output", "json")
+	if code == rootcmd.ExitSuccess || stdout != "" || !strings.Contains(stderr, "more than 2 log entries share 2026-12-05T15:50:00Z") {
+		t.Fatalf("exit code = %d, stdout = %q, stderr = %q, want an error instead of a partial result", code, stdout, stderr)
+	}
+	if len(*got) != 2 {
+		t.Fatalf("requests = %d, want 2", len(*got))
+	}
+}
+
+func TestCloudKitTelemetryTableListsEverySeriesPoint(t *testing.T) {
+	isolateCloudKitEnv(t)
+	seedConsoleSession(t)
+	// A TOTAL_ERRORS response captured from a development container.
+	body := `{"charts":[{"type":"timeSeriesChart","endTime":"2026-12-05T17:22:30.333Z","scale":1,"series":[{"data":[{"time":"2026-12-05T15:00:00Z","value":9},{"time":"2026-12-05T16:00:00Z","value":0}],"description":"","name":"OTHER"},{"data":[{"time":"2026-12-05T15:00:00Z","value":12},{"time":"2026-12-05T16:00:00Z","value":1}],"description":"","name":"BAD_REQUEST"}],"startTime":"2026-12-04T17:22:30.333Z","style":"STACKED_BAR","timeGrain":"PT1H","title":"Errors","valueFormat":"NUMBER"}]}`
+	route := "POST /v1/chart/telemetry/database/operation/teams/TEAM123/containers/iCloud.com.example.app/environments/DEVELOPMENT"
+	transport, _ := consoleFake(t, map[string][]string{route: {body}}, nil)
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "telemetry", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID,
+		"--environment", "development", "--metric", "errors", "--output", "markdown")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	table := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{
+		"| 2026-12-05T15:00:00Z | Errors | OTHER | 9 | NUMBER |",
+		"| 2026-12-05T16:00:00Z | Errors | OTHER | 0 | NUMBER |",
+		"| 2026-12-05T15:00:00Z | Errors | BAD_REQUEST | 12 | NUMBER |",
+		"| 2026-12-05T16:00:00Z | Errors | BAD_REQUEST | 1 | NUMBER |",
+	} {
+		if !strings.Contains(table, want) {
+			t.Fatalf("stdout = %q, want row %q", stdout, want)
 		}
 	}
 }
@@ -416,6 +519,8 @@ func TestCloudKitConsoleUsageErrors(t *testing.T) {
 		{"unknown metric", []string{"telemetry", "--container", "C", "--environment", "production", "--metric", "cpu"}, "--metric must be one of:"},
 		{"since and start conflict", []string{"logs", "--container", "C", "--environment", "production", "--since", "1h", "--start", "2026-12-05T00:00:00Z"}, "--since and --start are mutually exclusive"},
 		{"logs limit bound", []string{"logs", "--container", "C", "--environment", "production", "--limit", "1001"}, "--limit must be between 1 and 1000"},
+		{"unknown log operation", []string{"logs", "--container", "C", "--environment", "production", "--operation", "RecordQuery,RecordScan"}, "--operation must be one of:"},
+		{"unknown log database", []string{"logs", "--container", "C", "--environment", "production", "--database", "cloud"}, "--database must be one of: public, private, shared"},
 		{"logout needs confirm", []string{"console", "logout"}, "--confirm is required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
