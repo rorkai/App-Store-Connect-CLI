@@ -235,6 +235,11 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
 		},
 		{
+			args:  []string{"feedback", "--help"},
+			group: "asc",
+			want:  []string{"asc testflight feedback list --app APP_ID"},
+		},
+		{
 			args:  []string{"subscriptions", "review-screenshots"},
 			group: "asc subscriptions",
 			want: []string{

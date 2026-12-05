@@ -431,6 +431,11 @@ func readFilterArgs(args []string) ([]filterPair, bool, bool) {
 			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
 				value = args[i]
+				if !bracketed && filterKeyPattern.MatchString(value) && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+					i++
+					pairs = append(pairs, filterPair{key: value, value: strings.TrimSpace(args[i])})
+					continue
+				}
 			} else {
 				value = ""
 			}

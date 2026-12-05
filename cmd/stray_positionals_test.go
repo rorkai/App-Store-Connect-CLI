@@ -175,6 +175,10 @@ func TestStrayReadVerbOnLeafSuggestsTheLeafWithoutIt(t *testing.T) {
 			args: []string{"apps", "view", "get"},
 			want: "Error: unexpected argument \"get\"\nDid you mean: asc apps view\nFor help:\n  asc apps view --help\n",
 		},
+		{
+			args: []string{"apps", "get", "6820049510", "--output", "json"},
+			want: "Error: unexpected argument \"6820049510\"\nDid you mean: asc apps view --id 6820049510\nFor help:\n  asc apps view --help\n",
+		},
 	}
 
 	for _, test := range tests {
