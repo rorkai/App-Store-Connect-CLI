@@ -45,6 +45,7 @@ Examples:
 			schemaCommand(d),
 			recordsCommand(d),
 			zonesCommand(d),
+			keysCommand(d),
 			subscriptionsCommand(d),
 			consoleCommand(d),
 			telemetryCommand(d),
