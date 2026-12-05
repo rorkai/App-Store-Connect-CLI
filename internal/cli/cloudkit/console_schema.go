@@ -126,18 +126,21 @@ Examples:
 				}
 				return fmt.Errorf("refusing to deploy to production: %s", refusal)
 			}
-			if !result.HasChanges || *dryRun || !*confirm {
+			if !result.HasChanges {
+				return printSchemaDeploy(d, result, format, *output.Pretty)
+			}
+			plan, err := planOnly(ctx, *dryRun, *confirm, true, "schema deploy")
+			if err != nil {
+				return err
+			}
+			if plan {
 				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
 					return err
 				}
-				if !result.HasChanges {
-					return nil
+				if *dryRun {
+					fmt.Fprintf(d.IO.ErrOut, "Dry run: pass --confirm to deploy %d change(s) to production.\n", len(result.Changes))
 				}
-				if !*dryRun {
-					return d.RequireConfirm(false)
-				}
-				fmt.Fprintf(d.IO.ErrOut, "Dry run: pass --confirm to deploy %d change(s) to production.\n", len(result.Changes))
-				return nil
+				return confirmRequired(d, plan, *dryRun, "deploy the development schema to production")
 			}
 			schema, err := cloudkitcore.PathSegment("schema", diff.DevelopmentSchemaUUID)
 			if err != nil {
