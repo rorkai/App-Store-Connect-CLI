@@ -59,8 +59,8 @@ change, which adds removed indexes. Both refusals apply to dry runs too, so
 CI can gate on them.
 
 With --confirm, asc sends the deploy once, then fetches the diff again and
-fails unless production now runs the development schema it deployed or
-Apple's diff is empty. The JSON receipt is printed either way, with
+fails unless production has a new schema and Apple's diff of the deployed
+development schema against it is empty. The JSON receipt is printed either way, with
 deployed, verified and error.
 
 ` + consoleSessionHelp + `
@@ -100,7 +100,7 @@ Examples:
 				if diff, err = fetchSchemaDiff(ctx, c.client, resolved.path); err != nil {
 					return err
 				}
-				if !diff.ModifiesFields() {
+				if !diff.UpdatesFields() {
 					return nil
 				}
 				if development, err = c.client.Export(ctx, resolved.path+"/environments/DEVELOPMENT/schema/export"); err != nil {
@@ -158,8 +158,8 @@ Examples:
 			switch {
 			case err != nil:
 				err = fmt.Errorf("deployed, but could not verify production: %w", explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID))
-			case after.ProductionSchemaUUID != diff.DevelopmentSchemaUUID && after.OperationCount() > 0:
-				err = fmt.Errorf("deployed, but production (schema %s) is not development schema %s and still differs by %d operation(s); run asc cloudkit schema deploy --container %s to see them", after.ProductionSchemaUUID, diff.DevelopmentSchemaUUID, after.OperationCount(), resolved.containerID)
+			case after.OperationCount() > 0 || after.DevelopmentSchemaUUID != diff.DevelopmentSchemaUUID || after.ProductionSchemaUUID == diff.ProductionSchemaUUID:
+				err = fmt.Errorf("deployed, but CloudKit does not show development schema %s in production (production schema %s, %d operation(s) left); run asc cloudkit schema deploy --container %s to see what differs", diff.DevelopmentSchemaUUID, after.ProductionSchemaUUID, after.OperationCount(), resolved.containerID)
 			default:
 				result.Verified = true
 			}

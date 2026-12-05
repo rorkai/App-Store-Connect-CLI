@@ -176,7 +176,7 @@ Examples:
 			}
 			return d.PrintOutput(&asc.CloudKitSchemaExportResult{
 				Container:   target.containerID(),
-				Environment: strings.TrimSpace(*environment),
+				Environment: strings.ToLower(strings.TrimSpace(*environment)),
 				Out:         written,
 				Bytes:       len(data),
 			}, format, *output.Pretty)
