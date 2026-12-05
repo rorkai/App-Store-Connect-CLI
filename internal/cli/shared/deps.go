@@ -111,6 +111,11 @@ func (s *IO) stdinTerminal() bool {
 	return s.StdinTTY
 }
 
+// StdinTerminal reports whether the stdin a command reads is a terminal.
+func (s *IO) StdinTerminal() bool {
+	return s.stdinTerminal()
+}
+
 // ChildStderr returns the stream a child process writes its stderr to: the
 // process stderr file itself when s.ErrOut writes to it, so a terminal stays a
 // terminal for the commands the child runs, and s.ErrOut otherwise, which then
