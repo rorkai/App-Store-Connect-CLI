@@ -23,6 +23,9 @@ const (
 	ChangePermissionsChanged = "permissionsChanged"
 	ChangeRoleAdded          = "roleAdded"
 	ChangeRoleRemoved        = "roleRemoved"
+	// ChangeUnknown is an operation in Apple's deploy diff that asc cannot
+	// read. It is breaking, so schema deploy refuses it.
+	ChangeUnknown = "unknown"
 )
 
 // Change severities.

@@ -57,21 +57,27 @@ func ContainerPath(teamID, containerID string) (string, error) {
 
 // Get sends GET path?query and returns the 2xx body.
 func (c *ConsoleClient) Get(ctx context.Context, path string, query url.Values) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodGet, path, query, nil)
+	return c.do(ctx, http.MethodGet, path, query, nil, "application/json")
+}
+
+// Export sends GET path and returns the 2xx body as is, such as an
+// environment's .ckdb schema.
+func (c *ConsoleClient) Export(ctx context.Context, path string) ([]byte, error) {
+	return c.do(ctx, http.MethodGet, path, nil, nil, "text/plain, application/json")
 }
 
 // Query sends a POST that only reads, such as a telemetry or log query, and
 // returns the 2xx body. Read-only mode lets it through.
 func (c *ConsoleClient) Query(ctx context.Context, path string, query url.Values, body any) (json.RawMessage, error) {
-	return c.do(readonly.WithReadIntent(ctx), http.MethodPost, path, query, body)
+	return c.do(readonly.WithReadIntent(ctx), http.MethodPost, path, query, body, "application/json")
 }
 
 // Post sends a POST that changes CloudKit and returns the 2xx body.
 func (c *ConsoleClient) Post(ctx context.Context, path string, query url.Values, body any) (json.RawMessage, error) {
-	return c.do(ctx, http.MethodPost, path, query, body)
+	return c.do(ctx, http.MethodPost, path, query, body, "application/json")
 }
 
-func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.Values, body any) (json.RawMessage, error) {
+func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.Values, body any, accept string) (json.RawMessage, error) {
 	requestURL := c.baseURL + path
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
@@ -91,7 +97,7 @@ func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.V
 	if err != nil {
 		return nil, fmt.Errorf("create CloudKit request: %w", err)
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("Origin", "https://icloud.developer.apple.com")
 	req.Header.Set("Referer", "https://icloud.developer.apple.com/dashboard/")
 	if body != nil {
@@ -130,6 +136,62 @@ type SchemaDiff struct {
 	IsDeployedToProd      bool                  `json:"isDeployedToProd"`
 	RecordTypeOperations  []RecordTypeOperation `json:"recordTypeOperations"`
 	RoleOperations        []RoleOperation       `json:"roleOperations"`
+	// OtherOperations counts the entries of the diff's other non-empty
+	// arrays, which asc does not model.
+	OtherOperations map[string]int `json:"-"`
+}
+
+// UnmarshalJSON decodes the diff and counts the arrays it does not model.
+func (d *SchemaDiff) UnmarshalJSON(data []byte) error {
+	type plain SchemaDiff
+	if err := json.Unmarshal(data, (*plain)(d)); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	d.OtherOperations = nil
+	for key, value := range raw {
+		if key == "recordTypeOperations" || key == "roleOperations" {
+			continue
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(value, &items) == nil && len(items) > 0 {
+			if d.OtherOperations == nil {
+				d.OtherOperations = map[string]int{}
+			}
+			d.OtherOperations[key] = len(items)
+		}
+	}
+	return nil
+}
+
+// OperationCount is the number of operations in Apple's diff; zero means
+// production matches development.
+func (d SchemaDiff) OperationCount() int {
+	n := len(d.RecordTypeOperations) + len(d.RoleOperations)
+	for _, count := range d.OtherOperations {
+		n += count
+	}
+	return n
+}
+
+// ModifiesFields reports whether the diff modifies a field of a record type
+// both environments have. Apple's operation names only the development type,
+// so Plan needs both schemas to tell a type change from an index change.
+func (d SchemaDiff) ModifiesFields() bool {
+	for _, rt := range d.RecordTypeOperations {
+		if consoleOp(rt.OperationType) != "MODIFY" {
+			continue
+		}
+		for _, f := range rt.Fields {
+			if consoleOp(f.OperationType) == "MODIFY" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RecordTypeOperation is one record type change in a SchemaDiff.
@@ -143,10 +205,18 @@ type RecordTypeOperation struct {
 
 // FieldOperation is one field change of a record type.
 type FieldOperation struct {
-	Name          string `json:"name"`
+	Name          string                 `json:"name"`
+	OperationType string                 `json:"operationType"`
+	Type          string                 `json:"type"`
+	IsUserCreated bool                   `json:"isUserCreated"`
+	SimpleIndexes []SimpleIndexOperation `json:"simpleIndexes"`
+}
+
+// SimpleIndexOperation is one index change of a field, such as
+// QUERYABLE added.
+type SimpleIndexOperation struct {
+	Index         string `json:"index"`
 	OperationType string `json:"operationType"`
-	Type          string `json:"type"`
-	IsUserCreated bool   `json:"isUserCreated"`
 }
 
 // IndexOperation is one index change of a record type.
@@ -156,6 +226,7 @@ type IndexOperation struct {
 	Index         struct {
 		FieldName string `json:"fieldName"`
 		Type      string `json:"type"`
+		IndexType string `json:"indexType"`
 	} `json:"index"`
 }
 
@@ -173,11 +244,15 @@ type RoleOperation struct {
 	OperationType string `json:"operationType"`
 }
 
+func consoleOp(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+
 // Plan describes deploying development to production in the shape of
 // asc cloudkit schema diff --from development --to production. A new record
-// type is one recordTypeAdded change, as in a .ckdb diff; a modified field
-// with no index change is reported as a field type change.
-func (d SchemaDiff) Plan() asc.CloudKitSchemaDiffResult {
+// type is one recordTypeAdded change, as in a .ckdb diff. development and
+// production are the environments' .ckdb exports; Plan reads them only to
+// compare the types of modified fields. Every operation becomes a change:
+// one asc cannot read is an unknown, breaking change.
+func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffResult {
 	result := asc.CloudKitSchemaDiffResult{
 		From:            "development",
 		To:              "production",
@@ -187,56 +262,99 @@ func (d SchemaDiff) Plan() asc.CloudKitSchemaDiffResult {
 	}
 	add := func(recordType, field, kind, detail string, breaking bool) {
 		severity := SeverityNonBreaking
-		if breaking {
+		if breaking || kind == ChangeUnknown {
 			severity = SeverityBreaking
 		}
 		result.Changes = append(result.Changes, asc.CloudKitSchemaChange{RecordType: recordType, Field: field, Kind: kind, Severity: severity, Detail: detail})
 	}
-	op := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+	unknown := func(recordType, field, what, operation string) {
+		add(recordType, field, ChangeUnknown, fmt.Sprintf("Apple's diff has %s operation %q", what, operation), true)
+	}
+	devSchema, prodSchema := parseSchema(development), parseSchema(production)
 	for _, rt := range d.RecordTypeOperations {
-		switch op(rt.OperationType) {
+		before := len(result.Changes)
+		switch consoleOp(rt.OperationType) {
 		case "CREATE":
 			add(rt.RecordTypeName, "", ChangeRecordTypeAdded, "record type only in development", false)
 			continue
 		case "DELETE":
 			add(rt.RecordTypeName, "", ChangeRecordTypeRemoved, "record type only in production", true)
 			continue
+		case "MODIFY":
+		default:
+			unknown(rt.RecordTypeName, "", "a record type", rt.OperationType)
+			continue
 		}
-		indexed := map[string]bool{}
-		for _, i := range rt.Indexes {
-			field, kind := i.Index.FieldName, i.Index.Type
-			if field == "" {
-				if name, ok := strings.CutPrefix(i.Name, "_basicIndex_"); ok {
-					field, kind, _ = strings.Cut(name, ":")
-				}
+		seen := map[string]bool{}
+		index := func(field, kind, operation string) {
+			kind = strings.ToUpper(strings.TrimSpace(kind))
+			key := field + "\x00" + kind + "\x00" + consoleOp(operation)
+			if seen[key] {
+				return
 			}
-			if kind == "" {
-				kind = i.Name
-			}
-			indexed[field] = true
-			switch op(i.OperationType) {
+			seen[key] = true
+			switch consoleOp(operation) {
 			case "CREATE":
 				add(rt.RecordTypeName, field, ChangeIndexAdded, kind, false)
 			case "DELETE":
 				add(rt.RecordTypeName, field, ChangeIndexRemoved, kind, true)
+			default:
+				unknown(rt.RecordTypeName, field, "a "+kind+" index", operation)
 			}
 		}
 		for _, f := range rt.Fields {
-			switch op(f.OperationType) {
+			switch consoleOp(f.OperationType) {
 			case "CREATE":
 				add(rt.RecordTypeName, f.Name, ChangeFieldAdded, f.Type, false)
 			case "DELETE":
 				add(rt.RecordTypeName, f.Name, ChangeFieldRemoved, "field only in production", true)
 			case "MODIFY":
-				if !indexed[f.Name] {
-					add(rt.RecordTypeName, f.Name, ChangeFieldTypeChanged, "-> "+f.Type, true)
+				devField, inDev := devSchema.recordTypes[rt.RecordTypeName][f.Name]
+				prodField, inProd := prodSchema.recordTypes[rt.RecordTypeName][f.Name]
+				switch {
+				case !inDev || !inProd:
+					add(rt.RecordTypeName, f.Name, ChangeUnknown, "Apple's diff modifies the field, and asc could not compare its types in the two environments", true)
+				case devField.typ != prodField.typ:
+					add(rt.RecordTypeName, f.Name, ChangeFieldTypeChanged, prodField.typ+" -> "+devField.typ, true)
+				case len(f.SimpleIndexes) == 0:
+					add(rt.RecordTypeName, f.Name, ChangeUnknown, "Apple's diff modifies the field without a type or index change", true)
 				}
+				for _, i := range f.SimpleIndexes {
+					index(f.Name, i.Index, i.OperationType)
+				}
+			default:
+				unknown(rt.RecordTypeName, f.Name, "a field", f.OperationType)
 			}
 		}
-		for _, p := range rt.Roles {
-			if o := op(p.OperationType); o != "" {
-				add(rt.RecordTypeName, "", ChangePermissionsChanged, fmt.Sprintf("%s: %s %s", p.RoleName, strings.ToLower(o), p.Permission), false)
+		for _, i := range rt.Indexes {
+			field, kind := i.Index.FieldName, i.Index.Type
+			if kind == "" {
+				kind = i.Index.IndexType
 			}
+			if name, ok := strings.CutPrefix(i.Name, "_basicIndex_"); ok {
+				nameField, nameKind, _ := strings.Cut(name, ":")
+				if field == "" {
+					field = nameField
+				}
+				if kind == "" {
+					kind = nameKind
+				}
+			}
+			if kind == "" {
+				kind = i.Name
+			}
+			index(field, kind, i.OperationType)
+		}
+		for _, p := range rt.Roles {
+			switch o := consoleOp(p.OperationType); o {
+			case "CREATE", "DELETE", "MODIFY":
+				add(rt.RecordTypeName, "", ChangePermissionsChanged, fmt.Sprintf("%s: %s %s", p.RoleName, strings.ToLower(o), p.Permission), false)
+			default:
+				unknown(rt.RecordTypeName, "", "a permission", p.OperationType)
+			}
+		}
+		if len(result.Changes) == before {
+			add(rt.RecordTypeName, "", ChangeUnknown, "Apple's diff modifies the record type without a field, index or permission change", true)
 		}
 	}
 	for _, r := range d.RoleOperations {
@@ -244,12 +362,17 @@ func (d SchemaDiff) Plan() asc.CloudKitSchemaDiffResult {
 		if name == "" {
 			name = r.Name
 		}
-		switch op(r.OperationType) {
+		switch consoleOp(r.OperationType) {
 		case "CREATE":
 			add("", "", ChangeRoleAdded, name, false)
 		case "DELETE":
 			add("", "", ChangeRoleRemoved, name, false)
+		default:
+			unknown("", "", "role "+name, r.OperationType)
 		}
+	}
+	for _, key := range sortedKeys(d.OtherOperations) {
+		add("", "", ChangeUnknown, fmt.Sprintf("Apple's diff has %d %s", d.OtherOperations[key], key), true)
 	}
 	changed := map[string]bool{}
 	for _, c := range result.Changes {
@@ -266,7 +389,7 @@ func (d SchemaDiff) Plan() asc.CloudKitSchemaDiffResult {
 			result.BreakingChanges = append(result.BreakingChanges, c)
 		}
 	}
-	result.HasChanges = len(result.Changes) > 0
+	result.HasChanges = d.OperationCount() > 0
 	result.Summary = summarize(result, true)
 	return result
 }

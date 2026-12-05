@@ -691,6 +691,12 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 			want:     ckCall{method: http.MethodGet, path: ckUserDBPath + "PRIVATE/zones"},
 		},
 		{
+			name:     "environment is case-insensitive",
+			args:     []string{"cloudkit", "zones", "list", "--container", "iCloud.com.example.app", "--environment", "Development", "--output", "json"},
+			response: ckUserZonesBody,
+			want:     ckCall{method: http.MethodGet, path: ckUserDBPath + "PRIVATE/zones"},
+		},
+		{
 			name: "zones delete",
 			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--name", "Notes", "--confirm"),
 			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/Notes"},

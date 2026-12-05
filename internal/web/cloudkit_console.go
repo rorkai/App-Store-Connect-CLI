@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/99designs/keyring"
 )
 
 const (
@@ -336,14 +338,17 @@ func RefreshCloudKitConsoleSession(ctx context.Context, client *http.Client) err
 }
 
 // ProbeCloudKitConsoleSession reports whether the Console API accepts the
-// client's cookies, with ErrCloudKitConsoleSessionRejected for 401 and 421.
+// client's cookies, with ErrCloudKitConsoleSessionRejected for 401, 421 and a
+// redirect, which Apple sends an expired session to its sign-in page with.
 func ProbeCloudKitConsoleSession(ctx context.Context, client *http.Client) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudKitConsoleAPIBase+"/users/current", nil)
 	if err != nil {
 		return err
 	}
 	SetCloudKitConsoleHeaders(req)
-	resp, err := client.Do(req)
+	probeClient := *client
+	probeClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := probeClient.Do(req)
 	if err != nil {
 		logWebAuthHTTP("cloudkit_console_probe", req, nil, nil, err)
 		return fmt.Errorf("CloudKit Console request failed: %w", err)
@@ -354,7 +359,7 @@ func ProbeCloudKitConsoleSession(ctx context.Context, client *http.Client) error
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return nil
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == 421:
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == 421 || (resp.StatusCode >= 300 && resp.StatusCode < 400):
 		return ErrCloudKitConsoleSessionRejected
 	}
 	return fmt.Errorf("CloudKit Console session check failed with status %d", resp.StatusCode)
@@ -432,9 +437,17 @@ func cloudKitConsoleSessionPath(username string) (string, error) {
 	return filepath.Join(dir, cloudKitConsoleSessionFilePrefix+webSessionCacheKey(username)+".json"), nil
 }
 
+// cloudKitConsoleKeyringPrefix starts the keychain item of a CloudKit
+// Console session, which is kept apart from the web session store.
+const cloudKitConsoleKeyringPrefix = "asc:cloudkit-console:"
+
+func cloudKitConsoleKeyringItem(username string) string {
+	return cloudKitConsoleKeyringPrefix + webSessionCacheKey(username)
+}
+
 // PersistCloudKitConsoleSession saves the session's Apple sign-in and Console
-// cookies in the web session cache directory, beside the account's App Store
-// Connect session, in a file of its own.
+// cookies in the backend the web session cache uses (ASC_WEB_SESSION_CACHE_BACKEND):
+// the keychain, or a file of its own in the web session cache directory.
 func PersistCloudKitConsoleSession(session *AuthSession) error {
 	if session == nil || session.Client == nil || session.Client.Jar == nil {
 		return nil
@@ -443,7 +456,8 @@ func PersistCloudKitConsoleSession(session *AuthSession) error {
 	if username == "" {
 		return fmt.Errorf("apple id is required")
 	}
-	if resolveBackendSelection().backend == sessionBackendOff {
+	selection := resolveBackendSelection()
+	if selection.backend == sessionBackendOff {
 		return fmt.Errorf("the web session cache is turned off (%s or %s); the CloudKit Console session cannot be saved", webSessionCacheEnabledEnv, webSessionBackendEnv)
 	}
 	jar := session.Client.Jar
@@ -462,10 +476,23 @@ func PersistCloudKitConsoleSession(session *AuthSession) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("failed to create session cache dir: %w", err)
-	}
 	return withSessionEntryLock(cloudKitConsoleSessionFilePrefix+webSessionCacheKey(username), func() error {
+		if selection.backend == sessionBackendKeychain {
+			err := writeCloudKitConsoleSessionToKeychain(username, raw)
+			if err == nil {
+				// The keychain now holds the session; leave no cookie file behind.
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+				return nil
+			}
+			if !selection.fallbackFile || !isKeyringUnavailable(err) {
+				return err
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return fmt.Errorf("failed to create session cache dir: %w", err)
+		}
 		tmp, err := createAndWriteSessionTempFile(path, raw)
 		if err != nil {
 			return fmt.Errorf("failed to write CloudKit Console session: %w", err)
@@ -478,7 +505,59 @@ func PersistCloudKitConsoleSession(session *AuthSession) error {
 	})
 }
 
+func writeCloudKitConsoleSessionToKeychain(username string, raw []byte) error {
+	kr, err := openSessionKeyring()
+	if err != nil {
+		return err
+	}
+	return kr.Set(keyring.Item{Key: cloudKitConsoleKeyringItem(username), Data: raw, Label: "ASC CloudKit Console Session"})
+}
+
+func readCloudKitConsoleSessionFromKeychain(username string) (persistedSession, bool, error) {
+	kr, err := openSessionKeyring()
+	if err != nil {
+		return persistedSession{}, false, err
+	}
+	item, err := kr.Get(cloudKitConsoleKeyringItem(username))
+	if err != nil {
+		if errors.Is(err, keyring.ErrKeyNotFound) {
+			return persistedSession{}, false, nil
+		}
+		return persistedSession{}, false, err
+	}
+	return decodeCloudKitConsoleSession(item.Data)
+}
+
+func decodeCloudKitConsoleSession(raw []byte) (persistedSession, bool, error) {
+	var sess persistedSession
+	if err := json.Unmarshal(raw, &sess); err != nil {
+		return persistedSession{}, false, fmt.Errorf("%w: %w", errMalformedSessionFile, err)
+	}
+	if sess.Version != webSessionCacheVersion {
+		return persistedSession{}, false, nil
+	}
+	return sess, true, nil
+}
+
 func readCloudKitConsoleSession(username string) (persistedSession, bool, error) {
+	selection := resolveBackendSelection()
+	if selection.backend == sessionBackendKeychain {
+		sess, ok, err := readCloudKitConsoleSessionFromKeychain(username)
+		if ok || (err != nil && !isKeyringUnavailable(err)) || !selection.fallbackFile {
+			return sess, ok, err
+		}
+	}
+	sess, ok, err := readCloudKitConsoleSessionFromFile(username)
+	if ok || err != nil || !selection.fallbackKeychain {
+		return sess, ok, err
+	}
+	if sess, ok, err := readCloudKitConsoleSessionFromKeychain(username); err == nil && ok {
+		return sess, true, nil
+	}
+	return persistedSession{}, false, nil
+}
+
+func readCloudKitConsoleSessionFromFile(username string) (persistedSession, bool, error) {
 	path, err := cloudKitConsoleSessionPath(username)
 	if err != nil {
 		return persistedSession{}, false, err
@@ -490,14 +569,7 @@ func readCloudKitConsoleSession(username string) (persistedSession, bool, error)
 		}
 		return persistedSession{}, false, err
 	}
-	var sess persistedSession
-	if err := json.Unmarshal(raw, &sess); err != nil {
-		return persistedSession{}, false, fmt.Errorf("%w: %w", errMalformedSessionFile, err)
-	}
-	if sess.Version != webSessionCacheVersion {
-		return persistedSession{}, false, nil
-	}
-	return sess, true, nil
+	return decodeCloudKitConsoleSession(raw)
 }
 
 // LoadCloudKitConsoleSession returns a client holding the account's cached
@@ -528,18 +600,30 @@ func LoadCloudKitConsoleSession(username string) (*AuthSession, error) {
 // CloudKitConsoleAppleIDs lists the Apple Accounts with a cached CloudKit
 // Console session.
 func CloudKitConsoleAppleIDs() ([]string, error) {
+	var ids []string
+	if resolveBackendSelection().backend == sessionBackendKeychain {
+		if kr, err := openSessionKeyring(); err == nil {
+			keys, _ := kr.Keys()
+			for _, key := range keys {
+				if !strings.HasPrefix(key, cloudKitConsoleKeyringPrefix) {
+					continue
+				}
+				if item, err := kr.Get(key); err == nil {
+					if sess, ok, _ := decodeCloudKitConsoleSession(item.Data); ok && strings.TrimSpace(sess.UserEmail) != "" {
+						ids = append(ids, strings.TrimSpace(sess.UserEmail))
+					}
+				}
+			}
+		}
+	}
 	dir, err := webSessionCacheDir()
 	if err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	var ids []string
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasPrefix(name, cloudKitConsoleSessionFilePrefix) || !strings.HasSuffix(name, ".json") {
@@ -553,7 +637,9 @@ func CloudKitConsoleAppleIDs() ([]string, error) {
 		if json.Unmarshal(raw, &sess) != nil || strings.TrimSpace(sess.UserEmail) == "" {
 			continue
 		}
-		ids = append(ids, strings.TrimSpace(sess.UserEmail))
+		if email := strings.TrimSpace(sess.UserEmail); !slices.Contains(ids, email) {
+			ids = append(ids, email)
+		}
 	}
 	return ids, nil
 }
@@ -567,13 +653,23 @@ func DeleteCloudKitConsoleSession(username string) (bool, error) {
 	}
 	var removed bool
 	err = withSessionEntryLock(cloudKitConsoleSessionFilePrefix+webSessionCacheKey(username), func() error {
-		if err := os.Remove(path); err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
+		if err := os.Remove(path); err == nil {
+			removed = true
+		} else if !os.IsNotExist(err) {
 			return err
 		}
-		removed = true
+		if selection := resolveBackendSelection(); selection.backend != sessionBackendKeychain && !selection.fallbackKeychain {
+			return nil
+		}
+		kr, err := openSessionKeyring()
+		if err != nil {
+			return ignoreUnavailableKeyringError(err)
+		}
+		if err := kr.Remove(cloudKitConsoleKeyringItem(username)); err == nil {
+			removed = true
+		} else if !errors.Is(err, keyring.ErrKeyNotFound) {
+			return err
+		}
 		return nil
 	})
 	return removed, err

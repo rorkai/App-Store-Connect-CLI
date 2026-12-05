@@ -283,7 +283,7 @@ func PathSegment(flagName, value string) (string, error) {
 // ParseEnvironment maps the CLI's --environment value to the value CloudKit
 // expects in paths. Apple answers 400 for lowercase environments.
 func ParseEnvironment(value string) (string, error) {
-	switch strings.TrimSpace(value) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "development":
 		return "DEVELOPMENT", nil
 	case "production":
