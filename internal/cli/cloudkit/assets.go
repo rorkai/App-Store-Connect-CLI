@@ -29,8 +29,11 @@ func applyAssetFiles(records []cloudkitcore.InputRecord, recordsFile string, ass
 	for _, record := range records {
 		for field, raw := range record.Fields {
 			path, ok := cloudkitcore.AssetFilePath(raw)
-			if !ok || filepath.IsAbs(path) {
+			if !ok {
 				continue
+			}
+			if !filepath.IsLocal(path) {
+				return fmt.Errorf("record %q field %q: asset file %q must stay inside the records file's directory; pass a file elsewhere with --asset %s=PATH", record.RecordName, field, path, field)
 			}
 			var value map[string]any
 			if err := json.Unmarshal(raw, &value); err != nil {
