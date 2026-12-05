@@ -91,6 +91,7 @@
 --asset-type
 --asset-video-fields
 --associations-json
+--auth
 --auto-notify
 --auto-rename
 --auto-renew-enabled
@@ -110,6 +111,7 @@
 --base-territory
 --baseline
 --batch-id
+--batch-size
 --before-earned-description
 --beta-app-review-submission-fields
 --beta-build-localization-fields
@@ -252,6 +254,7 @@
 --customer-consented
 --customer-eligibilities
 --data
+--database
 --date
 --dating-and-relationships
 --days
@@ -303,6 +306,7 @@
 --document-fields
 --domain
 --domain-id
+--download-assets
 --download-endpoint
 --download-grace
 --downloadable
@@ -379,6 +383,7 @@
 --filing-name
 --filing-number
 --filing-type
+--filter
 --filter-detail
 --filter-queue
 --filter-result
@@ -1032,6 +1037,7 @@
 --supports-sufficient-contrast
 --supports-voice-control
 --supports-voiceover
+--sync-token
 --target
 --target-subscription-id
 --target-subscription-plan-type
@@ -1162,3 +1168,4 @@
 --xcodebuild-settings-lookup
 --xcresult
 --xctestrun
+--zone

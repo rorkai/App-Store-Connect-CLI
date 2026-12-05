@@ -174,25 +174,29 @@ type authStatusCredential struct {
 	EnvVar     string `json:"envVar,omitempty"`
 	ConfigPath string `json:"configPath,omitempty"`
 	Token      string `json:"token,omitempty"`
-	// Accepted is whether Apple accepted the management token; it is absent
-	// for user tokens and when the check could not finish.
+	// Accepted is whether Apple accepted the token; it is absent for a user
+	// token without --container and when the check could not finish.
 	Accepted *bool  `json:"accepted,omitempty"`
 	Error    string `json:"error,omitempty"`
 }
 
 func authStatusCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit auth status", flag.ExitOnError)
+	container := fs.String("container", "", "Also check the user token against this iCloud container")
+	environment := fs.String("environment", "development", "Environment of --container: development or production")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "status",
-		ShortUsage: "asc cloudkit auth status [flags]",
+		ShortUsage: "asc cloudkit auth status [--container ID [--environment ENV]] [flags]",
 		ShortHelp:  "Show which CloudKit tokens resolve and whether Apple accepts them.",
 		LongHelp: `Show which CloudKit tokens resolve, where each comes from, and whether
-Apple accepts the management token (one request to list teams). Tokens are
-shown redacted.
+Apple accepts the management token (one request to list teams). With
+--container, it also checks the user token with one request that lists the
+zones of the container's private database. Tokens are shown redacted.
 
 Examples:
   asc cloudkit auth status
+  asc cloudkit auth status --container iCloud.com.example.app
   asc cloudkit auth status --output json`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -203,6 +207,17 @@ Examples:
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
 				return d.UsageError(err.Error())
+			}
+			userScope := cloudkitcore.Scope{Container: strings.TrimSpace(*container), Environment: strings.TrimSpace(*environment)}
+			if userScope.Container != "" {
+				if _, err := cloudkitcore.PathSegment("container", userScope.Container); err != nil {
+					return d.UsageError(err.Error())
+				}
+				if _, err := cloudkitcore.ParseEnvironment(userScope.Environment); err != nil {
+					return d.UsageError(err.Error())
+				}
+			} else if wasFlagSet(fs, "environment") {
+				return d.UsageError("--environment needs --container")
 			}
 			result := authStatusOutput{}
 			for _, t := range []cloudkitcore.TokenType{cloudkitcore.ManagementToken, cloudkitcore.UserToken} {
@@ -221,10 +236,13 @@ Examples:
 						entry.EnvVar = t.EnvVar()
 					}
 				}
-				if entry.Configured && t == cloudkitcore.ManagementToken {
-					client := cloudkitcore.NewManagementClient(resolved.Token, d.HTTPTransport(), d.After)
+				if entry.Configured && (t == cloudkitcore.ManagementToken || userScope.Container != "") {
 					reqCtx, cancel := d.Timeout(ctx)
-					_, err := client.ListTeams(reqCtx)
+					if t == cloudkitcore.ManagementToken {
+						_, err = cloudkitcore.NewManagementClient(resolved.Token, d.HTTPTransport(), d.After).ListTeams(reqCtx)
+					} else {
+						err = cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After).CheckToken(reqCtx, userScope.Container, userScope.Environment)
+					}
 					cancel()
 					switch {
 					case err == nil:
