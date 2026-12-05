@@ -309,6 +309,31 @@ func TestCloudKitRecordsUpsertSendsInt64Exact(t *testing.T) {
 	}
 }
 
+func TestCloudKitRecordsUpsertTableShowsChangeTagAfterWrite(t *testing.T) {
+	setupCloudKitServerKey(t)
+	file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"title":"First"}}]`)
+	fake := &ckFake{t: t, respond: func(operation string, _ int, body []byte) (int, string) {
+		if operation == "lookup" {
+			return http.StatusOK, notFoundLookup(body)
+		}
+		return http.StatusOK, createdRecords(body)
+	}}
+
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, "--confirm", "--output", "table")...)
+	if err != nil {
+		t.Fatalf("err = %v (stderr=%q)", err, stderr)
+	}
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.Contains(line, " create ") {
+			if cells := strings.Split(line, "│"); len(cells) < 5 || strings.TrimSpace(cells[4]) != "t1" {
+				t.Fatalf("create row = %q, want change tag t1", line)
+			}
+			return
+		}
+	}
+	t.Fatalf("stdout = %s, want a create row", stdout)
+}
+
 func TestCloudKitRecordsUpsertReportsCommittedBatchesWhenLaterBatchFails(t *testing.T) {
 	for _, tc := range []struct {
 		name             string

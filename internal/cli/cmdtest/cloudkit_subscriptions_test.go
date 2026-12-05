@@ -230,6 +230,18 @@ func TestCloudKitSubscriptionsErrors(t *testing.T) {
 			wantSent:   1,
 		},
 		{
+			name:    "a filter Apple rejects exits 10 like other HTTP 400s",
+			withKey: true,
+			args:    []string{"create", "--type", "Note", "--fires-on", "create", "--id", "new-notes", "--filter", "title BEGINS_WITH abcdef"},
+			responses: map[string][]*http.Response{
+				"POST " + ckSubWebPrefix + "lookup": {ok(ckSubWebMissing)},
+				"POST " + ckSubWebPrefix + "modify": {ok(`{"subscriptions":[{"subscriptionID":"new-notes","reason":"filters using BEGINS_WITH must use values less than 5 characters","serverErrorCode":"BAD_REQUEST"}]}`)},
+			},
+			wantCode:   rootcmd.ExitHTTPBadRequest,
+			wantStderr: "BAD_REQUEST: filters using BEGINS_WITH must use values less than 5 characters",
+			wantSent:   2,
+		},
+		{
 			name:       "an unknown record type names --type",
 			withKey:    true,
 			args:       []string{"create", "--type", "Nope", "--fires-on", "create"},
