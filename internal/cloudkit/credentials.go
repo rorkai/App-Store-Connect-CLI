@@ -70,7 +70,8 @@ type ResolvedToken struct {
 
 // ResolveToken returns the token of type t from its environment variable, then
 // the keychain unless ASC_BYPASS_KEYCHAIN is set, then the active config file
-// (ASC_CONFIG_PATH, a repo-local ./.asc/config.json, or the global config). It
+// (ASC_CONFIG_PATH, a repo-local ./.asc/config.json, or the global config) and
+// the global config that login writes by default. It
 // never reads cktool's own token store. When no source has a token, the error
 // matches ErrAuth.
 func ResolveToken(t TokenType) (ResolvedToken, error) {
@@ -86,17 +87,19 @@ func ResolveToken(t TokenType) (ResolvedToken, error) {
 			return ResolvedToken{}, fmt.Errorf("read CloudKit %s token from keychain: %w", t, err)
 		}
 	}
-	path, err := config.Path()
+	paths, err := tokenConfigPaths()
 	if err != nil {
 		return ResolvedToken{}, err
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil && !errors.Is(err, config.ErrNotFound) {
-		return ResolvedToken{}, err
-	}
-	if cfg != nil {
-		if token := strings.TrimSpace(*configToken(cfg, t)); token != "" {
-			return ResolvedToken{Token: token, Source: SourceConfig, ConfigPath: path}, nil
+	for _, path := range paths {
+		cfg, err := config.LoadAt(path)
+		if err != nil && !errors.Is(err, config.ErrNotFound) {
+			return ResolvedToken{}, err
+		}
+		if cfg != nil {
+			if token := strings.TrimSpace(*configToken(cfg, t)); token != "" {
+				return ResolvedToken{Token: token, Source: SourceConfig, ConfigPath: path}, nil
+			}
 		}
 	}
 	return ResolvedToken{}, fmt.Errorf("%w: no CloudKit %s token found", ErrAuth, t)
@@ -149,21 +152,29 @@ func RemoveToken(t TokenType) (bool, error) {
 	return removed || cleared, err
 }
 
-// clearConfigTokens removes the token of type t from the config file
-// ResolveToken reads and from the default config file, and reports whether
-// either held one.
-func clearConfigTokens(t TokenType) (bool, error) {
+// tokenConfigPaths returns the active config file, then the default one that
+// login writes when they differ, such as inside a repo with ./.asc/config.json.
+func tokenConfigPaths() ([]string, error) {
 	activePath, err := config.Path()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defaultPath, err := config.DefaultWritePath()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	paths := []string{activePath}
-	if filepath.Clean(defaultPath) != filepath.Clean(activePath) {
-		paths = append(paths, defaultPath)
+	if filepath.Clean(defaultPath) == filepath.Clean(activePath) {
+		return []string{activePath}, nil
+	}
+	return []string{activePath, defaultPath}, nil
+}
+
+// clearConfigTokens removes the token of type t from the config files
+// ResolveToken reads, and reports whether either held one.
+func clearConfigTokens(t TokenType) (bool, error) {
+	paths, err := tokenConfigPaths()
+	if err != nil {
+		return false, err
 	}
 	cleared := false
 	for _, path := range paths {
