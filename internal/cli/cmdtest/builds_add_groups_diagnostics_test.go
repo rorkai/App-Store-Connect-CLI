@@ -101,8 +101,8 @@ func runAddGroupsDiagnosticsArgs(t *testing.T, fixture *addGroupsDiagnosticsFixt
 		"--build-id", "build-1",
 		"--group", groupInput,
 	}
-	args = append(args, extraArgs...)
 	args = append(args, "--output", "json")
+	args = append(args, extraArgs...)
 	return runCommand(t, args)
 }
 
@@ -484,8 +484,10 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 		name         string
 		groupInput   string
 		internalResp asctest.Responder
+		args         []string
 		wantStdout   string
 		wantStderr   string
+		absentStderr string
 		wantFailure  bool
 	}{
 		{
@@ -499,8 +501,13 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "rejected all-builds group alone",
 			groupInput:   "group-1",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, rejectedBody),
-			wantStdout:   `{"buildId":"build-1","groupIds":[],"action":"added","alreadyCoveredGroupIds":["group-1"]}`,
-			wantStderr:   "No groups needed adding to build build-1",
+			args:         []string{"--output", "table"},
+			wantStdout: "┌──────────┬───────────┬────────┬───────────────────────────┐\n" +
+				"│ Build ID │ Group IDs │ Action │ Already Covered Group IDs │\n" +
+				"├──────────┼───────────┼────────┼───────────────────────────┤\n" +
+				"│ build-1  │           │ added  │ group-1                   │\n" +
+				"└──────────┴───────────┴────────┴───────────────────────────┘",
+			wantStderr: "No groups needed adding to build build-1",
 		},
 		{
 			// Apple requires Xcode Cloud builds to be added to groups manually,
@@ -522,7 +529,8 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			name:         "other 422 after the external group was added",
 			groupInput:   "group-1,group-2",
 			internalResp: asctest.JSON(http.StatusUnprocessableEntity, stateBody),
-			wantStderr:   "Beta groups group-2 were already added to build build-1. Rerunning the same command is safe",
+			wantStderr:   "Beta groups group-2 were already added to build build-1. After resolving the error above, rerun the same command",
+			absentStderr: "leave it out of --group",
 			wantFailure:  true,
 		},
 	} {
@@ -540,7 +548,7 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			}
 			fixture.reg.Install()
 
-			stdout, stderr, runErr := runAddGroupsDiagnostics(t, fixture)
+			stdout, stderr, runErr := runAddGroupsDiagnosticsArgs(t, fixture, testCase.args...)
 			if testCase.wantFailure {
 				if rootcmd.ExitCodeFromError(runErr) != rootcmd.ExitHTTPUnprocessable {
 					t.Fatalf("err = %v, want HTTP 422 exit", runErr)
@@ -553,6 +561,9 @@ func TestBuildsAddGroupsSendsAllBuildsInternalGroupSeparately(t *testing.T) {
 			}
 			if !strings.Contains(stderr, testCase.wantStderr) {
 				t.Fatalf("stderr = %q, want %q", stderr, testCase.wantStderr)
+			}
+			if testCase.absentStderr != "" && strings.Contains(stderr, testCase.absentStderr) {
+				t.Fatalf("stderr = %q, must not contain %q", stderr, testCase.absentStderr)
 			}
 		})
 	}
