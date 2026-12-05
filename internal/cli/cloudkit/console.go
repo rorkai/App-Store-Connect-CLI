@@ -422,6 +422,12 @@ func parseEnvironmentFlag(d *shared.Deps, value string) (string, error) {
 // runConsoleRead opens the session, resolves the target and prints the
 // body of GET target.path+suffix with the given table.
 func runConsoleRead(ctx context.Context, d *shared.Deps, flags consoleTargetFlags, format string, pretty bool, suffix string, headers []string, rows func(json.RawMessage) ([][]string, error)) error {
+	return runConsoleReadFiltered(ctx, d, flags, format, pretty, suffix, headers, rows, nil)
+}
+
+// runConsoleReadFiltered is runConsoleRead with the body passed through
+// filter, when non-nil, before it is printed.
+func runConsoleReadFiltered(ctx context.Context, d *shared.Deps, flags consoleTargetFlags, format string, pretty bool, suffix string, headers []string, rows func(json.RawMessage) ([][]string, error), filter func(json.RawMessage) (json.RawMessage, error)) error {
 	c, err := openConsole(d, *flags.appleID)
 	if err != nil {
 		return err
@@ -438,6 +444,11 @@ func runConsoleRead(ctx context.Context, d *shared.Deps, flags consoleTargetFlag
 	})
 	if err != nil {
 		return explainConsoleError(err, c.appleID, target.teamID, target.containerID)
+	}
+	if filter != nil {
+		if raw, err = filter(raw); err != nil {
+			return err
+		}
 	}
 	table, err := rows(raw)
 	if err != nil {
