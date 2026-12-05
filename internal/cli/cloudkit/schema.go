@@ -218,10 +218,11 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 	filePath := fs.String("file", "", "Path to a .ckdb schema file")
 	dryRun := fs.Bool("dry-run", false, "Validate the file and list what it would remove, without importing it")
 	allowDeletions := fs.Bool("allow-deletions", false, "Import even if the file removes or redefines record types, fields or indexes development has")
+	confirm := fs.Bool("confirm", false, "Confirm an import that --allow-deletions lets remove record types, fields or indexes")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "import",
-		ShortUsage: "asc cloudkit schema import [--team-id ID] --container ID --file FILE [--dry-run] [--allow-deletions]",
+		ShortUsage: "asc cloudkit schema import [--team-id ID] --container ID --file FILE [--dry-run] [--allow-deletions --confirm]",
 		ShortHelp:  "Import a .ckdb file into the development environment.",
 		LongHelp: `Replace the container's development schema with a .ckdb schema file.
 
@@ -233,15 +234,15 @@ imported. Then the current development schema is exported and compared with
 the file. An import replaces the whole schema, so record types, fields and
 indexes development has and the file lacks, and changed field types, would
 be lost along with their data. They are listed in removed, and the import is
-refused with exit 2 unless --allow-deletions is passed. With --dry-run,
-nothing is imported and nothing is refused.
+refused with exit 2 unless both --allow-deletions and --confirm are passed.
+With --dry-run, nothing is imported and nothing is refused.
 
 ` + managementTokenHelp + `
 
 Examples:
   asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb --dry-run
   asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb
-  asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb --allow-deletions`,
+  asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb --allow-deletions --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -294,11 +295,14 @@ Examples:
 				}
 				return reportWarnings(d, fs.Name(), result.Warnings, format, false)
 			}
-			if len(result.Removed) > 0 && !*allowDeletions {
+			if len(result.Removed) > 0 && (!*allowDeletions || !*confirm) {
 				if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
 					return err
 				}
-				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file %s --environment development), or pass --allow-deletions to drop them and their data", fs.Name(), file, len(result.Removed), file)
+				if *allowDeletions {
+					return confirmRequired(d, true, false, fmt.Sprintf("drop the %d record type(s), field(s) or index(es) listed in removed and their data", len(result.Removed)))
+				}
+				return d.InvalidInputErrorf("%s: %s would remove %d record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file %s --environment development), or pass --allow-deletions --confirm to drop them and their data", fs.Name(), file, len(result.Removed), file)
 			}
 			if err := client.ImportSchema(reqCtx, team, target.containerID(), schema); err != nil {
 				if apiErr, ok := errors.AsType[*cloudkitcore.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {

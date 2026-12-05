@@ -436,7 +436,7 @@ func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 		name       string
 		args       []string
 		wantExit   int
-		wantPut    bool
+		wantPuts   int
 		wantStdout string
 		wantErr    string
 	}{
@@ -444,12 +444,31 @@ func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 			name:       "refused without allow-deletions",
 			wantExit:   rootcmd.ExitUsage,
 			wantStdout: `"imported":false,` + removed,
-			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file " + file + " --environment development), or pass --allow-deletions",
+			wantErr:    "would remove 1 record type(s), field(s) or index(es) development has; add them to the file (see asc cloudkit schema diff --file " + file + " --environment development), or pass --allow-deletions --confirm",
 		},
 		{
-			name:       "imported with allow-deletions",
+			name:       "refused with only confirm",
+			args:       []string{"--confirm"},
+			wantExit:   rootcmd.ExitUsage,
+			wantStdout: `"imported":false,` + removed,
+			wantErr:    "or pass --allow-deletions --confirm",
+		},
+		{
+			name:       "allow-deletions without confirm prints the plan",
 			args:       []string{"--allow-deletions"},
-			wantPut:    true,
+			wantExit:   rootcmd.ExitUsage,
+			wantStdout: `"imported":false,` + removed,
+			wantErr:    "--confirm is required to drop the 1 record type(s), field(s) or index(es) listed in removed and their data",
+		},
+		{
+			name:       "dry run with allow-deletions only plans",
+			args:       []string{"--allow-deletions", "--dry-run"},
+			wantStdout: `"dryRun":true,"imported":false,` + removed,
+		},
+		{
+			name:       "imported with allow-deletions and confirm",
+			args:       []string{"--allow-deletions", "--confirm"},
+			wantPuts:   1,
 			wantStdout: `"imported":true,` + removed,
 		},
 	} {
@@ -459,9 +478,14 @@ func TestCloudKitSchemaImportRefusesDeletions(t *testing.T) {
 			var got []cloudKitSchemaRequest
 			args := slices.Concat([]string{"cloudkit", "schema", "import", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--file", file, "--output", "json"}, tc.args)
 			stdout, stderr, code := runCloudKit(t, cloudKitSchemaFake(t, &got, cloudKitSchemaApple), "", args...)
-			put := slices.ContainsFunc(got, func(r cloudKitSchemaRequest) bool { return r.method == http.MethodPut })
-			if code != tc.wantExit || put != tc.wantPut || !strings.Contains(stdout, tc.wantStdout) || !strings.Contains(stderr, tc.wantErr) {
-				t.Fatalf("exit %d, PUT sent %t, stdout %q, stderr %q; want exit %d, PUT %t, %q and %q", code, put, stdout, stderr, tc.wantExit, tc.wantPut, tc.wantStdout, tc.wantErr)
+			puts := 0
+			for _, r := range got {
+				if r.method == http.MethodPut {
+					puts++
+				}
+			}
+			if code != tc.wantExit || puts != tc.wantPuts || !strings.Contains(stdout, tc.wantStdout) || !strings.Contains(stderr, tc.wantErr) {
+				t.Fatalf("exit %d, %d PUT sent, stdout %q, stderr %q; want exit %d, %d PUT, %q and %q", code, puts, stdout, stderr, tc.wantExit, tc.wantPuts, tc.wantStdout, tc.wantErr)
 			}
 		})
 	}
