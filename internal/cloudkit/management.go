@@ -35,7 +35,7 @@ type ManagementClient struct {
 }
 
 // NewManagementClient returns a client that sends token through transport and
-// waits on after between retries of 429 and 503 responses.
+// waits on after between retries of throttled reads.
 func NewManagementClient(token string, transport http.RoundTripper, after func(time.Duration) <-chan time.Time) *ManagementClient {
 	return &ManagementClient{
 		token: token,
@@ -67,21 +67,24 @@ func (c *ManagementClient) get(ctx context.Context, path string, query url.Value
 }
 
 // do sends method requestURL with body and returns the 2xx body. It refuses a
-// mutating method in read-only mode before sending anything. It retries 429
-// and 503 responses up to maxRetries times, waiting for Apple's
-// retryAfterSeconds or Retry-After, and returns the error at once when Apple
-// asks for a longer wait than maxRetryDelay.
+// mutating method in read-only mode before sending anything. GETs and
+// requests marked with readonly.WithReadIntent are retried on 429 and 503 up
+// to maxRetries times, waiting for Apple's retryAfterSeconds or Retry-After;
+// the error comes back at once when Apple asks for a longer wait than
+// maxRetryDelay. Writes are never retried, because a write whose response was
+// lost may already have been applied.
 func (c *ManagementClient) do(ctx context.Context, method, requestURL, accept, contentType string, body []byte) ([]byte, error) {
 	if err := readonly.Check(ctx, method, readonly.Target(requestURL)); err != nil {
 		return nil, err
 	}
+	retryable := method == http.MethodGet || readonly.HasReadIntent(ctx)
 	for attempt := 0; ; attempt++ {
 		data, retryAfter, err := c.send(ctx, method, requestURL, accept, contentType, body)
 		if err == nil {
 			return data, nil
 		}
 		apiErr, ok := errors.AsType[*APIError](err)
-		if !ok || (apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusServiceUnavailable) || attempt == maxRetries {
+		if !retryable || !ok || (apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusServiceUnavailable) || attempt == maxRetries {
 			return nil, err
 		}
 		delay := retryAfter

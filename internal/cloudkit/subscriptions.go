@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -216,9 +215,9 @@ func (c *WebServicesClient) ListSubscriptions(ctx context.Context, scope Scope) 
 		return nil, fmt.Errorf("CloudKit request failed: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxWebResponse))
+	body, err := readWebResponse(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read CloudKit response: %w", err)
+		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, parseWebServicesError(resp.StatusCode, body, resp.Header.Get("Retry-After"))

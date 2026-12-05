@@ -102,6 +102,36 @@ func TestManagementClientRetriesThrottledRequests(t *testing.T) {
 	}
 }
 
+func TestManagementClientDoesNotRetryWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		call func(*ManagementClient) error
+	}{
+		{"schema import", func(c *ManagementClient) error {
+			return c.ImportSchema(context.Background(), "TEAM123", "iCloud.com.example.app", []byte("DEFINE SCHEMA"))
+		}},
+		{"development reset", func(c *ManagementClient) error {
+			return c.ResetDevelopment(context.Background(), "TEAM123", "iCloud.com.example.app")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Retry-After": {"1"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+			})
+			after := func(time.Duration) <-chan time.Time {
+				t.Fatal("waited to retry a write")
+				return nil
+			}
+			err := tc.call(NewManagementClient("ck-mgmt", transport, after))
+			if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != http.StatusServiceUnavailable || requests != 1 {
+				t.Fatalf("err = %v after %d request(s), want HTTP 503 after 1", err, requests)
+			}
+		})
+	}
+}
+
 func TestParseEnvironmentSendsUppercase(t *testing.T) {
 	for _, tc := range []struct{ in, want, wantErr string }{
 		{in: "development", want: "DEVELOPMENT"},

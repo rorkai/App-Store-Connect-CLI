@@ -553,24 +553,26 @@ asc cloudkit schema export --environment development --out schema.ckdb
 func schemaResetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit schema reset", flag.ExitOnError)
 	target := bindSchemaTarget(fs)
+	dryRun := fs.Bool("dry-run", false, "Print the plan without resetting")
 	confirm := fs.Bool("confirm", false, "Reset after printing the plan")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "reset",
-		ShortUsage: "asc cloudkit schema reset [--team-id ID] --container ID --confirm",
+		ShortUsage: "asc cloudkit schema reset [--team-id ID] --container ID (--dry-run | --confirm)",
 		ShortHelp:  "Reset development to production, deleting all development data.",
 		LongHelp: `Reset the container's development environment to production: every record
 and zone in development is deleted and the development schema is replaced
 with production's. Production is not changed. This cannot be undone.
 
 The command first prints the plan: what is deleted and, in schemaChanges,
-what replacing the development schema with production's changes. Without
---confirm it stops there and exits 2.
+what replacing the development schema with production's changes. With
+--dry-run it stops there and exits 0; without --dry-run or --confirm it
+stops there and exits 2.
 
 ` + managementTokenHelp + `
 
 Examples:
-  asc cloudkit schema reset --container iCloud.com.example.app
+  asc cloudkit schema reset --container iCloud.com.example.app --dry-run
   asc cloudkit schema reset --container iCloud.com.example.app --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -609,11 +611,15 @@ Examples:
 				Deletes:       "all records and zones in development",
 				SchemaChanges: diff.Changes,
 			}
-			if !*confirm {
+			plan, err := planOnly(ctx, *dryRun, *confirm, true, "schema reset")
+			if err != nil {
+				return err
+			}
+			if plan {
 				if err := d.PrintOutput(result, format, *output.Pretty); err != nil {
 					return err
 				}
-				return d.InvalidInputError("--confirm is required: reset deletes all development data; rerun with --confirm after checking the plan above")
+				return confirmRequired(d, plan, *dryRun, "reset development, which deletes all development data")
 			}
 			if err := client.ResetDevelopment(reqCtx, team, target.containerID()); err != nil {
 				return explainError(err)

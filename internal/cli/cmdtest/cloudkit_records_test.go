@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -660,6 +661,15 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 			},
 		},
 		{
+			name:     "query resumes at --continuation-token",
+			args:     ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--limit", "1", "--continuation-token", "QW9F"),
+			response: `{"records":[]}`,
+			want: ckCall{
+				method: http.MethodPost, path: ckUserDBPath + "PUBLIC/zones/_defaultZone/query",
+				body: `{"continuationToken":"QW9F","query":{"recordType":"Note"},"resultsLimit":1}`,
+			},
+		},
+		{
 			name:     "view looks names up in one request",
 			args:     ckDevArgs("cloudkit", "records", "view", "--database", "shared", "--name", "note-1", "--name", "note-2"),
 			response: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `},{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"note-2"}]}`,
@@ -895,9 +905,6 @@ func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 			return ckDevArgs("cloudkit", "records", "delete", "--type", "Note", "--confirm")
 		}, wantExit: rootcmd.ExitReadOnly},
 		{name: "zones delete read-only", readOnly: true, args: func() []string { return ckDevArgs("cloudkit", "zones", "delete", "--name", "Notes", "--confirm") }, wantExit: rootcmd.ExitReadOnly},
-		{name: "production upsert without confirm", args: func() []string {
-			return []string{"cloudkit", "records", "upsert", "--container", "iCloud.com.example.app", "--environment", "production", "--file", path}
-		}, wantExit: rootcmd.ExitUsage, wantErr: "--confirm is required"},
 		{name: "delete with name and type", args: func() []string {
 			return ckDevArgs("cloudkit", "records", "delete", "--name", "a", "--type", "Note", "--confirm")
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--name and --type are mutually exclusive"},
@@ -920,6 +927,152 @@ func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q, calls %d; want exit %d with %q and no request", code, stderr, len(fake.calls), tc.wantExit, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestCloudKitWritesWithoutConfirmPrintThePlan(t *testing.T) {
+	const zones = `{"zones":[{"atomic":true,"zoneName":"Notes","zoneType":"REGULAR_CUSTOM_ZONE"}]}`
+	path := ""
+	for _, tc := range []struct {
+		name       string
+		args       func() []string
+		wantExit   int
+		wantStdout string
+		wantStderr string
+	}{
+		{name: "production upsert", args: func() []string {
+			return []string{"cloudkit", "records", "upsert", "--container", "iCloud.com.example.app", "--environment", "production", "--type", "Note", "--file", path, "--output", "json"}
+		}, wantExit: rootcmd.ExitUsage, wantStdout: `"dryRun":true,"force":false,"total":1,"created":1`, wantStderr: "Error: --confirm is required to write records to production"},
+		{
+			name: "records delete", args: func() []string { return ckDevArgs("cloudkit", "records", "delete", "--name", "note-1") },
+			wantExit: rootcmd.ExitUsage, wantStdout: `"dryRun":true,"matched":1,"deleted":0`, wantStderr: "Error: --confirm is required to delete records",
+		},
+		{
+			name: "zones delete", args: func() []string { return ckDevArgs("cloudkit", "zones", "delete", "--name", "Notes") },
+			wantExit: rootcmd.ExitUsage, wantStdout: `"zone":"Notes","deleted":false`, wantStderr: "Error: --confirm is required to delete the zone",
+		},
+		{
+			name: "zones delete dry run", args: func() []string { return ckDevArgs("cloudkit", "zones", "delete", "--name", "Notes", "--dry-run") },
+			wantExit: rootcmd.ExitSuccess, wantStdout: `"zone":"Notes","deleted":false`,
+		},
+		{
+			name: "zones delete dry run of a missing zone", args: func() []string { return ckDevArgs("cloudkit", "zones", "delete", "--name", "Gone", "--dry-run") },
+			wantExit: rootcmd.ExitNotFound, wantStderr: `zone "Gone" does not exist`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitUserToken(t)
+			path = writeCloudKitRecordsFile(t, `[{"recordName":"note-2","fields":{"n":1}}]`)
+			fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+				switch {
+				case strings.HasSuffix(c.path, "/zones"):
+					return http.StatusOK, zones
+				case strings.Contains(c.body, "note-2"):
+					return http.StatusOK, `{"recordResults":[{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"note-2"}]}`
+				}
+				return http.StatusOK, `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`
+			}}
+			stdout, stderr, code := runCloudKitRecords(t, fake, tc.args()...)
+			if code != tc.wantExit || !strings.Contains(stdout, tc.wantStdout) || !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit %d with %q and %q", code, stdout, stderr, tc.wantExit, tc.wantStdout, tc.wantStderr)
+			}
+			for _, c := range fake.calls {
+				if c.method == http.MethodDelete || strings.HasSuffix(c.path, "/records") {
+					t.Fatalf("sent the write %s %s", c.method, c.path)
+				}
+			}
+		})
+	}
+}
+
+func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		setup      func(t *testing.T)
+		failure    func(c ckCall) (int, string)
+		wantExit   int
+		wantFailed int
+	}{
+		{
+			name: "web services conflict", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"client oplock error updating record","serverErrorCode":"CONFLICT"}]}`
+			},
+			wantExit: rootcmd.ExitConflict,
+		},
+		{
+			name: "user token stale change tag", setup: setupCloudKitUserToken,
+			failure: func(ckCall) (int, string) {
+				return http.StatusBadRequest, `{"code":400,"message":"invalid-parameters","reason":"client oplock error updating record","requestUuid":"799aaf22"}`
+			},
+			wantExit: rootcmd.ExitConflict,
+		},
+		{
+			name: "missing record beside atomic errors", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"Record not found","serverErrorCode":"NOT_FOUND"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitNotFound, wantFailed: 2,
+		},
+		{
+			name: "conflict beside an atomic error", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"client oplock error updating record","serverErrorCode":"CONFLICT"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitConflict, wantFailed: 2,
+		},
+		{
+			name: "only atomic errors", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitError, wantFailed: 2,
+		},
+		{
+			name: "user token other bad request", setup: setupCloudKitUserToken,
+			failure: func(ckCall) (int, string) {
+				return http.StatusBadRequest, `{"code":400,"message":"bad-request","reason":"invalid field","requestUuid":"u1"}`
+			},
+			wantExit: rootcmd.ExitError,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setup(t)
+			records := `{"recordName":"note-1","recordType":"Note","recordChangeTag":"stale","fields":{"title":"Changed"}}`
+			if tc.wantFailed == 0 {
+				tc.wantFailed = 1
+			} else {
+				records += `,{"recordName":"note-2","recordType":"Note","fields":{"title":"New"}}`
+			}
+			path := writeCloudKitRecordsFile(t, "["+records+"]")
+			fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
+				if strings.HasSuffix(c.path, "/lookup") {
+					if tc.wantFailed == 2 {
+						return http.StatusOK, `{"records":[{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"value":"First","type":"STRING"}}},{"recordName":"note-2","reason":"Record not found","serverErrorCode":"NOT_FOUND"}]}`
+					}
+					if strings.Contains(c.path, "apple-cloudkit") {
+						return http.StatusOK, `{"records":[{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"value":"First","type":"STRING"}}}]}`
+					}
+					return http.StatusOK, `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `}]}`
+				}
+				return tc.failure(c)
+			}}
+			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
+			if code != tc.wantExit || !strings.Contains(stdout, fmt.Sprintf(`"failed":%d`, tc.wantFailed)) {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit %d and %d failure(s)", code, stdout, stderr, tc.wantExit, tc.wantFailed)
+			}
+		})
+	}
+}
+
+func TestCloudKitRecordsViewFailsOnLookupErrorsOtherThanNotFound(t *testing.T) {
+	setupCloudKitUserToken(t)
+	fake := &ckUserFake{respond: func(ckCall, int) (int, string) {
+		return http.StatusOK, `{"recordResults":[{"type":"error","errorCode":"AUTHENTICATION_FAILED","message":"Authentication failed","recordName":"note-1"}]}`
+	}}
+	_, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "view", "--database", "private", "--name", "note-1")...)
+	if code != rootcmd.ExitAuth || strings.Contains(stderr, "Not found") {
+		t.Fatalf("exit %d, stderr %q; want the auth exit code, not a not-found report", code, stderr)
 	}
 }
 
@@ -1036,10 +1189,19 @@ func TestCloudKitRecordsChangesPrintsTheSyncTokenAndRefusesDefaultZone(t *testin
 		t.Fatalf("body = %s, want --sync-token sent", fake.calls[0].body)
 	}
 
-	fake = &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, `{}` }}
-	_, stderr, code = runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "changes")...)
-	if code != rootcmd.ExitUsage || !strings.Contains(stderr, "no change history for _defaultZone") || len(fake.calls) != 0 {
-		t.Fatalf("exit %d, stderr %q, calls %d; want a usage error before any request", code, stderr, len(fake.calls))
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{args: ckDevArgs("cloudkit", "records", "changes"), want: "Error: --zone is required"},
+		{args: ckDevArgs("cloudkit", "records", "changes", "--zone", "_defaultZone"), want: "no change history for _defaultZone"},
+	} {
+		args, want := tc.args, tc.want
+		fake = &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, `{}` }}
+		_, stderr, code = runCloudKitRecords(t, fake, args...)
+		if code != rootcmd.ExitUsage || !strings.Contains(stderr, want) || len(fake.calls) != 0 {
+			t.Fatalf("%q: exit %d, stderr %q, calls %d; want %q before any request", args, code, stderr, len(fake.calls), want)
+		}
 	}
 }
 

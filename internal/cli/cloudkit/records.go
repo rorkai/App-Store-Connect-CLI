@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -72,31 +73,40 @@ Examples:
 }
 
 // scopeFlags are the --container, --environment, --database and --zone flags
-// of record and zone commands.
+// of record and zone commands. databases lists the databases the command
+// accepts; the first is the default.
 type scopeFlags struct {
 	fs          *flag.FlagSet
 	container   *string
 	environment *string
 	database    *string
 	zone        *string
+	databases   []string
 }
 
-func bindScopeFlags(fs *flag.FlagSet, defaultDatabase string, withZone bool) scopeFlags {
-	f := scopeFlags{
+func bindScopeFlags(fs *flag.FlagSet, databases ...string) scopeFlags {
+	help := "CloudKit database: " + databases[0]
+	if len(databases) > 1 {
+		help = "CloudKit database: " + strings.Join(databases[:len(databases)-1], ", ") + " or " + databases[len(databases)-1]
+	}
+	return scopeFlags{
 		fs:          fs,
 		container:   fs.String("container", "", "iCloud container identifier"),
 		environment: fs.String("environment", "", "CloudKit environment: development or production"),
-		database:    fs.String("database", defaultDatabase, "CloudKit database: public, private or shared"),
+		database:    fs.String("database", databases[0], help),
+		databases:   databases,
 	}
-	if withZone {
-		f.zone = fs.String("zone", cloudkitcore.DefaultZone, "Record zone name")
-	}
+}
+
+// withZone adds --zone, defaulting to defaultZone; an empty defaultZone makes
+// it required.
+func (f scopeFlags) withZone(defaultZone, usage string) scopeFlags {
+	f.zone = f.fs.String("zone", defaultZone, usage)
 	return f
 }
 
-// scope validates the flags and returns the scope they name. databases lists
-// the databases the command accepts.
-func (f scopeFlags) scope(d *shared.Deps, databases ...string) (cloudkitcore.Scope, error) {
+// scope validates the flags and returns the scope they name.
+func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 	if strings.TrimSpace(*f.container) == "" {
 		return cloudkitcore.Scope{}, d.RequiredFlag("--container")
 	}
@@ -110,15 +120,8 @@ func (f scopeFlags) scope(d *shared.Deps, databases ...string) (cloudkitcore.Sco
 		return cloudkitcore.Scope{}, d.UsageError(err.Error())
 	}
 	database, err := cloudkitcore.ParseDatabase(*f.database)
-	if err != nil {
-		return cloudkitcore.Scope{}, d.UsageError(err.Error())
-	}
-	allowed := false
-	for _, db := range databases {
-		allowed = allowed || db == database
-	}
-	if !allowed {
-		return cloudkitcore.Scope{}, d.UsageErrorf("--database must be %s for this command", strings.Join(databases, " or "))
+	if err != nil || !slices.Contains(f.databases, database) {
+		return cloudkitcore.Scope{}, d.UsageErrorf("--database must be %s for this command", strings.Join(f.databases, " or "))
 	}
 	scope := cloudkitcore.Scope{
 		Container:   strings.TrimSpace(*f.container),
@@ -126,6 +129,9 @@ func (f scopeFlags) scope(d *shared.Deps, databases ...string) (cloudkitcore.Sco
 		Database:    database,
 	}
 	if f.zone != nil {
+		if strings.TrimSpace(*f.zone) == "" {
+			return cloudkitcore.Scope{}, d.RequiredFlag("--zone")
+		}
 		if _, err := cloudkitcore.PathSegment("zone", *f.zone); err != nil {
 			return cloudkitcore.Scope{}, d.UsageError(err.Error())
 		}
@@ -254,7 +260,7 @@ func explainRecordsError(err error, backend string) error {
 
 func recordsChangesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records changes", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, true)
+	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared).withZone("", "Custom record zone name (required)")
 	syncToken := fs.String("sync-token", "", "Change token from an earlier run; omit to start at the zone's first change")
 	limit := fs.Int("limit", 0, "Changes per page (1-200; Apple's default when unset)")
 	paginate := fs.Bool("paginate", false, "Fetch every page of changes")
@@ -287,7 +293,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -367,7 +373,7 @@ func parseQueryFlags(d *shared.Deps, recordType string, filters, sorts []string)
 
 func recordsQueryCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records query", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePublic, true)
+	scopeFlags := bindScopeFlags(fs, allDatabases()...).withZone(cloudkitcore.DefaultZone, "Record zone name")
 	recordType := fs.String("type", "", "Record type to query")
 	var filters, sorts shared.MultiStringFlag
 	fs.Var(&filters, "filter", `Filter "field <comparator> value", e.g. "status == published" (repeatable)`)
@@ -375,6 +381,7 @@ func recordsQueryCommand(d *shared.Deps) *ffcli.Command {
 	fields := fs.String("fields", "", "Comma-separated field names to return (default: all)")
 	limit := fs.Int("limit", cloudkitcore.MaxBatchSize, "Records per page (1-200)")
 	paginate := fs.Bool("paginate", false, "Fetch every page")
+	continuation := fs.String("continuation-token", "", "Resume at the continuation marker or token an earlier query printed")
 	downloads := bindDownloadFlags(fs)
 	keyFlags := bindServerKeyFlags(fs)
 	output := d.BindOutputFlags(fs)
@@ -396,7 +403,9 @@ schema.
 JSON output is Apple's query response with the records of every fetched page
 and their typed field values, so it can be edited and passed to records
 upsert --file. The next page's marker is continuationMarker on Web Services
-and continuationToken with a user token; --paginate follows it to the end.
+and continuationToken with a user token; pass it to --continuation-token to
+fetch the next page with the same query flags, or use --paginate to follow it
+to the end.
 Pipe to jq -c '.records[]' for one record per line.
 
 --download-assets DIR saves each asset field of the returned records to
@@ -418,7 +427,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, allDatabases()...)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -432,7 +441,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			req.Fields, req.Limit, req.Paginate = shared.SplitCSV(*fields), *limit, *paginate
+			req.Fields, req.Limit, req.Paginate, req.Continuation = shared.SplitCSV(*fields), *limit, *paginate, strings.TrimSpace(*continuation)
 			if err := downloads.check(d); err != nil {
 				return err
 			}
@@ -453,7 +462,7 @@ Examples:
 				return err
 			}
 			if result.Continuation != "" && format != "json" {
-				fmt.Fprintln(d.IO.ErrOut, "More records are available; use --paginate to fetch every page.")
+				fmt.Fprintf(d.IO.ErrOut, "More records are available; pass --continuation-token %s for the next page, or use --paginate.\n", result.Continuation)
 			}
 			return downloads.save(ctx, d, result.Records)
 		},
@@ -462,7 +471,7 @@ Examples:
 
 func recordsViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records view", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePublic, true)
+	scopeFlags := bindScopeFlags(fs, allDatabases()...).withZone(cloudkitcore.DefaultZone, "Record zone name")
 	var names shared.MultiStringFlag
 	fs.Var(&names, "name", "Record name (repeatable, up to 200)")
 	downloads := bindDownloadFlags(fs)
@@ -481,7 +490,8 @@ JSON output is Apple's lookup response unchanged, with one entry per name:
 the record, or an entry with NOT_FOUND (serverErrorCode on Web Services,
 type "error" with errorCode with a user token). Names that do not exist are
 listed on stderr; the command fails with the not-found exit code only when
-none of them exist.
+none of them exist. Any other per-record error, such as a permission error,
+fails the command.
 
 --download-assets DIR saves each asset field to DIR/<recordName>/<field><ext>
 and lists the saved files on stderr. Existing files are kept unless
@@ -501,7 +511,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, allDatabases()...)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -586,24 +596,31 @@ func recordNameFlags(d *shared.Deps, names []string) ([]string, error) {
 	return out, nil
 }
 
-// requireWriteAllowed refuses a write before any request: in read-only mode,
-// and in production without --confirm unless --dry-run is set.
-func requireWriteAllowed(ctx context.Context, d *shared.Deps, scope cloudkitcore.Scope, dryRun, confirm bool, what string) error {
-	if dryRun {
+// planOnly reports whether a write command only prints its plan: with
+// --dry-run, which wins over --confirm, or without --confirm when the write
+// needs it, in which case confirmRequired fails the command after the plan.
+// A write that goes ahead is refused first in read-only mode.
+func planOnly(ctx context.Context, dryRun, confirm, needsConfirm bool, what string) (bool, error) {
+	if dryRun || (needsConfirm && !confirm) {
+		return true, nil
+	}
+	return false, readonly.Check(ctx, http.MethodPost, "CloudKit "+what)
+}
+
+// confirmRequired returns the usage error for a plan printed because
+// --confirm was missing, and nil after a --dry-run or a write.
+func confirmRequired(d *shared.Deps, plan, dryRun bool, what string) error {
+	if !plan || dryRun {
 		return nil
 	}
-	if err := readonly.Check(ctx, http.MethodPost, "CloudKit "+what); err != nil {
-		return err
-	}
-	if strings.TrimSpace(scope.Environment) == "production" {
-		return d.RequireConfirmUnlessDryRun(dryRun, confirm)
-	}
-	return nil
+	return shared.WithDiagnostic(d.InvalidInputErrorf("--confirm is required to %s; rerun with --confirm after checking the plan above, or with --dry-run to only print it", what), shared.DiagnosticRequiredInputMissing, "--confirm")
 }
+
+func isProduction(scope cloudkitcore.Scope) bool { return scope.Environment == "production" }
 
 func recordsUpsertCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records upsert", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePublic, true)
+	scopeFlags := bindScopeFlags(fs, allDatabases()...).withZone(cloudkitcore.DefaultZone, "Record zone name")
 	recordType := fs.String("type", "", "Record type for records that do not set recordType")
 	filePath := fs.String("file", "", "JSON file with a records array")
 	force := fs.Bool("force", false, "Update changed records without checking their change tag")
@@ -644,8 +661,10 @@ values is skipped, so its change tag stays. Other existing records are
 updated with their current recordChangeTag, or the one in the file; --force
 updates without checking it. Absent records are created. --dry-run prints the
 create, update or skip chosen for each record. Writing to production needs
---confirm unless --dry-run is set. When a request fails, the receipt still
-lists what completed and the command exits non-zero.
+--confirm; without --dry-run or --confirm asc prints that plan and exits 2.
+When a request fails, the receipt still lists what completed and the command
+exits non-zero. Record failures exit 5 when all are conflicts (a stale
+change tag), 4 when all are missing and 3 when all are credential errors.
 
 Examples:
   asc cloudkit records upsert --container iCloud.com.example.app --environment development --type Article --file records.json
@@ -662,7 +681,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, allDatabases()...)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -673,7 +692,8 @@ Examples:
 			if *batchSize < 1 || *batchSize > cloudkitcore.MaxBatchSize {
 				return d.UsageErrorf("--batch-size must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
-			if err := requireWriteAllowed(ctx, d, scope, *dryRun, *confirm, "records upsert"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, isProduction(scope), "records upsert")
+			if err != nil {
 				return err
 			}
 			data, err := readRecordsFile(cleanFile)
@@ -700,36 +720,44 @@ Examples:
 			result, upsertErr := backend.UpsertRecords(ctx, scope, cloudkitcore.UpsertRequest{
 				Records:   records,
 				Force:     *force,
-				DryRun:    *dryRun,
+				DryRun:    plan,
 				BatchSize: *batchSize,
 				OpenAsset: openAssetFile,
 			})
 			if result == nil {
 				return explainRecordsError(upsertErr, backend.Name())
 			}
-			return printReceipt(d, result, format, *output.Pretty, upsertErr, backend.Name(), result.Failed, result.Total, "cloudkit records upsert")
+			if err := printReceipt(d, result, format, *output.Pretty, upsertErr, backend.Name(), result.Failures, result.Total, "cloudkit records upsert"); err != nil {
+				return err
+			}
+			return confirmRequired(d, plan, *dryRun, "write records to production")
 		},
 	}
 }
 
 // printReceipt prints a write receipt, then fails when the write failed or
-// some records did.
-func printReceipt(d *shared.Deps, receipt any, format string, pretty bool, writeErr error, backend string, failed, total int, command string) error {
+// some records did. Record failures that are all conflicts, missing records
+// or rejected credentials exit like that whole-request error.
+func printReceipt(d *shared.Deps, receipt any, format string, pretty bool, writeErr error, backend string, failures []asc.CloudKitRecordFailure, total int, command string) error {
 	if err := d.PrintOutput(receipt, format, pretty); err != nil {
 		return errors.Join(writeErr, err)
 	}
 	if writeErr != nil {
 		return explainRecordsError(writeErr, backend)
 	}
-	if failed > 0 {
-		return fmt.Errorf("%s: %d of %d record(s) failed; see failures in the receipt", command, failed, total)
+	if len(failures) == 0 {
+		return nil
 	}
-	return nil
+	err := fmt.Errorf("%s: %d of %d record(s) failed; see failures in the receipt", command, len(failures), total)
+	if class := cloudkitcore.FailureClass(failures); class != nil {
+		err = fmt.Errorf("%w: %w", err, class)
+	}
+	return err
 }
 
 func recordsDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records delete", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePublic, true)
+	scopeFlags := bindScopeFlags(fs, allDatabases()...).withZone(cloudkitcore.DefaultZone, "Record zone name")
 	var names, filters shared.MultiStringFlag
 	fs.Var(&names, "name", "Record name to delete (repeatable, up to 200)")
 	recordType := fs.String("type", "", "Delete the records of this type that match --filter (every record of the type without --filter)")
@@ -751,8 +779,10 @@ the filters.
 --type without --filter deletes every record of the type. --dry-run deletes
 nothing and reports how many records would be deleted: with a user token
 Apple counts them with its own dry run; on Web Services asc queries them and
-lists their names. Deleting needs --confirm unless --dry-run is set. The
-receipt lists failed records, and the command exits non-zero when any fail.
+lists their names. Deleting needs --confirm; without --dry-run or --confirm
+asc prints that dry run and exits 2. The receipt lists failed records, and
+the command exits non-zero when any fail: 5 when all are conflicts, 4 when
+all are missing, 3 when all are credential errors.
 
 Examples:
   asc cloudkit records delete --container iCloud.com.example.app --environment development --name article-1 --confirm
@@ -768,7 +798,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			scope, err := scopeFlags.scope(d, allDatabases()...)
+			scope, err := scopeFlags.scope(d)
 			if err != nil {
 				return err
 			}
@@ -789,10 +819,8 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
-				return err
-			}
-			if err := requireWriteAllowed(ctx, d, scope, *dryRun, true, "records delete"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, true, "records delete")
+			if err != nil {
 				return err
 			}
 			backend, err := keyFlags.backend(d, scope)
@@ -803,20 +831,23 @@ Examples:
 			var deleteErr error
 			total := len(recordNames)
 			if cleanType != "" {
-				result, deleteErr = backend.DeleteRecordsByQuery(ctx, scope, req, *dryRun)
+				result, deleteErr = backend.DeleteRecordsByQuery(ctx, scope, req, plan)
 				if result != nil {
 					total = result.Matched
 				}
 			} else {
-				result, deleteErr = backend.DeleteRecords(ctx, scope, recordNames, *dryRun)
+				result, deleteErr = backend.DeleteRecords(ctx, scope, recordNames, plan)
 			}
 			if result == nil {
 				return explainRecordsError(deleteErr, backend.Name())
 			}
-			if *dryRun && cleanType != "" && len(req.Filters) == 0 {
+			if plan && cleanType != "" && len(req.Filters) == 0 {
 				fmt.Fprintf(d.IO.ErrOut, "Without --filter this deletes every %s record: %d would be deleted.\n", cleanType, result.Matched)
 			}
-			return printReceipt(d, result, format, *output.Pretty, deleteErr, backend.Name(), result.Failed, total, "cloudkit records delete")
+			if err := printReceipt(d, result, format, *output.Pretty, deleteErr, backend.Name(), result.Failures, total, "cloudkit records delete"); err != nil {
+				return err
+			}
+			return confirmRequired(d, plan, *dryRun, "delete records")
 		},
 	}
 }
