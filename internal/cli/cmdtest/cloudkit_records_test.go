@@ -1029,6 +1029,13 @@ func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
 			wantExit: rootcmd.ExitError, wantFailed: 2,
 		},
 		{
+			name: "user token missing record type", setup: setupCloudKitUserToken,
+			failure: func(ckCall) (int, string) {
+				return http.StatusNotFound, `{"code":404,"message":"not-found","reason":"could not find record_type with name 'Note'","requestUuid":"u2"}`
+			},
+			wantExit: rootcmd.ExitNotFound,
+		},
+		{
 			name: "user token other bad request", setup: setupCloudKitUserToken,
 			failure: func(ckCall) (int, string) {
 				return http.StatusBadRequest, `{"code":400,"message":"bad-request","reason":"invalid field","requestUuid":"u1"}`
@@ -1078,21 +1085,31 @@ func TestCloudKitRecordsViewFailsOnLookupErrorsOtherThanNotFound(t *testing.T) {
 
 func TestCloudKitRecordsErrorsNameTheFix(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		status   int
-		body     string
-		wantExit int
-		wantHint string
+		name      string
+		serverKey bool
+		status    int
+		body      string
+		wantExit  int
+		wantHint  string
 	}{
 		{name: "missing index", status: http.StatusBadRequest, body: `{"code":400,"message":"bad-request","reason":"Field 'body' is not marked queryable","requestUuid":"u1"}`, wantExit: rootcmd.ExitHTTPBadRequest, wantHint: "Hint: Mark body QUERYABLE"},
 		{name: "record type missing from the environment", status: http.StatusNotFound, body: `{"code":404,"message":"not-found","reason":"ObjectNotFoundException: could not find record_type with name 'Note'","requestUuid":"u5"}`, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit schema deploy --container ID --dry-run"},
 		{name: "missing zone", status: http.StatusNotFound, body: ckUserNotFoundBody, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit zones list"},
 		{name: "rejected token", status: http.StatusUnauthorized, body: `{"code":401,"message":"authentication-failed","reason":"There was a problem with your request.","requestUuid":"u3"}`, wantExit: rootcmd.ExitAuth, wantHint: "Hint: Set CLOUDKIT_USER_TOKEN"},
+		{name: "unreadable user token", status: http.StatusInternalServerError, body: `{"code":500,"message":"internal-error","reason":"There was a problem with your request.","requestUuid":"u4"}`, wantExit: rootcmd.ExitHTTPInternalServer, wantHint: "asc cloudkit auth status --container ID"},
+		{name: "web services unknown container", serverKey: true, status: http.StatusBadRequest, body: `{"uuid":"u6","serverErrorCode":"BAD_REQUEST","reason":"Invalid container to get datastore"}`, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit containers list"},
+		{name: "web services internal error", serverKey: true, status: http.StatusInternalServerError, body: `{"uuid":"u7","serverErrorCode":"INTERNAL_ERROR","reason":"Internal Server Error"}`, wantExit: rootcmd.ExitHTTPInternalServer, wantHint: "a container it does not know"},
+		{name: "web services record type missing", serverKey: true, status: http.StatusNotFound, body: `{"uuid":"u8","serverErrorCode":"NOT_FOUND","reason":"Did not find record type: Note"}`, wantExit: rootcmd.ExitNotFound, wantHint: "The record type is not in this environment's schema"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			args := ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--filter", "body == x")
 			setupCloudKitUserToken(t)
+			if tc.serverKey {
+				setupCloudKitServerKey(t)
+				args = ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--filter", "body == x")
+			}
 			fake := &ckUserFake{respond: func(ckCall, int) (int, string) { return tc.status, tc.body }}
-			_, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--filter", "body == x")...)
+			_, stderr, code := runCloudKitRecords(t, fake, args...)
 			if code != tc.wantExit || !strings.Contains(stderr, tc.wantHint) {
 				t.Fatalf("exit %d, stderr %q; want exit %d with %q", code, stderr, tc.wantExit, tc.wantHint)
 			}
@@ -1307,7 +1324,7 @@ func TestCloudKitRecordsUpsertChecksAssetFilesBeforeAnyRequest(t *testing.T) {
 		wantErr string
 	}{
 		{name: "dry run uploads nothing", size: 4, extra: []string{"--dry-run"}},
-		{name: "missing file", size: -1, wantErr: "open asset file"},
+		{name: "missing file", size: -1, wantErr: "cover.png: no such file\n"},
 		{name: "over the size limit", size: 250<<20 + 1, wantErr: "limited to 262144000 bytes"},
 		{name: "private database", size: 4, extra: []string{"--database", "private"}, wantErr: "asc uploads assets only to the public database"},
 	} {

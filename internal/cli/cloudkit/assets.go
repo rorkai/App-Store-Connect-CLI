@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
@@ -91,11 +92,20 @@ func checkAssetFiles(records []cloudkitcore.InputRecord, database string) error 
 	return nil
 }
 
+// openError describes a failed open of the local file at path, naming a
+// missing file plainly instead of with the system call rootfs made.
+func openError(path string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: no such file", path)
+	}
+	return fmt.Errorf("%q: %w", path, err)
+}
+
 // openAssetFile opens a regular asset file through rootfs and returns its size.
 func openAssetFile(path string) (io.ReadCloser, int64, error) {
 	file, err := rootfs.OpenFile(path)
 	if err != nil {
-		return nil, 0, fmt.Errorf("open asset file %q: %w", path, err)
+		return nil, 0, fmt.Errorf("open asset file %w", openError(path, err))
 	}
 	info, err := file.Stat()
 	if err != nil {

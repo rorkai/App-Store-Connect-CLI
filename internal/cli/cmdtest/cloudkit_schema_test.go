@@ -212,7 +212,7 @@ func TestCloudKitSchemaUsageErrorsBeforeRequests(t *testing.T) {
 		{name: "export refuses an existing file", args: []string{"export", "--environment", "development", "--out", existing}, wantErr: "already exists; pass --overwrite to replace it"},
 		{name: "import has no environment", args: []string{"import", "--file", good, "--environment", "production"}, wantErr: "unknown flag `--environment`"},
 		{name: "validate has no environment", args: []string{"validate", "--file", good, "--environment", "production"}, wantErr: "unknown flag `--environment`"},
-		{name: "validate missing file", args: []string{"validate", "--file", filepath.Join(t.TempDir(), "missing.ckdb")}, wantErr: "--file"},
+		{name: "validate missing file", args: []string{"validate", "--file", filepath.Join(t.TempDir(), "missing.ckdb")}, wantErr: "missing.ckdb: no such file\n"},
 		{name: "diff mixes modes", args: []string{"diff", "--file", good, "--to", "production"}, wantErr: "use either --file with --environment, or --from with --to"},
 		{name: "diff same environments", args: []string{"diff", "--from", "production", "--to", "production"}, wantErr: "--from and --to must be different environments"},
 		{name: "diff breaking needs production", args: []string{"diff", "--file", good, "--environment", "development", "--fail-on-breaking"}, wantErr: "--fail-on-breaking requires --environment production"},
