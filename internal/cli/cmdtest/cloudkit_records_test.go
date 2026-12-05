@@ -711,10 +711,10 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 			},
 		},
 		{
-			name:     "view looks names up in one request",
-			args:     ckDevArgs("cloudkit", "records", "view", "--database", "shared", "--name", "note-1", "--name", "note-2"),
+			name:     "shared view names the zone owner and looks names up in one request",
+			args:     ckDevArgs("cloudkit", "records", "view", "--database", "shared", "--zone", "Notes", "--zone-owner", "_owner1", "--name", "note-1", "--name", "note-2"),
 			response: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + ckUserNote1 + `},{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"note-2"}]}`,
-			want:     ckCall{method: http.MethodPost, path: ckUserDBPath + "SHARED/zones/_defaultZone/records/lookup", body: `{"recordNames":["note-1","note-2"]}`},
+			want:     ckCall{method: http.MethodPost, path: ckUserDBPath + "SHARED/zones/_Notes:_owner1/records/lookup", body: `{"recordNames":["note-1","note-2"]}`},
 		},
 		{
 			name:     "delete by query dry run uses Apple's dry run",
@@ -739,8 +739,8 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 		},
 		{
 			name: "zones delete",
-			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--name", "Notes", "--confirm"),
-			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/Notes"},
+			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--zone-owner", "_owner1", "--name", "Notes", "--confirm"),
+			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/_Notes:_owner1"},
 		},
 		{
 			name:     "auth status checks the user token on the container",
@@ -792,6 +792,7 @@ func TestCloudKitRecordsChooseBackendFromDatabaseAndCredentials(t *testing.T) {
 		{name: "--auth user on public skips the server key", serverKey: true, userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "user"), wantHost: "api.icloud.apple.com"},
 		{name: "--auth server on private", serverKey: true, userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--auth", "server"), wantExit: rootcmd.ExitUsage, wantErr: "--auth server reaches only the public database"},
 		{name: "--auth server without a key", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "server"), wantExit: rootcmd.ExitUsage, wantErr: "--auth server needs --key-id and --private-key"},
+		{name: "shared without --zone-owner", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--database", "shared", "--zone", "Notes", "--type", "Note"), wantExit: rootcmd.ExitUsage, wantErr: "--database shared needs --zone-owner"},
 		{name: "unknown --auth", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "token"), wantExit: rootcmd.ExitUsage, wantErr: "--auth must be server or user"},
 		{name: "no credentials for public", args: ckDevArgs("cloudkit", "records", "query", "--type", "Note"), wantExit: rootcmd.ExitAuth, wantErr: "Hint: Pass --key-id and --private-key (or set ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH) with a server-to-server key, or set CLOUDKIT_USER_TOKEN"},
 		{name: "no user token for private", args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note"), wantExit: rootcmd.ExitAuth, wantErr: "Hint: Set CLOUDKIT_USER_TOKEN, or save a token with `asc cloudkit auth login --type user --token-stdin`."},

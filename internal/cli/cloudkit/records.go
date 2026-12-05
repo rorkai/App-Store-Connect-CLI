@@ -88,6 +88,7 @@ type scopeFlags struct {
 	environment *string
 	database    *string
 	zone        *string
+	zoneOwner   *string
 	databases   []string
 }
 
@@ -109,6 +110,12 @@ func bindScopeFlags(fs *flag.FlagSet, databases ...string) scopeFlags {
 // it required.
 func (f scopeFlags) withZone(defaultZone, usage string) scopeFlags {
 	f.zone = f.fs.String("zone", defaultZone, usage)
+	return f.withZoneOwner()
+}
+
+// withZoneOwner adds --zone-owner, which the shared database requires.
+func (f scopeFlags) withZoneOwner() scopeFlags {
+	f.zoneOwner = f.fs.String("zone-owner", "", "User record name of the zone's owner, as ownerRecordName in `asc cloudkit zones list --database shared` (required with --database shared)")
 	return f
 }
 
@@ -143,6 +150,21 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 			return cloudkitcore.Scope{}, d.UsageError(err.Error())
 		}
 		scope.Zone = strings.TrimSpace(*f.zone)
+	}
+	if f.zoneOwner != nil {
+		owner := strings.TrimSpace(*f.zoneOwner)
+		switch {
+		case database == cloudkitcore.DatabaseShared && owner == "":
+			return cloudkitcore.Scope{}, d.UsageError("--database shared needs --zone-owner: the zone owner's user record name, as ownerRecordName in `asc cloudkit zones list --database shared`")
+		case database != cloudkitcore.DatabaseShared && owner != "":
+			return cloudkitcore.Scope{}, d.UsageError("--zone-owner applies only with --database shared")
+		}
+		if owner != "" {
+			if _, err := cloudkitcore.PathSegment("zone-owner", owner); err != nil {
+				return cloudkitcore.Scope{}, d.UsageError(err.Error())
+			}
+		}
+		scope.ZoneOwner = owner
 	}
 	return scope, nil
 }

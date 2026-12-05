@@ -60,8 +60,14 @@ func databasePath(scope Scope, suffix string) (string, error) {
 		"/databases/" + strings.ToUpper(scope.Database) + suffix, nil
 }
 
+// zonePath addresses a zone of another owner by its canonical name,
+// _zoneName:ownerRecordName, which Apple reads as zoneID.ownerRecordName.
 func zonePath(scope Scope, suffix string) (string, error) {
-	return databasePath(scope, "/zones/"+url.PathEscape(scope.Zone)+suffix)
+	zone := scope.Zone
+	if scope.ZoneOwner != "" {
+		zone = "_" + zone + ":" + scope.ZoneOwner
+	}
+	return databasePath(scope, "/zones/"+url.PathEscape(zone)+suffix)
 }
 
 type databaseFilter struct {

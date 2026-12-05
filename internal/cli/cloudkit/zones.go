@@ -61,19 +61,20 @@ func zoneRows(raw json.RawMessage) ([][]string, error) {
 	}
 	rows := make([][]string, 0, len(body.Zones))
 	for _, z := range body.Zones {
-		rows = append(rows, []string{z.ZoneName, z.ZoneType, fmt.Sprint(z.Atomic)})
+		rows = append(rows, []string{z.ZoneName, z.ZoneType, fmt.Sprint(z.Atomic), z.OwnerRecordName})
 	}
 	return rows, nil
 }
 
 // cloudkitZone is the part of Apple's CKDBZone the tables show.
 type cloudkitZone struct {
-	ZoneName string `json:"zoneName"`
-	ZoneType string `json:"zoneType"`
-	Atomic   bool   `json:"atomic"`
+	ZoneName        string `json:"zoneName"`
+	ZoneType        string `json:"zoneType"`
+	Atomic          bool   `json:"atomic"`
+	OwnerRecordName string `json:"ownerRecordName"`
 }
 
-var zoneHeaders = []string{"Zone", "Type", "Atomic"}
+var zoneHeaders = []string{"Zone", "Type", "Atomic", "Owner"}
 
 func zonesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit zones list", flag.ExitOnError)
@@ -149,14 +150,14 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string) (cloudkitcore
 
 func zonesDeleteCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit zones delete", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared)
+	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, cloudkitcore.DatabaseShared).withZoneOwner()
 	name := bindZoneNameFlag(fs)
 	dryRun := fs.Bool("dry-run", false, "Check the zone exists without deleting it")
 	confirm := fs.Bool("confirm", false, "Confirm deleting the zone and every record in it")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "delete",
-		ShortUsage: "asc cloudkit zones delete --container ID --environment ENV [--database private|shared] --name ZONE (--dry-run | --confirm)",
+		ShortUsage: "asc cloudkit zones delete --container ID --environment ENV [--database private|shared [--zone-owner OWNER]] --name ZONE (--dry-run | --confirm)",
 		ShortHelp:  "Delete a record zone and every record in it.",
 		LongHelp: `Delete a record zone and every record in it from a CloudKit private or
 shared database. --dry-run checks the zone exists and deletes nothing.
@@ -226,7 +227,7 @@ func requireZone(ctx context.Context, client *cloudkitcore.DatabaseClient, scope
 		return fmt.Errorf("decode CloudKit zones: %w", err)
 	}
 	for _, z := range body.Zones {
-		if z.ZoneName == scope.Zone {
+		if z.ZoneName == scope.Zone && (scope.ZoneOwner == "" || z.OwnerRecordName == scope.ZoneOwner) {
 			return nil
 		}
 	}
