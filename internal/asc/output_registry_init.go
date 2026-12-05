@@ -27,6 +27,11 @@ func registerAllOutputRenderers() {
 	registerRows(notarizationStapleResultRows)
 	registerRows(notarizationValidateResultRows)
 	registerRows(notarizationPackageResultRows)
+	registerRows(cloudKitSchemaExportRows)
+	registerRows(cloudKitSchemaValidateRows)
+	registerRows(cloudKitSchemaImportRows)
+	registerDirectTo(cloudKitSchemaResetTables)
+	registerDirectTo(cloudKitSchemaDiffTables)
 	registerDirect(func(v *DeveloperSystemStatusReport, render func([]string, [][]string)) error {
 		h, r := developerSystemStatusSummaryRows(v)
 		render(h, r)
