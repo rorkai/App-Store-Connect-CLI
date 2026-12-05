@@ -20,7 +20,7 @@ import (
 
 // resolveCachedSessionOnServerProvider resumes a session cached on provider
 // 222 while Apple's olympus session reports serverProvider.
-func resolveCachedSessionOnServerProvider(t *testing.T, email string, serverProvider int64) (*webcore.AuthSession, []int64, []string, string, error) {
+func resolveCachedSessionOnServerProvider(t *testing.T, email string, serverProvider int64, selection ...webcore.ProviderSelection) (*webcore.AuthSession, []int64, []string, string, error) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("ASC_WEB_SESSION_CACHE_BACKEND", "file")
@@ -67,7 +67,12 @@ func resolveCachedSessionOnServerProvider(t *testing.T, email string, serverProv
 	}
 
 	d, _, _ := newWebTestDeps()
-	session, _, err := resolveSession(context.Background(), d, email, "", "")
+	var session *webcore.AuthSession
+	if len(selection) > 0 {
+		session, _, err = resolveSessionWithSelection(context.Background(), d, email, "", "", "", selection[0])
+	} else {
+		session, _, err = resolveSession(context.Background(), d, email, "", "")
+	}
 	var onDisk struct {
 		ProviderID      int64  `json:"provider_id"`
 		DeveloperTeamID string `json:"developer_team_id"`
@@ -116,6 +121,21 @@ func TestResolveSessionRefusesCachedProviderSwitchUnderReadOnly(t *testing.T) {
 	}
 	if len(switches) != 0 || len(persisted) != 0 {
 		t.Fatalf("switches = %v, persisted = %d, want none", switches, len(persisted))
+	}
+	if onDisk != "222/TEAM222" {
+		t.Fatalf("cached session = %s, want 222/TEAM222", onDisk)
+	}
+}
+
+func TestResolveSessionKeepsRequestedProviderUnderReadOnly(t *testing.T) {
+	t.Setenv("ASC_READ_ONLY", "1")
+	selection := webcore.ProviderSelection{ProviderID: 111, RefuseSwitchUnder: "ASC_READ_ONLY"}
+	session, switches, _, onDisk, err := resolveCachedSessionOnServerProvider(t, "provider-requested@example.com", 111, selection)
+	if err != nil {
+		t.Fatalf("resolveSessionWithSelection() error = %v", err)
+	}
+	if len(switches) != 0 || session.ProviderID != 111 {
+		t.Fatalf("switches = %v, provider = %d, want no switch on 111", switches, session.ProviderID)
 	}
 	if onDisk != "222/TEAM222" {
 		t.Fatalf("cached session = %s, want 222/TEAM222", onDisk)
