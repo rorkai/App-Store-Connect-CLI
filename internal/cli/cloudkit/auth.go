@@ -80,8 +80,9 @@ func authLoginCommand(d *shared.Deps) *ffcli.Command {
 
 The token goes to the keychain, or to the config file when the keychain is
 unavailable. Use --bypass-keychain (or ASC_BYPASS_KEYCHAIN) to store it in
-config.json instead; add --local to write ./.asc/config.json for the current
-repo. The token is never printed.
+config.json instead, which also removes a keychain copy that would otherwise
+win; add --local to write ./.asc/config.json for the current repo. The token
+is never printed.
 
 Examples:
   pbpaste | asc cloudkit auth login --type management --token-stdin

@@ -125,6 +125,12 @@ func StoreToken(t TokenType, token, configPath string) (ResolvedToken, error) {
 	if _, err := setConfigToken(configPath, t, token); err != nil {
 		return ResolvedToken{}, err
 	}
+	if !auth.ShouldBypassKeychain() {
+		// A keychain copy would win over the config token on the next read.
+		if _, err := removeKeychain(t); err != nil {
+			return ResolvedToken{}, err
+		}
+	}
 	return ResolvedToken{Source: SourceConfig, ConfigPath: configPath}, nil
 }
 
@@ -134,17 +140,9 @@ func StoreToken(t TokenType, token, configPath string) (ResolvedToken, error) {
 func RemoveToken(t TokenType) (bool, error) {
 	removed := false
 	if !auth.ShouldBypassKeychain() {
-		kr, err := openKeyring()
-		switch {
-		case err == nil:
-			err = kr.Remove(keyringItemPrefix + string(t))
-			if err == nil {
-				removed = true
-			} else if !errors.Is(err, keyring.ErrKeyNotFound) && !errors.Is(err, os.ErrNotExist) {
-				return false, fmt.Errorf("remove CloudKit %s token from keychain: %w", t, err)
-			}
-		case !errors.Is(err, keyring.ErrNoAvailImpl):
-			return false, fmt.Errorf("open keychain: %w", err)
+		var err error
+		if removed, err = removeKeychain(t); err != nil {
+			return false, err
 		}
 	}
 	cleared, err := clearConfigTokens(t)
@@ -220,6 +218,26 @@ func openKeyring() (keyring.Keyring, error) {
 			keyring.KeyCtlBackend,
 		},
 	})
+}
+
+// removeKeychain deletes the keychain token of type t and reports whether one
+// was there. A missing keychain counts as nothing to remove.
+func removeKeychain(t TokenType) (bool, error) {
+	kr, err := openKeyring()
+	if errors.Is(err, keyring.ErrNoAvailImpl) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open keychain: %w", err)
+	}
+	err = kr.Remove(keyringItemPrefix + string(t))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, keyring.ErrKeyNotFound), errors.Is(err, os.ErrNotExist):
+		return false, nil
+	}
+	return false, fmt.Errorf("remove CloudKit %s token from keychain: %w", t, err)
 }
 
 func readKeychain(t TokenType) (string, error) {
