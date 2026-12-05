@@ -152,6 +152,24 @@ func RemoveToken(t TokenType) (bool, error) {
 	return removed || cleared, err
 }
 
+// ShadowingConfigPath returns the config file that ResolveToken reads before
+// path and that holds a token of type t, or "" when none does.
+func ShadowingConfigPath(t TokenType, path string) string {
+	paths, err := tokenConfigPaths()
+	if err != nil {
+		return ""
+	}
+	for _, candidate := range paths {
+		if filepath.Clean(candidate) == filepath.Clean(path) {
+			return ""
+		}
+		if cfg, err := config.LoadAt(candidate); err == nil && strings.TrimSpace(*configToken(cfg, t)) != "" {
+			return candidate
+		}
+	}
+	return ""
+}
+
 // tokenConfigPaths returns the active config file, then the default one that
 // login writes when they differ, such as inside a repo with ./.asc/config.json.
 func tokenConfigPaths() ([]string, error) {

@@ -15,6 +15,8 @@ func TestFilterExecEnvironmentStripsCredentials(t *testing.T) {
 		"ASC_STOREKIT_PRIVATE_KEY=sk",
 		"CLOUDKIT_MANAGEMENT_TOKEN=ck-mgmt",
 		"CLOUDKIT_USER_TOKEN=ck-user",
+		"ASC_CLOUDKIT_KEY_ID=ck-key",
+		"ASC_CLOUDKIT_PRIVATE_KEY_PATH=/keys/ck.pem",
 		"ASC_S3_SECRET_ACCESS_KEY=s3",
 		"ASC_DEMO_ACCOUNT_PASSWORD=demo",
 		"ASC_SLACK_WEBHOOK=https://hooks.slack.com/services/T/B/x",
