@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // API tokens get their own command rather than keys --type: Apple generates
@@ -110,6 +108,17 @@ type tokenCreateResult struct {
 	Value       string                `json:"value"`
 }
 
+// tokenCreatePlan is what asc cloudkit tokens create prints instead of
+// creating. An empty AllowedOrigins means any origin.
+type tokenCreatePlan struct {
+	Container      string   `json:"container"`
+	Environment    string   `json:"environment"`
+	Name           string   `json:"name"`
+	AllowedOrigins []string `json:"allowedOrigins"`
+	CallbackURL    string   `json:"callbackUrl,omitempty"`
+	DryRun         bool     `json:"dryRun"`
+}
+
 func tokensCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit tokens create", flag.ExitOnError)
 	target := bindConsoleTargetFlags(fs)
@@ -118,18 +127,23 @@ func tokensCreateCommand(d *shared.Deps) *ffcli.Command {
 	callbackURL := fs.String("callback-url", "", "URL CloudKit JS returns to after Apple sign-in")
 	var origins shared.MultiStringFlag
 	fs.Var(&origins, "allowed-origin", "Web origin allowed to use the token, such as https://example.com (repeatable; default: any)")
+	dryRun := fs.Bool("dry-run", false, "Print the token to create without creating it")
+	confirm := fs.Bool("confirm", false, "Confirm creating a token in production")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "create",
 		ShortUsage: "asc cloudkit tokens create --container ID --environment ENV --name NAME [--allowed-origin URL]... [--callback-url URL] [flags]",
 		ShortHelp:  "Create a CloudKit JS API token.",
 		LongHelp: `Create a CloudKit JS API token. Apple generates the token; asc prints its
-value once, in the receipt on stdout, and in no other output.
+value once, in the receipt on stdout, and in no other output. Creating in
+production needs --confirm; without it, or with --dry-run, asc prints the
+token it would create and writes nothing.
 
 ` + consoleSessionHelp + `
 
 Examples:
-  asc cloudkit tokens create --container iCloud.com.example.app --environment development --name Web --allowed-origin https://example.com`,
+  asc cloudkit tokens create --container iCloud.com.example.app --environment development --name Web --allowed-origin https://example.com
+  asc cloudkit tokens create --container iCloud.com.example.app --environment production --name Web --allowed-origin https://example.com --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -162,8 +176,22 @@ Examples:
 			for _, origin := range origins {
 				req.DomainRestrictions = append(req.DomainRestrictions, strings.TrimSpace(origin))
 			}
-			if err := readonly.Check(ctx, http.MethodPost, "CloudKit tokens create"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, env == "PRODUCTION", "tokens create")
+			if err != nil {
 				return err
+			}
+			if plan {
+				result := tokenCreatePlan{Container: strings.TrimSpace(*target.container), Environment: strings.ToLower(env), Name: req.Name, AllowedOrigins: req.DomainRestrictions, CallbackURL: req.CallbackURL, DryRun: true}
+				origins := "any"
+				if len(result.AllowedOrigins) > 0 {
+					origins = strings.Join(result.AllowedOrigins, ", ")
+				}
+				if err := d.PrintOutputRows(result, format, *output.Pretty,
+					[]string{"Container", "Environment", "Name", "Allowed Origins", "Callback URL", "Dry Run"},
+					[][]string{{result.Container, result.Environment, result.Name, origins, result.CallbackURL, "true"}}); err != nil {
+					return err
+				}
+				return confirmRequired(d, plan, *dryRun, "create a token in production")
 			}
 			result := tokenCreateResult{Container: strings.TrimSpace(*target.container), Environment: strings.ToLower(env)}
 			var unknown error
