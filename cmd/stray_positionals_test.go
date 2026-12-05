@@ -154,6 +154,46 @@ func TestStrayPositionalUnsafeOperandOmitsCopyableHint(t *testing.T) {
 	}
 }
 
+func TestStrayReadVerbOnLeafSuggestsTheLeafWithoutIt(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{
+			args: []string{"builds", "info", "view", "--build-id", "BUILD_ID"},
+			want: "Error: unexpected argument \"view\"\nDid you mean: asc builds info --build-id BUILD_ID\nFor help:\n  asc builds info --help\n",
+		},
+		{
+			args: []string{"builds", "info", "--build-id", "BUILD_ID", "view"},
+			want: "Error: unexpected argument \"view\"\nDid you mean: asc builds info --build-id BUILD_ID\nFor help:\n  asc builds info --help\n",
+		},
+		{
+			args: []string{"builds", "list", "list", "--app", "APP_ID"},
+			want: "Error: unexpected argument \"list\"\nDid you mean: asc builds list --app APP_ID\nFor help:\n  asc builds list --help\n",
+		},
+		{
+			args: []string{"apps", "view", "get"},
+			want: "Error: unexpected argument \"get\"\nDid you mean: asc apps view\nFor help:\n  asc apps view --help\n",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.2.3"); code != ExitUsage {
+					t.Fatalf("exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if stderr != test.want {
+				t.Fatalf("stderr = %q, want %q", stderr, test.want)
+			}
+		})
+	}
+}
+
 // TestLeafOperandContractMatchesDeclaredUsage walks the whole command tree so a
 // new command cannot quietly disagree with the stray-operand exclusion list.
 // The reviewed list in commandAcceptsOperandsPath and each command's own

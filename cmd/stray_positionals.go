@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -132,10 +133,15 @@ func strayPositionalHint(commandName, flagName, operand, goos string) (string, b
 //
 // The hint is meant to be copied into a shell, so the operand is quoted by
 // strayPositionalHint rather than interpolated raw.
-func printStrayPositionalOperands(stderr io.Writer, commandName string, operands []string, flagSet *flag.FlagSet) string {
+func printStrayPositionalOperands(stderr io.Writer, root *ffcli.Command, args []string, commandName string, operands []string, flagSet *flag.FlagSet) string {
 	fmt.Fprintf(stderr, "Error: %s\n", strayPositionalError(operands))
 	var safeHint string
-	if len(operands) == 1 {
+	if reported := reportedStrayOperands(operands); len(reported) == 1 && isRedundantLeafVerb(commandName, reported[0]) {
+		safeHint = "Remove " + reported[0] + "; " + commandName + " already does that."
+		if hint, ok := withoutStrayVerb(root, args, commandName, reported[0]); ok {
+			fmt.Fprintf(stderr, "Did you mean: %s\n", hint)
+		}
+	} else if len(operands) == 1 {
 		if name, ok := strayOperandFlagName(commandName, flagSet); ok {
 			safeHint = "Pass the value by flag. Try " + commandName + " --" + name + " VALUE."
 			if hint, rendered := strayPositionalHint(commandName, name, operands[0], runtime.GOOS); rendered {
@@ -171,4 +177,52 @@ func strayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bo
 		provided = provided || item.Name == name
 	})
 	return name, !provided
+}
+
+// isRedundantLeafVerb reports whether a stray operand is a read verb the leaf
+// command already performs, such as `view` after `asc builds info` or `list`
+// after `asc builds list`.
+func isRedundantLeafVerb(commandName, operand string) bool {
+	fields := strings.Fields(commandName)
+	if len(fields) == 0 {
+		return false
+	}
+	leaf := fields[len(fields)-1]
+	verb := strings.ToLower(operand)
+	if verb == leaf {
+		_, isReadVerb := readVerbAliases[verb]
+		return isReadVerb || verb == "list"
+	}
+	return slices.Contains(readVerbAliases[verb], leaf)
+}
+
+// withoutStrayVerb renders the caller's invocation without the redundant verb.
+// It gives up unless the verb appears exactly once after the command path,
+// because otherwise it cannot tell the stray operand from a flag value.
+func withoutStrayVerb(root *ffcli.Command, args []string, commandName, verb string) (string, bool) {
+	start := leadingCommandArgIndex(root, args)
+	after := start
+	for _, name := range strings.Fields(commandName)[1:] {
+		for after < len(args) && args[after] != name {
+			after++
+		}
+		after++
+	}
+	index := -1
+	for i := after; i < len(args); i++ {
+		if args[i] != verb {
+			continue
+		}
+		if index >= 0 {
+			return "", false
+		}
+		index = i
+	}
+	if index < 0 {
+		return "", false
+	}
+	suggested := recoverySuggestedRootArgs(root, args[:start])
+	suggested = append(suggested, args[start:index]...)
+	suggested = append(suggested, args[index+1:]...)
+	return renderSuggestedCommandForOS(suggested, runtime.GOOS)
 }

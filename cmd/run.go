@@ -297,7 +297,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	// flag it belongs to instead of dropping it silently or reporting only the
 	// missing flag.
 	if operands := strayPositionalOperands(analysis, commandName); len(operands) > 0 {
-		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, commandName, operands, analysis.command.FlagSet)
+		diagnosticHint = printStrayPositionalOperands(d.IO.ErrOut, root, args, commandName, operands, analysis.command.FlagSet)
 		strayErr := shared.WithDiagnostic(strayPositionalError(operands), shared.DiagnosticInvalidInput, "")
 		if err := writeUsageJUnitReport(commandName, strayErr); err != nil {
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
