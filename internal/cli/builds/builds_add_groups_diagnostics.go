@@ -29,7 +29,6 @@ func reportBuildBetaGroupAssignmentFailure(
 	client *asc.Client,
 	buildID string,
 	groups []resolvedBuildBetaGroup,
-	submit bool,
 	originalErr error,
 ) error {
 	if originalErr == nil {
@@ -48,23 +47,11 @@ func reportBuildBetaGroupAssignmentFailure(
 		appleUnprocessableDetail(apiErr),
 	)
 	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups), false)
-	otherGroupIDs := make([]string, 0, len(groups))
 	for _, group := range groups {
 		if group.IsInternalGroup && group.HasAccessToAllBuilds {
 			lines = append(lines, fmt.Sprintf("Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal", group.NameForDisplay(), group.ID))
-		} else {
-			otherGroupIDs = append(otherGroupIDs, group.ID)
 		}
 	}
-	allBuildsGroupRejected := len(otherGroupIDs) < len(groups) && rejectsInternalGroup(apiErr)
-	if allBuildsGroupRejected && len(otherGroupIDs) > 0 {
-		retry := fmt.Sprintf("asc builds add-groups --build-id %q --group %q", buildID, strings.Join(otherGroupIDs, ","))
-		if submit {
-			retry += " --submit --confirm"
-		}
-		lines = append(lines, "App Store Connect may already have added the other groups in this request; adding them again is accepted. Retry without the all-builds group: "+retry)
-	}
-
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", shared.SanitizeTerminal(message))
 	for _, line := range lines {
 		fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(line))
@@ -76,10 +63,6 @@ func reportBuildBetaGroupAssignmentFailure(
 	reported := shared.NewStderrReportedError(shared.NewValidationError(
 		shared.NewErrorWithCause(errors.New(message), originalErr),
 	))
-	if allBuildsGroupRejected {
-		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(reported, shared.DiagnosticConflictingInput, "--group"),
-			"App Store Connect does not accept a build for an internal group that has access to all builds; it adds builds to that group automatically. Retry without that group in --group, or pass --skip-internal. Other groups in the same request may already be added, and adding them again is accepted.")
-	}
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(reported, shared.DiagnosticStateNotReady, ""),
 		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
 }
