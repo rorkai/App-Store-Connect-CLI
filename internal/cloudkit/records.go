@@ -350,8 +350,18 @@ func planUpsert(scope Scope, backend string, req UpsertRequest, existing map[str
 			if op.RecordChangeTag == "" {
 				op.RecordChangeTag = current.RecordChangeTag
 			}
+			if current.RecordType != "" && current.RecordType != r.RecordType {
+				op.OperationType = OperationUpdate
+				result.Operations = append(result.Operations, op)
+				result.Failures = append(result.Failures, asc.CloudKitRecordFailure{
+					RecordName: r.RecordName, OperationType: OperationUpdate,
+					Reason: fmt.Sprintf("the record's type is %s, not %s; CloudKit can't change a record's type", current.RecordType, r.RecordType),
+				})
+				result.Failed++
+				continue
+			}
 			switch {
-			case current.RecordType == r.RecordType && fieldsUnchanged(r.Fields, current.Fields):
+			case fieldsUnchanged(r.Fields, current.Fields):
 				op.OperationType = OperationSkip
 			case req.Force:
 				op.OperationType = OperationForceUpdate

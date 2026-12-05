@@ -538,6 +538,22 @@ func TestCloudKitRecordsUpsertDryRunPlansWithoutWriting(t *testing.T) {
 	}
 }
 
+func TestCloudKitRecordsUpsertFailsOnRecordTypeMismatch(t *testing.T) {
+	for _, extra := range [][]string{{"--dry-run"}, {"--confirm"}} {
+		t.Run(strings.Join(append([]string{"args"}, extra...), " "), func(t *testing.T) {
+			setupCloudKitServerKey(t)
+			file := writeCloudKitRecordsFile(t, `[{"recordName":"a1","fields":{"n":1}}]`)
+			fake := &ckFake{t: t, respond: func(string, int, []byte) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"a1","recordType":"Note","recordChangeTag":"tag-7","fields":{}}]}`
+			}}
+			stdout, stderr, err := runRootWithHTTPTransport(t, nil, fake, upsertArgs(file, extra...)...)
+			if err == nil || fake.count("modify") != 0 || !strings.Contains(stdout, `"failed":1`) || !strings.Contains(stdout, "the record's type is Note, not Article") {
+				t.Fatalf("err = %v, modify calls = %d, stdout %q, stderr %q; want a type mismatch failure and no write", err, fake.count("modify"), stdout, stderr)
+			}
+		})
+	}
+}
+
 func TestCloudKitRecordsUpsertRefusesBeforeAnyRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
