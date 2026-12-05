@@ -99,17 +99,25 @@ func TestRun_IntroductoryOffersImportPartialFailureReturnsExitError(t *testing.T
 }
 
 func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOffer(t *testing.T) {
-	const existingUSA = `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-usa","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`
-	const wantError = "Error: subscriptions offers introductory import: 1 row(s) overlap an existing introductory offer in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date)\n" +
-		"Hint: Delete the existing offers with `asc subscriptions offers introductory delete --subscription-id 8000000003 --territory USA --confirm` and rerun, or set --start-date after each existing offer's end date.\n"
+	const existingOffers = `{"data":[` +
+		`{"type":"subscriptionIntroductoryOffers","id":"offer-afg","attributes":{"startDate":"2026-11-23","duration":"ONE_WEEK","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"AFG"}}}},` +
+		`{"type":"subscriptionIntroductoryOffers","id":"offer-usa","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},` +
+		`{"type":"subscriptionIntroductoryOffers","id":"offer-gbr","attributes":{"startDate":"2026-11-23","endDate":"2099-01-01","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"GBR"}}}}` +
+		`],"links":{}}`
+	const wantError = "Error: subscriptions offers introductory import: 2 row(s) overlap an existing introductory offer in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); GBR (row 3, offer offer-gbr: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01)\n" +
+		"Hint: Delete each overlapping offer and rerun: `asc subscriptions offers introductory delete --id offer-usa --confirm`, `asc subscriptions offers introductory delete --id offer-gbr --confirm`. Or set the row's start date on or after the existing offer's end date: offer-gbr ends 2099-01-01.\n"
 
 	for _, tc := range []struct {
 		name       string
 		flag       string
-		wantStdout string
+		wantStdout []string
 	}{
 		{name: "confirm", flag: "--confirm"},
-		{name: "dry-run", flag: "--dry-run", wantStdout: `{"row":2,"territory":"USA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"overlaps offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date"}`},
+		{name: "dry-run", flag: "--dry-run", wantStdout: []string{
+			`"total":3,"created":0,"skipped":1,"failed":2,`,
+			`{"row":1,"territory":"AFG","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"skipped"}`,
+			`{"row":2,"territory":"USA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"overlaps offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date"}`,
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setupAuth(t)
@@ -119,10 +127,10 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 			reg.Install()
 			reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
 				"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
-				"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, existingUSA))
+				"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, existingOffers))
 
 			csvPath := filepath.Join(t.TempDir(), "offers.csv")
-			if err := os.WriteFile(csvPath, []byte("territory\nAFG\nUSA\n"), 0o600); err != nil {
+			if err := os.WriteFile(csvPath, []byte("territory\nAFG\nUSA\nGBR\n"), 0o600); err != nil {
 				t.Fatalf("WriteFile() error: %v", err)
 			}
 
@@ -145,11 +153,13 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 			if stderr != wantError {
 				t.Fatalf("stderr = %q, want %q", stderr, wantError)
 			}
-			if tc.wantStdout == "" && stdout != "" {
+			if len(tc.wantStdout) == 0 && stdout != "" {
 				t.Fatalf("expected no summary before any write, got %q", stdout)
 			}
-			if !strings.Contains(stdout, tc.wantStdout) {
-				t.Fatalf("stdout = %q, want USA conflict row %s", stdout, tc.wantStdout)
+			for _, want := range tc.wantStdout {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %q, want %s", stdout, want)
+				}
 			}
 			for _, req := range reg.Requests() {
 				if req.Method != http.MethodGet {
