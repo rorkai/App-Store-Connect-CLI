@@ -530,19 +530,21 @@ func databaseValueType(value any) (string, error) {
 // credential, so the command exits as it would for that whole-request error,
 // and nil otherwise. ATOMIC_ERROR marks a record that failed only because
 // another in its atomic batch did, so it is skipped. The database API reports
-// a stale change tag as invalid-parameters with an "oplock error" reason.
+// a stale change tag as invalid-parameters with an "oplock error" reason, and
+// spells codes in lowercase with hyphens, such as not-found.
 func FailureClass(failures []asc.CloudKitRecordFailure) error {
 	var class error
 	for _, f := range failures {
 		var c error
+		code := strings.ToUpper(strings.ReplaceAll(f.ServerErrorCode, "-", "_"))
 		switch {
-		case f.ServerErrorCode == "ATOMIC_ERROR":
+		case code == "ATOMIC_ERROR":
 			continue
-		case f.ServerErrorCode == "CONFLICT", strings.Contains(f.Reason, "oplock error"):
+		case code == "CONFLICT", strings.Contains(f.Reason, "oplock error"):
 			c = asc.ErrConflict
-		case f.ServerErrorCode == "NOT_FOUND":
+		case code == "NOT_FOUND":
 			c = asc.ErrNotFound
-		case isAuthServerErrorCode(f.ServerErrorCode):
+		case isAuthServerErrorCode(code):
 			c = ErrAuth
 		default:
 			return nil

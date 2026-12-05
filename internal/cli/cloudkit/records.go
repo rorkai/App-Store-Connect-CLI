@@ -44,6 +44,13 @@ var indexErrorPattern = regexp.MustCompile(`(?i)(?:field '([^']*)' )?is not mark
 
 const recordsNotFoundHint = "Check the container with `asc cloudkit containers list` and the zone with `asc cloudkit zones list --container ID --environment ENV --database DB`."
 
+// Apple answers 500, not 401 or 404, for a container Web Services does not
+// know and for a user token it cannot read.
+const (
+	webServicesServerErrorHint = "CloudKit Web Services also answers 500 for a container it does not know: check the container with `asc cloudkit containers list`, then retry."
+	userTokenServerErrorHint   = "CloudKit also answers 500 for a user token that is invalid: check it with `asc cloudkit auth status --container ID`, then retry."
+)
+
 func recordsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit records", flag.ExitOnError)
 	return &ffcli.Command{
@@ -238,7 +245,7 @@ func explainRecordsError(err error, backend string) error {
 		}
 	case errors.Is(err, asc.ErrNotFound):
 		hint = recordsNotFoundHint
-		if strings.Contains(err.Error(), "could not find record_type") {
+		if strings.Contains(err.Error(), "could not find record_type") || strings.Contains(err.Error(), "Did not find record type") {
 			hint = "The record type is not in this environment's schema: create it in development (asc cloudkit schema import), then deploy it to production (asc cloudkit schema deploy --container ID --dry-run, then --confirm)."
 		}
 		err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
@@ -252,10 +259,23 @@ func explainRecordsError(err error, backend string) error {
 		if field == "recordName" || field == "___recordID" {
 			hint = fmt.Sprintf("Mark recordName (___recordID) %s in the record type's development schema: CloudKit needs it to query a record type without a filter on another queryable field.", index)
 		}
+	case httpStatus(err) == http.StatusInternalServerError:
+		hint = userTokenServerErrorHint
+		if backend == asc.CloudKitBackendWebServices {
+			hint = webServicesServerErrorHint
+		}
 	default:
 		return err
 	}
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+}
+
+func httpStatus(err error) int {
+	var status interface{ HTTPStatusCode() int }
+	if errors.As(err, &status) {
+		return status.HTTPStatusCode()
+	}
+	return 0
 }
 
 func recordsChangesCommand(d *shared.Deps) *ffcli.Command {
@@ -866,7 +886,7 @@ func readRecordsFile(path string) ([]byte, error) {
 		if errors.Is(err, rootfs.ErrSymlink) {
 			return nil, fmt.Errorf("file %q must not be a symlink: %w", path, rootfs.ErrSymlink)
 		}
-		return nil, err
+		return nil, openError(path, err)
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()

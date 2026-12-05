@@ -645,7 +645,7 @@ func readSchemaFlag(d *shared.Deps, path string) (string, []byte, error) {
 	}
 	file, err := rootfs.OpenFile(path)
 	if err != nil {
-		return "", nil, d.InvalidInputErrorf("--file %q: %v", path, err)
+		return "", nil, d.InvalidInputErrorf("--file %v", openError(path, err))
 	}
 	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, cloudkitcore.MaxSchemaFileBytes+1))

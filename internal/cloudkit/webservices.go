@@ -699,13 +699,15 @@ func (e *WebServicesError) Error() string {
 func (e *WebServicesError) HTTPStatusCode() int { return e.StatusCode }
 
 // Is reports a rejected server-to-server key as ErrAuth and a missing
-// container, zone or record as asc.ErrNotFound.
+// container, zone or record as asc.ErrNotFound. Apple answers some calls on a
+// container it does not know with 400 "Invalid container to get datastore".
 func (e *WebServicesError) Is(target error) bool {
 	switch target {
 	case ErrAuth:
 		return e.StatusCode == http.StatusUnauthorized || e.StatusCode == statusAuthenticationRequired || isAuthServerErrorCode(e.ServerErrorCode)
 	case asc.ErrNotFound:
-		return e.StatusCode == http.StatusNotFound
+		return e.StatusCode == http.StatusNotFound ||
+			(e.StatusCode == http.StatusBadRequest && strings.HasPrefix(e.Reason, "Invalid container"))
 	}
 	return false
 }
