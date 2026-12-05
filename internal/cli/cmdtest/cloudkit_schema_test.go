@@ -328,7 +328,7 @@ func TestCloudKitSchemaDiff(t *testing.T) {
 			wantExports:  []string{"DEVELOPMENT", "PRODUCTION"},
 			wantAdded:    []string{"Note"},
 			wantBreaking: []breaking{},
-			wantErr:      "cloudkit schema diff: 2 lint warning(s) with --strict",
+			wantErr:      "cloudkit schema diff: 1 lint warning(s) with --strict",
 		},
 		{
 			name:        "identical file passes fail-on-changes",
@@ -409,8 +409,8 @@ func TestCloudKitSchemaValidateStrict(t *testing.T) {
 	var got []cloudKitSchemaRequest
 	_, stderr, code := runCloudKit(t, cloudKitSchemaFake(t, &got, cloudKitSchemaApple), "",
 		"cloudkit", "schema", "validate", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--file", file, "--strict", "--output", "table")
-	if code != rootcmd.ExitError || !strings.Contains(stderr, "Warning: Note.___recordID: queries without a filter fail") || !strings.Contains(stderr, "cloudkit schema validate: 2 lint warning(s) with --strict") {
-		t.Fatalf("exit %d, stderr %q; want both warnings and a strict failure", code, stderr)
+	if code != rootcmd.ExitError || !strings.Contains(stderr, "Warning: Note.___recordID: queries without a filter fail") || !strings.Contains(stderr, "cloudkit schema validate: 1 lint warning(s) with --strict") || strings.Contains(stderr, "Users.___recordID") {
+		t.Fatalf("exit %d, stderr %q; want the Note warning only (system Users type skipped) and a strict failure", code, stderr)
 	}
 }
 

@@ -30,7 +30,8 @@ func LintSchema(content string) []asc.CloudKitSchemaWarning {
 	warnings := []asc.CloudKitSchemaWarning{}
 	for _, name := range sortedKeys(m.recordTypes) {
 		fields := m.recordTypes[name]
-		if !slices.Contains(fields["___recordID"].options, "QUERYABLE") {
+		// Every container has the system Users type, and apps rarely list it.
+		if name != "Users" && !slices.Contains(fields["___recordID"].options, "QUERYABLE") {
 			warnings = append(warnings, asc.CloudKitSchemaWarning{
 				RecordType: name, Field: "___recordID", Code: WarningRecordIDNotQueryable,
 				Message: `queries without a filter fail; add "___recordID" REFERENCE QUERYABLE`,
