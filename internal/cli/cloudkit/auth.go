@@ -2,6 +2,7 @@ package cloudkit
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
 const maxTokenBytes = 64 << 10
@@ -174,25 +176,46 @@ type authStatusCredential struct {
 	EnvVar     string `json:"envVar,omitempty"`
 	ConfigPath string `json:"configPath,omitempty"`
 	Token      string `json:"token,omitempty"`
-	// Accepted is whether Apple accepted the token; it is absent for a user
-	// token without --container and when the check could not finish.
-	Accepted *bool  `json:"accepted,omitempty"`
-	Error    string `json:"error,omitempty"`
+	// Accepted is whether Apple accepted the credential; it is absent for a
+	// user token or server-to-server key without --container and when the
+	// check could not finish.
+	Accepted *bool `json:"accepted,omitempty"`
+	// UserRecordName is the CloudKit user record the credential acts as in
+	// --container, when Apple reports it.
+	UserRecordName string   `json:"userRecordName,omitempty"`
+	PrivateKeyPath string   `json:"privateKeyPath,omitempty"`
+	AppleID        string   `json:"appleId,omitempty"`
+	Teams          []string `json:"teams,omitempty"`
+	Error          string   `json:"error,omitempty"`
 }
 
 func authStatusCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit auth status", flag.ExitOnError)
-	container := fs.String("container", "", "Also check the user token against this iCloud container")
+	container := fs.String("container", "", "Also check the user token, server-to-server key and CloudKit Console session against this iCloud container")
 	environment := fs.String("environment", "development", "Environment of --container: development or production")
+	keyID := fs.String("key-id", "", "Server-to-server key ID (or "+keyIDEnvVar+")")
+	privateKey := fs.String("private-key", "", "Path to the server-to-server private key PEM (or "+privateKeyPathEnvVar+")")
+	appleID := bindConsoleAppleIDFlag(fs)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "status",
 		ShortUsage: "asc cloudkit auth status [--container ID [--environment ENV]] [flags]",
-		ShortHelp:  "Show which CloudKit tokens resolve and whether Apple accepts them.",
-		LongHelp: `Show which CloudKit tokens resolve, where each comes from, and whether
-Apple accepts the management token (one request to list teams). With
---container, it also checks the user token with one request that lists the
-zones of the container's private database. Tokens are shown redacted.
+		ShortHelp:  "Show which CloudKit credentials resolve and whether Apple accepts them.",
+		LongHelp: `Show which CloudKit credentials resolve, where each comes from, and
+whether Apple accepts them: the management token (one request to list
+teams), the user token, the server-to-server key (from --key-id and
+--private-key, or ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH;
+the private key file must hold a P-256 key), and the CloudKit Console
+session (one request to list its teams).
+
+With --container, it also checks the user token with one request that lists
+the zones of the container's private database, the server-to-server key
+with one users/caller request to the public database, and the Console
+session with one request for the environment's settings. The user token and
+key rows show the CloudKit user record each acts as. Tokens and key IDs are
+shown redacted. auth status never renews the Console session; run
+asc cloudkit console status for that. It exits 3 when Apple rejects a
+credential it checked.
 
 Examples:
   asc cloudkit auth status
@@ -241,21 +264,16 @@ Examples:
 					if t == cloudkitcore.ManagementToken {
 						_, err = cloudkitcore.NewManagementClient(resolved.Token, d.HTTPTransport(), d.After).ListTeams(reqCtx)
 					} else {
-						err = cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After).CheckToken(reqCtx, userScope.Container, userScope.Environment)
+						entry.UserRecordName, err = cloudkitcore.NewDatabaseClient(resolved.Token, d.HTTPTransport(), d.After).CheckToken(reqCtx, userScope.Container, userScope.Environment)
 					}
 					cancel()
-					switch {
-					case err == nil:
-						entry.Accepted = new(true)
-					case errors.Is(err, cloudkitcore.ErrAuth):
-						entry.Accepted = new(false)
-						entry.Error = err.Error()
-					default:
-						entry.Error = err.Error()
-					}
+					setAccepted(&entry, err)
 				}
 				result.Credentials = append(result.Credentials, entry)
 			}
+			result.Credentials = append(result.Credentials,
+				serverKeyStatus(ctx, d, *keyID, *privateKey, userScope),
+				consoleSessionStatus(ctx, d, *appleID, userScope))
 			rows := make([][]string, 0, len(result.Credentials))
 			for _, entry := range result.Credentials {
 				accepted := "-"
@@ -268,11 +286,119 @@ Examples:
 				} else if entry.ConfigPath != "" {
 					source += " (" + entry.ConfigPath + ")"
 				}
-				rows = append(rows, []string{entry.Type, strconv.FormatBool(entry.Configured), source, entry.Token, accepted, entry.Error})
+				user := entry.UserRecordName
+				if entry.AppleID != "" {
+					user = strings.Join(append([]string{entry.AppleID}, entry.Teams...), " ")
+				}
+				rows = append(rows, []string{entry.Type, strconv.FormatBool(entry.Configured), source, entry.Token, accepted, user, entry.Error})
 			}
-			return d.PrintOutputRows(result, format, *output.Pretty, []string{"Type", "Configured", "Source", "Token", "Accepted", "Error"}, rows)
+			if err := d.PrintOutputRows(result, format, *output.Pretty, []string{"Type", "Configured", "Source", "Token", "Accepted", "User", "Error"}, rows); err != nil {
+				return err
+			}
+			var rejected []string
+			for _, entry := range result.Credentials {
+				if entry.Accepted != nil && !*entry.Accepted {
+					rejected = append(rejected, entry.Type)
+				}
+			}
+			if len(rejected) > 0 {
+				return fmt.Errorf("cloudkit auth status: Apple rejected the %s credentials: %w", strings.Join(rejected, ", "), cloudkitcore.ErrAuth)
+			}
+			return nil
 		},
 	}
+}
+
+func setAccepted(entry *authStatusCredential, err error) {
+	switch {
+	case err == nil:
+		entry.Accepted = new(true)
+	case errors.Is(err, cloudkitcore.ErrAuth):
+		entry.Accepted = new(false)
+		entry.Error = err.Error()
+	default:
+		entry.Error = err.Error()
+	}
+}
+
+// serverKeyStatus reports the server-to-server key from the flags or
+// environment: whether its private key file holds a P-256 key and, with a
+// container, whether Apple accepts it and which user record it acts as.
+func serverKeyStatus(ctx context.Context, d *shared.Deps, keyIDFlag, keyPathFlag string, scope cloudkitcore.Scope) authStatusCredential {
+	entry := authStatusCredential{Type: "serverKey"}
+	keyID, keyPath := strings.TrimSpace(keyIDFlag), strings.TrimSpace(keyPathFlag)
+	entry.Source = "flags"
+	if keyID == "" && keyPath == "" {
+		keyID, keyPath = strings.TrimSpace(os.Getenv(keyIDEnvVar)), strings.TrimSpace(os.Getenv(privateKeyPathEnvVar))
+		entry.Source, entry.EnvVar = cloudkitcore.SourceEnvironment, keyIDEnvVar+", "+privateKeyPathEnvVar
+	}
+	switch {
+	case keyID == "" && keyPath == "":
+		return authStatusCredential{Type: entry.Type}
+	case keyID == "":
+		entry.Error = "the key ID is missing: pass --key-id or set " + keyIDEnvVar
+		return entry
+	case keyPath == "":
+		entry.Error = "the private key path is missing: pass --private-key or set " + privateKeyPathEnvVar
+		return entry
+	}
+	entry.Configured, entry.Token, entry.PrivateKeyPath = true, redactToken(keyID), keyPath
+	key, err := cloudkitcore.LoadServerKey(keyPath)
+	if err != nil {
+		entry.Error = err.Error()
+		return entry
+	}
+	if scope.Container == "" {
+		return entry
+	}
+	reqCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	entry.UserRecordName, err = cloudkitcore.NewWebServicesClient(keyID, key, cloudkitcore.WithTransport(d.HTTPTransport())).Caller(reqCtx, scope.Container, scope.Environment)
+	setAccepted(&entry, err)
+	return entry
+}
+
+// consoleSessionStatus reports the cached CloudKit Console session: the
+// teams it reaches and, with a container, whether it reaches the
+// environment's settings. It never renews the session.
+func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag string, scope cloudkitcore.Scope) authStatusCredential {
+	entry := authStatusCredential{Type: "consoleSession"}
+	c, err := openConsole(d, appleIDFlag)
+	if err != nil {
+		if errors.Is(err, webcore.ErrCloudKitConsoleSessionMissing) {
+			return entry
+		}
+		entry.Error = err.Error()
+		return entry
+	}
+	entry.Configured, entry.Source, entry.AppleID = true, "web session cache", c.appleID
+	reqCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	raw, err := c.client.Get(reqCtx, "/users/current/teams", nil)
+	if err == nil {
+		var teams cloudkitcore.TeamsResponse
+		if err = json.Unmarshal(raw, &teams); err == nil {
+			for _, team := range teams.Teams {
+				entry.Teams = append(entry.Teams, team.TeamID)
+			}
+		}
+	}
+	if err == nil && scope.Container != "" {
+		empty := ""
+		flags := consoleTargetFlags{appleID: &c.appleID, teamID: &empty, container: &scope.Container}
+		var target consoleTarget
+		if target, err = flags.resolve(reqCtx, d, c); err == nil {
+			env, _ := cloudkitcore.ParseEnvironment(scope.Environment)
+			_, err = c.client.Get(reqCtx, target.path+"/environments/"+env+"/settings", nil)
+		}
+	}
+	if isConsoleSessionRejected(err) {
+		entry.Accepted = new(false)
+		entry.Error = "CloudKit Console rejected the session; run `asc cloudkit console status` to renew it, or `asc cloudkit console login`"
+		return entry
+	}
+	setAccepted(&entry, err)
+	return entry
 }
 
 // redactToken keeps the last four characters of a long token so the operator

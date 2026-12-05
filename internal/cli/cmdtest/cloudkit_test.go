@@ -37,6 +37,10 @@ func isolateCloudKitEnv(t *testing.T) string {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "")
 	t.Setenv("CLOUDKIT_USER_TOKEN", "")
+	t.Setenv("ASC_CLOUDKIT_KEY_ID", "")
+	t.Setenv("ASC_CLOUDKIT_PRIVATE_KEY_PATH", "")
+	t.Setenv("ASC_WEB_APPLE_ID", "")
+	t.Setenv("ASC_WEB_SESSION_CACHE_DIR", filepath.Join(t.TempDir(), "web"))
 	return configPath
 }
 
@@ -355,8 +359,10 @@ func TestCloudKitAuthLoginStatusLogout(t *testing.T) {
 	want := []statusEntry{
 		{Type: "management", Configured: true, Source: "config", ConfigPath: configPath, Token: "****WXYZ", Accepted: new(true)},
 		{Type: "user"},
+		{Type: "serverKey"},
+		{Type: "consoleSession"},
 	}
-	if len(got) != 2 || got[0].Accepted == nil || *got[0].Accepted != *want[0].Accepted {
+	if len(got) != 4 || got[0].Accepted == nil || *got[0].Accepted != *want[0].Accepted {
 		t.Fatalf("status = %+v, want %+v", got, want)
 	}
 	got[0].Accepted, want[0].Accepted = nil, nil
