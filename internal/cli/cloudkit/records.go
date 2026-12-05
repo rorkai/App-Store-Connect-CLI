@@ -409,9 +409,10 @@ to the end.
 Pipe to jq -c '.records[]' for one record per line.
 
 --download-assets DIR saves each asset field of the returned records to
-DIR/<recordName>/<field><ext> and lists the saved files on stderr. Existing
-files are kept unless --overwrite is set. Asset URLs are fetched without
-CloudKit credentials.
+DIR/<recordName>/<field><ext> and lists the saved files on stderr. Without
+--overwrite, an existing file is left as it is and fails the command after
+the other assets are saved. Asset URLs are fetched without CloudKit
+credentials.
 
 Examples:
   asc cloudkit records query --container iCloud.com.example.app --environment development --type Article
@@ -494,8 +495,9 @@ none of them exist. Any other per-record error, such as a permission error,
 fails the command.
 
 --download-assets DIR saves each asset field to DIR/<recordName>/<field><ext>
-and lists the saved files on stderr. Existing files are kept unless
---overwrite is set. Asset URLs are fetched without CloudKit credentials.
+and lists the saved files on stderr. Without --overwrite, an existing file is
+left as it is and fails the command after the other assets are saved. Asset
+URLs are fetched without CloudKit credentials.
 
 Examples:
   asc cloudkit records view --container iCloud.com.example.app --environment development --name article-1
@@ -659,8 +661,10 @@ nothing. A record with an asset file is always updated.
 asc looks the records up first. A record whose fields already hold the file's
 values is skipped, so its change tag stays. Other existing records are
 updated with their current recordChangeTag, or the one in the file; --force
-updates without checking it. Absent records are created. --dry-run prints the
-create, update or skip chosen for each record. Writing to production needs
+updates without checking it. Absent records are created. A record that
+exists with another record type fails, with or without --dry-run, because
+CloudKit can't change a record's type. --dry-run prints the create, update
+or skip chosen for each record. Writing to production needs
 --confirm; without --dry-run or --confirm asc prints that plan and exits 2.
 When a request fails, the receipt still lists what completed and the command
 exits non-zero. Record failures exit 5 when all are conflicts (a stale
