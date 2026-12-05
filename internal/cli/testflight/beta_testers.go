@@ -560,10 +560,11 @@ Examples:
 				attachErr := client.AddBuildsToBetaTester(requestCtx, tester.Data.ID, buildIDs)
 				cancel()
 				if attachErr != nil {
-					return &shared.HintedError{
+					rerun := "Rerun the same command; it finds the existing tester and attaches only the missing build(s)."
+					return shared.WithJSONRecoveryHint(&shared.HintedError{
 						Err:  fmt.Errorf("beta-testers add: tester %s was created, but attaching build(s) %s failed: %w", tester.Data.ID, strings.Join(buildIDs, ", "), attachErr),
-						Hint: "Rerun the same command; it finds the existing tester and attaches only the missing build(s).",
-					}
+						Hint: rerun,
+					}, "The tester was created, but attaching the build(s) failed. "+rerun)
 				}
 			}
 			if err != nil {

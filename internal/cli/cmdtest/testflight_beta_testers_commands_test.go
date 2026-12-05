@@ -269,6 +269,16 @@ func TestTestFlightBetaTestersAddGroupAndBuildRerunAfterFailedBuildAttach(t *tes
 	if !inGroup || !onBuild {
 		t.Fatalf("tester must end in the group and on the build: inGroup=%v onBuild=%v", inGroup, onBuild)
 	}
+
+	groupCreated, testerCreated, inGroup, onBuild, failAttach = false, false, false, false, true
+	requests = nil
+	stdout, stderr, code = runWithDeps(t, stubServerClient(t, server), append([]string{"--error-format", "json"}, args...)...)
+	if code == 0 || !testerCreated {
+		t.Fatalf("JSON first run: code=%d stdout=%q stderr=%q requests=%v", code, stdout, stderr, requests)
+	}
+	checkCatalogCommandHint(t, stdout, stderr, code, http.StatusUnprocessableEntity,
+		"The tester was created, but attaching the build(s) failed. Rerun the same command",
+		[]string{"tester-1", "build-1", "tester@example.com"})
 }
 
 func TestBetaCreateRejectsEmptyRelationshipFlagsBeforeRequest(t *testing.T) {
