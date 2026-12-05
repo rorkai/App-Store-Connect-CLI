@@ -82,6 +82,35 @@ func TestRunKnownFlagParseFailuresAreConcise(t *testing.T) {
 	}
 }
 
+func TestRunDurationFlagParseFailureNamesExpectedForm(t *testing.T) {
+	tests := []struct {
+		value string
+		want  string
+	}{
+		{value: "900", want: `invalid value "900" for flag --timeout: use a duration with a unit, such as 900s or 15m`},
+		{value: "soon", want: `invalid value "soon" for flag --timeout: use a duration with a unit, such as 30s or 15m`},
+	}
+
+	for _, test := range tests {
+		t.Run(test.value, func(t *testing.T) {
+			resetReportFlags(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run([]string{"builds", "wait", "--app", "123", "--build-number", "11", "--timeout", test.value}, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			want := "Error: " + test.want + "\nFor help:\n  asc builds wait --help\n"
+			if stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
 func TestRunRootFlagParseFailurePointsToRootHelp(t *testing.T) {
 	resetReportFlags(t)
 	stdout, stderr := captureCommandOutput(t, func() {
