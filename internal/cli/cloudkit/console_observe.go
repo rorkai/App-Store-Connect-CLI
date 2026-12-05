@@ -89,6 +89,10 @@ func telemetryCommand(d *shared.Deps) *ffcli.Command {
 environment: requests, errors, error-rate, latency, bandwidth,
 asset-bandwidth, metadata-bandwidth or request-size.
 
+--granularity day, week and month return Apple's fixed window ending at
+today 00:00 UTC (the previous day, 7 days or 30 days), so they take no
+--since, --start or --end and leave out today's data.
+
 JSON output is Apple's response body unchanged; the table lists every
 series point.
 
@@ -122,6 +126,13 @@ Examples:
 			grain := strings.ToLower(strings.TrimSpace(*granularity))
 			if !slices.Contains(telemetryGranularities, grain) {
 				return d.UsageErrorf("--granularity must be one of: %s", strings.Join(telemetryGranularities, ", "))
+			}
+			if grain != "custom" {
+				windowSet := false
+				fs.Visit(func(f *flag.Flag) { windowSet = windowSet || f.Name == "since" || f.Name == "start" || f.Name == "end" })
+				if windowSet {
+					return d.UsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
+				}
 			}
 			from, to, err := timeWindow(d, sinceFlag(fs, *since), *start, *end)
 			if err != nil {
