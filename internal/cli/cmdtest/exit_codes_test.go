@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,49 +171,70 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 	}
 }
 
-func TestRun_IntroductoryOffersImportNamesOneBulkDeleteWhenManyRowsOverlap(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-
+func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testing.T) {
 	territories := []string{"USA", "GBR", "CAN", "AUS", "DEU", "FRA"}
-	offers := make([]string, 0, len(territories))
-	for _, territory := range territories {
-		offers = append(offers, `{"type":"subscriptionIntroductoryOffers","id":"offer-`+strings.ToLower(territory)+`","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"`+territory+`"}}}}`)
+	introductoryOffer := func(id, territory, planType string) string {
+		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"` + planType + `"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
 	}
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-	reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
-		"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
-		"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+strings.Join(offers, ",")+`],"links":{}}`))
+	const scope = "--subscription-id 8000000003 --territory USA,GBR,CAN,AUS,DEU,FRA"
+	for _, tc := range []struct {
+		name        string
+		extraOffers []string
+		wantHint    string
+	}{
+		{
+			name:     "every offer in those territories overlaps",
+			wantHint: "Hint: Delete the 6 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 6 offers. See every overlapping row with --dry-run --output json.\n",
+		},
+		{
+			name:        "another plan type's offer shares a territory",
+			extraOffers: []string{introductoryOffer("offer-usa-monthly", "USA", "MONTHLY")},
+			wantHint:    "Hint: Those territories also have introductory offers the import does not overlap, so deleting by territory would remove them too. List the offers with `asc subscriptions offers introductory list " + scope + " --paginate`, delete each of the 6 overlapping offers with `asc subscriptions offers introductory delete --id OFFER_ID --confirm`, and rerun. See every overlapping row with --dry-run --output json.\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-	csvPath := filepath.Join(t.TempDir(), "offers.csv")
-	if err := os.WriteFile(csvPath, []byte("territory\n"+strings.Join(territories, "\n")+"\n"), 0o600); err != nil {
-		t.Fatalf("WriteFile() error: %v", err)
-	}
+			offers := slices.Clone(tc.extraOffers)
+			for _, territory := range territories {
+				offers = append(offers, introductoryOffer("offer-"+strings.ToLower(territory), territory, "UPFRONT"))
+			}
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
+				"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
+				"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+strings.Join(offers, ",")+`],"links":{}}`))
 
-	_, stderr := captureOutput(t, func() {
-		code := cmd.Run([]string{
-			"subscriptions", "offers", "introductory", "import",
-			"--subscription-id", "8000000003",
-			"--input", csvPath,
-			"--offer-duration", "ONE_WEEK",
-			"--offer-mode", "FREE_TRIAL",
-			"--number-of-periods", "1",
-			"--confirm",
-		}, "1.0.0")
-		if code != cmd.ExitConflict {
-			t.Fatalf("expected exit code %d, got %d", cmd.ExitConflict, code)
-		}
-	})
+			csvPath := filepath.Join(t.TempDir(), "offers.csv")
+			if err := os.WriteFile(csvPath, []byte("territory\n"+strings.Join(territories, "\n")+"\n"), 0o600); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
 
-	if !strings.Contains(stderr, "6 row(s) overlap an existing introductory offer in the same territory: ") ||
-		!strings.Contains(stderr, "DEU (row 5, offer offer-deu: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); and 1 more\n") ||
-		strings.Contains(stderr, "offer-fra") {
-		t.Fatalf("expected the first 5 overlaps and a remainder count, got %q", stderr)
-	}
-	wantHint := "Hint: Preview deleting the 6 overlapping offers with `asc subscriptions offers introductory delete --subscription-id 8000000003 --territory USA,GBR,CAN,AUS,DEU,FRA --dry-run`; it lists every introductory offer in those territories. Run it again with --confirm in place of --dry-run, then rerun the import.\n"
-	if !strings.HasSuffix(stderr, wantHint) {
-		t.Fatalf("stderr = %q, want hint %q", stderr, wantHint)
+			_, stderr := captureOutput(t, func() {
+				code := cmd.Run([]string{
+					"subscriptions", "offers", "introductory", "import",
+					"--subscription-id", "8000000003",
+					"--input", csvPath,
+					"--offer-duration", "ONE_WEEK",
+					"--offer-mode", "FREE_TRIAL",
+					"--number-of-periods", "1",
+					"--confirm",
+				}, "1.0.0")
+				if code != cmd.ExitConflict {
+					t.Fatalf("expected exit code %d, got %d", cmd.ExitConflict, code)
+				}
+			})
+
+			if !strings.Contains(stderr, "6 row(s) overlap an existing introductory offer in the same territory: ") ||
+				!strings.Contains(stderr, "DEU (row 5, offer offer-deu: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); and 1 more\n") ||
+				strings.Contains(stderr, "offer-fra") {
+				t.Fatalf("expected the first 5 overlaps and a remainder count, got %q", stderr)
+			}
+			if !strings.HasSuffix(stderr, tc.wantHint) {
+				t.Fatalf("stderr = %q, want hint %q", stderr, tc.wantHint)
+			}
+		})
 	}
 }
 
