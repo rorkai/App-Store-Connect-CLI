@@ -589,7 +589,8 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 			territories = append(territories, row.territory)
 		}
 		// A later start clears the row only when every offer it overlaps ends,
-		// and only from the latest of those end dates.
+		// only from the latest of those end dates, and only if the row still
+		// ends after that date.
 		var latest *subscriptionIntroductoryOfferImportResolvedRow
 		for j, offer := range existing {
 			if offer.endDate == "" {
@@ -600,12 +601,9 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 				latest = &existing[j]
 			}
 		}
-		if latest != nil {
+		if latest != nil && (row.endDate == "" || row.endDate > latest.endDate) {
 			rowsWithLaterStart++
-			ending := fmt.Sprintf("%s ends %s", latest.offerID, latest.endDate)
-			if !slices.Contains(endings, ending) {
-				endings = append(endings, ending)
-			}
+			endings = append(endings, fmt.Sprintf("%s row %d on or after %s", row.territory, row.row, latest.endDate))
 		}
 		for _, offer := range existing {
 			if _, ok := seenOffers[offer.offerID]; ok {
@@ -649,14 +647,18 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 		}
 	} else {
 		hint = "Delete each overlapping offer and rerun: " + strings.Join(deletes, ", ") + "."
+		if len(endings) > subscriptionIntroductoryOfferImportMaxListedOverlaps {
+			endings = append(endings[:subscriptionIntroductoryOfferImportMaxListedOverlaps],
+				fmt.Sprintf("and %d more", len(endings)-subscriptionIntroductoryOfferImportMaxListedOverlaps))
+		}
 		if len(endings) > 0 {
-			hint += " Or set the row's start date on or after the existing offer's end date: " + strings.Join(endings, ", ") + "."
+			hint += " Or start these rows after the offers they overlap end: " + strings.Join(endings, ", ") + "."
 		}
 	}
 	if len(details) > subscriptionIntroductoryOfferImportMaxListedOverlaps && !pointsAtDryRunJSON {
 		hint += " The conflict rows of `--dry-run --output json` list every overlapping row."
 	}
-	recovery := "Rows overlap existing introductory offers in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun, or, when the existing offer has an end date, set the row's start date on or after it."
+	recovery := "Rows overlap existing introductory offers in the same territory. Find the offer IDs with asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID --territory TERRITORY. Delete each overlapping offer with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun, or, when every offer a row overlaps ends before the row does, start the row on or after the latest of those end dates."
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
 		Err:  shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"),
 		Hint: hint,
