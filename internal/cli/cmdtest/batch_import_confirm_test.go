@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"errors"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,7 +199,11 @@ func TestFileDrivenMutationsAcceptDryRunWithConfirm(t *testing.T) {
 
 	offersCSV := writeBatchImportFile(t, "offers.csv", "territory\nUSA\n")
 
-	asctest.NewRegistry(t).Install()
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/6000000001/introductoryOffers",
+		"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
+		"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	stdout, stderr, err := runCommand(t, []string{
 		"subscriptions", "offers", "introductory", "import",
