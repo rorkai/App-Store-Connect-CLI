@@ -183,6 +183,15 @@ func (e *SubscriptionError) Error() string {
 	return fmt.Sprintf("CloudKit subscription %q: %s: %s", e.ID, e.ServerErrorCode, e.Reason)
 }
 
+// HTTPStatusCode reports BAD_REQUEST as 400 for exit codes, as the record
+// commands report Apple's HTTP 400.
+func (e *SubscriptionError) HTTPStatusCode() int {
+	if e.ServerErrorCode == "BAD_REQUEST" {
+		return http.StatusBadRequest
+	}
+	return 0
+}
+
 // Is reports NOT_FOUND as asc.ErrNotFound and a rejected key as ErrAuth.
 func (e *SubscriptionError) Is(target error) bool {
 	switch target {
