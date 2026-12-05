@@ -626,7 +626,6 @@ var selfLinkIDFlagExclusions = map[string]string{
 	"asc game-center leaderboards submit --scoped-player-id":    "Game Center player identifier",
 	"asc subscriptions offers win-back create --offer-id":       "offerId attribute, not a resource ID",
 	"asc subscriptions offers retention create --offer-id":      "offerId attribute, not a resource ID",
-	"asc validate --apple-id":                                   "cached Apple Account for the web session",
 }
 
 // selfLinkIdentifierFlagNames are "-id" flags that always carry an identifier
@@ -634,7 +633,7 @@ var selfLinkIDFlagExclusions = map[string]string{
 var selfLinkIdentifierFlagNames = map[string]bool{
 	"bundle-id": true, "product-id": true, "vendor-id": true, "team-id": true,
 	"key-id": true, "issuer-id": true, "seed-id": true, "adam-id": true,
-	"client-id": true, "org-id": true,
+	"client-id": true, "org-id": true, "apple-id": true,
 }
 
 // selfLinkExcludedCommandTrees name command subtrees that do not address the

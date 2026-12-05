@@ -610,6 +610,7 @@
 --messaging-and-chat
 --metadata-dir
 --method
+--metric
 --metric-type
 --min-players
 --min-price

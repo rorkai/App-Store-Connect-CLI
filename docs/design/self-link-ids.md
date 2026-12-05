@@ -234,8 +234,8 @@ carried past flag parsing on purpose, so callers keep a plain `*string`.
   misleading error message.
 - Credentials and local identifiers, which are not API resources at all:
   `asc auth --key-id`/`--issuer-id`, the Apple Ads OAuth IDs, Apple Developer
-  team IDs for `xcodebuild`, the cached Apple Account value on
-  `asc validate --apple-id`, `asc xcode install --device-id` (a local
+  team IDs for `xcodebuild`, the cached Apple Account on
+  `--apple-id`, `asc xcode install --device-id` (a local
   CoreDevice identifier), the `asc storekit` flags, which address
   `api.storekit.apple.com` and local StoreKit configuration files, the
   `asc cloudkit` flags, which name CloudKit containers and subscriptions, and

@@ -233,7 +233,7 @@ func explainRecordsError(err error, backend string) error {
 	case errors.Is(err, asc.ErrNotFound):
 		hint = recordsNotFoundHint
 		if strings.Contains(err.Error(), "could not find record_type") {
-			hint = "The record type is not in this environment's schema: create it in development (asc cloudkit schema import), and deploy the schema to production in CloudKit Console."
+			hint = "The record type is not in this environment's schema: create it in development (asc cloudkit schema import), then deploy it to production (asc cloudkit schema deploy --container ID --dry-run, then --confirm)."
 		}
 		err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
 	case indexErrorPattern.MatchString(err.Error()):
@@ -242,7 +242,7 @@ func explainRecordsError(err error, backend string) error {
 		if field == "" {
 			field = "the field named above"
 		}
-		hint = fmt.Sprintf("Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy the schema to production in CloudKit Console.", field, index)
+		hint = fmt.Sprintf("Mark %s %s in the record type's development schema (asc cloudkit schema export, edit, asc cloudkit schema import), then deploy it to production with asc cloudkit schema deploy.", field, index)
 		if field == "recordName" || field == "___recordID" {
 			hint = fmt.Sprintf("Mark recordName (___recordID) %s in the record type's development schema: CloudKit needs it to query a record type without a filter on another queryable field.", index)
 		}

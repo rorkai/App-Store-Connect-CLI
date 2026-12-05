@@ -932,7 +932,7 @@ func TestCloudKitRecordsErrorsNameTheFix(t *testing.T) {
 		wantHint string
 	}{
 		{name: "missing index", status: http.StatusBadRequest, body: `{"code":400,"message":"bad-request","reason":"Field 'body' is not marked queryable","requestUuid":"u1"}`, wantExit: rootcmd.ExitHTTPBadRequest, wantHint: "Hint: Mark body QUERYABLE"},
-		{name: "record type missing from the environment", status: http.StatusNotFound, body: `{"code":404,"message":"not-found","reason":"ObjectNotFoundException: could not find record_type with name 'Note'","requestUuid":"u5"}`, wantExit: rootcmd.ExitNotFound, wantHint: "deploy the schema to production"},
+		{name: "record type missing from the environment", status: http.StatusNotFound, body: `{"code":404,"message":"not-found","reason":"ObjectNotFoundException: could not find record_type with name 'Note'","requestUuid":"u5"}`, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit schema deploy --container ID --dry-run"},
 		{name: "missing zone", status: http.StatusNotFound, body: ckUserNotFoundBody, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit zones list"},
 		{name: "rejected token", status: http.StatusUnauthorized, body: `{"code":401,"message":"authentication-failed","reason":"There was a problem with your request.","requestUuid":"u3"}`, wantExit: rootcmd.ExitAuth, wantHint: "Hint: Set CLOUDKIT_USER_TOKEN"},
 	} {

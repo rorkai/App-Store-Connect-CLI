@@ -902,6 +902,10 @@ func narrowPersistedCookieDomains(current *persistedSession) {
 }
 
 func serializeCookieJarWithError(jar http.CookieJar, userEmail string) (persistedSession, error) {
+	return serializeCookieJarForURLs(jar, userEmail, sessionCookieURLs())
+}
+
+func serializeCookieJarForURLs(jar http.CookieJar, userEmail string, origins []*url.URL) (persistedSession, error) {
 	now := time.Now().UTC()
 	var generation [16]byte
 	if _, err := sessionGenerationReader(generation[:]); err != nil {
@@ -914,7 +918,7 @@ func serializeCookieJarWithError(jar http.CookieJar, userEmail string) (persiste
 		UserEmail:  strings.TrimSpace(userEmail),
 		Cookies:    map[string][]pCookie{},
 	}
-	for _, u := range sessionCookieURLs() {
+	for _, u := range origins {
 		cookies := jar.Cookies(u)
 		if len(cookies) == 0 {
 			continue

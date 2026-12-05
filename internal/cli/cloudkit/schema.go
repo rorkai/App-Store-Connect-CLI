@@ -24,12 +24,14 @@ func schemaCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "schema",
 		ShortUsage: "asc cloudkit schema <subcommand> [flags]",
-		ShortHelp:  "Export, validate, import, diff and reset CloudKit schemas.",
+		ShortHelp:  "Export, validate, import, diff, reset and deploy CloudKit schemas.",
 		LongHelp: `Export, validate, import, diff and reset CloudKit .ckdb schemas over
 Apple's CloudKit management API.
 
-Apple accepts schema imports into the development environment only; deploy
-development to production in CloudKit Console.
+Apple accepts schema imports into the development environment only. Deploy
+development to production, and list schema history, with asc cloudkit schema
+deploy and history, which use your Apple Account web session (CloudKit
+Console) from asc cloudkit console login.
 
 ` + managementTokenHelp + `
 
@@ -37,7 +39,8 @@ Examples:
   asc cloudkit schema export --container iCloud.com.example.app --environment production --out schema.ckdb
   asc cloudkit schema validate --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb
-  asc cloudkit schema diff --container iCloud.com.example.app --from development --to production --fail-on-breaking`,
+  asc cloudkit schema diff --container iCloud.com.example.app --from development --to production --fail-on-breaking
+  asc cloudkit schema deploy --container iCloud.com.example.app --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -46,6 +49,8 @@ Examples:
 			schemaImportCommand(d),
 			schemaDiffCommand(d),
 			schemaResetCommand(d),
+			schemaDeployCommand(d),
+			schemaHistoryCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
@@ -221,7 +226,7 @@ func schemaImportCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Replace the container's development schema with a .ckdb schema file.
 
 Apple accepts imports into development only, so there is no --environment
-flag; deploy development to production in CloudKit Console.
+flag; deploy development to production with asc cloudkit schema deploy.
 
 The file is validated first; Apple's parse error exits 1 and nothing is
 imported. Then the current development schema is exported and compared with

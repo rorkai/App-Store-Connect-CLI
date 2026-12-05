@@ -1,0 +1,295 @@
+package cloudkit
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+)
+
+// schemaDeployResult is the plan, and the outcome, of schema deploy: the
+// fields of asc cloudkit schema diff --from development --to production, plus
+// the schemas and what was deployed.
+type schemaDeployResult struct {
+	asc.CloudKitSchemaDiffResult
+	TeamID                string `json:"teamId"`
+	DevelopmentSchemaUUID string `json:"developmentSchemaUUID"`
+	ProductionSchemaUUID  string `json:"productionSchemaUUID"`
+	DryRun                bool   `json:"dryRun"`
+	Deployed              bool   `json:"deployed"`
+	Verified              bool   `json:"verified"`
+}
+
+func schemaDeployCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema deploy", flag.ExitOnError)
+	target := bindConsoleTargetFlags(fs)
+	dryRun := fs.Bool("dry-run", false, "Print the deploy plan without deploying (the default without --confirm)")
+	confirm := fs.Bool("confirm", false, "Deploy the development schema to production")
+	failOnBreaking := fs.Bool("fail-on-breaking", false, "Exit non-zero when any change could break shipped clients")
+	output := d.BindOutputFlags(fs)
+	return &ffcli.Command{
+		Name:       "deploy",
+		ShortUsage: "asc cloudkit schema deploy --container ID [--team-id ID] [--dry-run | --confirm] [--fail-on-breaking]",
+		ShortHelp:  "Deploy the development schema to production.",
+		LongHelp: `Deploy a container's development schema to production, as CloudKit
+Console's "Deploy Schema Changes" does.
+
+asc always fetches Apple's diff of development against production first and
+prints every change in the shape of asc cloudkit schema diff --from
+development --to production: changes and breakingChanges, each with a kind
+(recordTypeAdded, fieldAdded, indexRemoved, ...) and a severity. Without
+--confirm it stops there and exits 0. With no changes it prints "Production
+is up to date" and deploys nothing.
+
+asc refuses to deploy, and exits 1, when the plan removes a record type or
+field or changes a field's type, which production never allows. With
+--fail-on-breaking it refuses any breaking change, which adds removed
+indexes. Both refusals apply to dry runs too, so CI can gate on them.
+
+With --confirm, asc deploys the development schema the diff names, then
+fetches the diff again and fails unless production now matches development.
+
+` + consoleSessionHelp + `
+
+Examples:
+  asc cloudkit schema deploy --container iCloud.com.example.app
+  asc cloudkit schema deploy --container iCloud.com.example.app --fail-on-breaking --output json
+  asc cloudkit schema deploy --container iCloud.com.example.app --confirm`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if *dryRun && *confirm {
+				return d.UsageError("--dry-run and --confirm are mutually exclusive")
+			}
+			if err := target.check(d); err != nil {
+				return err
+			}
+			c, err := openConsole(d, *target.appleID)
+			if err != nil {
+				return err
+			}
+			var resolved consoleTarget
+			var diff cloudkitcore.SchemaDiff
+			err = c.run(ctx, func(ctx context.Context) error {
+				var err error
+				if resolved, err = target.resolve(ctx, d, c); err != nil {
+					return err
+				}
+				diff, err = fetchSchemaDiff(ctx, c.client, resolved.path)
+				return err
+			})
+			if err != nil {
+				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
+			}
+			result := schemaDeployResult{
+				CloudKitSchemaDiffResult: diff.Plan(),
+				TeamID:                   resolved.teamID,
+				DevelopmentSchemaUUID:    diff.DevelopmentSchemaUUID,
+				ProductionSchemaUUID:     diff.ProductionSchemaUUID,
+				DryRun:                   !*confirm,
+			}
+			result.Container = resolved.containerID
+			if refusal := deployRefusal(result.Changes, *failOnBreaking); refusal != "" {
+				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
+					return err
+				}
+				return fmt.Errorf("refusing to deploy to production: %s", refusal)
+			}
+			if !result.HasChanges || !*confirm {
+				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
+					return err
+				}
+				if result.HasChanges {
+					fmt.Fprintf(d.IO.ErrOut, "Dry run: pass --confirm to deploy %d change(s) to production.\n", len(result.Changes))
+				}
+				return nil
+			}
+			if strings.TrimSpace(diff.DevelopmentSchemaUUID) == "" {
+				return fmt.Errorf("CloudKit's schema diff names no development schema to deploy")
+			}
+			var after cloudkitcore.SchemaDiff
+			err = c.run(ctx, func(ctx context.Context) error {
+				schema, err := cloudkitcore.PathSegment("schema", diff.DevelopmentSchemaUUID)
+				if err != nil {
+					return err
+				}
+				if _, err := c.client.Post(ctx, resolved.path+"/schema/"+schema+"/promote", nil, nil); err != nil {
+					return err
+				}
+				result.Deployed = true
+				after, err = fetchSchemaDiff(ctx, c.client, resolved.path)
+				return err
+			})
+			if err != nil {
+				if result.Deployed {
+					return fmt.Errorf("deployed, but could not verify production: %w", explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID))
+				}
+				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
+			}
+			remaining := after.Plan().Changes
+			result.Verified = len(remaining) == 0
+			if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
+				return err
+			}
+			if !result.Verified {
+				return fmt.Errorf("deployed, but production still differs from development by %d change(s); run asc cloudkit schema deploy --container %s to see them", len(remaining), resolved.containerID)
+			}
+			return nil
+		},
+	}
+}
+
+func fetchSchemaDiff(ctx context.Context, client *cloudkitcore.ConsoleClient, containerPath string) (cloudkitcore.SchemaDiff, error) {
+	raw, err := client.Get(ctx, containerPath+"/schema/diff", nil)
+	if err != nil {
+		return cloudkitcore.SchemaDiff{}, err
+	}
+	var diff cloudkitcore.SchemaDiff
+	if err := json.Unmarshal(raw, &diff); err != nil {
+		return cloudkitcore.SchemaDiff{}, fmt.Errorf("decode CloudKit schema diff: %w", err)
+	}
+	return diff, nil
+}
+
+// deployRefusal names the changes that stop a deploy, or returns "".
+func deployRefusal(changes []asc.CloudKitSchemaChange, failOnBreaking bool) string {
+	var rejected, breaking []string
+	for _, c := range changes {
+		label := c.Kind + " " + strings.Trim(c.RecordType+"."+c.Field, ".")
+		switch {
+		case c.Kind == cloudkitcore.ChangeRecordTypeRemoved || c.Kind == cloudkitcore.ChangeFieldRemoved || c.Kind == cloudkitcore.ChangeFieldTypeChanged:
+			rejected = append(rejected, label)
+		case c.Severity == cloudkitcore.SeverityBreaking:
+			breaking = append(breaking, label)
+		}
+	}
+	if len(rejected) > 0 {
+		return fmt.Sprintf("Apple does not allow %s in production", strings.Join(rejected, ", "))
+	}
+	if failOnBreaking && len(breaking) > 0 {
+		return fmt.Sprintf("--fail-on-breaking and %d breaking change(s): %s", len(breaking), strings.Join(breaking, ", "))
+	}
+	return ""
+}
+
+func printSchemaDeploy(d *shared.Deps, result schemaDeployResult, format string, pretty bool) error {
+	table := func(markdown bool) func() error {
+		return func() error {
+			if !result.HasChanges {
+				fmt.Fprintln(d.IO.Out, "Production is up to date.")
+				return nil
+			}
+			fmt.Fprintf(d.IO.Out, "%s\n\n", result.Summary)
+			headers := []string{"Record Type", "Field", "Change", "Severity", "Detail"}
+			rows := make([][]string, 0, len(result.Changes))
+			for _, c := range result.Changes {
+				rows = append(rows, []string{c.RecordType, c.Field, c.Kind, c.Severity, c.Detail})
+			}
+			if markdown {
+				asc.RenderMarkdownTo(d.IO.Out, headers, rows)
+			} else {
+				asc.RenderTableTo(d.IO.Out, headers, rows)
+			}
+			switch {
+			case result.Verified:
+				fmt.Fprintf(d.IO.Out, "Deployed %d change(s) to production; production now matches development.\n", len(result.Changes))
+			case result.Deployed:
+				fmt.Fprintf(d.IO.Out, "Deployed %d change(s) to production.\n", len(result.Changes))
+			}
+			return nil
+		}
+	}
+	return d.PrintOutputWithRenderers(result, format, pretty, table(false), table(true))
+}
+
+func schemaHistoryCommand(d *shared.Deps) *ffcli.Command {
+	fs := d.NewFlagSet("cloudkit schema history", flag.ExitOnError)
+	target := bindConsoleTargetFlags(fs)
+	environment := bindEnvironmentFlag(fs)
+	output := d.BindOutputFlags(fs)
+	return &ffcli.Command{
+		Name:       "history",
+		ShortUsage: "asc cloudkit schema history --container ID --environment development|production [flags]",
+		ShortHelp:  "List an environment's schema versions.",
+		LongHelp: `List an environment's schema versions, newest first.
+
+JSON output is Apple's response body unchanged, with each version's text
+schema and diff.
+
+` + consoleSessionHelp + `
+
+Examples:
+  asc cloudkit schema history --container iCloud.com.example.app --environment production
+  asc cloudkit schema history --container iCloud.com.example.app --environment development --output json`,
+		FlagSet:   fs,
+		UsageFunc: d.DefaultUsageFunc,
+		Exec: func(ctx context.Context, args []string) error {
+			if err := rejectUnexpectedArgs(d, args); err != nil {
+				return err
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if err := target.check(d); err != nil {
+				return err
+			}
+			env, err := parseEnvironmentFlag(d, *environment)
+			if err != nil {
+				return err
+			}
+			return runConsoleRead(ctx, d, target, format, *output.Pretty, "/environments/"+env+"/schema/history",
+				[]string{"Schema", "Created", "Record Types", "Changed Record Types", "Current"},
+				func(raw json.RawMessage) ([][]string, error) {
+					var body struct {
+						DevelopmentSchemaUUID string `json:"developmentSchemaUuid"`
+						ProductionSchemaUUID  string `json:"productionSchemaUuid"`
+						Schemas               []struct {
+							RecordTypeOperations []json.RawMessage `json:"recordTypeOperations"`
+							Schema               struct {
+								UUID        string            `json:"uuid"`
+								CreatedAt   string            `json:"createdAt"`
+								RecordTypes []json.RawMessage `json:"recordTypes"`
+							} `json:"schema"`
+						} `json:"schemas"`
+					}
+					if err := json.Unmarshal(raw, &body); err != nil {
+						return nil, fmt.Errorf("decode CloudKit schema history: %w", err)
+					}
+					rows := make([][]string, 0, len(body.Schemas))
+					for _, version := range body.Schemas {
+						current := ""
+						switch version.Schema.UUID {
+						case body.DevelopmentSchemaUUID:
+							current = "development"
+						case body.ProductionSchemaUUID:
+							current = "production"
+						}
+						rows = append(rows, []string{
+							version.Schema.UUID,
+							version.Schema.CreatedAt,
+							strconv.Itoa(len(version.Schema.RecordTypes)),
+							strconv.Itoa(len(version.RecordTypeOperations)),
+							current,
+						})
+					}
+					return rows, nil
+				})
+		},
+	}
+}
