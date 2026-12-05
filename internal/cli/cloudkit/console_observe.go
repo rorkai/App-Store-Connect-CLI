@@ -494,6 +494,7 @@ Examples:
 			}),
 			adminReadCommand(d, adminRead{
 				name: "team-members", short: "List the team members who can reach the container.", suffix: "/teamMembers", noEnvironment: true,
+				filter: dropMemberIDs, bodyNote: "JSON output is Apple's response body without each member's dsid and containerUserId.",
 				headers: []string{"Apple Account", "Name", "Permissions", "Program Admin"},
 				rows: func(raw json.RawMessage) ([][]string, error) {
 					var body struct {
@@ -538,7 +539,7 @@ Examples:
 				},
 			}),
 			adminReadCommand(d, adminRead{
-				name: "subscription-types", short: "List the record types a database's subscriptions can watch.", suffix: "/subscriptionTypes", database: true,
+				name: "subscription-types", short: "List the record types the public database's subscriptions can watch.", suffix: "/databases/PUBLIC/subscriptionTypes",
 				headers: []string{"Record Type", "Mutations", "Filters"},
 				rows: func(raw json.RawMessage) ([][]string, error) {
 					var body struct {
@@ -570,17 +571,46 @@ type adminRead struct {
 	short         string
 	suffix        string
 	noEnvironment bool
-	database      bool
 	headers       []string
 	rows          func(json.RawMessage) ([][]string, error)
+	// filter, when set, rewrites Apple's body before it is printed, and
+	// bodyNote then says how.
+	filter   func(json.RawMessage) (json.RawMessage, error)
+	bodyNote string
 }
 
 var databaseTypes = []string{"public", "private", "shared"}
 
+// dropMemberIDs removes each team member's dsid and containerUserId, Apple's
+// internal account identifiers, from a teamMembers body.
+func dropMemberIDs(raw json.RawMessage) (json.RawMessage, error) {
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &body); err != nil || body == nil {
+		return nil, fmt.Errorf("decode CloudKit team members: body is not an object")
+	}
+	var members []map[string]json.RawMessage
+	if err := json.Unmarshal(body["members"], &members); err != nil {
+		return nil, fmt.Errorf("decode CloudKit team members: %w", err)
+	}
+	if members == nil {
+		return raw, nil
+	}
+	for _, m := range members {
+		delete(m, "dsid")
+		delete(m, "containerUserId")
+	}
+	encoded, err := json.Marshal(members)
+	if err != nil {
+		return nil, err
+	}
+	body["members"] = encoded
+	return json.Marshal(body)
+}
+
 func adminReadCommand(d *shared.Deps, spec adminRead) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit admin "+spec.name, flag.ExitOnError)
 	target := bindConsoleTargetFlags(fs)
-	var environment, database *string
+	var environment *string
 	usage := "asc cloudkit admin " + spec.name + " --container ID"
 	example := "asc cloudkit admin " + spec.name + " --container iCloud.com.example.app"
 	if !spec.noEnvironment {
@@ -588,18 +618,18 @@ func adminReadCommand(d *shared.Deps, spec adminRead) *ffcli.Command {
 		usage += " --environment development|production"
 		example += " --environment production"
 	}
-	if spec.database {
-		database = fs.String("database", "public", "Database: public, private or shared")
-		usage += " [--database public|private|shared]"
-	}
 	output := d.BindOutputFlags(fs)
+	bodyNote := spec.bodyNote
+	if bodyNote == "" {
+		bodyNote = "JSON output is Apple's response body unchanged."
+	}
 	return &ffcli.Command{
 		Name:       spec.name,
 		ShortUsage: usage + " [flags]",
 		ShortHelp:  spec.short,
 		LongHelp: spec.short + `
 
-JSON output is Apple's response body unchanged.
+` + bodyNote + `
 
 ` + consoleSessionHelp + `
 
@@ -619,13 +649,6 @@ Examples:
 				return err
 			}
 			suffix := spec.suffix
-			if spec.database {
-				db := strings.ToLower(strings.TrimSpace(*database))
-				if !slices.Contains(databaseTypes, db) {
-					return d.UsageErrorf("--database must be one of: %s", strings.Join(databaseTypes, ", "))
-				}
-				suffix = "/databases/" + strings.ToUpper(db) + suffix
-			}
 			if environment != nil {
 				env, err := parseEnvironmentFlag(d, *environment)
 				if err != nil {
@@ -633,7 +656,7 @@ Examples:
 				}
 				suffix = "/environments/" + env + suffix
 			}
-			return runConsoleRead(ctx, d, target, format, *output.Pretty, suffix, spec.headers, spec.rows)
+			return runConsoleReadFiltered(ctx, d, target, format, *output.Pretty, suffix, spec.headers, spec.rows, spec.filter)
 		},
 	}
 }
