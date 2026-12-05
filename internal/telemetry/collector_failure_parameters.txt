@@ -33,6 +33,7 @@
 --agreement-id
 --agreement-text
 --alcohol-tobacco-drug-use
+--alert-body
 --all
 --all-apps
 --all-devices
@@ -52,6 +53,7 @@
 --allow-remove
 --allow-symlinked-deliverfile
 --allow-unknown-path
+--allowed-origin
 --alternative-distribution-package-fields
 --android-package-name
 --api-debug
@@ -91,6 +93,7 @@
 --asset-type
 --asset-video-fields
 --associations-json
+--auth
 --auto-notify
 --auto-rename
 --auto-renew-enabled
@@ -105,11 +108,13 @@
 --available-only
 --background-asset-id
 --background-asset-version-fields
+--badge
 --base-price
 --base-price-point
 --base-territory
 --baseline
 --batch-id
+--batch-size
 --before-earned-description
 --beta-app-review-submission-fields
 --beta-build-localization-fields
@@ -147,6 +152,7 @@
 --bundle-id-fields
 --by-currency
 --bypass-keychain
+--callback-url
 --campaign
 --canceled
 --capabilities-limit
@@ -212,11 +218,13 @@
 --container-file-path
 --contains-proprietary-cryptography
 --contains-third-party-cryptography
+--content-available
 --content-id
 --content-rights
 --contests
 --context
 --continuation-offset
+--continuation-token
 --continue-on-error
 --contract-config-id
 --copy-fields
@@ -304,6 +312,7 @@
 --document-fields
 --domain
 --domain-id
+--download-assets
 --download-endpoint
 --download-grace
 --downloadable
@@ -333,6 +342,7 @@
 --entity
 --env-file
 --environment
+--error
 --error-format
 --event-id
 --event-localization
@@ -381,11 +391,14 @@
 --filing-name
 --filing-number
 --filing-type
+--filter
 --filter-detail
 --filter-queue
 --filter-result
 --filter-tester
 --fingerprints
+--fires-on
+--fires-once
 --first-name
 --fix
 --fix-permissions
@@ -650,6 +663,7 @@
 --only-testing
 --only-unresponded
 --open
+--operation
 --opt-in
 --order-id
 --org
@@ -965,6 +979,7 @@
 --social-media
 --social-media-age-restricted
 --sort
+--sound
 --source
 --source-branch
 --source-format
@@ -1035,6 +1050,7 @@
 --supports-sufficient-contrast
 --supports-voice-control
 --supports-voiceover
+--sync-token
 --target
 --target-subscription-id
 --target-subscription-plan-type
@@ -1074,6 +1090,7 @@
 --to-locales
 --to-version
 --token
+--token-id
 --token-stdin
 --traffic-proportion
 --transaction-id
@@ -1165,3 +1182,5 @@
 --xcodebuild-settings-lookup
 --xcresult
 --xctestrun
+--zone
+--zone-owner
