@@ -1779,9 +1779,13 @@ func printSessionCacheWriteWarningWith(d *shared.Deps, err error) {
 // restoreCachedWebProvider keeps a re-signed-in session on its cached provider.
 // Restoration requires a provider switch when Apple chooses a different default.
 func restoreCachedWebProvider(ctx context.Context, d *shared.Deps, session, cached *webcore.AuthSession, refuseSwitchUnder string) error {
+	if cached == nil || cached.ProviderID == 0 {
+		return nil
+	}
 	// A sign-in checked with CloudKit Console never asks App Store Connect for
-	// its providers, so it keeps the one Apple gives it.
-	if cached == nil || cached.ProviderID == 0 || webcore.ChecksCloudKitConsoleSession(ctx) {
+	// its provider, so it keeps the cached one for the next asc web command.
+	if webcore.ChecksCloudKitConsoleSession(ctx) {
+		session.ProviderID, session.DeveloperTeamID = cached.ProviderID, cached.DeveloperTeamID
 		return nil
 	}
 	if session.ProviderID != cached.ProviderID {

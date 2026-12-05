@@ -89,7 +89,9 @@ Signs in exactly like asc web auth login, with the same password, 2FA and
 session cache, and saves the account's web session. CloudKit Console, not
 App Store Connect, decides whether the sign-in works, so an Apple Account
 without App Store Connect access signs in too. A cached session the Console
-still accepts is reused.
+still accepts is reused. Such an account should stick to asc cloudkit
+commands: asc web commands check the session with App Store Connect, which
+rejects it, and then discard it.
 
 See asc web auth login --help for the password, 2FA and automation options.
 
