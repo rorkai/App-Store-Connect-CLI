@@ -501,7 +501,10 @@ func PersistCloudKitConsoleSession(session *AuthSession) error {
 		if err := publishSessionTempFile(tmp, path); err != nil {
 			return fmt.Errorf("failed to finalize CloudKit Console session: %w", err)
 		}
-		return nil
+		// A keychain copy from an earlier backend would win a later read.
+		item := cloudKitConsoleKeyringItem(username)
+		_, err = removeCloudKitConsoleKeychainItems(func(key string) bool { return key == item })
+		return err
 	})
 }
 
@@ -658,19 +661,58 @@ func DeleteCloudKitConsoleSession(username string) (bool, error) {
 		} else if !os.IsNotExist(err) {
 			return err
 		}
-		if selection := resolveBackendSelection(); selection.backend != sessionBackendKeychain && !selection.fallbackKeychain {
-			return nil
-		}
-		kr, err := openSessionKeyring()
-		if err != nil {
-			return ignoreUnavailableKeyringError(err)
-		}
-		if err := kr.Remove(cloudKitConsoleKeyringItem(username)); err == nil {
-			removed = true
-		} else if !errors.Is(err, keyring.ErrKeyNotFound) {
-			return err
-		}
-		return nil
+		item := cloudKitConsoleKeyringItem(username)
+		keychainRemoved, err := removeCloudKitConsoleKeychainItems(func(key string) bool { return key == item })
+		removed = removed || keychainRemoved
+		return err
 	})
 	return removed, err
+}
+
+// deleteAllCloudKitConsoleSessions removes every cached CloudKit Console
+// session, in the cache directory and the keychain, whatever the backend.
+func deleteAllCloudKitConsoleSessions() error {
+	dir, err := webSessionCacheDir()
+	if err != nil {
+		return err
+	}
+	files, err := filepath.Glob(filepath.Join(dir, cloudKitConsoleSessionFilePrefix+"*.json"))
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	_, err = removeCloudKitConsoleKeychainItems(func(key string) bool { return strings.HasPrefix(key, cloudKitConsoleKeyringPrefix) })
+	return err
+}
+
+// removeCloudKitConsoleKeychainItems removes the Console session keychain
+// items whose key matches. A keychain that is bypassed or unavailable holds
+// none.
+func removeCloudKitConsoleKeychainItems(match func(key string) bool) (bool, error) {
+	kr, err := openSessionKeyring()
+	if errors.Is(err, ErrSessionKeychainBypassed) || isKeyringUnavailable(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	keys, err := kr.Keys()
+	if err != nil {
+		return false, err
+	}
+	removed := false
+	for _, key := range keys {
+		if !match(key) {
+			continue
+		}
+		if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
+			return removed, err
+		}
+		removed = true
+	}
+	return removed, nil
 }

@@ -146,6 +146,13 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 			wantStderr:   "Dry run: pass --confirm to deploy 1 change(s) to production.",
 		},
 		{
+			name:         "up to date without flags exits 0",
+			diffs:        []string{consoleEmptyDiff},
+			wantRequests: []string{diffPath},
+			wantCode:     rootcmd.ExitSuccess,
+			wantStdout:   []string{`"hasChanges":false`},
+		},
+		{
 			name:         "up to date never promotes",
 			args:         []string{"--confirm"},
 			diffs:        []string{consoleEmptyDiff},
@@ -311,6 +318,72 @@ func TestCloudKitSchemaDeployPromotesOnceWhenVerifyIsRejected(t *testing.T) {
 				if !strings.Contains(stdout, want) {
 					t.Fatalf("stdout = %q, want %q", stdout, want)
 				}
+			}
+		})
+	}
+}
+
+func TestCloudKitSchemaDeployPromoteOutcomes(t *testing.T) {
+	diffPath := consoleContainerPath + "/schema/diff"
+	promotePath := consoleContainerPath + "/schema/dev-uuid-1/promote"
+	for _, tc := range []struct {
+		name         string
+		promote      []int
+		wantPromotes int
+		wantCode     int
+		wantStdout   []string
+		wantStderr   string
+	}{
+		{"a 401 renews the session and promotes once more", []int{http.StatusUnauthorized, http.StatusOK}, 2, rootcmd.ExitSuccess, []string{`"deployed":true`, `"verified":true`}, ""},
+		{"a redirect is an unknown outcome and is not retried", []int{http.StatusFound}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "asc cloudkit schema diff --container iCloud.com.example.app --from development --to production"},
+		{"a 5xx is an unknown outcome", []int{http.StatusBadGateway}, 1, rootcmd.ExitError, []string{`"deployed":false`, `"deployOutcome":"unknown"`}, "may or may not have reached production"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			seedConsoleSession(t)
+			diffs, promotes := 0, 0
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Host + " " + req.URL.Path {
+				case "api.icloud.apple.com " + diffPath:
+					diffs++
+					if diffs == 1 {
+						return cloudKitJSONResponse(http.StatusOK, consoleCreateDiff), nil
+					}
+					return cloudKitJSONResponse(http.StatusOK, consoleDeployedDiff), nil
+				case "api.icloud.apple.com " + promotePath:
+					status := tc.promote[min(promotes, len(tc.promote)-1)]
+					promotes++
+					switch status {
+					case http.StatusOK:
+						return cloudKitJSONResponse(status, `{}`), nil
+					case http.StatusUnauthorized:
+						return cloudKitJSONResponse(status, consoleUnauthenticated), nil
+					}
+					resp := cloudKitJSONResponse(status, "")
+					resp.Header.Set("Location", "https://idmsa.apple.com/IDMSWebAuth/signin")
+					return resp, nil
+				case "api.icloud.apple.com /users/current":
+					return cloudKitJSONResponse(http.StatusOK, `{}`), nil
+				case "icloud.developer.apple.com /dashboard/":
+					return cloudKitJSONResponse(http.StatusOK, "<html>dashboard</html>"), nil
+				}
+				t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				return nil, nil
+			})
+			stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "schema", "deploy", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--confirm", "--output", "json")
+			if code != tc.wantCode {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, tc.wantCode, stderr)
+			}
+			if promotes != tc.wantPromotes {
+				t.Fatalf("promote sent %d times, want %d", promotes, tc.wantPromotes)
+			}
+			for _, want := range tc.wantStdout {
+				if !strings.Contains(stdout, want) {
+					t.Fatalf("stdout = %q, want %q", stdout, want)
+				}
+			}
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, tc.wantStderr)
 			}
 		})
 	}

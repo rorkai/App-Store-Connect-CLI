@@ -14,6 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // schemaDeployResult is the plan, and the outcome, of schema deploy: the
@@ -27,6 +28,7 @@ type schemaDeployResult struct {
 	DryRun                bool   `json:"dryRun"`
 	Deployed              bool   `json:"deployed"`
 	Verified              bool   `json:"verified"`
+	DeployOutcome         string `json:"deployOutcome,omitempty"`
 	Error                 string `json:"error,omitempty"`
 }
 
@@ -124,33 +126,46 @@ Examples:
 				}
 				return fmt.Errorf("refusing to deploy to production: %s", refusal)
 			}
-			if !*dryRun && !*confirm {
+			if !result.HasChanges || *dryRun || !*confirm {
 				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
 					return err
 				}
-				return d.RequireConfirm(false)
-			}
-			if !result.HasChanges || *dryRun {
-				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
-					return err
+				if !result.HasChanges {
+					return nil
 				}
-				if result.HasChanges {
-					fmt.Fprintf(d.IO.ErrOut, "Dry run: pass --confirm to deploy %d change(s) to production.\n", len(result.Changes))
+				if !*dryRun {
+					return d.RequireConfirm(false)
 				}
+				fmt.Fprintf(d.IO.ErrOut, "Dry run: pass --confirm to deploy %d change(s) to production.\n", len(result.Changes))
 				return nil
 			}
 			schema, err := cloudkitcore.PathSegment("schema", diff.DevelopmentSchemaUUID)
 			if err != nil {
-				return fmt.Errorf("CloudKit's schema diff names no development schema to deploy")
+				return err
 			}
-			// Promote alone: a renewal retries it only after Apple rejected the
-			// session, which proves the deploy was not applied.
+			// Promote is retried only after Apple answered 401 or 421, which
+			// proves it was not applied. A redirect, a 5xx or no answer leaves
+			// the outcome unknown, so it is never sent again.
+			var unknownOutcome error
 			err = c.run(ctx, func(ctx context.Context) error {
 				_, err := c.client.Post(ctx, resolved.path+"/schema/"+schema+"/promote", nil, nil)
+				if promoteOutcomeUnknown(err) {
+					unknownOutcome = err
+					return nil
+				}
 				return err
 			})
 			if err != nil {
 				return explainConsoleError(err, c.appleID, resolved.teamID, resolved.containerID)
+			}
+			if unknownOutcome != nil {
+				result.DeployOutcome = "unknown"
+				err := fmt.Errorf("CloudKit did not confirm the deploy (%s), so it may or may not have reached production; check with `asc cloudkit schema diff --container %s --from development --to production` before deploying again", unknownOutcome.Error(), resolved.containerID)
+				result.Error = err.Error()
+				if printErr := printSchemaDeploy(d, result, format, *output.Pretty); printErr != nil {
+					return errors.Join(err, printErr)
+				}
+				return err
 			}
 			result.Deployed = true
 			var after cloudkitcore.SchemaDiff
@@ -176,6 +191,20 @@ Examples:
 			return err
 		},
 	}
+}
+
+// promoteOutcomeUnknown reports whether a failed promote may still have been
+// applied: Apple redirected it, answered 5xx, or did not answer. Read-only
+// mode refuses it before it is sent.
+func promoteOutcomeUnknown(err error) bool {
+	if err == nil || errors.Is(err, readonly.ErrRefused) {
+		return false
+	}
+	if cloudkitcore.IsConsoleRedirect(err) {
+		return true
+	}
+	apiErr, ok := errors.AsType[*cloudkitcore.APIError](err)
+	return !ok || apiErr.StatusCode >= 500
 }
 
 func fetchSchemaDiff(ctx context.Context, client *cloudkitcore.ConsoleClient, containerPath string) (cloudkitcore.SchemaDiff, error) {

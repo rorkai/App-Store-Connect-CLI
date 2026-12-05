@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,7 +119,7 @@ func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.V
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		// Apple sends an expired session to its sign-in page.
-		return nil, &APIError{StatusCode: http.StatusUnauthorized, Message: "session-redirected", Reason: "CloudKit Console redirected the request to Apple sign-in"}
+		return nil, &APIError{StatusCode: http.StatusUnauthorized, Message: consoleRedirectMessage, Reason: "CloudKit Console redirected the request to Apple sign-in"}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, parseAPIError(resp.StatusCode, data)
@@ -126,6 +128,16 @@ func (c *ConsoleClient) do(ctx context.Context, method, path string, query url.V
 		return json.RawMessage(`{}`), nil
 	}
 	return data, nil
+}
+
+const consoleRedirectMessage = "session-redirected"
+
+// IsConsoleRedirect reports whether err is a Console request Apple answered
+// with a redirect, which it sends an expired session to sign-in with. Unlike
+// a 401, a redirect does not prove the request was not applied.
+func IsConsoleRedirect(err error) bool {
+	apiErr, ok := errors.AsType[*APIError](err)
+	return ok && apiErr.Message == consoleRedirectMessage
 }
 
 // SchemaDiff is the body of GET .../schema/diff: the changes a deploy would
@@ -141,7 +153,9 @@ type SchemaDiff struct {
 	OtherOperations map[string]int `json:"-"`
 }
 
-// UnmarshalJSON decodes the diff and counts the arrays it does not model.
+// UnmarshalJSON decodes the diff and counts the arrays it does not model. A
+// diff that names no development schema, or whose operations are not
+// arrays, is an error: read as empty, it would look up to date.
 func (d *SchemaDiff) UnmarshalJSON(data []byte) error {
 	type plain SchemaDiff
 	if err := json.Unmarshal(data, (*plain)(d)); err != nil {
@@ -151,13 +165,20 @@ func (d *SchemaDiff) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
+	if strings.TrimSpace(d.DevelopmentSchemaUUID) == "" {
+		return errors.New("the schema diff names no development schema")
+	}
 	d.OtherOperations = nil
 	for key, value := range raw {
+		var items []json.RawMessage
+		isArray := bytes.HasPrefix(bytes.TrimSpace(value), []byte("[")) && json.Unmarshal(value, &items) == nil
+		if strings.HasSuffix(key, "Operations") && !isArray {
+			return fmt.Errorf("the schema diff's %s is not an array", key)
+		}
 		if key == "recordTypeOperations" || key == "roleOperations" {
 			continue
 		}
-		var items []json.RawMessage
-		if json.Unmarshal(value, &items) == nil && len(items) > 0 {
+		if isArray && len(items) > 0 {
 			if d.OtherOperations == nil {
 				d.OtherOperations = map[string]int{}
 			}
@@ -194,6 +215,9 @@ func (d SchemaDiff) UpdatesFields() bool {
 	return false
 }
 
+// Each operation below keeps, in UnknownKeys, the keys of Apple's object it
+// does not model; Plan reports them as unknown changes.
+
 // RecordTypeOperation is one record type change in a SchemaDiff.
 type RecordTypeOperation struct {
 	RecordTypeName string                `json:"recordTypeName"`
@@ -201,6 +225,12 @@ type RecordTypeOperation struct {
 	Fields         []FieldOperation      `json:"fields"`
 	Indexes        []IndexOperation      `json:"indexes"`
 	Roles          []PermissionOperation `json:"roles"`
+	UnknownKeys    []string              `json:"-"`
+}
+
+func (o *RecordTypeOperation) UnmarshalJSON(data []byte) error {
+	type plain RecordTypeOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "recordTypeName", "operationType", "fields", "indexes", "roles", "recordIdType")
 }
 
 // FieldOperation is one field change of a record type.
@@ -208,39 +238,96 @@ type FieldOperation struct {
 	Name          string                 `json:"name"`
 	OperationType string                 `json:"operationType"`
 	Type          string                 `json:"type"`
-	IsUserCreated bool                   `json:"isUserCreated"`
 	SimpleIndexes []SimpleIndexOperation `json:"simpleIndexes"`
+	UnknownKeys   []string               `json:"-"`
+}
+
+func (o *FieldOperation) UnmarshalJSON(data []byte) error {
+	type plain FieldOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "name", "operationType", "type", "simpleIndexes", "isUserCreated", "isQueryable", "isSearchable", "isSortable")
 }
 
 // SimpleIndexOperation is one index change of a field, such as
 // QUERYABLE added.
 type SimpleIndexOperation struct {
-	Index         string `json:"index"`
-	OperationType string `json:"operationType"`
+	Index         string   `json:"index"`
+	OperationType string   `json:"operationType"`
+	UnknownKeys   []string `json:"-"`
+}
+
+func (o *SimpleIndexOperation) UnmarshalJSON(data []byte) error {
+	type plain SimpleIndexOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "index", "operationType")
 }
 
 // IndexOperation is one index change of a record type.
 type IndexOperation struct {
-	Name          string `json:"name"`
-	OperationType string `json:"operationType"`
-	Index         struct {
-		FieldName string `json:"fieldName"`
-		IndexType string `json:"indexType"`
-	} `json:"index"`
+	Name          string          `json:"name"`
+	OperationType string          `json:"operationType"`
+	Index         IndexDefinition `json:"index"`
+	UnknownKeys   []string        `json:"-"`
+}
+
+func (o *IndexOperation) UnmarshalJSON(data []byte) error {
+	type plain IndexOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "name", "operationType", "index")
+}
+
+// IndexDefinition is the index an IndexOperation changes.
+type IndexDefinition struct {
+	FieldName   string   `json:"fieldName"`
+	IndexType   string   `json:"indexType"`
+	UnknownKeys []string `json:"-"`
+}
+
+func (o *IndexDefinition) UnmarshalJSON(data []byte) error {
+	type plain IndexDefinition
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "fieldName", "indexType", "name", "type")
 }
 
 // PermissionOperation is one role permission change of a record type.
 type PermissionOperation struct {
-	RoleName      string `json:"roleName"`
-	Permission    string `json:"permission"`
-	OperationType string `json:"operationType"`
+	RoleName      string   `json:"roleName"`
+	Permission    string   `json:"permission"`
+	OperationType string   `json:"operationType"`
+	UnknownKeys   []string `json:"-"`
+}
+
+func (o *PermissionOperation) UnmarshalJSON(data []byte) error {
+	type plain PermissionOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "roleName", "permission", "operationType", "roleId")
 }
 
 // RoleOperation is one security role change in a SchemaDiff.
 type RoleOperation struct {
-	Name          string `json:"name"`
-	RoleName      string `json:"roleName"`
-	OperationType string `json:"operationType"`
+	Name          string   `json:"name"`
+	RoleName      string   `json:"roleName"`
+	OperationType string   `json:"operationType"`
+	UnknownKeys   []string `json:"-"`
+}
+
+func (o *RoleOperation) UnmarshalJSON(data []byte) error {
+	type plain RoleOperation
+	return decodeOperation(data, (*plain)(o), &o.UnknownKeys, "name", "roleName", "operationType", "roleId")
+}
+
+// decodeOperation decodes data into v and lists in unknown the keys of data
+// that are not in known.
+func decodeOperation(data []byte, v any, unknown *[]string, known ...string) error {
+	if err := json.Unmarshal(data, v); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*unknown = nil
+	for _, key := range sortedKeys(raw) {
+		if !slices.Contains(known, key) {
+			*unknown = append(*unknown, key)
+		}
+	}
+	return nil
 }
 
 func consoleOp(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
@@ -269,9 +356,15 @@ func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffR
 	unknown := func(recordType, field, what, operation string) {
 		add(recordType, field, ChangeUnknown, fmt.Sprintf("Apple's diff has %s operation %q", what, operation), true)
 	}
+	unreadKeys := func(recordType, field, what string, keys []string) {
+		for _, key := range keys {
+			add(recordType, field, ChangeUnknown, fmt.Sprintf("Apple's diff has %s key %q asc cannot read", what, key), true)
+		}
+	}
 	devSchema, prodSchema := parseSchema(development), parseSchema(production)
 	for _, rt := range d.RecordTypeOperations {
 		before := len(result.Changes)
+		unreadKeys(rt.RecordTypeName, "", "a record type", rt.UnknownKeys)
 		switch consoleOp(rt.OperationType) {
 		case "CREATE":
 			add(rt.RecordTypeName, "", ChangeRecordTypeAdded, "record type only in development", false)
@@ -302,6 +395,10 @@ func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffR
 			}
 		}
 		for _, f := range rt.Fields {
+			unreadKeys(rt.RecordTypeName, f.Name, "a field", f.UnknownKeys)
+			for _, i := range f.SimpleIndexes {
+				unreadKeys(rt.RecordTypeName, f.Name, "an index", i.UnknownKeys)
+			}
 			switch consoleOp(f.OperationType) {
 			case "CREATE":
 				add(rt.RecordTypeName, f.Name, ChangeFieldAdded, f.Type, false)
@@ -326,6 +423,7 @@ func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffR
 			}
 		}
 		for _, i := range rt.Indexes {
+			unreadKeys(rt.RecordTypeName, i.Index.FieldName, "an index", append(i.UnknownKeys, i.Index.UnknownKeys...))
 			field, kind := i.Index.FieldName, i.Index.IndexType
 			if name, ok := strings.CutPrefix(i.Name, "_basicIndex_"); ok {
 				nameField, nameKind, _ := strings.Cut(name, ":")
@@ -342,6 +440,7 @@ func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffR
 			index(field, kind, i.OperationType)
 		}
 		for _, p := range rt.Roles {
+			unreadKeys(rt.RecordTypeName, "", "a permission", p.UnknownKeys)
 			switch o := consoleOp(p.OperationType); o {
 			case "CREATE", "DELETE", "UPDATE":
 				add(rt.RecordTypeName, "", ChangePermissionsChanged, fmt.Sprintf("%s: %s %s", p.RoleName, strings.ToLower(o), p.Permission), false)
@@ -358,6 +457,7 @@ func (d SchemaDiff) Plan(development, production string) asc.CloudKitSchemaDiffR
 		if name == "" {
 			name = r.Name
 		}
+		unreadKeys("", "", "role "+name, r.UnknownKeys)
 		switch consoleOp(r.OperationType) {
 		case "CREATE":
 			add("", "", ChangeRoleAdded, name, false)

@@ -427,7 +427,7 @@ func deleteAllFromKeychainUnlocked() error {
 		return err
 	}
 	for _, key := range keys {
-		if key == webSessionStoreItem || key == webSessionLastKeyItem || strings.HasPrefix(key, webSessionKeyPrefix) || strings.HasPrefix(key, cloudKitConsoleKeyringPrefix) {
+		if key == webSessionStoreItem || key == webSessionLastKeyItem || strings.HasPrefix(key, webSessionKeyPrefix) {
 			if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
 				return err
 			}
