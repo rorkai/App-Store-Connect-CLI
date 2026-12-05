@@ -129,7 +129,16 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 		wantStderr   string
 	}{
 		{
-			name:         "dry run is the default without confirm",
+			name:         "neither dry run nor confirm prints the plan and requires confirm",
+			diffs:        []string{consoleCreateDiff},
+			wantRequests: []string{diffPath},
+			wantCode:     rootcmd.ExitUsage,
+			wantStdout:   []string{`"dryRun":true`, `"deployed":false`, `"kind":"recordTypeAdded"`},
+			wantStderr:   "--confirm is required",
+		},
+		{
+			name:         "dry run wins over confirm",
+			args:         []string{"--dry-run", "--confirm"},
 			diffs:        []string{consoleCreateDiff},
 			wantRequests: []string{diffPath},
 			wantCode:     rootcmd.ExitSuccess,
@@ -208,6 +217,7 @@ func TestCloudKitSchemaDeploy(t *testing.T) {
 		},
 		{
 			name:         "a deleted index is only reported without fail-on-breaking",
+			args:         []string{"--dry-run"},
 			diffs:        []string{consoleDeleteIndexDiff},
 			wantRequests: []string{diffPath},
 			wantCode:     rootcmd.ExitSuccess,
@@ -527,7 +537,6 @@ func TestCloudKitConsoleUsageErrors(t *testing.T) {
 		want string
 	}{
 		{"deploy needs a container", []string{"schema", "deploy"}, "--container is required"},
-		{"dry run and confirm conflict", []string{"schema", "deploy", "--container", "C", "--dry-run", "--confirm"}, "--dry-run and --confirm are mutually exclusive"},
 		{"history needs an environment", []string{"schema", "history", "--container", "C"}, "--environment is required"},
 		{"unknown environment", []string{"admin", "roles", "--container", "C", "--environment", "staging"}, "--environment must be development or production"},
 		{"unknown metric", []string{"telemetry", "--container", "C", "--environment", "production", "--metric", "cpu"}, "--metric must be one of:"},

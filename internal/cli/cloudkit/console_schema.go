@@ -33,7 +33,7 @@ type schemaDeployResult struct {
 func schemaDeployCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit schema deploy", flag.ExitOnError)
 	target := bindConsoleTargetFlags(fs)
-	dryRun := fs.Bool("dry-run", false, "Print the deploy plan without deploying (the default without --confirm)")
+	dryRun := fs.Bool("dry-run", false, "Print the deploy plan without deploying; wins over --confirm")
 	confirm := fs.Bool("confirm", false, "Deploy the development schema to production")
 	failOnBreaking := fs.Bool("fail-on-breaking", false, "Exit non-zero when any change could break shipped clients")
 	output := d.BindOutputFlags(fs)
@@ -47,9 +47,10 @@ Console's "Deploy Schema Changes" does.
 asc always fetches Apple's diff of development against production first and
 prints every change in the shape of asc cloudkit schema diff --from
 development --to production: changes and breakingChanges, each with a kind
-(recordTypeAdded, fieldAdded, indexRemoved, ...) and a severity. Without
---confirm it stops there and exits 0. With no changes it prints "Production
-is up to date" and deploys nothing.
+(recordTypeAdded, fieldAdded, indexRemoved, ...) and a severity. With
+--dry-run it stops there and exits 0; with neither --dry-run nor --confirm
+it prints the plan and exits 2 asking for --confirm. With no changes it
+prints "Production is up to date" and deploys nothing.
 
 asc refuses to deploy, and exits 1, when the plan removes a record type or
 field or changes a field's type, which production never allows, or when
@@ -60,14 +61,14 @@ CI can gate on them.
 
 With --confirm, asc sends the deploy once, then fetches the diff again and
 fails unless production has a new schema and Apple's diff of the deployed
-development schema against it is empty. The JSON receipt is printed either way, with
-deployed, verified and error.
+development schema against it is empty. The JSON receipt is printed
+either way, with deployed, verified and error.
 
 ` + consoleSessionHelp + `
 
 Examples:
-  asc cloudkit schema deploy --container iCloud.com.example.app
-  asc cloudkit schema deploy --container iCloud.com.example.app --fail-on-breaking --output json
+  asc cloudkit schema deploy --container iCloud.com.example.app --dry-run
+  asc cloudkit schema deploy --container iCloud.com.example.app --dry-run --fail-on-breaking --output json
   asc cloudkit schema deploy --container iCloud.com.example.app --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
@@ -78,9 +79,6 @@ Examples:
 			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
 			if err != nil {
 				return d.UsageError(err.Error())
-			}
-			if *dryRun && *confirm {
-				return d.UsageError("--dry-run and --confirm are mutually exclusive")
 			}
 			if err := target.check(d); err != nil {
 				return err
@@ -117,7 +115,7 @@ Examples:
 				TeamID:                   resolved.teamID,
 				DevelopmentSchemaUUID:    diff.DevelopmentSchemaUUID,
 				ProductionSchemaUUID:     diff.ProductionSchemaUUID,
-				DryRun:                   !*confirm,
+				DryRun:                   *dryRun || !*confirm,
 			}
 			result.Container = resolved.containerID
 			if refusal := deployRefusal(result.Changes, *failOnBreaking); refusal != "" {
@@ -126,7 +124,13 @@ Examples:
 				}
 				return fmt.Errorf("refusing to deploy to production: %s", refusal)
 			}
-			if !result.HasChanges || !*confirm {
+			if !*dryRun && !*confirm {
+				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
+					return err
+				}
+				return d.RequireConfirm(false)
+			}
+			if !result.HasChanges || *dryRun {
 				if err := printSchemaDeploy(d, result, format, *output.Pretty); err != nil {
 					return err
 				}
