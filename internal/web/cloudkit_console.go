@@ -48,7 +48,7 @@ type cloudKitConsoleJar struct{ web http.CookieJar }
 
 func (j cloudKitConsoleJar) Cookies(u *url.URL) []*http.Cookie {
 	api, err := url.Parse(cloudKitConsoleAPIBase)
-	if err != nil || !strings.EqualFold(u.Hostname(), api.Hostname()) {
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, api.Host) {
 		return nil
 	}
 	for _, cookie := range j.web.Cookies(&url.URL{Scheme: "https", Host: "idmsa.apple.com", Path: "/"}) {

@@ -34,3 +34,17 @@ func TestAssetTransportErrorsOmitSignedQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadAssetRefusesRedirectAwayFromHTTPS(t *testing.T) {
+	var requested []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requested = append(requested, req.URL.String())
+		return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {"http://cdn.example.com/asset"}}, Body: http.NoBody, Request: req}, nil
+	})
+	if _, err := DownloadAsset(context.Background(), transport, "https://cvws.icloud-content.com/asset"); err == nil {
+		t.Fatal("DownloadAsset followed a redirect to http")
+	}
+	if len(requested) != 1 {
+		t.Fatalf("requests = %v, want only the https one", requested)
+	}
+}
