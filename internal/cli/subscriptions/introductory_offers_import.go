@@ -577,6 +577,7 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 	territories := make([]string, 0, len(overlaps))
 	seenOffers := make(map[string]struct{}, len(overlaps))
 	seenTerritories := make(map[string]struct{}, len(overlaps))
+	rowsWithLaterStart := 0
 	for i, row := range rows {
 		existing, ok := overlaps[i]
 		if !ok {
@@ -587,15 +588,31 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 			seenTerritories[strings.ToUpper(row.territory)] = struct{}{}
 			territories = append(territories, row.territory)
 		}
+		// A later start clears the row only when every offer it overlaps ends,
+		// and only from the latest of those end dates.
+		var latest *subscriptionIntroductoryOfferImportResolvedRow
+		for j, offer := range existing {
+			if offer.endDate == "" {
+				latest = nil
+				break
+			}
+			if latest == nil || offer.endDate > latest.endDate {
+				latest = &existing[j]
+			}
+		}
+		if latest != nil {
+			rowsWithLaterStart++
+			ending := fmt.Sprintf("%s ends %s", latest.offerID, latest.endDate)
+			if !slices.Contains(endings, ending) {
+				endings = append(endings, ending)
+			}
+		}
 		for _, offer := range existing {
 			if _, ok := seenOffers[offer.offerID]; ok {
 				continue
 			}
 			seenOffers[offer.offerID] = struct{}{}
 			deletes = append(deletes, fmt.Sprintf("`asc subscriptions offers introductory delete --id %s --confirm`", offer.offerID))
-			if offer.endDate != "" {
-				endings = append(endings, fmt.Sprintf("%s ends %s", offer.offerID, offer.endDate))
-			}
 		}
 	}
 	listed := details
@@ -627,8 +644,8 @@ func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, exis
 				len(deletes))
 			pointsAtDryRunJSON = true
 		}
-		if len(endings) > 0 {
-			hint += " Or set each row's start date on or after its existing offer's end date."
+		if rowsWithLaterStart == len(details) {
+			hint += " Or set each row's start date on or after the latest end date of the offers it overlaps."
 		}
 	} else {
 		hint = "Delete each overlapping offer and rerun: " + strings.Join(deletes, ", ") + "."
