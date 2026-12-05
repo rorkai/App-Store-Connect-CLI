@@ -22,6 +22,8 @@ func registerAllOutputRenderers() {
 	registerDirect(cloudKitRecordsUpsertTables)
 	registerDirect(cloudKitRecordsDeleteTables)
 	registerRows(cloudKitZoneDeleteRows)
+	registerRows(cloudKitSubscriptionCreateRows)
+	registerRows(cloudKitSubscriptionDeleteRows)
 	registerRows(webhookEnsureResultRows)
 	registerRows(creativePlacementReorderResultRows)
 	registerRows(appScreenshotReorderResultRows)
