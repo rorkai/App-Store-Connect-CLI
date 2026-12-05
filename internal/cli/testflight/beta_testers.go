@@ -401,8 +401,10 @@ value that exactly matches one group name is used as-is, even when the name
 contains commas. To combine a comma-containing group name with other groups
 in one list, reference that group by its ID instead.
 
---build-id attaches builds in the same create request. At least one of --group
-or --build-id is required, and --app is required only to resolve --group.
+App Store Connect accepts one relationship when creating a tester, so a new
+tester with both --group and --build-id is created in its groups and then
+attached to the builds. At least one of --group or --build-id is required, and
+--app is required only to resolve --group.
 When an app is resolved, every build must belong to it before any mutation.
 
 Add first looks up the input email within the selected app, adds only
@@ -545,9 +547,25 @@ Examples:
 				return printTester(outcome.tester)
 			}
 
+			attachBuilds := len(groupIDs) > 0 && len(buildIDs) > 0
+			createBuildIDs := buildIDs
+			if attachBuilds {
+				createBuildIDs = nil
+			}
 			requestCtx, cancel := d.Timeout(ctx)
-			tester, err := client.CreateBetaTester(requestCtx, *email, *firstName, *lastName, groupIDs, buildIDs)
+			tester, err := client.CreateBetaTester(requestCtx, *email, *firstName, *lastName, groupIDs, createBuildIDs)
 			cancel()
+			if err == nil && attachBuilds {
+				requestCtx, cancel := d.Timeout(ctx)
+				attachErr := client.AddBuildsToBetaTester(requestCtx, tester.Data.ID, buildIDs)
+				cancel()
+				if attachErr != nil {
+					return &shared.HintedError{
+						Err:  fmt.Errorf("beta-testers add: tester %s was created, but attaching build(s) %s failed: %w", tester.Data.ID, strings.Join(buildIDs, ", "), attachErr),
+						Hint: "Rerun the same command; it finds the existing tester and attaches only the missing build(s).",
+					}
+				}
+			}
 			if err != nil {
 				if !isHTTPConflict(err) {
 					return fmt.Errorf("beta-testers add: failed to create: %w", err)
