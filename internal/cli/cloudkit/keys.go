@@ -327,8 +327,8 @@ func keysRevokeCommand(d *shared.Deps) *ffcli.Command {
 		Name:       "revoke",
 		ShortUsage: "asc cloudkit keys revoke --container ID --environment ENV --key-id ID (--confirm | --dry-run) [flags]",
 		ShortHelp:  "Revoke a server-to-server key.",
-		LongHelp: `Revoke a server-to-server key: requests signed with it stop working.
-Needs --confirm, or --dry-run to check the key without revoking it.
+		LongHelp: `Revoke a server-to-server key: Apple stops accepting requests signed
+with it within minutes. Needs --confirm, or --dry-run to check the key without revoking it.
 
 ` + consoleSessionHelp + `
 
