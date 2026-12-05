@@ -219,7 +219,13 @@ Examples:
 				return unconfirmedWrite(err, &unknown)
 			})
 			if err == nil && unknown != nil {
-				err = fmt.Errorf("CloudKit did not confirm the key was created; check with `asc cloudkit keys list` before creating again (%s)", unknown.Error())
+				if outPath == "" {
+					return fmt.Errorf("CloudKit did not confirm the key was created; check with `asc cloudkit keys list` before creating again (%s)", unknown.Error())
+				}
+				if err := writePrivateKey(reserved, outPath, privatePEM); err != nil {
+					return fmt.Errorf("CloudKit did not confirm the key was created, and %w; check with `asc cloudkit keys list` (%s)", err, unknown.Error())
+				}
+				return fmt.Errorf("CloudKit did not confirm the key was created; check with `asc cloudkit keys list`; the private key is saved at %s; revoke the key if you don't keep it (%s)", outPath, unknown.Error())
 			}
 			if err != nil {
 				if reserved != nil {

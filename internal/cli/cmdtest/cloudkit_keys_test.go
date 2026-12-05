@@ -166,11 +166,12 @@ func TestCloudKitKeysErrors(t *testing.T) {
 		wantCode   int
 		wantStderr string
 		wantNoFile bool
+		wantFile   bool
 	}{
 		{name: "revoke needs confirm", args: keysArgs("revoke", "--key-id", "key-1"), wantCode: rootcmd.ExitUsage, wantStderr: "--confirm"},
 		{name: "revoke refuses an unknown key", args: keysArgs("revoke", "--key-id", "nope", "--confirm"), wantCode: rootcmd.ExitNotFound, wantStderr: "no server-to-server key nope"},
 		{name: "a rejected create removes the generated key", args: keysArgs("create", "--name", "CI", "--out", "KEYFILE"), status: http.StatusBadRequest, wantCode: rootcmd.ExitHTTPBadRequest, wantStderr: "bad-request", wantNoFile: true},
-		{name: "a redirected create is not sent again", args: keysArgs("create", "--name", "CI", "--out", "KEYFILE"), status: http.StatusFound, wantCode: rootcmd.ExitError, wantStderr: "did not confirm the key was created; check with `asc cloudkit keys list`", wantNoFile: true},
+		{name: "a redirected create keeps the generated key", args: keysArgs("create", "--name", "CI", "--out", "KEYFILE"), status: http.StatusFound, wantCode: rootcmd.ExitError, wantStderr: "check with `asc cloudkit keys list`; the private key is saved at KEYFILE; revoke the key if you don't keep it", wantFile: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCloudKitEnv(t)
@@ -181,6 +182,7 @@ func TestCloudKitKeysErrors(t *testing.T) {
 					tc.args[i] = keyFile
 				}
 			}
+			tc.wantStderr = strings.ReplaceAll(tc.wantStderr, "KEYFILE", keyFile)
 			status := map[string]int{}
 			if tc.status != 0 {
 				status["POST "+consoleSecretsPath] = tc.status
@@ -207,6 +209,9 @@ func TestCloudKitKeysErrors(t *testing.T) {
 			}
 			if _, err := os.Stat(keyFile); tc.wantNoFile && !os.IsNotExist(err) {
 				t.Fatalf("generated key file left behind (stat err %v)", err)
+			}
+			if info, err := os.Stat(keyFile); tc.wantFile && (err != nil || info.Mode().Perm() != 0o600) {
+				t.Fatalf("generated key file = %v (err %v), want mode 0600", info, err)
 			}
 		})
 	}
