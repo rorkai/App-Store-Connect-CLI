@@ -204,6 +204,32 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc web privacy pull --app APP_ID"},
 		},
 		{
+			args:  []string{"app-info-localizations"},
+			group: "asc",
+			want: []string{
+				"asc localizations list --app APP_ID --type app-info",
+				"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
+			},
+		},
+		{
+			args:  []string{"app-store-version-localizations"},
+			group: "asc",
+			want: []string{
+				"asc localizations list --version VERSION_ID",
+				"asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION",
+			},
+		},
+		{
+			args:  []string{"subscription-groups"},
+			group: "asc",
+			want:  []string{"asc subscriptions groups list --app APP_ID"},
+		},
+		{
+			args:  []string{"beta-groups"},
+			group: "asc",
+			want:  []string{"asc testflight groups list --app APP_ID"},
+		},
+		{
 			args:  []string{"beta"},
 			group: "asc",
 			want:  []string{"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
