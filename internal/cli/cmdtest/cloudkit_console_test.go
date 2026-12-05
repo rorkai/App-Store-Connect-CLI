@@ -508,6 +508,31 @@ func TestCloudKitConsoleSessionErrors(t *testing.T) {
 	})
 }
 
+func TestCloudKitAdminTeamMembersAndSubscriptionTypes(t *testing.T) {
+	t.Run("team members drop Apple's account identifiers", func(t *testing.T) {
+		isolateCloudKitEnv(t)
+		seedConsoleSession(t)
+		route := "GET " + consoleContainerPath + "/teamMembers"
+		body := `{"members":[{"appleId":"dev@example.com","containerUserId":"_c0ffee","dsid":"1234567890","firstName":"Ada","lastName":"Lovelace","permissions":["READ","WRITE"],"programAdmin":true}]}`
+		for _, format := range []string{"json", "table", "markdown"} {
+			transport, _ := consoleFake(t, map[string][]string{route: {body}}, nil)
+			stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "admin", "team-members", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--output", format)
+			if code != rootcmd.ExitSuccess || strings.Contains(stdout, "1234567890") || strings.Contains(stdout, "_c0ffee") || !strings.Contains(stdout, "dev@example.com") {
+				t.Fatalf("%s: exit %d, stdout %q, stderr %q; want the member without dsid or containerUserId", format, code, stdout, stderr)
+			}
+		}
+	})
+	t.Run("subscription types take no --database", func(t *testing.T) {
+		isolateCloudKitEnv(t)
+		seedConsoleSession(t)
+		transport, got := consoleFake(t, map[string][]string{}, nil)
+		_, _, code := runCloudKit(t, transport, "", "cloudkit", "admin", "subscription-types", "--container", "iCloud.com.example.app", "--team-id", "TEAM123", "--apple-id", consoleTestAppleID, "--environment", "production", "--database", "private")
+		if code != rootcmd.ExitUsage || len(*got) != 0 {
+			t.Fatalf("exit %d after %d request(s); want a usage error before any request", code, len(*got))
+		}
+	})
+}
+
 func TestCloudKitConsoleReadRequestShape(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -535,9 +560,9 @@ func TestCloudKitConsoleReadRequestShape(t *testing.T) {
 			body:  `{"members":[]}`,
 		},
 		{
-			name:  "subscription types of the private database",
-			args:  []string{"admin", "subscription-types", "--environment", "production", "--database", "private"},
-			route: "GET " + consoleContainerPath + "/environments/PRODUCTION/databases/PRIVATE/subscriptionTypes",
+			name:  "subscription types of the public database",
+			args:  []string{"admin", "subscription-types", "--environment", "production"},
+			route: "GET " + consoleContainerPath + "/environments/PRODUCTION/databases/PUBLIC/subscriptionTypes",
 			body:  `{"subscriptionTypes":[]}`,
 		},
 		{
