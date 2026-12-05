@@ -22,20 +22,21 @@ func zonesCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "zones",
 		ShortUsage: "asc cloudkit zones <subcommand> [flags]",
-		ShortHelp:  "List, create and delete CloudKit record zones.",
-		LongHelp: `List, create and delete record zones in a CloudKit private or shared
-database.
+		ShortHelp:  "List and delete CloudKit record zones.",
+		LongHelp: `List and delete record zones in a CloudKit private or shared database.
+Private database zones are created by an app that uses the container, on a
+device signed in to the Apple Account: Apple refuses zone creation with a
+user token.
 
 ` + zonesTokenHelp + `
 
 Examples:
   asc cloudkit zones list --container iCloud.com.example.app --environment development
-  asc cloudkit zones create --container iCloud.com.example.app --environment development --name Notes`,
+  asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Subcommands: []*ffcli.Command{
 			zonesListCommand(d),
-			zonesCreateCommand(d),
 			zonesDeleteCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
@@ -110,7 +111,7 @@ Examples:
 			}
 			raw, err := client.ListZones(ctx, scope, *paginate)
 			if err != nil {
-				return explainRecordsError(err, client.Name(), scope.Container)
+				return explainRecordsError(err, client.Name())
 			}
 			rows, err := zoneRows(raw)
 			if err != nil {
@@ -141,59 +142,6 @@ func zoneScope(d *shared.Deps, scopeFlags scopeFlags, name string, databases ...
 		return scope, d.UsageErrorf("--name must name a custom zone, not %s", cloudkitcore.DefaultZone)
 	}
 	return scope, nil
-}
-
-func zonesCreateCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit zones create", flag.ExitOnError)
-	scopeFlags := bindScopeFlags(fs, cloudkitcore.DatabasePrivate, false)
-	name := bindZoneNameFlag(fs)
-	confirm := fs.Bool("confirm", false, "Confirm creating a zone in the production environment")
-	output := d.BindOutputFlags(fs)
-	return &ffcli.Command{
-		Name:       "create",
-		ShortUsage: "asc cloudkit zones create --container ID --environment ENV [--database private] --name ZONE [--confirm]",
-		ShortHelp:  "Create a custom record zone in the private database.",
-		LongHelp: `Create a custom record zone in a CloudKit private database. Creating a
-zone in production needs --confirm.
-
-` + zonesTokenHelp + `
-
-JSON output is Apple's response body unchanged.
-
-Examples:
-  asc cloudkit zones create --container iCloud.com.example.app --environment development --name Notes`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := rejectUnexpectedArgs(d, args); err != nil {
-				return err
-			}
-			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
-			if err != nil {
-				return d.UsageError(err.Error())
-			}
-			scope, err := zoneScope(d, scopeFlags, *name, cloudkitcore.DatabasePrivate)
-			if err != nil {
-				return err
-			}
-			if err := requireWriteAllowed(ctx, d, scope, false, *confirm, "zones create"); err != nil {
-				return err
-			}
-			client, err := userTokenClient(d)
-			if err != nil {
-				return err
-			}
-			raw, err := client.CreateZone(ctx, scope)
-			if err != nil {
-				return explainRecordsError(err, client.Name(), scope.Container)
-			}
-			rows, err := zoneRows(raw)
-			if err != nil {
-				return err
-			}
-			return printRaw(d, raw, format, *output.Pretty, zoneHeaders, rows)
-		},
-	}
 }
 
 func zonesDeleteCommand(d *shared.Deps) *ffcli.Command {
@@ -238,7 +186,7 @@ Examples:
 				return err
 			}
 			if err := client.DeleteZone(ctx, scope); err != nil {
-				return explainRecordsError(err, client.Name(), scope.Container)
+				return explainRecordsError(err, client.Name())
 			}
 			return d.PrintOutput(&asc.CloudKitZoneDeleteResult{
 				Container:   scope.Container,

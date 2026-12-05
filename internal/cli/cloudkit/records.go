@@ -32,7 +32,8 @@ from --key-id and --private-key, or ASC_CLOUDKIT_KEY_ID and
 ASC_CLOUDKIT_PRIVATE_KEY_PATH, calls CloudKit Web Services. Otherwise, and
 always for the private and shared databases, asc uses the CloudKit user token
 from CLOUDKIT_USER_TOKEN or asc cloudkit auth login --type user --token-stdin.
-Receipts name the backend: webServices or userToken.`
+--auth server or --auth user picks one when both are configured. Receipts
+name the backend: webServices or userToken.`
 
 const serverKeyHint = "Check the server-to-server key: --key-id (or " + keyIDEnvVar + ") must name the key in CloudKit Console > Settings > Tokens & Keys whose private key --private-key (or " + privateKeyPathEnvVar + ") points to, created for this container and environment."
 
@@ -140,12 +141,14 @@ func allDatabases() []string {
 type serverKeyFlags struct {
 	keyID      *string
 	privateKey *string
+	auth       *string
 }
 
 func bindServerKeyFlags(fs *flag.FlagSet) serverKeyFlags {
 	return serverKeyFlags{
 		keyID:      fs.String("key-id", "", "CloudKit server-to-server key ID for the public database (or "+keyIDEnvVar+")"),
 		privateKey: fs.String("private-key", "", "Path to the server-to-server private key PEM (or "+privateKeyPathEnvVar+")"),
+		auth:       fs.String("auth", "", "Credential to use: server (server-to-server key, public database only) or user (CloudKit user token); default: server when a key is configured for the public database, else user"),
 	}
 }
 
@@ -154,7 +157,15 @@ func bindServerKeyFlags(fs *flag.FlagSet) serverKeyFlags {
 // database API otherwise.
 func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloudkitcore.RecordsBackend, error) {
 	flagKeyID, flagKeyPath := strings.TrimSpace(*f.keyID), strings.TrimSpace(*f.privateKey)
-	if (flagKeyID != "" || flagKeyPath != "") && scope.Database != cloudkitcore.DatabasePublic {
+	auth := strings.ToLower(strings.TrimSpace(*f.auth))
+	switch {
+	case auth != "" && auth != "server" && auth != "user":
+		return nil, d.UsageErrorf("--auth must be server or user, got %q", *f.auth)
+	case auth == "server" && scope.Database != cloudkitcore.DatabasePublic:
+		return nil, d.UsageError("--auth server reaches only the public database; the private and shared databases need --auth user")
+	case auth == "user" && (flagKeyID != "" || flagKeyPath != ""):
+		return nil, d.UsageError("--key-id and --private-key do not apply with --auth user")
+	case (flagKeyID != "" || flagKeyPath != "") && scope.Database != cloudkitcore.DatabasePublic:
 		return nil, d.UsageError("--key-id and --private-key reach only the public database; the private and shared databases need a CloudKit user token")
 	}
 	keyID, keyPath := flagKeyID, flagKeyPath
@@ -164,7 +175,7 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 	if keyPath == "" {
 		keyPath = strings.TrimSpace(os.Getenv(privateKeyPathEnvVar))
 	}
-	if scope.Database == cloudkitcore.DatabasePublic {
+	if scope.Database == cloudkitcore.DatabasePublic && auth != "user" {
 		switch {
 		case keyID != "" && keyPath != "":
 			key, err := cloudkitcore.LoadServerKey(keyPath)
@@ -176,6 +187,8 @@ func (f serverKeyFlags) backend(d *shared.Deps, scope cloudkitcore.Scope) (cloud
 			return nil, d.UsageErrorf("--key-id needs --private-key or %s", privateKeyPathEnvVar)
 		case flagKeyPath != "":
 			return nil, d.UsageErrorf("--private-key needs --key-id or %s", keyIDEnvVar)
+		case auth == "server":
+			return nil, d.UsageErrorf("--auth server needs --key-id and --private-key, or %s and %s", keyIDEnvVar, privateKeyPathEnvVar)
 		}
 	}
 	resolved, err := cloudkitcore.ResolveToken(cloudkitcore.UserToken)
@@ -201,7 +214,7 @@ func userTokenClient(d *shared.Deps) (*cloudkitcore.DatabaseClient, error) {
 
 // explainRecordsError adds the next step to an error from a records or zones
 // request.
-func explainRecordsError(err error, backend, container string) error {
+func explainRecordsError(err error, backend string) error {
 	if err == nil {
 		return nil
 	}
@@ -213,12 +226,16 @@ func explainRecordsError(err error, backend, container string) error {
 		hint = cloudkitcore.UserToken.LoginHint() + " A user token works only for the team and container it was created for."
 		if backend == asc.CloudKitBackendWebServices {
 			hint = serverKeyHint
+			if _, tokenErr := cloudkitcore.ResolveToken(cloudkitcore.UserToken); tokenErr == nil {
+				hint += " Or pass --auth user to use your CloudKit user token."
+			}
 		}
 	case errors.Is(err, asc.ErrNotFound):
 		hint = recordsNotFoundHint
+		if strings.Contains(err.Error(), "could not find record_type") {
+			hint = "The record type is not in this environment's schema: create it in development (asc cloudkit schema import), and deploy the schema to production in CloudKit Console."
+		}
 		err = shared.WithDiagnostic(err, shared.DiagnosticResourceNotFound, "")
-	case strings.Contains(err.Error(), "without pcs identity"):
-		hint = "Apple creates private database zones in " + container + " only with the encryption identity of a device signed in to this Apple Account, which a user token does not carry; create the zone from an app that uses the container."
 	case indexErrorPattern.MatchString(err.Error()):
 		match := indexErrorPattern.FindStringSubmatch(err.Error())
 		field, index := match[1], strings.ToUpper(match[2])
@@ -286,7 +303,7 @@ Examples:
 			}
 			raw, err := client.RecordChanges(ctx, scope, strings.TrimSpace(*syncToken), *limit, *paginate)
 			if err != nil {
-				return explainRecordsError(err, client.Name(), scope.Container)
+				return explainRecordsError(err, client.Name())
 			}
 			var page struct {
 				RecordResults []struct {
@@ -346,18 +363,6 @@ func parseQueryFlags(d *shared.Deps, recordType string, filters, sorts []string)
 		req.Sorts = append(req.Sorts, sort)
 	}
 	return req, nil
-}
-
-func recordRows(records []json.RawMessage) ([][]string, error) {
-	rows := make([][]string, 0, len(records))
-	for _, raw := range records {
-		rec, err := cloudkitcore.SummarizeRecord(raw)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, []string{rec.RecordName, rec.RecordType, rec.RecordChangeTag, rec.ServerErrorCode})
-	}
-	return rows, nil
 }
 
 func recordsQueryCommand(d *shared.Deps) *ffcli.Command {
@@ -438,13 +443,13 @@ Examples:
 			noteBackend(d, backend)
 			result, err := backend.QueryRecords(ctx, scope, req)
 			if err != nil {
-				return explainRecordsError(err, backend.Name(), scope.Container)
+				return explainRecordsError(err, backend.Name())
 			}
-			rows, err := recordRows(result.Records)
+			headers, rows, err := recordTable(result.Records, req.Fields, nil)
 			if err != nil {
 				return err
 			}
-			if err := d.PrintOutputRows(result, format, *output.Pretty, []string{"Record Name", "Record Type", "Change Tag", "Error"}, rows); err != nil {
+			if err := d.PrintOutputRows(result, format, *output.Pretty, headers, rows); err != nil {
 				return err
 			}
 			if result.Continuation != "" && format != "json" {
@@ -517,9 +522,8 @@ Examples:
 			noteBackend(d, backend)
 			raw, missing, err := backend.LookupRecords(ctx, scope, recordNames)
 			if err != nil {
-				return explainRecordsError(err, backend.Name(), scope.Container)
+				return explainRecordsError(err, backend.Name())
 			}
-			rows := make([][]string, 0, len(recordNames))
 			var records []json.RawMessage
 			var lookup struct {
 				Records       []json.RawMessage `json:"records"`
@@ -536,19 +540,17 @@ Examples:
 					records = append(records, r.Record)
 				}
 			}
-			found, err := recordRows(records)
+			found := make([]json.RawMessage, 0, len(records))
+			for _, record := range records {
+				if rec, err := cloudkitcore.SummarizeRecord(record); err == nil && rec.ServerErrorCode == "" {
+					found = append(found, record)
+				}
+			}
+			headers, rows, err := recordTable(found, nil, missing)
 			if err != nil {
 				return err
 			}
-			for _, row := range found {
-				if row[3] == "" {
-					rows = append(rows, row)
-				}
-			}
-			for _, name := range missing {
-				rows = append(rows, []string{name, "", "", "NOT_FOUND"})
-			}
-			if err := printRaw(d, raw, format, *output.Pretty, []string{"Record Name", "Record Type", "Change Tag", "Error"}, rows); err != nil {
+			if err := printRaw(d, raw, format, *output.Pretty, headers, rows); err != nil {
 				return err
 			}
 			if len(missing) > 0 {
@@ -703,21 +705,21 @@ Examples:
 				OpenAsset: openAssetFile,
 			})
 			if result == nil {
-				return explainRecordsError(upsertErr, backend.Name(), scope.Container)
+				return explainRecordsError(upsertErr, backend.Name())
 			}
-			return printReceipt(d, result, format, *output.Pretty, upsertErr, backend.Name(), scope.Container, result.Failed, result.Total, "cloudkit records upsert")
+			return printReceipt(d, result, format, *output.Pretty, upsertErr, backend.Name(), result.Failed, result.Total, "cloudkit records upsert")
 		},
 	}
 }
 
 // printReceipt prints a write receipt, then fails when the write failed or
 // some records did.
-func printReceipt(d *shared.Deps, receipt any, format string, pretty bool, writeErr error, backend, container string, failed, total int, command string) error {
+func printReceipt(d *shared.Deps, receipt any, format string, pretty bool, writeErr error, backend string, failed, total int, command string) error {
 	if err := d.PrintOutput(receipt, format, pretty); err != nil {
 		return errors.Join(writeErr, err)
 	}
 	if writeErr != nil {
-		return explainRecordsError(writeErr, backend, container)
+		return explainRecordsError(writeErr, backend)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%s: %d of %d record(s) failed; see failures in the receipt", command, failed, total)
@@ -809,12 +811,12 @@ Examples:
 				result, deleteErr = backend.DeleteRecords(ctx, scope, recordNames, *dryRun)
 			}
 			if result == nil {
-				return explainRecordsError(deleteErr, backend.Name(), scope.Container)
+				return explainRecordsError(deleteErr, backend.Name())
 			}
 			if *dryRun && cleanType != "" && len(req.Filters) == 0 {
 				fmt.Fprintf(d.IO.ErrOut, "Without --filter this deletes every %s record: %d would be deleted.\n", cleanType, result.Matched)
 			}
-			return printReceipt(d, result, format, *output.Pretty, deleteErr, backend.Name(), scope.Container, result.Failed, total, "cloudkit records delete")
+			return printReceipt(d, result, format, *output.Pretty, deleteErr, backend.Name(), result.Failed, total, "cloudkit records delete")
 		},
 	}
 }

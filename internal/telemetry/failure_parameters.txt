@@ -91,6 +91,7 @@
 --asset-type
 --asset-video-fields
 --associations-json
+--auth
 --auto-notify
 --auto-rename
 --auto-renew-enabled

@@ -486,19 +486,6 @@ func (c *DatabaseClient) ListZones(ctx context.Context, scope Scope, paginate bo
 	return json.Marshal(first)
 }
 
-// CreateZone creates a custom zone and returns Apple's zone response body.
-func (c *DatabaseClient) CreateZone(ctx context.Context, scope Scope) (json.RawMessage, error) {
-	path, err := databasePath(scope, "/zones")
-	if err != nil {
-		return nil, err
-	}
-	var raw json.RawMessage
-	if err := c.do(ctx, http.MethodPost, path, nil, map[string]string{"zoneName": scope.Zone}, &raw); err != nil {
-		return nil, err
-	}
-	return raw, nil
-}
-
 // DeleteZone deletes a zone and every record in it.
 func (c *DatabaseClient) DeleteZone(ctx context.Context, scope Scope) error {
 	path, err := zonePath(scope, "")

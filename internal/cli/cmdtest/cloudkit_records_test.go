@@ -681,12 +681,6 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 			want:     ckCall{method: http.MethodGet, path: ckUserDBPath + "PRIVATE/zones"},
 		},
 		{
-			name:     "zones create",
-			args:     ckDevArgs("cloudkit", "zones", "create", "--name", "Notes"),
-			response: `{"zone":{"atomic":true,"canonicalName":"Notes","isDefaultZone":false,"zoneName":"Notes","zoneType":"REGULAR_CUSTOM_ZONE"}}`,
-			want:     ckCall{method: http.MethodPost, path: ckUserDBPath + "PRIVATE/zones", body: `{"zoneName":"Notes"}`},
-		},
-		{
 			name: "zones delete",
 			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--name", "Notes", "--confirm"),
 			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/Notes"},
@@ -738,6 +732,10 @@ func TestCloudKitRecordsChooseBackendFromDatabaseAndCredentials(t *testing.T) {
 		{name: "public with only a user token", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note"), wantHost: "api.icloud.apple.com"},
 		{name: "private ignores the server key from the environment", serverKey: true, userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note"), wantHost: "api.icloud.apple.com"},
 		{name: "server key flags on private", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--key-id", "k"), wantExit: rootcmd.ExitUsage, wantErr: "--key-id and --private-key reach only the public database"},
+		{name: "--auth user on public skips the server key", serverKey: true, userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "user"), wantHost: "api.icloud.apple.com"},
+		{name: "--auth server on private", serverKey: true, userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note", "--auth", "server"), wantExit: rootcmd.ExitUsage, wantErr: "--auth server reaches only the public database"},
+		{name: "--auth server without a key", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "server"), wantExit: rootcmd.ExitUsage, wantErr: "--auth server needs --key-id and --private-key"},
+		{name: "unknown --auth", userToken: true, args: ckDevArgs("cloudkit", "records", "query", "--type", "Note", "--auth", "token"), wantExit: rootcmd.ExitUsage, wantErr: "--auth must be server or user"},
 		{name: "no credentials for public", args: ckDevArgs("cloudkit", "records", "query", "--type", "Note"), wantExit: rootcmd.ExitAuth, wantErr: "Hint: Pass --key-id and --private-key (or set ASC_CLOUDKIT_KEY_ID and ASC_CLOUDKIT_PRIVATE_KEY_PATH) with a server-to-server key, or set CLOUDKIT_USER_TOKEN"},
 		{name: "no user token for private", args: ckDevArgs("cloudkit", "records", "query", "--database", "private", "--type", "Note"), wantExit: rootcmd.ExitAuth, wantErr: "Hint: Set CLOUDKIT_USER_TOKEN, or save a token with `asc cloudkit auth login --type user --token-stdin`."},
 	} {
@@ -896,10 +894,9 @@ func TestCloudKitRecordsWritesRefusedBeforeAnyRequest(t *testing.T) {
 		{name: "delete read-only", readOnly: true, args: func() []string {
 			return ckDevArgs("cloudkit", "records", "delete", "--type", "Note", "--confirm")
 		}, wantExit: rootcmd.ExitReadOnly},
-		{name: "zones create read-only", readOnly: true, args: func() []string { return ckDevArgs("cloudkit", "zones", "create", "--name", "Notes") }, wantExit: rootcmd.ExitReadOnly},
 		{name: "zones delete read-only", readOnly: true, args: func() []string { return ckDevArgs("cloudkit", "zones", "delete", "--name", "Notes", "--confirm") }, wantExit: rootcmd.ExitReadOnly},
-		{name: "production zone without confirm", args: func() []string {
-			return []string{"cloudkit", "zones", "create", "--container", "iCloud.com.example.app", "--environment", "production", "--name", "Notes"}
+		{name: "production upsert without confirm", args: func() []string {
+			return []string{"cloudkit", "records", "upsert", "--container", "iCloud.com.example.app", "--environment", "production", "--file", path}
 		}, wantExit: rootcmd.ExitUsage, wantErr: "--confirm is required"},
 		{name: "delete with name and type", args: func() []string {
 			return ckDevArgs("cloudkit", "records", "delete", "--name", "a", "--type", "Note", "--confirm")
@@ -935,7 +932,7 @@ func TestCloudKitRecordsErrorsNameTheFix(t *testing.T) {
 		wantHint string
 	}{
 		{name: "missing index", status: http.StatusBadRequest, body: `{"code":400,"message":"bad-request","reason":"Field 'body' is not marked queryable","requestUuid":"u1"}`, wantExit: rootcmd.ExitHTTPBadRequest, wantHint: "Hint: Mark body QUERYABLE"},
-		{name: "zone needs a device identity", status: http.StatusBadRequest, body: `{"code":400,"message":"bad-request","reason":"cannot create zone without pcs identity","requestUuid":"u4"}`, wantExit: rootcmd.ExitHTTPBadRequest, wantHint: "create the zone from an app that uses the container"},
+		{name: "record type missing from the environment", status: http.StatusNotFound, body: `{"code":404,"message":"not-found","reason":"ObjectNotFoundException: could not find record_type with name 'Note'","requestUuid":"u5"}`, wantExit: rootcmd.ExitNotFound, wantHint: "deploy the schema to production"},
 		{name: "missing zone", status: http.StatusNotFound, body: ckUserNotFoundBody, wantExit: rootcmd.ExitNotFound, wantHint: "asc cloudkit zones list"},
 		{name: "rejected token", status: http.StatusUnauthorized, body: `{"code":401,"message":"authentication-failed","reason":"There was a problem with your request.","requestUuid":"u3"}`, wantExit: rootcmd.ExitAuth, wantHint: "Hint: Set CLOUDKIT_USER_TOKEN"},
 	} {
@@ -1227,5 +1224,86 @@ func TestCloudKitRecordsViewDownloadsAssets(t *testing.T) {
 	_, stderr, code = runCloudKitRecords(t, transport, append(args, "--overwrite")...)
 	if got, _ := os.ReadFile(want); code != rootcmd.ExitSuccess || string(got) != png {
 		t.Fatalf("exit %d, stderr %q, file %q; want it replaced with --overwrite", code, stderr, got)
+	}
+}
+
+// A development-only server key is rejected in production; when a user token
+// is configured too, the hint names --auth user.
+func TestCloudKitRecordsRejectedServerKeyHintNamesAuthUser(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		userToken string
+		want      bool
+	}{
+		{name: "user token configured", userToken: "ck-user-secret", want: true},
+		{name: "no user token"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupCloudKitServerKey(t)
+			t.Setenv("CLOUDKIT_USER_TOKEN", tc.userToken)
+			fake := &ckUserFake{respond: func(ckCall, int) (int, string) {
+				return http.StatusUnauthorized, `{"uuid":"u1","serverErrorCode":"AUTHENTICATION_FAILED","reason":"no auth method found"}`
+			}}
+			_, stderr, code := runCloudKitRecords(t, fake, "cloudkit", "records", "query", "--container", "iCloud.com.example.app", "--environment", "production", "--type", "Note")
+			if code != rootcmd.ExitAuth || !strings.Contains(stderr, "Check the server-to-server key") || strings.Contains(stderr, "--auth user") != tc.want {
+				t.Fatalf("exit %d, stderr %q; want the server key hint, naming --auth user: %v", code, stderr, tc.want)
+			}
+		})
+	}
+}
+
+func TestCloudKitRecordsTableShowsFields(t *testing.T) {
+	setupCloudKitUserToken(t)
+	record := `{"recordName":"note-1","recordType":"Note","recordChangeTag":"t1","fields":{` +
+		`"title":{"type":"stringType","value":"A title that runs well past the forty character cell limit"},` +
+		`"priority":{"type":"int64Type","value":3},` +
+		`"tags":{"type":"stringListType","value":["work","home"]},` +
+		`"cover":{"type":"assetType","value":{"downloadUrl":"https://cvws.icloud-content.com/B/x","fileChecksum":"AQ","size":2048}},` +
+		`"owner":{"type":"referenceType","value":{"recordName":"user-9","action":"NONE"}}}}`
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		reply string
+		want  []string
+		skip  []string
+	}{
+		{
+			name:  "query shows every field, sorted",
+			args:  []string{"cloudkit", "records", "query", "--database", "private", "--type", "Note"},
+			reply: `{"records":[` + record + `]}`,
+			want:  []string{"cover", "owner", "priority", "tags", "title", "asset (2.0 KB)", "user-9", "work, home", "A title that runs well past the forty c…"},
+			skip:  []string{"Error"},
+		},
+		{
+			name:  "query shows only --fields",
+			args:  []string{"cloudkit", "records", "query", "--database", "private", "--type", "Note", "--fields", "priority,tags"},
+			reply: `{"records":[` + record + `]}`,
+			want:  []string{"priority", "tags", "work, home"},
+			skip:  []string{"cover", "user-9"},
+		},
+		{
+			name:  "view marks missing names",
+			args:  []string{"cloudkit", "records", "view", "--database", "private", "--name", "note-1", "--name", "gone"},
+			reply: `{"recordResults":[{"type":"existing","recordName":"note-1","record":` + record + `},{"type":"error","errorCode":"NOT_FOUND","message":"Record not found","recordName":"gone"}]}`,
+			want:  []string{"title", "Error", "gone", "NOT_FOUND"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &ckUserFake{respond: func(ckCall, int) (int, string) { return http.StatusOK, tc.reply }}
+			stdout, stderr, code := runCloudKitRecords(t, fake, append(tc.args, "--container", "iCloud.com.example.app", "--environment", "development", "--output", "table")...)
+			if code != rootcmd.ExitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("table missing %q:\n%s", want, stdout)
+				}
+			}
+			for _, skip := range tc.skip {
+				if strings.Contains(stdout, skip) {
+					t.Errorf("table has %q:\n%s", skip, stdout)
+				}
+			}
+		})
 	}
 }
