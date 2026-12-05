@@ -3,12 +3,14 @@ package cmdtest
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -121,6 +123,7 @@ func TestCloudKitUsageErrorsBeforeRequests(t *testing.T) {
 		args      []string
 		stdin     string
 		teams     string
+		noBypass  bool
 		wantErr   string
 		wantTeams bool
 	}{
@@ -133,11 +136,15 @@ func TestCloudKitUsageErrorsBeforeRequests(t *testing.T) {
 		{name: "login without token-stdin", args: []string{"cloudkit", "auth", "login", "--type", "management"}, wantErr: "--token-stdin is required"},
 		{name: "login empty stdin", args: []string{"cloudkit", "auth", "login", "--type", "management", "--token-stdin"}, stdin: " \n", wantErr: "the token on stdin is empty"},
 		{name: "login two lines", args: []string{"cloudkit", "auth", "login", "--type", "management", "--token-stdin"}, stdin: "a\nb\n", wantErr: "the token on stdin must be a single line"},
+		{name: "login local without bypass", args: []string{"cloudkit", "auth", "login", "--type", "user", "--token-stdin", "--local"}, stdin: "tok", noBypass: true, wantErr: "--local requires --bypass-keychain or ASC_BYPASS_KEYCHAIN set to 1/true/yes/on"},
 		{name: "logout without confirm", args: []string{"cloudkit", "auth", "logout", "--type", "user"}, wantErr: "--confirm is required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configPath := isolateCloudKitEnv(t)
 			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			if tc.noBypass {
+				t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+			}
 			var paths []string
 			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				paths = append(paths, req.URL.Path)
@@ -364,10 +371,71 @@ func TestCloudKitAuthLoginStatusLogout(t *testing.T) {
 	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "")
 
 	stdout, stderr, code = runCloudKit(t, transport, "", "cloudkit", "auth", "logout", "--type", "management", "--confirm")
-	if code != rootcmd.ExitSuccess || stdout != "Removed the saved CloudKit management token\n" {
+	if code != rootcmd.ExitSuccess || stdout != `{"type":"management","removed":true}`+"\n" {
 		t.Fatalf("logout exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	if got := status(); got[0].Configured || got[0].Accepted != nil {
 		t.Fatalf("status after logout = %+v, want not configured", got[0])
+	}
+}
+
+// TestCloudKitAuthLoginBypassKeychainDestinations covers where a keychain-
+// bypassing login writes, that the token resolves from there, and that logout
+// clears it. --bypass-keychain alone stands in for ASC_BYPASS_KEYCHAIN.
+func TestCloudKitAuthLoginBypassKeychainDestinations(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdefUSER"
+	for _, local := range []bool{false, true} {
+		t.Run(map[bool]string{false: "default", true: "local"}[local], func(t *testing.T) {
+			configPath := isolateCloudKitEnv(t)
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+			args := []string{"cloudkit", "auth", "login", "--type", "user", "--token-stdin", "--bypass-keychain", "--output", "json"}
+			if local {
+				repo := t.TempDir()
+				if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				t.Chdir(repo)
+				t.Setenv("ASC_CONFIG_PATH", "")
+				wd, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+				configPath = filepath.Join(wd, ".asc", "config.json")
+				args = append(args, "--local")
+			}
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Fatalf("unexpected request %s", req.URL)
+				return nil, nil
+			})
+
+			stdout, stderr, code := runCloudKit(t, transport, token+"\n", args...)
+			if code != rootcmd.ExitSuccess || strings.Contains(stdout+stderr, token) {
+				t.Fatalf("login exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			var login map[string]any
+			if err := json.Unmarshal([]byte(stdout), &login); err != nil {
+				t.Fatalf("decode login %q: %v", stdout, err)
+			}
+			wantLogin := map[string]any{"type": "user", "storage": "config", "configPath": configPath}
+			if !maps.Equal(login, wantLogin) {
+				t.Fatalf("login = %v, want %v", login, wantLogin)
+			}
+			if data, err := os.ReadFile(configPath); err != nil || !strings.Contains(string(data), token) {
+				t.Fatalf("config %s = %q (err %v), want the token", configPath, data, err)
+			}
+
+			stdout, stderr, code = runCloudKit(t, transport, "", "cloudkit", "auth", "status", "--output", "json")
+			if code != rootcmd.ExitSuccess || !strings.Contains(stdout, `{"type":"user","configured":true,"source":"config","configPath":`+strconv.Quote(configPath)) {
+				t.Fatalf("status exit %d, stdout %q, stderr %q, want the user token from %s", code, stdout, stderr, configPath)
+			}
+
+			stdout, stderr, code = runCloudKit(t, transport, "", "cloudkit", "auth", "logout", "--type", "user", "--confirm", "--output", "json")
+			if code != rootcmd.ExitSuccess || stdout != `{"type":"user","removed":true}`+"\n" {
+				t.Fatalf("logout exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			if data, err := os.ReadFile(configPath); err != nil || strings.Contains(string(data), token) {
+				t.Fatalf("config %s after logout = %q (err %v), want no token", configPath, data, err)
+			}
+		})
 	}
 }

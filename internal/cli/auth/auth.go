@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -139,7 +138,7 @@ Examples:
 				return fmt.Errorf("auth init: %w", err)
 			}
 			if *local {
-				warnLocalConfigShadowed(d, path)
+				d.WarnLocalConfigShadowed(path)
 			}
 
 			if *open {
@@ -518,8 +517,6 @@ func loginConfigPath(local bool) (string, error) {
 	return config.DefaultWritePath()
 }
 
-// warnLocalConfigShadowed explains that an explicit --local write is not the
-// file later commands read while ASC_CONFIG_PATH is set.
 // warnRetainedGlobalCredentials tells the user when logout left credentials in
 // ~/.asc/config.json because ASC_CONFIG_PATH scoped cleanup to another file.
 // An empty name refers to all stored credentials.
@@ -541,33 +538,6 @@ func warnRetainedGlobalCredentials(d *shared.Deps, name string) {
 		"Warning: ASC_CONFIG_PATH is set, so auth logout did not change %s, which still holds %s; to remove them, run auth logout with ASC_CONFIG_PATH unset or pass --include-global.\n",
 		shared.SanitizeTerminal(globalPath),
 		held,
-	)
-}
-
-func warnLocalConfigShadowed(d *shared.Deps, localPath string) {
-	overridePath, ok, err := config.OverridePath()
-	if !ok {
-		return
-	}
-	if err != nil {
-		fmt.Fprintf(
-			d.IO.ErrOut,
-			"Warning: other commands cannot read %s while ASC_CONFIG_PATH is invalid (%s); unset ASC_CONFIG_PATH or point it at %s to use this file.\n",
-			shared.SanitizeTerminal(localPath),
-			shared.SanitizeTerminal(err.Error()),
-			shared.SanitizeTerminal(localPath),
-		)
-		return
-	}
-	if filepath.Clean(overridePath) == filepath.Clean(localPath) {
-		return
-	}
-	fmt.Fprintf(
-		d.IO.ErrOut,
-		"Warning: ASC_CONFIG_PATH is set, so other commands read %s instead of %s; unset ASC_CONFIG_PATH or point it at %s to use this file.\n",
-		shared.SanitizeTerminal(overridePath),
-		shared.SanitizeTerminal(localPath),
-		shared.SanitizeTerminal(localPath),
 	)
 }
 
@@ -816,7 +786,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					return fmt.Errorf("auth login: failed to store credentials: %w", err)
 				}
 				if *local {
-					warnLocalConfigShadowed(d, path)
+					d.WarnLocalConfigShadowed(path)
 				}
 			} else {
 				var err error

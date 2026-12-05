@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -2304,4 +2305,33 @@ func ValidateNextURL(next string) error {
 
 func ValidateSort(value string, allowed ...string) error {
 	return validateSort(value, allowed...)
+}
+
+// WarnLocalConfigShadowed explains that an explicit --local write is not the
+// file later commands read while ASC_CONFIG_PATH is set.
+func (d *Deps) WarnLocalConfigShadowed(localPath string) {
+	overridePath, ok, err := config.OverridePath()
+	if !ok {
+		return
+	}
+	if err != nil {
+		fmt.Fprintf(
+			d.IO.ErrOut,
+			"Warning: other commands cannot read %s while ASC_CONFIG_PATH is invalid (%s); unset ASC_CONFIG_PATH or point it at %s to use this file.\n",
+			SanitizeTerminal(localPath),
+			SanitizeTerminal(err.Error()),
+			SanitizeTerminal(localPath),
+		)
+		return
+	}
+	if filepath.Clean(overridePath) == filepath.Clean(localPath) {
+		return
+	}
+	fmt.Fprintf(
+		d.IO.ErrOut,
+		"Warning: ASC_CONFIG_PATH is set, so other commands read %s instead of %s; unset ASC_CONFIG_PATH or point it at %s to use this file.\n",
+		SanitizeTerminal(overridePath),
+		SanitizeTerminal(localPath),
+		SanitizeTerminal(localPath),
+	)
 }

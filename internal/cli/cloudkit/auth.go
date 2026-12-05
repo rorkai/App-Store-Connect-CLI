@@ -12,8 +12,10 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	authsvc "github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
 const maxTokenBytes = 64 << 10
@@ -27,9 +29,9 @@ func authCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Manage CloudKit management and user tokens.
 
 Tokens resolve from CLOUDKIT_MANAGEMENT_TOKEN or CLOUDKIT_USER_TOKEN first,
-then from the keychain, then from the config file when the keychain is
-bypassed (ASC_BYPASS_KEYCHAIN) or unavailable. asc never reads the token
-store of Apple's cktool.
+then from the keychain unless ASC_BYPASS_KEYCHAIN is set, then from the
+active config file (ASC_CONFIG_PATH, ./.asc/config.json, or
+~/.asc/config.json). asc never reads the token store of Apple's cktool.
 
 Examples:
   pbpaste | asc cloudkit auth login --type management --token-stdin
@@ -67,18 +69,25 @@ func authLoginCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit auth login", flag.ExitOnError)
 	tokenType := bindTokenTypeFlag(fs)
 	tokenStdin := fs.Bool("token-stdin", false, "Read the token from stdin")
+	bypassKeychain := fs.Bool("bypass-keychain", false, "Store the token in config.json instead of keychain")
+	local := fs.Bool("local", false, "When bypassing keychain, write to ./.asc/config.json")
+	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "login",
-		ShortUsage: "asc cloudkit auth login --type management|user --token-stdin",
+		ShortUsage: "asc cloudkit auth login --type management|user --token-stdin [flags]",
 		ShortHelp:  "Save a CloudKit token read from stdin.",
 		LongHelp: `Save a CloudKit management or user token read from stdin.
 
 The token goes to the keychain, or to the config file when the keychain is
-bypassed (ASC_BYPASS_KEYCHAIN) or unavailable. It is never printed.
+unavailable. Use --bypass-keychain (or ASC_BYPASS_KEYCHAIN) to store it in
+config.json instead, which also removes a keychain copy that would otherwise
+win; add --local to write ./.asc/config.json for the current repo. The token
+is never printed.
 
 Examples:
   pbpaste | asc cloudkit auth login --type management --token-stdin
-  asc cloudkit auth login --type user --token-stdin < user-token.txt`,
+  asc cloudkit auth login --type user --token-stdin < user-token.txt
+  asc cloudkit auth login --type management --token-stdin --bypass-keychain --local < token.txt`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -89,8 +98,16 @@ Examples:
 			if err != nil {
 				return err
 			}
+			bypassKeychainEnabled := *bypassKeychain || authsvc.ShouldBypassKeychain()
+			if *local && !bypassKeychainEnabled {
+				return shared.WithDiagnostic(d.UsageError("--local requires --bypass-keychain or ASC_BYPASS_KEYCHAIN set to 1/true/yes/on"), shared.DiagnosticInvalidInput, "--local")
+			}
 			if !*tokenStdin {
 				return d.RequiredFlag("--token-stdin")
+			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
 			}
 			if d.IO.StdinTerminal() {
 				return d.UsageError("--token-stdin needs the token piped to stdin")
@@ -109,18 +126,41 @@ Examples:
 			if strings.ContainsAny(token, "\r\n") {
 				return d.UsageError("the token on stdin must be a single line")
 			}
-			stored, err := cloudkitcore.StoreToken(t, token)
+			configPath := ""
+			if bypassKeychainEnabled {
+				if *local {
+					configPath, err = config.LocalPath()
+				} else {
+					configPath, err = config.DefaultWritePath()
+				}
+				if err != nil {
+					return fmt.Errorf("cloudkit auth login: %w", err)
+				}
+			}
+			stored, err := cloudkitcore.StoreToken(t, token, configPath)
 			if err != nil {
 				return fmt.Errorf("cloudkit auth login: %w", err)
 			}
-			where := stored.Source
-			if stored.ConfigPath != "" {
-				where += " " + stored.ConfigPath
+			if *local {
+				d.WarnLocalConfigShadowed(stored.ConfigPath)
 			}
-			fmt.Fprintf(d.IO.Out, "Saved CloudKit %s token to %s\n", t, where)
-			return nil
+			result := authLoginOutput{Type: string(t), Storage: stored.Source, ConfigPath: stored.ConfigPath}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Type", "Storage", "Config Path"},
+				[][]string{{result.Type, result.Storage, result.ConfigPath}})
 		},
 	}
+}
+
+type authLoginOutput struct {
+	Type       string `json:"type"`
+	Storage    string `json:"storage"`
+	ConfigPath string `json:"configPath,omitempty"`
+}
+
+type authLogoutOutput struct {
+	Type    string `json:"type"`
+	Removed bool   `json:"removed"`
 }
 
 type authStatusOutput struct {
@@ -230,11 +270,13 @@ func authLogoutCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit auth logout", flag.ExitOnError)
 	tokenType := bindTokenTypeFlag(fs)
 	confirm := fs.Bool("confirm", false, "Confirm removing the saved token")
+	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "logout",
-		ShortUsage: "asc cloudkit auth logout --type management|user --confirm",
+		ShortUsage: "asc cloudkit auth logout --type management|user --confirm [flags]",
 		ShortHelp:  "Remove a saved CloudKit token.",
-		LongHelp: `Remove a saved CloudKit token from the keychain and the config file.
+		LongHelp: `Remove a saved CloudKit token from the keychain, the active config file,
+and ~/.asc/config.json (or ASC_CONFIG_PATH when it is set).
 
 The token in CLOUDKIT_MANAGEMENT_TOKEN or CLOUDKIT_USER_TOKEN is not touched
 and still applies while it is set.
@@ -254,19 +296,21 @@ Examples:
 			if err := d.RequireConfirm(*confirm); err != nil {
 				return err
 			}
+			format, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
 			removed, err := cloudkitcore.RemoveToken(t)
 			if err != nil {
 				return fmt.Errorf("cloudkit auth logout: %w", err)
 			}
-			if removed {
-				fmt.Fprintf(d.IO.Out, "Removed the saved CloudKit %s token\n", t)
-			} else {
-				fmt.Fprintf(d.IO.Out, "No saved CloudKit %s token to remove\n", t)
-			}
 			if strings.TrimSpace(os.Getenv(t.EnvVar())) != "" {
 				fmt.Fprintf(d.IO.ErrOut, "Warning: %s is set and still supplies a CloudKit %s token.\n", t.EnvVar(), t)
 			}
-			return nil
+			result := authLogoutOutput{Type: string(t), Removed: removed}
+			return d.PrintOutputRows(result, format, *output.Pretty,
+				[]string{"Type", "Removed"},
+				[][]string{{result.Type, strconv.FormatBool(result.Removed)}})
 		},
 	}
 }
