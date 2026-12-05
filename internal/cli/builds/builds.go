@@ -2,8 +2,10 @@ package builds
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -110,11 +112,36 @@ readiness, the command stops without sending that request.`,
 				return err
 			}
 
-			addResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, resolvedGroups, shared.AddBuildBetaGroupsOptions{
-				SkipInternal: *skipInternal,
-			})
+			addOptions := shared.AddBuildBetaGroupsOptions{
+				SkipInternal:              *skipInternal,
+				SkipInternalWithAllBuilds: true,
+			}
+			addResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, resolvedGroups, addOptions)
 			if err != nil {
-				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, plan.GroupsToAdd, *submit, err)
+				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, shared.PlanBuildBetaGroupAssignment(resolvedGroups, addOptions).GroupsToAdd, err)
+			}
+			alreadyCoveredGroupIDs := []string{}
+			if allBuildsGroups := addResult.SkippedInternalAllBuildsGroups; len(allBuildsGroups) > 0 {
+				// Apple rejects explicit assignment to an internal group that receives
+				// all builds, except for Xcode Cloud builds, which must be added manually.
+				allBuildsResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, allBuildsGroups, shared.AddBuildBetaGroupsOptions{})
+				var apiErr *asc.APIError
+				switch {
+				case err == nil:
+					addResult.AddedGroupIDs = append(addResult.AddedGroupIDs, allBuildsResult.AddedGroupIDs...)
+				case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnprocessableEntity && rejectsInternalGroup(apiErr):
+					for _, group := range allBuildsGroups {
+						alreadyCoveredGroupIDs = append(alreadyCoveredGroupIDs, group.ID)
+						fmt.Fprintf(
+							d.IO.ErrOut,
+							"Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically\n",
+							group.NameForDisplay(),
+							shared.SanitizeTerminal(group.ID),
+						)
+					}
+				default:
+					return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err)
+				}
 			}
 
 			submissionResult, err := shared.SubmitBuildBetaReviewIfNeeded(requestCtx, client, buildID, resolvedGroups, addResult.AddedGroupIDs, *submit, "builds add-groups")
@@ -131,8 +158,10 @@ readiness, the command stops without sending that request.`,
 				)
 			}
 
-			if len(addResult.AddedGroupIDs) == 0 {
+			if len(addResult.AddedGroupIDs) == 0 && len(alreadyCoveredGroupIDs) == 0 {
 				fmt.Fprintf(d.IO.ErrOut, "No groups to add for build %s after applying filters\n", buildID)
+			} else if len(addResult.AddedGroupIDs) == 0 {
+				fmt.Fprintf(d.IO.ErrOut, "No groups needed adding to build %s\n", buildID)
 			} else {
 				fmt.Fprintf(d.IO.ErrOut, "Successfully added %d group(s) to build %s\n", len(addResult.AddedGroupIDs), buildID)
 			}
@@ -140,19 +169,11 @@ readiness, the command stops without sending that request.`,
 				fmt.Fprintln(d.IO.ErrOut, submissionResult.Message)
 			}
 
-			if len(addResult.AddedGroupIDs) == 0 {
-				result := &asc.BuildBetaGroupsUpdateResult{
-					BuildID:  buildID,
-					GroupIDs: []string{},
-					Action:   "added",
-				}
-				return d.PrintOutput(result, *output.Output, *output.Pretty)
-			}
-
 			result := &asc.BuildBetaGroupsUpdateResult{
-				BuildID:  buildID,
-				GroupIDs: addResult.AddedGroupIDs,
-				Action:   "added",
+				BuildID:                buildID,
+				GroupIDs:               addResult.AddedGroupIDs,
+				Action:                 "added",
+				AlreadyCoveredGroupIDs: alreadyCoveredGroupIDs,
 			}
 
 			return d.PrintOutput(result, *output.Output, *output.Pretty)

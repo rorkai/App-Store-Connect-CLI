@@ -31,6 +31,10 @@ type BuildBetaGroupsUpdateResult struct {
 	GroupIDs []string `json:"groupIds"`
 	Action   string   `json:"action"`
 	DryRun   bool     `json:"dryRun,omitempty"`
+	// AlreadyCoveredGroupIDs lists internal groups with access to all builds
+	// that App Store Connect refused to assign because they receive the build
+	// automatically.
+	AlreadyCoveredGroupIDs []string `json:"alreadyCoveredGroupIds,omitempty"`
 }
 
 // BuildIndividualTestersUpdateResult represents CLI output for build individual tester updates.
