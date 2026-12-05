@@ -257,6 +257,7 @@ rating-reset
 ratings
 recommendations
 reconcile
+records
 recruitment
 refunds
 regions
@@ -354,6 +355,7 @@ testers
 testflight
 tiers
 token
+tokens
 transactions
 update
 upload
@@ -382,3 +384,4 @@ workflows
 xcode
 xcode-cloud
 xcode-versions
+zones
