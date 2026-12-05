@@ -173,16 +173,22 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 
 func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testing.T) {
 	territories := []string{"USA", "GBR", "CAN", "AUS", "DEU", "FRA"}
-	introductoryOfferStarting := func(id, territory, planType, startDate string) string {
-		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"startDate":"` + startDate + `","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"` + planType + `"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+	introductoryOfferBetween := func(id, territory, planType, startDate, endDate string) string {
+		end := ""
+		if endDate != "" {
+			end = `"endDate":"` + endDate + `",`
+		}
+		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"startDate":"` + startDate + `",` + end + `"duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"` + planType + `"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
 	}
 	introductoryOffer := func(id, territory, planType string) string {
-		return introductoryOfferStarting(id, territory, planType, "2026-11-23")
+		return introductoryOfferBetween(id, territory, planType, "2026-11-23", "")
 	}
 	const scope = "--subscription-id 8000000003 --territory USA,GBR,CAN,AUS,DEU,FRA"
 	for _, tc := range []struct {
 		name        string
+		baseEndDate string
 		extraOffers []string
+		wantDetail  string
 		wantHint    string
 	}{
 		{
@@ -190,8 +196,12 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 			wantHint: "Hint: Delete the 6 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 6 offers. The conflict rows of `--dry-run --output json` list every overlapping row.\n",
 		},
 		{
+			// The row starts before 2099, so it overlaps both back-to-back USA offers
+			// and no later start date clears it.
 			name:        "a row overlaps two offers in its territory",
-			extraOffers: []string{introductoryOfferStarting("offer-usa-later", "USA", "UPFRONT", "2099-01-01")},
+			baseEndDate: "2099-01-01",
+			extraOffers: []string{introductoryOfferBetween("offer-usa-later", "USA", "UPFRONT", "2099-01-01", "")},
+			wantDetail:  "USA (row 1, offer offer-usa-later: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2099-01-01, no end date; offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ends 2099-01-01); ",
 			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. The conflict rows of `--dry-run --output json` list every overlapping row.\n",
 		},
 		{
@@ -206,7 +216,7 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 
 			offers := slices.Clone(tc.extraOffers)
 			for _, territory := range territories {
-				offers = append(offers, introductoryOffer("offer-"+strings.ToLower(territory), territory, "UPFRONT"))
+				offers = append(offers, introductoryOfferBetween("offer-"+strings.ToLower(territory), territory, "UPFRONT", "2026-11-23", tc.baseEndDate))
 			}
 			reg := asctest.NewRegistry(t)
 			reg.Install()
@@ -235,7 +245,9 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 			})
 
 			if !strings.Contains(stderr, "6 row(s) overlap an existing introductory offer in the same territory: ") ||
-				!strings.Contains(stderr, "DEU (row 5, offer offer-deu: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); and 1 more\n") ||
+				!strings.Contains(stderr, "DEU (row 5, offer offer-deu: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, ") ||
+				!strings.Contains(stderr, "); and 1 more\n") ||
+				!strings.Contains(stderr, tc.wantDetail) ||
 				strings.Contains(stderr, "offer-fra") {
 				t.Fatalf("expected the first 5 overlaps and a remainder count, got %q", stderr)
 			}
