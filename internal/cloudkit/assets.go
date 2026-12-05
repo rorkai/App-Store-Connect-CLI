@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
 // MaxAssetBytes is the largest asset file asc uploads.
@@ -80,7 +81,7 @@ func putAssetBytes(ctx context.Context, client *http.Client, uploadURL string, b
 	req.Header.Set("Content-Type", "application/octet-stream")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("asset upload failed: %w", err)
+		return nil, urlsanitize.NewTransportError("asset upload", urlsanitize.RedactURLForError(uploadURL), err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -157,7 +158,7 @@ func DownloadAsset(ctx context.Context, transport http.RoundTripper, downloadURL
 	client := &http.Client{Transport: transport, Timeout: asc.ResolveUploadTimeout()}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("asset download failed: %w", err)
+		return nil, urlsanitize.NewTransportError("asset download", urlsanitize.RedactURLForError(downloadURL), err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
