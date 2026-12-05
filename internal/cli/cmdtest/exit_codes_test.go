@@ -173,8 +173,11 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 
 func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testing.T) {
 	territories := []string{"USA", "GBR", "CAN", "AUS", "DEU", "FRA"}
+	introductoryOfferStarting := func(id, territory, planType, startDate string) string {
+		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"startDate":"` + startDate + `","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"` + planType + `"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+	}
 	introductoryOffer := func(id, territory, planType string) string {
-		return `{"type":"subscriptionIntroductoryOffers","id":"` + id + `","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"` + planType + `"},"relationships":{"territory":{"data":{"type":"territories","id":"` + territory + `"}}}}`
+		return introductoryOfferStarting(id, territory, planType, "2026-11-23")
 	}
 	const scope = "--subscription-id 8000000003 --territory USA,GBR,CAN,AUS,DEU,FRA"
 	for _, tc := range []struct {
@@ -184,12 +187,17 @@ func TestRun_IntroductoryOffersImportNamesOneCommandWhenManyRowsOverlap(t *testi
 	}{
 		{
 			name:     "every offer in those territories overlaps",
-			wantHint: "Hint: Delete the 6 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 6 offers. See every overlapping row with --dry-run --output json.\n",
+			wantHint: "Hint: Delete the 6 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 6 offers. The conflict rows of `--dry-run --output json` list every overlapping row.\n",
+		},
+		{
+			name:        "a row overlaps two offers in its territory",
+			extraOffers: []string{introductoryOfferStarting("offer-usa-later", "USA", "UPFRONT", "2099-01-01")},
+			wantHint:    "Hint: Delete the 7 overlapping offers with `asc subscriptions offers introductory delete " + scope + " --confirm` and rerun; preview with --dry-run in place of --confirm, which should report 7 offers. The conflict rows of `--dry-run --output json` list every overlapping row.\n",
 		},
 		{
 			name:        "another plan type's offer shares a territory",
 			extraOffers: []string{introductoryOffer("offer-usa-monthly", "USA", "MONTHLY")},
-			wantHint:    "Hint: Those territories also have introductory offers the import does not overlap, so deleting by territory would remove them too. List the offers with `asc subscriptions offers introductory list " + scope + " --paginate`, delete each of the 6 overlapping offers with `asc subscriptions offers introductory delete --id OFFER_ID --confirm`, and rerun. See every overlapping row with --dry-run --output json.\n",
+			wantHint:    "Hint: Those territories also have introductory offers the import does not overlap, so deleting by territory would remove them too. Delete each of the 6 overlapping offers with `asc subscriptions offers introductory delete --id OFFER_ID --confirm` and rerun; the conflict rows of `--dry-run --output json` name them.\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
