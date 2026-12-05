@@ -13,6 +13,12 @@ type Secret struct {
 	Type     string `json:"type"`
 	Name     string `json:"name"`
 	Active   bool   `json:"active"`
+
+	CallbackURL        string   `json:"callbackUrl,omitempty"`
+	DomainRestrictions []string `json:"domainRestrictions,omitempty"`
+	CreatedBy          *struct {
+		Timestamp string `json:"timestamp"`
+	} `json:"createdBy,omitempty"`
 }
 
 // Secrets is the body of GET .../environments/{E}/secrets.

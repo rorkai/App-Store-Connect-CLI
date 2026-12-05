@@ -53,6 +53,7 @@
 --allow-remove
 --allow-symlinked-deliverfile
 --allow-unknown-path
+--allowed-origin
 --alternative-distribution-package-fields
 --android-package-name
 --api-debug
@@ -151,6 +152,7 @@
 --bundle-id-fields
 --by-currency
 --bypass-keychain
+--callback-url
 --campaign
 --canceled
 --capabilities-limit
@@ -1087,6 +1089,7 @@
 --to-locales
 --to-version
 --token
+--token-id
 --token-stdin
 --traffic-proportion
 --transaction-id

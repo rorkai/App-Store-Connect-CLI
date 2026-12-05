@@ -332,6 +332,7 @@ testers
 testflight
 tiers
 token
+tokens
 transactions
 upload-files
 uploads
