@@ -30,7 +30,6 @@ func reportBuildBetaGroupAssignmentFailure(
 	buildID string,
 	groups []resolvedBuildBetaGroup,
 	originalErr error,
-	adviseOmittingAllBuildsGroups bool,
 ) error {
 	if originalErr == nil {
 		return nil
@@ -48,11 +47,6 @@ func reportBuildBetaGroupAssignmentFailure(
 		appleUnprocessableDetail(apiErr),
 	)
 	lines := readBuildBetaGroupStateDiagnostics(ctx, client, buildID, assignmentIncludesExternalGroup(groups), false)
-	for _, group := range groups {
-		if adviseOmittingAllBuildsGroups && group.IsInternalGroup && group.HasAccessToAllBuilds {
-			lines = append(lines, fmt.Sprintf("Internal group %q (%s) has access to all builds, so App Store Connect adds builds to it automatically; leave it out of --group or pass --skip-internal", group.NameForDisplay(), group.ID))
-		}
-	}
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", shared.SanitizeTerminal(message))
 	for _, line := range lines {
 		fmt.Fprintln(d.IO.ErrOut, shared.SanitizeTerminal(line))

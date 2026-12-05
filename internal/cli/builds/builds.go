@@ -118,7 +118,7 @@ readiness, the command stops without sending that request.`,
 			}
 			addResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, resolvedGroups, addOptions)
 			if err != nil {
-				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, shared.PlanBuildBetaGroupAssignment(resolvedGroups, addOptions).GroupsToAdd, err, true)
+				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, shared.PlanBuildBetaGroupAssignment(resolvedGroups, addOptions).GroupsToAdd, err)
 			}
 			alreadyCoveredGroupIDs := []string{}
 			if allBuildsGroups := addResult.SkippedInternalAllBuildsGroups; len(allBuildsGroups) > 0 {
@@ -140,11 +140,11 @@ readiness, the command stops without sending that request.`,
 						)
 					}
 				default:
-					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err, len(addResult.AddedGroupIDs) == 0)
+					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err)
 					if len(addResult.AddedGroupIDs) == 0 {
 						return err
 					}
-					rerun := "After resolving the error above, rerun the same command; App Store Connect accepts adding a group the build already has."
+					rerun := "After resolving the error, rerun the same command; App Store Connect accepts adding a group the build already has."
 					if *submit {
 						rerun += " The beta app review was not submitted."
 					}
