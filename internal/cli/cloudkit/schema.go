@@ -380,7 +380,7 @@ func reportWarnings(d *shared.Deps, command string, warnings []asc.CloudKitSchem
 			if where != "" {
 				where += ": "
 			}
-			fmt.Fprintf(d.IO.ErrOut, "Warning: %s%s\n", where, w.Message)
+			fmt.Fprintf(d.IO.ErrOut, "Warning: %s\n", shared.SanitizeTerminal(where+w.Message))
 		}
 	}
 	if strict && len(warnings) > 0 {

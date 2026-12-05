@@ -288,6 +288,19 @@ func TestCloudKitSchemaExportOut(t *testing.T) {
 	}
 }
 
+// A .ckdb or Apple's export can name a record type with terminal escape
+// sequences; table output must print the diff and lint warnings without them.
+func TestCloudKitSchemaDiffTableStripsTerminalControls(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+	evil := writeCloudKitSchema(t, "DEFINE SCHEMA\n\n    RECORD TYPE \"\x1b]0;PWNED\x07Evil\" (\n        \"___recordID\" REFERENCE,\n        title STRING\n    );\n")
+	var got []cloudKitSchemaRequest
+	stdout, stderr, code := runCloudKit(t, cloudKitSchemaFake(t, &got, cloudKitSchemaApple), "", "cloudkit", "schema", "diff", "--team-id", "TEAM123", "--container", "iCloud.com.example.app", "--file", evil, "--environment", "development", "--output", "table")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stdout, "+    RECORD TYPE \"]0;PWNEDEvil\"") || !strings.Contains(stderr, "Warning: ]0;PWNEDEvil.___recordID:") || strings.ContainsAny(stdout+stderr, "\x1b\x07") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want the diff and warning with no control characters", code, stdout, stderr)
+	}
+}
+
 func TestCloudKitSchemaDiff(t *testing.T) {
 	devCopy := writeCloudKitSchema(t, cloudKitDevelopmentCKDB)
 	dropsRoles := writeCloudKitSchema(t, strings.Replace(cloudKitDevelopmentCKDB, "        roles           LIST<INT64>,\n", "", 1))

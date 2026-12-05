@@ -137,7 +137,7 @@ func cloudKitSchemaDiffTables(w io.Writer, r *CloudKitSchemaDiffResult, render f
 		return err
 	}
 	if r.UnifiedDiff != "" {
-		if _, err := fmt.Fprintf(w, "\n%s", r.UnifiedDiff); err != nil {
+		if _, err := fmt.Fprintf(w, "\n%s", SanitizeTerminalTextPreservingNewlines(r.UnifiedDiff)); err != nil {
 			return err
 		}
 	}
