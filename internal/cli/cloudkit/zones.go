@@ -38,6 +38,7 @@ Examples:
 		Subcommands: []*ffcli.Command{
 			zonesListCommand(d),
 			zonesDeleteCommand(d),
+			zonesChangesCommand(d),
 		},
 		Exec: func(ctx context.Context, args []string) error {
 			return flag.ErrHelp
