@@ -98,6 +98,68 @@ func TestRun_IntroductoryOffersImportPartialFailureReturnsExitError(t *testing.T
 	}
 }
 
+func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOffer(t *testing.T) {
+	const existingUSA = `{"data":[{"type":"subscriptionIntroductoryOffers","id":"offer-usa","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`
+	const wantError = "Error: subscriptions offers introductory import: 1 row(s) overlap an existing introductory offer in the same territory: USA (row 2, offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date)\n" +
+		"Hint: Delete the existing offers with `asc subscriptions offers introductory delete --subscription-id 8000000003 --territory USA --confirm` and rerun, or set --start-date after each existing offer's end date.\n"
+
+	for _, tc := range []struct {
+		name       string
+		flag       string
+		wantStdout string
+	}{
+		{name: "confirm", flag: "--confirm"},
+		{name: "dry-run", flag: "--dry-run", wantStdout: `{"row":2,"territory":"USA","offerMode":"FREE_TRIAL","offerDuration":"ONE_WEEK","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT","status":"conflict","error":"overlaps offer offer-usa: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
+				"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
+				"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, existingUSA))
+
+			csvPath := filepath.Join(t.TempDir(), "offers.csv")
+			if err := os.WriteFile(csvPath, []byte("territory\nAFG\nUSA\n"), 0o600); err != nil {
+				t.Fatalf("WriteFile() error: %v", err)
+			}
+
+			stdout, stderr := captureOutput(t, func() {
+				code := cmd.Run([]string{
+					"subscriptions", "offers", "introductory", "import",
+					"--subscription-id", "8000000003",
+					"--input", csvPath,
+					"--offer-duration", "ONE_WEEK",
+					"--offer-mode", "FREE_TRIAL",
+					"--number-of-periods", "1",
+					"--output", "json",
+					tc.flag,
+				}, "1.0.0")
+				if code != cmd.ExitConflict {
+					t.Fatalf("expected exit code %d, got %d", cmd.ExitConflict, code)
+				}
+			})
+
+			if stderr != wantError {
+				t.Fatalf("stderr = %q, want %q", stderr, wantError)
+			}
+			if tc.wantStdout == "" && stdout != "" {
+				t.Fatalf("expected no summary before any write, got %q", stdout)
+			}
+			if !strings.Contains(stdout, tc.wantStdout) {
+				t.Fatalf("stdout = %q, want USA conflict row %s", stdout, tc.wantStdout)
+			}
+			for _, req := range reg.Requests() {
+				if req.Method != http.MethodGet {
+					t.Fatalf("expected no writes, got %s %s", req.Method, req.URL)
+				}
+			}
+		})
+	}
+}
+
 func TestExitCodeMapper_APIError(t *testing.T) {
 	tests := []struct {
 		name string

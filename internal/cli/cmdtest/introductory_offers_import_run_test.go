@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T) {
@@ -133,6 +135,9 @@ func TestSubscriptionsIntroductoryOffersImport_DryRunAcceptsSupportedThreeLetter
 		http.DefaultTransport = originalTransport
 	})
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		}
 		t.Fatalf("unexpected HTTP request during dry-run: %s %s", req.Method, req.URL.String())
 		return nil, nil
 	})
@@ -726,9 +731,10 @@ func TestSubscriptionsIntroductoryOffersImport_PaidOfferMatchesPricePoint(t *tes
 		wantCreated   int
 		wantSkipped   int
 		wantPostCount int
+		wantConflict  bool
 	}{
 		{name: "exact price point skips", pricePointID: "point-1", wantSkipped: 1},
-		{name: "different price point creates", pricePointID: "point-2", wantCreated: 1, wantPostCount: 1},
+		{name: "different price point overlaps the existing offer", pricePointID: "point-2", wantConflict: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -769,10 +775,17 @@ func TestSubscriptionsIntroductoryOffersImport_PaidOfferMatchesPricePoint(t *tes
 				}); err != nil {
 					t.Fatalf("parse error: %v", err)
 				}
-				if err := root.Run(context.Background()); err != nil {
-					t.Fatalf("run error: %v", err)
+				err := root.Run(context.Background())
+				if test.wantConflict != errors.Is(err, asc.ErrConflict) {
+					t.Fatalf("run error = %v, want conflict %t", err, test.wantConflict)
 				}
 			})
+			if test.wantConflict {
+				if stdout != "" || postCount != 0 {
+					t.Fatalf("expected no summary and no POST, got stdout=%q posts=%d", stdout, postCount)
+				}
+				return
+			}
 			var summary struct {
 				Created int `json:"created"`
 				Skipped int `json:"skipped"`

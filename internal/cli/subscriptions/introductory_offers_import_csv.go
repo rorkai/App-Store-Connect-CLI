@@ -36,6 +36,7 @@ type subscriptionIntroductoryOfferImportDefaults struct {
 }
 
 type subscriptionIntroductoryOfferImportResolvedRow struct {
+	offerID         string
 	row             int
 	territory       string
 	offerMode       string

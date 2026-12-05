@@ -145,31 +145,6 @@ Examples:
 				Total:           len(resolvedRows),
 			}
 
-			if *dryRun {
-				summary.Created = len(resolvedRows)
-				for _, row := range resolvedRows {
-					summary.Results = append(summary.Results, subscriptionIntroductoryOfferImportResultItem{
-						Row:             row.row,
-						Territory:       row.territory,
-						OfferMode:       row.offerMode,
-						OfferDuration:   row.offerDuration,
-						NumberOfPeriods: row.numberOfPeriods,
-						StartDate:       row.startDate,
-						EndDate:         row.endDate,
-						PricePointID:    row.pricePointID,
-						TargetPlanType:  string(row.planType),
-						Status:          "planned",
-					})
-				}
-				return d.PrintOutputWithRenderers(
-					summary,
-					*output.Output,
-					*output.Pretty,
-					func() error { return renderSubscriptionIntroductoryOfferImportSummary(d, summary, false) },
-					func() error { return renderSubscriptionIntroductoryOfferImportSummary(d, summary, true) },
-				)
-			}
-
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions introductory-offers import: %w", err)
@@ -184,6 +159,51 @@ Examples:
 			stateIndex, err := fetchSubscriptionIntroductoryOfferImportState(ctx, d, client, summary.SubscriptionID)
 			if err != nil {
 				return fmt.Errorf("subscriptions introductory-offers import: fetch existing offers: %w", err)
+			}
+
+			overlaps := make(map[int]subscriptionIntroductoryOfferImportResolvedRow)
+			for i, row := range resolvedRows {
+				if existing, ok := stateIndex.overlapping(row); ok {
+					overlaps[i] = existing
+				}
+			}
+			overlapErr := subscriptionIntroductoryOfferImportOverlapError(summary.SubscriptionID, resolvedRows, overlaps)
+
+			if *dryRun {
+				for i, row := range resolvedRows {
+					item := subscriptionIntroductoryOfferImportResultItem{
+						Row:             row.row,
+						Territory:       row.territory,
+						OfferMode:       row.offerMode,
+						OfferDuration:   row.offerDuration,
+						NumberOfPeriods: row.numberOfPeriods,
+						StartDate:       row.startDate,
+						EndDate:         row.endDate,
+						PricePointID:    row.pricePointID,
+						TargetPlanType:  string(row.planType),
+						Status:          "planned",
+					}
+					if existing, ok := overlaps[i]; ok {
+						item.Status = "conflict"
+						item.Error = "overlaps " + describeSubscriptionIntroductoryOfferImportExisting(existing)
+					} else {
+						summary.Created++
+					}
+					summary.Results = append(summary.Results, item)
+				}
+				if err := d.PrintOutputWithRenderers(
+					summary,
+					*output.Output,
+					*output.Pretty,
+					func() error { return renderSubscriptionIntroductoryOfferImportSummary(d, summary, false) },
+					func() error { return renderSubscriptionIntroductoryOfferImportSummary(d, summary, true) },
+				); err != nil {
+					return err
+				}
+				return shared.NewReportedError(overlapErr)
+			}
+			if overlapErr != nil {
+				return overlapErr
 			}
 
 			for _, row := range resolvedRows {
@@ -446,6 +466,7 @@ func fetchSubscriptionIntroductoryOfferImportState(ctx context.Context, d *share
 		for _, offer := range offers.Data {
 			attrs := offer.Attributes
 			index.offers = append(index.offers, subscriptionIntroductoryOfferImportResolvedRow{
+				offerID:         offer.ID,
 				territory:       introductoryOfferTerritoryID(offer),
 				offerMode:       string(attrs.OfferMode),
 				offerDuration:   string(attrs.Duration),
@@ -482,6 +503,80 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) matches(target subsc
 		}
 	}
 	return false
+}
+
+// overlapping returns an existing offer in the target's territory and plan
+// whose dates overlap the target's, which App Store Connect refuses to create
+// alongside it. An exact match is not an overlap, because the import skips it.
+// A missing end date runs indefinitely, and an end date on or before the other
+// offer's start date does not overlap it.
+func (index *subscriptionIntroductoryOfferImportStateIndex) overlapping(target subscriptionIntroductoryOfferImportResolvedRow) (subscriptionIntroductoryOfferImportResolvedRow, bool) {
+	if index == nil || index.matches(target) {
+		return subscriptionIntroductoryOfferImportResolvedRow{}, false
+	}
+	start := strings.TrimSpace(target.startDate)
+	if start == "" {
+		start = shared.PricingDate(index.now).Format(equalizeDateLayout)
+	}
+	for _, offer := range index.offers {
+		if !strings.EqualFold(offer.territory, target.territory) {
+			continue
+		}
+		if offer.planType != "" && target.planType != "" && offer.planType != target.planType {
+			continue
+		}
+		if offer.endDate != "" && offer.endDate <= start {
+			continue
+		}
+		if target.endDate != "" && offer.startDate != "" && target.endDate <= offer.startDate {
+			continue
+		}
+		return offer, true
+	}
+	return subscriptionIntroductoryOfferImportResolvedRow{}, false
+}
+
+func describeSubscriptionIntroductoryOfferImportExisting(offer subscriptionIntroductoryOfferImportResolvedRow) string {
+	start := "starts immediately"
+	if offer.startDate != "" {
+		start = "starts " + offer.startDate
+	}
+	end := "no end date"
+	if offer.endDate != "" {
+		end = "ends " + offer.endDate
+	}
+	return fmt.Sprintf("offer %s: %s, %s, %d period(s), %s, %s", offer.offerID, offer.offerMode, offer.offerDuration, offer.numberOfPeriods, start, end)
+}
+
+func subscriptionIntroductoryOfferImportOverlapError(subscriptionID string, rows []subscriptionIntroductoryOfferImportResolvedRow, overlaps map[int]subscriptionIntroductoryOfferImportResolvedRow) error {
+	if len(overlaps) == 0 {
+		return nil
+	}
+	details := make([]string, 0, len(overlaps))
+	territories := make([]string, 0, len(overlaps))
+	seen := make(map[string]struct{}, len(overlaps))
+	for i, row := range rows {
+		existing, ok := overlaps[i]
+		if !ok {
+			continue
+		}
+		details = append(details, fmt.Sprintf("%s (row %d, %s)", row.territory, row.row, describeSubscriptionIntroductoryOfferImportExisting(existing)))
+		if _, ok := seen[row.territory]; !ok {
+			seen[row.territory] = struct{}{}
+			territories = append(territories, row.territory)
+		}
+	}
+	err := shared.NewErrorWithCause(
+		fmt.Errorf("subscriptions introductory-offers import: %d row(s) overlap an existing introductory offer in the same territory: %s", len(details), strings.Join(details, "; ")),
+		asc.ErrConflict,
+	)
+	hint := fmt.Sprintf("Delete the existing offers with `asc subscriptions offers introductory delete --subscription-id %s --territory %s --confirm` and rerun, or set --start-date after each existing offer's end date.",
+		subscriptionID, strings.Join(territories, ","))
+	recovery := "Rows overlap existing introductory offers in the same territory. Delete them with asc subscriptions offers introductory delete --subscription-id SUB_ID --territory TERRITORIES --confirm and rerun, or set --start-date after each existing offer's end date."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err:  shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--input"),
+		Hint: hint,
+	}, recovery)
 }
 
 func (index *subscriptionIntroductoryOfferImportStateIndex) add(target subscriptionIntroductoryOfferImportResolvedRow) {

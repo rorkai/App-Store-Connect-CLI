@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -187,7 +188,11 @@ func writeTempIntroOffersCSV(t *testing.T, body string) string {
 func TestSubscriptionsIntroductoryOffersImport_DryRunUsesDefaultsWithoutMutations(t *testing.T) {
 	setupAuth(t)
 
-	asctest.NewRegistry(t).Install()
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
+		"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
+		"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	csvPath := writeTempIntroOffersCSV(t, "territory\nUSA\nAfghanistan\n")
 
@@ -204,7 +209,7 @@ func TestSubscriptionsIntroductoryOffersImport_DryRunUsesDefaultsWithoutMutation
 	stdout, stderr := captureOutput(t, func() {
 		if err := root.Parse([]string{
 			"subscriptions", "offers", "introductory", "import",
-			"--subscription-id", "SUB_ID",
+			"--subscription-id", "8000000003",
 			"--input", csvPath,
 			"--offer-duration", "one_week",
 			"--offer-mode", "free_trial",
