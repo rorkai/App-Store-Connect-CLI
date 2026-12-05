@@ -385,6 +385,72 @@ func TestCloudKitAuthLoginStatusLogout(t *testing.T) {
 	}
 }
 
+func TestCloudKitAuthBypassKeychainWarnsKeychainTokenStays(t *testing.T) {
+	isolateCloudKitEnv(t)
+	const want = "Warning: ASC_BYPASS_KEYCHAIN is set, so any CloudKit management token in the keychain is left in place and is still used when the keychain is read.\n"
+	for _, args := range [][]string{
+		{"cloudkit", "auth", "login", "--type", "management", "--token-stdin"},
+		{"cloudkit", "auth", "logout", "--type", "management", "--confirm"},
+	} {
+		_, stderr, code := runCloudKit(t, nil, "0123456789abcdef-mgmt\n", args...)
+		if code != rootcmd.ExitSuccess || stderr != want {
+			t.Fatalf("%v exit %d, stderr %q, want %q", args[2], code, stderr, want)
+		}
+	}
+}
+
+func TestCloudKitAuthLoginWarnsWhenAnEarlierTokenWins(t *testing.T) {
+	isolateCloudKitEnv(t)
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".asc"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".asc", "config.json"), []byte(`{"cloudkit":{"management_token":"old-repo-token"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "env-token")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	localPath := filepath.Join(wd, ".asc", "config.json")
+
+	_, stderr, code := runCloudKit(t, nil, "0123456789abcdef-mgmt\n", "cloudkit", "auth", "login", "--type", "management", "--token-stdin")
+	for _, want := range []string{
+		"Warning: CLOUDKIT_MANAGEMENT_TOKEN is set and takes precedence over the saved CloudKit management token; unset it to use the saved one.\n",
+		"Warning: " + localPath + " holds a CloudKit management token that takes precedence over the saved one; rerun with --bypass-keychain --local to replace it, or remove it from that file.\n",
+	} {
+		if code != rootcmd.ExitSuccess || !strings.Contains(stderr, want) {
+			t.Fatalf("login exit %d, stderr %q, want %q", code, stderr, want)
+		}
+	}
+}
+
+func TestCloudKitAuthLoginLocalWarnsPlainText(t *testing.T) {
+	isolateCloudKitEnv(t)
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Warning: the CloudKit user token is stored in plain text in " + filepath.Join(wd, ".asc", "config.json") + "; keep that file out of version control.\n"
+
+	_, stderr, code := runCloudKit(t, nil, "0123456789abcdef-user\n", "cloudkit", "auth", "login", "--type", "user", "--token-stdin", "--local")
+	if code != rootcmd.ExitSuccess || !strings.Contains(stderr, want) {
+		t.Fatalf("login exit %d, stderr %q, want %q", code, stderr, want)
+	}
+}
+
 // TestCloudKitAuthLoginBypassKeychainDestinations covers where a keychain-
 // bypassing login writes, that the token resolves from there, and that logout
 // clears it. --bypass-keychain alone stands in for ASC_BYPASS_KEYCHAIN.

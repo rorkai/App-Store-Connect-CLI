@@ -145,8 +145,18 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("cloudkit auth login: %w", err)
 			}
+			warnKeychainBypassed(d, t)
 			if *local {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: the CloudKit %s token is stored in plain text in %s; keep that file out of version control.\n", t, shared.SanitizeTerminal(stored.ConfigPath))
 				d.WarnLocalConfigShadowed(stored.ConfigPath)
+			}
+			if strings.TrimSpace(os.Getenv(t.EnvVar())) != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Warning: %s is set and takes precedence over the saved CloudKit %s token; unset it to use the saved one.\n", t.EnvVar(), t)
+			}
+			if stored.Source == cloudkitcore.SourceConfig {
+				if path := cloudkitcore.ShadowingConfigPath(t, stored.ConfigPath); path != "" {
+					fmt.Fprintf(d.IO.ErrOut, "Warning: %s holds a CloudKit %s token that takes precedence over the saved one; rerun with --bypass-keychain --local to replace it, or remove it from that file.\n", shared.SanitizeTerminal(path), t)
+				}
 			}
 			result := authLoginOutput{Type: string(t), Storage: stored.Source, ConfigPath: stored.ConfigPath}
 			return d.PrintOutputRows(result, format, *output.Pretty,
@@ -417,6 +427,14 @@ func consoleSessionStatus(ctx context.Context, d *shared.Deps, appleIDFlag strin
 	return entry
 }
 
+// warnKeychainBypassed says that ASC_BYPASS_KEYCHAIN left any keychain copy
+// of the token in place, where it still wins once the keychain is read.
+func warnKeychainBypassed(d *shared.Deps, t cloudkitcore.TokenType) {
+	if authsvc.ShouldBypassKeychain() {
+		fmt.Fprintf(d.IO.ErrOut, "Warning: ASC_BYPASS_KEYCHAIN is set, so any CloudKit %s token in the keychain is left in place and is still used when the keychain is read.\n", t)
+	}
+}
+
 // redactToken keeps the last four characters of a long token so the operator
 // can tell tokens apart, and hides short tokens entirely.
 func redactToken(token string) string {
@@ -464,6 +482,7 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("cloudkit auth logout: %w", err)
 			}
+			warnKeychainBypassed(d, t)
 			if strings.TrimSpace(os.Getenv(t.EnvVar())) != "" {
 				fmt.Fprintf(d.IO.ErrOut, "Warning: %s is set and still supplies a CloudKit %s token.\n", t.EnvVar(), t)
 			}
