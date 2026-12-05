@@ -144,6 +144,17 @@ func RecordAssets(records []json.RawMessage) ([]RecordAsset, error) {
 	return assets, nil
 }
 
+// httpsOnlyRedirect lets an asset download follow a redirect only to https.
+func httpsOnlyRedirect(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("asset download redirected away from https")
+	}
+	if len(via) >= 10 {
+		return errors.New("asset download stopped after 10 redirects")
+	}
+	return nil
+}
+
 // DownloadAsset fetches an asset's signed download URL with no credentials.
 // The caller closes the body.
 func DownloadAsset(ctx context.Context, transport http.RoundTripper, downloadURL string) (*http.Response, error) {
@@ -155,7 +166,7 @@ func DownloadAsset(ctx context.Context, transport http.RoundTripper, downloadURL
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Transport: transport, Timeout: asc.ResolveUploadTimeout()}
+	client := &http.Client{Transport: transport, Timeout: asc.ResolveUploadTimeout(), CheckRedirect: httpsOnlyRedirect}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, urlsanitize.NewTransportError("asset download", urlsanitize.RedactURLForError(downloadURL), err)
