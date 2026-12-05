@@ -739,8 +739,8 @@ func TestCloudKitUserTokenRequestWiring(t *testing.T) {
 		},
 		{
 			name: "zones delete",
-			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--name", "Notes", "--confirm"),
-			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/Notes"},
+			args: ckDevArgs("cloudkit", "zones", "delete", "--database", "shared", "--zone-owner", "_owner1", "--name", "Notes", "--confirm"),
+			want: ckCall{method: http.MethodDelete, path: ckUserDBPath + "SHARED/zones/_Notes:_owner1"},
 		},
 		{
 			name:     "auth status checks the user token on the container",

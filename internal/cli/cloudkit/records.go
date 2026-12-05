@@ -110,6 +110,11 @@ func bindScopeFlags(fs *flag.FlagSet, databases ...string) scopeFlags {
 // it required.
 func (f scopeFlags) withZone(defaultZone, usage string) scopeFlags {
 	f.zone = f.fs.String("zone", defaultZone, usage)
+	return f.withZoneOwner()
+}
+
+// withZoneOwner adds --zone-owner, which the shared database requires.
+func (f scopeFlags) withZoneOwner() scopeFlags {
 	f.zoneOwner = f.fs.String("zone-owner", "", "User record name of the zone's owner, as ownerRecordName in `asc cloudkit zones list --database shared` (required with --database shared)")
 	return f
 }
@@ -145,6 +150,8 @@ func (f scopeFlags) scope(d *shared.Deps) (cloudkitcore.Scope, error) {
 			return cloudkitcore.Scope{}, d.UsageError(err.Error())
 		}
 		scope.Zone = strings.TrimSpace(*f.zone)
+	}
+	if f.zoneOwner != nil {
 		owner := strings.TrimSpace(*f.zoneOwner)
 		switch {
 		case database == cloudkitcore.DatabaseShared && owner == "":
