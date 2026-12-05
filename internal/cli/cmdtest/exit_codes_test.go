@@ -170,6 +170,52 @@ func TestRun_IntroductoryOffersImportStopsBeforeWritesWhenRowOverlapsExistingOff
 	}
 }
 
+func TestRun_IntroductoryOffersImportNamesOneBulkDeleteWhenManyRowsOverlap(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	territories := []string{"USA", "GBR", "CAN", "AUS", "DEU", "FRA"}
+	offers := make([]string, 0, len(territories))
+	for _, territory := range territories {
+		offers = append(offers, `{"type":"subscriptionIntroductoryOffers","id":"offer-`+strings.ToLower(territory)+`","attributes":{"startDate":"2026-11-23","duration":"THREE_DAYS","offerMode":"FREE_TRIAL","numberOfPeriods":1,"targetSubscriptionPlanType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"`+territory+`"}}}}`)
+	}
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/subscriptions/8000000003/introductoryOffers",
+		"fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods,targetSubscriptionPlanType,territory,subscriptionPricePoint",
+		"include=territory,subscriptionPricePoint", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+strings.Join(offers, ",")+`],"links":{}}`))
+
+	csvPath := filepath.Join(t.TempDir(), "offers.csv")
+	if err := os.WriteFile(csvPath, []byte("territory\n"+strings.Join(territories, "\n")+"\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	_, stderr := captureOutput(t, func() {
+		code := cmd.Run([]string{
+			"subscriptions", "offers", "introductory", "import",
+			"--subscription-id", "8000000003",
+			"--input", csvPath,
+			"--offer-duration", "ONE_WEEK",
+			"--offer-mode", "FREE_TRIAL",
+			"--number-of-periods", "1",
+			"--confirm",
+		}, "1.0.0")
+		if code != cmd.ExitConflict {
+			t.Fatalf("expected exit code %d, got %d", cmd.ExitConflict, code)
+		}
+	})
+
+	if !strings.Contains(stderr, "6 row(s) overlap an existing introductory offer in the same territory: ") ||
+		!strings.Contains(stderr, "DEU (row 5, offer offer-deu: FREE_TRIAL, THREE_DAYS, 1 period(s), starts 2026-11-23, no end date); and 1 more\n") ||
+		strings.Contains(stderr, "offer-fra") {
+		t.Fatalf("expected the first 5 overlaps and a remainder count, got %q", stderr)
+	}
+	wantHint := "Hint: Preview deleting the 6 overlapping offers with `asc subscriptions offers introductory delete --subscription-id 8000000003 --territory USA,GBR,CAN,AUS,DEU,FRA --dry-run`; it lists every introductory offer in those territories. Run it again with --confirm in place of --dry-run, then rerun the import.\n"
+	if !strings.HasSuffix(stderr, wantHint) {
+		t.Fatalf("stderr = %q, want hint %q", stderr, wantHint)
+	}
+}
+
 func TestExitCodeMapper_APIError(t *testing.T) {
 	tests := []struct {
 		name string
