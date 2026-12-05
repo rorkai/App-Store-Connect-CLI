@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/99designs/keyring"
@@ -68,7 +69,8 @@ type ResolvedToken struct {
 }
 
 // ResolveToken returns the token of type t from its environment variable, then
-// the keychain unless ASC_BYPASS_KEYCHAIN is set, then the config file. It
+// the keychain unless ASC_BYPASS_KEYCHAIN is set, then the active config file
+// (ASC_CONFIG_PATH, a repo-local ./.asc/config.json, or the global config). It
 // never reads cktool's own token store. When no source has a token, the error
 // matches ErrAuth.
 func ResolveToken(t TokenType) (ResolvedToken, error) {
@@ -84,7 +86,7 @@ func ResolveToken(t TokenType) (ResolvedToken, error) {
 			return ResolvedToken{}, fmt.Errorf("read CloudKit %s token from keychain: %w", t, err)
 		}
 	}
-	path, err := config.DefaultWritePath()
+	path, err := config.Path()
 	if err != nil {
 		return ResolvedToken{}, err
 	}
@@ -100,14 +102,15 @@ func ResolveToken(t TokenType) (ResolvedToken, error) {
 	return ResolvedToken{}, fmt.Errorf("%w: no CloudKit %s token found", ErrAuth, t)
 }
 
-// StoreToken saves token in the keychain, or in the config file when
-// ASC_BYPASS_KEYCHAIN is set or no keychain is available, and returns where it
-// went. A keychain save removes any copy in the config file.
-func StoreToken(t TokenType, token string) (ResolvedToken, error) {
-	if !auth.ShouldBypassKeychain() {
+// StoreToken saves token in the config file at configPath when configPath is
+// set. Otherwise it saves token in the keychain, or in the default config file
+// when no keychain is available, and returns where it went. A keychain save
+// removes any copy from the config files RemoveToken clears.
+func StoreToken(t TokenType, token, configPath string) (ResolvedToken, error) {
+	if configPath == "" {
 		err := writeKeychain(t, token)
 		if err == nil {
-			if _, err := updateConfigToken(t, ""); err != nil {
+			if _, err := clearConfigTokens(t); err != nil {
 				return ResolvedToken{}, err
 			}
 			return ResolvedToken{Source: SourceKeychain}, nil
@@ -115,17 +118,19 @@ func StoreToken(t TokenType, token string) (ResolvedToken, error) {
 		if !errors.Is(err, keyring.ErrNoAvailImpl) {
 			return ResolvedToken{}, fmt.Errorf("save CloudKit %s token to keychain: %w", t, err)
 		}
+		if configPath, err = config.DefaultWritePath(); err != nil {
+			return ResolvedToken{}, err
+		}
 	}
-	path, err := updateConfigToken(t, token)
-	if err != nil {
+	if _, err := setConfigToken(configPath, t, token); err != nil {
 		return ResolvedToken{}, err
 	}
-	return ResolvedToken{Source: SourceConfig, ConfigPath: path}, nil
+	return ResolvedToken{Source: SourceConfig, ConfigPath: configPath}, nil
 }
 
 // RemoveToken deletes the stored token of type t from the keychain, unless
-// ASC_BYPASS_KEYCHAIN is set, and from the config file. It reports whether a
-// token was removed.
+// ASC_BYPASS_KEYCHAIN is set, and from the active config file and the default
+// config file. It reports whether a token was removed.
 func RemoveToken(t TokenType) (bool, error) {
 	removed := false
 	if !auth.ShouldBypassKeychain() {
@@ -142,25 +147,35 @@ func RemoveToken(t TokenType) (bool, error) {
 			return false, fmt.Errorf("open keychain: %w", err)
 		}
 	}
-	path, err := config.DefaultWritePath()
+	cleared, err := clearConfigTokens(t)
+	return removed || cleared, err
+}
+
+// clearConfigTokens removes the token of type t from the config file
+// ResolveToken reads and from the default config file, and reports whether
+// either held one.
+func clearConfigTokens(t TokenType) (bool, error) {
+	activePath, err := config.Path()
 	if err != nil {
-		return removed, err
+		return false, err
 	}
-	cfg, err := config.LoadAt(path)
-	if errors.Is(err, config.ErrNotFound) {
-		return removed, nil
-	}
+	defaultPath, err := config.DefaultWritePath()
 	if err != nil {
-		return removed, err
+		return false, err
 	}
-	if strings.TrimSpace(*configToken(cfg, t)) == "" {
-		return removed, nil
+	paths := []string{activePath}
+	if filepath.Clean(defaultPath) != filepath.Clean(activePath) {
+		paths = append(paths, defaultPath)
 	}
-	*configToken(cfg, t) = ""
-	if err := config.SaveAt(path, cfg); err != nil {
-		return removed, err
+	cleared := false
+	for _, path := range paths {
+		changed, err := setConfigToken(path, t, "")
+		if err != nil {
+			return cleared, err
+		}
+		cleared = cleared || changed
 	}
-	return true, nil
+	return cleared, nil
 }
 
 func configToken(cfg *config.Config, t TokenType) *string {
@@ -170,28 +185,25 @@ func configToken(cfg *config.Config, t TokenType) *string {
 	return &cfg.CloudKit.ManagementToken
 }
 
-// updateConfigToken sets the config token of type t and returns the config
-// path. Clearing a token in a missing config writes nothing.
-func updateConfigToken(t TokenType, token string) (string, error) {
-	path, err := config.DefaultWritePath()
-	if err != nil {
-		return "", err
-	}
+// setConfigToken sets the token of type t in the config file at path and
+// reports whether the file changed. Clearing a token in a missing config
+// writes nothing.
+func setConfigToken(path string, t TokenType, token string) (bool, error) {
 	cfg, err := config.LoadAt(path)
 	if err != nil {
 		if !errors.Is(err, config.ErrNotFound) {
-			return "", err
+			return false, err
 		}
 		if token == "" {
-			return path, nil
+			return false, nil
 		}
 		cfg = &config.Config{}
 	}
 	if *configToken(cfg, t) == token {
-		return path, nil
+		return false, nil
 	}
 	*configToken(cfg, t) = token
-	return path, config.SaveAt(path, cfg)
+	return true, config.SaveAt(path, cfg)
 }
 
 func openKeyring() (keyring.Keyring, error) {
