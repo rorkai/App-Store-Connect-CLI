@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -130,7 +132,7 @@ func ensureBundleIDExists(ctx context.Context, d *shared.Deps, bundleID, appName
 	}
 
 	_, err = client.CreateBundleID(ctx, asc.BundleIDCreateAttributes{
-		Name:       appName,
+		Name:       bundleIDNameForApp(appName, bundleID),
 		Identifier: bundleID,
 		Platform:   platformValue,
 	})
@@ -144,6 +146,28 @@ func ensureBundleIDExists(ctx context.Context, d *shared.Deps, bundleID, appName
 	}
 
 	return true, nil
+}
+
+// Apple rejects Bundle ID names with non-ASCII letters or special characters such as @ & * ' ".
+func bundleIDNameForApp(appName, bundleID string) string {
+	if name := asciiAlphanumericWords(appName); name != "" {
+		return name
+	}
+	return asciiAlphanumericWords(bundleID)
+}
+
+func asciiAlphanumericWords(value string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(value) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+		case unicode.Is(unicode.Mn, r):
+		default:
+			b.WriteByte(' ')
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func deleteBundleIDByIdentifier(ctx context.Context, d *shared.Deps, bundleID string) error {

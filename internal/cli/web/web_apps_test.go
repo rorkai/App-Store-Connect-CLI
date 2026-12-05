@@ -1633,6 +1633,56 @@ func TestEnsureBundleIDExistsCreatesWhenOnlyPrefixSiblingsMatch(t *testing.T) {
 	}
 }
 
+func TestRunAppsCreateSendsBundleIDNameAppleAccepts(t *testing.T) {
+	tests := []struct {
+		appName  string
+		wantName string
+	}{
+		{appName: "مُفَكِّرَة", wantName: "com acme app"},
+		{appName: "Café & Crème's \"Notes\"", wantName: "Cafe Creme s Notes"},
+	}
+	for _, test := range tests {
+		t.Run(test.wantName, func(t *testing.T) {
+			origResolve := resolveAppCreateSessionFn
+			origNewWebClient := newWebClientFn
+			origCreate := createWebAppFn
+			t.Cleanup(func() {
+				resolveAppCreateSessionFn = origResolve
+				newWebClientFn = origNewWebClient
+				createWebAppFn = origCreate
+			})
+			resolveAppCreateSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+				return &webcore.AuthSession{}, "cache", nil
+			}
+			newWebClientFn = func(*webcore.AuthSession) *webcore.Client { return &webcore.Client{} }
+			var createdName string
+			createWebAppFn = func(_ context.Context, _ *webcore.Client, attrs webcore.AppCreateAttributes) (*webcore.AppResponse, error) {
+				createdName = attrs.Name
+				resp := &webcore.AppResponse{}
+				resp.Data.ID = "app-123"
+				return resp, nil
+			}
+
+			writes, d := serveBundleIDPrefixMatches(t, map[string]string{"": `{"data":[],"links":{}}`})
+			err := RunAppsCreate(context.Background(), d, AppsCreateRunOptions{
+				Name:     test.appName,
+				BundleID: "com.acme.app",
+				SKU:      "SKU123",
+				Output:   "json",
+			})
+			if err != nil {
+				t.Fatalf("RunAppsCreate: %v", err)
+			}
+			if len(*writes) != 1 || !strings.Contains((*writes)[0], `"name":"`+test.wantName+`"`) {
+				t.Fatalf("bundle ID writes = %v, want name %q", *writes, test.wantName)
+			}
+			if createdName != test.appName {
+				t.Fatalf("app name = %q, want %q", createdName, test.appName)
+			}
+		})
+	}
+}
+
 func TestDeleteBundleIDByIdentifierNeverTargetsPrefixSibling(t *testing.T) {
 	tests := []struct {
 		name  string
