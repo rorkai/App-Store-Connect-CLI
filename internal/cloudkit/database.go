@@ -153,9 +153,9 @@ func (c *DatabaseClient) QueryRecords(ctx context.Context, scope Scope, req Quer
 		if !req.Paginate || page.ContinuationToken == "" {
 			return result, nil
 		}
-		// Apple can hand back a token after the last record; a page with no
-		// records or a repeated token ends the query.
-		if len(page.Records) == 0 || seen[page.ContinuationToken] {
+		// Apple can hand back a token after the last record; a repeated token
+		// ends the query.
+		if seen[page.ContinuationToken] {
 			result.Continuation = ""
 			return result, nil
 		}

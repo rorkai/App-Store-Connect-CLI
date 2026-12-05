@@ -83,6 +83,33 @@ func TestQueryPaginationStopsOnRepeatedMarker(t *testing.T) {
 	}
 }
 
+func TestQueryPaginationFollowsEmptyPageWithNewMarker(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error: %v", err)
+	}
+	pages := []string{
+		`{"records":[{"recordName":"a"}],"continuationMarker":"M1"}`,
+		`{"records":[],"continuationMarker":"M2"}`,
+		`{"records":[{"recordName":"b"}]}`,
+	}
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls == len(pages) {
+			t.Fatal("query asked for a page after the last")
+		}
+		_, _ = w.Write([]byte(pages[calls]))
+		calls++
+	}))
+	defer server.Close()
+
+	client := NewWebServicesClient("key-1", key, WithBaseURL(server.URL))
+	result, err := client.QueryRecords(context.Background(), Scope{Container: "iCloud.com.example.app", Environment: "development", Database: DatabasePublic}, QueryRequest{RecordType: "Article", Paginate: true})
+	if err != nil || len(result.Records) != 2 || calls != 3 {
+		t.Fatalf("QueryRecords() = %d records after %d requests, %v; want both records from 3 pages", len(result.Records), calls, err)
+	}
+}
+
 func TestWebServicesReportsOversizedResponse(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

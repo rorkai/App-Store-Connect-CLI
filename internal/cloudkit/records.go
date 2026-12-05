@@ -528,14 +528,17 @@ func databaseValueType(value any) (string, error) {
 // FailureClass returns asc.ErrConflict, asc.ErrNotFound or ErrAuth when every
 // per-record failure is a conflict, a missing record or a rejected
 // credential, so the command exits as it would for that whole-request error,
-// and nil otherwise. The database API reports a stale change tag as
-// invalid-parameters with an "oplock error" reason.
+// and nil otherwise. ATOMIC_ERROR marks a record that failed only because
+// another in its atomic batch did, so it is skipped. The database API reports
+// a stale change tag as invalid-parameters with an "oplock error" reason.
 func FailureClass(failures []asc.CloudKitRecordFailure) error {
 	var class error
 	for _, f := range failures {
 		var c error
 		switch {
-		case f.ServerErrorCode == "CONFLICT", f.ServerErrorCode == "ATOMIC_ERROR", strings.Contains(f.Reason, "oplock error"):
+		case f.ServerErrorCode == "ATOMIC_ERROR":
+			continue
+		case f.ServerErrorCode == "CONFLICT", strings.Contains(f.Reason, "oplock error"):
 			c = asc.ErrConflict
 		case f.ServerErrorCode == "NOT_FOUND":
 			c = asc.ErrNotFound

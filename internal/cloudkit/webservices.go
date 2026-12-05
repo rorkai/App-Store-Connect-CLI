@@ -198,7 +198,7 @@ func (c *WebServicesClient) QueryRecords(ctx context.Context, scope Scope, req Q
 		if !req.Paginate || page.ContinuationMarker == "" {
 			return result, nil
 		}
-		if len(page.Records) == 0 || seen[page.ContinuationMarker] {
+		if seen[page.ContinuationMarker] {
 			result.Continuation = ""
 			return result, nil
 		}

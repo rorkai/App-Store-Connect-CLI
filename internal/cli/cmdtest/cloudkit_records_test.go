@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -986,10 +987,11 @@ func TestCloudKitWritesWithoutConfirmPrintThePlan(t *testing.T) {
 
 func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		setup    func(t *testing.T)
-		failure  func(c ckCall) (int, string)
-		wantExit int
+		name       string
+		setup      func(t *testing.T)
+		failure    func(c ckCall) (int, string)
+		wantExit   int
+		wantFailed int
 	}{
 		{
 			name: "web services conflict", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
@@ -1006,6 +1008,27 @@ func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
 			wantExit: rootcmd.ExitConflict,
 		},
 		{
+			name: "missing record beside atomic errors", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"Record not found","serverErrorCode":"NOT_FOUND"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitNotFound, wantFailed: 2,
+		},
+		{
+			name: "conflict beside an atomic error", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"client oplock error updating record","serverErrorCode":"CONFLICT"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitConflict, wantFailed: 2,
+		},
+		{
+			name: "only atomic errors", setup: func(t *testing.T) { setupCloudKitServerKey(t) },
+			failure: func(ckCall) (int, string) {
+				return http.StatusOK, `{"records":[{"recordName":"note-1","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"},{"recordName":"note-2","reason":"Atomic failure","serverErrorCode":"ATOMIC_ERROR"}]}`
+			},
+			wantExit: rootcmd.ExitError, wantFailed: 2,
+		},
+		{
 			name: "user token other bad request", setup: setupCloudKitUserToken,
 			failure: func(ckCall) (int, string) {
 				return http.StatusBadRequest, `{"code":400,"message":"bad-request","reason":"invalid field","requestUuid":"u1"}`
@@ -1015,9 +1038,18 @@ func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.setup(t)
-			path := writeCloudKitRecordsFile(t, `[{"recordName":"note-1","recordType":"Note","recordChangeTag":"stale","fields":{"title":"Changed"}}]`)
+			records := `{"recordName":"note-1","recordType":"Note","recordChangeTag":"stale","fields":{"title":"Changed"}}`
+			if tc.wantFailed == 0 {
+				tc.wantFailed = 1
+			} else {
+				records += `,{"recordName":"note-2","recordType":"Note","fields":{"title":"New"}}`
+			}
+			path := writeCloudKitRecordsFile(t, "["+records+"]")
 			fake := &ckUserFake{respond: func(c ckCall, _ int) (int, string) {
 				if strings.HasSuffix(c.path, "/lookup") {
+					if tc.wantFailed == 2 {
+						return http.StatusOK, `{"records":[{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"value":"First","type":"STRING"}}},{"recordName":"note-2","reason":"Record not found","serverErrorCode":"NOT_FOUND"}]}`
+					}
 					if strings.Contains(c.path, "apple-cloudkit") {
 						return http.StatusOK, `{"records":[{"recordName":"note-1","recordType":"Note","recordChangeTag":"mxajqrcw","fields":{"title":{"value":"First","type":"STRING"}}}]}`
 					}
@@ -1026,8 +1058,8 @@ func TestCloudKitRecordFailuresExitLikeRequestErrors(t *testing.T) {
 				return tc.failure(c)
 			}}
 			stdout, stderr, code := runCloudKitRecords(t, fake, ckDevArgs("cloudkit", "records", "upsert", "--file", path)...)
-			if code != tc.wantExit || !strings.Contains(stdout, `"failed":1`) {
-				t.Fatalf("exit %d, stdout %q, stderr %q; want exit %d and one failure", code, stdout, stderr, tc.wantExit)
+			if code != tc.wantExit || !strings.Contains(stdout, fmt.Sprintf(`"failed":%d`, tc.wantFailed)) {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit %d and %d failure(s)", code, stdout, stderr, tc.wantExit, tc.wantFailed)
 			}
 		})
 	}
