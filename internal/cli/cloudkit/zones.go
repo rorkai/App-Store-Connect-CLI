@@ -58,19 +58,20 @@ func zoneRows(raw json.RawMessage) ([][]string, error) {
 	}
 	rows := make([][]string, 0, len(body.Zones))
 	for _, z := range body.Zones {
-		rows = append(rows, []string{z.ZoneName, z.ZoneType, fmt.Sprint(z.Atomic)})
+		rows = append(rows, []string{z.ZoneName, z.ZoneType, fmt.Sprint(z.Atomic), z.OwnerRecordName})
 	}
 	return rows, nil
 }
 
 // cloudkitZone is the part of Apple's CKDBZone the tables show.
 type cloudkitZone struct {
-	ZoneName string `json:"zoneName"`
-	ZoneType string `json:"zoneType"`
-	Atomic   bool   `json:"atomic"`
+	ZoneName        string `json:"zoneName"`
+	ZoneType        string `json:"zoneType"`
+	Atomic          bool   `json:"atomic"`
+	OwnerRecordName string `json:"ownerRecordName"`
 }
 
-var zoneHeaders = []string{"Zone", "Type", "Atomic"}
+var zoneHeaders = []string{"Zone", "Type", "Atomic", "Owner"}
 
 func zonesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit zones list", flag.ExitOnError)

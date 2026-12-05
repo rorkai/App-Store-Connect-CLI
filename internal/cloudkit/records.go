@@ -39,12 +39,14 @@ func ParseDatabase(value string) (string, error) {
 }
 
 // Scope names the container, environment (development or production),
-// database and zone of a records request.
+// database and zone of a records request. ZoneOwner is the user record name
+// of the zone's owner, which the shared database needs.
 type Scope struct {
 	Container   string
 	Environment string
 	Database    string
 	Zone        string
+	ZoneOwner   string
 }
 
 // RecordsBackend reads and writes records in one CloudKit database.
