@@ -10,6 +10,8 @@ var exactKeys = map[string]struct{}{
 	"ASC_SIGNING_SYNC_PASSWORD": {},
 	"ASC_ENCRYPTION_KEY":        {},
 	"ASC_DEMO_ACCOUNT_PASSWORD": {},
+	"CLOUDKIT_MANAGEMENT_TOKEN": {},
+	"CLOUDKIT_USER_TOKEN":       {},
 	// Incoming-webhook URLs carry their own secret token.
 	"ASC_SLACK_WEBHOOK":   {},
 	"ASC_DISCORD_WEBHOOK": {},

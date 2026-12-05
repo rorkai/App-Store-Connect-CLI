@@ -75,11 +75,13 @@ challenges
 change-history
 ci-product
 clear-history
+cloudkit
 commands
 compare
 compile
 completion
 config
+containers
 content
 content-rights
 count

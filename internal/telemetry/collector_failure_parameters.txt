@@ -477,6 +477,7 @@
 --include-entitlements
 --include-global
 --include-groups
+--include-hidden
 --include-installers
 --include-mac-in-profiles
 --include-merges
@@ -1067,6 +1068,7 @@
 --to-locales
 --to-version
 --token
+--token-stdin
 --traffic-proportion
 --transaction-id
 --treatment-id

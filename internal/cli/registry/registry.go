@@ -33,6 +33,7 @@ import (
 	catalogcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/catalog"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/categories"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/certificates"
+	cloudkitcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/completion"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/devices"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/diffcmd"
@@ -310,6 +311,9 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		}),
 		commandFactory("storekit", "Manage StoreKit server APIs with In-App Purchase API keys.", func() *ffcli.Command {
 			return storekitcmd.NewCommand(d)
+		}),
+		commandFactory("cloudkit", "Manage CloudKit teams and containers.", func() *ffcli.Command {
+			return cloudkitcmd.NewCommand(d)
 		}),
 		commandFactory("app-events", "Manage App Store in-app events.", func() *ffcli.Command {
 			return app_events.NewAppEventsCommand(d)

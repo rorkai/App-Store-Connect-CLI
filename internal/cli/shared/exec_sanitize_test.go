@@ -13,6 +13,8 @@ func TestFilterExecEnvironmentStripsCredentials(t *testing.T) {
 		"ASC_WEB_SECURITY_KEY_PIN=1234",
 		"ASC_PRIVATE_KEY_B64=cGVt",
 		"ASC_STOREKIT_PRIVATE_KEY=sk",
+		"CLOUDKIT_MANAGEMENT_TOKEN=ck-mgmt",
+		"CLOUDKIT_USER_TOKEN=ck-user",
 		"ASC_S3_SECRET_ACCESS_KEY=s3",
 		"ASC_DEMO_ACCOUNT_PASSWORD=demo",
 		"ASC_SLACK_WEBHOOK=https://hooks.slack.com/services/T/B/x",

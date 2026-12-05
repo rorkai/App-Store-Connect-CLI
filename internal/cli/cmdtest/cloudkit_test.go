@@ -1,0 +1,373 @@
+package cmdtest
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+)
+
+// Bodies below are Apple's, captured from api.icloud.apple.com, or follow the
+// TeamsResponse, ContainersResponse and RequestError types of Apple's CKTool JS
+// client (@apple/cktool.api.base 1.3.2).
+const (
+	cloudKitOneTeamBody     = `{"recentTeamId":"TEAM123","teams":[{"roles":["ADMIN"],"teamId":"TEAM123","teamName":"Example Team","teamType":"teams"}]}`
+	cloudKitContainersBody  = `{"containers":[{"id":"iCloud.com.example.app","isCompliant":true,"isHidden":false,"name":"Example","teamId":"TEAM123"}],"nextKey":"k1"}`
+	cloudKitExpiredBody     = `{"code":401,"message":"invalid-or-expired-session","reason":"Failed to validate management token","requestUuid":"7c3e62ba-0ef5-42df-9738-15ccb05a8e51"}`
+	cloudKitNoTokenBody     = `{"code":401,"message":"authentication-failed","reason":"There was a problem with your request.","requestUuid":"c791dcdc-6e26-4d2d-8df0-fa9be91a0e14"}`
+	cloudKitUnknownTeamBody = `{"code":403,"message":"authorization-failed","reason":"User doesn't have access to team or team does not exist","requestUuid":"6bf8b241-e929-4ee6-8125-17d16611ae5f"}`
+	cloudKitAuthNeededBody  = `{"code":421,"message":"AUTHENTICATION_REQUIRED","reason":"request needs authorization","redirectUrl":"https://idmsa.apple.com/"}`
+)
+
+func isolateCloudKitEnv(t *testing.T) string {
+	t.Helper()
+	setCmdtestHome(t)
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "")
+	t.Setenv("CLOUDKIT_USER_TOKEN", "")
+	return configPath
+}
+
+func cloudKitJSONResponse(status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+// runCloudKit runs args through the root runner with rt as the transport of
+// CloudKit clients and stdin as the command's stdin.
+func runCloudKit(t *testing.T, rt http.RoundTripper, stdin string, args ...string) (string, string, int) {
+	t.Helper()
+	d, stdout, stderr := newTestDeps(t, nil)
+	d.IO.In = strings.NewReader(stdin)
+	d.HTTPTransport = func() http.RoundTripper { return rt }
+	code := rootcmd.RunWithDeps(args, "1.2.3", d)
+	return stdout.String(), stderr.String(), code
+}
+
+func TestCloudKitManagementRequestWiring(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		want     []string
+		wantBody string
+	}{
+		{
+			name:     "teams list",
+			args:     []string{"cloudkit", "teams", "list", "--output", "json"},
+			want:     []string{"/users/current/teams?"},
+			wantBody: cloudKitOneTeamBody,
+		},
+		{
+			name:     "containers list with flags",
+			args:     []string{"cloudkit", "containers", "list", "--team-id", "TEAM123", "--limit", "5", "--query", "example", "--include-hidden", "--output", "json"},
+			want:     []string{"/teams/TEAM123/containers?limit=5&q=example&showHidden=true"},
+			wantBody: cloudKitContainersBody,
+		},
+		{
+			name:     "containers list resolves the only team",
+			args:     []string{"cloudkit", "containers", "list", "--output", "json"},
+			want:     []string{"/users/current/teams?", "/teams/TEAM123/containers?"},
+			wantBody: cloudKitContainersBody,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			var got []string
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				got = append(got, req.URL.Path+"?"+req.URL.RawQuery)
+				if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "api.icloud.apple.com" {
+					t.Fatalf("request = %s %s, want GET https://api.icloud.apple.com", req.Method, req.URL)
+				}
+				if token := req.Header.Get("X-Apple-CloudKit-Management-Token"); token != "ck-mgmt-secret" {
+					t.Fatalf("management token header = %q", token)
+				}
+				if req.URL.Path == "/users/current/teams" {
+					return cloudKitJSONResponse(http.StatusOK, cloudKitOneTeamBody), nil
+				}
+				return cloudKitJSONResponse(http.StatusOK, cloudKitContainersBody), nil
+			})
+			stdout, stderr, code := runCloudKit(t, transport, "", tc.args...)
+			if code != rootcmd.ExitSuccess {
+				t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("requests = %q, want %q", got, tc.want)
+			}
+			if strings.TrimSpace(stdout) != tc.wantBody {
+				t.Fatalf("stdout = %q, want Apple's body %q", stdout, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestCloudKitUsageErrorsBeforeRequests(t *testing.T) {
+	twoTeams := `{"teams":[{"teamId":"TEAM123","teamName":"A"},{"teamId":"TEAM456","teamName":"B"}]}`
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		stdin     string
+		teams     string
+		wantErr   string
+		wantTeams bool
+	}{
+		{name: "dot team id", args: []string{"cloudkit", "containers", "list", "--team-id", ".."}, wantErr: `--team-id must not be "." or ".."`},
+		{name: "zero limit", args: []string{"cloudkit", "containers", "list", "--limit", "0"}, wantErr: "--limit must be greater than 0"},
+		{name: "several teams", args: []string{"cloudkit", "containers", "list"}, teams: twoTeams, wantTeams: true, wantErr: "--team-id is required: the CloudKit management token reaches 2 teams (TEAM123, TEAM456)"},
+		{name: "no teams", args: []string{"cloudkit", "containers", "list"}, teams: `{"teams":[]}`, wantTeams: true, wantErr: "--team-id is required: the CloudKit management token reaches no teams"},
+		{name: "login without type", args: []string{"cloudkit", "auth", "login", "--token-stdin"}, stdin: "tok", wantErr: "--type is required"},
+		{name: "login unknown type", args: []string{"cloudkit", "auth", "login", "--type", "api", "--token-stdin"}, stdin: "tok", wantErr: "--type must be management or user"},
+		{name: "login without token-stdin", args: []string{"cloudkit", "auth", "login", "--type", "management"}, wantErr: "--token-stdin is required"},
+		{name: "login empty stdin", args: []string{"cloudkit", "auth", "login", "--type", "management", "--token-stdin"}, stdin: " \n", wantErr: "the token on stdin is empty"},
+		{name: "login two lines", args: []string{"cloudkit", "auth", "login", "--type", "management", "--token-stdin"}, stdin: "a\nb\n", wantErr: "the token on stdin must be a single line"},
+		{name: "logout without confirm", args: []string{"cloudkit", "auth", "logout", "--type", "user"}, wantErr: "--confirm is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configPath := isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+			var paths []string
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				paths = append(paths, req.URL.Path)
+				return cloudKitJSONResponse(http.StatusOK, tc.teams), nil
+			})
+			stdout, stderr, code := runCloudKit(t, transport, tc.stdin, tc.args...)
+			if code != rootcmd.ExitUsage {
+				t.Fatalf("exit code = %d, want %d (stderr %q)", code, rootcmd.ExitUsage, stderr)
+			}
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			assertUsageErrorStderr(t, stderr, tc.wantErr)
+			wantPaths := []string(nil)
+			if tc.wantTeams {
+				wantPaths = []string{"/users/current/teams"}
+			}
+			if !slices.Equal(paths, wantPaths) {
+				t.Fatalf("requests = %q, want %q", paths, wantPaths)
+			}
+			if _, err := os.Stat(configPath); !os.IsNotExist(err) {
+				t.Fatalf("config stat error = %v, want nothing written", err)
+			}
+		})
+	}
+}
+
+func TestCloudKitContainersListPaginate(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var queries []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		queries = append(queries, req.URL.RawQuery)
+		if req.URL.Query().Get("startingAfterKey") == "" {
+			return cloudKitJSONResponse(http.StatusOK, `{"containers":[{"id":"iCloud.com.example.a","teamId":"TEAM123","name":"A"}],"recentContainers":[],"nextKey":"k1"}`), nil
+		}
+		return cloudKitJSONResponse(http.StatusOK, `{"containers":[{"id":"iCloud.com.example.b","teamId":"TEAM123","name":"B"}],"previousKey":"k0"}`), nil
+	})
+	stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "containers", "list", "--team-id", "TEAM123", "--limit", "1", "--paginate", "--output", "json")
+	if code != rootcmd.ExitSuccess {
+		t.Fatalf("exit code = %d, stderr = %q", code, stderr)
+	}
+	if !slices.Equal(queries, []string{"limit=1", "limit=1&startingAfterKey=k1"}) {
+		t.Fatalf("queries = %q", queries)
+	}
+	want := `{"containers":[{"id":"iCloud.com.example.a","teamId":"TEAM123","name":"A"},{"id":"iCloud.com.example.b","teamId":"TEAM123","name":"B"}],"recentContainers":[]}`
+	if strings.TrimSpace(stdout) != want {
+		t.Fatalf("stdout = %q, want %q", stdout, want)
+	}
+
+	looping := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return cloudKitJSONResponse(http.StatusOK, `{"containers":[],"nextKey":"same"}`), nil
+	})
+	_, stderr, code = runCloudKit(t, looping, "", "cloudkit", "containers", "list", "--team-id", "TEAM123", "--paginate", "--output", "json")
+	if code != rootcmd.ExitError || !strings.Contains(stderr, `repeated nextKey "same"`) {
+		t.Fatalf("repeated nextKey: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestCloudKitManagementClientDoesNotFollowRedirects(t *testing.T) {
+	isolateCloudKitEnv(t)
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "ck-mgmt-secret")
+
+	var leaked []string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = append(leaked, r.Header.Get("X-Apple-CloudKit-Management-Token"))
+		_, _ = io.WriteString(w, `{"teams":[]}`)
+	}))
+	t.Cleanup(target.Close)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(origin.Close)
+	originURL, err := url.Parse(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		req = req.Clone(req.Context())
+		req.URL.Scheme, req.URL.Host = originURL.Scheme, originURL.Host
+		return http.DefaultTransport.RoundTrip(req)
+	})
+
+	_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "teams", "list", "--output", "json")
+	if code == rootcmd.ExitSuccess || !strings.Contains(stderr, "HTTP 307") {
+		t.Fatalf("exit %d, stderr %q, want the unfollowed HTTP 307", code, stderr)
+	}
+	if len(leaked) != 0 {
+		t.Fatalf("redirect target received %d request(s) with token headers %q", len(leaked), leaked)
+	}
+}
+
+func TestCloudKitErrorsExitWithTheRightCodeAndHint(t *testing.T) {
+	tokenHint := "Hint: Set CLOUDKIT_MANAGEMENT_TOKEN, or save a token with `asc cloudkit auth login --type management --token-stdin`."
+	for _, tc := range []struct {
+		name     string
+		token    string
+		status   int
+		body     string
+		wantExit int
+		wantErr  string
+		wantHint string
+	}{
+		{name: "missing token", wantExit: rootcmd.ExitAuth, wantErr: "no CloudKit management token found", wantHint: tokenHint},
+		{name: "expired token", token: "garbage", status: http.StatusUnauthorized, body: cloudKitExpiredBody, wantExit: rootcmd.ExitAuth, wantErr: "CloudKit API HTTP 401: invalid-or-expired-session: Failed to validate management token (request 7c3e62ba-0ef5-42df-9738-15ccb05a8e51)", wantHint: tokenHint},
+		{name: "token header missing upstream", token: "ck", status: http.StatusUnauthorized, body: cloudKitNoTokenBody, wantExit: rootcmd.ExitAuth, wantErr: "authentication-failed", wantHint: tokenHint},
+		{name: "authentication required", token: "ck", status: 421, body: cloudKitAuthNeededBody, wantExit: rootcmd.ExitAuth, wantErr: "CloudKit API HTTP 421", wantHint: tokenHint},
+		{name: "unknown team", token: "ck", status: http.StatusForbidden, body: cloudKitUnknownTeamBody, wantExit: rootcmd.ExitNotFound, wantErr: "User doesn't have access to team or team does not exist", wantHint: "Hint: Check the team ID with `asc cloudkit teams list`."},
+		{name: "unknown container", token: "ck", status: http.StatusForbidden, body: `{"code":403,"message":"authorization-failed","reason":"User doesn't have access to container or container does not exist","requestUuid":"0d5774e3-2a3b-4c76-9311-76c50583338d"}`, wantExit: rootcmd.ExitNotFound, wantErr: "container does not exist", wantHint: "Hint: Check the container ID with `asc cloudkit containers list`."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCloudKitEnv(t)
+			t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", tc.token)
+			requests := 0
+			transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				return cloudKitJSONResponse(tc.status, tc.body), nil
+			})
+			_, stderr, code := runCloudKit(t, transport, "", "cloudkit", "containers", "list", "--team-id", "TEAM123", "--output", "json")
+			if code != tc.wantExit {
+				t.Fatalf("exit code = %d, want %d (stderr %q)", code, tc.wantExit, stderr)
+			}
+			if !strings.Contains(stderr, tc.wantErr) || !strings.Contains(stderr, tc.wantHint+"\n") {
+				t.Fatalf("stderr = %q, want %q and %q", stderr, tc.wantErr, tc.wantHint)
+			}
+			if tc.wantExit == rootcmd.ExitNotFound && strings.Contains(stderr, "CLOUDKIT_MANAGEMENT_TOKEN") {
+				t.Fatalf("stderr = %q blames the token for a missing resource", stderr)
+			}
+			if tc.token == "" && requests != 0 {
+				t.Fatalf("requests = %d without a token, want 0", requests)
+			}
+		})
+	}
+
+	isolateCloudKitEnv(t)
+	_, stderr, code := runCloudKit(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("unexpected request")
+		return nil, nil
+	}), "", "--error-format", "json", "cloudkit", "teams", "list")
+	var envelope struct {
+		Error struct {
+			ExitCode int    `json:"exit_code"`
+			Hint     string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stderr)), &envelope); err != nil {
+		t.Fatalf("decode JSON error %q: %v", stderr, err)
+	}
+	if code != rootcmd.ExitAuth || envelope.Error.ExitCode != rootcmd.ExitAuth || "Hint: "+envelope.Error.Hint != tokenHint {
+		t.Fatalf("exit %d, JSON error %+v, want exit 3 with the CloudKit token hint", code, envelope.Error)
+	}
+}
+
+func TestCloudKitAuthLoginStatusLogout(t *testing.T) {
+	configPath := isolateCloudKitEnv(t)
+	const token = "0123456789abcdef0123456789abcdefWXYZ"
+	var seen []string
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		seen = append(seen, req.Header.Get("X-Apple-CloudKit-Management-Token"))
+		return cloudKitJSONResponse(http.StatusOK, cloudKitOneTeamBody), nil
+	})
+	type statusEntry struct {
+		Type       string `json:"type"`
+		Configured bool   `json:"configured"`
+		Source     string `json:"source"`
+		EnvVar     string `json:"envVar"`
+		ConfigPath string `json:"configPath"`
+		Token      string `json:"token"`
+		Accepted   *bool  `json:"accepted"`
+	}
+	status := func() []statusEntry {
+		t.Helper()
+		stdout, stderr, code := runCloudKit(t, transport, "", "cloudkit", "auth", "status", "--output", "json")
+		if code != rootcmd.ExitSuccess {
+			t.Fatalf("status exit %d, stderr %q", code, stderr)
+		}
+		if strings.Contains(stdout, token) {
+			t.Fatalf("status printed the token: %q", stdout)
+		}
+		var out struct {
+			Credentials []statusEntry `json:"credentials"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+			t.Fatalf("decode status %q: %v", stdout, err)
+		}
+		return out.Credentials
+	}
+
+	stdout, stderr, code := runCloudKit(t, transport, "  "+token+"\n", "cloudkit", "auth", "login", "--type", "management", "--token-stdin")
+	if code != rootcmd.ExitSuccess || strings.Contains(stdout+stderr, token) {
+		t.Fatalf("login exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		CloudKit struct {
+			ManagementToken string `json:"management_token"`
+		} `json:"cloudkit"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil || cfg.CloudKit.ManagementToken != token {
+		t.Fatalf("config = %s (err %v), want the trimmed management token", data, err)
+	}
+
+	got := status()
+	want := []statusEntry{
+		{Type: "management", Configured: true, Source: "config", ConfigPath: configPath, Token: "****WXYZ", Accepted: new(true)},
+		{Type: "user"},
+	}
+	if len(got) != 2 || got[0].Accepted == nil || *got[0].Accepted != *want[0].Accepted {
+		t.Fatalf("status = %+v, want %+v", got, want)
+	}
+	got[0].Accepted, want[0].Accepted = nil, nil
+	if !slices.Equal(got, want) || !slices.Equal(seen, []string{token}) {
+		t.Fatalf("status = %+v (tokens sent %q), want %+v", got, seen, want)
+	}
+
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "env-token-0123456789-ENVV")
+	if got := status(); got[0].Source != "environment" || got[0].EnvVar != "CLOUDKIT_MANAGEMENT_TOKEN" || got[0].Token != "****ENVV" {
+		t.Fatalf("status with env = %+v, want the environment token first", got[0])
+	}
+	t.Setenv("CLOUDKIT_MANAGEMENT_TOKEN", "")
+
+	stdout, stderr, code = runCloudKit(t, transport, "", "cloudkit", "auth", "logout", "--type", "management", "--confirm")
+	if code != rootcmd.ExitSuccess || stdout != "Removed the saved CloudKit management token\n" {
+		t.Fatalf("logout exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if got := status(); got[0].Configured || got[0].Accepted != nil {
+		t.Fatalf("status after logout = %+v, want not configured", got[0])
+	}
+}
