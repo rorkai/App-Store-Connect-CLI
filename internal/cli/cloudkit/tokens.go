@@ -181,7 +181,7 @@ Examples:
 				return err
 			}
 			if plan {
-				result := tokenCreatePlan{Container: strings.TrimSpace(*target.container), Environment: strings.ToLower(env), Name: req.Name, AllowedOrigins: req.DomainRestrictions, CallbackURL: req.CallbackURL, DryRun: true}
+				result := tokenCreatePlan{Container: strings.TrimSpace(*target.container), Environment: strings.ToLower(env), Name: req.Name, AllowedOrigins: append([]string{}, req.DomainRestrictions...), CallbackURL: req.CallbackURL, DryRun: true}
 				origins := "any"
 				if len(result.AllowedOrigins) > 0 {
 					origins = strings.Join(result.AllowedOrigins, ", ")
