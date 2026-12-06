@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
+	"html"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -90,10 +90,6 @@ type ReviewResult struct {
 	InvalidSize  int    `json:"invalid_size"`
 	Approved     int    `json:"approved"`
 	Pending      int    `json:"pending"`
-}
-
-type reviewHTMLData struct {
-	Manifest ReviewManifest
 }
 
 // GenerateReview creates manifest and HTML side-by-side report artifacts.
@@ -196,10 +192,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	}
 
 	htmlPath := filepath.Join(absOutputDir, defaultReviewHTMLName)
-	htmlContent, err := renderReviewHTML(manifest)
-	if err != nil {
-		return nil, err
-	}
+	htmlContent := renderReviewHTML(manifest)
 	if err := outputRoot.WriteFile(defaultReviewHTMLName, []byte(htmlContent), 0o644); err != nil {
 		return nil, fmt.Errorf("write review HTML: %w", err)
 	}
@@ -611,48 +604,9 @@ func SaveApprovals(path string, approvals map[string]bool) error {
 	return nil
 }
 
-func renderReviewHTML(manifest ReviewManifest) (string, error) {
-	tmpl, err := template.New("review").Funcs(template.FuncMap{
-		"fileURL": localFileURL,
-	}).Parse(reviewHTMLTemplate)
-	if err != nil {
-		return "", fmt.Errorf("parse review HTML template: %w", err)
-	}
-
+func renderReviewHTML(manifest ReviewManifest) string {
 	var builder strings.Builder
-	if err := tmpl.Execute(&builder, reviewHTMLData{Manifest: manifest}); err != nil {
-		return "", fmt.Errorf("render review HTML template: %w", err)
-	}
-	return builder.String(), nil
-}
-
-func localFileURL(path string) string {
-	if strings.TrimSpace(path) == "" {
-		return ""
-	}
-	absolutePath, err := filepath.Abs(path)
-	if err != nil {
-		return ""
-	}
-	// Use an absolute path-only URL so html/template keeps it in src/href.
-	// "file://" URLs are sanitized to "#ZgotmplZ" in these contexts.
-	return (&url.URL{
-		Path: pathOnlyURLPath(absolutePath),
-	}).String()
-}
-
-func pathOnlyURLPath(absolutePath string) string {
-	urlPath := filepath.ToSlash(absolutePath)
-	if len(urlPath) >= 3 && urlPath[1] == ':' && urlPath[2] == '/' {
-		first := urlPath[0]
-		if (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') {
-			return "/" + urlPath
-		}
-	}
-	return urlPath
-}
-
-const reviewHTMLTemplate = `<!doctype html>
+	fmt.Fprintf(&builder, `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -666,7 +620,7 @@ const reviewHTMLTemplate = `<!doctype html>
     .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; background: #ffffff; }
     .label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
     .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
-    table { width: 100%; border-collapse: collapse; }
+    table { width: 100%%; border-collapse: collapse; }
     th, td { border: 1px solid #e5e7eb; padding: 8px; vertical-align: top; text-align: left; font-size: 13px; }
     th { background: #f9fafb; position: sticky; top: 0; z-index: 1; }
     .status-ready { color: #166534; font-weight: 600; }
@@ -682,19 +636,23 @@ const reviewHTMLTemplate = `<!doctype html>
 <body>
   <h1>ASC Shots Review</h1>
   <div class="meta">
-    Generated at {{.Manifest.GeneratedAt}}<br />
-    Framed: <code>{{.Manifest.FramedDir}}</code><br />
-    {{if .Manifest.RawDir}}Raw: <code>{{.Manifest.RawDir}}</code><br />{{end}}
-    Manifest: <code>{{.Manifest.OutputDir}}/manifest.json</code>
+    Generated at %s<br />
+    Framed: <code>%s</code><br />
+    `, escapeReviewHTML(manifest.GeneratedAt), escapeReviewHTML(manifest.FramedDir))
+	if manifest.RawDir != "" {
+		fmt.Fprintf(&builder, `Raw: <code>%s</code><br />`, escapeReviewHTML(manifest.RawDir))
+	}
+	fmt.Fprintf(&builder, `
+    Manifest: <code>%s/manifest.json</code>
   </div>
 
   <div class="summary">
-    <div class="card"><div class="label">Total</div><div class="value">{{.Manifest.Summary.Total}}</div></div>
-    <div class="card"><div class="label">Ready</div><div class="value">{{.Manifest.Summary.Ready}}</div></div>
-    <div class="card"><div class="label">Missing Raw</div><div class="value">{{.Manifest.Summary.MissingRaw}}</div></div>
-    <div class="card"><div class="label">Invalid Size</div><div class="value">{{.Manifest.Summary.InvalidSize}}</div></div>
-    <div class="card"><div class="label">Approved</div><div class="value">{{.Manifest.Summary.Approved}}</div></div>
-    <div class="card"><div class="label">Pending</div><div class="value">{{.Manifest.Summary.PendingApproval}}</div></div>
+    <div class="card"><div class="label">Total</div><div class="value">%d</div></div>
+    <div class="card"><div class="label">Ready</div><div class="value">%d</div></div>
+    <div class="card"><div class="label">Missing Raw</div><div class="value">%d</div></div>
+    <div class="card"><div class="label">Invalid Size</div><div class="value">%d</div></div>
+    <div class="card"><div class="label">Approved</div><div class="value">%d</div></div>
+    <div class="card"><div class="label">Pending</div><div class="value">%d</div></div>
   </div>
 
   <table>
@@ -712,48 +670,146 @@ const reviewHTMLTemplate = `<!doctype html>
       </tr>
     </thead>
     <tbody>
-      {{range .Manifest.Entries}}
+      `, escapeReviewHTML(manifest.OutputDir), manifest.Summary.Total, manifest.Summary.Ready, manifest.Summary.MissingRaw, manifest.Summary.InvalidSize, manifest.Summary.Approved, manifest.Summary.PendingApproval)
+	for _, entry := range manifest.Entries {
+		fmt.Fprintf(&builder, `
       <tr>
-        <td><code>{{.ScreenshotID}}</code></td>
-        <td>{{if .Locale}}<code>{{.Locale}}</code>{{else}}<span class="missing">-</span>{{end}}</td>
-        <td>{{if .Device}}<code>{{.Device}}</code>{{else}}<span class="missing">-</span>{{end}}</td>
+        <td><code>%s</code></td>
+        <td>`, escapeReviewHTML(entry.ScreenshotID))
+		if entry.Locale != "" {
+			fmt.Fprintf(&builder, `<code>%s</code>`, escapeReviewHTML(entry.Locale))
+		} else {
+			builder.WriteString(`<span class="missing">-</span>`)
+		}
+		builder.WriteString(`</td>
+        <td>`)
+		if entry.Device != "" {
+			fmt.Fprintf(&builder, `<code>%s</code>`, escapeReviewHTML(entry.Device))
+		} else {
+			builder.WriteString(`<span class="missing">-</span>`)
+		}
+		builder.WriteString(`</td>
         <td>
-          {{if eq .Status "ready"}}<span class="status-ready">{{.Status}}</span>{{end}}
-          {{if eq .Status "missing_raw"}}<span class="status-missing">{{.Status}}</span>{{end}}
-          {{if eq .Status "invalid_size"}}<span class="status-invalid">{{.Status}}</span>{{end}}
-          {{if eq .Status "missing_raw_invalid_size"}}<span class="status-invalid">{{.Status}}</span>{{end}}
+          `)
+		if entry.Status == "ready" {
+			fmt.Fprintf(&builder, `<span class="status-ready">%s</span>`, escapeReviewHTML(entry.Status))
+		}
+		builder.WriteString(`
+          `)
+		if entry.Status == "missing_raw" {
+			fmt.Fprintf(&builder, `<span class="status-missing">%s</span>`, escapeReviewHTML(entry.Status))
+		}
+		builder.WriteString(`
+          `)
+		if entry.Status == "invalid_size" {
+			fmt.Fprintf(&builder, `<span class="status-invalid">%s</span>`, escapeReviewHTML(entry.Status))
+		}
+		builder.WriteString(`
+          `)
+		if entry.Status == "missing_raw_invalid_size" {
+			fmt.Fprintf(&builder, `<span class="status-invalid">%s</span>`, escapeReviewHTML(entry.Status))
+		}
+		builder.WriteString(`
         </td>
         <td>
-          {{if .Approved}}<span class="approval-approved">approved</span>{{else}}<span class="approval-pending">pending</span>{{end}}
+          `)
+		if entry.Approved {
+			builder.WriteString(`<span class="approval-approved">approved</span>`)
+		} else {
+			builder.WriteString(`<span class="approval-pending">pending</span>`)
+		}
+		fmt.Fprintf(&builder, `
         </td>
-        <td><code>{{.Width}}x{{.Height}}</code></td>
+        <td><code>%dx%d</code></td>
         <td>
-          {{if .DisplayTypes}}
-            {{range .DisplayTypes}}<code>{{.}}</code><br />{{end}}
-          {{else}}
+          `, entry.Width, entry.Height)
+		if len(entry.DisplayTypes) != 0 {
+			builder.WriteString(`
+            `)
+			for _, displayType := range entry.DisplayTypes {
+				fmt.Fprintf(&builder, `<code>%s</code><br />`, escapeReviewHTML(displayType))
+			}
+			builder.WriteString(`
+          `)
+		} else {
+			builder.WriteString(`
             <span class="missing">none</span>
-          {{end}}
+          `)
+		}
+		builder.WriteString(`
         </td>
         <td>
-          {{if .RawPath}}
-            <a href="{{fileURL .RawPath}}" target="_blank" rel="noopener">
-              <img class="shot" src="{{fileURL .RawPath}}" alt="raw {{.ScreenshotID}}" />
+          `)
+		if entry.RawPath != "" {
+			rawURL := escapeReviewURLAttr(localFileURL(entry.RawPath))
+			fmt.Fprintf(&builder, `
+            <a href="%s" target="_blank" rel="noopener">
+              <img class="shot" src="%s" alt="raw %s" />
             </a><br />
-            <code>{{.RawRelative}}</code>
-          {{else}}
+            <code>%s</code>
+          `, rawURL, rawURL, escapeReviewHTML(entry.ScreenshotID), escapeReviewHTML(entry.RawRelative))
+		} else {
+			builder.WriteString(`
             <span class="missing">missing</span>
-          {{end}}
+          `)
+		}
+		framedURL := escapeReviewURLAttr(localFileURL(entry.FramedPath))
+		fmt.Fprintf(&builder, `
         </td>
         <td>
-          <a href="{{fileURL .FramedPath}}" target="_blank" rel="noopener">
-            <img class="shot" src="{{fileURL .FramedPath}}" alt="framed {{.ScreenshotID}}" />
+          <a href="%s" target="_blank" rel="noopener">
+            <img class="shot" src="%s" alt="framed %s" />
           </a><br />
-          <code>{{.FramedRelative}}</code>
+          <code>%s</code>
         </td>
       </tr>
-      {{end}}
+      `, framedURL, framedURL, escapeReviewHTML(entry.ScreenshotID), escapeReviewHTML(entry.FramedRelative))
+	}
+	builder.WriteString(`
     </tbody>
   </table>
 </body>
 </html>
-`
+`)
+	return builder.String()
+}
+
+var reviewHTMLEscaper = strings.NewReplacer("+", "&#43;", "\x00", "\uFFFD")
+
+func escapeReviewHTML(s string) string {
+	return reviewHTMLEscaper.Replace(html.EscapeString(s))
+}
+
+func escapeReviewURLAttr(s string) string {
+	// Require a leading slash (including Windows UNC //server/share paths) to
+	// rule out URL schemes while preserving local and UNC file links.
+	if s != "" && (!strings.HasPrefix(s, "/") || strings.ContainsAny(s, "?#\\\t\r\n")) {
+		return "#ZgotmplZ"
+	}
+	return escapeReviewHTML(s)
+}
+
+func localFileURL(path string) string {
+	if strings.TrimSpace(path) == "" {
+		return ""
+	}
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return ""
+	}
+	// Use an absolute path-only URL for local image links.
+	return (&url.URL{
+		Path: pathOnlyURLPath(absolutePath),
+	}).String()
+}
+
+func pathOnlyURLPath(absolutePath string) string {
+	urlPath := filepath.ToSlash(absolutePath)
+	if len(urlPath) >= 3 && urlPath[1] == ':' && urlPath[2] == '/' {
+		first := urlPath[0]
+		if (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') {
+			return "/" + urlPath
+		}
+	}
+	return urlPath
+}
