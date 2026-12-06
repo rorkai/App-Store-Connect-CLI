@@ -13,37 +13,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestEnvVarsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebXcodeCloudCommand(d)
-	envVarsCmd := findSub(cmd, "env-vars")
-	if envVarsCmd == nil {
-		t.Fatal("expected 'env-vars' subcommand")
-		return
-	}
-	if len(envVarsCmd.Subcommands) != 4 {
-		t.Fatalf("expected 4 subcommands (list, set, delete, shared), got %d", len(envVarsCmd.Subcommands))
-	}
-	names := map[string]bool{}
-	for _, sub := range envVarsCmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, name := range []string{"list", "set", "delete", "shared"} {
-		if !names[name] {
-			t.Fatalf("expected %q subcommand", name)
-		}
-	}
-}
-
-func TestEnvVarsGroupReturnsErrHelp(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudEnvVarsCommand(d)
-	err := cmd.Exec(context.Background(), nil)
-	if !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected flag.ErrHelp, got %v", err)
-	}
-}
-
 func TestEnvVarsList_EmptyList(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })

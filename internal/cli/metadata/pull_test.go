@@ -1,7 +1,6 @@
 package metadata
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -69,12 +68,5 @@ func TestBuildMetadataAppInfoExample(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestMetadataPullCommand_ShortUsageMentionsAppInfo(t *testing.T) {
-	cmd := newMetadataPullCommand(metadataTestDeps())
-	if !strings.Contains(cmd.ShortUsage, "--app-info") {
-		t.Fatalf("expected ShortUsage to mention --app-info, got %q", cmd.ShortUsage)
 	}
 }

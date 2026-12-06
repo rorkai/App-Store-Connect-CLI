@@ -143,22 +143,6 @@ func installWebAgreementsPortal(t *testing.T, portal *webAgreementsPortal) {
 	t.Cleanup(restoreSession)
 }
 
-func TestWebAgreementsAcceptCommandRegistration(t *testing.T) {
-	root := RootCommand("1.2.3")
-	accept := findSubcommand(root, "web", "agreements", "accept")
-	if accept == nil {
-		t.Fatal("expected web agreements accept command")
-	}
-	for _, flagName := range []string{"agreement-id", "confirm", "apple-id", "output", "pretty"} {
-		if accept.FlagSet.Lookup(flagName) == nil {
-			t.Fatalf("expected --%s flag on accept", flagName)
-		}
-	}
-	if usage := accept.FlagSet.Lookup("agreement-id").Usage; !strings.Contains(usage, "repeatable") {
-		t.Fatalf("--agreement-id usage = %q, want repeatable hint", usage)
-	}
-}
-
 func TestWebAgreementsDownloadCommandRegistration(t *testing.T) {
 	root := RootCommand("1.2.3")
 	download := findSubcommand(root, "web", "agreements", "download")

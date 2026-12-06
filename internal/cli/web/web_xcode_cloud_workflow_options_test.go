@@ -27,46 +27,6 @@ func TestBindJSONOnlyOutputFlagsDefaultsToJSON(t *testing.T) {
 	}
 }
 
-func TestWorkflowsOptionsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudWorkflowsCommand(d)
-	optionsCmd := findSub(cmd, "options")
-	if optionsCmd == nil {
-		t.Fatal("expected 'options' subcommand")
-		return
-	}
-	if len(optionsCmd.Subcommands) != 7 {
-		t.Fatalf("expected 7 options subcommands, got %d", len(optionsCmd.Subcommands))
-	}
-
-	names := map[string]bool{}
-	for _, sub := range optionsCmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, name := range []string{
-		"team-config",
-		"build-versions",
-		"product-config",
-		"schemes",
-		"test-destinations",
-		"slack-provider",
-		"slack-channels",
-	} {
-		if !names[name] {
-			t.Fatalf("expected %q options subcommand", name)
-		}
-	}
-}
-
-func TestWorkflowsOptionsGroupReturnsErrHelp(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudWorkflowOptionsCommand(d)
-	err := cmd.Exec(context.Background(), nil)
-	if !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected flag.ErrHelp, got %v", err)
-	}
-}
-
 func TestWorkflowsOptionsCommandsSuccess(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })

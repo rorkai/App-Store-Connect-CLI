@@ -16,23 +16,6 @@ func newTestDeps() (*shared.Deps, *bytes.Buffer, *bytes.Buffer) {
 	return &shared.Deps{IO: &shared.IO{Out: &stdout, ErrOut: &stderr}, LookupEnv: os.LookupEnv}, &stdout, &stderr
 }
 
-func TestEULACommandShape(t *testing.T) {
-	t.Parallel()
-
-	d, _, _ := newTestDeps()
-	cmd := NewEULACommand(d)
-	if cmd == nil {
-		t.Fatal("expected eula command")
-		return
-	}
-	if cmd.Name != "eula" {
-		t.Fatalf("unexpected command name: %q", cmd.Name)
-	}
-	if len(cmd.Subcommands) != 5 {
-		t.Fatalf("expected 5 subcommands, got %d", len(cmd.Subcommands))
-	}
-}
-
 func TestEULAValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 

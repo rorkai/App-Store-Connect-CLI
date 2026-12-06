@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,66 +12,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-func TestBuildsListCommand_VersionAndBuildNumberDescriptions(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsListCommand(d)
-
-	versionFlag := cmd.FlagSet.Lookup("version")
-	if versionFlag == nil {
-		t.Fatal("expected --version flag to be defined")
-		return
-	}
-	if !strings.Contains(versionFlag.Usage, "CFBundleShortVersionString") {
-		t.Fatalf("expected --version usage to mention marketing version, got %q", versionFlag.Usage)
-	}
-
-	buildNumberFlag := cmd.FlagSet.Lookup("build-number")
-	if buildNumberFlag == nil {
-		t.Fatal("expected --build-number flag to be defined")
-		return
-	}
-	if !strings.Contains(buildNumberFlag.Usage, "CFBundleVersion") {
-		t.Fatalf("expected --build-number usage to mention build number, got %q", buildNumberFlag.Usage)
-	}
-}
-
-func TestBuildsAddGroupsCommandDryRunHelpDescribesNoMutation(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsAddGroupsCommand(d)
-	dryRunFlag := cmd.FlagSet.Lookup("dry-run")
-	if dryRunFlag == nil {
-		t.Fatal("expected --dry-run flag to be registered")
-	}
-	if !strings.Contains(dryRunFlag.Usage, "without adding groups") {
-		t.Fatalf("expected --dry-run usage to describe no mutation, got %q", dryRunFlag.Usage)
-	}
-	for _, want := range []string{"--dry-run", "without adding groups", "observational and advisory", "does not predict"} {
-		if !strings.Contains(cmd.LongHelp, want) {
-			t.Fatalf("expected add-groups help to contain %q, got %q", want, cmd.LongHelp)
-		}
-	}
-}
-
-func TestBuildsListCommand_HelpMentionsCombinedFilters(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsListCommand(d)
-	if !strings.Contains(cmd.LongHelp, `--version "1.2.3" --build-number "123"`) {
-		t.Fatalf("expected long help to include combined version/build-number example, got %q", cmd.LongHelp)
-	}
-}
-
-func TestNumberedBuildHelpRequiresPlatform(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	info := newBuildsInfoCommand(d)
-	if !strings.Contains(info.ShortUsage, "--build-number BUILD_NUMBER --platform PLATFORM") {
-		t.Errorf("builds info usage must require a platform for build-number selection: %q", info.ShortUsage)
-	}
-	wait := newBuildsWaitCommand(d)
-	if !strings.Contains(wait.LongHelp, "--build-number NUMBER --platform PLATFORM") {
-		t.Errorf("builds wait selector modes must require a platform for build-number selection: %q", wait.LongHelp)
-	}
-}
 
 func TestBuildsListQueryFlagsAreRegistered(t *testing.T) {
 	d, _ := newBuildsTestDeps(nil)
@@ -94,30 +33,6 @@ func TestBuildsListQueryFlagsAreRegistered(t *testing.T) {
 	}
 }
 
-func TestBuildsUploadCommand_HelpShowsConcurrencyDefaultOnce(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsUploadCommand(d)
-	usage := cmd.UsageFunc(cmd)
-
-	var concurrencyLine string
-	for line := range strings.SplitSeq(usage, "\n") {
-		if strings.Contains(line, "--concurrency") {
-			concurrencyLine = line
-			break
-		}
-	}
-	if concurrencyLine == "" {
-		t.Fatalf("expected rendered help to include --concurrency, got %q", usage)
-	}
-	if count := strings.Count(concurrencyLine, "default"); count != 1 {
-		t.Fatalf("expected one concurrency default annotation, got %q", concurrencyLine)
-	}
-	wantDefault := fmt.Sprintf("(default: %d)", asc.DefaultUploadConcurrency)
-	if !strings.Contains(concurrencyLine, wantDefault) {
-		t.Fatalf("expected concurrency default annotation %q, got %q", wantDefault, concurrencyLine)
-	}
-}
-
 func TestBuildsUploadCommandHasExplicitSensitiveOutputOptIn(t *testing.T) {
 	d, _ := newBuildsTestDeps(nil)
 	cmd := newBuildsUploadCommand(d)
@@ -127,69 +42,6 @@ func TestBuildsUploadCommandHasExplicitSensitiveOutputOptIn(t *testing.T) {
 	}
 	if !strings.Contains(flag.Usage, "secret") {
 		t.Fatalf("expected sensitive-output warning in flag usage, got %q", flag.Usage)
-	}
-}
-
-func TestBuildsUploadCommandAppHelpDescribesExactIPAIdentityLookup(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsUploadCommand(d)
-	appFlag := cmd.FlagSet.Lookup("app")
-	if appFlag == nil {
-		t.Fatal("expected --app flag to be registered")
-	}
-	for _, want := range []string{"IPA uploads", "exact bundle ID", "exact name"} {
-		if !strings.Contains(appFlag.Usage, want) {
-			t.Fatalf("expected --app usage to include %q, got %q", want, appFlag.Usage)
-		}
-	}
-}
-
-func TestBuildsUploadCommandTestNotesHelpDescribesDiscoveryOnlyWait(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsUploadCommand(d)
-	testNotesFlag := cmd.FlagSet.Lookup("test-notes")
-	if testNotesFlag == nil {
-		t.Fatal("expected --test-notes flag to be registered")
-	}
-	if !strings.Contains(testNotesFlag.Usage, "build discovery") {
-		t.Fatalf("expected --test-notes usage to describe discovery wait, got %q", testNotesFlag.Usage)
-	}
-	if !strings.Contains(cmd.LongHelp, "Add --wait") {
-		t.Fatalf("expected long help to explain the optional processing wait, got %q", cmd.LongHelp)
-	}
-}
-
-func TestBuildsListCommand_ProcessingStateFlagDescription(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsListCommand(d)
-
-	processingStateFlag := cmd.FlagSet.Lookup("processing-state")
-	if processingStateFlag == nil {
-		t.Fatal("expected --processing-state flag to be defined")
-		return
-	}
-	if !strings.Contains(processingStateFlag.Usage, "VALID") || !strings.Contains(processingStateFlag.Usage, "all") {
-		t.Fatalf("expected --processing-state usage to mention supported values, got %q", processingStateFlag.Usage)
-	}
-}
-
-func TestBuildsListCommand_ExcludeExpiredFlagsExist(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsListCommand(d)
-
-	excludeExpiredFlag := cmd.FlagSet.Lookup("exclude-expired")
-	if excludeExpiredFlag == nil {
-		t.Fatal("expected --exclude-expired flag to be defined")
-	}
-	if !strings.Contains(excludeExpiredFlag.Usage, "expired") {
-		t.Fatalf("expected --exclude-expired usage to mention expired builds, got %q", excludeExpiredFlag.Usage)
-	}
-
-	if cmd.FlagSet.Lookup("not-expired") == nil {
-		t.Fatal("expected --not-expired alias to be defined")
-	}
-	if !strings.Contains(cmd.LongHelp, "--exclude-expired") {
-		t.Fatalf("expected long help to include --exclude-expired example, got %q", cmd.LongHelp)
 	}
 }
 

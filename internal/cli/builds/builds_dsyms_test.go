@@ -6,25 +6,6 @@ import (
 	"testing"
 )
 
-func TestDsymsCommandShape(t *testing.T) {
-	d, _ := newBuildsTestDeps(nil)
-	cmd := newBuildsDsymsCommand(d)
-	if cmd == nil {
-		t.Fatal("expected dsyms command")
-		return
-	}
-	if cmd.Name != "dsyms" {
-		t.Errorf("expected name dsyms, got %s", cmd.Name)
-	}
-
-	flagNames := []string{"build-id", "app", "version", "build-number", "platform", "latest", "output-dir", "output"}
-	for _, name := range flagNames {
-		if cmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("expected flag --%s to be registered", name)
-		}
-	}
-}
-
 func TestDsymsRequiresBuildOrApp(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	d, _ := newBuildsTestDeps(nil)

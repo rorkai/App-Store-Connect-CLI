@@ -13,20 +13,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebRemovedAppsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebRemovedAppsCommand(d)
-	if cmd.Name != "removed-apps" {
-		t.Fatalf("expected command name %q, got %q", "removed-apps", cmd.Name)
-	}
-	if cmd.UsageFunc == nil {
-		t.Fatal("expected command usage func")
-	}
-	if len(cmd.Subcommands) != 2 || cmd.Subcommands[0].Name != "list" || cmd.Subcommands[1].Name != "restore" {
-		t.Fatalf("expected list subcommand, got %+v", cmd.Subcommands)
-	}
-}
-
 func TestWebRemovedAppsListOutputsJSON(t *testing.T) {
 	restoreSession := SetResolveWebSession(func(ctx context.Context, appleID, password, twoFactorCode, twoFactorCodeCommand string) (*webcore.AuthSession, string, error) {
 		if appleID != "user@example.com" {

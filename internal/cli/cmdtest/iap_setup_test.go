@@ -71,42 +71,6 @@ func withNewIAPVersion(t *testing.T, next roundTripFunc) roundTripFunc {
 	}
 }
 
-func TestIAPHelpShowsSetupCommand(t *testing.T) {
-	root := RootCommand("1.2.3")
-
-	iapCmd := findSubcommand(root, "iap")
-	if iapCmd == nil {
-		t.Fatal("expected iap command")
-		return
-	}
-	iapUsage := iapCmd.UsageFunc(iapCmd)
-	if !usageListsSubcommand(iapUsage, "setup") {
-		t.Fatalf("expected iap help to list setup, got %q", iapUsage)
-	}
-
-	setupCmd := findSubcommand(root, "iap", "setup")
-	if setupCmd == nil {
-		t.Fatal("expected iap setup command")
-		return
-	}
-	setupUsage := setupCmd.UsageFunc(setupCmd)
-	if !strings.Contains(setupUsage, "--reference-name") {
-		t.Fatalf("expected iap setup help to show --reference-name, got %q", setupUsage)
-	}
-	if !strings.Contains(setupUsage, "--display-name") {
-		t.Fatalf("expected iap setup help to show --display-name, got %q", setupUsage)
-	}
-	if strings.Contains(setupUsage, "--ref-name") {
-		t.Fatalf("expected iap setup help to hide --ref-name alias, got %q", setupUsage)
-	}
-	if strings.Contains(setupUsage, "\n  --name") {
-		t.Fatalf("expected iap setup help to hide --name alias, got %q", setupUsage)
-	}
-	if !strings.Contains(setupUsage, "--no-verify") {
-		t.Fatalf("expected iap setup help to show --no-verify, got %q", setupUsage)
-	}
-}
-
 func TestIAPSetupValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 

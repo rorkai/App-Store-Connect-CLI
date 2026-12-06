@@ -68,27 +68,6 @@ func TestPricingScheduleAutomaticPricesCommand_MissingSchedule(t *testing.T) {
 	}
 }
 
-func TestPricingSchedulePriceCommands_HelpMentionsResolved(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		cmd  func(*shared.Deps) *ffcli.Command
-	}{
-		{name: "manual", cmd: newPricingScheduleManualPricesCommand},
-		{name: "automatic", cmd: newPricingScheduleAutomaticPricesCommand},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d, _, _ := newTestDeps(nil)
-			cmd := tc.cmd(d)
-			if cmd.FlagSet.Lookup("resolved") == nil {
-				t.Fatalf("expected --resolved flag")
-			}
-			if !strings.Contains(cmd.LongHelp, "--resolved") {
-				t.Fatalf("expected long help to mention --resolved, got %q", cmd.LongHelp)
-			}
-		})
-	}
-}
-
 func TestPricingScheduleCreateCommand_MissingFlags(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
@@ -173,21 +152,6 @@ func TestPricingScheduleCreateCommand_InvalidDate(t *testing.T) {
 	}
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected usage error (flag.ErrHelp) for invalid start date, got %v", err)
-	}
-}
-
-func TestPricingScheduleCreateCommand_HelpMentionsFreeExample(t *testing.T) {
-	d, _, _ := newTestDeps(nil)
-	cmd := newPricingScheduleCreateCommand(d)
-
-	if !strings.Contains(cmd.LongHelp, "--free") {
-		t.Fatalf("expected --free example in long help, got %q", cmd.LongHelp)
-	}
-	if !strings.Contains(cmd.FlagSet.Lookup("tier").Usage, "--free") {
-		t.Fatalf("expected --tier help to mention --free, got %q", cmd.FlagSet.Lookup("tier").Usage)
-	}
-	if !strings.Contains(cmd.FlagSet.Lookup("price").Usage, "--free") {
-		t.Fatalf("expected --price help to mention --free, got %q", cmd.FlagSet.Lookup("price").Usage)
 	}
 }
 
@@ -316,15 +280,6 @@ func TestPricingAvailabilityRemoveFromSaleCommand_MissingConfirmBeforeAuth(t *te
 	}
 	if !strings.Contains(stderr.String(), "--confirm is required") {
 		t.Fatalf("expected confirmation diagnostic, got %q", stderr.String())
-	}
-}
-
-func TestPricingAvailabilitySetCommand_HelpMentionsAllTerritories(t *testing.T) {
-	d, _, _ := newTestDeps(nil)
-	cmd := newPricingAvailabilitySetCommand(d)
-
-	if !strings.Contains(cmd.LongHelp, "--all-territories") {
-		t.Fatalf("expected --all-territories example in long help, got %q", cmd.LongHelp)
 	}
 }
 

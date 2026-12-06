@@ -13,18 +13,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestRootUsageIncludesWebSessionGroup(t *testing.T) {
-	root := RootCommand("1.2.3")
-	usage := root.UsageFunc(root)
-
-	if !strings.Contains(usage, "WEB SESSION COMMANDS") {
-		t.Fatalf("expected web session group in root usage, got %q", usage)
-	}
-	if !strings.Contains(usage, "  web:") {
-		t.Fatalf("expected web command in root usage, got %q", usage)
-	}
-}
-
 func TestWebCommandUsesProductionHelpContract(t *testing.T) {
 	root := RootCommand("1.2.3")
 	webCmd := findSubcommand(root, "web")

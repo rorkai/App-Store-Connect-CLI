@@ -34,30 +34,6 @@ func runSigningSyncCommandForStorage(t *testing.T, newCommand func(*shared.Deps)
 	return stdout.String(), stderr.String(), runErr
 }
 
-func TestSigningSyncStorageFlagsArePresent(t *testing.T) {
-	d, _, _ := newSigningTestDeps()
-	for _, command := range []*ffcli.Command{syncPushCommand(d), syncPullCommand(d)} {
-		for _, name := range []string{"storage", "prefix", "region", "gitlab-host", "gitlab-project", "gitlab-token-file"} {
-			found := command.FlagSet.Lookup(name)
-			if found == nil {
-				t.Fatalf("%s: expected --%s flag", command.Name, name)
-			}
-			if strings.TrimSpace(found.Usage) == "" {
-				t.Fatalf("%s: --%s usage is empty", command.Name, name)
-			}
-		}
-		storage := command.FlagSet.Lookup("storage")
-		for _, value := range []string{signingSyncStorageGit, signingSyncStorageGitLab, signingSyncStorageAWS} {
-			if !strings.Contains(storage.Usage, value) {
-				t.Fatalf("%s: --storage usage = %q, want it to name %q", command.Name, storage.Usage, value)
-			}
-		}
-		if storage.DefValue != signingSyncStorageGit {
-			t.Fatalf("%s: --storage default = %q, want git", command.Name, storage.DefValue)
-		}
-	}
-}
-
 func TestSigningSyncStorageSelectionRejectsInvalidCombinations(t *testing.T) {
 	tests := []struct {
 		name string

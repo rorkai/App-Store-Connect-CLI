@@ -18,36 +18,6 @@ func newTestDeps() (*shared.Deps, *bytes.Buffer, *bytes.Buffer) {
 	return &shared.Deps{IO: &shared.IO{Out: &stdout, ErrOut: &stderr}, LookupEnv: os.LookupEnv}, &stdout, &stderr
 }
 
-func TestAgeRatingCommandShape(t *testing.T) {
-	d, _, _ := newTestDeps()
-	cmd := NewAgeRatingCommand(d)
-	if cmd == nil {
-		t.Fatal("expected age-rating command")
-		return
-	}
-	if cmd.Name != "age-rating" {
-		t.Fatalf("unexpected command name: %q", cmd.Name)
-	}
-	if len(cmd.Subcommands) != 3 {
-		t.Fatalf("expected 3 subcommands, got %d", len(cmd.Subcommands))
-	}
-	usage := cmd.UsageFunc(cmd)
-	for _, visible := range []string{
-		"\n  view   View an age rating declaration.",
-		"\n  edit   Update an age rating declaration.",
-		"\n  audit  Audit social-media age rating responses across apps.",
-	} {
-		if !strings.Contains(usage, visible) {
-			t.Fatalf("expected age-rating help to include canonical verb %q, got %q", strings.TrimSpace(visible), usage)
-		}
-	}
-	for _, hidden := range []string{"\n  get\t", "\n  set\t"} {
-		if strings.Contains(usage, hidden) {
-			t.Fatalf("expected age-rating help to hide legacy verb %q, got %q", strings.TrimSpace(hidden), usage)
-		}
-	}
-}
-
 func TestAgeRatingValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 

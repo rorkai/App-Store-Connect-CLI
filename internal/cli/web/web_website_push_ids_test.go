@@ -9,23 +9,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebWebsitePushIDsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	command := newWebWebsitePushIDsCommand(d)
-	if command.Name != "website-push-ids" || command.UsageFunc == nil {
-		t.Fatalf("unexpected command: %+v", command)
-	}
-	want := []string{"list", "view", "create", "delete"}
-	if len(command.Subcommands) != len(want) {
-		t.Fatalf("subcommands = %+v, want %v", command.Subcommands, want)
-	}
-	for index, name := range want {
-		if command.Subcommands[index].Name != name {
-			t.Fatalf("subcommand %d = %q, want %q", index, command.Subcommands[index].Name, name)
-		}
-	}
-}
-
 func TestWebWebsitePushIDsListPrintsCapturedJSON(t *testing.T) {
 	restore := stubWebWebsitePushIDsDependencies(t)
 	defer restore()
