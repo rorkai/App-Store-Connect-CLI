@@ -9,16 +9,12 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 )
 
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
 var kebabCaseFlagName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 	t.Parallel()
-
-	// Existing intentional short/non-kebab flags allowlisted so no new ones slip in.
-	allowedShortFlags := map[string]bool{
-		"h": true,
-		"v": true,
-	}
 
 	var (
 		nilUsage         []string
@@ -45,7 +41,7 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 		if cmd.UsageFunc == nil {
 			nilUsage = append(nilUsage, fullPath)
 		} else {
-			usage := cmd.UsageFunc(cmd)
+			usage := ansiEscape.ReplaceAllString(cmd.UsageFunc(cmd), "")
 			if strings.Count(usage, "\nSUBCOMMANDS\n") > 1 {
 				duplicateSubs = append(duplicateSubs, fullPath)
 			}
@@ -56,10 +52,7 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 				if strings.TrimSpace(f.Usage) == "" {
 					emptyFlagUsage = append(emptyFlagUsage, fullPath+" --"+f.Name)
 				}
-				if len(f.Name) == 1 && !allowedShortFlags[f.Name] {
-					nonLongFormFlags = append(nonLongFormFlags, fullPath+" -"+f.Name)
-				}
-				if len(f.Name) > 1 && !kebabCaseFlagName.MatchString(f.Name) {
+				if len(f.Name) == 1 || !kebabCaseFlagName.MatchString(f.Name) {
 					nonLongFormFlags = append(nonLongFormFlags, fullPath+" --"+f.Name)
 				}
 			})

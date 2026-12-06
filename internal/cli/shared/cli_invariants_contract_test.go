@@ -47,7 +47,6 @@ func TestCLIAndASCInvariantsContract(t *testing.T) {
 
 			fmtName := importName(file, "fmt")
 			osName := importName(file, "os")
-			flagName := importName(file, "flag")
 
 			ast.Inspect(file, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
@@ -72,7 +71,7 @@ func TestCLIAndASCInvariantsContract(t *testing.T) {
 					processWrites = append(processWrites, loc)
 				case isPackageSelector(sel, fmtName, "Fprint", "Fprintf", "Fprintln") && len(call.Args) > 0 && isProcessStream(call.Args[0], osName):
 					processWrites = append(processWrites, loc)
-				case sel.Sel.Name == "Usage" && len(call.Args) == 0 && isFlagSet(sel.X, flagName):
+				case sel.Sel.Name == "Usage" && len(call.Args) == 0:
 					manualUsageCalls = append(manualUsageCalls, loc)
 				}
 				return true
@@ -143,54 +142,4 @@ func isProcessStream(expr ast.Expr, osName string) bool {
 	ident, ok := sel.X.(*ast.Ident)
 	return ok && osName != "" && ident.Name == osName && ident.Obj == nil &&
 		(sel.Sel.Name == "Stdout" || sel.Sel.Name == "Stderr")
-}
-
-// isFlagSet reports whether expr is a *flag.FlagSet: a .FlagSet field, or a
-// local declared as one or assigned from flag.NewFlagSet.
-func isFlagSet(expr ast.Expr, flagName string) bool {
-	switch x := expr.(type) {
-	case *ast.SelectorExpr:
-		return x.Sel.Name == "FlagSet"
-	case *ast.Ident:
-		if x.Obj == nil {
-			return false
-		}
-		switch decl := x.Obj.Decl.(type) {
-		case *ast.Field:
-			return isFlagSetType(decl.Type, flagName)
-		case *ast.ValueSpec:
-			if decl.Type != nil {
-				return isFlagSetType(decl.Type, flagName)
-			}
-			for _, value := range decl.Values {
-				if isNewFlagSetCall(value, flagName) {
-					return true
-				}
-			}
-		case *ast.AssignStmt:
-			for _, value := range decl.Rhs {
-				if isNewFlagSetCall(value, flagName) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func isFlagSetType(expr ast.Expr, flagName string) bool {
-	if star, ok := expr.(*ast.StarExpr); ok {
-		expr = star.X
-	}
-	sel, ok := expr.(*ast.SelectorExpr)
-	return ok && isPackageSelector(sel, flagName, "FlagSet")
-}
-
-func isNewFlagSetCall(expr ast.Expr, flagName string) bool {
-	call, ok := expr.(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	return ok && isPackageSelector(sel, flagName, "NewFlagSet")
 }
