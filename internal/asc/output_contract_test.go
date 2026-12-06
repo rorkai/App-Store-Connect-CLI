@@ -7,11 +7,14 @@ import (
 	"go/token"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 )
+
+var camelCaseJSONKey = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
 
 func TestOutputStructsUseCamelCaseJSONTags(t *testing.T) {
 	t.Parallel()
@@ -65,9 +68,9 @@ func TestOutputStructsUseCamelCaseJSONTags(t *testing.T) {
 						continue
 					}
 					key := strings.Split(jsonTag, ",")[0]
-					if strings.Contains(key, "_") {
+					if key != "" && !camelCaseJSONKey.MatchString(key) {
 						pos := fset.Position(field.Pos())
-						violations = append(violations, fmt.Sprintf("%s:%d: %s field uses snake_case json tag %q", name, pos.Line, ts.Name.Name, key))
+						violations = append(violations, fmt.Sprintf("%s:%d: %s field json tag %q is not camelCase", name, pos.Line, ts.Name.Name, key))
 					}
 				}
 			}

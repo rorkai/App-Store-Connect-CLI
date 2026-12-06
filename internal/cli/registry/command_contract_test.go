@@ -2,11 +2,14 @@ package registry
 
 import (
 	"flag"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 )
+
+var kebabCaseFlagName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 	t.Parallel()
@@ -56,7 +59,7 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 				if len(f.Name) == 1 && !allowedShortFlags[f.Name] {
 					nonLongFormFlags = append(nonLongFormFlags, fullPath+" -"+f.Name)
 				}
-				if strings.Contains(f.Name, "_") {
+				if len(f.Name) > 1 && !kebabCaseFlagName.MatchString(f.Name) {
 					nonLongFormFlags = append(nonLongFormFlags, fullPath+" --"+f.Name)
 				}
 			})
