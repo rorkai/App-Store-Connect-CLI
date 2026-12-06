@@ -238,7 +238,7 @@ func newSubscriptionsVersionImagesUploadCommand(d *shared.Deps) *ffcli.Command {
 			if pathValue == "" {
 				return d.RequiredFlag("--file")
 			}
-			file, info, err := openSubscriptionImageFile(pathValue)
+			file, info, err := shared.OpenValidatedImageFile(pathValue)
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images upload: %w", err)
 			}

@@ -62,7 +62,11 @@ func TestApplyDeveloperCapabilityAssociations(t *testing.T) {
 			}
 		})
 	}
-	if err := validateDeveloperCapabilityAssociations(metadata, developerResource{}); err == nil || !strings.Contains(err.Error(), `association "associatedBundleIds" requires at least 1 resource`) {
+	definitions, err := developerCapabilityAssociationDefinitions(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateDeveloperCapabilityAssociationValues(definitions, developerResource{}); err == nil || !strings.Contains(err.Error(), `association "associatedBundleIds" requires at least 1 resource`) {
 		t.Fatalf("missing required association error = %v", err)
 	}
 }
@@ -96,7 +100,11 @@ func TestDeveloperCapabilityAssociationsRespectRelationshipShape(t *testing.T) {
 		t.Fatalf("null relationship shape error = %v", err)
 	}
 	current.Relationships["futureParentBundleId"] = json.RawMessage(`{"data":{"type":"wrong","id":"old-parent"}}`)
-	if err := validateDeveloperCapabilityAssociations(metadata, current); err == nil || !strings.Contains(err.Error(), `expected resource type "bundleIds"`) {
+	definitions, err := developerCapabilityAssociationDefinitions(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateDeveloperCapabilityAssociationValues(definitions, current); err == nil || !strings.Contains(err.Error(), `expected resource type "bundleIds"`) {
 		t.Fatalf("wrong association type error = %v", err)
 	}
 }

@@ -71,7 +71,7 @@ Examples:
 			}
 
 			versionValue := strings.TrimSpace(*version)
-			if versionValue == "" && flagProvided(fs, "version") {
+			if versionValue == "" && shared.FlagProvided(fs, "version") {
 				return d.UsageErrorf("builds expire-all: --version must not be empty")
 			}
 
@@ -291,16 +291,6 @@ func fetchBuildExpireAllCandidates(
 	}
 
 	return builds.Data, nil
-}
-
-func flagProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	return provided
 }
 
 func buildExpireAllItem(candidate buildExpireCandidate) asc.BuildExpireAllItem {

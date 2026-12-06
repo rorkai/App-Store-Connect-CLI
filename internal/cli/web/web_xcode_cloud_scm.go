@@ -190,9 +190,9 @@ func ciScmProviderRows(result []webcore.CIScmProvider) [][]string {
 	rows := make([][]string, 0, len(result))
 	for _, provider := range result {
 		rows = append(rows, []string{
-			valueOrNA(provider.ID),
-			valueOrNA(provider.Provider),
-			valueOrNA(provider.ProviderDisplayName),
+			shared.OrNA(provider.ID),
+			shared.OrNA(provider.Provider),
+			shared.OrNA(provider.ProviderDisplayName),
 			formatCIScmBool(provider.IsRegistered),
 			formatCIScmBool(provider.IsUserConnected),
 		})
@@ -216,11 +216,11 @@ func ciScmConnectionStatusHeaders() []string {
 
 func ciScmConnectionStatusRows(result *webcore.CIScmConnectionStatus, providerID string) [][]string {
 	if result == nil {
-		return [][]string{{valueOrNA(providerID), "unknown"}}
+		return [][]string{{shared.OrNA(providerID), "unknown"}}
 	}
 	return [][]string{{
-		valueOrNA(providerID),
-		valueOrNA(result.Status),
+		shared.OrNA(providerID),
+		shared.OrNA(result.Status),
 	}}
 }
 

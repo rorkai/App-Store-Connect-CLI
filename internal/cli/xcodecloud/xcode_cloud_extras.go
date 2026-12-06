@@ -362,7 +362,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 	if err != nil {
 		return d.UsageErrorf("xcode-cloud products: %v", err)
 	}
-	if flagProvided(flags.flagSet, "primary-repositories-limit") && (*flags.primaryRepositoriesLimit < 1 || *flags.primaryRepositoriesLimit > 50) {
+	if shared.FlagProvided(flags.flagSet, "primary-repositories-limit") && (*flags.primaryRepositoriesLimit < 1 || *flags.primaryRepositoriesLimit > 50) {
 		return d.UsageError("xcode-cloud products: --primary-repositories-limit must be between 1 and 50")
 	}
 	if len(appFields) > 0 && !shared.HasInclude(include, "app") {

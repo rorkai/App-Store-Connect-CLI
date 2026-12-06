@@ -344,7 +344,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if flagProvided(fs, "password") {
+			if shared.FlagProvided(fs, "password") {
 				return shared.WithDiagnostic(d.UsageErrorf(
 					"`--password` was removed in 6.0.0; run `asc web auth login --apple-id EMAIL` once and rerun without it to reuse the cached web session, or set `%s` for unattended sign-in",
 					webPasswordEnv,

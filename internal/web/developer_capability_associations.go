@@ -91,14 +91,6 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 	return capability, validateDeveloperCapabilityAssociationValues(definitions, capability)
 }
 
-func validateDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAttributes, capability developerResource) error {
-	definitions, err := developerCapabilityAssociationDefinitions(metadata)
-	if err != nil {
-		return err
-	}
-	return validateDeveloperCapabilityAssociationValues(definitions, capability)
-}
-
 func validateDeveloperCapabilityAssociationValues(definitions map[string]developerCapabilityAssociation, capability developerResource) error {
 	for name, definition := range definitions {
 		resources, _, err := developerCapabilityAssociationResources(capability.Relationships[name])

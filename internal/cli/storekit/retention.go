@@ -465,7 +465,7 @@ func performanceStartCommand(d *shared.Deps) *ffcli.Command {
 		if err := requireFlag(d, "--original-transaction-id", *originalTransactionID); err != nil {
 			return err
 		}
-		if !*wait && flagWasSet(fs, "interval", "timeout") {
+		if !*wait && shared.FlagProvided(fs, "interval", "timeout") {
 			return d.UsageError("--interval and --timeout require --wait")
 		}
 		if *wait {

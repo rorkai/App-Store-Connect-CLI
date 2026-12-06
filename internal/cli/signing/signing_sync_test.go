@@ -19,6 +19,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	signingpkg "github.com/rudrankriyam/App-Store-Connect-CLI/internal/signing"
 )
 
@@ -1327,4 +1328,44 @@ func TestWriteDecryptedOutputFileRejectsSymlinkTarget(t *testing.T) {
 	if string(got) != "original" {
 		t.Fatalf("did not expect write through symlink target, got %q", got)
 	}
+}
+
+func prepareDecryptedSigningFiles(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password, outDir string) ([]decryptedSigningFile, error) {
+	root, err := rootfs.New(outDir)
+	if err != nil {
+		return nil, fmt.Errorf("create output root: %w", err)
+	}
+	defer root.Close()
+	decrypted, err := decryptAndValidateSigningFiles(d, store, encryptedFiles, password)
+	if err != nil {
+		return nil, err
+	}
+	if err := preflightSigningPullFilesInRoot(root, decrypted); err != nil {
+		return nil, err
+	}
+	return decrypted, nil
+}
+
+func writeDecryptedOutputFile(outDir, relPath string, plaintext []byte, sensitive bool) error {
+	root, err := rootfs.New(outDir)
+	if err != nil {
+		return fmt.Errorf("create output root: %w", err)
+	}
+	defer root.Close()
+	return writeDecryptedOutputFileInRoot(root, relPath, plaintext, sensitive)
+}
+
+func preflightSigningPullFiles(outputDir string, files []decryptedSigningFile) error {
+	root, err := rootfs.New(outputDir)
+	if err != nil {
+		return fmt.Errorf("create output root: %w", err)
+	}
+	defer root.Close()
+	return preflightSigningPullFilesInRoot(root, files)
+}
+
+func preflightSigningAssetDestinations(store *signingpkg.GitStore, plan profileCreatePlan, profileType string) error {
+	profileExtension := shared.ProvisioningProfileExtension("", profileType)
+	profilePath := filepath.Join("profiles", profileDirectoryName(profileType), safeFileName(plan.ProfileName, "profile")+profileExtension)
+	return preflightSigningAssetDestinationsForProfile(store, plan, profileType, profilePath)
 }

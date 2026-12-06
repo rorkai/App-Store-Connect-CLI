@@ -128,7 +128,7 @@ func TestPublishLocalBuildGeneratesExportOptionsAfterArchive(t *testing.T) {
 	artifactsDir := t.TempDir()
 	archivePath := filepath.Join(artifactsDir, "Demo-IOS-1.2.3-42.xcarchive")
 	ipaPath := filepath.Join(artifactsDir, "Demo-IOS-1.2.3-42.ipa")
-	deterministicPath := localxcode.DefaultExportOptionsPathForArchive(archivePath)
+	deterministicPath := strings.TrimSuffix(archivePath, filepath.Ext(archivePath)) + "-ExportOptions.plist"
 	deterministicContents := []byte("pre-existing archive-adjacent options\n")
 	if err := os.WriteFile(deterministicPath, deterministicContents, 0o600); err != nil {
 		t.Fatalf("write deterministic export options: %v", err)

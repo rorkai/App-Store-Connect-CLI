@@ -80,6 +80,14 @@ func jsonResponse(status int, body string) *http.Response {
 
 // --- resolvePublishBetaGroupIDsFromList (pure unit tests) ------------------
 
+func resolvePublishBetaGroupIDsFromList(inputGroups []string, groups *asc.BetaGroupsResponse) ([]string, error) {
+	resolvedGroups, err := shared.ResolveBetaGroupsFromList(inputGroups, groups, shared.ResolveBetaGroupsOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return resolvedPublishBetaGroupIDs(resolvedGroups), nil
+}
+
 func TestResolvePublishBetaGroupIDsFromList_ResolvesByNameAndID(t *testing.T) {
 	groups := &asc.BetaGroupsResponse{
 		Data: []asc.Resource[asc.BetaGroupAttributes]{
@@ -404,7 +412,7 @@ func TestListAllPublishBetaGroups_SinglePage(t *testing.T) {
 		t.Fatalf("shared.GetASCClient: %v", err)
 	}
 
-	resp, err := listAllPublishBetaGroups(context.Background(), client, "APP1")
+	resp, err := shared.ListAllBetaGroups(context.Background(), client, "APP1")
 	if err != nil {
 		t.Fatalf("listAllPublishBetaGroups() error = %v", err)
 	}
@@ -455,7 +463,7 @@ func TestListAllPublishBetaGroups_Paginated(t *testing.T) {
 		t.Fatalf("shared.GetASCClient: %v", err)
 	}
 
-	resp, err := listAllPublishBetaGroups(context.Background(), client, "APP1")
+	resp, err := shared.ListAllBetaGroups(context.Background(), client, "APP1")
 	if err != nil {
 		t.Fatalf("listAllPublishBetaGroups() error = %v", err)
 	}
@@ -502,7 +510,7 @@ func TestListAllPublishBetaGroups_PaginationAPIError(t *testing.T) {
 		t.Fatalf("shared.GetASCClient: %v", err)
 	}
 
-	_, err = listAllPublishBetaGroups(context.Background(), client, "APP1")
+	_, err = shared.ListAllBetaGroups(context.Background(), client, "APP1")
 	if err == nil {
 		t.Fatal("expected error from second page failure")
 	}

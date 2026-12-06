@@ -259,7 +259,7 @@ Examples:
 			payload, err := buildCiWorkflowDuplicatePayload(source, ciWorkflowDuplicateOptions{
 				name:             nameValue,
 				description:      *description,
-				overrideDescr:    flagProvided(fs, "description"),
+				overrideDescr:    shared.FlagProvided(fs, "description"),
 				enabled:          *enabled,
 				sourceWorkflowID: idValue,
 			})

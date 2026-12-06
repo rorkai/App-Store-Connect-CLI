@@ -15,14 +15,6 @@ const (
 // DeviceConnectionType represents the network connection type.
 type DeviceConnectionType string
 
-const (
-	DeviceConnectionTypeWiFi       DeviceConnectionType = "WIFI"
-	DeviceConnectionTypeMobileData DeviceConnectionType = "MOBILE_DATA"
-	DeviceConnectionTypeWire       DeviceConnectionType = "WIRE"
-	DeviceConnectionTypeUnknown    DeviceConnectionType = "UNKNOWN"
-	DeviceConnectionTypeNone       DeviceConnectionType = "NONE"
-)
-
 // DeviceFamilyOsVersionFilter represents device family OS constraints.
 type DeviceFamilyOsVersionFilter struct {
 	DeviceFamily       DeviceFamily `json:"deviceFamily,omitempty"`
@@ -32,12 +24,6 @@ type DeviceFamilyOsVersionFilter struct {
 
 // AccessibilityDeclarationState represents the publishing state of a declaration.
 type AccessibilityDeclarationState string
-
-const (
-	AccessibilityDeclarationStateDraft     AccessibilityDeclarationState = "DRAFT"
-	AccessibilityDeclarationStatePublished AccessibilityDeclarationState = "PUBLISHED"
-	AccessibilityDeclarationStateReplaced  AccessibilityDeclarationState = "REPLACED"
-)
 
 // AccessibilityDeclarationAttributes describes accessibility declaration attributes.
 type AccessibilityDeclarationAttributes struct {

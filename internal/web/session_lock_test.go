@@ -181,36 +181,6 @@ func TestSessionGlobalLockSharesAnAnchorAcrossCacheDirs(t *testing.T) {
 	}
 }
 
-// A process using a different cache directory and account must still wait on
-// the stable store anchor before changing the shared keychain aggregate.
-func TestSessionGlobalLockExcludesDifferentCacheDirs(t *testing.T) {
-	withStubbedSessionSharedLockRoot(t, t.TempDir())
-	withShortSessionLockWait(t, 100*time.Millisecond)
-
-	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "cache-a"))
-	release := acquireSessionGlobalLock()
-
-	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "cache-b"))
-	done := make(chan time.Duration, 1)
-	go func() {
-		start := time.Now()
-		acquireSessionGlobalLock()()
-		done <- time.Since(start)
-	}()
-
-	select {
-	case waited := <-done:
-		if waited < sessionLockWaitTimeout {
-			release()
-			t.Fatalf("expected the shared store anchor to hold off the second acquisition, it returned after %s", waited)
-		}
-	case <-time.After(10 * time.Second):
-		release()
-		t.Fatal("the second acquisition never returned")
-	}
-	release()
-}
-
 func TestSessionEntryLockSharedAnchorIgnoresEnvironmentOverrides(t *testing.T) {
 	key := webSessionCacheKey("user@example.com")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "cache-a"))

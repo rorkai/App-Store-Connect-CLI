@@ -134,10 +134,19 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 			if len(graph.Data) != 2 || graph.Data[0].ID != "icloud-1" || graph.Data[1].ID != "" {
 				t.Fatalf("expected preserved iCloud and new capability, got %+v", graph.Data)
 			}
-			if !developerCapabilityResourceSettingsApplied(graph.Data[0], []BundleIDCapabilitySetting{{Key: "ICLOUD_VERSION"}}) {
+			checkSettingsApplied := func(capability developerResource, requested []BundleIDCapabilitySetting) bool {
+				var attributes struct {
+					Settings json.RawMessage `json:"settings"`
+				}
+				if err := json.Unmarshal(capability.Attributes, &attributes); err != nil {
+					return false
+				}
+				return requestedSettingsApplied(requested, attributes.Settings)
+			}
+			if !checkSettingsApplied(graph.Data[0], []BundleIDCapabilitySetting{{Key: "ICLOUD_VERSION"}}) {
 				t.Fatal("target settings replaced unrelated iCloud settings")
 			}
-			if tc.settings != nil && !developerCapabilityResourceSettingsApplied(graph.Data[1], tc.settings) {
+			if tc.settings != nil && !checkSettingsApplied(graph.Data[1], tc.settings) {
 				t.Fatal("requested settings missing from target capability")
 			}
 			if tc.associations != nil {

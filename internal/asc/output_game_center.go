@@ -70,40 +70,25 @@ func gameCenterLeaderboardLocalizationsRows(resp *GameCenterLeaderboardLocalizat
 	return headers, rows
 }
 
-func gameCenterLeaderboardReleasesRows(resp *GameCenterLeaderboardReleasesResponse) ([]string, [][]string) {
+func gameCenterLiveReleasesRows[T any](items []Resource[T], isLive func(T) bool) ([]string, [][]string) {
 	headers := []string{"ID", "Live"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%t", item.Attributes.Live),
-		})
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		rows = append(rows, []string{item.ID, fmt.Sprintf("%t", isLive(item.Attributes))})
 	}
 	return headers, rows
+}
+
+func gameCenterLeaderboardReleasesRows(resp *GameCenterLeaderboardReleasesResponse) ([]string, [][]string) {
+	return gameCenterLiveReleasesRows(resp.Data, func(a GameCenterLeaderboardReleaseAttributes) bool { return a.Live })
 }
 
 func gameCenterAchievementReleasesRows(resp *GameCenterAchievementReleasesResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Live"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%t", item.Attributes.Live),
-		})
-	}
-	return headers, rows
+	return gameCenterLiveReleasesRows(resp.Data, func(a GameCenterAchievementReleaseAttributes) bool { return a.Live })
 }
 
 func gameCenterLeaderboardSetReleasesRows(resp *GameCenterLeaderboardSetReleasesResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Live"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%t", item.Attributes.Live),
-		})
-	}
-	return headers, rows
+	return gameCenterLiveReleasesRows(resp.Data, func(a GameCenterLeaderboardSetReleaseAttributes) bool { return a.Live })
 }
 
 func gameCenterLeaderboardSetLocalizationsRows(resp *GameCenterLeaderboardSetLocalizationsResponse) ([]string, [][]string) {
@@ -134,43 +119,29 @@ func gameCenterAchievementLocalizationsRows(resp *GameCenterAchievementLocalizat
 	return headers, rows
 }
 
-func gameCenterLeaderboardImageUploadResultRows(result *GameCenterLeaderboardImageUploadResult) ([]string, [][]string) {
-	headers := []string{"ID", "Localization ID", "File Name", "File Size", "Delivery State", "Uploaded"}
+func gameCenterImageUploadRows(id, targetHeader, targetID, fileName string, fileSize int64, deliveryState string, uploaded bool) ([]string, [][]string) {
+	headers := []string{"ID", targetHeader, "File Name", "File Size", "Delivery State", "Uploaded"}
 	rows := [][]string{{
-		result.ID,
-		result.LocalizationID,
-		result.FileName,
-		fmt.Sprintf("%d", result.FileSize),
-		result.AssetDeliveryState,
-		fmt.Sprintf("%t", result.Uploaded),
+		id,
+		targetID,
+		fileName,
+		fmt.Sprintf("%d", fileSize),
+		deliveryState,
+		fmt.Sprintf("%t", uploaded),
 	}}
 	return headers, rows
+}
+
+func gameCenterLeaderboardImageUploadResultRows(result *GameCenterLeaderboardImageUploadResult) ([]string, [][]string) {
+	return gameCenterImageUploadRows(result.ID, "Localization ID", result.LocalizationID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func gameCenterAchievementImageUploadResultRows(result *GameCenterAchievementImageUploadResult) ([]string, [][]string) {
-	headers := []string{"ID", "Localization ID", "File Name", "File Size", "Delivery State", "Uploaded"}
-	rows := [][]string{{
-		result.ID,
-		result.LocalizationID,
-		result.FileName,
-		fmt.Sprintf("%d", result.FileSize),
-		result.AssetDeliveryState,
-		fmt.Sprintf("%t", result.Uploaded),
-	}}
-	return headers, rows
+	return gameCenterImageUploadRows(result.ID, "Localization ID", result.LocalizationID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func gameCenterLeaderboardSetImageUploadResultRows(result *GameCenterLeaderboardSetImageUploadResult) ([]string, [][]string) {
-	headers := []string{"ID", "Localization ID", "File Name", "File Size", "Delivery State", "Uploaded"}
-	rows := [][]string{{
-		result.ID,
-		result.LocalizationID,
-		result.FileName,
-		fmt.Sprintf("%d", result.FileSize),
-		result.AssetDeliveryState,
-		fmt.Sprintf("%t", result.Uploaded),
-	}}
-	return headers, rows
+	return gameCenterImageUploadRows(result.ID, "Localization ID", result.LocalizationID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func gameCenterChallengesRows(resp *GameCenterChallengesResponse) ([]string, [][]string) {
@@ -189,88 +160,74 @@ func gameCenterChallengesRows(resp *GameCenterChallengesResponse) ([]string, [][
 	return headers, rows
 }
 
-func gameCenterAchievementVersionsRows(resp *GameCenterAchievementVersionsResponse) ([]string, [][]string) {
+func gameCenterVersionRows[T any](items []Resource[T], fields func(T) (int, GameCenterVersionState)) ([]string, [][]string) {
 	headers := []string{"ID", "Version", "State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
-			string(item.Attributes.State),
-		})
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		version, state := fields(item.Attributes)
+		rows = append(rows, []string{item.ID, fmt.Sprintf("%d", version), string(state)})
 	}
 	return headers, rows
+}
+
+func gameCenterAchievementVersionsRows(resp *GameCenterAchievementVersionsResponse) ([]string, [][]string) {
+	return gameCenterVersionRows(resp.Data, func(a GameCenterAchievementVersionV2Attributes) (int, GameCenterVersionState) {
+		return a.Version, a.State
+	})
 }
 
 func gameCenterLeaderboardVersionsRows(resp *GameCenterLeaderboardVersionsResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Version", "State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
-			string(item.Attributes.State),
-		})
-	}
-	return headers, rows
+	return gameCenterVersionRows(resp.Data, func(a GameCenterLeaderboardVersionV2Attributes) (int, GameCenterVersionState) {
+		return a.Version, a.State
+	})
 }
 
 func gameCenterLeaderboardSetVersionsRows(resp *GameCenterLeaderboardSetVersionsResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Version", "State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
-			string(item.Attributes.State),
-		})
-	}
-	return headers, rows
+	return gameCenterVersionRows(resp.Data, func(a GameCenterLeaderboardSetVersionV2Attributes) (int, GameCenterVersionState) {
+		return a.Version, a.State
+	})
 }
 
 func gameCenterChallengeVersionsRows(resp *GameCenterChallengeVersionsResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Version", "State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			fmt.Sprintf("%d", item.Attributes.Version),
-			string(item.Attributes.State),
-		})
+	return gameCenterVersionRows(resp.Data, func(a GameCenterChallengeVersionAttributes) (int, GameCenterVersionState) {
+		return a.Version, a.State
+	})
+}
+
+func localeNameDescriptionRows[T any](items []Resource[T], fields func(T) (locale, name, description string)) ([]string, [][]string) {
+	headers := []string{"ID", "Locale", "Name", "Description"}
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		locale, name, description := fields(item.Attributes)
+		rows = append(rows, []string{item.ID, locale, compactWhitespace(name), compactWhitespace(description)})
 	}
 	return headers, rows
 }
 
 func gameCenterChallengeLocalizationsRows(resp *GameCenterChallengeLocalizationsResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Locale", "Name", "Description"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			item.Attributes.Locale,
-			compactWhitespace(item.Attributes.Name),
-			compactWhitespace(item.Attributes.Description),
-		})
+	return localeNameDescriptionRows(resp.Data, func(a GameCenterChallengeLocalizationAttributes) (string, string, string) {
+		return a.Locale, a.Name, a.Description
+	})
+}
+
+func gameCenterImagesCollectionRows[T any](items []Resource[T], fields func(T) (fileName string, fileSize int64, deliveryState *AssetDeliveryState)) ([]string, [][]string) {
+	headers := []string{"ID", "File Name", "File Size", "Delivery State"}
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		fileName, fileSize, deliveryState := fields(item.Attributes)
+		state := ""
+		if deliveryState != nil {
+			state = deliveryState.State
+		}
+		rows = append(rows, []string{item.ID, fileName, fmt.Sprintf("%d", fileSize), state})
 	}
 	return headers, rows
 }
 
 func gameCenterChallengeImagesRows(resp *GameCenterChallengeImagesResponse) ([]string, [][]string) {
-	headers := []string{"ID", "File Name", "File Size", "Delivery State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		state := ""
-		if item.Attributes.AssetDeliveryState != nil {
-			state = item.Attributes.AssetDeliveryState.State
-		}
-		rows = append(rows, []string{
-			item.ID,
-			item.Attributes.FileName,
-			fmt.Sprintf("%d", item.Attributes.FileSize),
-			state,
-		})
-	}
-	return headers, rows
+	return gameCenterImagesCollectionRows(resp.Data, func(a GameCenterChallengeImageAttributes) (string, int64, *AssetDeliveryState) {
+		return a.FileName, a.FileSize, a.AssetDeliveryState
+	})
 }
 
 func gameCenterChallengeImageUploadResultRows(result *GameCenterChallengeImageUploadResult) ([]string, [][]string) {
@@ -278,25 +235,20 @@ func gameCenterChallengeImageUploadResultRows(result *GameCenterChallengeImageUp
 	if result.VersionID != "" {
 		targetHeader, targetID = "Version ID", result.VersionID
 	}
-	headers := []string{"ID", targetHeader, "File Name", "File Size", "Delivery State", "Uploaded"}
-	rows := [][]string{{
-		result.ID,
-		targetID,
-		result.FileName,
-		fmt.Sprintf("%d", result.FileSize),
-		result.AssetDeliveryState,
-		fmt.Sprintf("%t", result.Uploaded),
-	}}
+	return gameCenterImageUploadRows(result.ID, targetHeader, targetID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
+}
+
+func idOnlyRows[T any](items []Resource[T]) ([]string, [][]string) {
+	headers := []string{"ID"}
+	rows := make([][]string, 0, len(items))
+	for _, item := range items {
+		rows = append(rows, []string{item.ID})
+	}
 	return headers, rows
 }
 
 func gameCenterChallengeReleasesRows(resp *GameCenterChallengeVersionReleasesResponse) ([]string, [][]string) {
-	headers := []string{"ID"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID})
-	}
-	return headers, rows
+	return idOnlyRows(resp.Data)
 }
 
 func gameCenterActivitiesRows(resp *GameCenterActivitiesResponse) ([]string, [][]string) {
@@ -332,35 +284,15 @@ func gameCenterActivityVersionsRows(resp *GameCenterActivityVersionsResponse) ([
 }
 
 func gameCenterActivityLocalizationsRows(resp *GameCenterActivityLocalizationsResponse) ([]string, [][]string) {
-	headers := []string{"ID", "Locale", "Name", "Description"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			item.Attributes.Locale,
-			compactWhitespace(item.Attributes.Name),
-			compactWhitespace(item.Attributes.Description),
-		})
-	}
-	return headers, rows
+	return localeNameDescriptionRows(resp.Data, func(a GameCenterActivityLocalizationAttributes) (string, string, string) {
+		return a.Locale, a.Name, a.Description
+	})
 }
 
 func gameCenterActivityImagesRows(resp *GameCenterActivityImagesResponse) ([]string, [][]string) {
-	headers := []string{"ID", "File Name", "File Size", "Delivery State"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		state := ""
-		if item.Attributes.AssetDeliveryState != nil {
-			state = item.Attributes.AssetDeliveryState.State
-		}
-		rows = append(rows, []string{
-			item.ID,
-			item.Attributes.FileName,
-			fmt.Sprintf("%d", item.Attributes.FileSize),
-			state,
-		})
-	}
-	return headers, rows
+	return gameCenterImagesCollectionRows(resp.Data, func(a GameCenterActivityImageAttributes) (string, int64, *AssetDeliveryState) {
+		return a.FileName, a.FileSize, a.AssetDeliveryState
+	})
 }
 
 func gameCenterActivityImageUploadResultRows(result *GameCenterActivityImageUploadResult) ([]string, [][]string) {
@@ -368,25 +300,11 @@ func gameCenterActivityImageUploadResultRows(result *GameCenterActivityImageUplo
 	if result.VersionID != "" {
 		targetHeader, targetID = "Version ID", result.VersionID
 	}
-	headers := []string{"ID", targetHeader, "File Name", "File Size", "Delivery State", "Uploaded"}
-	rows := [][]string{{
-		result.ID,
-		targetID,
-		result.FileName,
-		fmt.Sprintf("%d", result.FileSize),
-		result.AssetDeliveryState,
-		fmt.Sprintf("%t", result.Uploaded),
-	}}
-	return headers, rows
+	return gameCenterImageUploadRows(result.ID, targetHeader, targetID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func gameCenterActivityReleasesRows(resp *GameCenterActivityVersionReleasesResponse) ([]string, [][]string) {
-	headers := []string{"ID"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{item.ID})
-	}
-	return headers, rows
+	return idOnlyRows(resp.Data)
 }
 
 func gameCenterGroupsRows(resp *GameCenterGroupsResponse) ([]string, [][]string) {

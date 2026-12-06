@@ -54,16 +54,6 @@ func (r Root) OpenFile(name string) (*os.File, error) {
 	return file, nil
 }
 
-// ChmodFile changes the mode of an existing regular file beneath the root. The
-// mode is applied through a retained descriptor, so replacing the checked
-// pathname cannot redirect the mutation. Symlinked components and non-regular
-// files are rejected. Some platforms cannot securely open a file that denies
-// its owner read access; those platforms fail closed instead of falling back to
-// a pathname-based chmod.
-func (r Root) ChmodFile(name string, mode os.FileMode) error {
-	return r.chmodFile(name, nil, mode)
-}
-
 // ChmodFileIfSame changes the mode of an existing regular file beneath the
 // root only when it still has the identity captured in expected.
 func (r Root) ChmodFileIfSame(name string, expected os.FileInfo, mode os.FileMode) error {

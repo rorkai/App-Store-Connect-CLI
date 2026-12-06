@@ -7,46 +7,6 @@ import (
 	"strings"
 )
 
-// CreateInAppPurchaseLocalization creates a localization for an in-app purchase.
-//
-// Deprecated: Use CreateInAppPurchaseLocalizationV2 with an in-app purchase version ID.
-func (c *Client) CreateInAppPurchaseLocalization(ctx context.Context, iapID string, attrs InAppPurchaseLocalizationCreateAttributes) (*InAppPurchaseLocalizationResponse, error) {
-	iapID = strings.TrimSpace(iapID)
-	if iapID == "" {
-		return nil, fmt.Errorf("iapID is required")
-	}
-	name := strings.TrimSpace(attrs.Name)
-	if name == "" {
-		return nil, fmt.Errorf("name is required")
-	}
-	locale := strings.TrimSpace(attrs.Locale)
-	if locale == "" {
-		return nil, fmt.Errorf("locale is required")
-	}
-	description := strings.TrimSpace(attrs.Description)
-
-	payload := InAppPurchaseLocalizationCreateRequest{
-		Data: InAppPurchaseLocalizationCreateData{
-			Type: ResourceTypeInAppPurchaseLocalizations,
-			Attributes: InAppPurchaseLocalizationCreateAttributes{
-				Name:        name,
-				Locale:      locale,
-				Description: description,
-			},
-			Relationships: InAppPurchaseLocalizationCreateRelationships{
-				InAppPurchaseV2: Relationship{
-					Data: ResourceData{
-						Type: ResourceTypeInAppPurchases,
-						ID:   iapID,
-					},
-				},
-			},
-		},
-	}
-
-	return sendJSON[InAppPurchaseLocalizationResponse](ctx, c, writeRequest{Method: http.MethodPost, Path: "/v1/inAppPurchaseLocalizations", Payload: payload})
-}
-
 // UpdateInAppPurchaseAppStoreReviewScreenshot updates a review screenshot.
 func (c *Client) UpdateInAppPurchaseAppStoreReviewScreenshot(ctx context.Context, screenshotID string, attrs InAppPurchaseAppStoreReviewScreenshotUpdateAttributes) (*InAppPurchaseAppStoreReviewScreenshotResponse, error) {
 	screenshotID = strings.TrimSpace(screenshotID)

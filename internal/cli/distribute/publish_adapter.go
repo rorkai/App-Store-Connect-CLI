@@ -8,9 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -43,60 +41,6 @@ type privatePublishVerificationRequest struct {
 	ReceiptPath   string
 	LinkPath      string
 	VerifyTimeout time.Duration
-}
-
-// reverifyPrivatePublish verifies an existing private publication without
-// creating directories, repairing receipts, refreshing links, or contacting
-// the object store through any mutating operation.
-func reverifyPrivatePublish(ctx context.Context, d *shared.Deps, request privatePublishVerificationRequest) (publishExecutionResult, error) {
-	if strings.TrimSpace(request.BundleDir) == "" || strings.TrimSpace(request.ReceiptPath) == "" || strings.TrimSpace(request.LinkPath) == "" {
-		return publishExecutionResult{}, d.UsageError("bundle directory, receipt, and link paths are required")
-	}
-	if request.VerifyTimeout <= 0 {
-		return publishExecutionResult{}, d.UsageError("verify timeout must be positive")
-	}
-	bundleDir := strings.TrimSpace(request.BundleDir)
-	receiptPath := strings.TrimSpace(request.ReceiptPath)
-	linkPath := strings.TrimSpace(request.LinkPath)
-	bundleRoot, err := rootfs.New(bundleDir)
-	if err != nil {
-		return publishExecutionResult{}, fmt.Errorf("open prepared bundle: %w", err)
-	}
-	defer bundleRoot.Close()
-	if err := rejectBundleContainedArtifacts(bundleRoot, receiptPath, linkPath); err != nil {
-		return publishExecutionResult{}, d.UsageErrorf("publish artifacts: %v", err)
-	}
-	artifacts, err := openExistingArtifactPaths(receiptPath, linkPath)
-	if err != nil {
-		return publishExecutionResult{}, fmt.Errorf("open publication artifacts: %w", err)
-	}
-	defer artifacts.close()
-	state, found, err := artifacts.loadState()
-	if err != nil {
-		return publishExecutionResult{}, fmt.Errorf("load sensitive publication state: %w", err)
-	}
-	if !found {
-		return publishExecutionResult{}, fmt.Errorf("sensitive publication state does not exist")
-	}
-	bundle, err := loadPreparedBundle(ctx, bundleRoot, d.Now())
-	if err != nil {
-		return publishExecutionResult{}, fmt.Errorf("load prepared bundle: %w", err)
-	}
-	defer bundle.IPA.Close()
-	if err := validateStoredPrivateState(state, bundle, artifacts.receiptPath, artifacts.linkPath); err != nil {
-		return publishExecutionResult{}, fmt.Errorf("validate private publication state: %w", err)
-	}
-	if err := artifacts.verifyExactReceipt(state.Receipt); err != nil {
-		return publishExecutionResult{}, fmt.Errorf("verify publication receipt: %w", err)
-	}
-	verifier, err := newPublicationVerifier(d, request.VerifyTimeout)
-	if err != nil {
-		return publishExecutionResult{}, fmt.Errorf("configure publication verifier: %w", err)
-	}
-	if err := reverifyPublication(ctx, verifier, state.Receipt, state.Links, d.Now); err != nil {
-		return publishExecutionResult{}, fmt.Errorf("reverify publication: %w", err)
-	}
-	return publishExecutionResult{Receipt: state.Receipt, Recovered: true}, nil
 }
 
 func openExistingArtifactPaths(receiptPath, linkPath string) (artifactPaths, error) {
@@ -147,42 +91,6 @@ func inspectExistingProtectedPublishArtifact(root *os.Root, name, label string) 
 		return nil, false, err
 	}
 	return info, true, nil
-}
-
-func validateStoredPrivateState(state publishState, bundle *core.PreparedBundle, receiptPath, linkPath string) error {
-	receipt := state.Receipt
-	if receipt.Access != core.AccessPrivate || strings.TrimSpace(receipt.PublicBaseURL) != "" {
-		return fmt.Errorf("publication is not private")
-	}
-	endpoint, err := core.ValidateEndpoint(receipt.Endpoint)
-	if err != nil {
-		return fmt.Errorf("invalid saved endpoint")
-	}
-	downloadEndpoint, err := core.ValidateEndpoint(receipt.DownloadEndpoint)
-	if err != nil {
-		return fmt.Errorf("invalid saved download endpoint")
-	}
-	if receipt.AddressingStyle != "path" && receipt.AddressingStyle != "virtual" {
-		return fmt.Errorf("invalid saved addressing style")
-	}
-	if !regionPattern.MatchString(receipt.Region) || !validPublishBucket(receipt.Bucket) {
-		return fmt.Errorf("invalid saved object-store destination")
-	}
-	if _, err := core.NormalizePrefix(receipt.Prefix); err != nil {
-		return fmt.Errorf("invalid saved object key prefix")
-	}
-	urlTTL, err := time.ParseDuration(receipt.URLTTL)
-	if err != nil || urlTTL <= 0 {
-		return fmt.Errorf("invalid saved URL lifetime")
-	}
-	downloadGrace, err := time.ParseDuration(receipt.DownloadGrace)
-	if err != nil || !validPrivatePublishLifetime(urlTTL, downloadGrace) {
-		return fmt.Errorf("invalid saved download grace")
-	}
-	return validateRecoveredState(
-		state, bundle, endpoint.String(), downloadEndpoint.String(), "", receipt.Region, receipt.AddressingStyle,
-		receipt.Bucket, receipt.Prefix, core.AccessPrivate, urlTTL, downloadGrace, receiptPath, linkPath,
-	)
 }
 
 func validPublishBucket(bucket string) bool {

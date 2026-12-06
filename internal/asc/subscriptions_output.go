@@ -144,17 +144,9 @@ func subscriptionVersionsRows(resp *SubscriptionVersionsResponse) ([]string, [][
 }
 
 func subscriptionLocalizationsV2Rows(resp *SubscriptionLocalizationsV2Response) ([]string, [][]string) {
-	headers := []string{"ID", "Locale", "Name", "Description"}
-	rows := make([][]string, 0, len(resp.Data))
-	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			item.Attributes.Locale,
-			compactWhitespace(item.Attributes.Name),
-			compactWhitespace(item.Attributes.Description),
-		})
-	}
-	return headers, rows
+	return localeNameDescriptionRows(resp.Data, func(a SubscriptionLocalizationV2Attributes) (string, string, string) {
+		return a.Locale, a.Name, a.Description
+	})
 }
 
 func subscriptionImagesV2Rows(resp *SubscriptionImagesV2Response) ([]string, [][]string) {

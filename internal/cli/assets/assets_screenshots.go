@@ -930,7 +930,7 @@ Examples:
 			if *concurrency < 1 || *concurrency > maxScreenshotUploadConcurrency {
 				return screenshotUsageError(d, fmt.Sprintf("screenshots upload: --concurrency must be between 1 and %d", maxScreenshotUploadConcurrency), shared.DiagnosticInvalidInput, "--concurrency")
 			}
-			if *assetLibrary && flagWasSet(fs, "concurrency") {
+			if *assetLibrary && shared.FlagProvided(fs, "concurrency") {
 				return screenshotUsageError(d, "--asset-library cannot be combined with --concurrency; library uploads run one at a time to keep file order", shared.DiagnosticConflictingInput, "--asset-library")
 			}
 			if *assetLibrary && *noWait {

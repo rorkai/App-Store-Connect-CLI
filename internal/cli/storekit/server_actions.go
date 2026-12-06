@@ -138,10 +138,10 @@ Examples:
 				if !slices.Contains(deliveryValues, string(request.DeliveryStatus)) {
 					return d.UsageError("--delivery-status must be one of: " + strings.Join(deliveryValues, ", "))
 				}
-				if flagWasSet(fs, "refund-preference") && !slices.Contains([]string{"DECLINE", "GRANT_FULL", "GRANT_PRORATED"}, string(request.RefundPreference)) {
+				if shared.FlagProvided(fs, "refund-preference") && !slices.Contains([]string{"DECLINE", "GRANT_FULL", "GRANT_PRORATED"}, string(request.RefundPreference)) {
 					return d.UsageError("--refund-preference must be one of: DECLINE, GRANT_FULL, GRANT_PRORATED")
 				}
-				if flagWasSet(fs, "consumption-percentage") {
+				if shared.FlagProvided(fs, "consumption-percentage") {
 					if *percentage < 0 || *percentage > 100000 {
 						return d.UsageError("--consumption-percentage must be between 0 and 100000")
 					}
@@ -208,7 +208,7 @@ func (f extensionFlags) request(d *shared.Deps, fs *flag.FlagSet, bulk bool) (st
 	if *f.days < 1 || *f.days > 90 {
 		return request, d.UsageError("--days must be between 1 and 90")
 	}
-	if !flagWasSet(fs, "reason") {
+	if !shared.FlagProvided(fs, "reason") {
 		return request, d.UsageError("--reason is required")
 	}
 	if *f.reason < 0 || *f.reason > 3 {
@@ -305,7 +305,7 @@ Examples:
 				if request, err = extension.request(d, fs, true); err != nil {
 					return err
 				}
-				if flagWasSet(fs, "storefront-country-codes") && len(codes) == 0 {
+				if shared.FlagProvided(fs, "storefront-country-codes") && len(codes) == 0 {
 					return d.UsageError("--storefront-country-codes must not be empty")
 				}
 				for _, code := range codes {

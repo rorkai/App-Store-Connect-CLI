@@ -2,7 +2,6 @@ package search
 
 import (
 	"flag"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -45,18 +44,18 @@ func TestParseInterspersedSearchFlagsPreservesErrorPrecedence(t *testing.T) {
 }
 
 func TestScoreCommandDocSkipsSelfReferentialAliases(t *testing.T) {
-	doc := commandDoc{
+	docs := []commandDoc{{
 		Command:    "asc foo",
 		PathTokens: []string{"tester"},
-	}
+	}}
 
-	score, matched := scoreCommandDoc(doc, []string{"tester"})
+	results := scoreCommandDocsWithVocab(docs, nil, "tester")
 
-	if score != 60 {
-		t.Fatalf("expected direct path-token score only, got %d with matches %v", score, matched)
+	if len(results) != 1 || results[0].result.Score != 60 {
+		t.Fatalf("expected direct path-token score 60, got %#v", results)
 	}
-	if slices.Contains(matched, "alias:tester") {
-		t.Fatalf("expected self alias to be skipped, got matches %v", matched)
+	if slices.Contains(results[0].result.Matched, "alias:tester") {
+		t.Fatalf("expected self alias to be skipped, got matches %v", results[0].result.Matched)
 	}
 }
 
@@ -83,19 +82,26 @@ func TestCommandPathScorePrefersWholeSegmentsOverHyphenatedComponents(t *testing
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := commandPathScore(test.doc, test.term); got != test.want {
-				t.Fatalf("commandPathScore(%q, %q) = %d, want %d", test.doc.Command, test.term, got, test.want)
+			doc := test.doc
+			doc.ensurePrepared()
+			got, _ := scorePreparedTerm(&doc, prepareTerm(test.term), "query:"+test.term, "")
+			if got != test.want {
+				t.Fatalf("scorePreparedTerm(%q, %q) = %d, want %d", test.doc.Command, test.term, got, test.want)
 			}
 		})
 	}
 }
 
 func TestExactLeafQueryTokenMatchesWholeLeafOnly(t *testing.T) {
-	if token, ok := exactLeafQueryToken("asc xcode-cloud status", []string{"build", "status"}); !ok || token != "status" {
-		t.Fatalf("exactLeafQueryToken() = %q, %t, want status, true", token, ok)
+	queryGroups := []preparedQueryToken{
+		{raw: "build", term: prepareTerm("build")},
+		{raw: "status", term: prepareTerm("status")},
 	}
-	if token, ok := exactLeafQueryToken("asc app-clips domain-status", []string{"build", "status"}); ok {
-		t.Fatalf("exactLeafQueryToken() = %q, true, want compound leaf not to match", token)
+	if token, ok := exactLeafQueryTokenPrepared(searchTokenForms("status"), queryGroups); !ok || token != "status" {
+		t.Fatalf("exactLeafQueryTokenPrepared() = %q, %t, want status, true", token, ok)
+	}
+	if token, ok := exactLeafQueryTokenPrepared(searchTokenForms("domain-status"), queryGroups); ok {
+		t.Fatalf("exactLeafQueryTokenPrepared() = %q, true, want compound leaf not to match", token)
 	}
 }
 
@@ -104,8 +110,9 @@ func TestScoreTermDoesNotStackExactCommandAndPathTokenScores(t *testing.T) {
 		Command:    "asc search",
 		PathTokens: []string{"search"},
 	}
+	doc.ensurePrepared()
 
-	score, matched := scoreTerm(doc, "search", "query:search")
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)
@@ -125,8 +132,9 @@ func TestScoreTermDoesNotStackExactCommandWithSelfReferentialHelpText(t *testing
 		HelpTokens:    []string{"search"},
 		FlagTokens:    []string{"search"},
 	}
+	doc.ensurePrepared()
 
-	score, matched := scoreTerm(doc, "search", "query:search")
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)
@@ -157,7 +165,7 @@ func TestScoreCommandDocsIgnoresLeadingASCToken(t *testing.T) {
 		},
 	}
 
-	results := scoreCommandDocs(docs, "asc build upload")
+	results := scoreCommandDocsWithVocab(docs, nil, "asc build upload")
 
 	if len(results) != 1 {
 		t.Fatalf("expected only the build upload result, got %#v", results)
@@ -346,102 +354,6 @@ func TestUniqueTokensMatchesRegexReference(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("uniqueTokens(%q) = %#v, want %#v", in, got, want)
-		}
-	}
-}
-
-func TestScoreCommandDocsMatchesPerDocScoring(t *testing.T) {
-	makeDocs := func() []commandDoc {
-		return []commandDoc{
-			{
-				Command:       "asc testflight testers list",
-				Summary:       "List TestFlight beta testers.",
-				Usage:         "asc testflight testers list [flags]",
-				PathTokens:    []string{"testflight", "testers", "list"},
-				SummaryTokens: []string{"list", "testflight", "beta", "testers"},
-				UsageTokens:   []string{"testflight", "testers", "list", "flags"},
-				FlagTokens:    []string{"app", "group"},
-				AllTokens:     []string{"testflight", "testers", "list", "beta", "flags", "app", "group"},
-				CommandRank:   4,
-			},
-			{
-				Command:       "asc builds upload",
-				Summary:       "Upload a binary build to App Store Connect.",
-				Usage:         "asc builds upload --ipa path/to/app.ipa",
-				PathTokens:    []string{"builds", "upload"},
-				SummaryTokens: []string{"upload", "binary", "build", "app", "store", "connect"},
-				UsageTokens:   []string{"builds", "upload", "ipa"},
-				ExampleTokens: []string{"builds", "upload", "ipa"},
-				AllTokens:     []string{"builds", "upload", "binary", "build", "app", "store", "connect", "ipa"},
-				CommandRank:   3,
-			},
-			{
-				Command:       "asc app-events create",
-				Summary:       "Create an in-app event.",
-				Usage:         "asc app-events create [flags]",
-				PathTokens:    []string{"app-events", "create"},
-				SummaryTokens: []string{"create", "in-app", "event"},
-				UsageTokens:   []string{"app-events", "create", "flags"},
-				AllTokens:     []string{"app-events", "create", "in-app", "event", "flags"},
-				CommandRank:   3,
-			},
-			{
-				Command:     "asc status",
-				Summary:     "Show release dashboard status.",
-				Usage:       "asc status [flags]",
-				PathTokens:  []string{"status"},
-				AllTokens:   []string{"status", "release", "dashboard"},
-				CommandRank: 2,
-			},
-		}
-	}
-
-	queries := []string{
-		"external testers",
-		"testfligth tsters",
-		"upload build",
-		"ship app",
-		"app-events",
-		"app-event",
-		"release status dashboard",
-	}
-
-	for _, q := range queries {
-		docs := makeDocs()
-		got := scoreCommandDocs(docs, q)
-
-		queryTokens := dropLeadingRootToken(uniqueTokens(q))
-		var want []SearchResult
-		for _, doc := range makeDocs() {
-			score, matched := scoreCommandDoc(doc, queryTokens)
-			if score <= 0 {
-				continue
-			}
-			want = append(want, SearchResult{
-				Command:  doc.Command,
-				Summary:  doc.Summary,
-				Usage:    doc.Usage,
-				Score:    score,
-				Matched:  matched,
-				Examples: doc.Examples,
-			})
-		}
-
-		if len(got) != len(want) {
-			t.Fatalf("query %q: got %d results, want %d", q, len(got), len(want))
-		}
-		gotByCmd := make(map[string]SearchResult, len(got))
-		for _, item := range got {
-			gotByCmd[item.result.Command] = item.result
-		}
-		for _, w := range want {
-			g, ok := gotByCmd[w.Command]
-			if !ok {
-				t.Fatalf("query %q: missing command %q", q, w.Command)
-			}
-			if !reflect.DeepEqual(g, w) {
-				t.Fatalf("query %q (%s):\n got=%#v\nwant=%#v", q, w.Command, g, w)
-			}
 		}
 	}
 }

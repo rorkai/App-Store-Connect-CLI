@@ -172,7 +172,7 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 		entry.hasSuggestion = true
 		entry.row.Sources = appendUnique(entry.row.Sources, suggestion.Kind+"_suggestion")
 		if greaterIntPointer(suggestion.Popularity, entry.row.SuggestionPopularity) {
-			entry.row.SuggestionPopularity = copyIntPointer(suggestion.Popularity)
+			entry.row.SuggestionPopularity = clonePointer(suggestion.Popularity)
 		}
 	}
 	for _, popularity := range input.Ads.Popularities {
@@ -186,10 +186,10 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 		}
 		entry.hasPopularity = true
 		entry.popularityPeriod = searchPlanPopularityPeriod(popularity)
-		entry.row.Popularity5 = copyIntPointer(popularity.Popularity5)
-		entry.row.Popularity100 = copyIntPointer(popularity.Popularity100)
-		entry.row.PopularityInGenre = copyIntPointer(popularity.PopularityInGenre)
-		entry.row.RankInGenre = copyIntPointer(popularity.RankInGenre)
+		entry.row.Popularity5 = clonePointer(popularity.Popularity5)
+		entry.row.Popularity100 = clonePointer(popularity.Popularity100)
+		entry.row.PopularityInGenre = clonePointer(popularity.PopularityInGenre)
+		entry.row.RankInGenre = clonePointer(popularity.RankInGenre)
 	}
 	for _, share := range input.Ads.ImpressionShares {
 		entry := get(share.Term)
@@ -203,10 +203,10 @@ func buildSearchPlan(input searchPlanBuildInput) SearchPlanReport {
 		}
 		if entry.row.ImpressionSharePeriod == "" || period >= entry.row.ImpressionSharePeriod {
 			entry.row.ImpressionSharePeriod = period
-			entry.row.ImpressionShareLow = copyFloatPointer(share.Low)
-			entry.row.ImpressionShareHigh = copyFloatPointer(share.High)
-			entry.row.ImpressionShareRank = copyIntPointer(share.Rank)
-			entry.row.ImpressionSharePopularity5 = copyIntPointer(share.Popularity5)
+			entry.row.ImpressionShareLow = clonePointer(share.Low)
+			entry.row.ImpressionShareHigh = clonePointer(share.High)
+			entry.row.ImpressionShareRank = clonePointer(share.Rank)
+			entry.row.ImpressionSharePopularity5 = clonePointer(share.Popularity5)
 		}
 	}
 
@@ -610,15 +610,7 @@ func int64PointerIfPositive(value int64) *int64 {
 	return &copy
 }
 
-func copyIntPointer(value *int) *int {
-	if value == nil {
-		return nil
-	}
-	copy := *value
-	return &copy
-}
-
-func copyFloatPointer(value *float64) *float64 {
+func clonePointer[T any](value *T) *T {
 	if value == nil {
 		return nil
 	}

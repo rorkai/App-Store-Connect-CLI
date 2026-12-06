@@ -216,21 +216,11 @@ Examples:
 	}
 }
 
-func flagProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	return provided
-}
-
 func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) error {
 	if quantity > 0 {
 		return nil
 	}
-	if flagProvided(fs, "quantity") {
+	if shared.FlagProvided(fs, "quantity") {
 		return shared.WithDiagnostic(d.UsageError("--quantity must be a positive integer"), shared.DiagnosticInvalidInput, "--quantity")
 	}
 	return d.RequiredFlag("--quantity")
@@ -238,7 +228,7 @@ func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) er
 
 // ResolveRedeemURLAppID validates --redeem-url and --app combinations and resolves the app ID when --redeem-url is enabled.
 func ResolveRedeemURLAppID(d *shared.Deps, fs *flag.FlagSet, redeemURL bool, appID string) (string, error) {
-	if flagProvided(fs, "app") && !redeemURL {
+	if shared.FlagProvided(fs, "app") && !redeemURL {
 		return "", shared.WithDiagnostic(d.UsageError("--app requires --redeem-url"), shared.DiagnosticInvalidInput, "--app")
 	}
 	if !redeemURL {

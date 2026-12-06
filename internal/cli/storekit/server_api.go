@@ -373,7 +373,7 @@ Get Group Members endpoint.
 Examples:
   asc storekit groups members --group-id 900000000000000000 --environment sandbox --paginate`, fs,
 		func(ctx context.Context, args []string) error {
-			if flagWasSet(fs, "limit") && (*limit < 1 || *limit > 100) {
+			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > 100) {
 				return d.UsageError("storekit groups members: --limit must be between 1 and 100")
 			}
 			if err := validateServerRead(d, flags, requiredFlag{"--group-id", *groupID}); err != nil {

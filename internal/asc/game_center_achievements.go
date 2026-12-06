@@ -127,9 +127,6 @@ type GameCenterAchievementImageV2CreateData struct {
 	Relationships *GameCenterAchievementImageV2Relationships `json:"relationships"`
 }
 
-// GameCenterAchievementImagesResponse is the response from achievement image list endpoints.
-type GameCenterAchievementImagesResponse = Response[GameCenterAchievementImageAttributes]
-
 // GameCenterAchievementImageUploadResult represents CLI output for image uploads.
 type GameCenterAchievementImageUploadResult struct {
 	ID                 string `json:"id"`

@@ -251,7 +251,7 @@ func TestXcodeExportGeneratesOptionsWhenPathIsOmitted(t *testing.T) {
 	defer restore()
 
 	archivePath := writeXcodeExportOptionsTestArchive(t)
-	deterministicPath := localxcode.DefaultExportOptionsPathForArchive(archivePath)
+	deterministicPath := strings.TrimSuffix(archivePath, filepath.Ext(archivePath)) + "-ExportOptions.plist"
 	deterministicContents := []byte("pre-existing archive-adjacent options\n")
 	if err := os.WriteFile(deterministicPath, deterministicContents, 0o600); err != nil {
 		t.Fatalf("WriteFile() deterministic export options error: %v", err)

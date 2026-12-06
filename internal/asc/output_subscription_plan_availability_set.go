@@ -32,7 +32,7 @@ func subscriptionPlanAvailabilitySetSummaryRows(result *SubscriptionPlanAvailabi
 		result.PlanType,
 		fmt.Sprintf("%t", result.Changed),
 		fmt.Sprintf("%t", result.Created),
-		formatOptionalSubscriptionBool(result.AvailableInNewTerritories),
+		boolValue(result.AvailableInNewTerritories),
 		fmt.Sprintf("%d", len(result.AddedTerritories)),
 		fmt.Sprintf("%d", len(result.RemovedTerritories)),
 		fmt.Sprintf("%d", len(result.UnchangedTerritories)),

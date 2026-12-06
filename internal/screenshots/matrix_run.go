@@ -19,10 +19,6 @@ import (
 // first rooted operation without changing production behavior.
 var matrixOutputLocksAcquiredForTest func()
 
-// matrixOutputLockRootOpenedForTest observes compatibility-wrapper roots so
-// tests can prove that a later open failure closes earlier descriptors.
-var matrixOutputLockRootOpenedForTest func(*os.Root)
-
 // matrixOutputLockReleaseErrForTest injects a release failure after the real
 // output locks have been dropped, so tests can prove the printed result and
 // the published review both stop reporting success when the command still

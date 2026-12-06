@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"math/big"
 	"os"
@@ -3976,4 +3977,59 @@ func TestPreflightSigningResignArchiveAcceptsPrefixedZIP64Directory(t *testing.T
 	if len(reader.File) != 1 {
 		t.Fatalf("archive/zip returned %d files, want one", len(reader.File))
 	}
+}
+
+func validateSigningResignSwiftSupport(ctx context.Context, treeRoot string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owner, root, err := openSigningResignTreeRoot(treeRoot)
+	if err != nil {
+		return fmt.Errorf("open staging tree: %w", err)
+	}
+	defer root.Close()
+	defer owner.Close()
+	return validateSigningResignSwiftSupportRoot(ctx, treeRoot, root)
+}
+
+func validateSigningResignWatchKitSupport(ctx context.Context, treeRoot string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owner, root, err := openSigningResignTreeRoot(treeRoot)
+	if err != nil {
+		return fmt.Errorf("open staging tree: %w", err)
+	}
+	defer root.Close()
+	defer owner.Close()
+	return validateSigningResignWatchKitSupportRoot(ctx, treeRoot, root)
+}
+
+func captureSigningResignSwiftSupportInventory(ctx context.Context, treeRoot string) ([]signingResignSwiftSupportEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	owner, root, err := openSigningResignTreeRoot(treeRoot)
+	if err != nil {
+		return nil, fmt.Errorf("open staging tree: %w", err)
+	}
+	defer root.Close()
+	defer owner.Close()
+	return captureSigningResignSwiftSupportInventoryRoot(ctx, root)
+}
+
+func validateSigningResignPackedCodeInventory(ctx context.Context, packedTreePath, originalTreePath string, original signingResignPreparedTree) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	packedRoot, err := filepath.Abs(filepath.Clean(packedTreePath))
+	if err != nil {
+		return fmt.Errorf("resolve packed verification tree: %w", err)
+	}
+	root, err := os.OpenRoot(packedRoot)
+	if err != nil {
+		return fmt.Errorf("open packed verification tree: %w", err)
+	}
+	defer root.Close()
+	return validateSigningResignPackedCodeInventoryRoot(ctx, root, originalTreePath, original)
 }

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestSearchPlanCompactTableIsScreenshotFriendly(t *testing.T) {
@@ -62,7 +64,7 @@ func TestCompactSearchPlanDiagnosticRemovesProviderHTMLAndCapsLength(t *testing.
 		"<body>Apple returned a provider fragment",
 	} {
 		errorText := "retry limit exceeded after 4 retries: HTTP 500: " + marker + "Apple returned a very long response that must not stretch the terminal table beyond a useful screenshot width"
-		got := compactSearchPlanDiagnostic(errorText)
+		got := asc.CompactDiagnostic(errorText)
 		if strings.Contains(strings.ToLower(got), "html") || strings.Contains(got, "provider fragment") || strings.Contains(got, "Internal Server Error") {
 			t.Fatalf("compact diagnostic retained provider HTML from %q: %q", marker, got)
 		}

@@ -25,13 +25,8 @@ func IsBuildProcessingFailure(err error) bool {
 	return errors.As(err, &processingFailure)
 }
 
-// WaitForBuildProcessing polls a build until processing completes.
-func (c *Client) WaitForBuildProcessing(ctx context.Context, buildID string, pollInterval time.Duration) (*BuildResponse, error) {
-	return c.WaitForBuildProcessingTo(ctx, nil, buildID, pollInterval)
-}
-
-// WaitForBuildProcessingTo is WaitForBuildProcessing with transient-error
-// notices written to stderr; nil means the process stderr.
+// WaitForBuildProcessingTo polls a build until processing completes, writing
+// transient-error notices to stderr; nil means the process stderr.
 func (c *Client) WaitForBuildProcessingTo(ctx context.Context, stderr io.Writer, buildID string, pollInterval time.Duration) (*BuildResponse, error) {
 	buildID = strings.TrimSpace(buildID)
 	if buildID == "" {

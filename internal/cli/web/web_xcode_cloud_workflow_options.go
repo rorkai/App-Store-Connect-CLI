@@ -18,19 +18,6 @@ func bindJSONOnlyOutputFlags(fs *flag.FlagSet) shared.OutputFlags {
 	return shared.BindOutputFlagsWithAllowed(fs, "output", "json", "Output format: json", "json")
 }
 
-func flagProvided(fs *flag.FlagSet, name string) bool {
-	if fs == nil {
-		return false
-	}
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	return provided
-}
-
 func webXcodeCloudWorkflowOptionsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web xcode-cloud workflows options", flag.ExitOnError)
 
@@ -201,7 +188,7 @@ JSON output only.
 			if pid == "" {
 				return d.RequiredFlag("--product-id")
 			}
-			if flagProvided(fs, "limit") && *limit <= 0 {
+			if shared.FlagProvided(fs, "limit") && *limit <= 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --limit must be greater than 0 when provided")
 				return flag.ErrHelp
 			}

@@ -78,7 +78,7 @@ Examples:
 			name = fs.String("name", "", "Filter by merchant ID name(s), comma-separated")
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(merchantIDSortValues, ", "))
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(merchantIDFieldsList(), ", "))
-			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(certificateFieldsList(), ", "))
+			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(merchantIDIncludeList(), ", "))
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() error {
@@ -156,7 +156,7 @@ Examples:
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(merchantIDFieldsList(), ", "))
-			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(certificateFieldsList(), ", "))
+			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(merchantIDIncludeList(), ", "))
 			certificatesLimit = fs.Int("certificates-limit", 0, "Maximum included certificates per merchant ID (1-50)")
 			return func() (err error) {
@@ -313,7 +313,7 @@ func normalizeMerchantIDInclude(value, flagName string) ([]string, error) {
 }
 
 func normalizeCertificateFields(value, flagName string) ([]string, error) {
-	return shared.NormalizeSelection(value, certificateFieldsList(), flagName)
+	return shared.NormalizeSelection(value, shared.CertificateFieldsList(), flagName)
 }
 
 func normalizeCertificateInclude(value, flagName string) ([]string, error) {
@@ -334,20 +334,6 @@ func merchantIDIncludeList() []string {
 
 func passTypeIDFieldsList() []string {
 	return []string{"name", "identifier", "certificates"}
-}
-
-func certificateFieldsList() []string {
-	return []string{
-		"name",
-		"certificateType",
-		"displayName",
-		"serialNumber",
-		"platform",
-		"expirationDate",
-		"certificateContent",
-		"activated",
-		"passTypeId",
-	}
 }
 
 func certificateIncludeList() []string {

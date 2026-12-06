@@ -251,7 +251,7 @@ func validateLocalBuildSelectors(d *shared.Deps, values *publishLocalBuildFlagVa
 	if strings.TrimSpace(explicitBuildNumber) != "" {
 		return d.UsageError("--local-build-number-floor cannot be combined with --build-number")
 	}
-	configuration := firstNonEmpty(strings.TrimSpace(*values.configuration), "Release")
+	configuration := shared.FirstNonEmpty(strings.TrimSpace(*values.configuration), "Release")
 	floor, err := localxcode.ReadArchiveBuildNumberFloor(publishOSPath(d, projectPath), *values.target, configuration, values.archiveXcodebuildArg)
 	if err == nil {
 		_, err = shared.ApplyBuildNumberFloor("1", floor.BuildNumber)
@@ -451,9 +451,9 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	result := &publishLocalBuildExecutionResult{
 		Archive: &asc.PublishArchiveStageResult{
 			ArchivePath:     strings.TrimSpace(archiveResult.ArchivePath),
-			BundleID:        firstNonEmpty(strings.TrimSpace(archiveResult.BundleID), strings.TrimSpace(exportResult.BundleID)),
-			Version:         firstNonEmpty(strings.TrimSpace(archiveResult.Version), strings.TrimSpace(exportResult.Version), strings.TrimSpace(version)),
-			BuildNumber:     firstNonEmpty(strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(buildNumber)),
+			BundleID:        shared.FirstNonEmpty(strings.TrimSpace(archiveResult.BundleID), strings.TrimSpace(exportResult.BundleID)),
+			Version:         shared.FirstNonEmpty(strings.TrimSpace(archiveResult.Version), strings.TrimSpace(exportResult.Version), strings.TrimSpace(version)),
+			BuildNumber:     shared.FirstNonEmpty(strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(buildNumber)),
 			Scheme:          strings.TrimSpace(archiveResult.Scheme),
 			Configuration:   strings.TrimSpace(archiveResult.Configuration),
 			DisplayName:     archiveResult.DisplayName,
@@ -463,15 +463,15 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 			ArchivePath:       strings.TrimSpace(exportResult.ArchivePath),
 			IPAPath:           strings.TrimSpace(exportResult.IPAPath),
 			PKGPath:           strings.TrimSpace(exportResult.PKGPath),
-			BundleID:          firstNonEmpty(strings.TrimSpace(exportResult.BundleID), strings.TrimSpace(archiveResult.BundleID)),
-			Version:           firstNonEmpty(strings.TrimSpace(exportResult.Version), strings.TrimSpace(archiveResult.Version), strings.TrimSpace(version)),
-			BuildNumber:       firstNonEmpty(strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(buildNumber)),
+			BundleID:          shared.FirstNonEmpty(strings.TrimSpace(exportResult.BundleID), strings.TrimSpace(archiveResult.BundleID)),
+			Version:           shared.FirstNonEmpty(strings.TrimSpace(exportResult.Version), strings.TrimSpace(archiveResult.Version), strings.TrimSpace(version)),
+			BuildNumber:       shared.FirstNonEmpty(strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(buildNumber)),
 			DisplayName:       exportResult.DisplayName,
 			ExportOptionsPath: exportOptionsPath,
 			DirectUpload:      strings.TrimSpace(exportResult.IPAPath) == "" && strings.TrimSpace(exportResult.PKGPath) == "",
 		},
-		Version:     firstNonEmpty(strings.TrimSpace(exportResult.Version), strings.TrimSpace(archiveResult.Version), strings.TrimSpace(version)),
-		BuildNumber: firstNonEmpty(strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(buildNumber)),
+		Version:     shared.FirstNonEmpty(strings.TrimSpace(exportResult.Version), strings.TrimSpace(archiveResult.Version), strings.TrimSpace(version)),
+		BuildNumber: shared.FirstNonEmpty(strings.TrimSpace(exportResult.BuildNumber), strings.TrimSpace(archiveResult.BuildNumber), strings.TrimSpace(buildNumber)),
 	}
 
 	exportedArtifactPath := strings.TrimSpace(exportResult.IPAPath)
@@ -517,8 +517,8 @@ func runPublishLocalBuild(ctx context.Context, d *shared.Deps, client *asc.Clien
 	result.Uploaded = true
 	result.Export.Version = uploadResult.Version
 	result.Export.BuildNumber = uploadResult.BuildNumber
-	result.Archive.Version = firstNonEmpty(result.Archive.Version, uploadResult.Version)
-	result.Archive.BuildNumber = firstNonEmpty(result.Archive.BuildNumber, uploadResult.BuildNumber)
+	result.Archive.Version = shared.FirstNonEmpty(result.Archive.Version, uploadResult.Version)
+	result.Archive.BuildNumber = shared.FirstNonEmpty(result.Archive.BuildNumber, uploadResult.BuildNumber)
 	return result, nil
 }
 
@@ -639,15 +639,6 @@ func publishClient(d *shared.Deps, timeout time.Duration) (*asc.Client, error) {
 		return d.ClientWithTimeout(timeout)
 	}
 	return d.Client()
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }
 
 func collectSetFlags(fs *flag.FlagSet) map[string]bool {

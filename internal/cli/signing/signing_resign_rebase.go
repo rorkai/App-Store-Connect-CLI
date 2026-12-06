@@ -1067,21 +1067,12 @@ func signingResignAppClipRelationshipList(value any, key string) ([]string, erro
 	return values, nil
 }
 
-func signingResignClaimStringHasControl(value string) bool {
-	for _, character := range value {
-		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) || unicode.In(character, unicode.Bidi_Control) {
-			return true
-		}
-	}
-	return false
-}
-
 func signingResignClaimStringHasInvalidCharacters(value string) bool {
 	if !utf8.ValidString(value) {
 		return true
 	}
 	for _, character := range value {
-		if unicode.IsSpace(character) || character == '/' || character == '\\' || character == 0 || signingResignClaimStringHasControl(string(character)) {
+		if unicode.IsSpace(character) || character == '/' || character == '\\' || character == 0 || signingResignStringHasControl(string(character)) {
 			return true
 		}
 	}

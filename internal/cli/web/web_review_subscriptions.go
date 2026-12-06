@@ -108,13 +108,13 @@ func reviewSubscriptionAttachPreflight(d *shared.Deps, appID string, subscriptio
 		d.IO.ErrOut,
 		"Attach preflight: subscription %q (%s) is %s, so Apple will not attach it to the next app version review yet.\n",
 		reviewSubscriptionName(subscription),
-		valueOrNA(subscriptionID),
+		shared.OrNA(subscriptionID),
 		state,
 	)
 	fmt.Fprintf(
 		d.IO.ErrOut,
 		"Hint: run `asc validate subscriptions --app \"%s\"` to inspect readiness.\n",
-		valueOrNA(appID),
+		shared.OrNA(appID),
 	)
 	fmt.Fprintln(d.IO.ErrOut, "Hint: Apple only allows this attach flow after the subscription reaches READY_TO_SUBMIT.")
 	recovery := reviewSubscriptionReadinessRecovery
@@ -218,10 +218,10 @@ func countAttachedReviewSubscriptions(subscriptions []webcore.ReviewSubscription
 
 func buildReviewSubscriptionGroupMutationRows(payload reviewSubscriptionGroupMutationOutput) [][]string {
 	rows := [][]string{
-		{"Summary", "App ID", valueOrNA(payload.AppID)},
-		{"Summary", "Group ID", valueOrNA(payload.GroupID)},
-		{"Summary", "Group", valueOrNA(payload.GroupReferenceName)},
-		{"Summary", "Operation", valueOrNA(payload.Operation)},
+		{"Summary", "App ID", shared.OrNA(payload.AppID)},
+		{"Summary", "Group ID", shared.OrNA(payload.GroupID)},
+		{"Summary", "Group", shared.OrNA(payload.GroupReferenceName)},
+		{"Summary", "Operation", shared.OrNA(payload.Operation)},
 		{"Summary", "Changed Count", strconv.Itoa(payload.ChangedCount)},
 		{"Summary", "Skipped Count", strconv.Itoa(payload.SkippedCount)},
 	}
@@ -231,9 +231,9 @@ func buildReviewSubscriptionGroupMutationRows(payload reviewSubscriptionGroupMut
 			fmt.Sprintf("Subscription %d", i+1),
 			fmt.Sprintf(
 				"id=%s name=%s state=%s attached=%s",
-				valueOrNA(subscription.ID),
-				valueOrNA(reviewSubscriptionName(subscription)),
-				valueOrNA(subscription.State),
+				shared.OrNA(subscription.ID),
+				shared.OrNA(reviewSubscriptionName(subscription)),
+				shared.OrNA(subscription.State),
 				reviewSubscriptionBool(subscription.SubmitWithNextAppStoreVersion),
 			),
 		})
@@ -244,9 +244,9 @@ func buildReviewSubscriptionGroupMutationRows(payload reviewSubscriptionGroupMut
 			fmt.Sprintf("Subscription %d", i+1),
 			fmt.Sprintf(
 				"id=%s name=%s reason=%s",
-				valueOrNA(skipped.Subscription.ID),
-				valueOrNA(reviewSubscriptionName(skipped.Subscription)),
-				valueOrNA(skipped.Reason),
+				shared.OrNA(skipped.Subscription.ID),
+				shared.OrNA(reviewSubscriptionName(skipped.Subscription)),
+				shared.OrNA(skipped.Reason),
 			),
 		})
 	}
@@ -269,12 +269,12 @@ func buildReviewSubscriptionsListTableRows(subscriptions []webcore.ReviewSubscri
 	rows := make([][]string, 0, len(subscriptions))
 	for _, subscription := range subscriptions {
 		rows = append(rows, []string{
-			valueOrNA(subscription.GroupID),
-			valueOrNA(subscription.GroupReferenceName),
-			valueOrNA(subscription.ID),
-			valueOrNA(subscription.ProductID),
-			valueOrNA(reviewSubscriptionName(subscription)),
-			valueOrNA(subscription.State),
+			shared.OrNA(subscription.GroupID),
+			shared.OrNA(subscription.GroupReferenceName),
+			shared.OrNA(subscription.ID),
+			shared.OrNA(subscription.ProductID),
+			shared.OrNA(reviewSubscriptionName(subscription)),
+			shared.OrNA(subscription.State),
 			reviewSubscriptionAttachmentValue(subscription),
 			reviewSubscriptionBool(subscription.IsAppStoreReviewInProgress),
 		})
@@ -296,15 +296,15 @@ func renderReviewSubscriptionsListMarkdown(d *shared.Deps, payload reviewSubscri
 
 func buildReviewSubscriptionMutationRows(payload reviewSubscriptionMutationOutput) [][]string {
 	return [][]string{
-		{"Mutation", "App ID", valueOrNA(payload.AppID)},
-		{"Mutation", "Operation", valueOrNA(payload.Operation)},
+		{"Mutation", "App ID", shared.OrNA(payload.AppID)},
+		{"Mutation", "Operation", shared.OrNA(payload.Operation)},
 		{"Mutation", "Changed", reviewSubscriptionBool(payload.Changed)},
-		{"Mutation", "Submission ID", valueOrNA(payload.SubmissionID)},
-		{"Subscription", "Subscription ID", valueOrNA(payload.Subscription.ID)},
-		{"Subscription", "Product ID", valueOrNA(payload.Subscription.ProductID)},
-		{"Subscription", "Name", valueOrNA(reviewSubscriptionName(payload.Subscription))},
-		{"Subscription", "Group", valueOrNA(payload.Subscription.GroupReferenceName)},
-		{"Subscription", "State", valueOrNA(payload.Subscription.State)},
+		{"Mutation", "Submission ID", shared.OrNA(payload.SubmissionID)},
+		{"Subscription", "Subscription ID", shared.OrNA(payload.Subscription.ID)},
+		{"Subscription", "Product ID", shared.OrNA(payload.Subscription.ProductID)},
+		{"Subscription", "Name", shared.OrNA(reviewSubscriptionName(payload.Subscription))},
+		{"Subscription", "Group", shared.OrNA(payload.Subscription.GroupReferenceName)},
+		{"Subscription", "State", shared.OrNA(payload.Subscription.State)},
 		{"Subscription", "Next Version", reviewSubscriptionAttachmentValue(payload.Subscription)},
 		{"Subscription", "Review In Progress", reviewSubscriptionBool(payload.Subscription.IsAppStoreReviewInProgress)},
 	}
@@ -470,12 +470,12 @@ func reviewSubscriptionGroupAttachPreflight(d *shared.Deps, appID, groupID strin
 		d.IO.ErrOut,
 		"Attach preflight: subscription group %q (%s) has no READY_TO_SUBMIT subscriptions for first-submission attachment yet.\n",
 		reviewSubscriptionGroupLabel(subscriptions, groupID),
-		valueOrNA(groupID),
+		shared.OrNA(groupID),
 	)
 	fmt.Fprintf(
 		d.IO.ErrOut,
 		"Hint: run `asc validate subscriptions --app \"%s\"` to inspect readiness.\n",
-		valueOrNA(appID),
+		shared.OrNA(appID),
 	)
 	fmt.Fprintln(d.IO.ErrOut, "Hint: Apple only allows attach after the relevant subscriptions reach READY_TO_SUBMIT.")
 	missingMetadata := false

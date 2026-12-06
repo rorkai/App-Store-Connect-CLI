@@ -70,9 +70,9 @@ func TestSubscriptionsPricesListCommand_HasResolvedFlag(t *testing.T) {
 
 func TestMergeSubscriptionPricesPlanTypePreservesRelativeNextURL(t *testing.T) {
 	next := "/v1/subscriptions/sub-1/prices?cursor=next"
-	merged, err := mergeSubscriptionPricesPlanType(next, asc.SubscriptionPlanTypeMonthly)
+	merged, err := mergeSubscriptionPricesListFilters(next, asc.SubscriptionPlanTypeMonthly, "")
 	if err != nil {
-		t.Fatalf("mergeSubscriptionPricesPlanType() error = %v", err)
+		t.Fatalf("mergeSubscriptionPricesListFilters() error = %v", err)
 	}
 	parsed, err := url.Parse(merged)
 	if err != nil {
@@ -88,9 +88,9 @@ func TestMergeSubscriptionPricesPlanTypePreservesRelativeNextURL(t *testing.T) {
 
 func TestMergeSubscriptionPricesPlanTypeLeavesUnfilteredRelativeNextURLUntouched(t *testing.T) {
 	next := "/v1/subscriptions/sub-1/prices?cursor=next"
-	merged, err := mergeSubscriptionPricesPlanType(next, "")
+	merged, err := mergeSubscriptionPricesListFilters(next, "", "")
 	if err != nil {
-		t.Fatalf("mergeSubscriptionPricesPlanType() error = %v", err)
+		t.Fatalf("mergeSubscriptionPricesListFilters() error = %v", err)
 	}
 	if merged != next {
 		t.Fatalf("expected unfiltered relative next URL to be unchanged, got %q", merged)

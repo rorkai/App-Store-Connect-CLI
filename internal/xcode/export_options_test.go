@@ -212,18 +212,6 @@ func TestGenerateExportOptions_DestinationRoundTripsThroughDirectUploadDetection
 	}
 }
 
-func TestDefaultExportOptionsPathForArchive(t *testing.T) {
-	got := DefaultExportOptionsPathForArchive(filepath.Join("artifacts", "Demo.xcarchive"))
-	want := filepath.Join("artifacts", "Demo-ExportOptions.plist")
-	if got != want {
-		t.Fatalf("DefaultExportOptionsPathForArchive() = %q, want %q", got, want)
-	}
-	withSeparator := DefaultExportOptionsPathForArchive(filepath.Join("artifacts", "Demo.xcarchive") + string(filepath.Separator))
-	if withSeparator != want {
-		t.Fatalf("DefaultExportOptionsPathForArchive(trailing separator) = %q, want %q", withSeparator, want)
-	}
-}
-
 func TestUniqueExportOptionsPathForArchive(t *testing.T) {
 	archivePath := filepath.Join(t.TempDir(), "Demo.xcarchive") + string(filepath.Separator)
 	normalizedArchivePath := filepath.Clean(archivePath)

@@ -117,10 +117,10 @@ Examples:
 			if err != nil {
 				return d.UsageErrorf("localizations list: %v", err)
 			}
-			if normalizedType == shared.LocalizationTypeAppInfo && flagProvided(fs, "version") {
+			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return d.UsageError("--version requires --type version")
 			}
-			if normalizedType == shared.LocalizationTypeVersion && flagProvided(fs, "app-info") {
+			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
 				return d.UsageError("--app-info requires --type app-info")
 			}
 			appInfoFieldsProvided := false

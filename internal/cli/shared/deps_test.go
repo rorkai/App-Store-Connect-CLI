@@ -913,8 +913,10 @@ func TestDepsOutputHelpersMatchProcessVariantsOnDepsStdout(t *testing.T) {
 			formats: human,
 			process: func(format string, pretty bool) error {
 				return DefaultDeps().PrintOutputWithRenderers(&planAvailabilities, format, pretty,
-					func() error { return asc.PrintSubscriptionPlanAvailabilityShowTable(&planAvailabilities) },
-					func() error { return asc.PrintSubscriptionPlanAvailabilityShowMarkdown(&planAvailabilities) })
+					func() error { return asc.PrintSubscriptionPlanAvailabilityShowTableTo(os.Stdout, &planAvailabilities) },
+					func() error {
+						return asc.PrintSubscriptionPlanAvailabilityShowMarkdownTo(os.Stdout, &planAvailabilities)
+					})
 			},
 			deps: func(d *Deps, format string, pretty bool) error {
 				return d.PrintOutputWithRenderers(&planAvailabilities, format, pretty,

@@ -63,7 +63,7 @@ func keywordRankRows(report *KeywordRankReport) ([]string, [][]string) {
 			formatOptionalInt(row.Rank),
 			formatOptionalInt(row.TotalResults),
 			row.Status,
-			compactKeywordRankError(row.Error),
+			CompactDiagnostic(row.Error),
 		})
 	}
 	return headers, rows
@@ -80,7 +80,7 @@ func keywordRankPlatformLabel(platform string) string {
 	}
 }
 
-func compactKeywordRankError(value string) string {
+func CompactDiagnostic(value string) string {
 	compact := strings.TrimSpace(value)
 	lower := strings.ToLower(compact)
 	htmlIndex := len(compact)
