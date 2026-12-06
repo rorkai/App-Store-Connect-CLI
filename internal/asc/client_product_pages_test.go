@@ -247,23 +247,6 @@ func TestUpdateAppCustomProductPageVersion_SendsRequest(t *testing.T) {
 	}
 }
 
-func TestGetAppCustomProductPageLocalization_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appCustomProductPageLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appCustomProductPageLocalizations/loc-1" {
-			t.Fatalf("expected path /v1/appCustomProductPageLocalizations/loc-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppCustomProductPageLocalization(context.Background(), "loc-1"); err != nil {
-		t.Fatalf("GetAppCustomProductPageLocalization() error: %v", err)
-	}
-}
-
 func TestAddAppCustomProductPageLocalizationSearchKeywords_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusNoContent, ``)
 	client := newTestClient(t, func(req *http.Request) {
@@ -503,46 +486,6 @@ func TestUpdateAppCustomProductPageLocalization_SendsRequest(t *testing.T) {
 	}
 }
 
-func TestGetAppStoreVersionExperiments_WithState(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appStoreVersions/version-1/appStoreVersionExperiments" {
-			t.Fatalf("expected path /v1/appStoreVersions/version-1/appStoreVersionExperiments, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("filter[state]") != "IN_REVIEW" {
-			t.Fatalf("expected filter[state]=IN_REVIEW, got %q", req.URL.Query().Get("filter[state]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppStoreVersionExperiments(context.Background(), "version-1", WithAppStoreVersionExperimentsState([]string{"IN_REVIEW"})); err != nil {
-		t.Fatalf("GetAppStoreVersionExperiments() error: %v", err)
-	}
-}
-
-func TestGetAppStoreVersionExperimentsV2_WithState(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/appStoreVersionExperimentsV2" {
-			t.Fatalf("expected path /v1/apps/app-1/appStoreVersionExperimentsV2, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("filter[state]") != "READY_FOR_REVIEW" {
-			t.Fatalf("expected filter[state]=READY_FOR_REVIEW, got %q", req.URL.Query().Get("filter[state]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppStoreVersionExperimentsV2(context.Background(), "app-1", WithAppStoreVersionExperimentsV2State([]string{"READY_FOR_REVIEW"})); err != nil {
-		t.Fatalf("GetAppStoreVersionExperimentsV2() error: %v", err)
-	}
-}
-
 func TestCreateAppStoreVersionExperiment_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appStoreVersionExperiments","id":"exp-1","attributes":{"name":"Icon Test"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -739,23 +682,6 @@ func TestUpdateAppStoreVersionExperimentTreatment_SendsRequest(t *testing.T) {
 	}
 }
 
-func TestGetAppStoreVersionExperimentTreatmentLocalization_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appStoreVersionExperimentTreatmentLocalizations","id":"tloc-1","attributes":{"locale":"en-US"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appStoreVersionExperimentTreatmentLocalizations/tloc-1" {
-			t.Fatalf("expected path /v1/appStoreVersionExperimentTreatmentLocalizations/tloc-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppStoreVersionExperimentTreatmentLocalization(context.Background(), "tloc-1"); err != nil {
-		t.Fatalf("GetAppStoreVersionExperimentTreatmentLocalization() error: %v", err)
-	}
-}
-
 func TestCreateAppStoreVersionExperimentTreatmentLocalization_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appStoreVersionExperimentTreatmentLocalizations","id":"tloc-1","attributes":{"locale":"en-US"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -787,4 +713,42 @@ func TestCreateAppStoreVersionExperimentTreatmentLocalization_SendsRequest(t *te
 	if _, err := client.CreateAppStoreVersionExperimentTreatmentLocalization(context.Background(), "treat-1", "en-US"); err != nil {
 		t.Fatalf("CreateAppStoreVersionExperimentTreatmentLocalization() error: %v", err)
 	}
+}
+
+func TestProductPagesGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetAppCustomProductPageLocalization_SendsRequest",
+			path: "/v1/appCustomProductPageLocalizations/loc-1",
+			body: `{"data":{"type":"appCustomProductPageLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`,
+			call: func(c *Client) error { return discardResult(c.GetAppCustomProductPageLocalization(ctx, "loc-1")) },
+		},
+		{
+			name:  "TestGetAppStoreVersionExperiments_WithState",
+			path:  "/v1/appStoreVersions/version-1/appStoreVersionExperiments",
+			query: map[string]string{"filter[state]": "IN_REVIEW"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppStoreVersionExperiments(ctx, "version-1", WithAppStoreVersionExperimentsState([]string{"IN_REVIEW"})))
+			},
+		},
+		{
+			name:  "TestGetAppStoreVersionExperimentsV2_WithState",
+			path:  "/v1/apps/app-1/appStoreVersionExperimentsV2",
+			query: map[string]string{"filter[state]": "READY_FOR_REVIEW"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppStoreVersionExperimentsV2(ctx, "app-1", WithAppStoreVersionExperimentsV2State([]string{"READY_FOR_REVIEW"})))
+			},
+		},
+		{
+			name: "TestGetAppStoreVersionExperimentTreatmentLocalization_SendsRequest",
+			path: "/v1/appStoreVersionExperimentTreatmentLocalizations/tloc-1",
+			body: `{"data":{"type":"appStoreVersionExperimentTreatmentLocalizations","id":"tloc-1","attributes":{"locale":"en-US"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppStoreVersionExperimentTreatmentLocalization(ctx, "tloc-1"))
+			},
+		},
+	})
 }

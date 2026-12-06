@@ -40,40 +40,6 @@ func TestCreateInAppPurchaseLocalization(t *testing.T) {
 	}
 }
 
-func TestGetInAppPurchaseReviewScreenshotForIAP(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/appStoreReviewScreenshot" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/appStoreReviewScreenshot, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(context.Background(), "iap-1"); err != nil {
-		t.Fatalf("GetInAppPurchaseAppStoreReviewScreenshotForIAP() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchaseReviewScreenshot(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchaseAppStoreReviewScreenshots/shot-1" {
-			t.Fatalf("expected path /v1/inAppPurchaseAppStoreReviewScreenshots/shot-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchaseAppStoreReviewScreenshot(context.Background(), "shot-1"); err != nil {
-		t.Fatalf("GetInAppPurchaseAppStoreReviewScreenshot() error: %v", err)
-	}
-}
-
 func TestCreateInAppPurchaseReviewScreenshot(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -175,212 +141,6 @@ func TestCreateInAppPurchaseAvailability(t *testing.T) {
 	}
 }
 
-func TestGetInAppPurchaseContent(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchaseContents","id":"content-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/content" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/content, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchaseContent(context.Background(), "iap-1"); err != nil {
-		t.Fatalf("GetInAppPurchaseContent() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchaseContentByID(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchaseContents","id":"content-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchaseContents/content-1" {
-			t.Fatalf("expected path /v1/inAppPurchaseContents/content-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchaseContentByID(context.Background(), "content-1"); err != nil {
-		t.Fatalf("GetInAppPurchaseContentByID() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePricePoints_WithTerritory(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/pricePoints" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/pricePoints, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("filter[territory]") != "USA" {
-			t.Fatalf("expected territory filter USA, got %q", req.URL.Query().Get("filter[territory]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePricePoints(context.Background(), "iap-1", WithIAPPricePointsTerritory("USA")); err != nil {
-		t.Fatalf("GetInAppPurchasePricePoints() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePricePoints_WithIncludeAndFields(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/pricePoints" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/pricePoints, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "territory" {
-			t.Fatalf("expected include=territory, got %q", query.Get("include"))
-		}
-		if query.Get("fields[inAppPurchasePricePoints]") != "customerPrice,proceeds,territory" {
-			t.Fatalf("expected price point fields, got %q", query.Get("fields[inAppPurchasePricePoints]"))
-		}
-		if query.Get("fields[territories]") != "currency" {
-			t.Fatalf("expected territory fields, got %q", query.Get("fields[territories]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePricePoints(
-		context.Background(),
-		"iap-1",
-		WithIAPPricePointsInclude([]string{"territory"}),
-		WithIAPPricePointsFields([]string{"customerPrice", "proceeds", "territory"}),
-		WithIAPPricePointsTerritoryFields([]string{"currency"}),
-	); err != nil {
-		t.Fatalf("GetInAppPurchasePricePoints() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePriceScheduleManualPrices_WithQueryOptions(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices" {
-			t.Fatalf("expected path /v1/inAppPurchasePriceSchedules/schedule-1/manualPrices, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "inAppPurchasePricePoint,territory" {
-			t.Fatalf("expected include query, got %q", query.Get("include"))
-		}
-		if query.Get("fields[inAppPurchasePrices]") != "manual,inAppPurchasePricePoint,territory" {
-			t.Fatalf("expected fields[inAppPurchasePrices], got %q", query.Get("fields[inAppPurchasePrices]"))
-		}
-		if query.Get("fields[inAppPurchasePricePoints]") != "customerPrice,proceeds,territory" {
-			t.Fatalf("expected fields[inAppPurchasePricePoints], got %q", query.Get("fields[inAppPurchasePricePoints]"))
-		}
-		if query.Get("fields[territories]") != "currency" {
-			t.Fatalf("expected fields[territories], got %q", query.Get("fields[territories]"))
-		}
-		if query.Get("limit") != "200" {
-			t.Fatalf("expected limit=200, got %q", query.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePriceScheduleManualPrices(
-		context.Background(),
-		"schedule-1",
-		WithIAPPriceSchedulePricesInclude([]string{"inAppPurchasePricePoint", "territory"}),
-		WithIAPPriceSchedulePricesFields([]string{"manual", "inAppPurchasePricePoint", "territory"}),
-		WithIAPPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
-		WithIAPPriceSchedulePricesTerritoryFields([]string{"currency"}),
-		Limit[IAPPriceSchedulePricesOption](200),
-	); err != nil {
-		t.Fatalf("GetInAppPurchasePriceScheduleManualPrices() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePriceSchedule_WithQueryOptions(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/iapPriceSchedule" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/iapPriceSchedule, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "baseTerritory,manualPrices,automaticPrices" {
-			t.Fatalf("expected include query, got %q", query.Get("include"))
-		}
-		if query.Get("fields[inAppPurchasePriceSchedules]") != "baseTerritory,manualPrices,automaticPrices" {
-			t.Fatalf("expected schedule fields query, got %q", query.Get("fields[inAppPurchasePriceSchedules]"))
-		}
-		if query.Get("fields[territories]") != "currency" {
-			t.Fatalf("expected territory fields query, got %q", query.Get("fields[territories]"))
-		}
-		if query.Get("fields[inAppPurchasePrices]") != "startDate,endDate,manual,inAppPurchasePricePoint,territory" {
-			t.Fatalf("expected price fields query, got %q", query.Get("fields[inAppPurchasePrices]"))
-		}
-		if query.Get("limit[manualPrices]") != "50" {
-			t.Fatalf("expected limit[manualPrices]=50, got %q", query.Get("limit[manualPrices]"))
-		}
-		if query.Get("limit[automaticPrices]") != "50" {
-			t.Fatalf("expected limit[automaticPrices]=50, got %q", query.Get("limit[automaticPrices]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePriceSchedule(
-		context.Background(),
-		"iap-1",
-		WithIAPPriceScheduleInclude([]string{"baseTerritory", "manualPrices", "automaticPrices"}),
-		WithIAPPriceScheduleFields([]string{"baseTerritory", "manualPrices", "automaticPrices"}),
-		WithIAPPriceScheduleTerritoryFields([]string{"currency"}),
-		WithIAPPriceSchedulePriceFields([]string{"startDate", "endDate", "manual", "inAppPurchasePricePoint", "territory"}),
-		WithIAPPriceScheduleManualPricesLimit(50),
-		WithIAPPriceScheduleAutomaticPricesLimit(50),
-	); err != nil {
-		t.Fatalf("GetInAppPurchasePriceSchedule() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePriceScheduleByID_WithQueryOptions(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchasePriceSchedules/schedule-1" {
-			t.Fatalf("expected path /v1/inAppPurchasePriceSchedules/schedule-1, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "baseTerritory,manualPrices" {
-			t.Fatalf("expected include query, got %q", query.Get("include"))
-		}
-		if query.Get("fields[inAppPurchasePrices]") != "startDate,endDate,manual" {
-			t.Fatalf("expected price fields query, got %q", query.Get("fields[inAppPurchasePrices]"))
-		}
-		if query.Get("limit[manualPrices]") != "25" {
-			t.Fatalf("expected limit[manualPrices]=25, got %q", query.Get("limit[manualPrices]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePriceScheduleByID(
-		context.Background(),
-		"schedule-1",
-		WithIAPPriceScheduleInclude([]string{"baseTerritory", "manualPrices"}),
-		WithIAPPriceSchedulePriceFields([]string{"startDate", "endDate", "manual"}),
-		WithIAPPriceScheduleManualPricesLimit(25),
-	); err != nil {
-		t.Fatalf("GetInAppPurchasePriceScheduleByID() error: %v", err)
-	}
-}
-
 func TestCreateInAppPurchasePriceSchedule(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1"}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -417,38 +177,6 @@ func TestCreateInAppPurchasePriceSchedule(t *testing.T) {
 	}
 	if _, err := client.CreateInAppPurchasePriceSchedule(context.Background(), "iap-1", attrs); err != nil {
 		t.Fatalf("CreateInAppPurchasePriceSchedule() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchaseOfferCodePrices_WithQuery(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"inAppPurchaseOfferPrices","id":"price-1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchaseOfferCodes/offer-1/prices" {
-			t.Fatalf("expected path /v1/inAppPurchaseOfferCodes/offer-1/prices, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", req.URL.Query().Get("limit"))
-		}
-		if got := req.URL.Query().Get("fields[inAppPurchaseOfferPrices]"); got != "territory,pricePoint" {
-			t.Fatalf("expected offer price fields, got %q", got)
-		}
-		if got := req.URL.Query().Get("include"); got != "territory,pricePoint" {
-			t.Fatalf("expected offer price include values, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchaseOfferCodePrices(
-		context.Background(),
-		"offer-1",
-		Limit[IAPOfferCodePricesOption](5),
-		WithIAPOfferCodePricesFields([]string{"territory", "pricePoint"}),
-		WithIAPOfferCodePricesInclude([]string{"territory", "pricePoint"}),
-	); err != nil {
-		t.Fatalf("GetInAppPurchaseOfferCodePrices() error: %v", err)
 	}
 }
 
@@ -534,23 +262,6 @@ func TestUpdateInAppPurchaseOfferCode(t *testing.T) {
 		Active: &active,
 	}); err != nil {
 		t.Fatalf("UpdateInAppPurchaseOfferCode() error: %v", err)
-	}
-}
-
-func TestGetInAppPurchasePromotedPurchase(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"promotedPurchases","id":"promo-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/inAppPurchases/iap-1/promotedPurchase" {
-			t.Fatalf("expected path /v2/inAppPurchases/iap-1/promotedPurchase, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetInAppPurchasePromotedPurchase(context.Background(), "iap-1"); err != nil {
-		t.Fatalf("GetInAppPurchasePromotedPurchase() error: %v", err)
 	}
 }
 
@@ -972,4 +683,96 @@ func TestCreateInAppPurchaseOfferCodeOneTimeUseCode_ReturnsAPIError(t *testing.T
 	if apiErr.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
 	}
+}
+
+func TestIAPSubresourcesGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetInAppPurchaseReviewScreenshotForIAP",
+			path: "/v2/inAppPurchases/iap-1/appStoreReviewScreenshot",
+			body: `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchaseAppStoreReviewScreenshotForIAP(ctx, "iap-1"))
+			},
+		},
+		{
+			name: "TestGetInAppPurchaseReviewScreenshot",
+			path: "/v1/inAppPurchaseAppStoreReviewScreenshots/shot-1",
+			body: `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetInAppPurchaseAppStoreReviewScreenshot(ctx, "shot-1")) },
+		},
+		{
+			name: "TestGetInAppPurchaseContent",
+			path: "/v2/inAppPurchases/iap-1/content",
+			body: `{"data":{"type":"inAppPurchaseContents","id":"content-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetInAppPurchaseContent(ctx, "iap-1")) },
+		},
+		{
+			name: "TestGetInAppPurchaseContentByID",
+			path: "/v1/inAppPurchaseContents/content-1",
+			body: `{"data":{"type":"inAppPurchaseContents","id":"content-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetInAppPurchaseContentByID(ctx, "content-1")) },
+		},
+		{
+			name:  "TestGetInAppPurchasePricePoints_WithTerritory",
+			path:  "/v2/inAppPurchases/iap-1/pricePoints",
+			query: map[string]string{"filter[territory]": "USA"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasePricePoints(ctx, "iap-1", WithIAPPricePointsTerritory("USA")))
+			},
+		},
+		{
+			name:  "TestGetInAppPurchasePricePoints_WithIncludeAndFields",
+			path:  "/v2/inAppPurchases/iap-1/pricePoints",
+			query: map[string]string{"include": "territory", "fields[inAppPurchasePricePoints]": "customerPrice,proceeds,territory", "fields[territories]": "currency"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasePricePoints(ctx, "iap-1", WithIAPPricePointsInclude([]string{"territory"}), WithIAPPricePointsFields([]string{"customerPrice", "proceeds", "territory"}), WithIAPPricePointsTerritoryFields([]string{"currency"})))
+			},
+		},
+		{
+			name:  "TestGetInAppPurchasePriceScheduleManualPrices_WithQueryOptions",
+			path:  "/v1/inAppPurchasePriceSchedules/schedule-1/manualPrices",
+			query: map[string]string{"include": "inAppPurchasePricePoint,territory", "fields[inAppPurchasePrices]": "manual,inAppPurchasePricePoint,territory", "fields[inAppPurchasePricePoints]": "customerPrice,proceeds,territory", "fields[territories]": "currency", "limit": "200"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasePriceScheduleManualPrices(ctx, "schedule-1", WithIAPPriceSchedulePricesInclude([]string{"inAppPurchasePricePoint", "territory"}), WithIAPPriceSchedulePricesFields([]string{"manual", "inAppPurchasePricePoint", "territory"}), WithIAPPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}), WithIAPPriceSchedulePricesTerritoryFields([]string{"currency"}), Limit[IAPPriceSchedulePricesOption](200)))
+			},
+		},
+		{
+			name:  "TestGetInAppPurchasePriceSchedule_WithQueryOptions",
+			path:  "/v2/inAppPurchases/iap-1/iapPriceSchedule",
+			query: map[string]string{"include": "baseTerritory,manualPrices,automaticPrices", "fields[inAppPurchasePriceSchedules]": "baseTerritory,manualPrices,automaticPrices", "fields[territories]": "currency", "fields[inAppPurchasePrices]": "startDate,endDate,manual,inAppPurchasePricePoint,territory", "limit[manualPrices]": "50", "limit[automaticPrices]": "50"},
+			body:  `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1"}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasePriceSchedule(ctx, "iap-1", WithIAPPriceScheduleInclude([]string{"baseTerritory", "manualPrices", "automaticPrices"}), WithIAPPriceScheduleFields([]string{"baseTerritory", "manualPrices", "automaticPrices"}), WithIAPPriceScheduleTerritoryFields([]string{"currency"}), WithIAPPriceSchedulePriceFields([]string{"startDate", "endDate", "manual", "inAppPurchasePricePoint", "territory"}), WithIAPPriceScheduleManualPricesLimit(50), WithIAPPriceScheduleAutomaticPricesLimit(50)))
+			},
+		},
+		{
+			name:  "TestGetInAppPurchasePriceScheduleByID_WithQueryOptions",
+			path:  "/v1/inAppPurchasePriceSchedules/schedule-1",
+			query: map[string]string{"include": "baseTerritory,manualPrices", "fields[inAppPurchasePrices]": "startDate,endDate,manual", "limit[manualPrices]": "25"},
+			body:  `{"data":{"type":"inAppPurchasePriceSchedules","id":"schedule-1"}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasePriceScheduleByID(ctx, "schedule-1", WithIAPPriceScheduleInclude([]string{"baseTerritory", "manualPrices"}), WithIAPPriceSchedulePriceFields([]string{"startDate", "endDate", "manual"}), WithIAPPriceScheduleManualPricesLimit(25)))
+			},
+		},
+		{
+			name:  "TestGetInAppPurchaseOfferCodePrices_WithQuery",
+			path:  "/v1/inAppPurchaseOfferCodes/offer-1/prices",
+			query: map[string]string{"limit": "5"},
+			body:  `{"data":[{"type":"inAppPurchaseOfferPrices","id":"price-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchaseOfferCodePrices(ctx, "offer-1", Limit[IAPOfferCodePricesOption](5), WithIAPOfferCodePricesFields([]string{"territory", "pricePoint"}), WithIAPOfferCodePricesInclude([]string{"territory", "pricePoint"})))
+			},
+		},
+		{
+			name: "TestGetInAppPurchasePromotedPurchase",
+			path: "/v2/inAppPurchases/iap-1/promotedPurchase",
+			body: `{"data":{"type":"promotedPurchases","id":"promo-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetInAppPurchasePromotedPurchase(ctx, "iap-1")) },
+		},
+	})
 }

@@ -7,43 +7,6 @@ import (
 	"testing"
 )
 
-func TestGetGameCenterAchievementsV2_WithDetailLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/gameCenterDetails/gc-detail-1/gameCenterAchievementsV2" {
-			t.Fatalf("expected path /v1/gameCenterDetails/gc-detail-1/gameCenterAchievementsV2, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "50" {
-			t.Fatalf("expected limit=50, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetGameCenterAchievementsV2(context.Background(), "gc-detail-1", "", Limit[GCAchievementsOption](50)); err != nil {
-		t.Fatalf("GetGameCenterAchievementsV2() error: %v", err)
-	}
-}
-
-func TestGetGameCenterAchievementsV2_WithGroup(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/gameCenterGroups/group-1/gameCenterAchievementsV2" {
-			t.Fatalf("expected path /v1/gameCenterGroups/group-1/gameCenterAchievementsV2, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetGameCenterAchievementsV2(context.Background(), "", "group-1"); err != nil {
-		t.Fatalf("GetGameCenterAchievementsV2() error: %v", err)
-	}
-}
-
 func TestCreateGameCenterAchievementVersion(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"gameCenterAchievementVersions","id":"ver-1"}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -190,23 +153,6 @@ func TestUpdateGameCenterAchievementImageV2(t *testing.T) {
 	}
 }
 
-func TestGetGameCenterLeaderboardsV2_WithGroup(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/gameCenterGroups/group-1/gameCenterLeaderboardsV2" {
-			t.Fatalf("expected path /v1/gameCenterGroups/group-1/gameCenterLeaderboardsV2, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetGameCenterLeaderboardsV2(context.Background(), "", "group-1"); err != nil {
-		t.Fatalf("GetGameCenterLeaderboardsV2() error: %v", err)
-	}
-}
-
 func TestCreateGameCenterLeaderboardVersion(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"gameCenterLeaderboardVersions","id":"ver-1"}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -342,26 +288,6 @@ func TestUpdateGameCenterLeaderboardImageV2(t *testing.T) {
 
 	if _, err := client.UpdateGameCenterLeaderboardImageV2(context.Background(), "img-1", true); err != nil {
 		t.Fatalf("UpdateGameCenterLeaderboardImageV2() error: %v", err)
-	}
-}
-
-func TestGetGameCenterLeaderboardSetsV2_WithDetailLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/gameCenterDetails/gc-detail-1/gameCenterLeaderboardSetsV2" {
-			t.Fatalf("expected path /v1/gameCenterDetails/gc-detail-1/gameCenterLeaderboardSetsV2, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "25" {
-			t.Fatalf("expected limit=25, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetGameCenterLeaderboardSetsV2(context.Background(), "gc-detail-1", "", Limit[GCLeaderboardSetsOption](25)); err != nil {
-		t.Fatalf("GetGameCenterLeaderboardSetsV2() error: %v", err)
 	}
 }
 
@@ -628,4 +554,40 @@ func TestUpdateGameCenterLeaderboardSetImageV2(t *testing.T) {
 	if _, err := client.UpdateGameCenterLeaderboardSetImageV2(context.Background(), "img-1", true); err != nil {
 		t.Fatalf("UpdateGameCenterLeaderboardSetImageV2() error: %v", err)
 	}
+}
+
+func TestGameCenterV2GetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name:  "TestGetGameCenterAchievementsV2_WithDetailLimit",
+			path:  "/v1/gameCenterDetails/gc-detail-1/gameCenterAchievementsV2",
+			query: map[string]string{"limit": "50"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterAchievementsV2(ctx, "gc-detail-1", "", Limit[GCAchievementsOption](50)))
+			},
+		},
+		{
+			name: "TestGetGameCenterAchievementsV2_WithGroup",
+			path: "/v1/gameCenterGroups/group-1/gameCenterAchievementsV2",
+			body: `{"data":[]}`,
+			call: func(c *Client) error { return discardResult(c.GetGameCenterAchievementsV2(ctx, "", "group-1")) },
+		},
+		{
+			name: "TestGetGameCenterLeaderboardsV2_WithGroup",
+			path: "/v1/gameCenterGroups/group-1/gameCenterLeaderboardsV2",
+			body: `{"data":[]}`,
+			call: func(c *Client) error { return discardResult(c.GetGameCenterLeaderboardsV2(ctx, "", "group-1")) },
+		},
+		{
+			name:  "TestGetGameCenterLeaderboardSetsV2_WithDetailLimit",
+			path:  "/v1/gameCenterDetails/gc-detail-1/gameCenterLeaderboardSetsV2",
+			query: map[string]string{"limit": "25"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterLeaderboardSetsV2(ctx, "gc-detail-1", "", Limit[GCLeaderboardSetsOption](25)))
+			},
+		},
+	})
 }

@@ -158,52 +158,6 @@ func TestCreateAnalyticsReportRequest_SendsRequest(t *testing.T) {
 	}
 }
 
-func TestGetAnalyticsReportRequests_WithAccessTypeFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/analyticsReportRequests" {
-			t.Fatalf("expected path /v1/apps/app-1/analyticsReportRequests, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[accessType]") != "ONGOING" {
-			t.Fatalf("expected filter[accessType]=ONGOING, got %q", values.Get("filter[accessType]"))
-		}
-		if values.Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAnalyticsReportRequests(
-		context.Background(),
-		"app-1",
-		Limit[AnalyticsReportRequestsOption](10),
-		WithAnalyticsReportRequestsAccessType(AnalyticsAccessTypeOngoing),
-	); err != nil {
-		t.Fatalf("GetAnalyticsReportRequests() error: %v", err)
-	}
-}
-
-func TestGetAnalyticsReportRequest_ByID(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"analyticsReportRequests","id":"req-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/analyticsReportRequests/req-1" {
-			t.Fatalf("expected path /v1/analyticsReportRequests/req-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAnalyticsReportRequest(context.Background(), "req-1"); err != nil {
-		t.Fatalf("GetAnalyticsReportRequest() error: %v", err)
-	}
-}
-
 func TestDeleteAnalyticsReportRequest_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusNoContent, ``)
 	client := newTestClient(t, func(req *http.Request) {
@@ -375,40 +329,6 @@ func TestAnalyticsListEndpoints_UseNextURL(t *testing.T) {
 	}
 }
 
-func TestGetAnalyticsReport_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"analyticsReports","id":"report-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/analyticsReports/report-1" {
-			t.Fatalf("expected path /v1/analyticsReports/report-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAnalyticsReport(context.Background(), "report-1"); err != nil {
-		t.Fatalf("GetAnalyticsReport() error: %v", err)
-	}
-}
-
-func TestGetAnalyticsReportInstance_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"analyticsReportInstances","id":"inst-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/analyticsReportInstances/inst-1" {
-			t.Fatalf("expected path /v1/analyticsReportInstances/inst-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAnalyticsReportInstance(context.Background(), "inst-1"); err != nil {
-		t.Fatalf("GetAnalyticsReportInstance() error: %v", err)
-	}
-}
-
 func TestAnalyticsResourceEndpointsRejectIDsThatEscapePathSegment(t *testing.T) {
 	tests := []struct {
 		name string
@@ -493,23 +413,6 @@ func TestAnalyticsResourceEndpointsRejectIDsThatEscapePathSegment(t *testing.T) 
 				t.Fatalf("request count = %d, want 0", requestCount)
 			}
 		})
-	}
-}
-
-func TestGetAnalyticsReportSegment_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"analyticsReportSegments","id":"seg-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/analyticsReportSegments/seg-1" {
-			t.Fatalf("expected path /v1/analyticsReportSegments/seg-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAnalyticsReportSegment(context.Background(), "seg-1"); err != nil {
-		t.Fatalf("GetAnalyticsReportSegment() error: %v", err)
 	}
 }
 
@@ -599,4 +502,42 @@ func TestDownloadURLParseErrorsOmitSignedQuery(t *testing.T) {
 			t.Fatalf("%s: error leaks signed query: %v", name, err)
 		}
 	}
+}
+
+func TestAnalyticsGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetAnalyticsReportRequests_WithAccessTypeFilter",
+			path: "/v1/apps/app-1/analyticsReportRequests",
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAnalyticsReportRequests(ctx, "app-1", Limit[AnalyticsReportRequestsOption](10), WithAnalyticsReportRequestsAccessType(AnalyticsAccessTypeOngoing)))
+			},
+		},
+		{
+			name: "TestGetAnalyticsReportRequest_ByID",
+			path: "/v1/analyticsReportRequests/req-1",
+			body: `{"data":{"type":"analyticsReportRequests","id":"req-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetAnalyticsReportRequest(ctx, "req-1")) },
+		},
+		{
+			name: "TestGetAnalyticsReport_SendsRequest",
+			path: "/v1/analyticsReports/report-1",
+			body: `{"data":{"type":"analyticsReports","id":"report-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetAnalyticsReport(ctx, "report-1")) },
+		},
+		{
+			name: "TestGetAnalyticsReportInstance_SendsRequest",
+			path: "/v1/analyticsReportInstances/inst-1",
+			body: `{"data":{"type":"analyticsReportInstances","id":"inst-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetAnalyticsReportInstance(ctx, "inst-1")) },
+		},
+		{
+			name: "TestGetAnalyticsReportSegment_SendsRequest",
+			path: "/v1/analyticsReportSegments/seg-1",
+			body: `{"data":{"type":"analyticsReportSegments","id":"seg-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetAnalyticsReportSegment(ctx, "seg-1")) },
+		},
+	})
 }
