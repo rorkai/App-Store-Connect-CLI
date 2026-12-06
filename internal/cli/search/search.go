@@ -173,8 +173,9 @@ var authActionScopes = []authActionScope{
 }
 
 type scoredResult struct {
-	result SearchResult
-	rank   int
+	result   SearchResult
+	rank     int
+	longHelp string
 }
 
 // NewSearchCommand returns the command-discovery search command built on d.
@@ -354,8 +355,231 @@ func SearchCommands(commands []*ffcli.Command, query string, limit int) SearchRe
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	docs := collectCommandDocs(commands)
-	return searchDocsWithVocab(docs, nil, normalizedQuery, limit)
+	queryTokens := dropLeadingRootToken(uniqueTokens(normalizedQuery))
+	if len(queryTokens) == 0 {
+		return SearchResponse{Query: normalizedQuery, Results: []SearchResult{}}
+	}
+
+	s := streamingSearch{
+		queryGroups:  prepareQueryGroups(queryTokens),
+		canonical:    resolveQueryCanonicalBoost(queryTokens),
+		termIDs:      make(map[string]int),
+		tokenMatches: make(map[string][]tokenMatch),
+		textMatches:  make(map[string][]tokenMatch),
+	}
+	for _, group := range s.queryGroups {
+		s.addTerm(group.term)
+		for _, alias := range group.aliases {
+			s.addTerm(alias)
+		}
+	}
+	s.matches = make([]streamTermMatch, len(s.terms))
+	s.textScratch = make([]streamTermMatch, len(s.terms))
+	for _, cmd := range commands {
+		s.walk(cmd, "asc", 2)
+	}
+
+	sortScoredResults(s.results)
+	results := make([]SearchResult, min(limit, len(s.results)))
+	for i := range results {
+		results[i] = s.results[i].result
+		results[i].Examples = extractExamples(s.results[i].longHelp)
+	}
+	return SearchResponse{Query: normalizedQuery, Count: len(results), Results: results}
+}
+
+type streamingSearch struct {
+	queryGroups  []preparedQueryToken
+	canonical    canonicalBoostRule
+	termIDs      map[string]int
+	terms        []preparedTerm
+	matches      []streamTermMatch
+	tokenMatches map[string][]tokenMatch
+	textMatches  map[string][]tokenMatch
+	textScratch  []streamTermMatch
+	folded       []byte
+	results      []scoredResult
+}
+
+type streamTermMatch struct {
+	fields fieldMask
+	fuzzy  fuzzyMatch
+}
+
+type tokenMatch struct {
+	termID int
+	streamTermMatch
+}
+
+func (s *streamingSearch) addTerm(term preparedTerm) {
+	if _, ok := s.termIDs[term.raw]; !ok {
+		s.termIDs[term.raw] = len(s.terms)
+		s.terms = append(s.terms, term)
+	}
+}
+
+func (s *streamingSearch) walk(cmd *ffcli.Command, parent string, rank int) {
+	if shared.HiddenFromDiscovery(cmd) {
+		return
+	}
+	command := parent + " " + cmd.Name
+	commandNoASC := command[len("asc "):]
+	usage := strings.TrimSpace(cmd.ShortUsage)
+	if usage == "" {
+		usage = command
+	}
+	summary := strings.TrimSpace(cmd.ShortHelp)
+	longHelp := strings.TrimSpace(cmd.LongHelp)
+
+	clear(s.matches)
+	s.scan(commandNoASC, fieldPath|fieldPathExact, s.matches)
+	s.scan(summary, fieldSummary, s.matches)
+	s.scan(usage, fieldUsage, s.matches)
+	var examples exampleSection
+	for line := range strings.SplitSeq(longHelp, "\n") {
+		line = strings.TrimSpace(line)
+		fields := fieldHelp
+		if examples.includes(line) {
+			fields |= fieldExample
+		}
+		s.scanCached(line, fields)
+	}
+	visitCommandFlagText(cmd, func(text string) { s.scanCached(text, fieldFlag) })
+
+	leafForms := searchTokenForms(commandNoASC[strings.LastIndexByte(commandNoASC, ' ')+1:])
+	score, reasons := scoreCommand(command, leafForms, s.queryGroups, s.canonical,
+		func(term preparedTerm, reason string) (int, []string) {
+			match := s.matches[s.termIDs[term.raw]]
+			exact := commandNoASC == term.raw || command == term.raw
+			return scoreTermMatch(term, reason, match.fields, match.fuzzy.token, exact)
+		},
+		func(term preparedTerm) fieldMask { return s.matches[s.termIDs[term.raw]].fields })
+	if score > 0 {
+		s.results = append(s.results, scoredResult{
+			result: SearchResult{
+				Command: command, Summary: summary, Usage: usage, Score: score, Matched: reasons,
+			},
+			rank: rank, longHelp: longHelp,
+		})
+	}
+
+	for _, sub := range cmd.Subcommands {
+		s.walk(sub, command, rank+1)
+	}
+}
+
+// Help lines and flag descriptions often recur verbatim across the tree.
+func (s *streamingSearch) scanCached(text string, field fieldMask) {
+	if text == "" {
+		return
+	}
+	matches, ok := s.textMatches[text]
+	if !ok {
+		clear(s.textScratch)
+		s.scan(text, fieldHelp|fieldExample|fieldFlag, s.textScratch)
+		for id, match := range s.textScratch {
+			if match.fields != 0 || match.fuzzy.token != "" {
+				matches = append(matches, tokenMatch{termID: id, streamTermMatch: match})
+			}
+		}
+		s.textMatches[text] = matches
+	}
+	mergeTokenMatches(s.matches, matches, field)
+}
+
+func (s *streamingSearch) scan(text string, field fieldMask, dst []streamTermMatch) {
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 0x80 {
+			text = strings.ToLower(text)
+			break
+		}
+	}
+	for i := 0; i < len(text); {
+		if !isTokenStartByte(text[i] | 0x20) {
+			i++
+			continue
+		}
+		start := i
+		caseBit := byte(0x20)
+		for i < len(text) && (isTokenStartByte(text[i]|0x20) || text[i] == '-') {
+			caseBit &= text[i]
+			i++
+		}
+		token := text[start:i]
+		var matches []tokenMatch
+		var ok bool
+		if caseBit == 0 {
+			s.folded = append(s.folded[:0], token...)
+			for j := range s.folded {
+				s.folded[j] |= 0x20
+			}
+			matches, ok = s.tokenMatches[string(s.folded)]
+			if !ok {
+				matches = s.cacheToken(string(s.folded))
+			}
+		} else {
+			matches, ok = s.tokenMatches[token]
+			if !ok {
+				matches = s.cacheToken(token)
+			}
+		}
+		mergeTokenMatches(dst, matches, field)
+	}
+}
+
+func mergeTokenMatches(dst []streamTermMatch, matches []tokenMatch, field fieldMask) {
+	for _, candidate := range matches {
+		match := &dst[candidate.termID]
+		match.fields |= candidate.fields & field
+		if candidate.fuzzy.token != "" && candidate.fuzzy.betterThan(match.fuzzy) {
+			match.fuzzy = candidate.fuzzy
+		}
+	}
+}
+
+// Cache each token's effect on this query. Applying the same ordered fuzzy
+// comparison in each document is equivalent to choosing its first corpus match.
+func (s *streamingSearch) cacheToken(token string) []tokenMatch {
+	forms := searchTokenFormsNormalized(token)
+	var componentBuffer [8][3]string
+	var components [][3]string
+	if strings.Contains(token, "-") {
+		components = componentBuffer[:0]
+		for part := range strings.SplitSeq(token, "-") {
+			components = append(components, searchTokenFormsNormalized(part))
+		}
+	}
+	var matches []tokenMatch
+	for id, term := range s.terms {
+		var match streamTermMatch
+		whole := searchTokenFormsOverlap(forms, term.forms)
+		if whole {
+			match.fields |= fieldPathExact
+		}
+		// A raw match or a compatible component stem applies in any source field.
+		if token == term.raw || (!term.hasHyphen && (whole && components == nil || formsOverlapAny(components, term.forms))) {
+			match.fields |= ^fieldPathExact
+		}
+		if fuzzyTerm(term) {
+			if score, dist, ok := suggest.ScoreNormalizedCandidate(term.raw, token); ok {
+				match.fuzzy = fuzzyMatch{token: token, score: score, dist: dist}
+			}
+		}
+		if match.fields != 0 || match.fuzzy.token != "" {
+			matches = append(matches, tokenMatch{termID: id, streamTermMatch: match})
+		}
+	}
+	s.tokenMatches[token] = matches
+	return matches
+}
+
+func formsOverlapAny(components [][3]string, forms [3]string) bool {
+	for _, component := range components {
+		if searchTokenFormsOverlap(component, forms) {
+			return true
+		}
+	}
+	return false
 }
 
 func searchDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, normalizedQuery string, limit int) SearchResponse {
@@ -446,29 +670,17 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 	}
 
 	canonical := resolveQueryCanonicalBoost(queryTokens)
-	queryGroups := make([]preparedQueryToken, 0, len(queryTokens))
+	queryGroups := prepareQueryGroups(queryTokens)
 	fuzzyCandidates := make(map[string]struct{}, len(queryTokens)*2)
-	for _, token := range queryTokens {
-		pt := prepareTerm(token)
-		if pt.raw != "" && len(pt.raw) >= 4 && !pt.hasHyphen {
-			fuzzyCandidates[pt.raw] = struct{}{}
+	for _, group := range queryGroups {
+		if fuzzyTerm(group.term) {
+			fuzzyCandidates[group.term.raw] = struct{}{}
 		}
-		var aliases []preparedTerm
-		for _, alias := range aliasesFor(token) {
-			if sameSearchStem(alias, token) {
-				continue
-			}
-			pa := prepareTerm(alias)
-			aliases = append(aliases, pa)
-			if pa.raw != "" && len(pa.raw) >= 4 && !pa.hasHyphen {
-				fuzzyCandidates[pa.raw] = struct{}{}
+		for _, alias := range group.aliases {
+			if fuzzyTerm(alias) {
+				fuzzyCandidates[alias.raw] = struct{}{}
 			}
 		}
-		queryGroups = append(queryGroups, preparedQueryToken{
-			raw:     token,
-			term:    pt,
-			aliases: aliases,
-		})
 	}
 
 	fuzzyByTerm := computeCorpusFuzzyMatches(docs, vocabDocs, fuzzyCandidates)
@@ -477,7 +689,7 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 	for docIdx := range docs {
 		doc := &docs[docIdx]
 		doc.ensurePrepared()
-		score, matched := scorePreparedCommandDoc(docIdx, doc, queryTokens, queryGroups, canonical, fuzzyByTerm)
+		score, matched := scorePreparedCommandDoc(docIdx, doc, queryGroups, canonical, fuzzyByTerm)
 		if score <= 0 {
 			continue
 		}
@@ -494,6 +706,11 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 		})
 	}
 
+	sortScoredResults(results)
+	return results
+}
+
+func sortScoredResults(results []scoredResult) {
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].result.Score != results[j].result.Score {
 			return results[i].result.Score > results[j].result.Score
@@ -503,13 +720,14 @@ func scoreCommandDocsWithVocab(docs []commandDoc, vocabDocs map[string][]int, qu
 		}
 		return results[i].result.Command < results[j].result.Command
 	})
-	return results
 }
 
 type preparedQueryToken struct {
-	raw     string
-	term    preparedTerm
-	aliases []preparedTerm
+	raw         string
+	term        preparedTerm
+	aliases     []preparedTerm
+	queryReason string
+	aliasReason string
 }
 
 func dropLeadingRootToken(tokens []string) []string {
@@ -519,50 +737,71 @@ func dropLeadingRootToken(tokens []string) []string {
 	return tokens[1:]
 }
 
-func scorePreparedCommandDoc(docIdx int, doc *commandDoc, queryTokens []string, queryGroups []preparedQueryToken, canonical canonicalBoostRule, fuzzyByTerm map[string]map[int]string) (int, []string) {
+func prepareQueryGroups(queryTokens []string) []preparedQueryToken {
+	queryGroups := make([]preparedQueryToken, 0, len(queryTokens))
+	for _, token := range queryTokens {
+		var aliases []preparedTerm
+		for _, alias := range aliasesFor(token) {
+			if sameSearchStem(alias, token) {
+				continue
+			}
+			aliases = append(aliases, prepareTerm(alias))
+		}
+		queryGroups = append(queryGroups, preparedQueryToken{
+			raw:         token,
+			term:        prepareTerm(token),
+			aliases:     aliases,
+			queryReason: "query:" + token,
+			aliasReason: "alias:" + token,
+		})
+	}
+	return queryGroups
+}
+
+func fuzzyTerm(term preparedTerm) bool {
+	return len(term.raw) >= 4 && !term.hasHyphen
+}
+
+func scorePreparedCommandDoc(docIdx int, doc *commandDoc, queryGroups []preparedQueryToken, canonical canonicalBoostRule, fuzzyByTerm map[string]map[int]string) (int, []string) {
+	return scoreCommand(doc.Command, doc.prepared.leafForms, queryGroups, canonical,
+		func(term preparedTerm, reason string) (int, []string) {
+			return scorePreparedTerm(doc, term, reason, fuzzyByTerm[term.raw][docIdx], fuzzyByTerm == nil)
+		},
+		doc.prepared.lookupFields)
+}
+
+func scoreCommand(command string, leafForms [3]string, queryGroups []preparedQueryToken, canonical canonicalBoostRule, scoreTerm func(preparedTerm, string) (int, []string), lookupFields func(preparedTerm) fieldMask) (int, []string) {
 	score := 0
 	var reasons []string
 	var seenReasons map[string]struct{}
 
 	for _, q := range queryGroups {
-		fuzzy := ""
-		if fuzzyByTerm != nil {
-			if perDoc := fuzzyByTerm[q.term.raw]; perDoc != nil {
-				fuzzy = perDoc[docIdx]
-			}
-		}
-		tokenScore, tokenReasons := scorePreparedTerm(doc, q.term, "query:"+q.raw, fuzzy)
+		tokenScore, tokenReasons := scoreTerm(q.term, q.queryReason)
 		score += tokenScore
 		for _, reason := range tokenReasons {
 			addReasonLazy(&reasons, &seenReasons, reason)
 		}
 
 		for _, alias := range q.aliases {
-			aliasFuzzy := ""
-			if fuzzyByTerm != nil {
-				if perDoc := fuzzyByTerm[alias.raw]; perDoc != nil {
-					aliasFuzzy = perDoc[docIdx]
-				}
-			}
-			aliasScore, aliasReasons := scorePreparedTerm(doc, alias, "alias:"+q.raw, aliasFuzzy)
+			aliasScore, aliasReasons := scoreTerm(alias, q.aliasReason)
 			if aliasScore == 0 {
 				continue
 			}
 			score += max(1, aliasScore/2)
-			addReasonLazy(&reasons, &seenReasons, "alias:"+q.raw)
+			addReasonLazy(&reasons, &seenReasons, q.aliasReason)
 			for _, reason := range aliasReasons {
 				addReasonLazy(&reasons, &seenReasons, reason)
 			}
 		}
 	}
-	if len(queryTokens) > 1 {
-		if leafToken, ok := exactLeafQueryTokenPrepared(doc.prepared.leafForms, queryGroups); ok && hasSupportingQueryTokenPrepared(doc.prepared, queryGroups, leafToken) {
+	if len(queryGroups) > 1 {
+		if leafToken, ok := exactLeafQueryTokenPrepared(leafForms, queryGroups); ok && hasSupportingQueryTokenPrepared(lookupFields, queryGroups, leafToken) {
 			score += exactLeafCommandBoost
 			addReasonLazy(&reasons, &seenReasons, "command-leaf:"+leafToken)
 		}
 	}
 
-	if boost, reason := canonical.match(doc.Command); boost > 0 {
+	if boost, reason := canonical.match(command); boost > 0 {
 		score += boost
 		addReasonLazy(&reasons, &seenReasons, reason)
 	}
@@ -584,17 +823,31 @@ func addReasonLazy(reasons *[]string, seen *map[string]struct{}, reason string) 
 	*reasons = append(*reasons, reason)
 }
 
-func scorePreparedTerm(doc *commandDoc, term preparedTerm, reason, fuzzy string) (int, []string) {
+func scorePreparedTerm(doc *commandDoc, term preparedTerm, reason, fuzzy string, inlineFuzzy bool) (int, []string) {
+	p := doc.prepared
+	exact := p.commandNoASC == term.raw || doc.Command == term.raw
+	mask := p.lookupFields(term)
+	if !exact && mask == 0 && inlineFuzzy && fuzzyTerm(term) {
+		fuzzy = ""
+		for _, suggestion := range suggest.Commands(term.raw, p.allNormalized) {
+			if tokenContains(doc.AllTokens, suggestion) {
+				fuzzy = suggestion
+				break
+			}
+		}
+	}
+	return scoreTermMatch(term, reason, mask, fuzzy, exact)
+}
+
+func scoreTermMatch(term preparedTerm, reason string, mask fieldMask, fuzzy string, exact bool) (int, []string) {
 	if term.raw == "" {
 		return 0, nil
 	}
 
-	p := doc.prepared
-	if p.commandNoASC == term.raw || doc.Command == term.raw {
+	if exact {
 		return 120, []string{reason, "command:" + term.raw}
 	}
 
-	mask := p.lookupFields(term)
 	score := 0
 	if mask&fieldPathExact != 0 {
 		score += exactPathTokenScore
@@ -618,7 +871,7 @@ func scorePreparedTerm(doc *commandDoc, term preparedTerm, reason, fuzzy string)
 	}
 
 	if score == 0 {
-		if len(term.raw) >= 4 && !term.hasHyphen && fuzzy != "" {
+		if fuzzy != "" && fuzzyTerm(term) {
 			return 8, []string{reason, "fuzzy:" + fuzzy}
 		}
 		return 0, nil
@@ -659,12 +912,12 @@ func exactLeafQueryTokenPrepared(leafForms [3]string, queryGroups []preparedQuer
 	return "", false
 }
 
-func hasSupportingQueryTokenPrepared(p *preparedDocIndex, queryGroups []preparedQueryToken, leafToken string) bool {
+func hasSupportingQueryTokenPrepared(lookupFields func(preparedTerm) fieldMask, queryGroups []preparedQueryToken, leafToken string) bool {
 	for _, q := range queryGroups {
 		if sameSearchStem(q.raw, leafToken) {
 			continue
 		}
-		if p.lookupFields(q.term)&(fieldPath|fieldSummary|fieldUsage) != 0 {
+		if lookupFields(q.term)&(fieldPath|fieldSummary|fieldUsage) != 0 {
 			return true
 		}
 	}
@@ -1125,16 +1378,23 @@ func commandFlags(cmd *ffcli.Command) []string {
 		return nil
 	}
 	flags := make([]string, 0)
+	visitCommandFlagText(cmd, func(text string) { flags = append(flags, text) })
+	return flags
+}
+
+func visitCommandFlagText(cmd *ffcli.Command, visit func(string)) {
+	if cmd.FlagSet == nil {
+		return
+	}
 	cmd.FlagSet.VisitAll(func(f *flag.Flag) {
 		if f == nil || shared.IsFlagAlias(f) {
 			return
 		}
-		flags = append(flags, f.Name)
+		visit(f.Name)
 		if strings.TrimSpace(f.Usage) != "" {
-			flags = append(flags, f.Usage)
+			visit(f.Usage)
 		}
 	})
-	return flags
 }
 
 func extractExamples(longHelp string) []string {
@@ -1142,36 +1402,44 @@ func extractExamples(longHelp string) []string {
 		return nil
 	}
 	examples := make([]string, 0)
-	inExamples := false
-	for start := 0; start <= len(longHelp); {
-		relEnd := strings.IndexByte(longHelp[start:], '\n')
-		var line string
-		if relEnd < 0 {
-			line = longHelp[start:]
-			start = len(longHelp) + 1
-		} else {
-			line = longHelp[start : start+relEnd]
-			start += relEnd + 1
+	var section exampleSection
+	for line := range strings.SplitSeq(longHelp, "\n") {
+		line = strings.TrimSpace(line)
+		if section.includes(line) {
+			examples = append(examples, line)
 		}
-		trimmed := strings.TrimSpace(line)
-		if strings.EqualFold(trimmed, "Examples:") {
-			inExamples = true
-			continue
-		}
-		if !inExamples {
-			continue
-		}
-		if trimmed == "" {
-			if len(examples) > 0 {
-				break
-			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "asc ") {
-			examples = append(examples, trimmed)
+		if section.done {
+			break
 		}
 	}
 	return examples
+}
+
+type exampleSection struct {
+	inExamples bool
+	hasExample bool
+	done       bool
+}
+
+func (s *exampleSection) includes(line string) bool {
+	if s.done {
+		return false
+	}
+	if strings.EqualFold(line, "Examples:") {
+		s.inExamples = true
+		return false
+	}
+	if !s.inExamples {
+		return false
+	}
+	if line == "" {
+		s.done = s.hasExample
+	}
+	if strings.HasPrefix(line, "asc ") {
+		s.hasExample = true
+		return true
+	}
+	return false
 }
 
 func searchRows(results []SearchResult) [][]string {
@@ -1473,11 +1741,28 @@ func (p *preparedDocIndex) lookupFields(term preparedTerm) fieldMask {
 	return mask
 }
 
-type vocabMatch struct {
+type fuzzyMatch struct {
 	token string
 	score int
 	dist  int
-	docs  []int
+}
+
+func (m fuzzyMatch) betterThan(other fuzzyMatch) bool {
+	if other.token == "" {
+		return true
+	}
+	if m.score != other.score {
+		return m.score < other.score
+	}
+	if m.dist != other.dist {
+		return m.dist < other.dist
+	}
+	return m.token < other.token
+}
+
+type vocabMatch struct {
+	fuzzyMatch
+	docs []int
 }
 
 func buildVocabDocs(docs []commandDoc) map[string][]int {
@@ -1506,10 +1791,8 @@ func computeCorpusFuzzyMatches(docs []commandDoc, vocabDocs map[string][]int, fu
 		for tok, docIDs := range vocabDocs {
 			if score, dist, ok := suggest.ScoreNormalizedCandidate(term, tok); ok {
 				matches = append(matches, vocabMatch{
-					token: tok,
-					score: score,
-					dist:  dist,
-					docs:  docIDs,
+					fuzzyMatch: fuzzyMatch{token: tok, score: score, dist: dist},
+					docs:       docIDs,
 				})
 			}
 		}
@@ -1517,13 +1800,7 @@ func computeCorpusFuzzyMatches(docs []commandDoc, vocabDocs map[string][]int, fu
 			continue
 		}
 		sort.Slice(matches, func(i, j int) bool {
-			if matches[i].score != matches[j].score {
-				return matches[i].score < matches[j].score
-			}
-			if matches[i].dist != matches[j].dist {
-				return matches[i].dist < matches[j].dist
-			}
-			return matches[i].token < matches[j].token
+			return matches[i].betterThan(matches[j].fuzzyMatch)
 		})
 		perDoc := make(map[int]string, len(docs)/4)
 		for _, m := range matches {

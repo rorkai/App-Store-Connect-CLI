@@ -6,7 +6,46 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/peterbourgon/ff/v3/ffcli"
 )
+
+func TestSearchCommandsStreamingFields(t *testing.T) {
+	commands := []*ffcli.Command{
+		{
+			Name:        "cities",
+			ShortHelp:   "Search Keywords",
+			LongHelp:    "eXAMPLES:\n\n  asc cities --İndex files\n\neXAMPLES:\n  asc cities --not-an-example",
+			Subcommands: []*ffcli.Command{{Name: "beta--reports"}},
+		},
+		{Name: "tools", ShortHelp: "Dork Cork"},
+	}
+	for _, tc := range []struct {
+		query, command string
+		score          int
+		matched        []string
+	}{
+		{"index", "asc cities", 28, []string{"query:index", "example:index", "help:index"}},
+		{"not-an-example", "asc cities", 10, []string{"query:not-an-example", "help:not-an-example"}},
+		{"keywords", "asc cities", 35, []string{"query:keywords", "summary:keywords"}},
+		{"city beta--report", "asc cities beta--reports", 185, []string{"query:city", "command:city", "usage:city", "query:beta--report", "command:beta--report", "command-leaf:beta--report"}},
+		{"bork", "asc tools", 8, []string{"query:bork", "fuzzy:cork"}},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			got := SearchCommands(commands, tc.query, 1)
+			if len(got.Results) != 1 {
+				t.Fatalf("want one result, got %+v", got.Results)
+			}
+			result := got.Results[0]
+			if result.Command != tc.command || result.Score != tc.score || !slices.Equal(result.Matched, tc.matched) {
+				t.Fatalf("got %+v, want command %q score %d matches %v", result, tc.command, tc.score, tc.matched)
+			}
+			if result.Command == "asc cities" && !slices.Equal(result.Examples, []string{"asc cities --İndex files"}) {
+				t.Fatalf("unexpected examples %q", result.Examples)
+			}
+		})
+	}
+}
 
 func TestParseInterspersedSearchFlagsPreservesErrorPrecedence(t *testing.T) {
 	t.Run("escaped profile query", func(t *testing.T) {
@@ -84,7 +123,7 @@ func TestCommandPathScorePrefersWholeSegmentsOverHyphenatedComponents(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			doc := test.doc
 			doc.ensurePrepared()
-			got, _ := scorePreparedTerm(&doc, prepareTerm(test.term), "query:"+test.term, "")
+			got, _ := scorePreparedTerm(&doc, prepareTerm(test.term), "query:"+test.term, "", true)
 			if got != test.want {
 				t.Fatalf("scorePreparedTerm(%q, %q) = %d, want %d", test.doc.Command, test.term, got, test.want)
 			}
@@ -112,7 +151,7 @@ func TestScoreTermDoesNotStackExactCommandAndPathTokenScores(t *testing.T) {
 	}
 	doc.ensurePrepared()
 
-	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "", true)
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)
@@ -134,7 +173,7 @@ func TestScoreTermDoesNotStackExactCommandWithSelfReferentialHelpText(t *testing
 	}
 	doc.ensurePrepared()
 
-	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "", true)
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)
