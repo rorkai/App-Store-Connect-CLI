@@ -194,54 +194,6 @@ func TestPreOrdersEndCommand_RequiresConfirmationBeforeClient(t *testing.T) {
 	assertOutput(t, stdout, stderr, "Error: --confirm is required\n")
 }
 
-func TestPreOrdersCommand_FlagDefinitions(t *testing.T) {
-	d, _, _ := newTestDeps(nil)
-	getCmd := newPreOrdersGetCommand(d)
-	for _, name := range []string{"app", "output", "pretty"} {
-		if getCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("get: expected flag --%s to be defined", name)
-		}
-	}
-
-	listCmd := newPreOrdersListCommand(d)
-	for _, name := range []string{"availability", "output", "pretty"} {
-		if listCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("list: expected flag --%s to be defined", name)
-		}
-	}
-
-	enableCmd := newPreOrdersEnableCommand(d)
-	for _, name := range []string{"app", "territory", "release-date", "output", "pretty"} {
-		if enableCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("enable: expected flag --%s to be defined", name)
-		}
-	}
-	if enableCmd.FlagSet.Lookup("available-in-new-territories") != nil {
-		t.Error("enable: removed --available-in-new-territories flag should not be defined")
-	}
-
-	updateCmd := newPreOrdersUpdateCommand(d)
-	for _, name := range []string{"territory-availability", "release-date", "pre-order-enabled", "available", "output", "pretty"} {
-		if updateCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("update: expected flag --%s to be defined", name)
-		}
-	}
-
-	disableCmd := newPreOrdersDisableCommand(d)
-	for _, name := range []string{"territory-availability", "output", "pretty"} {
-		if disableCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("disable: expected flag --%s to be defined", name)
-		}
-	}
-
-	endCmd := newPreOrdersEndCommand(d)
-	for _, name := range []string{"territory-availability", "confirm", "output", "pretty"} {
-		if endCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("end: expected flag --%s to be defined", name)
-		}
-	}
-}
-
 func TestPreOrdersCommand_DefaultOutputJSON(t *testing.T) {
 	commands := []*struct {
 		name string

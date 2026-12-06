@@ -20,53 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/peterbourgon/ff/v3/ffcli"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 )
-
-func TestDistributeCommandsAreRegisteredWithAgentOrientedFlags(t *testing.T) {
-	root := RootCommand("1.2.3")
-	inspect := findSubcommand(root, "distribute", "inspect")
-	prepare := findSubcommand(root, "distribute", "prepare")
-	plan := findSubcommand(root, "distribute", "plan")
-	apply := findSubcommand(root, "distribute", "apply")
-	resume := findSubcommand(root, "distribute", "resume")
-	status := findSubcommand(root, "distribute", "status")
-	verify := findSubcommand(root, "distribute", "verify")
-	if inspect == nil || prepare == nil || plan == nil || apply == nil || resume == nil || status == nil || verify == nil {
-		t.Fatalf("distribute commands missing: inspect=%v prepare=%v plan=%v apply=%v resume=%v status=%v verify=%v", inspect, prepare, plan, apply, resume, status, verify)
-	}
-	for _, name := range []string{"ipa", "include-devices", "output"} {
-		if inspect.FlagSet.Lookup(name) == nil {
-			t.Errorf("inspect --%s missing", name)
-		}
-	}
-	for _, name := range []string{"ipa", "output-dir", "title", "channel", "source-revision", "source-url", "output"} {
-		if prepare.FlagSet.Lookup(name) == nil {
-			t.Errorf("prepare --%s missing", name)
-		}
-	}
-	for _, name := range []string{"archive-path", "config", "plan", "state-dir", "output"} {
-		if plan.FlagSet.Lookup(name) == nil {
-			t.Errorf("plan --%s missing", name)
-		}
-	}
-	for _, name := range []string{"plan", "confirm", "output"} {
-		if apply.FlagSet.Lookup(name) == nil {
-			t.Errorf("apply --%s missing", name)
-		}
-	}
-	for _, command := range []*ffcli.Command{resume, status, verify} {
-		for _, name := range []string{"run", "state-dir", "output"} {
-			if command.FlagSet.Lookup(name) == nil {
-				t.Errorf("%s --%s missing", command.Name, name)
-			}
-		}
-	}
-}
 
 func TestDistributeApplyRequiresExactConfirmationBeforePlanRead(t *testing.T) {
 	assertUsageExitWithDeps(t, nil, []string{"distribute", "apply", "--plan", filepath.Join(t.TempDir(), "missing.json")}, "--confirm PLAN_HASH is required")

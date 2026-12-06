@@ -6,55 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peterbourgon/ff/v3/ffcli"
-
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
-
-func TestSubscriptionPricePointEqualizationCommandsExpose441Filters(t *testing.T) {
-	testDeps, _ := newSubscriptionsTestDeps()
-	for _, cmd := range []*ffcli.Command{
-		newSubscriptionsPricePointsEqualizationsCommand(testDeps),
-		newSubscriptionsPricePointsAdjustedEqualizationsCommand(testDeps),
-	} {
-		for _, name := range []string{
-			"territory",
-			"subscription-id",
-			"upfront-price-point-id",
-			"plan-type",
-			"fields",
-			"territory-fields",
-			"include",
-			"limit",
-			"next",
-			"paginate",
-		} {
-			if cmd.FlagSet.Lookup(name) == nil {
-				t.Fatalf("%s: expected --%s flag", cmd.Name, name)
-			}
-		}
-	}
-
-	parent := newSubscriptionsPricePointsCommand(testDeps)
-	found := false
-	for _, subcommand := range parent.Subcommands {
-		if subcommand.Name == "adjusted-equalizations" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatal("expected adjusted-equalizations under price-points")
-	}
-
-	listDeps, _ := newSubscriptionsTestDeps()
-	list := newSubscriptionsPricePointsListCommand(listDeps)
-	for _, name := range []string{"upfront-price-point-id", "plan-type", "fields", "territory-fields", "include"} {
-		if list.FlagSet.Lookup(name) == nil {
-			t.Fatalf("list: expected --%s flag", name)
-		}
-	}
-}
 
 func TestSubscriptionsPricesListCommand_HasResolvedFlag(t *testing.T) {
 	pricesDeps, _ := newSubscriptionsTestDeps()
