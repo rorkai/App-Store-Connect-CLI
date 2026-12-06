@@ -4,6 +4,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
+	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,6 +23,8 @@ const (
 	iapSetupStepCreateLocalization  = "create_localization"
 	iapSetupStepResolvePricePoint   = "resolve_price_point"
 	iapSetupStepCreatePriceSchedule = "create_price_schedule"
+	iapSetupStepSetAvailability     = "set_availability"
+	iapSetupStepUploadScreenshot    = "upload_review_screenshot"
 	iapSetupStepVerifyState         = "verify_state"
 )
 
@@ -40,6 +45,17 @@ type iapSetupOptions struct {
 	StartDate        string
 	RefreshTierCache bool
 	NoVerify         bool
+
+	Territories               []string
+	AvailableInNewTerritories bool
+	ReviewScreenshot          *iapSetupReviewScreenshot
+}
+
+type iapSetupReviewScreenshot struct {
+	FileName string
+	Size     int64
+	Snapshot *os.File
+	Checksum string
 }
 
 func (o iapSetupOptions) hasPricing(startDateInput string) bool {
@@ -72,6 +88,8 @@ type iapSetupResult struct {
 	LocalizationID       string                `json:"localizationId,omitempty"`
 	PriceScheduleID      string                `json:"priceScheduleId,omitempty"`
 	ResolvedPricePointID string                `json:"resolvedPricePointId,omitempty"`
+	AvailabilityID       string                `json:"availabilityId,omitempty"`
+	ReviewScreenshotID   string                `json:"reviewScreenshotId,omitempty"`
 	Verification         *iapSetupVerification `json:"verification,omitempty"`
 	FailedStep           string                `json:"failedStep,omitempty"`
 	Steps                []iapSetupStepResult  `json:"steps"`
@@ -87,6 +105,11 @@ type iapSetupVerification struct {
 	ScheduledPrice     *iapMoney `json:"scheduledPrice,omitempty"`
 	ScheduledStartDate string    `json:"scheduledStartDate,omitempty"`
 	EstimatedProceeds  *iapMoney `json:"estimatedProceeds,omitempty"`
+
+	AvailabilityVerified     *bool    `json:"availabilityVerified,omitempty"`
+	Territories              []string `json:"territories,omitempty"`
+	ReviewScreenshotVerified *bool    `json:"reviewScreenshotVerified,omitempty"`
+	ReviewScreenshotState    string   `json:"reviewScreenshotState,omitempty"`
 }
 
 // newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
@@ -112,6 +135,9 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	price := fs.String("price", "", "Customer price for the initial price schedule")
 	startDate := fs.String("start-date", "", "Start date for the initial price schedule (YYYY-MM-DD)")
 	refresh := fs.Bool("refresh", false, "Force refresh of the price-point tier cache when resolving --tier or --price")
+	territories := fs.String("territories", "", "Availability territories to enable after creation (comma-separated; accepts alpha-2, alpha-3, or exact English country names)")
+	availableInNewTerritories := fs.Bool("available-in-new-territories", false, "Include new territories automatically when creating availability")
+	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	output := d.BindOutputFlags(fs)
 
@@ -121,9 +147,9 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "setup",
 		ShortUsage: "asc iap setup [flags]",
-		ShortHelp:  "Create an in-app purchase with optional pricing.",
+		ShortHelp:  "Create an in-app purchase with optional pricing, availability, and review screenshot.",
 		LongHelp: `Create a new in-app purchase and optionally bootstrap its price
-schedule in one workflow.
+schedule, availability, and App Review screenshot in one workflow.
 
 The setup command is create-oriented: use it when you want a one-shot happy
 path for a new IAP. Existing low-level commands remain available for partial
@@ -136,17 +162,23 @@ flags create a localization on that version. Use the version ID with
 for review.
 
 By default, setup reads the created state back from App Store Connect and
-verifies the resulting IAP, localization, and current price. Use
+verifies the resulting IAP, localization, current price, availability, and
+review screenshot delivery. Use
 --no-verify to skip that postcondition check when speed matters more than
 confirmed final state.
 
 Examples:
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime"
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --price "3.99" --base-territory "United States" --start-date "2026-03-01"
+  asc iap setup --app "APP_ID" --type CONSUMABLE --reference-name "Coins" --product-id "com.example.coins" --price "0.99" --base-territory "United States" --territories "US,Canada" --available-in-new-territories --review-screenshot "./review.png"
   asc iap setup --app "APP_ID" --type NON_CONSUMABLE --reference-name "Pro Lifetime" --product-id "com.example.lifetime" --review-note "Purchase from Settings > Upgrade"`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if err := d.RecoverBoolFlagTailArgs(fs, args, availableInNewTerritories); err != nil {
+				return err
+			}
+
 			referenceNameValue, err := resolveIAPSetupAlias(*referenceName, *refNameAlias, "--reference-name", "--ref-name")
 			if err != nil {
 				return d.UsageError(err.Error())
@@ -166,6 +198,17 @@ Examples:
 				}
 			}
 
+			territoryValues, err := shared.NormalizeASCTerritoryCSV(*territories)
+			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if flagSet(fs, "territories") && len(territoryValues) == 0 {
+				return d.UsageError("--territories cannot be empty")
+			}
+			if *availableInNewTerritories && len(territoryValues) == 0 {
+				return d.UsageError("--territories is required when --available-in-new-territories is provided")
+			}
+
 			opts := iapSetupOptions{
 				AppID:            d.ResolveAppID(*appID),
 				ReferenceName:    referenceNameValue,
@@ -181,6 +224,9 @@ Examples:
 				Price:            strings.TrimSpace(*price),
 				RefreshTierCache: *refresh,
 				NoVerify:         *noVerify,
+
+				Territories:               territoryValues,
+				AvailableInNewTerritories: *availableInNewTerritories,
 			}
 
 			if opts.AppID == "" {
@@ -256,6 +302,19 @@ Examples:
 					return d.UsageError(err.Error())
 				}
 				opts.StartDate = normalizedStartDate
+			}
+
+			reviewScreenshotPath := strings.TrimSpace(*reviewScreenshot)
+			if flagSet(fs, "review-screenshot") && reviewScreenshotPath == "" {
+				return d.UsageError("--review-screenshot cannot be empty")
+			}
+			if reviewScreenshotPath != "" {
+				screenshot, cleanup, err := openIAPSetupReviewScreenshot(d, reviewScreenshotPath)
+				if err != nil {
+					return d.ReviewScreenshotUsageError("--review-screenshot", fmt.Sprintf("invalid --review-screenshot: %v", err))
+				}
+				defer cleanup()
+				opts.ReviewScreenshot = screenshot
 			}
 
 			result, runErr := executeIAPSetup(ctx, d, opts)
@@ -471,6 +530,47 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		})
 	}
 
+	if len(opts.Territories) == 0 {
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepSetAvailability,
+			Status:  "skipped",
+			Message: "no availability flags provided",
+		})
+	} else {
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityResp, err := client.CreateInAppPurchaseAvailability(availabilityCtx, result.IAPID, opts.AvailableInNewTerritories, opts.Territories)
+		availabilityCancel()
+		if err != nil {
+			return failIAPSetupStep(result, iapSetupStepSetAvailability, err, "failed to set availability")
+		}
+		result.AvailabilityID = strings.TrimSpace(availabilityResp.Data.ID)
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:   iapSetupStepSetAvailability,
+			Status: "completed",
+			ID:     result.AvailabilityID,
+		})
+	}
+
+	if opts.ReviewScreenshot == nil {
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepUploadScreenshot,
+			Status:  "skipped",
+			Message: "no review screenshot provided",
+		})
+	} else {
+		screenshot := opts.ReviewScreenshot
+		screenshotID, err := uploadIAPReviewScreenshotSnapshot(ctx, d, client, result.IAPID, screenshot.FileName, screenshot.Snapshot, screenshot.Size, screenshot.Checksum)
+		result.ReviewScreenshotID = screenshotID
+		if err != nil {
+			return failIAPSetupStep(result, iapSetupStepUploadScreenshot, err, "failed to upload review screenshot")
+		}
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:   iapSetupStepUploadScreenshot,
+			Status: "completed",
+			ID:     result.ReviewScreenshotID,
+		})
+	}
+
 	if opts.NoVerify {
 		result.Verification = &iapSetupVerification{Status: "skipped"}
 		result.Steps = append(result.Steps, iapSetupStepResult{
@@ -681,10 +781,140 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 		}
 	}
 
+	if len(opts.Territories) > 0 {
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityResp, err := client.GetInAppPurchaseAvailability(availabilityCtx, result.IAPID)
+		availabilityCancel()
+		if err != nil {
+			return failIAPSetupVerification(verification, fmt.Errorf("fetch created availability: %w", err))
+		}
+		availabilityID := strings.TrimSpace(availabilityResp.Data.ID)
+		if availabilityID == "" {
+			return failIAPSetupVerification(verification, fmt.Errorf("created availability readback returned empty id"))
+		}
+		if availabilityResp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
+			return failIAPSetupVerification(verification, fmt.Errorf("available-in-new-territories mismatch"))
+		}
+		territoriesCtx, territoriesCancel := d.Timeout(ctx)
+		actualSet, actualTerritories, err := fetchIAPSetupAvailabilityTerritories(territoriesCtx, client, availabilityID)
+		territoriesCancel()
+		if err != nil {
+			return failIAPSetupVerification(verification, fmt.Errorf("fetch availability territories: %w", err))
+		}
+		for _, expected := range opts.Territories {
+			if _, ok := actualSet[expected]; !ok {
+				return failIAPSetupVerification(verification, fmt.Errorf("missing availability territory %q", expected))
+			}
+		}
+		value := true
+		verification.AvailabilityVerified = &value
+		sort.Strings(actualTerritories)
+		verification.Territories = actualTerritories
+	}
+
+	if opts.ReviewScreenshot != nil {
+		screenshotCtx, screenshotCancel := d.Timeout(ctx)
+		screenshotResp, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(screenshotCtx, result.IAPID, asc.WithIAPReviewScreenshotFields([]string{"fileName", "fileSize", "sourceFileChecksum", "assetDeliveryState"}))
+		screenshotCancel()
+		if err != nil {
+			return failIAPSetupVerification(verification, fmt.Errorf("fetch review screenshot: %w", err))
+		}
+		if id := strings.TrimSpace(screenshotResp.Data.ID); id == "" || id != result.ReviewScreenshotID {
+			return failIAPSetupVerification(verification, fmt.Errorf("review screenshot readback did not match uploaded screenshot"))
+		}
+		if state := screenshotResp.Data.Attributes.AssetDeliveryState; state != nil && state.State != nil {
+			verification.ReviewScreenshotState = strings.ToUpper(strings.TrimSpace(*state.State))
+		}
+		if verification.ReviewScreenshotState != "COMPLETE" {
+			return failIAPSetupVerification(verification, fmt.Errorf("review screenshot delivery is %q, expected COMPLETE", verification.ReviewScreenshotState))
+		}
+		value := true
+		verification.ReviewScreenshotVerified = &value
+	}
+
 	return verification, iapSetupStepResult{
 		Name:   iapSetupStepVerifyState,
 		Status: "completed",
 	}, nil
+}
+
+func failIAPSetupStep(result iapSetupResult, step string, err error, message string) (iapSetupResult, error) {
+	result.Status = "error"
+	result.Error = err.Error()
+	result.FailedStep = step
+	result.Steps = append(result.Steps, iapSetupStepResult{
+		Name:    step,
+		Status:  "failed",
+		Message: err.Error(),
+	})
+	return result, fmt.Errorf("iap setup: %s: %w", message, err)
+}
+
+func failIAPSetupVerification(verification *iapSetupVerification, err error) (*iapSetupVerification, iapSetupStepResult, error) {
+	verification.Status = "failed"
+	return verification, iapSetupStepResult{
+		Name:    iapSetupStepVerifyState,
+		Status:  "failed",
+		Message: err.Error(),
+	}, err
+}
+
+func openIAPSetupReviewScreenshot(d *shared.Deps, path string) (*iapSetupReviewScreenshot, func(), error) {
+	file, info, err := openImageFile(path)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	defer file.Close()
+	if _, err := asc.CheckReviewScreenshotImage(path, io.NewSectionReader(file, 0, info.Size())); err != nil {
+		return nil, func() {}, err
+	}
+	snapshot, checksum, cleanup, err := snapshotIAPReviewScreenshot(d, path, file, info.Size())
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return &iapSetupReviewScreenshot{
+		FileName: info.Name(),
+		Size:     info.Size(),
+		Snapshot: snapshot,
+		Checksum: checksum,
+	}, cleanup, nil
+}
+
+func fetchIAPSetupAvailabilityTerritories(ctx context.Context, client *asc.Client, availabilityID string) (map[string]struct{}, []string, error) {
+	firstPage, err := client.GetInAppPurchaseAvailabilityAvailableTerritories(ctx, availabilityID, asc.Limit[asc.IAPAvailabilityTerritoriesOption](200))
+	if err != nil {
+		return nil, nil, err
+	}
+	actualSet := map[string]struct{}{}
+	actualTerritories := []string{}
+	err = asc.PaginateEach(
+		ctx,
+		firstPage,
+		func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetInAppPurchaseAvailabilityAvailableTerritories(ctx, availabilityID, asc.NextURL[asc.IAPAvailabilityTerritoriesOption](nextURL))
+		},
+		func(page asc.PaginatedResponse) error {
+			resp, ok := page.(*asc.TerritoriesResponse)
+			if !ok {
+				return fmt.Errorf("unexpected in-app purchase availability territories pagination type %T", page)
+			}
+			for _, item := range resp.Data {
+				id := strings.ToUpper(strings.TrimSpace(item.ID))
+				if id == "" {
+					continue
+				}
+				if _, seen := actualSet[id]; !seen {
+					actualTerritories = append(actualTerritories, id)
+				}
+				actualSet[id] = struct{}{}
+			}
+			return nil
+		},
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return actualSet, actualTerritories, nil
 }
 
 func verifyScheduledIAPSetupPrice(ctx context.Context, client *asc.Client, iapID, territory, startDate, expectedPrice string) (*iapMoney, string, error) {
@@ -793,7 +1023,7 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 		format,
 		pretty,
 		func() error {
-			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
+			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Availability ID", "Review Screenshot ID", "Current Price", "Failed Step", "Error"}
 			rows := [][]string{{
 				result.Status,
 				iapSetupVerificationStatus(result.Verification),
@@ -802,6 +1032,8 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 				result.LocalizationID,
 				result.PriceScheduleID,
 				result.ResolvedPricePointID,
+				result.AvailabilityID,
+				result.ReviewScreenshotID,
 				iapSetupVerificationCurrentPrice(result.Verification),
 				result.FailedStep,
 				result.Error,
@@ -810,7 +1042,7 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 			return nil
 		},
 		func() error {
-			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Current Price", "Failed Step", "Error"}
+			headers := []string{"Status", "Verification", "IAP ID", "Version ID", "Localization ID", "Price Schedule ID", "Price Point ID", "Availability ID", "Review Screenshot ID", "Current Price", "Failed Step", "Error"}
 			rows := [][]string{{
 				result.Status,
 				iapSetupVerificationStatus(result.Verification),
@@ -819,6 +1051,8 @@ func printIAPSetupResult(d *shared.Deps, result *iapSetupResult, format string, 
 				result.LocalizationID,
 				result.PriceScheduleID,
 				result.ResolvedPricePointID,
+				result.AvailabilityID,
+				result.ReviewScreenshotID,
 				iapSetupVerificationCurrentPrice(result.Verification),
 				result.FailedStep,
 				result.Error,

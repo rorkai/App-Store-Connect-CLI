@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -511,26 +512,38 @@ func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client
 	if err := asc.ValidateAssetFileInfo(name, info); err != nil {
 		return "", fmt.Errorf("validate review screenshot %q: %w", name, err)
 	}
-	snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, info.Size())
-	if err != nil {
-		return "", fmt.Errorf("snapshot review screenshot %q: %w", name, err)
-	}
-	defer cleanupSnapshot()
 	// Planning already rejected an unusable file; check the bytes about to be
 	// uploaded in case the file changed since then, and warn about them.
-	if err := d.PreflightReviewScreenshot(name, snapshot, info.Size()); err != nil {
-		return "", fmt.Errorf("validate review screenshot %q: %w", name, err)
+	snapshot, checksum, cleanupSnapshot, err := snapshotIAPReviewScreenshot(d, name, file, info.Size())
+	if err != nil {
+		return "", err
 	}
+	defer cleanupSnapshot()
+	return uploadIAPReviewScreenshotSnapshot(ctx, d, client, iapID, filepath.Base(name), snapshot, info.Size(), checksum)
+}
 
+func snapshotIAPReviewScreenshot(d *shared.Deps, name string, file *os.File, size int64) (*os.File, string, func(), error) {
+	snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, size)
+	if err != nil {
+		return nil, "", func() {}, fmt.Errorf("snapshot review screenshot %q: %w", name, err)
+	}
+	if err := d.PreflightReviewScreenshot(name, snapshot, size); err != nil {
+		cleanupSnapshot()
+		return nil, "", func() {}, fmt.Errorf("validate review screenshot %q: %w", name, err)
+	}
 	checksum, err := asc.ComputeChecksumFromReader(snapshot, asc.ChecksumAlgorithmMD5)
 	if err != nil {
-		return "", fmt.Errorf("checksum review screenshot %q: %w", name, err)
+		cleanupSnapshot()
+		return nil, "", func() {}, fmt.Errorf("checksum review screenshot %q: %w", name, err)
 	}
+	return snapshot, checksum.Hash, cleanupSnapshot, nil
+}
 
+func uploadIAPReviewScreenshotSnapshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, fileName string, snapshot *os.File, size int64, checksum string) (string, error) {
 	uploadCtx, uploadCancel := d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
 	defer uploadCancel()
 
-	reservation, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, iapID, filepath.Base(name), info.Size())
+	reservation, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, iapID, fileName, size)
 	if err != nil {
 		return "", fmt.Errorf("create review screenshot: %w", err)
 	}
@@ -545,14 +558,14 @@ func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client
 		return screenshotID, fmt.Errorf("create review screenshot: no upload operations returned")
 	}
 
-	if err := client.UploadAssetFromFile(uploadCtx, snapshot, info.Size(), reservation.Data.Attributes.UploadOperations); err != nil {
+	if err := client.UploadAssetFromFile(uploadCtx, snapshot, size, reservation.Data.Attributes.UploadOperations); err != nil {
 		return screenshotID, fmt.Errorf("upload review screenshot: %w", err)
 	}
 
 	uploaded := true
 	if _, err := client.UpdateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, screenshotID, asc.InAppPurchaseAppStoreReviewScreenshotUpdateAttributes{
 		Uploaded:           &uploaded,
-		SourceFileChecksum: &checksum.Hash,
+		SourceFileChecksum: &checksum,
 	}); err != nil {
 		return screenshotID, fmt.Errorf("commit review screenshot: %w", err)
 	}
