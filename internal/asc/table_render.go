@@ -101,6 +101,9 @@ func writeHumanTable(w io.Writer, headers []string, rows [][]string, markdown bo
 		numCells += len(row)
 	}
 	display := detectTableWidth()
+	if os.Getenv("TERM_PROGRAM") == "Apple_Terminal" {
+		display.joiner = 1 // Terminal.app draws each zero width joiner as a cell.
+	}
 	widths := make([]int, numCols)
 	if markdown {
 		for col := range widths {
@@ -217,10 +220,11 @@ func appendTableRow(line []byte, widths []int, cells []humanTableCell, vertical 
 type tableWidth struct {
 	options displaywidth.Options
 	border  int
+	joiner  int
 }
 
-// Measure each rune separately to match the original table layout, including
-// spacing around emoji sequences made up of several runes.
+// Measure each rune separately, as Terminal.app and Warp draw the parts of
+// ZWJ and skin tone sequences side by side.
 func (display tableWidth) measure(value string) int {
 	total := 0
 	for _, r := range value {
@@ -229,6 +233,10 @@ func (display tableWidth) measure(value string) int {
 			total++ // The sanitizer has already removed ASCII control characters.
 		case display.border == 1 && r >= 0x2500 && r <= 0x257F:
 			total++ // Modern terminals keep box drawing characters narrow.
+		case r >= 0x1F1E6 && r <= 0x1F1FF:
+			total++ // A flag's two regional indicators draw two cells together.
+		case r == 0x200D:
+			total += display.joiner
 		default:
 			total += display.options.Rune(r)
 		}
