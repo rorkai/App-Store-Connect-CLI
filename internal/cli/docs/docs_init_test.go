@@ -100,9 +100,13 @@ func TestPlanAgentsLink_RewritesLegacyReference(t *testing.T) {
 		t.Fatalf("rootfs.New error: %v", err)
 	}
 
-	content, changed, err := planAgentsLink(root, "AGENTS.md", "subdir/ASC.md")
+	agentsData, found, err := root.ReadFileOptional("AGENTS.md")
+	if err != nil || !found {
+		t.Fatalf("ReadFileOptional(AGENTS.md) = found:%t err:%v", found, err)
+	}
+	content, changed, err := planAgentsLinkContent(string(agentsData), "subdir/ASC.md")
 	if err != nil {
-		t.Fatalf("planAgentsLink error: %v", err)
+		t.Fatalf("planAgentsLinkContent error: %v", err)
 	}
 	if !changed {
 		t.Fatal("expected planAgentsLink to update legacy reference")
@@ -136,9 +140,13 @@ func TestPlanClaudeLink_RewritesLegacyReference(t *testing.T) {
 		t.Fatalf("rootfs.New error: %v", err)
 	}
 
-	content, changed, err := planClaudeLink(root, "CLAUDE.md", "subdir/ASC.md")
+	claudeData, found, err := root.ReadFileOptional("CLAUDE.md")
+	if err != nil || !found {
+		t.Fatalf("ReadFileOptional(CLAUDE.md) = found:%t err:%v", found, err)
+	}
+	content, changed, err := planClaudeLinkContent(string(claudeData), "subdir/ASC.md")
 	if err != nil {
-		t.Fatalf("planClaudeLink error: %v", err)
+		t.Fatalf("planClaudeLinkContent error: %v", err)
 	}
 	if !changed {
 		t.Fatal("expected planClaudeLink to update legacy reference")

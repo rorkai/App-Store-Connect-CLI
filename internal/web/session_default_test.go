@@ -51,7 +51,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		t.Setenv(webSessionBackendEnv, "file")
 		t.Setenv(webSessionCacheDirEnv, dir)
 
-		appleID, err := DefaultCachedAppleID()
+		appleID, _, err := DefaultCachedAppleIDWithSource()
 		if !errors.Is(err, ErrNoCachedSession) {
 			t.Fatalf("err = %v, want ErrNoCachedSession", err)
 		}
@@ -64,7 +64,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		t.Setenv(webSessionBackendEnv, "file")
 		t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "missing"))
 
-		if _, err := DefaultCachedAppleID(); !errors.Is(err, ErrNoCachedSession) {
+		if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, ErrNoCachedSession) {
 			t.Fatalf("err = %v, want ErrNoCachedSession", err)
 		}
 	})
@@ -81,7 +81,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		writeDefaultTestSessionFile(t, dir, "old@example.com", webSessionCacheVersion+1)
 		writeDefaultTestSessionFile(t, dir, "", webSessionCacheVersion)
 
-		appleID, err := DefaultCachedAppleID()
+		appleID, _, err := DefaultCachedAppleIDWithSource()
 		if err != nil {
 			t.Fatalf("DefaultCachedAppleID() error = %v", err)
 		}
@@ -97,7 +97,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		writeDefaultTestSessionFile(t, dir, "zed@example.com", webSessionCacheVersion)
 		writeDefaultTestSessionFile(t, dir, "amy@example.com", webSessionCacheVersion)
 
-		appleID, err := DefaultCachedAppleID()
+		appleID, _, err := DefaultCachedAppleIDWithSource()
 		var ambiguous *AmbiguousCachedSessionError
 		if !errors.As(err, &ambiguous) {
 			t.Fatalf("err = %v, want *AmbiguousCachedSessionError", err)
@@ -130,7 +130,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		}
 		t.Cleanup(func() { readDefaultSessionFromFileFn = originalRead })
 
-		appleID, err := DefaultCachedAppleID()
+		appleID, _, err := DefaultCachedAppleIDWithSource()
 		if err == nil {
 			t.Fatalf("DefaultCachedAppleID() = %q, nil; want unreadable-cache error", appleID)
 		}
@@ -148,7 +148,7 @@ func TestDefaultCachedAppleIDFileBackend(t *testing.T) {
 		t.Setenv(webSessionCacheDirEnv, dir)
 		writeDefaultTestSessionFile(t, dir, "only@example.com", webSessionCacheVersion)
 
-		if _, err := DefaultCachedAppleID(); !errors.Is(err, ErrNoCachedSession) {
+		if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, ErrNoCachedSession) {
 			t.Fatalf("err = %v, want ErrNoCachedSession", err)
 		}
 	})
@@ -169,7 +169,7 @@ func TestDefaultCachedAppleIDRejectsSymlinkedSessionFile(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err == nil {
 		t.Fatalf("DefaultCachedAppleID() = %q, nil; want symlink rejection", appleID)
 	}
@@ -213,7 +213,7 @@ func TestDefaultCachedAppleIDAutoBackendSkipsSymlinkedSessionFile(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -240,7 +240,7 @@ func TestDefaultCachedAppleIDAutoBackendKeepsRegularSessionAlongsideSymlink(t *t
 	}
 	kr.ResetCounts()
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -272,7 +272,7 @@ func TestDefaultCachedAppleIDKeychainBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -304,7 +304,7 @@ func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheEmpty(t 
 		t.Fatal(err)
 	}
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -315,7 +315,7 @@ func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheEmpty(t 
 	// A populated file cache wins without consulting the keychain again.
 	writeDefaultTestSessionFile(t, dir, "file@example.com", webSessionCacheVersion)
 	kr.ResetCounts()
-	appleID, err = DefaultCachedAppleID()
+	appleID, _, err = DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -352,7 +352,7 @@ func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheHasNoUsa
 	}
 	kr.ResetCounts()
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if err != nil {
 		t.Fatalf("DefaultCachedAppleID() error = %v", err)
 	}
@@ -582,7 +582,7 @@ func TestDefaultCachedAppleIDExplicitFileBackendDoesNotFallbackForAnonymousCache
 	}
 	kr.ResetCounts()
 
-	appleID, err := DefaultCachedAppleID()
+	appleID, _, err := DefaultCachedAppleIDWithSource()
 	if !errors.Is(err, ErrNoCachedSession) {
 		t.Fatalf("DefaultCachedAppleID() = %q, %v; want ErrNoCachedSession", appleID, err)
 	}

@@ -292,15 +292,6 @@ func canonicalSigningPullPath(path string) string {
 	return strings.ReplaceAll(filepath.ToSlash(path), `\`, "/")
 }
 
-func preflightSigningPullFiles(outputDir string, files []decryptedSigningFile) error {
-	root, err := rootfs.New(outputDir)
-	if err != nil {
-		return fmt.Errorf("create output root: %w", err)
-	}
-	defer root.Close()
-	return preflightSigningPullFilesInRoot(root, files)
-}
-
 func preflightSigningPullFilesInRoot(root rootfs.Root, files []decryptedSigningFile) error {
 	for _, file := range files {
 		var err error

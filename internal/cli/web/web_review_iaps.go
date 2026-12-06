@@ -29,13 +29,13 @@ type reviewIAPMutationOutput struct {
 
 func buildReviewIAPMutationRows(payload reviewIAPMutationOutput) [][]string {
 	return [][]string{
-		{"Mutation", "App ID", valueOrNA(payload.AppID)},
-		{"Mutation", "IAP ID", valueOrNA(payload.IAPID)},
-		{"Mutation", "Operation", valueOrNA(payload.Operation)},
+		{"Mutation", "App ID", shared.OrNA(payload.AppID)},
+		{"Mutation", "IAP ID", shared.OrNA(payload.IAPID)},
+		{"Mutation", "Operation", shared.OrNA(payload.Operation)},
 		{"Mutation", "Changed", strconv.FormatBool(payload.Changed)},
-		{"Submission", "Item ID", valueOrNA(payload.Submission.ReviewSubmissionItemID)},
-		{"Submission", "Review Draft ID", valueOrNA(payload.Submission.ReviewSubmissionID)},
-		{"Submission", "IAP Version ID", valueOrNA(payload.Submission.InAppPurchaseVersionID)},
+		{"Submission", "Item ID", shared.OrNA(payload.Submission.ReviewSubmissionItemID)},
+		{"Submission", "Review Draft ID", shared.OrNA(payload.Submission.ReviewSubmissionID)},
+		{"Submission", "IAP Version ID", shared.OrNA(payload.Submission.InAppPurchaseVersionID)},
 		{"Submission", "Next Version", strconv.FormatBool(payload.Submission.SubmitWithNextAppStoreVersion)},
 	}
 }

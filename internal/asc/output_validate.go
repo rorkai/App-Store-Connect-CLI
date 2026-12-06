@@ -176,14 +176,14 @@ func testflightValidationSummaryRows(report *validation.TestFlightReport) ([]str
 	return headers, rows
 }
 
-func testflightValidationCheckRows(report *validation.TestFlightReport) ([]string, [][]string) {
+func validationCheckSliceRows(checks []validation.CheckResult) ([]string, [][]string) {
 	headers := []string{"Severity", "Check ID", "Locale", "Field", "Resource", "Message", "Remediation"}
-	if report == nil || len(report.Checks) == 0 {
+	if len(checks) == 0 {
 		return headers, [][]string{{"info", "validation.ok", "", "", "", "No issues found", ""}}
 	}
 
-	rows := make([][]string, 0, len(report.Checks))
-	for _, check := range report.Checks {
+	rows := make([][]string, 0, len(checks))
+	for _, check := range checks {
 		rows = append(rows, []string{
 			string(check.Severity),
 			check.ID,
@@ -195,6 +195,13 @@ func testflightValidationCheckRows(report *validation.TestFlightReport) ([]strin
 		})
 	}
 	return headers, rows
+}
+
+func testflightValidationCheckRows(report *validation.TestFlightReport) ([]string, [][]string) {
+	if report == nil {
+		return validationCheckSliceRows(nil)
+	}
+	return validationCheckSliceRows(report.Checks)
 }
 
 func iapValidationSummaryRows(report *validation.IAPReport) ([]string, [][]string) {
@@ -212,24 +219,10 @@ func iapValidationSummaryRows(report *validation.IAPReport) ([]string, [][]strin
 }
 
 func iapValidationCheckRows(report *validation.IAPReport) ([]string, [][]string) {
-	headers := []string{"Severity", "Check ID", "Locale", "Field", "Resource", "Message", "Remediation"}
-	if report == nil || len(report.Checks) == 0 {
-		return headers, [][]string{{"info", "validation.ok", "", "", "", "No issues found", ""}}
+	if report == nil {
+		return validationCheckSliceRows(nil)
 	}
-
-	rows := make([][]string, 0, len(report.Checks))
-	for _, check := range report.Checks {
-		rows = append(rows, []string{
-			string(check.Severity),
-			check.ID,
-			check.Locale,
-			check.Field,
-			formatResource(check.ResourceType, check.ResourceID),
-			check.Message,
-			check.Remediation,
-		})
-	}
-	return headers, rows
+	return validationCheckSliceRows(report.Checks)
 }
 
 func subscriptionsValidationSummaryRows(report *validation.SubscriptionsReport) ([]string, [][]string) {
@@ -247,24 +240,10 @@ func subscriptionsValidationSummaryRows(report *validation.SubscriptionsReport) 
 }
 
 func subscriptionsValidationCheckRows(report *validation.SubscriptionsReport) ([]string, [][]string) {
-	headers := []string{"Severity", "Check ID", "Locale", "Field", "Resource", "Message", "Remediation"}
-	if report == nil || len(report.Checks) == 0 {
-		return headers, [][]string{{"info", "validation.ok", "", "", "", "No issues found", ""}}
+	if report == nil {
+		return validationCheckSliceRows(nil)
 	}
-
-	rows := make([][]string, 0, len(report.Checks))
-	for _, check := range report.Checks {
-		rows = append(rows, []string{
-			string(check.Severity),
-			check.ID,
-			check.Locale,
-			check.Field,
-			formatResource(check.ResourceType, check.ResourceID),
-			check.Message,
-			check.Remediation,
-		})
-	}
-	return headers, rows
+	return validationCheckSliceRows(report.Checks)
 }
 
 func subscriptionsValidationDiagnosticRows(report *validation.SubscriptionsReport) ([]string, [][]string) {

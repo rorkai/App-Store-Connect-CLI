@@ -33,7 +33,7 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 			break
 		}
 
-		name, value, hasValue, isFlag := splitInterspersedFlagArg(arg)
+		name, value, hasValue, isFlag := SplitInterspersedFlagArg(arg)
 		if !isFlag {
 			positional = append(positional, arg)
 			continue
@@ -47,7 +47,7 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 			return nil, fmt.Errorf("flag provided but not defined: --%s", name)
 		}
 
-		if isBoolFlagValue(f) && !hasValue {
+		if IsBoolFlagValue(f) && !hasValue {
 			value, hasValue = "true", true
 		}
 		if !hasValue {
@@ -66,7 +66,7 @@ func ParseInterspersedFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 	return positional, nil
 }
 
-func splitInterspersedFlagArg(arg string) (name, value string, hasValue, isFlag bool) {
+func SplitInterspersedFlagArg(arg string) (name, value string, hasValue, isFlag bool) {
 	if arg == "" || arg == "-" || !strings.HasPrefix(arg, "-") {
 		return "", "", false, false
 	}
@@ -86,7 +86,7 @@ func splitInterspersedFlagArg(arg string) (name, value string, hasValue, isFlag 
 	return name, value, hasValue, true
 }
 
-func isBoolFlagValue(f *flag.Flag) bool {
+func IsBoolFlagValue(f *flag.Flag) bool {
 	if f == nil {
 		return false
 	}

@@ -152,7 +152,7 @@ Examples:
 				return d.RequiredFlag("--file")
 			}
 
-			file, info, err := openImageFile(pathValue)
+			file, info, err := shared.OpenValidatedImageFile(pathValue)
 			if err != nil {
 				err = fmt.Errorf("iap review-screenshots create: %w", err)
 				if errors.Is(err, os.ErrNotExist) {
@@ -277,7 +277,7 @@ Examples:
 
 			if fileProvided {
 				pathValue := strings.TrimSpace(*filePath)
-				file, info, err := openImageFile(pathValue)
+				file, info, err := shared.OpenValidatedImageFile(pathValue)
 				if err != nil {
 					return fmt.Errorf("iap review-screenshots update: %w", err)
 				}

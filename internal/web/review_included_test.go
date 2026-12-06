@@ -47,10 +47,11 @@ func TestListReviewRejectionsRetainsIncludedContext(t *testing.T) {
 	}))
 	defer server.Close()
 
-	got, err := testWebClient(server).ListReviewRejections(context.Background(), "thread-1")
+	payload, err := testWebClient(server).listReviewRejectionsPayload(context.Background(), "thread-1")
 	if err != nil {
-		t.Fatalf("ListReviewRejections() error = %v", err)
+		t.Fatalf("listReviewRejectionsPayload() error = %v", err)
 	}
+	got := decodeReviewRejections(payload.Data, payload.Included)
 	if len(got) != 1 {
 		t.Fatalf("expected one rejection, got %#v", got)
 	}

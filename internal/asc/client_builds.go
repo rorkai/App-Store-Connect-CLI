@@ -101,15 +101,6 @@ const (
 // IconAssetType represents the icon type for build icons.
 type IconAssetType string
 
-const (
-	IconAssetTypeAppStore            IconAssetType = "APP_STORE"
-	IconAssetTypeMessagesAppStore    IconAssetType = "MESSAGES_APP_STORE"
-	IconAssetTypeWatchAppStore       IconAssetType = "WATCH_APP_STORE"
-	IconAssetTypeTVOSHomeScreen      IconAssetType = "TV_OS_HOME_SCREEN"
-	IconAssetTypeTVOSTopShelf        IconAssetType = "TV_OS_TOP_SHELF"
-	IconAssetTypeAlternateExperiment IconAssetType = "ALTERNATE_EXPERIMENT"
-)
-
 // BuildIconAttributes describes a build icon resource.
 type BuildIconAttributes struct {
 	IconAsset *ImageAsset   `json:"iconAsset,omitempty"`

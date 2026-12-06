@@ -45,21 +45,11 @@ type reviewSubscriptionDraftFlags struct {
 	PlatformSet  bool
 }
 
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			set = true
-		}
-	})
-	return set
-}
-
 // prepareWebSubscriptionAttach checks the flags of the web-session flow. That
 // flow stays the default and is not deprecated: `list`, `remove` and
 // `asc validate` read Apple's web listing, which does not show review items.
 func prepareWebSubscriptionAttach(d *shared.Deps, fs *flag.FlagSet) error {
-	if flagWasSet(fs, "submission") || flagWasSet(fs, "platform") {
+	if shared.FlagProvided(fs, "submission") || shared.FlagProvided(fs, "platform") {
 		return d.UsageError("--submission and --platform require --review-items")
 	}
 	return nil
@@ -67,7 +57,7 @@ func prepareWebSubscriptionAttach(d *shared.Deps, fs *flag.FlagSet) error {
 
 func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet, flags reviewSubscriptionAttachFlags) (reviewSubscriptionDraftFlags, error) {
 	for _, name := range reviewSubscriptionWebSessionFlags {
-		if flagWasSet(fs, name) {
+		if shared.FlagProvided(fs, name) {
 			return reviewSubscriptionDraftFlags{}, d.UsageErrorf("--%s belongs to the web-session flow; drop it with --review-items", name)
 		}
 	}
@@ -80,7 +70,7 @@ func validateReviewSubscriptionAttachDraftFlags(d *shared.Deps, fs *flag.FlagSet
 	if err != nil {
 		return reviewSubscriptionDraftFlags{}, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
 	}
-	platformSet := flagWasSet(fs, "platform")
+	platformSet := shared.FlagProvided(fs, "platform")
 	if platformSet && trimmedSubmissionID != "" {
 		return reviewSubscriptionDraftFlags{}, d.UsageError("--platform only applies when a new review submission is created; drop it when --submission is set")
 	}
@@ -141,20 +131,20 @@ func reviewSubscriptionRecordGroupLabel(subscriptions []submitcli.ReviewSubscrip
 
 func buildReviewSubscriptionReviewItemsRows(payload reviewSubscriptionReviewItemsOutput) [][]string {
 	rows := [][]string{
-		{"Mutation", "App ID", valueOrNA(payload.AppID)},
-		{"Mutation", "Operation", valueOrNA(payload.Operation)},
+		{"Mutation", "App ID", shared.OrNA(payload.AppID)},
+		{"Mutation", "Operation", shared.OrNA(payload.Operation)},
 		{"Mutation", "Changed", reviewSubscriptionBool(payload.Changed)},
-		{"Mutation", "Review Submission ID", valueOrNA(payload.ReviewSubmissionID)},
+		{"Mutation", "Review Submission ID", shared.OrNA(payload.ReviewSubmissionID)},
 		{"Mutation", "Review Submission Created", reviewSubscriptionBool(payload.ReviewSubmissionCreated)},
 	}
 	if payload.GroupID != "" {
 		rows = append(rows, []string{"Group", "Group ID", payload.GroupID})
 	}
 	for _, item := range payload.Items {
-		rows = append(rows, []string{"Item", item.ItemType, fmt.Sprintf("%s (item %s, added %t)", item.ResourceID, valueOrNA(item.ReviewSubmissionItemID), item.Added)})
+		rows = append(rows, []string{"Item", item.ItemType, fmt.Sprintf("%s (item %s, added %t)", item.ResourceID, shared.OrNA(item.ReviewSubmissionItemID), item.Added)})
 	}
 	for _, skip := range payload.Skipped {
-		rows = append(rows, []string{"Skipped", valueOrNA(skip.Subscription.ID), skip.Reason})
+		rows = append(rows, []string{"Skipped", shared.OrNA(skip.Subscription.ID), skip.Reason})
 	}
 	return rows
 }

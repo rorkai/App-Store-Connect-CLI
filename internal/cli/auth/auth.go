@@ -659,9 +659,9 @@ so commands continue to work even if the original .p8 file is removed.`,
 				return shared.WithDiagnostic(d.UsageError("--skip-validation and --network are mutually exclusive"), shared.DiagnosticConflictingInput, "--skip-validation")
 			}
 			privateKeyPEM := ""
-			if flagWasSet(fs, "key-json") {
+			if shared.FlagProvided(fs, "key-json") {
 				for _, conflicting := range []string{"key-id", "issuer-id", "private-key"} {
-					if flagWasSet(fs, conflicting) {
+					if shared.FlagProvided(fs, conflicting) {
 						return shared.WithDiagnostic(d.UsageErrorf("--key-json cannot be combined with --%s", conflicting), shared.DiagnosticConflictingInput, "--key-json")
 					}
 				}
@@ -672,7 +672,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				if err != nil {
 					return err
 				}
-				if flagWasSet(fs, "key-type") {
+				if shared.FlagProvided(fs, "key-type") {
 					explicit := config.NormalizeCredentialKeyType(*keyType)
 					if explicit == config.CredentialKeyTypeIndividual || (loaded.KeyType != "" && explicit != loaded.KeyType) {
 						return shared.WithDiagnostic(
@@ -686,7 +686,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				}
 				*keyID, *issuerID, privateKeyPEM = loaded.KeyID, loaded.IssuerID, loaded.PrivateKeyPEM
 			}
-			if !flagWasSet(fs, "name") {
+			if !shared.FlagProvided(fs, "name") {
 				profileName, err := omittedLoginProfileName(d, bypassKeychainEnabled, *local)
 				if err != nil {
 					return err
@@ -697,7 +697,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 				return d.RequiredFlag("--name")
 			}
 			trimmedKeyID := strings.TrimSpace(*keyID)
-			if !flagWasSet(fs, "key-id") {
+			if !shared.FlagProvided(fs, "key-id") {
 				if inferred := keyIDHintFromKeyPath(*keyPath); inferred != "" {
 					fmt.Fprintf(d.IO.ErrOut, "Using --key-id %s from the private key file name\n", inferred)
 					trimmedKeyID = inferred
@@ -876,18 +876,6 @@ func existingLoginProfileNames(bypassKeychain, local bool) ([]string, error) {
 		names = appendProfileName(names, legacyName)
 	}
 	return names, nil
-}
-
-// flagWasSet reports whether name was passed on the command line, so an
-// explicitly blank value stays an error instead of reading as omitted.
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			set = true
-		}
-	})
-	return set
 }
 
 func appendProfileName(names []string, name string) []string {

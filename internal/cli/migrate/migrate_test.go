@@ -858,3 +858,19 @@ func TestReadFastlaneAppInfoMetadata_SkipsNonLocaleDirectories(t *testing.T) {
 		t.Errorf("expected locale 'en-US', got %q", locs[0].Locale)
 	}
 }
+
+func readFastlaneMetadata(d *shared.Deps, metadataDir string) ([]FastlaneLocalization, error) {
+	localeDirs, _, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
+	if err != nil {
+		return nil, err
+	}
+	return readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
+}
+
+func readFastlaneAppInfoMetadata(d *shared.Deps, metadataDir string) ([]AppInfoFastlaneLocalization, error) {
+	localeDirs, _, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
+	if err != nil {
+		return nil, err
+	}
+	return readFastlaneAppInfoMetadataFromLocaleDirs(d, metadataDir, localeDirs)
+}

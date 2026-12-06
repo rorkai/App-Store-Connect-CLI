@@ -1277,18 +1277,18 @@ func buildPrivacyPlanRows(updates []privacyPlanChange, adds []privacyPlanChange,
 		rows = append(rows, []string{
 			"update",
 			update.Key,
-			valueOrNA(update.Category),
-			valueOrNA(update.Purpose),
+			shared.OrNA(update.Category),
+			shared.OrNA(update.Purpose),
 			update.DataProtection,
-			valueOrNA(update.UsageID),
+			shared.OrNA(update.UsageID),
 		})
 	}
 	for _, add := range adds {
 		rows = append(rows, []string{
 			"add",
 			add.Key,
-			valueOrNA(add.Category),
-			valueOrNA(add.Purpose),
+			shared.OrNA(add.Category),
+			shared.OrNA(add.Purpose),
 			add.DataProtection,
 			"",
 		})
@@ -1297,10 +1297,10 @@ func buildPrivacyPlanRows(updates []privacyPlanChange, adds []privacyPlanChange,
 		rows = append(rows, []string{
 			"delete",
 			deletion.Key,
-			valueOrNA(deletion.Category),
-			valueOrNA(deletion.Purpose),
+			shared.OrNA(deletion.Category),
+			shared.OrNA(deletion.Purpose),
 			deletion.DataProtection,
-			valueOrNA(deletion.UsageID),
+			shared.OrNA(deletion.UsageID),
 		})
 	}
 	if len(rows) == 0 {
@@ -1317,8 +1317,8 @@ func buildPrivacySkippedDeleteRows(skipped []privacySkippedDelete) [][]string {
 	for _, item := range skipped {
 		rows = append(rows, []string{
 			item.Key,
-			valueOrNA(item.Category),
-			valueOrNA(item.Purpose),
+			shared.OrNA(item.Category),
+			shared.OrNA(item.Purpose),
 			item.DataProtection,
 			item.Reason,
 			"",
@@ -1370,10 +1370,10 @@ func buildPrivacyActionRows(actions []privacyApplyAction) [][]string {
 		rows = append(rows, []string{
 			action.Action,
 			action.Key,
-			valueOrNA(action.Category),
-			valueOrNA(action.Purpose),
+			shared.OrNA(action.Category),
+			shared.OrNA(action.Purpose),
 			action.DataProtection,
-			valueOrNA(action.UsageID),
+			shared.OrNA(action.UsageID),
 		})
 	}
 	return rows
@@ -1386,7 +1386,7 @@ func buildCatalogRows(categories []webcore.AppDataUsageCategory, purposes []webc
 		rows = append(rows, []string{
 			"category",
 			category.ID,
-			valueOrNA(category.Grouping),
+			shared.OrNA(category.Grouping),
 			fmt.Sprintf("%t", category.Deleted),
 		})
 	}
@@ -1411,14 +1411,6 @@ func buildCatalogRows(categories []webcore.AppDataUsageCategory, purposes []webc
 		return [][]string{{"none", "n/a", "n/a", "n/a"}}
 	}
 	return rows
-}
-
-func valueOrNA(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return "n/a"
-	}
-	return trimmed
 }
 
 func privacyPublishStateFromRemote(state *webcore.AppDataUsagesPublishState) privacyPublishState {
@@ -1661,7 +1653,7 @@ func renderPrivacyApplyMarkdown(d *shared.Deps, payload privacyApplyOutput) erro
 func renderPrivacyPublishTable(d *shared.Deps, payload privacyPublishOutput) error {
 	asc.RenderTableTo(d.IO.Out, []string{"Field", "Value"}, [][]string{
 		{"App ID", payload.AppID},
-		{"Publish State ID", valueOrNA(payload.PublishState.ID)},
+		{"Publish State ID", shared.OrNA(payload.PublishState.ID)},
 		{"Published", formatPrivacyPublished(payload.PublishState)},
 		{"Was Published", fmt.Sprintf("%t", payload.WasPublished)},
 		{"Changed", fmt.Sprintf("%t", payload.Changed)},
@@ -1672,7 +1664,7 @@ func renderPrivacyPublishTable(d *shared.Deps, payload privacyPublishOutput) err
 func renderPrivacyPublishMarkdown(d *shared.Deps, payload privacyPublishOutput) error {
 	asc.RenderMarkdownTo(d.IO.Out, []string{"Field", "Value"}, [][]string{
 		{"App ID", payload.AppID},
-		{"Publish State ID", valueOrNA(payload.PublishState.ID)},
+		{"Publish State ID", shared.OrNA(payload.PublishState.ID)},
 		{"Published", formatPrivacyPublished(payload.PublishState)},
 		{"Was Published", fmt.Sprintf("%t", payload.WasPublished)},
 		{"Changed", fmt.Sprintf("%t", payload.Changed)},

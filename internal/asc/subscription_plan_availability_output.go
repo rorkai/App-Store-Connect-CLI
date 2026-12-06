@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -15,7 +14,7 @@ func subscriptionPlanAvailabilitiesRows(resp *SubscriptionPlanAvailabilitiesResp
 		rows = append(rows, []string{
 			item.ID,
 			string(item.Attributes.PlanType),
-			formatOptionalSubscriptionBool(item.Attributes.AvailableInNewTerritories),
+			boolValue(item.Attributes.AvailableInNewTerritories),
 		})
 	}
 	return headers, rows
@@ -29,32 +28,18 @@ func subscriptionPlanAvailabilityShowRows(resp *SubscriptionPlanAvailabilitiesRe
 		rows = append(rows, []string{
 			item.ID,
 			string(item.Attributes.PlanType),
-			formatOptionalSubscriptionBool(item.Attributes.AvailableInNewTerritories),
+			boolValue(item.Attributes.AvailableInNewTerritories),
 			formatPlanAvailabilityShowTerritoryCell(territoryIDs, total, totalKnown),
 		})
 	}
 	return headers, rows
 }
 
-// PrintSubscriptionPlanAvailabilityShowTable renders plan-availability show as a table.
-func PrintSubscriptionPlanAvailabilityShowTable(resp *SubscriptionPlanAvailabilitiesResponse) error {
-	return PrintSubscriptionPlanAvailabilityShowTableTo(os.Stdout, resp)
-}
-
-// PrintSubscriptionPlanAvailabilityShowTableTo is
-// PrintSubscriptionPlanAvailabilityShowTable writing to w.
 func PrintSubscriptionPlanAvailabilityShowTableTo(w io.Writer, resp *SubscriptionPlanAvailabilitiesResponse) error {
 	headers, rows := subscriptionPlanAvailabilityShowRows(resp)
 	return renderTable(w, headers, rows)
 }
 
-// PrintSubscriptionPlanAvailabilityShowMarkdown renders plan-availability show as Markdown.
-func PrintSubscriptionPlanAvailabilityShowMarkdown(resp *SubscriptionPlanAvailabilitiesResponse) error {
-	return PrintSubscriptionPlanAvailabilityShowMarkdownTo(os.Stdout, resp)
-}
-
-// PrintSubscriptionPlanAvailabilityShowMarkdownTo is
-// PrintSubscriptionPlanAvailabilityShowMarkdown writing to w.
 func PrintSubscriptionPlanAvailabilityShowMarkdownTo(w io.Writer, resp *SubscriptionPlanAvailabilitiesResponse) error {
 	headers, rows := subscriptionPlanAvailabilityShowRows(resp)
 	return renderMarkdown(w, headers, rows)
@@ -104,11 +89,4 @@ func formatPlanAvailabilityShowTerritoryCell(ids []string, total int, totalKnown
 		return fmt.Sprintf("%s (+%d more)", cell, omitted)
 	}
 	return cell
-}
-
-func formatOptionalSubscriptionBool(value *bool) string {
-	if value == nil {
-		return ""
-	}
-	return fmt.Sprintf("%t", *value)
 }

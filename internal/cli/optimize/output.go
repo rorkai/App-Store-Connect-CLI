@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -15,7 +16,7 @@ func renderSearchPlanTable(d *shared.Deps, report SearchPlanReport) error {
 	sourceRows := make([][]string, 0, len(report.Sources))
 	for _, source := range report.Sources {
 		sourceRows = append(sourceRows, []string{
-			formatSearchPlanSourceName(source.Name),
+			asc.FormatSourceName(source.Name),
 			source.Status,
 			strconv.Itoa(source.Count),
 		})
@@ -25,7 +26,7 @@ func renderSearchPlanTable(d *shared.Deps, report SearchPlanReport) error {
 	if len(report.Notices) > 0 {
 		noticeRows := make([][]string, 0, len(report.Notices))
 		for index, notice := range report.Notices {
-			noticeRows = append(noticeRows, []string{strconv.Itoa(index + 1), compactSearchPlanDiagnostic(notice)})
+			noticeRows = append(noticeRows, []string{strconv.Itoa(index + 1), asc.CompactDiagnostic(notice)})
 		}
 		d.RenderSection("Notices", []string{"#", "Notice"}, noticeRows, false)
 	}
@@ -54,7 +55,7 @@ func searchPlanCompactSummaryRows(report SearchPlanReport) [][]string {
 		{"App", appName},
 		{"Version", strings.TrimSpace(report.Version) + " · " + formatSearchPlanPlatform(report.Platform)},
 		{"Market", strings.TrimSpace(report.Country) + " · " + strings.TrimSpace(report.Locale)},
-		{"Genre", formatSearchPlanSourceName(report.Genre)},
+		{"Genre", asc.FormatSourceName(report.Genre)},
 		{"Paid Window", formatSearchPlanWindow(report.Window.Start, report.Window.End)},
 		{"Popularity Window", formatSearchPlanWindow(report.Window.PopularityStart, report.Window.PopularityEnd)},
 		{"Terms", strconv.Itoa(report.Summary.Terms)},
@@ -132,40 +133,6 @@ func formatSearchPlanPlatform(platform string) string {
 	default:
 		return strings.TrimSpace(platform)
 	}
-}
-
-func formatSearchPlanSourceName(value string) string {
-	words := strings.Fields(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(value)), "_", " "))
-	for index, word := range words {
-		if word == "cpa" {
-			words[index] = "CPA"
-			continue
-		}
-		words[index] = strings.ToUpper(word[:1]) + word[1:]
-	}
-	return strings.Join(words, " ")
-}
-
-func compactSearchPlanDiagnostic(value string) string {
-	compact := strings.TrimSpace(value)
-	lower := strings.ToLower(compact)
-	htmlIndex := len(compact)
-	for _, marker := range []string{"<!doctype html", "<html", "<head", "<body"} {
-		if index := strings.Index(lower, marker); index >= 0 && index < htmlIndex {
-			htmlIndex = index
-		}
-	}
-	if htmlIndex < len(compact) {
-		compact = strings.TrimSpace(compact[:htmlIndex])
-	}
-	compact = strings.TrimSpace(strings.TrimSuffix(compact, ":"))
-	compact = strings.Join(strings.Fields(compact), " ")
-	const maxRunes = 72
-	runes := []rune(compact)
-	if len(runes) > maxRunes {
-		compact = string(runes[:maxRunes-1]) + "…"
-	}
-	return compact
 }
 
 func searchPlanHeaders() []string {

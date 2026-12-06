@@ -207,7 +207,7 @@ Examples:
 
 				for _, set := range sets {
 					displayType := strings.TrimSpace(set.Attributes.ScreenshotDisplayType)
-					safeDisplayType := sanitizeAssetPathSegment(displayType)
+					safeDisplayType := shared.SanitizePathSegment(displayType)
 					if safeDisplayType == "" {
 						safeDisplayType = "unknown"
 					}
@@ -229,7 +229,7 @@ Examples:
 					}
 
 					for idx, shot := range shots {
-						safeShotID := sanitizeAssetPathSegment(shot.ID)
+						safeShotID := shared.SanitizePathSegment(shot.ID)
 						if safeShotID == "" {
 							safeShotID = fmt.Sprintf("item-%d", idx+1)
 						}

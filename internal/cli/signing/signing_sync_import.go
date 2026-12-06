@@ -616,7 +616,7 @@ func planOpenSSLImportWrites(d *shared.Deps, certificates []openSSLImportCertifi
 				continue
 			}
 			candidate, active := activeCores[signingCertificateSHA256(parsed)]
-			if active && candidate.category == certDirectoryName(profile.profileType) && containsFold(profile.profile.TeamIdentifier, certificateTeamID(candidate.cert)) &&
+			if active && candidate.category == certDirectoryName(profile.profileType) && shared.ContainsFoldTrimmed(profile.profile.TeamIdentifier, certificateTeamID(candidate.cert)) &&
 				(bound == nil || candidate.sha256 < bound.sha256) {
 				bound = candidate
 			}

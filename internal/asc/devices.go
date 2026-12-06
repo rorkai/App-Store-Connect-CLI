@@ -4,9 +4,8 @@ package asc
 type DevicePlatform = BundleIDPlatform
 
 const (
-	DevicePlatformIOS       = BundleIDPlatformIOS
-	DevicePlatformMacOS     = BundleIDPlatformMacOS
-	DevicePlatformUniversal = BundleIDPlatformUniversal
+	DevicePlatformIOS   = BundleIDPlatformIOS
+	DevicePlatformMacOS = BundleIDPlatformMacOS
 )
 
 // DeviceStatus represents the status of a device.

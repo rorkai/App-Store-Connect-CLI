@@ -48,7 +48,7 @@ func newPassTypeIDCertificatesListCommand(d *shared.Deps) *ffcli.Command {
 	serialNumber := fs.String("serial-number", "", "Filter by serial number(s), comma-separated")
 	ids := fs.String("id", "", "Filter by certificate ID(s), comma-separated")
 	sort := fs.String("sort", "", "Sort by: "+strings.Join(passTypeIDCertificatesSortList(), ", "))
-	fields := fs.String("fields", "", "Fields to include: "+strings.Join(certificateFieldsList(), ", "))
+	fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)

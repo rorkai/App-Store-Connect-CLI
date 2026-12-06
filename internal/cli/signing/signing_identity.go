@@ -366,7 +366,7 @@ func validateIdentityForResolvedAssets(identity *signingIdentity, profile *asc.P
 	if teamID == "" {
 		return fmt.Errorf("matching certificate does not identify an Apple Developer team")
 	}
-	if !containsFold(parsedProfile.TeamIdentifier, teamID) {
+	if !shared.ContainsFoldTrimmed(parsedProfile.TeamIdentifier, teamID) {
 		return fmt.Errorf("selected profile team does not match the signing certificate")
 	}
 	applicationIdentifier, _ := parsedProfile.Entitlements["application-identifier"].(string)
@@ -496,15 +496,6 @@ func certificateTeamID(certificate *x509.Certificate) string {
 	return strings.TrimSpace(certificate.Subject.OrganizationalUnit[0])
 }
 
-func containsFold(values []string, wanted string) bool {
-	for _, value := range values {
-		if strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(wanted)) {
-			return true
-		}
-	}
-	return false
-}
-
 func prepareSigningIdentityArtifacts(identity *signingIdentity, password, bundleID, profileType string) (*signingIdentityArtifacts, error) {
 	normalized, err := normalizeSigningIdentity(identity, password)
 	if err != nil {
@@ -625,12 +616,6 @@ func signingAssetRepositoryPathsForProfile(certificates []asc.Resource[asc.Certi
 		paths = append(paths, artifacts.IdentityPath, artifacts.BindingPath)
 	}
 	return paths
-}
-
-func preflightSigningAssetDestinations(store *signingpkg.GitStore, plan profileCreatePlan, profileType string) error {
-	profileExtension := shared.ProvisioningProfileExtension("", profileType)
-	profilePath := filepath.Join("profiles", profileDirectoryName(profileType), safeFileName(plan.ProfileName, "profile")+profileExtension)
-	return preflightSigningAssetDestinationsForProfile(store, plan, profileType, profilePath)
 }
 
 func preflightSigningAssetDestinationsForProfile(store *signingpkg.GitStore, plan profileCreatePlan, profileType, profilePath string) error {

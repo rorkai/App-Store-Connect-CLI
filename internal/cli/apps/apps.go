@@ -300,7 +300,7 @@ Examples:
 					return flag.ErrHelp
 				}
 			}
-			if appFlagWasProvided(fs, "group-purchase-invitation-mode") {
+			if shared.FlagProvided(fs, "group-purchase-invitation-mode") {
 				mode := asc.GroupPurchaseInvitationMode(strings.ToUpper(strings.TrimSpace(*groupPurchaseMode)))
 				switch mode {
 				case asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted:
@@ -309,14 +309,14 @@ Examples:
 					return d.UsageErrorf("--group-purchase-invitation-mode must be %s or %s", asc.GroupPurchaseInvitationModeAppleHosted, asc.GroupPurchaseInvitationModeDeveloperHosted)
 				}
 			}
-			if appFlagWasProvided(fs, "accessibility-url") {
+			if shared.FlagProvided(fs, "accessibility-url") {
 				value, err := validateAccessibilityURL(*accessibilityURL)
 				if err != nil {
 					return d.UsageErrorf("--accessibility-url: %v", err)
 				}
 				attrs.AccessibilityURL = &value
 			}
-			if appFlagWasProvided(fs, "subscription-status-url") {
+			if shared.FlagProvided(fs, "subscription-status-url") {
 				value, err := validateNotificationURL(*subscriptionStatusURL)
 				if err != nil {
 					return d.UsageErrorf("--subscription-status-url: %v", err)
@@ -325,7 +325,7 @@ Examples:
 				attrs.SubscriptionStatusURL = &value
 				attrs.SubscriptionStatusURLVersion = &version
 			}
-			if appFlagWasProvided(fs, "sandbox-subscription-status-url") {
+			if shared.FlagProvided(fs, "sandbox-subscription-status-url") {
 				value, err := validateNotificationURL(*sandboxSubscriptionStatusURL)
 				if err != nil {
 					return d.UsageErrorf("--sandbox-subscription-status-url: %v", err)
@@ -378,7 +378,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 		}
 	}
 	versionStateValues := shared.SplitCSVUpper(versionState)
-	if appFlagWasProvided(fs, "version-state") {
+	if shared.FlagProvided(fs, "version-state") {
 		if strings.TrimSpace(versionState) == "" {
 			return d.UsageError("--version-state must not be empty")
 		}
@@ -391,7 +391,7 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 		return d.UsageError(err.Error())
 	}
 	reviewSubmissionStateValues := shared.SplitCSVUpper(reviewSubmissionState)
-	if appFlagWasProvided(fs, "review-submission-state") {
+	if shared.FlagProvided(fs, "review-submission-state") {
 		if strings.TrimSpace(reviewSubmissionState) == "" {
 			return d.UsageError("--review-submission-state must not be empty")
 		}

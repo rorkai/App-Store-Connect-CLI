@@ -79,10 +79,10 @@ func Validate(input Input, strict bool) Report {
 	}
 }
 
-func summarize(checks []CheckResult, strict bool) Summary {
+func summarizeSeverities[T any](items []T, severityOf func(T) Severity, strict bool) Summary {
 	summary := Summary{}
-	for _, check := range checks {
-		switch check.Severity {
+	for _, item := range items {
+		switch severityOf(item) {
 		case SeverityError:
 			summary.Errors++
 		case SeverityWarning:
@@ -96,6 +96,10 @@ func summarize(checks []CheckResult, strict bool) Summary {
 		summary.Blocking += summary.Warnings
 	}
 	return summary
+}
+
+func summarize(checks []CheckResult, strict bool) Summary {
+	return summarizeSeverities(checks, func(check CheckResult) Severity { return check.Severity }, strict)
 }
 
 // SummarizeChecks aggregates validation checks for callers constructing a

@@ -145,12 +145,6 @@ func validateLibraryUploadFlags(d *shared.Deps, assetLibrary bool, placementGrou
 	return nil
 }
 
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	found := false
-	fs.Visit(func(f *flag.Flag) { found = found || f.Name == name })
-	return found
-}
-
 func waitForAssetDeliveryState(ctx context.Context, assetID string, fetch func(context.Context) (*asc.AssetDeliveryState, error)) (string, error) {
 	var lastState string
 	_, err := asc.PollMediaUntil(ctx, func(ctx context.Context) (struct{}, bool, error) {

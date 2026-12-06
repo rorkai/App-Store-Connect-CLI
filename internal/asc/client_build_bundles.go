@@ -10,8 +10,7 @@ import (
 type BuildBundleType string
 
 const (
-	BuildBundleTypeApp     BuildBundleType = "APP"
-	BuildBundleTypeAppClip BuildBundleType = "APP_CLIP"
+	BuildBundleTypeApp BuildBundleType = "APP"
 )
 
 // BuildBundleAttributes describes a build bundle resource.

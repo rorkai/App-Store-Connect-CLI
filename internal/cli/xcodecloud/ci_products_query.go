@@ -97,7 +97,7 @@ func bindCiProductsListFlags(d *shared.Deps, fs *flag.FlagSet) ciProductsListFla
 
 func normalizeCiProductsProductTypes(fs *flag.FlagSet, value string) ([]string, error) {
 	values := shared.SplitCSVUpper(value)
-	if flagProvided(fs, "product-type") && len(values) == 0 {
+	if shared.FlagProvided(fs, "product-type") && len(values) == 0 {
 		return nil, fmt.Errorf("--product-type must not be empty")
 	}
 	for _, item := range values {
@@ -113,7 +113,7 @@ func normalizeCiProductsSelection(fs *flag.FlagSet, value string, allowed []stri
 	if err != nil {
 		return nil, err
 	}
-	if flagProvided(fs, strings.TrimPrefix(flagName, "--")) && len(values) == 0 {
+	if shared.FlagProvided(fs, strings.TrimPrefix(flagName, "--")) && len(values) == 0 {
 		return nil, fmt.Errorf("%s must not be empty", flagName)
 	}
 	return values, nil

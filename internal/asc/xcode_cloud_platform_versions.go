@@ -3,11 +3,6 @@ package asc
 // CiTestDestinationKind represents the kind of test destination.
 type CiTestDestinationKind string
 
-const (
-	CiTestDestinationKindSimulator CiTestDestinationKind = "SIMULATOR"
-	CiTestDestinationKindMac       CiTestDestinationKind = "MAC"
-)
-
 // CiMacOsVersionRelationships describes relationships for a CI macOS version.
 type CiMacOsVersionRelationships struct {
 	XcodeVersions *RelationshipList `json:"xcodeVersions,omitempty"`

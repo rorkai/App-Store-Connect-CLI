@@ -745,7 +745,7 @@ func renderCIUsageAlertTable(d *shared.Deps, result *CIUsageAlertResult) error {
 				buildCIUsageAlertTrendRows(result.Trend, result.Plan.Total),
 			)
 		} else {
-			fmt.Fprintf(d.IO.Out, "Trend unavailable: %s\n", valueOrNA(result.Trend.UnavailableReason))
+			fmt.Fprintf(d.IO.Out, "Trend unavailable: %s\n", shared.OrNA(result.Trend.UnavailableReason))
 		}
 	}
 
@@ -782,7 +782,7 @@ func renderCIUsageAlertMarkdown(d *shared.Deps, result *CIUsageAlertResult) erro
 				buildCIUsageAlertTrendRows(result.Trend, result.Plan.Total),
 			)
 		} else {
-			fmt.Fprintf(d.IO.Out, "**Trend unavailable:** %s\n", valueOrNA(result.Trend.UnavailableReason))
+			fmt.Fprintf(d.IO.Out, "**Trend unavailable:** %s\n", shared.OrNA(result.Trend.UnavailableReason))
 		}
 	}
 
@@ -808,20 +808,20 @@ func buildCIUsageAlertOverviewRows(result *CIUsageAlertResult, markdown bool) []
 		severity = strings.ToUpper(severity)
 	}
 	return [][]string{
-		{"Severity", valueOrNA(severity)},
-		{"Message", valueOrNA(result.Message)},
-		{"Team ID", valueOrNA(result.TeamID)},
-		{"Plan", valueOrNA(result.Plan.Name)},
+		{"Severity", shared.OrNA(severity)},
+		{"Message", shared.OrNA(result.Message)},
+		{"Team ID", shared.OrNA(result.TeamID)},
+		{"Plan", shared.OrNA(result.Plan.Name)},
 		{"Usage", usageBar},
 		{"Used %", fmt.Sprintf("%d%%", result.Plan.UsedPercent)},
 		{"Used", fmt.Sprintf("%d", result.Plan.Used)},
 		{"Available", fmt.Sprintf("%d", result.Plan.Available)},
 		{"Total", fmt.Sprintf("%d", result.Plan.Total)},
 		{"Thresholds", fmt.Sprintf("warn=%d%% critical=%d%%", result.Thresholds.WarnAt, result.Thresholds.CriticalAt)},
-		{"Reset Date", valueOrNA(result.Plan.ResetDate)},
-		{"Reset Date Time", valueOrNA(result.Plan.ResetDateTime)},
-		{"Manage URL", valueOrNA(result.Plan.ManageURL)},
-		{"Evaluated At", valueOrNA(result.EvaluatedAt)},
+		{"Reset Date", shared.OrNA(result.Plan.ResetDate)},
+		{"Reset Date Time", shared.OrNA(result.Plan.ResetDateTime)},
+		{"Manage URL", shared.OrNA(result.Plan.ManageURL)},
+		{"Evaluated At", shared.OrNA(result.EvaluatedAt)},
 	}
 }
 
@@ -850,11 +850,11 @@ func buildCIUsageAlertNotificationRows(notifications []CIUsageAlertNotification)
 			statusCode = fmt.Sprintf("%d", notification.StatusCode)
 		}
 		rows = append(rows, []string{
-			valueOrNA(notification.Channel),
+			shared.OrNA(notification.Channel),
 			fmt.Sprintf("%t", notification.Triggered),
 			fmt.Sprintf("%t", notification.Delivered),
 			statusCode,
-			valueOrNA(notification.Error),
+			shared.OrNA(notification.Error),
 		})
 	}
 	return rows

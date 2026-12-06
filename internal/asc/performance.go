@@ -28,18 +28,8 @@ const (
 // DiagnosticInsightDirection describes diagnostic insight direction.
 type DiagnosticInsightDirection string
 
-const (
-	DiagnosticInsightDirectionUp        DiagnosticInsightDirection = "UP"
-	DiagnosticInsightDirectionDown      DiagnosticInsightDirection = "DOWN"
-	DiagnosticInsightDirectionUndefined DiagnosticInsightDirection = "UNDEFINED"
-)
-
 // DiagnosticInsightType describes the insight category.
 type DiagnosticInsightType string
-
-const (
-	DiagnosticInsightTypeTrend DiagnosticInsightType = "TREND"
-)
 
 // DiagnosticInsightReferenceVersion describes a reference version for insight.
 type DiagnosticInsightReferenceVersion struct {

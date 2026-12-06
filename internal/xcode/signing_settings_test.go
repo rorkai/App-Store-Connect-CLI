@@ -1679,7 +1679,7 @@ func TestSigningXCConfigEntitlementCandidatesInOneFile(t *testing.T) {
 			project := &structuredVersionProject{rootDir: root}
 			resolver := newSigningSettingResolver(project, map[string][]string{"widget": {path}}, false, nil)
 			configuration := &versionConfiguration{id: "widget"}
-			candidates, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{path}, resolver, xcconfigResolvedValue{})
+			candidates, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{path}, resolver, xcconfigResolvedValue{})
 			if err != nil {
 				t.Fatalf("signingXCConfigEntitlementAssignmentCandidates() error = %v", err)
 			}
@@ -1737,7 +1737,7 @@ func TestSigningXCConfigEntitlementCandidatesUseInheritedBaseState(t *testing.T)
 	if !base.found {
 		t.Fatalf("inherited base = %#v, want a found project-level value", base)
 	}
-	candidates, _, err := signingXCConfigEntitlementAssignmentCandidates(targetConfiguration, []string{path}, resolver, base)
+	candidates, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(targetConfiguration, []string{path}, resolver, base)
 	if err != nil {
 		t.Fatalf("signingXCConfigEntitlementAssignmentCandidates() error = %v", err)
 	}
@@ -1768,7 +1768,7 @@ func TestSigningXCConfigEntitlementCandidatesReplayRepeatedIncludesInOrder(t *te
 	project := &structuredVersionProject{rootDir: root}
 	resolver := newSigningSettingResolver(project, map[string][]string{"widget": {rootPath, childPath}}, false, nil)
 	configuration := &versionConfiguration{id: "widget"}
-	candidates, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{rootPath, childPath}, resolver, xcconfigResolvedValue{})
+	candidates, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{rootPath, childPath}, resolver, xcconfigResolvedValue{})
 	if err != nil {
 		t.Fatalf("signingXCConfigEntitlementAssignmentCandidates() error = %v", err)
 	}
@@ -1817,7 +1817,7 @@ func TestSigningXCConfigEntitlementCandidatesKeepCaseDistinctPaths(t *testing.T)
 	project := &structuredVersionProject{rootDir: root}
 	resolver := newSigningSettingResolver(project, map[string][]string{"widget": {upperPath, lowerPath}}, false, nil)
 	configuration := &versionConfiguration{id: "widget"}
-	candidates, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{upperPath, lowerPath}, resolver, xcconfigResolvedValue{})
+	candidates, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{upperPath, lowerPath}, resolver, xcconfigResolvedValue{})
 	if err != nil {
 		t.Fatalf("signingXCConfigEntitlementAssignmentCandidates() error = %v", err)
 	}
@@ -1870,7 +1870,7 @@ func TestSigningXCConfigEntitlementCandidatesCoalesceCaseVariantSelfInclude(t *t
 			project := &structuredVersionProject{rootDir: root}
 			resolver := newSigningSettingResolver(project, map[string][]string{"widget": {rootPath}}, false, nil)
 			configuration := &versionConfiguration{id: "widget"}
-			candidates, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{rootPath}, resolver, xcconfigResolvedValue{})
+			candidates, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{rootPath}, resolver, xcconfigResolvedValue{})
 			if err != nil {
 				t.Fatalf("signingXCConfigEntitlementAssignmentCandidates() error = %v, want case-variant self-include to coalesce", err)
 			}
@@ -1927,7 +1927,7 @@ func TestSigningXCConfigEntitlementCandidatesRejectUncollectedPathBeforeProbes(t
 	project := &structuredVersionProject{rootDir: root}
 	resolver := newSigningSettingResolver(project, map[string][]string{"widget": {authorizedPath}}, false, nil)
 	configuration := &versionConfiguration{id: "widget"}
-	_, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{uncollectedPath}, resolver, xcconfigResolvedValue{})
+	_, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{uncollectedPath}, resolver, xcconfigResolvedValue{})
 	if err == nil {
 		t.Fatal("uncollected case-equivalent xcconfig unexpectedly accepted")
 	}
@@ -1986,7 +1986,7 @@ func TestSigningXCConfigEntitlementCandidatesDoNotReadIncludeCollectedForAnother
 		"other": {otherPath},
 	}, false, nil)
 	configuration := &versionConfiguration{id: "app"}
-	_, _, err := signingXCConfigEntitlementAssignmentCandidates(configuration, []string{appPath}, resolver, xcconfigResolvedValue{})
+	_, _, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(configuration, []string{appPath}, resolver, xcconfigResolvedValue{})
 	if err == nil {
 		t.Fatal("cross-configuration include unexpectedly resolved")
 	}

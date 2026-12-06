@@ -11,18 +11,6 @@ func resolvePublishBetaGroups(ctx context.Context, client *asc.Client, appID, gr
 	return shared.ResolveBetaGroups(ctx, client, appID, groups, shared.ResolveBetaGroupsOptions{})
 }
 
-func listAllPublishBetaGroups(ctx context.Context, client *asc.Client, appID string) (*asc.BetaGroupsResponse, error) {
-	return shared.ListAllBetaGroups(ctx, client, appID)
-}
-
-func resolvePublishBetaGroupIDsFromList(inputGroups []string, groups *asc.BetaGroupsResponse) ([]string, error) {
-	resolvedGroups, err := shared.ResolveBetaGroupsFromList(inputGroups, groups, shared.ResolveBetaGroupsOptions{})
-	if err != nil {
-		return nil, err
-	}
-	return resolvedPublishBetaGroupIDs(resolvedGroups), nil
-}
-
 func resolvedPublishBetaGroupIDs(groups []shared.ResolvedBetaGroup) []string {
 	ids := make([]string, 0, len(groups))
 	for _, group := range groups {

@@ -931,7 +931,7 @@ func failIAPSetupVerification(verification *iapSetupVerification, err error) (*i
 }
 
 func openIAPSetupReviewScreenshot(d *shared.Deps, path string) (*iapSetupReviewScreenshot, func(), error) {
-	file, info, err := openImageFile(path)
+	file, info, err := shared.OpenValidatedImageFile(path)
 	if err != nil {
 		return nil, func() {}, err
 	}

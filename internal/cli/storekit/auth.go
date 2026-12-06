@@ -87,7 +87,7 @@ Examples:
 			if *skipValidation && *network {
 				return d.UsageError("--skip-validation and --network are mutually exclusive")
 			}
-			if flagWasSet(fs, "environment") && !*network {
+			if shared.FlagProvided(fs, "environment") && !*network {
 				return d.UsageError("--environment requires --network")
 			}
 			if *local && !*bypassKeychain && !storekitapi.ShouldBypassKeychain() {
@@ -179,7 +179,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if flagWasSet(fs, "environment") && !*validate {
+			if shared.FlagProvided(fs, "environment") && !*validate {
 				return d.UsageError("--environment requires --validate")
 			}
 			credentials, err := storekitapi.ListCredentials()

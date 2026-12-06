@@ -81,7 +81,7 @@ Examples:
 			name = fs.String("name", "", "Filter by name (comma-separated)")
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(passTypeIDSortList(), ", "))
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(passTypeIDFieldsList(), ", "))
-			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(certificateFieldsList(), ", "))
+			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 			include := fs.String("include", "", "Include relationships: "+strings.Join(passTypeIDIncludeList(), ", "))
 			certificatesLimit = fs.Int("limit-certificates", 0, "Maximum included certificates (1-50)")
 			return func() error {
@@ -170,7 +170,7 @@ Examples:
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			fields := fs.String("fields", "", "Fields to include: "+strings.Join(passTypeIDFieldsList(), ", "))
-			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(certificateFieldsList(), ", "))
+			certificateFields := fs.String("certificate-fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 			include := fs.String("include", "", "Include relationships: "+strings.Join(passTypeIDIncludeList(), ", "))
 			certificatesLimit := fs.Int("limit-certificates", 0, "Maximum included certificates (1-50)")
 			return func() error {
@@ -333,20 +333,7 @@ func normalizePassTypeIDFields(value, flagName string) ([]string, error) {
 }
 
 func normalizeCertificateFields(value, flagName string) ([]string, error) {
-	fields := shared.SplitCSV(value)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-	allowed := map[string]struct{}{}
-	for _, field := range certificateFieldsList() {
-		allowed[field] = struct{}{}
-	}
-	for _, field := range fields {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(certificateFieldsList(), ", "))
-		}
-	}
-	return fields, nil
+	return shared.NormalizeSelection(value, shared.CertificateFieldsList(), flagName)
 }
 
 func normalizePassTypeIDInclude(value string) ([]string, error) {
@@ -355,20 +342,6 @@ func normalizePassTypeIDInclude(value string) ([]string, error) {
 
 func passTypeIDFieldsList() []string {
 	return []string{"name", "identifier", "certificates"}
-}
-
-func certificateFieldsList() []string {
-	return []string{
-		"name",
-		"certificateType",
-		"displayName",
-		"serialNumber",
-		"platform",
-		"expirationDate",
-		"certificateContent",
-		"activated",
-		"passTypeId",
-	}
 }
 
 func passTypeIDIncludeList() []string {

@@ -115,7 +115,7 @@ At least one field flag must be provided.`,
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
 			}
-			if flagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
+			if shared.FlagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
 				return shared.WithDiagnostic(d.UsageError("--platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
@@ -135,13 +135,13 @@ At least one field flag must be provided.`,
 				)
 			}
 
-			if normalizedType == shared.LocalizationTypeAppInfo && flagProvided(fs, "platform") {
+			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "platform") {
 				return shared.WithDiagnostic(d.UsageError("--platform requires --type version"), shared.DiagnosticConflictingInput, "--platform")
 			}
-			if normalizedType == shared.LocalizationTypeAppInfo && flagProvided(fs, "version") {
+			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
 			}
-			if normalizedType == shared.LocalizationTypeVersion && flagProvided(fs, "app-info") {
+			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
 				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
 			}
 			if err := validateClearFlags(d, fs, normalizedType); err != nil {
@@ -240,7 +240,7 @@ var clearFlagRules = []struct {
 
 func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
 	for _, rule := range clearFlagRules {
-		if !flagProvided(fs, rule.clearFlag) || fs.Lookup(rule.clearFlag).Value.String() != "true" {
+		if !shared.FlagProvided(fs, rule.clearFlag) || fs.Lookup(rule.clearFlag).Value.String() != "true" {
 			continue
 		}
 		if normalizedType != rule.supportedLocType {
@@ -250,7 +250,7 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 				rule.supportedTypeLabel,
 			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
-		if flagProvided(fs, rule.setFlag) {
+		if shared.FlagProvided(fs, rule.setFlag) {
 			return shared.WithDiagnostic(d.UsageErrorf(
 				"localizations update: --%s and --%s are mutually exclusive; pass --%s to set a value or --%s --confirm to clear it",
 				rule.setFlag,
@@ -278,23 +278,10 @@ func idSelectorConflict(fs *flag.FlagSet, localizationID, versionID, appID, appI
 			return selector.flag
 		}
 	}
-	if flagProvided(fs, "platform") {
+	if shared.FlagProvided(fs, "platform") {
 		return "--platform"
 	}
 	return ""
-}
-
-func flagProvided(fs *flag.FlagSet, name string) bool {
-	if fs == nil {
-		return false
-	}
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	return provided
 }
 
 var appInfoFieldNames = []string{
@@ -320,7 +307,7 @@ var versionFieldNames = []string{
 func activeProvidedFlags(fs *flag.FlagSet, names ...string) []string {
 	var active []string
 	for _, name := range names {
-		if !flagProvided(fs, name) {
+		if !shared.FlagProvided(fs, name) {
 			continue
 		}
 		if strings.HasPrefix(name, "clear-") && fs.Lookup(name).Value.String() != "true" {

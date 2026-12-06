@@ -593,13 +593,13 @@ Examples:
 
 			result := &webAPIKeyCreateResult{
 				KeyID:          created.KeyID,
-				Name:           firstNonEmpty(details.Name, created.Name, nameValue),
+				Name:           shared.FirstNonEmpty(details.Name, created.Name, nameValue),
 				IssuerID:       details.IssuerID,
 				TeamID:         strings.TrimSpace(session.TeamID),
 				Roles:          firstNonEmptyRoles(details.Roles, created.Roles, []string{roleValue}),
 				Active:         details.Active,
 				AllAppsVisible: details.AllAppsVisible,
-				KeyType:        firstNonEmpty(details.KeyType, created.KeyType, "PUBLIC_API"),
+				KeyType:        shared.FirstNonEmpty(details.KeyType, created.KeyType, "PUBLIC_API"),
 				P8Path:         p8Path,
 			}
 			return d.PrintOutputWithRenderers(
@@ -703,15 +703,6 @@ func waitForWebAPIKeyRetry(ctx context.Context, d *shared.Deps, delay time.Durat
 	case <-d.After(delay):
 		return nil
 	}
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }
 
 func firstNonEmptyRoles(values ...[]string) []string {

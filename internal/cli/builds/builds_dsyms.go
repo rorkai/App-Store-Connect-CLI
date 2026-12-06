@@ -294,7 +294,7 @@ func saveDSYMBundlesInRoot(ctx context.Context, d *shared.Deps, bundles []dsymBu
 	downloadable := filterBundlesWithDSYM(bundles)
 	files := make([]asc.DSYMDownloadFile, 0, len(downloadable))
 	used := map[string]struct{}{}
-	safeTargetID := sanitizeDSYMFileComponent(target.ID)
+	safeTargetID := shared.SanitizePathSegment(target.ID)
 	for i, bundle := range downloadable {
 		fileName := dsymFileName(bundle.BundleID, target.AppVersion, target.BuildNumber, target.ID, i)
 		// Bulk selectors can span platforms that reuse bundle IDs and build
@@ -419,10 +419,10 @@ func filterBundlesWithDSYM(bundles []dsymBundleInfo) []dsymBundleInfo {
 // format (matching fastlane convention). Falls back to buildID-based names.
 // Every remote component is sanitized so untrusted values cannot traverse paths.
 func dsymFileName(bundleID, appVersion, buildVersion, buildID string, index int) string {
-	bundleID = sanitizeDSYMFileComponent(bundleID)
-	appVersion = sanitizeDSYMFileComponent(appVersion)
-	buildVersion = sanitizeDSYMFileComponent(buildVersion)
-	buildID = sanitizeDSYMFileComponent(buildID)
+	bundleID = shared.SanitizePathSegment(bundleID)
+	appVersion = shared.SanitizePathSegment(appVersion)
+	buildVersion = shared.SanitizePathSegment(buildVersion)
+	buildID = shared.SanitizePathSegment(buildID)
 	if bundleID != "" && appVersion != "" && buildVersion != "" {
 		return fmt.Sprintf("%s-%s-%s.dSYM.zip", bundleID, appVersion, buildVersion)
 	}
@@ -439,30 +439,6 @@ func dsymFileName(bundleID, appVersion, buildVersion, buildID string, index int)
 		return fmt.Sprintf("%s_%d.dSYM.zip", bundleID, index)
 	}
 	return fmt.Sprintf("bundle_%d.dSYM.zip", index)
-}
-
-func sanitizeDSYMFileComponent(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-	var b strings.Builder
-	b.Grow(len(trimmed))
-	for _, r := range trimmed {
-		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
-			b.WriteByte('_')
-			continue
-		}
-		b.WriteRune(r)
-	}
-	sanitized := strings.Trim(b.String(), " .")
-	for strings.Contains(sanitized, "..") {
-		sanitized = strings.ReplaceAll(sanitized, "..", "_")
-	}
-	if sanitized == "" || sanitized == "." || sanitized == ".." {
-		return ""
-	}
-	return sanitized
 }
 
 func displayBundleID(bundleID string, index int) string {

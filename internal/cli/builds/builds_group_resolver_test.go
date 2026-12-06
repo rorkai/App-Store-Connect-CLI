@@ -5,7 +5,27 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
+
+func resolveBuildBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsResponse, skipInternal bool) ([]resolvedBuildBetaGroup, error) {
+	return shared.ResolveBetaGroupsFromList(inputGroups, groups, shared.ResolveBetaGroupsOptions{
+		SkipInternal:            skipInternal,
+		IncludeSkipInternalHint: true,
+	})
+}
+
+func resolveBuildBetaGroupIDsFromList(inputGroups []string, groups *asc.BetaGroupsResponse, skipInternal bool) ([]string, error) {
+	resolvedGroups, err := resolveBuildBetaGroupsFromList(inputGroups, groups, skipInternal)
+	if err != nil {
+		return nil, err
+	}
+	resolvedIDs := make([]string, 0, len(resolvedGroups))
+	for _, group := range resolvedGroups {
+		resolvedIDs = append(resolvedIDs, group.ID)
+	}
+	return resolvedIDs, nil
+}
 
 func TestResolveBuildBetaGroupIDsFromList_ByIDAndName(t *testing.T) {
 	groups := &asc.BetaGroupsResponse{

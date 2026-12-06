@@ -54,7 +54,7 @@ type pngImageHeader struct {
 }
 
 func sanitizeBaseFileName(value string) string {
-	base := sanitizeAssetPathSegment(value)
+	base := shared.SanitizePathSegment(value)
 	if base == "" {
 		return ""
 	}
@@ -64,30 +64,6 @@ func sanitizeBaseFileName(value string) string {
 		return ""
 	}
 	return base
-}
-
-func sanitizeAssetPathSegment(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-	var b strings.Builder
-	b.Grow(len(trimmed))
-	for _, r := range trimmed {
-		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
-			b.WriteByte('_')
-			continue
-		}
-		b.WriteRune(r)
-	}
-	sanitized := strings.Trim(b.String(), " .")
-	for strings.Contains(sanitized, "..") {
-		sanitized = strings.ReplaceAll(sanitized, "..", "_")
-	}
-	if sanitized == "" || sanitized == "." || sanitized == ".." {
-		return ""
-	}
-	return sanitized
 }
 
 func resolveImageAssetDownloadURL(asset *asc.ImageAsset, fileName string) (string, error) {

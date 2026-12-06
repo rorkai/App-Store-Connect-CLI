@@ -8,38 +8,6 @@ import (
 	"testing"
 )
 
-func TestCreateInAppPurchaseLocalization(t *testing.T) {
-	response := jsonResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseLocalizations","id":"loc-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodPost {
-			t.Fatalf("expected POST, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/inAppPurchaseLocalizations" {
-			t.Fatalf("expected path /v1/inAppPurchaseLocalizations, got %s", req.URL.Path)
-		}
-		var payload InAppPurchaseLocalizationCreateRequest
-		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
-			t.Fatalf("decode payload error: %v", err)
-		}
-		if payload.Data.Type != ResourceTypeInAppPurchaseLocalizations {
-			t.Fatalf("expected type inAppPurchaseLocalizations, got %q", payload.Data.Type)
-		}
-		if payload.Data.Relationships.InAppPurchaseV2.Data.ID != "iap-1" {
-			t.Fatalf("expected inAppPurchaseV2 ID iap-1, got %q", payload.Data.Relationships.InAppPurchaseV2.Data.ID)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	attrs := InAppPurchaseLocalizationCreateAttributes{
-		Name:        "Name",
-		Locale:      "en-US",
-		Description: "Description",
-	}
-	if _, err := client.CreateInAppPurchaseLocalization(context.Background(), "iap-1", attrs); err != nil {
-		t.Fatalf("CreateInAppPurchaseLocalization() error: %v", err)
-	}
-}
-
 func TestCreateInAppPurchaseReviewScreenshot(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`)
 	client := newTestClient(t, func(req *http.Request) {

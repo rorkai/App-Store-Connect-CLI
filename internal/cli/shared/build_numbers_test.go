@@ -434,7 +434,7 @@ func TestFindMostRecentlyUploadedBuildPropagatesLaterHTTPErrorAfterOrderingAnoma
 		}
 	})
 
-	got, err := findMostRecentlyUploadedBuild(context.Background(), client, "app-1")
+	got, err := findMostRecentlyUploadedBuildWithExpectedQuery(context.Background(), client, "app-1", nil)
 	if err == nil {
 		t.Fatal("expected later pagination HTTP error, got nil")
 	}
@@ -483,7 +483,7 @@ func TestFindMostRecentlyUploadedBuildFollowsEmptyPages(t *testing.T) {
 				return buildWaitJSONResponse(fmt.Sprintf(`{"data":%s,"links":%s}`, data, links))
 			})
 
-			got, err := findMostRecentlyUploadedBuild(context.Background(), client, "app-1")
+			got, err := findMostRecentlyUploadedBuildWithExpectedQuery(context.Background(), client, "app-1", nil)
 			if tc.pages[len(tc.pages)-1] == "" {
 				if err == nil || !strings.Contains(err.Error(), "continuation failed") {
 					t.Fatalf("error = %v, want continuation failure", err)

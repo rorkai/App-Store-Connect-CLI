@@ -265,15 +265,6 @@ func deleteMirroredSessionFromFile(key string) error {
 	return joinDeleteErrors(deleteSessionFromFile(key), clearLastKeyInFileIfMatches(key))
 }
 
-// clearLastSessionMarker clears the "last used session" pointer.
-func clearLastSessionMarker() error {
-	selection := resolveBackendSelection()
-	if selection.backend == sessionBackendKeychain || selection.fallbackKeychain {
-		return withSessionStoreLock(clearLastSessionMarkerUnlocked)
-	}
-	return clearLastSessionMarkerUnlocked()
-}
-
 func clearLastSessionMarkerUnlocked() error {
 	selection := resolveBackendSelection()
 	switch selection.backend {

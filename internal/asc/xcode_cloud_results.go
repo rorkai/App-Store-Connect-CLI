@@ -18,11 +18,8 @@ type FileLocation struct {
 type CiTestStatus string
 
 const (
-	CiTestStatusSuccess         CiTestStatus = "SUCCESS"
-	CiTestStatusFailure         CiTestStatus = "FAILURE"
-	CiTestStatusMixed           CiTestStatus = "MIXED"
-	CiTestStatusSkipped         CiTestStatus = "SKIPPED"
-	CiTestStatusExpectedFailure CiTestStatus = "EXPECTED_FAILURE"
+	CiTestStatusSuccess CiTestStatus = "SUCCESS"
+	CiTestStatusFailure CiTestStatus = "FAILURE"
 )
 
 // CiBuildActionAttributes describes a CI build action resource.

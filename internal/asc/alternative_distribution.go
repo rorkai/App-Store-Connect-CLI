@@ -3,11 +3,6 @@ package asc
 // AlternativeDistributionPackageVersionState represents a package version state.
 type AlternativeDistributionPackageVersionState string
 
-const (
-	AlternativeDistributionPackageVersionStateCompleted AlternativeDistributionPackageVersionState = "COMPLETED"
-	AlternativeDistributionPackageVersionStateReplaced  AlternativeDistributionPackageVersionState = "REPLACED"
-)
-
 // AlternativeDistributionPackageVersionAttributes describes a package version.
 type AlternativeDistributionPackageVersionAttributes struct {
 	URL               string                                     `json:"url,omitempty"`

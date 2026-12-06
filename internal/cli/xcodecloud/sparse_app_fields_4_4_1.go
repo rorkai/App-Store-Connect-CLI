@@ -13,9 +13,7 @@ func normalizeCiProductAppSparseField(fs *flag.FlagSet, value string, allowed []
 	if err != nil {
 		return nil, err
 	}
-	provided := false
-	fs.Visit(func(f *flag.Flag) { provided = provided || f.Name == strings.TrimPrefix(flagName, "--") })
-	if provided && len(values) == 0 {
+	if shared.FlagProvided(fs, strings.TrimPrefix(flagName, "--")) && len(values) == 0 {
 		return nil, fmt.Errorf("%s must not be empty", flagName)
 	}
 	return values, nil

@@ -1566,9 +1566,9 @@ func TestSigningXCConfigConsumersKeepsWindowsCaseDistinctFilesByIdentity(t *test
 	if err != nil {
 		t.Fatalf("openStructuredVersionProject() error = %v", err)
 	}
-	_, configFiles, _, _, _, _, _, _, err := project.signingXCConfigConsumers(nil, false)
+	_, configFiles, _, _, _, _, _, _, _, err := project.signingXCConfigConsumersWithOptionalMissing(nil, false)
 	if err != nil {
-		t.Fatalf("signingXCConfigConsumers() error = %v", err)
+		t.Fatalf("signingXCConfigConsumersWithOptionalMissing() error = %v", err)
 	}
 	for configurationID, files := range configFiles {
 		if !containsString(files, caseVariantPath) {

@@ -205,11 +205,11 @@ Examples:
 			if *noWait && *assetLibrary {
 				return d.UsageError("--no-wait cannot be combined with --asset-library; use asc asset-library videos upload --no-wait")
 			}
-			if *noWait && flagWasSet(fs, "poll-interval") {
+			if *noWait && shared.FlagProvided(fs, "poll-interval") {
 				return d.UsageError("--no-wait cannot be combined with --poll-interval")
 			}
 			frameTimeCode := strings.TrimSpace(*timeCode)
-			if flagWasSet(fs, "time-code") {
+			if shared.FlagProvided(fs, "time-code") {
 				if *assetLibrary {
 					return d.UsageError("--time-code cannot be combined with --asset-library; set the poster frame with asc asset-library videos set-poster-frame")
 				}
@@ -485,7 +485,7 @@ Examples:
 
 				for _, set := range sets {
 					previewType := strings.TrimSpace(set.Attributes.PreviewType)
-					safePreviewType := sanitizeAssetPathSegment(previewType)
+					safePreviewType := shared.SanitizePathSegment(previewType)
 					if safePreviewType == "" {
 						safePreviewType = "unknown"
 					}
@@ -509,7 +509,7 @@ Examples:
 					}
 
 					for idx, preview := range previews {
-						safePreviewID := sanitizeAssetPathSegment(preview.ID)
+						safePreviewID := shared.SanitizePathSegment(preview.ID)
 						if safePreviewID == "" {
 							safePreviewID = fmt.Sprintf("item-%d", idx+1)
 						}

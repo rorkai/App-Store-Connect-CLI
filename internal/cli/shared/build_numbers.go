@@ -811,10 +811,6 @@ func noteEquivalentVersionMatch(stderr io.Writer, requested, matched string) {
 	fmt.Fprintf(stderr, "note: matched version %q for requested %q\n", matched, requested)
 }
 
-func findMostRecentlyUploadedBuild(ctx context.Context, client *asc.Client, appID string, opts ...asc.BuildsOption) (*asc.BuildResponse, error) {
-	return findMostRecentlyUploadedBuildWithExpectedQuery(ctx, client, appID, nil, opts...)
-}
-
 func findMostRecentlyUploadedBuildWithExpectedQuery(ctx context.Context, client *asc.Client, appID string, expectedQuery url.Values, opts ...asc.BuildsOption) (*asc.BuildResponse, error) {
 	const buildsLatestScanPageLimit = 10
 

@@ -1037,19 +1037,6 @@ func decodeReviewRejections(resources []jsonAPIResource, included []jsonAPIResou
 	return rejections
 }
 
-// ListReviewRejections lists review rejections associated with a thread.
-func (c *Client) ListReviewRejections(ctx context.Context, threadID string) ([]ReviewRejection, error) {
-	payload, err := c.listReviewRejectionsPayload(ctx, threadID)
-	if err != nil {
-		return nil, err
-	}
-	rejections := decodeReviewRejections(payload.Data, payload.Included)
-	if len(rejections) == 0 {
-		return []ReviewRejection{}, nil
-	}
-	return rejections, nil
-}
-
 func attachmentFromResource(resource jsonAPIResource, includeURL bool) ReviewAttachment {
 	downloadURL := stringAttr(resource.Attributes, "downloadUrl", "downloadURL")
 	attachment := ReviewAttachment{

@@ -153,13 +153,6 @@ func (r DeveloperBundleIDGetResult) MarshalJSON() ([]byte, error) {
 	return json.Marshal(resultWithoutMethods(r))
 }
 
-// DeveloperBundleIDListResult is retained as a singular spelling alias for
-// callers that use the resource name in the result type.
-type DeveloperBundleIDListResult = DeveloperBundleIDsListResult
-
-// DeveloperBundleIDResponse is an alias matching the public API naming style.
-type DeveloperBundleIDResponse = DeveloperBundleIDGetResult
-
 // ListDeveloperBundleIDs reads the first collection returned by Apple's
 // Developer Portal Bundle ID service. Apple currently accepts a 1000-resource
 // request for this web surface; links.next is returned to the caller when the

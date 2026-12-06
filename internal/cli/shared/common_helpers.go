@@ -1,0 +1,124 @@
+package shared
+
+import (
+	"flag"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+)
+
+func FlagProvided(fs *flag.FlagSet, names ...string) bool {
+	if fs == nil || len(names) == 0 {
+		return false
+	}
+	provided := false
+	fs.Visit(func(f *flag.Flag) {
+		if slices.Contains(names, f.Name) {
+			provided = true
+		}
+	})
+	return provided
+}
+
+func FirstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func ContainsFoldTrimmed(values []string, want string) bool {
+	target := strings.TrimSpace(want)
+	for _, value := range values {
+		if strings.EqualFold(strings.TrimSpace(value), target) {
+			return true
+		}
+	}
+	return false
+}
+
+func OpenValidatedImageFile(path string) (*os.File, os.FileInfo, error) {
+	if err := asc.ValidateImageFile(path); err != nil {
+		return nil, nil, err
+	}
+	file, err := OpenExistingNoFollow(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	return file, info, nil
+}
+
+func SanitizePathSegment(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	for _, r := range trimmed {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			b.WriteByte('_')
+			continue
+		}
+		b.WriteRune(r)
+	}
+	sanitized := strings.Trim(b.String(), " .")
+	for strings.Contains(sanitized, "..") {
+		sanitized = strings.ReplaceAll(sanitized, "..", "_")
+	}
+	if sanitized == "" || sanitized == "." || sanitized == ".." {
+		return ""
+	}
+	return sanitized
+}
+
+func EncryptionDeclarationFieldsList() []string {
+	return []string{
+		"appDescription",
+		"createdDate",
+		"usesEncryption",
+		"exempt",
+		"containsProprietaryCryptography",
+		"containsThirdPartyCryptography",
+		"availableOnFrenchStore",
+		"platform",
+		"uploadedDate",
+		"documentUrl",
+		"documentName",
+		"documentType",
+		"appEncryptionDeclarationState",
+		"codeValue",
+		"app",
+		"builds",
+		"appEncryptionDeclarationDocument",
+	}
+}
+
+func EncryptionDocumentFieldsList() []string {
+	return []string{
+		"fileSize",
+		"fileName",
+		"assetToken",
+		"downloadUrl",
+		"sourceFileChecksum",
+		"uploadOperations",
+		"assetDeliveryState",
+	}
+}
+
+func EncryptionDeclarationIncludeList() []string {
+	return []string{
+		"app",
+		"builds",
+		"appEncryptionDeclarationDocument",
+	}
+}

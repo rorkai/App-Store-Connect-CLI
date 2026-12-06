@@ -2298,7 +2298,19 @@ func TestRunMatrix_HoldsOutputLocksThroughReviewPublish(t *testing.T) {
 	matrixBeforeReviewPublishForTest = func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Millisecond)
 		defer cancel()
-		release, lockErr := acquireMatrixOutputLocks(ctx, []string{rawDir, reviewDir})
+		rawRoot, err := openMatrixOutputRoot(rawDir)
+		if err != nil {
+			t.Errorf("open raw root: %v", err)
+			return
+		}
+		defer rawRoot.Close()
+		reviewRoot, err := openMatrixOutputRoot(reviewDir)
+		if err != nil {
+			t.Errorf("open review root: %v", err)
+			return
+		}
+		defer reviewRoot.Close()
+		release, lockErr := acquireMatrixOutputLocksForRoots(ctx, []matrixOutputLockTarget{{root: rawRoot}, {root: reviewRoot}})
 		if release != nil {
 			if releaseErr := release(); releaseErr != nil {
 				t.Errorf("release competing output lock: %v", releaseErr)
@@ -4245,35 +4257,6 @@ func TestAcquireMatrixOutputLocksUsesOpenedFilesystemIdentity(t *testing.T) {
 	defer cancel()
 	if _, err := acquireMatrixOutputLocksForRoots(ctx, []matrixOutputLockTarget{{root: aliasRoot}}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("acquire aliased output lock error = %v, want deadline across one filesystem identity", err)
-	}
-}
-
-func TestAcquireMatrixOutputLocksClosesEarlierOpenedRootsOnLaterFailure(t *testing.T) {
-	dir := t.TempDir()
-	first := filepath.Join(dir, "first")
-	second := filepath.Join(dir, "second")
-	if err := os.Mkdir(first, 0o755); err != nil {
-		t.Fatalf("create first output root: %v", err)
-	}
-	if err := os.WriteFile(second, []byte("not a directory"), 0o600); err != nil {
-		t.Fatalf("create invalid second output path: %v", err)
-	}
-	var firstOpened *os.Root
-	previousHook := matrixOutputLockRootOpenedForTest
-	matrixOutputLockRootOpenedForTest = func(opened *os.Root) {
-		if firstOpened == nil {
-			firstOpened = opened
-		}
-	}
-	t.Cleanup(func() { matrixOutputLockRootOpenedForTest = previousHook })
-	if _, err := acquireMatrixOutputLocks(context.Background(), []string{first, second}); err == nil {
-		t.Fatal("acquireMatrixOutputLocks() error = nil, want later path failure")
-	}
-	if firstOpened == nil {
-		t.Fatal("first output root was not observed")
-	}
-	if _, err := firstOpened.Stat("."); err == nil {
-		t.Fatal("earlier opened root remains usable after later path failure")
 	}
 }
 

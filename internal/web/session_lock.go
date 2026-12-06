@@ -183,29 +183,6 @@ func sessionSharedGlobalLockPath() string {
 	return filepath.Join(dir, sessionSharedLockDirName(), "store.lock")
 }
 
-// acquireSessionGlobalLock is retained as a lock-test seam. It follows the
-// same cache-directory-then-stable-anchor order as sessionEntryLockPaths but
-// is not used by production store mutations.
-func acquireSessionGlobalLock() func() {
-	paths := sessionGlobalLockPaths()
-	releases := make([]func(), 0, len(paths))
-	sharedPath := sessionSharedGlobalLockPath()
-	for _, path := range paths {
-		acquire := acquireLockFile
-		if path == sharedPath {
-			acquire = acquireSharedSessionLockFile
-		}
-		if release, ok := acquire(path); ok {
-			releases = append(releases, release)
-		}
-	}
-	return func() {
-		for i := len(releases) - 1; i >= 0; i-- {
-			releases[i]()
-		}
-	}
-}
-
 func sessionSharedEntryLockPath(key string) string {
 	dir := strings.TrimSpace(sessionSharedLockRoot())
 	if dir == "" {

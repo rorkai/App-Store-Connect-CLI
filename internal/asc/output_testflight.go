@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-func formatBetaReviewContactName(attr BetaAppReviewDetailAttributes) string {
-	first := strings.TrimSpace(attr.ContactFirstName)
-	last := strings.TrimSpace(attr.ContactLastName)
+func formatReviewContactName(firstName, lastName string) string {
+	first := strings.TrimSpace(firstName)
+	last := strings.TrimSpace(lastName)
 	switch {
 	case first == "" && last == "":
 		return ""
@@ -27,7 +27,7 @@ func betaAppReviewDetailsRows(resp *BetaAppReviewDetailsResponse) ([]string, [][
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			compactWhitespace(formatBetaReviewContactName(item.Attributes)),
+			compactWhitespace(formatReviewContactName(item.Attributes.ContactFirstName, item.Attributes.ContactLastName)),
 			compactWhitespace(item.Attributes.ContactEmail),
 			compactWhitespace(item.Attributes.ContactPhone),
 			fmt.Sprintf("%t", item.Attributes.DemoAccountRequired),

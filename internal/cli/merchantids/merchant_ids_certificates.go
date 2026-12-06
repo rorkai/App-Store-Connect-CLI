@@ -77,7 +77,7 @@ Examples:
 			serialNumber = fs.String("serial-number", "", "Filter by certificate serial number(s), comma-separated")
 			certificateID = fs.String("certificate-id", "", "Filter by certificate ID(s), comma-separated")
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(certificateSortValues, ", "))
-			fields := fs.String("fields", "", "Certificate fields to include: "+strings.Join(certificateFieldsList(), ", "))
+			fields := fs.String("fields", "", "Certificate fields to include: "+strings.Join(shared.CertificateFieldsList(), ", "))
 			passTypeFields := fs.String("pass-type-fields", "", "Pass type fields to include: "+strings.Join(passTypeIDFieldsList(), ", "))
 			include := fs.String("include", "", "Include related resources: "+strings.Join(certificateIncludeList(), ", "))
 			return func() error {

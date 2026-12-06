@@ -171,7 +171,7 @@ func salesReportResultRows(result *SalesReportResult) ([]string, [][]string) {
 
 func analyticsReportRequestResultRows(result *AnalyticsReportRequestResult) ([]string, [][]string) {
 	headers := []string{"Request ID", "App ID", "Access Type", "Stopped Due To Inactivity"}
-	rows := [][]string{{result.RequestID, result.AppID, result.AccessType, formatAnalyticsOptionalBool(result.StoppedDueToInactivity)}}
+	rows := [][]string{{result.RequestID, result.AppID, result.AccessType, boolValue(result.StoppedDueToInactivity)}}
 	return headers, rows
 }
 
@@ -181,7 +181,7 @@ func analyticsReportRequestReuseResultRows(result *AnalyticsReportRequestReuseRe
 		result.RequestID,
 		result.AppID,
 		result.AccessType,
-		formatAnalyticsOptionalBool(result.StoppedDueToInactivity),
+		boolValue(result.StoppedDueToInactivity),
 		fmt.Sprintf("%t", result.Created),
 	}}
 	return headers, rows
@@ -204,18 +204,11 @@ func analyticsReportRequestsRows(resp *AnalyticsReportRequestsResponse) ([]strin
 		rows = append(rows, []string{
 			item.ID,
 			string(item.Attributes.AccessType),
-			formatAnalyticsOptionalBool(item.Attributes.StoppedDueToInactivity),
+			boolValue(item.Attributes.StoppedDueToInactivity),
 			appID,
 		})
 	}
 	return headers, rows
-}
-
-func formatAnalyticsOptionalBool(value *bool) string {
-	if value == nil {
-		return ""
-	}
-	return fmt.Sprintf("%t", *value)
 }
 
 func analyticsReportDownloadResultRows(result *AnalyticsReportDownloadResult) ([]string, [][]string) {

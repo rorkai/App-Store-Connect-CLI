@@ -3551,7 +3551,11 @@ func TestChmodFileTightensContainedFileWithoutReadAccess(t *testing.T) {
 		t.Fatalf("Chmod() error = %v", err)
 	}
 
-	err := ChmodFile(path, 0o600)
+	expected, statErr := os.Lstat(path)
+	if statErr != nil {
+		t.Fatalf("Lstat() error = %v", statErr)
+	}
+	err := ChmodFileIfSame(path, expected, 0o600)
 	if runtime.GOOS != "linux" {
 		if err == nil {
 			t.Fatal("ChmodFile() repaired an unreadable file without a secure descriptor mechanism")
@@ -3591,8 +3595,12 @@ func TestChmodFileRefusesSymlinkAndDirectory(t *testing.T) {
 		t.Fatalf("Symlink() error = %v", err)
 	}
 
-	if err := ChmodFile(link, 0o600); !errors.Is(err, ErrSymlink) {
-		t.Fatalf("ChmodFile(symlink) error = %v, want ErrSymlink", err)
+	targetInfo, statErr := os.Lstat(target)
+	if statErr != nil {
+		t.Fatalf("Lstat(target) error = %v", statErr)
+	}
+	if err := ChmodFileIfSame(link, targetInfo, 0o600); !errors.Is(err, ErrSymlink) {
+		t.Fatalf("ChmodFileIfSame(symlink) error = %v, want ErrSymlink", err)
 	}
 	info, err := os.Stat(target)
 	if err != nil {
@@ -3601,11 +3609,11 @@ func TestChmodFileRefusesSymlinkAndDirectory(t *testing.T) {
 	if info.Mode().Perm() != 0o644 {
 		t.Fatalf("target permissions = %#o, want 0644 untouched", info.Mode().Perm())
 	}
-	if err := ChmodFile(dir, 0o600); err == nil {
-		t.Fatal("expected ChmodFile(directory) to fail")
+	if err := ChmodFileIfSame(dir, targetInfo, 0o600); err == nil {
+		t.Fatal("expected ChmodFileIfSame(directory) to fail")
 	}
-	if err := ChmodFile(filepath.Join(dir, "missing.p8"), 0o600); err == nil {
-		t.Fatal("expected ChmodFile(missing) to fail")
+	if err := ChmodFileIfSame(filepath.Join(dir, "missing.p8"), targetInfo, 0o600); err == nil {
+		t.Fatal("expected ChmodFileIfSame(missing) to fail")
 	}
 }
 
@@ -3638,8 +3646,12 @@ func TestChmodFileRejectsFinalSymlinkReplacement(t *testing.T) {
 		}
 	}
 
-	if err := root.ChmodFile("key.p8", 0o600); err == nil {
-		t.Fatal("ChmodFile() accepted a final symlink replacement")
+	expected, err := os.Lstat(target)
+	if err != nil {
+		t.Fatalf("Lstat(target) error = %v", err)
+	}
+	if err := root.ChmodFileIfSame("key.p8", expected, 0o600); err == nil {
+		t.Fatal("ChmodFileIfSame() accepted a final symlink replacement")
 	}
 	for _, path := range []string{original, external} {
 		info, err := os.Stat(path)
@@ -3677,8 +3689,12 @@ func TestChmodFileRejectsFinalDirectoryReplacement(t *testing.T) {
 		}
 	}
 
-	if err := root.ChmodFile("key.p8", 0o600); err == nil {
-		t.Fatal("ChmodFile() accepted a final directory replacement")
+	expected, err := os.Lstat(target)
+	if err != nil {
+		t.Fatalf("Lstat(target) error = %v", err)
+	}
+	if err := root.ChmodFileIfSame("key.p8", expected, 0o600); err == nil {
+		t.Fatal("ChmodFileIfSame() accepted a final directory replacement")
 	}
 	info, err := os.Stat(target)
 	if err != nil {
@@ -3712,7 +3728,11 @@ func TestChmodFileRejectsFinalRegularFileReplacement(t *testing.T) {
 		}
 	}
 
-	err := root.ChmodFile("key.p8", 0o600)
+	expected, statErr := os.Lstat(target)
+	if statErr != nil {
+		t.Fatalf("Lstat(target) error = %v", statErr)
+	}
+	err := root.ChmodFileIfSame("key.p8", expected, 0o600)
 	if !errors.Is(err, ErrFileIdentityChanged) {
 		t.Fatalf("ChmodFile() error = %v, want ErrFileIdentityChanged", err)
 	}
@@ -3904,8 +3924,12 @@ func TestChmodFileMutatesRetainedDescriptorAfterPathReplacement(t *testing.T) {
 		}
 	}
 
-	if err := root.ChmodFile("key.p8", 0o600); err != nil {
-		t.Fatalf("ChmodFile() error = %v", err)
+	expected, err := os.Lstat(target)
+	if err != nil {
+		t.Fatalf("Lstat(target) error = %v", err)
+	}
+	if err := root.ChmodFileIfSame("key.p8", expected, 0o600); err != nil {
+		t.Fatalf("ChmodFileIfSame() error = %v", err)
 	}
 	originalInfo, err := os.Stat(original)
 	if err != nil {

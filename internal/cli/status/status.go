@@ -730,7 +730,7 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		if reviewBuild != nil {
 			reviewBuildsBySubmissionID[submission.ID] = reviewBuild
 		}
-		if isInProgressBetaReviewState(submission.Attributes.BetaReviewState) && betaReviewBuildContextIncomplete(reviewBuild) {
+		if isInProgressReviewState(submission.Attributes.BetaReviewState) && betaReviewBuildContextIncomplete(reviewBuild) {
 			missingActiveBuilds = append(missingActiveBuilds, submission)
 		}
 	}
@@ -1263,14 +1263,14 @@ func selectBetaReviewSubmissionForLatestBuild(
 			reviewBuild = reviewBuildForSubmission(submission, buildsByID)
 		}
 		relation := betaReviewBuildRelation(latestBuild, reviewBuild)
-		if relation == "unknown" && isInProgressBetaReviewState(submission.Attributes.BetaReviewState) {
+		if relation == "unknown" && isInProgressReviewState(submission.Attributes.BetaReviewState) {
 			unknownActive = append(unknownActive, submission)
 			continue
 		}
 		if relation != "sameBuild" && relation != "sameVersionTrain" {
 			continue
 		}
-		if isInProgressBetaReviewState(submission.Attributes.BetaReviewState) {
+		if isInProgressReviewState(submission.Attributes.BetaReviewState) {
 			relevantActive = append(relevantActive, submission)
 		} else {
 			relevantTerminal = append(relevantTerminal, submission)
@@ -1297,15 +1297,6 @@ func sortBetaReviewSubmissionsLatestFirst(submissions []asc.Resource[asc.BetaApp
 		}
 		return -strings.Compare(first.ID, second.ID)
 	})
-}
-
-func isInProgressBetaReviewState(state string) bool {
-	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "WAITING_FOR_REVIEW", "IN_REVIEW":
-		return true
-	default:
-		return false
-	}
 }
 
 func isDistributedState(state string) bool {
@@ -1398,7 +1389,7 @@ func resolveHealth(resp *dashboardResponse, blockers []string) string {
 	}
 	if resp.TestFlight != nil && resp.TestFlight.BetaReviewSubmission != nil {
 		review := resp.TestFlight.BetaReviewSubmission
-		if isInProgressBetaReviewState(review.State) && (review.RelationToLatestBuild == "sameBuild" || review.RelationToLatestBuild == "unknown") {
+		if isInProgressReviewState(review.State) && (review.RelationToLatestBuild == "sameBuild" || review.RelationToLatestBuild == "unknown") {
 			return "yellow"
 		}
 		if strings.EqualFold(strings.TrimSpace(review.State), "REJECTED") && (review.RelationToLatestBuild == "sameBuild" || review.RelationToLatestBuild == "sameVersionTrain") {
@@ -1428,7 +1419,7 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 	}
 	if resp.TestFlight != nil && resp.TestFlight.BetaReviewSubmission != nil {
 		review := resp.TestFlight.BetaReviewSubmission
-		if isInProgressBetaReviewState(review.State) {
+		if isInProgressReviewState(review.State) {
 			switch review.RelationToLatestBuild {
 			case "sameBuild":
 				return fmt.Sprintf("Wait for Beta App Review of %s to finish.", betaReviewBuildLabel(review.Build))
@@ -1465,7 +1456,7 @@ func betaReviewBlocker(resp *dashboardResponse) string {
 	}
 	review := resp.TestFlight.BetaReviewSubmission
 	latest := resp.TestFlight.latestBuild
-	if review.RelationToLatestBuild != "sameVersionTrain" || !isInProgressBetaReviewState(review.State) || review.Build == nil || latest == nil || review.Build.ID == latest.ID {
+	if review.RelationToLatestBuild != "sameVersionTrain" || !isInProgressReviewState(review.State) || review.Build == nil || latest == nil || review.Build.ID == latest.ID {
 		return ""
 	}
 	if resp.TestFlight.LatestDistributedBuildID == latest.ID {

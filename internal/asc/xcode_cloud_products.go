@@ -12,16 +12,13 @@ import (
 
 // Xcode Cloud Resource Types
 const (
-	ResourceTypeCiProducts       ResourceType = "ciProducts"
 	ResourceTypeCiWorkflows      ResourceType = "ciWorkflows"
 	ResourceTypeCiBuildRuns      ResourceType = "ciBuildRuns"
-	ResourceTypeCiBuildActions   ResourceType = "ciBuildActions"
 	ResourceTypeCiArtifacts      ResourceType = "ciArtifacts"
 	ResourceTypeCiTestResults    ResourceType = "ciTestResults"
 	ResourceTypeCiIssues         ResourceType = "ciIssues"
 	ResourceTypeCiMacOsVersions  ResourceType = "ciMacOsVersions"
 	ResourceTypeCiXcodeVersions  ResourceType = "ciXcodeVersions"
-	ResourceTypeScmProviders     ResourceType = "scmProviders"
 	ResourceTypeScmRepositories  ResourceType = "scmRepositories"
 	ResourceTypeScmGitReferences ResourceType = "scmGitReferences"
 	ResourceTypeScmPullRequests  ResourceType = "scmPullRequests"
