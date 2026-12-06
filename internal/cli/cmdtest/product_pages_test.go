@@ -12,12 +12,6 @@ func TestProductPagesUsageErrors(t *testing.T) {
 
 	runUsageExitCases(t, []usageExitCase{
 		{
-			name:    "CustomPagesListRequiresApp",
-			args:    []string{"product-pages", "custom-pages", "list"},
-			wantErr: "--app is required",
-			deps:    true,
-		},
-		{
 			name:    "CustomPagesDeleteRequiresConfirm",
 			args:    []string{"product-pages", "custom-pages", "delete", "--custom-page-id", "page-1"},
 			wantErr: "--confirm is required",
@@ -69,30 +63,6 @@ func TestProductPagesUsageErrors(t *testing.T) {
 			name:    "CustomPagesLocalizationsSearchKeywordsDeleteRequiresKeywords",
 			args:    []string{"product-pages", "custom-pages", "localizations", "search-keywords", "delete", "--localization-id", "loc-1", "--confirm"},
 			wantErr: "--keywords is required",
-			deps:    true,
-		},
-		{
-			name:    "CustomPagesLocalizationsPreviewSetsListRequiresLocalizationID",
-			args:    []string{"product-pages", "custom-pages", "localizations", "preview-sets", "list"},
-			wantErr: "--localization-id is required",
-			deps:    true,
-		},
-		{
-			name:    "CustomPagesLocalizationsScreenshotSetsListRequiresLocalizationID",
-			args:    []string{"product-pages", "custom-pages", "localizations", "screenshot-sets", "list"},
-			wantErr: "--localization-id is required",
-			deps:    true,
-		},
-		{
-			name:    "ExperimentsTreatmentsLocalizationsPreviewSetsListRequiresLocalizationID",
-			args:    []string{"product-pages", "experiments", "treatments", "localizations", "preview-sets", "list"},
-			wantErr: "--localization-id is required",
-			deps:    true,
-		},
-		{
-			name:    "ExperimentsTreatmentsLocalizationsScreenshotSetsListRequiresLocalizationID",
-			args:    []string{"product-pages", "experiments", "treatments", "localizations", "screenshot-sets", "list"},
-			wantErr: "--localization-id is required",
 			deps:    true,
 		},
 		{

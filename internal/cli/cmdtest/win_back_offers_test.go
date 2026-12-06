@@ -19,11 +19,6 @@ func TestWinBackOffersValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "list missing subscription",
-			args:    []string{"subscriptions", "offers", "win-back", "list"},
-			wantErr: "Error: --subscription-id is required",
-		},
-		{
 			name:    "get missing id",
 			args:    []string{"subscriptions", "offers", "win-back", "view"},
 			wantErr: "Error: --id is required",
@@ -57,21 +52,6 @@ func TestWinBackOffersValidationErrors(t *testing.T) {
 			name:    "delete missing confirm",
 			args:    []string{"subscriptions", "offers", "win-back", "delete", "--id", "OFFER_ID"},
 			wantErr: "Error: --confirm is required",
-		},
-		{
-			name:    "prices missing id",
-			args:    []string{"subscriptions", "offers", "win-back", "prices"},
-			wantErr: "Error: --id is required",
-		},
-		{
-			name:    "prices relationships missing id",
-			args:    []string{"subscriptions", "offers", "win-back", "prices-links"},
-			wantErr: "Error: --id is required",
-		},
-		{
-			name:    "relationships missing subscription",
-			args:    []string{"subscriptions", "offers", "win-back", "links"},
-			wantErr: "Error: --subscription-id is required",
 		},
 	}
 

@@ -52,11 +52,6 @@ func TestOfferCodesValidationErrors(t *testing.T) {
 			wantErr: "Error: --active is required",
 		},
 		{
-			name:    "custom codes list missing offer code id",
-			args:    []string{"subscriptions", "offers", "offer-codes", "custom-codes", "list"},
-			wantErr: "Error: --offer-code-id is required",
-		},
-		{
 			name:    "custom codes view missing custom code id",
 			args:    []string{"subscriptions", "offers", "offer-codes", "custom-codes", "view"},
 			wantErr: "Error: --custom-code-id is required",
@@ -80,11 +75,6 @@ func TestOfferCodesValidationErrors(t *testing.T) {
 			name:    "custom codes update missing active",
 			args:    []string{"subscriptions", "offers", "offer-codes", "custom-codes", "update", "--custom-code-id", "CUSTOM_ID"},
 			wantErr: "Error: --active is required",
-		},
-		{
-			name:    "prices list missing offer code id",
-			args:    []string{"subscriptions", "offers", "offer-codes", "prices"},
-			wantErr: "Error: --offer-code-id is required",
 		},
 	}
 

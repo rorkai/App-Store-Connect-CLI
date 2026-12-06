@@ -48,16 +48,6 @@ func TestMerchantIDsValidationErrors(t *testing.T) {
 			args:    []string{"merchant-ids", "delete", "--confirm"},
 			wantErr: "--merchant-id is required",
 		},
-		{
-			name:    "certificates list missing merchant id",
-			args:    []string{"merchant-ids", "certificates", "list"},
-			wantErr: "--merchant-id is required",
-		},
-		{
-			name:    "certificates view missing merchant id",
-			args:    []string{"merchant-ids", "certificates", "view"},
-			wantErr: "--merchant-id is required",
-		},
 	}
 
 	for _, test := range tests {

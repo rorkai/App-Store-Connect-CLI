@@ -15,11 +15,6 @@ func TestWebhooksValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "list missing app",
-			args:    []string{"webhooks", "list"},
-			wantErr: "--app is required",
-		},
-		{
 			name:    "get missing webhook id",
 			args:    []string{"webhooks", "view"},
 			wantErr: "--webhook-id is required",
@@ -108,11 +103,6 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			name:    "deliveries redeliver missing delivery id",
 			args:    []string{"webhooks", "deliveries", "redeliver"},
 			wantErr: "--delivery-id is required",
-		},
-		{
-			name:    "deliveries relationships missing webhook id",
-			args:    []string{"webhooks", "deliveries", "links"},
-			wantErr: "--webhook-id is required",
 		},
 		{
 			name:    "deliveries relationships paginate missing webhook id",

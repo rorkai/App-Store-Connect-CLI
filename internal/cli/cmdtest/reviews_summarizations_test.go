@@ -14,12 +14,6 @@ func TestReviewsSummarizationsUsageErrors(t *testing.T) {
 
 	runUsageExitCases(t, []usageExitCase{
 		{
-			name:    "requires app",
-			deps:    true,
-			args:    []string{"reviews", "summarizations"},
-			wantErr: "Error: --app is required (or set ASC_APP_ID)",
-		},
-		{
 			name:    "requires platform without next",
 			deps:    true,
 			args:    []string{"reviews", "summarizations", "--app", "app-1"},

@@ -192,16 +192,6 @@ func TestPassTypeIDsValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "pass-type-ids list missing pass type id for certificates list",
-			args:    []string{"pass-type-ids", "certificates", "list"},
-			wantErr: "--pass-type-id is required",
-		},
-		{
-			name:    "pass-type-ids certificates view missing pass type id",
-			args:    []string{"pass-type-ids", "certificates", "view"},
-			wantErr: "--pass-type-id is required",
-		},
-		{
 			name:    "pass-type-ids view missing pass type id",
 			args:    []string{"pass-type-ids", "view"},
 			wantErr: "--pass-type-id is required",

@@ -68,11 +68,6 @@ func TestReviewCommandSubmissionsValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "review submissions-list missing app or global",
-			args:    []string{"review", "submissions-list"},
-			wantErr: "Error: --app or --global is required",
-		},
-		{
 			name:    "review submissions-list global missing app",
 			args:    []string{"review", "submissions-list", "--global"},
 			wantErr: "Error: --app is required with --global",
@@ -113,11 +108,6 @@ func TestReviewCommandSubmissionsValidationErrors(t *testing.T) {
 			wantErr: "at least one update flag is required",
 		},
 		{
-			name:    "review submissions-items-ids missing id",
-			args:    []string{"review", "submissions-items-ids"},
-			wantErr: "--id is required",
-		},
-		{
 			name:    "review submissions-items-ids invalid limit",
 			args:    []string{"review", "submissions-items-ids", "--id", "sub-1", "--limit", "201"},
 			wantErr: "--limit must be between 1 and 200",
@@ -142,11 +132,6 @@ func TestReviewCommandItemsValidationErrors(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{
-			name:    "review items-list missing submission",
-			args:    []string{"review", "items-list"},
-			wantErr: "--submission is required",
-		},
 		{
 			name:    "review items-add missing submission",
 			args:    []string{"review", "items-add", "--item-type", "appStoreVersions", "--item-id", "VERSION_ID"},

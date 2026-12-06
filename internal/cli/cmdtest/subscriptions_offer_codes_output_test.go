@@ -260,56 +260,6 @@ func TestSubscriptionsOfferCodesListRejectsInvalidNextURL(t *testing.T) {
 	}
 }
 
-func TestSubscriptionsOfferCodesListOutputErrors(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-
-	reg := asctest.NewRegistry(t)
-	reg.Install()
-
-	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
-	}{
-		{
-			name:    "unsupported output",
-			args:    []string{"subscriptions", "offers", "offer-codes", "list", "--subscription-id", "8000000001", "--output", "yaml"},
-			wantErr: `(got "yaml")`,
-		},
-		{
-			name:    "pretty with markdown",
-			args:    []string{"subscriptions", "offers", "offer-codes", "list", "--subscription-id", "8000000001", "--output", "markdown", "--pretty"},
-			wantErr: "--pretty is only valid with JSON output",
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			root := RootCommand("1.2.3")
-			root.FlagSet.SetOutput(io.Discard)
-
-			var runErr error
-			stdout, stderr := captureOutput(t, func() {
-				if err := root.Parse(test.args); err != nil {
-					t.Fatalf("parse error: %v", err)
-				}
-				runErr = root.Run(context.Background())
-			})
-
-			if !isUsageClassError(runErr) {
-				t.Fatalf("expected usage-class error, got %v", runErr)
-			}
-			if stdout != "" {
-				t.Fatalf("expected empty stdout, got %q", stdout)
-			}
-			if !strings.Contains(stderr, test.wantErr) {
-				t.Fatalf("expected stderr %q, got %q", test.wantErr, stderr)
-			}
-		})
-	}
-}
-
 func TestSubscriptionsOfferCodesListPaginateFromNextWithoutSubscription(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

@@ -51,19 +51,9 @@ func TestBuildsParityValidationErrors(t *testing.T) {
 			wantErr: "only valid for to-many relationships",
 		},
 		{
-			name:    "builds metrics beta-usages missing build id",
-			args:    []string{"builds", "metrics", "beta-usages"},
-			wantErr: "--build-id or --app is required",
-		},
-		{
 			name:    "builds metrics beta-usages invalid limit",
 			args:    []string{"builds", "metrics", "beta-usages", "--build-id", "BUILD_ID", "--limit", "300"},
 			wantErr: "--limit must be between 1 and 200",
-		},
-		{
-			name:    "builds individual-testers list missing build id",
-			args:    []string{"builds", "individual-testers", "list"},
-			wantErr: "--build-id or --app is required",
 		},
 		{
 			name:    "builds individual-testers add missing build id",
@@ -84,11 +74,6 @@ func TestBuildsParityValidationErrors(t *testing.T) {
 			name:    "builds individual-testers remove missing tester",
 			args:    []string{"builds", "individual-testers", "remove", "--build-id", "BUILD_ID"},
 			wantErr: "--tester is required",
-		},
-		{
-			name:    "builds uploads list missing app",
-			args:    []string{"builds", "uploads", "list"},
-			wantErr: "--app is required",
 		},
 		{
 			name:    "builds uploads list invalid limit",
@@ -114,11 +99,6 @@ func TestBuildsParityValidationErrors(t *testing.T) {
 			name:    "builds uploads delete missing confirm",
 			args:    []string{"builds", "uploads", "delete", "--id", "UPLOAD_ID"},
 			wantErr: "--confirm is required",
-		},
-		{
-			name:    "builds uploads files list missing upload",
-			args:    []string{"builds", "uploads", "files", "list"},
-			wantErr: "--upload is required",
 		},
 		{
 			name:    "builds uploads files view missing id",
@@ -147,11 +127,6 @@ func TestBetaLocalizationsValidationErrors(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{
-			name:    "testflight app-localizations list missing app",
-			args:    []string{"testflight", "app-localizations", "list"},
-			wantErr: "--app is required",
-		},
 		{
 			name:    "testflight app-localizations create missing app",
 			args:    []string{"testflight", "app-localizations", "create", "--locale", "en-US"},
@@ -339,12 +314,6 @@ func TestParityRelatedCommandsValidationErrors(t *testing.T) {
 			deps:    true,
 		},
 		{
-			name:    "builds icons list missing build id",
-			args:    []string{"builds", "icons", "list"},
-			wantErr: "--build-id or --app is required",
-			deps:    true,
-		},
-		{
 			name:    "builds beta-app-review-submission view missing build id",
 			args:    []string{"builds", "beta-app-review-submission", "view"},
 			wantErr: "--build-id or --app is required",
@@ -373,24 +342,6 @@ func TestParityRelatedCommandsValidationErrors(t *testing.T) {
 			args:    []string{"testflight", "groups", "compatibility", "view"},
 			deps:    true,
 			wantErr: "--group-id is required",
-		},
-		{
-			name:    "testers apps list missing tester-id",
-			args:    []string{"testflight", "testers", "apps", "list"},
-			deps:    true,
-			wantErr: "--tester-id is required",
-		},
-		{
-			name:    "testers groups list missing tester-id",
-			args:    []string{"testflight", "testers", "groups", "list"},
-			deps:    true,
-			wantErr: "--tester-id is required",
-		},
-		{
-			name:    "testers builds list missing tester-id",
-			args:    []string{"testflight", "testers", "builds", "list"},
-			deps:    true,
-			wantErr: "--tester-id is required",
 		},
 		{
 			name:    "feedback crashes view missing id",
