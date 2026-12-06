@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -472,16 +473,8 @@ func importIAPProduct(
 // a freshly created in-app purchase, creating one when App Store Connect has
 // not already provisioned it.
 func resolveIAPImportVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string) (string, error) {
-	listCtx, listCancel := d.Timeout(ctx)
-	versions, err := client.GetInAppPurchaseVersions(listCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
-	listCancel()
-	if err != nil {
-		return "", fmt.Errorf("list in-app purchase versions: %w", err)
-	}
-	for _, version := range versions.Data {
-		if id := strings.TrimSpace(version.ID); id != "" {
-			return id, nil
-		}
+	if id, err := findIAPVersionID(ctx, d, client, iapID); err != nil || id != "" {
+		return id, err
 	}
 
 	createCtx, createCancel := d.Timeout(ctx)
@@ -495,6 +488,21 @@ func resolveIAPImportVersionID(ctx context.Context, d *shared.Deps, client *asc.
 		return "", fmt.Errorf("create in-app purchase version: response did not include an id")
 	}
 	return id, nil
+}
+
+func findIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string) (string, error) {
+	listCtx, listCancel := d.Timeout(ctx)
+	versions, err := client.GetInAppPurchaseVersions(listCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
+	listCancel()
+	if err != nil {
+		return "", fmt.Errorf("list in-app purchase versions: %w", err)
+	}
+	for _, version := range versions.Data {
+		if id := strings.TrimSpace(version.ID); id != "" {
+			return id, nil
+		}
+	}
+	return "", nil
 }
 
 func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, root rootfs.Root, iapID, name string) (string, error) {
@@ -511,26 +519,38 @@ func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client
 	if err := asc.ValidateAssetFileInfo(name, info); err != nil {
 		return "", fmt.Errorf("validate review screenshot %q: %w", name, err)
 	}
-	snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, info.Size())
-	if err != nil {
-		return "", fmt.Errorf("snapshot review screenshot %q: %w", name, err)
-	}
-	defer cleanupSnapshot()
 	// Planning already rejected an unusable file; check the bytes about to be
 	// uploaded in case the file changed since then, and warn about them.
-	if err := d.PreflightReviewScreenshot(name, snapshot, info.Size()); err != nil {
-		return "", fmt.Errorf("validate review screenshot %q: %w", name, err)
+	snapshot, checksum, cleanupSnapshot, err := snapshotIAPReviewScreenshot(d, name, file, info.Size())
+	if err != nil {
+		return "", err
 	}
+	defer cleanupSnapshot()
+	return uploadIAPReviewScreenshotSnapshot(ctx, d, client, iapID, filepath.Base(name), snapshot, info.Size(), checksum)
+}
 
+func snapshotIAPReviewScreenshot(d *shared.Deps, name string, file *os.File, size int64) (*os.File, string, func(), error) {
+	snapshot, cleanupSnapshot, err := shared.SnapshotImageFile(file, size)
+	if err != nil {
+		return nil, "", func() {}, fmt.Errorf("snapshot review screenshot %q: %w", name, err)
+	}
+	if err := d.PreflightReviewScreenshot(name, snapshot, size); err != nil {
+		cleanupSnapshot()
+		return nil, "", func() {}, fmt.Errorf("validate review screenshot %q: %w", name, err)
+	}
 	checksum, err := asc.ComputeChecksumFromReader(snapshot, asc.ChecksumAlgorithmMD5)
 	if err != nil {
-		return "", fmt.Errorf("checksum review screenshot %q: %w", name, err)
+		cleanupSnapshot()
+		return nil, "", func() {}, fmt.Errorf("checksum review screenshot %q: %w", name, err)
 	}
+	return snapshot, checksum.Hash, cleanupSnapshot, nil
+}
 
+func uploadIAPReviewScreenshotSnapshot(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, fileName string, snapshot *os.File, size int64, checksum string) (string, error) {
 	uploadCtx, uploadCancel := d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
 	defer uploadCancel()
 
-	reservation, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, iapID, filepath.Base(name), info.Size())
+	reservation, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, iapID, fileName, size)
 	if err != nil {
 		return "", fmt.Errorf("create review screenshot: %w", err)
 	}
@@ -544,25 +564,34 @@ func uploadIAPImportReviewScreenshot(ctx context.Context, d *shared.Deps, client
 	if len(reservation.Data.Attributes.UploadOperations) == 0 {
 		return screenshotID, fmt.Errorf("create review screenshot: no upload operations returned")
 	}
+	return screenshotID, finishIAPReviewScreenshotUpload(ctx, d, client, screenshotID, reservation.Data.Attributes.UploadOperations, snapshot, size, checksum)
+}
 
-	if err := client.UploadAssetFromFile(uploadCtx, snapshot, info.Size(), reservation.Data.Attributes.UploadOperations); err != nil {
-		return screenshotID, fmt.Errorf("upload review screenshot: %w", err)
+func finishIAPReviewScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string, operations []asc.UploadOperation, snapshot *os.File, size int64, checksum string) error {
+	uploadCtx, uploadCancel := d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
+	defer uploadCancel()
+
+	if err := client.UploadAssetFromFile(uploadCtx, snapshot, size, operations); err != nil {
+		return fmt.Errorf("upload review screenshot: %w", err)
 	}
 
 	uploaded := true
 	if _, err := client.UpdateInAppPurchaseAppStoreReviewScreenshot(uploadCtx, screenshotID, asc.InAppPurchaseAppStoreReviewScreenshotUpdateAttributes{
 		Uploaded:           &uploaded,
-		SourceFileChecksum: &checksum.Hash,
+		SourceFileChecksum: &checksum,
 	}); err != nil {
-		return screenshotID, fmt.Errorf("commit review screenshot: %w", err)
+		return fmt.Errorf("commit review screenshot: %w", err)
 	}
+	return pollIAPReviewScreenshot(ctx, d, client, screenshotID)
+}
 
+func pollIAPReviewScreenshot(ctx context.Context, d *shared.Deps, client *asc.Client, screenshotID string) error {
 	verifyCtx, verifyCancel := d.ResolvedUploadTimeout(ctx, iapAssetUploadDefaultTimeout)
 	defer verifyCancel()
 	if _, err := waitForIAPReviewScreenshotDelivery(verifyCtx, client, screenshotID); err != nil {
-		return screenshotID, fmt.Errorf("verify review screenshot: %w", err)
+		return fmt.Errorf("verify review screenshot: %w", err)
 	}
-	return screenshotID, nil
+	return nil
 }
 
 // fetchExistingIAPProductIDs returns the subset of planned product IDs that the

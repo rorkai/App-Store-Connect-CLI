@@ -719,6 +719,11 @@
     "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/f5/49/21/f5492122-83dc-594c-82ae-3010784cb984/AppIcon-0-0-1x_U007ephone-0-1-0-sRGB-85-220.png/512x512bb.jpg"
   },
   {
+    "app": "Easy Catalog",
+    "link": "https://apps.apple.com/us/app/easy-catalog/id1537214890?uo=4",
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/55/7e/6d/557e6d21-13f5-6da6-48e4-a964a2a74f08/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+  },
+  {
     "app": "Echo Sleep: AI Sleep Sounds",
     "link": "https://apps.apple.com/us/app/echo-sleep-ai-sleep-sounds/id6746497347?uo=4",
     "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/98/d0/fe/98d0feb7-d137-eb25-a475-9c06caf643ed/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
@@ -2128,6 +2133,11 @@
     "app": "Reminders at a Glance",
     "link": "https://apps.apple.com/us/app/reminders-at-a-glance/id6760935916?uo=4",
     "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/03/19/51/031951c7-0539-a87b-5569-b5b60a6581be/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
+  },
+  {
+    "app": "RemRok Smart TV Remote",
+    "link": "https://apps.apple.com/us/app/remrok-smart-tv-remote/id1482686951?uo=4",
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/8b/44/63/8b4463ad-ed4a-1d27-8b44-4c70260249e4/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg"
   },
   {
     "app": "Repetti",
