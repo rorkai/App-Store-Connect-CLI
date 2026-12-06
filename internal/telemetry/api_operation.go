@@ -2,11 +2,11 @@ package telemetry
 
 import (
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 	maxAPIErrorCodeLength = 100
 )
 
-var apiErrorCodePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*(\.[A-Z][A-Z0-9_]*)*$`)
+var apiErrorCodePattern = &lazyregexp.Regexp{Expr: `^[A-Z][A-Z0-9_]*(\.[A-Z][A-Z0-9_]*)*$`}
 
 // apiOperationFields reduces the request an invocation made to the three
 // schema v6 fields: what `asc api` parsed, or, for any command that failed, the

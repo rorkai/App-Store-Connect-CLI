@@ -12,12 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"golang.org/x/mod/semver"
 	"gopkg.in/yaml.v3"
@@ -47,7 +47,7 @@ const (
 	canvasDefaultSubtitleColor = "#aaaaaa"
 )
 
-var koubouVersionPattern = regexp.MustCompile(`(?i)\bv?(\d+\.\d+\.\d+)\b`)
+var koubouVersionPattern = &lazyregexp.Regexp{Expr: `(?i)\bv?(\d+\.\d+\.\d+)\b`}
 
 var (
 	// koubouSetupMu serializes the uncached version check and frame setup, so
@@ -1296,7 +1296,7 @@ func ensurePinnedKoubouFrames(ctx context.Context, kouBinaryPath string) error {
 }
 
 func parseKoubouVersion(output []byte) (string, bool) {
-	matches := koubouVersionPattern.FindSubmatch(output)
+	matches := koubouVersionPattern.Regexp().FindSubmatch(output)
 	if len(matches) < 2 {
 		return "", false
 	}

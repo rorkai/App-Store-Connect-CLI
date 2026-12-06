@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -66,37 +67,39 @@ type contentRule struct {
 	remediation     string
 }
 
-var contentRules = []contentRule{
-	{
-		id:          "content.placeholder_text",
-		severity:    SeverityWarning,
-		patterns:    []*regexp.Regexp{contentPhrasePattern(placeholderPhrases), contentMarkerPattern(placeholderMarkers)},
-		message:     "%s contains placeholder text (%s)",
-		remediation: "Replace the placeholder copy with the final listing text",
-	},
-	{
-		id:              "content.other_platforms",
-		severity:        SeverityWarning,
-		patterns:        []*regexp.Regexp{contentMarkerPattern(otherPlatformMarkers), contentPhrasePattern(otherPlatformPhrases)},
-		keywordPatterns: []*regexp.Regexp{contentPhrasePattern(append([]string{"android"}, otherPlatformPhrases...))},
-		message:         "%s mentions another mobile platform or app store (%s)",
-		remediation:     "Remove names of other mobile platforms and app marketplaces from App Store metadata",
-	},
-	{
-		id:          "content.unfinished_features",
-		severity:    SeverityInfo,
-		patterns:    []*regexp.Regexp{contentPhrasePattern(unfinishedFeaturePhrases)},
-		message:     "%s describes unfinished or pre-release functionality (%s)",
-		remediation: "Describe only what this build already does; keep beta and roadmap wording out of App Store metadata",
-	},
-	{
-		id:          "content.test_words",
-		severity:    SeverityWarning,
-		patterns:    []*regexp.Regexp{contentPhrasePattern(testWordPhrases)},
-		message:     "%s describes the app as a test, debug, or demo build (%s)",
-		remediation: "Remove test, debug, and demo wording from App Store metadata; use TestFlight test information instead",
-	},
-}
+var contentRules = sync.OnceValue(func() []contentRule {
+	return []contentRule{
+		{
+			id:          "content.placeholder_text",
+			severity:    SeverityWarning,
+			patterns:    []*regexp.Regexp{contentPhrasePattern(placeholderPhrases), contentMarkerPattern(placeholderMarkers)},
+			message:     "%s contains placeholder text (%s)",
+			remediation: "Replace the placeholder copy with the final listing text",
+		},
+		{
+			id:              "content.other_platforms",
+			severity:        SeverityWarning,
+			patterns:        []*regexp.Regexp{contentMarkerPattern(otherPlatformMarkers), contentPhrasePattern(otherPlatformPhrases)},
+			keywordPatterns: []*regexp.Regexp{contentPhrasePattern(append([]string{"android"}, otherPlatformPhrases...))},
+			message:         "%s mentions another mobile platform or app store (%s)",
+			remediation:     "Remove names of other mobile platforms and app marketplaces from App Store metadata",
+		},
+		{
+			id:          "content.unfinished_features",
+			severity:    SeverityInfo,
+			patterns:    []*regexp.Regexp{contentPhrasePattern(unfinishedFeaturePhrases)},
+			message:     "%s describes unfinished or pre-release functionality (%s)",
+			remediation: "Describe only what this build already does; keep beta and roadmap wording out of App Store metadata",
+		},
+		{
+			id:          "content.test_words",
+			severity:    SeverityWarning,
+			patterns:    []*regexp.Regexp{contentPhrasePattern(testWordPhrases)},
+			message:     "%s describes the app as a test, debug, or demo build (%s)",
+			remediation: "Remove test, debug, and demo wording from App Store metadata; use TestFlight test information instead",
+		},
+	}
+})
 
 type contentField struct {
 	field        string
@@ -140,7 +143,7 @@ func contentChecks(versionLocs []VersionLocalization, appInfoLocs []AppInfoLocal
 		if strings.TrimSpace(field.value) == "" {
 			continue
 		}
-		for _, rule := range contentRules {
+		for _, rule := range contentRules() {
 			patterns := rule.patterns
 			if field.field == "keywords" && rule.keywordPatterns != nil {
 				patterns = rule.keywordPatterns

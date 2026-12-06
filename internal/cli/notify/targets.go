@@ -9,13 +9,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
@@ -30,7 +30,7 @@ var (
 	discordWebhookHosts = map[string]bool{
 		"discord.com": true, "discordapp.com": true, "ptb.discord.com": true, "canary.discord.com": true,
 	}
-	discordWebhookPathPattern = regexp.MustCompile(`^/api(/v[0-9]+)?/webhooks/`)
+	discordWebhookPathPattern = &lazyregexp.Regexp{Expr: `^/api(/v[0-9]+)?/webhooks/`}
 )
 
 // webhookTarget describes one notification service: how its webhook URL is

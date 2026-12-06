@@ -8,10 +8,10 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"regexp"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -35,7 +35,7 @@ const (
 	defaultMatrixReviewDir   = "./screenshots/matrix/review"
 )
 
-var matrixPathComponentPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var matrixPathComponentPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9][A-Za-z0-9._-]*$`}
 
 var (
 	// ErrMatrixPlanRead indicates that a matrix plan could not be read.

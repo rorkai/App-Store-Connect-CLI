@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +20,7 @@ import (
 	"github.com/bitrise-io/go-xcode/v2/exportoptionsgenerator"
 	"github.com/bitrise-io/go-xcode/v2/xcarchive"
 	"github.com/bitrise-io/go-xcode/v2/xcodeversion"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 var bitriseStdoutCaptureMu sync.Mutex
@@ -32,9 +32,9 @@ var (
 
 // bitriseLogLevelPattern matches the color prefixes Bitrise's logger uses for
 // warning (yellow) and error (red) lines; plain progress lines are skipped.
-var bitriseLogLevelPattern = regexp.MustCompile(`^\x1b\[3[13];1m`)
+var bitriseLogLevelPattern = &lazyregexp.Regexp{Expr: `^\x1b\[3[13];1m`}
 
-var ansiEscapePattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+var ansiEscapePattern = &lazyregexp.Regexp{Expr: `\x1b\[[0-9;]*m`}
 
 // buildPlatformExportOptionsPayload uses Bitrise's current typed v2 model on
 // macOS, where xcodebuild and local signing asset resolution are available.

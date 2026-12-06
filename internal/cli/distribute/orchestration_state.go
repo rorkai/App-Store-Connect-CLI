@@ -14,7 +14,6 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -22,6 +21,8 @@ import (
 
 	core "github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -32,9 +33,9 @@ const (
 )
 
 var (
-	distributionDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	distributionCodePattern   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	distributionPlanIDPattern = regexp.MustCompile(`^dplan_[0-9a-f]{32}$`)
+	distributionDigestPattern = &lazyregexp.Regexp{Expr: `^[0-9a-f]{64}$`}
+	distributionCodePattern   = &lazyregexp.Regexp{Expr: `^[a-z][a-z0-9_]{0,63}$`}
+	distributionPlanIDPattern = &lazyregexp.Regexp{Expr: `^dplan_[0-9a-f]{32}$`}
 	// Tests use this to replace a pathname after its directory handle is pinned.
 	distributionAfterParentOpenForTest    func()
 	distributionAfterProtectedReadForTest func()

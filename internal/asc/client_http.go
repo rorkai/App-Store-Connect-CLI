@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
@@ -639,7 +639,7 @@ func notFoundNamesAppResource(apiErr *APIError) bool {
 	return appResourceNotFoundDetail.MatchString(apiErr.Detail)
 }
 
-var appResourceNotFoundDetail = regexp.MustCompile(`(?i)resource of type ['"‘’“”]?apps['"‘’“”]?(?:\s|$)`)
+var appResourceNotFoundDetail = &lazyregexp.Regexp{Expr: `(?i)resource of type ['"‘’“”]?apps['"‘’“”]?(?:\s|$)`}
 
 // apiPathSegments returns the path segments of an API path or absolute URL,
 // without the query string.

@@ -10,14 +10,15 @@ import (
 	"io"
 	"net/url"
 	"path"
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const privatePublishIntentSchemaVersion = "1"
 
-var privatePublishLinkIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var privatePublishLinkIDPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9_-]{1,128}$`}
 
 // PrivatePublishDocument is an exact, persistable document publication. Body
 // is encoded as base64 by encoding/json and belongs only in protected intent

@@ -3,9 +3,10 @@ package shared
 import (
 	"flag"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // flagAlias is the value of a second spelling bound with BindFlagAlias or
@@ -82,7 +83,7 @@ func BindFlagValueAlias(fs *flag.FlagSet, alias, canonical, value string) {
 	}, alias, fmt.Sprintf("Alias of --%s %s", canonical, value))
 }
 
-var buildIDShape = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
+var buildIDShape = &lazyregexp.Regexp{Expr: `^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`}
 
 // BindBuildFlagAlias accepts --build on a command that selects a build by
 // --build-id or --build-number, both already bound on fs. App Store Connect

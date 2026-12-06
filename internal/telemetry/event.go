@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -107,7 +108,7 @@ var attemptedChildWords string
 // attemptedChildAllowlist is the only set of unknown-subcommand tokens that
 // may appear on the wire. Anything else, including IDs, paths, and flags, is
 // recorded as "other".
-var attemptedChildAllowlist = func() map[string]struct{} {
+var attemptedChildAllowlist = sync.OnceValue(func() map[string]struct{} {
 	allowlist := map[string]struct{}{
 		"list": {}, "get": {}, "view": {}, "show": {}, "create": {}, "add": {},
 		"update": {}, "edit": {}, "set": {}, "delete": {}, "remove": {}, "rm": {},
@@ -119,7 +120,7 @@ var attemptedChildAllowlist = func() map[string]struct{} {
 		allowlist[word] = struct{}{}
 	}
 	return allowlist
-}()
+})
 
 type ErrorKind string
 
@@ -170,7 +171,7 @@ type EventContext struct {
 
 // processSessionID groups events from one CLI process without linking separate
 // invocations of the executable.
-var processSessionID = uuid.NewString()
+var processSessionID = sync.OnceValue(uuid.NewString)
 
 func BuildEventWithContext(
 	commandName, version string,
@@ -218,7 +219,7 @@ func BuildEventWithContext(
 		RuntimeContext:       runtimeContext,
 		InvocationSource:     invocationSource,
 		InstallID:            installID,
-		SessionID:            processSessionID,
+		SessionID:            processSessionID(),
 		InvocationShape:      eventContext.InvocationShape,
 		ErrorKind:            optionalErrorKind(eventContext.ErrorKind),
 		FailureStage:         optionalFailureStage(eventContext.FailureStage),
@@ -243,7 +244,7 @@ func BuildEventWithContext(
 // allowlist.
 func ClassifyAttemptedChild(token string) string {
 	token = strings.ToLower(strings.TrimSpace(token))
-	if _, ok := attemptedChildAllowlist[token]; !ok {
+	if _, ok := attemptedChildAllowlist()[token]; !ok {
 		return "other"
 	}
 	return token
@@ -576,7 +577,7 @@ func sanitizeFailureParameter(parameter string) string {
 }
 
 func isKnownFailureParameter(name string) bool {
-	_, ok := knownFailureParameters[name]
+	_, ok := knownFailureParameters()[name]
 	return ok
 }
 
@@ -586,14 +587,14 @@ func isKnownFailureParameter(name string) bool {
 //go:embed failure_parameters.txt
 var failureParameters string
 
-var knownFailureParameters = func() map[string]struct{} {
+var knownFailureParameters = sync.OnceValue(func() map[string]struct{} {
 	names := strings.Fields(failureParameters)
 	known := make(map[string]struct{}, len(names))
 	for _, name := range names {
 		known[strings.TrimPrefix(name, "--")] = struct{}{}
 	}
 	return known
-}()
+})
 
 func isUUIDLike(name string) bool {
 	if len(name) != 36 {

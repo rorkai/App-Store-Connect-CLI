@@ -9,16 +9,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
+
+var webSignInKeyIDPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9]{1,32}$`}
 
 func newWebSignInKeysCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
@@ -68,7 +70,7 @@ func newWebSignInKeysViewCommand(d *shared.Deps) *ffcli.Command {
 		if strings.TrimSpace(*keyID) == "" {
 			return d.UsageError("--key-id is required")
 		}
-		if !regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`).MatchString(*keyID) {
+		if !webSignInKeyIDPattern.MatchString(*keyID) {
 			return d.UsageError("invalid --key-id")
 		}
 		if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
@@ -185,7 +187,7 @@ func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.
 		if id == "" {
 			return d.UsageError("--key-id is required")
 		}
-		if !regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`).MatchString(id) {
+		if !webSignInKeyIDPattern.MatchString(id) {
 			return d.UsageError("invalid --key-id")
 		}
 		if err := d.RequireConfirm(*confirm); err != nil {
@@ -255,11 +257,10 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		if !create && keyID == "" {
 			return d.UsageError("--key-id is required")
 		}
-		idPattern := regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
-		if create && kind.bundleScoped && !idPattern.MatchString(bundleID) {
+		if create && kind.bundleScoped && !webSignInKeyIDPattern.MatchString(bundleID) {
 			return d.UsageError("--bundle-id must be an opaque Bundle ID resource ID")
 		}
-		if !create && !idPattern.MatchString(keyID) {
+		if !create && !webSignInKeyIDPattern.MatchString(keyID) {
 			return d.UsageError("invalid --key-id")
 		}
 		if strings.TrimSpace(*outputDir) == "" {

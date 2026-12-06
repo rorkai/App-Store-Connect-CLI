@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
@@ -267,7 +267,7 @@ func writeLocalizationStrings(outputPath string, valuesByLocale map[string]map[s
 // localeValidationRegex matches valid Apple locale codes (e.g., "en", "en-US", "zh-Hans", "zh-Hant")
 // This prevents path traversal attacks via malicious locale values.
 // Allows 2-3 letter language codes, optionally followed by BCP-47 subtags (case-insensitive).
-var localeValidationRegex = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`)
+var localeValidationRegex = &lazyregexp.Regexp{Expr: `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`}
 
 // isValidLocale checks if a locale string is safe to use in file paths.
 // Valid locales follow the pattern: 2-3 lowercase letters, optionally followed by

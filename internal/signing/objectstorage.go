@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -24,6 +23,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
 	transporthttp "github.com/aws/smithy-go/transport/http"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -40,7 +40,7 @@ const (
 	objectStorageRecoveryTimeout = 2 * time.Minute
 )
 
-var objectStorageBucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+var objectStorageBucketPattern = &lazyregexp.Regexp{Expr: `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`}
 
 // ErrObjectStorageConflict reports that an object changed after this store
 // fetched it, so publishing would overwrite ciphertext that was never

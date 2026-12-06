@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
@@ -29,7 +29,7 @@ const unknownFlagErrorPrefix = "flag provided but not defined:"
 // goFlagParseFlagName matches the standard flag package's messages about a
 // defined flag up to the single dash it writes before the flag name. The value
 // is quoted with %q, so text inside a value never matches.
-var goFlagParseFlagName = regexp.MustCompile(`^(?:invalid value "(?:[^"\\]|\\.)*" for flag |invalid boolean value "(?:[^"\\]|\\.)*" for |flag needs an argument: )-`)
+var goFlagParseFlagName = &lazyregexp.Regexp{Expr: `^(?:invalid value "(?:[^"\\]|\\.)*" for flag |invalid boolean value "(?:[^"\\]|\\.)*" for |flag needs an argument: )-`}
 
 // withDoubleDashFlagName names the flag in a flag-parse message as --name,
 // the way every other CLI message does.
@@ -41,7 +41,7 @@ func withDoubleDashFlagName(message string) string {
 	return message[:loc[1]] + "-" + message[loc[1]:]
 }
 
-var goFlagParseErrorValue = regexp.MustCompile(`^invalid value ("(?:[^"\\]|\\.)*") for flag --([^\s:]+): parse error$`)
+var goFlagParseErrorValue = &lazyregexp.Regexp{Expr: `^invalid value ("(?:[^"\\]|\\.)*") for flag --([^\s:]+): parse error$`}
 
 // withDurationFlagHint replaces the standard flag package's generic parse
 // error for a duration flag with the form the flag accepts.

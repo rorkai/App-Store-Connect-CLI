@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 	"github.com/aws/smithy-go"
 	transporthttp "github.com/aws/smithy-go/transport/http"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -31,8 +31,8 @@ const (
 )
 
 var (
-	awsRegionPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,31}$`)
-	awsSecretNamePattern = regexp.MustCompile(`^[A-Za-z0-9/_+=.@-]+$`)
+	awsRegionPattern     = &lazyregexp.Regexp{Expr: `^[a-z0-9][a-z0-9-]{1,31}$`}
+	awsSecretNamePattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9/_+=.@-]+$`}
 )
 
 // SecretsManagerAPI is the subset of AWS Secrets Manager used to transport

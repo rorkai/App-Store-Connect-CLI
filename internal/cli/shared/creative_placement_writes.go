@@ -6,14 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var creativePlacementID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var creativePlacementID = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9_-]+$`}
 
 func creativePlacementUsageError(d *Deps, message string, code DiagnosticCode, parameter string) error {
 	return WithDiagnostic(d.UsageError(message), code, parameter)

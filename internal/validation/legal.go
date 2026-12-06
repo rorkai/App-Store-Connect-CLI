@@ -3,21 +3,22 @@ package validation
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const AppleStandardEULAURL = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/"
 
 var (
-	descriptionURLPattern = regexp.MustCompile(`(?i)https?://[^\s]+`)
+	descriptionURLPattern = &lazyregexp.Regexp{Expr: `(?i)https?://[^\s]+`}
 	// App Store Connect stores copyright as free text, so the leading acquisition
 	// year may be preceded by copyright markers and may be written as a range.
-	copyrightYearPattern = regexp.MustCompile(`(?i)^(?:(?:copyright|copr\.|\(c\)|©)[\s.,]*)*([0-9]{4})(?:\s*[-–—]\s*([0-9]{4}))?(?:[\s,.;:]|$)`)
-	termsKeywordPattern  = regexp.MustCompile(`(?i)\bterms of use\b|\bterms\b|\beula\b`)
-	termsURLPattern      = regexp.MustCompile(`(^|[^a-z0-9])(terms?|eula|tos|termsofservice)([^a-z0-9]|$)`)
+	copyrightYearPattern = &lazyregexp.Regexp{Expr: `(?i)^(?:(?:copyright|copr\.|\(c\)|©)[\s.,]*)*([0-9]{4})(?:\s*[-–—]\s*([0-9]{4}))?(?:[\s,.;:]|$)`}
+	termsKeywordPattern  = &lazyregexp.Regexp{Expr: `(?i)\bterms of use\b|\bterms\b|\beula\b`}
+	termsURLPattern      = &lazyregexp.Regexp{Expr: `(^|[^a-z0-9])(terms?|eula|tos|termsofservice)([^a-z0-9]|$)`}
 )
 
 func legalChecks(copyright string, hasActiveMonetization bool, hasReviewRelevantSubscriptions bool, versionLocs []VersionLocalization, appInfoLocs []AppInfoLocalization) []CheckResult {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -79,7 +80,7 @@ func NormalizeCountryCode(country string) (string, error) {
 			return "", fmt.Errorf("unsupported country code: %s", strings.TrimSpace(country))
 		}
 	}
-	if _, ok := publicCountrySet[normalized]; !ok {
+	if _, ok := slices.BinarySearch(publicCountryCodes, normalized); !ok {
 		return "", fmt.Errorf("unsupported country code: %s", strings.TrimSpace(country))
 	}
 	return normalized, nil

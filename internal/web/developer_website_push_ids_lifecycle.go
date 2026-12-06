@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -23,8 +23,8 @@ const (
 )
 
 var (
-	websitePushIDIdentifierPattern = regexp.MustCompile(`^[A-Za-z0-9.\-]+$`)
-	websitePushIDNamePattern       = regexp.MustCompile(`^[0-9A-Za-z ]+$`)
+	websitePushIDIdentifierPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9.\-]+$`}
+	websitePushIDNamePattern       = &lazyregexp.Regexp{Expr: `^[0-9A-Za-z ]+$`}
 )
 
 // DeveloperWebsitePushIDResource is one modern Developer Portal Website Push

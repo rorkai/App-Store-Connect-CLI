@@ -2,11 +2,12 @@ package migrate
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var localeValidationRegex = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`)
+var localeValidationRegex = &lazyregexp.Regexp{Expr: `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`}
 
 func normalizeLocale(locale string) (string, error) {
 	trimmed := strings.TrimSpace(locale)

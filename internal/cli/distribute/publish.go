@@ -13,11 +13,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -36,7 +36,7 @@ var (
 	publishAfterProtectedReadForTest func(string)
 )
 
-var regionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+var regionPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`}
 
 const (
 	maxPrivateLinkLifetime = 7 * 24 * time.Hour

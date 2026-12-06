@@ -7,13 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // NewCommand returns the Asset Library command group, built on d.
@@ -69,7 +69,7 @@ Examples:
 	}
 }
 
-var resourceIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var resourceIDPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9_-]+$`}
 
 var selectorUsage = map[string]string{
 	"app":        "App Store Connect app ID, bundle ID or exact app name",

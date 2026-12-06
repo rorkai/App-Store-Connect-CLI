@@ -3,11 +3,12 @@ package auth
 import (
 	"encoding/base64"
 	"encoding/pem"
-	"regexp"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var flattenedPrivateKeyPEM = regexp.MustCompile(`^-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----([A-Za-z0-9+/=\s]*)-----END ([A-Z0-9 ]*PRIVATE KEY)-----$`)
+var flattenedPrivateKeyPEM = &lazyregexp.Regexp{Expr: `^-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----([A-Za-z0-9+/=\s]*)-----END ([A-Z0-9 ]*PRIVATE KEY)-----$`}
 
 // NormalizePrivateKeyPEM restores the line structure that CI secret stores and
 // shells strip from an inline key: escaped newlines, a key flattened onto one

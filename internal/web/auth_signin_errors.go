@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -193,7 +194,7 @@ var signinBodyAllowedKeys = map[string]bool{
 	"title":   true,
 }
 
-var htmlTitlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+var htmlTitlePattern = &lazyregexp.Regexp{Expr: `(?is)<title[^>]*>(.*?)</title>`}
 
 // redactedSigninBodyExcerpt renders a bounded, redacted view of a failing
 // IdMSA response body for --api-debug.
@@ -218,7 +219,7 @@ func redactedSigninBodyExcerpt(resp *http.Response, body []byte, sensitive []str
 		summary += ", content-type " + contentType
 	}
 	summary += ")"
-	if match := htmlTitlePattern.FindSubmatch(body); len(match) == 2 {
+	if match := htmlTitlePattern.Regexp().FindSubmatch(body); len(match) == 2 {
 		if title := sanitizeWebAuthDiagnosticValue(scrubSigninSecrets(string(match[1]), sensitive)); title != "" {
 			summary += fmt.Sprintf(" title=%q", title)
 		}

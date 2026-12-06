@@ -6,16 +6,16 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var placementLocalizationID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+var placementLocalizationID = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9_-]+$`}
 
 // CreativePlacementsCommand is the deprecated placements group of one
 // localization type. It keeps the --localization-id shape and prints a

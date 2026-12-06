@@ -10,18 +10,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"howett.net/plist"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 var (
-	sha1IdentitySelectorPattern      = regexp.MustCompile(`(?i)^[0-9a-f]{40}$`)
-	profileUUIDPattern               = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	processEnvironmentName           = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	sha1IdentitySelectorPattern      = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{40}$`}
+	profileUUIDPattern               = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
+	processEnvironmentName           = &lazyregexp.Regexp{Expr: `^[A-Za-z_][A-Za-z0-9_]*$`}
 	afterReleaseTestingOptionsReadFn = func() {}
 )
 

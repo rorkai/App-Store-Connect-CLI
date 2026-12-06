@@ -409,3 +409,9 @@ func TestGetRatingsHistogramRequestHeader(t *testing.T) {
 		t.Fatalf("Histogram[5] = %d, want 10", ratings.Histogram[5])
 	}
 }
+
+func TestPublicCountryCodesSortedForBinarySearch(t *testing.T) {
+	if !sort.StringsAreSorted(publicCountryCodes) {
+		t.Fatal("publicCountryCodes must stay sorted for slices.BinarySearch")
+	}
+}

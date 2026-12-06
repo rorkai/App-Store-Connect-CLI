@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // reviewItemNotReviewableCode is Apple's 409 code on POST
@@ -19,7 +19,7 @@ import (
 // reasons arrive as meta.associatedErrors keyed by the resource that blocks it.
 const reviewItemNotReviewableCode = "STATE_ERROR.ENTITY_STATE_INVALID"
 
-var reviewItemOnAnotherSubmissionPattern = regexp.MustCompile(`already added to another reviewSubmission with id ([0-9A-Za-z-]+)`)
+var reviewItemOnAnotherSubmissionPattern = &lazyregexp.Regexp{Expr: `already added to another reviewSubmission with id ([0-9A-Za-z-]+)`}
 
 // withReviewItemsAddConflictHint replaces the generic conflict hint of
 // review items add with what the 409 means. A submission that is no longer a

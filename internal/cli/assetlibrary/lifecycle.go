@@ -6,15 +6,15 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var libraryTimeCode = regexp.MustCompile(`^[0-9]{2}:[0-5][0-9]:[0-5][0-9](:[0-9]{2}|\.[0-9]{3})$`)
+var libraryTimeCode = &lazyregexp.Regexp{Expr: `^[0-9]{2}:[0-5][0-9]:[0-5][0-9](:[0-9]{2}|\.[0-9]{3})$`}
 
 func lifecycleCommand(d *shared.Deps, action, resourceType string) *ffcli.Command {
 	fs := d.NewFlagSet(action, flag.ExitOnError)

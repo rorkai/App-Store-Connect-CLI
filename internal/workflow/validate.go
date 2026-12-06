@@ -3,11 +3,12 @@ package workflow
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // ValidationCode classifies validation failures.
@@ -61,9 +62,9 @@ func (e *ValidationError) Error() string {
 
 // validWorkflowName matches alphanumeric, hyphens, and underscores, starting with a letter.
 var (
-	validWorkflowName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
-	validOutputName   = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*$`)
-	validOutputExpr   = regexp.MustCompile(`^\$\.[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$`)
+	validWorkflowName = &lazyregexp.Regexp{Expr: `^[a-zA-Z][a-zA-Z0-9_-]*$`}
+	validOutputName   = &lazyregexp.Regexp{Expr: `^[a-zA-Z][a-zA-Z0-9_]*$`}
+	validOutputExpr   = &lazyregexp.Regexp{Expr: `^\$\.[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*$`}
 )
 
 // Validate checks a Definition for structural errors.

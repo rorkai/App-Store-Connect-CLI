@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"golang.org/x/sys/unix"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -1119,7 +1119,7 @@ func writeSigningRunStagedProfile(file io.Writer, data []byte) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-var signingRunXcodeVersionPattern = regexp.MustCompile(`(?m)^Xcode[\t ]+([0-9]+)(?:[.][0-9]+)*(?:[\t ].*)?$`)
+var signingRunXcodeVersionPattern = &lazyregexp.Regexp{Expr: `(?m)^Xcode[\t ]+([0-9]+)(?:[.][0-9]+)*(?:[\t ].*)?$`}
 
 func activeSigningRunXcodeMajorVersion(ctx context.Context) (int, error) {
 	if err := ctx.Err(); err != nil {

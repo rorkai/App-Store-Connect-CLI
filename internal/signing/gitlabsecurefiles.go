@@ -14,13 +14,13 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -38,7 +38,7 @@ const (
 	gitLabRequestTimeout      = 2 * time.Minute
 )
 
-var gitLabProjectIDPattern = regexp.MustCompile(`^[0-9]{1,19}$`)
+var gitLabProjectIDPattern = &lazyregexp.Regexp{Expr: `^[0-9]{1,19}$`}
 
 // GitLabSecureFilesOptions configures an experimental GitLab Secure Files
 // store for already-encrypted signing artifacts.

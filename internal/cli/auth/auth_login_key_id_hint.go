@@ -2,11 +2,12 @@ package auth
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var authKeyFileNamePattern = regexp.MustCompile(`^AuthKey_([A-Z0-9]{10})\.p8$`)
+var authKeyFileNamePattern = &lazyregexp.Regexp{Expr: `^AuthKey_([A-Z0-9]{10})\.p8$`}
 
 func keyIDHintFromKeyPath(keyPath string) string {
 	match := authKeyFileNamePattern.FindStringSubmatch(filepath.Base(strings.TrimSpace(keyPath)))
