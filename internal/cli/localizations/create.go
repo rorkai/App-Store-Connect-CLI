@@ -68,7 +68,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if flagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
+			if shared.FlagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
 				return d.UsageError("--platform must not be empty")
 			}
 

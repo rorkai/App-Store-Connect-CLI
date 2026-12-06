@@ -104,7 +104,7 @@ func keywordScoreTables(report *KeywordScoreReport, render func([]string, [][]st
 		summaryRows = append(summaryRows, []string{"Ranked", strconv.Itoa(report.Summary.WithRank)})
 	}
 	if report.Genre != "" {
-		summaryRows = append(summaryRows, []string{"Genre", formatKeywordScoreSourceName(report.Genre)})
+		summaryRows = append(summaryRows, []string{"Genre", FormatSourceName(report.Genre)})
 	}
 	render([]string{"Field", "Value"}, summaryRows)
 
@@ -121,7 +121,7 @@ func keywordScoreTables(report *KeywordScoreReport, render func([]string, [][]st
 			formatKeywordScoreMatch(row.KeywordMatch),
 			formatKeywordScoreBool(row.IsBrandKeyword),
 			row.Status,
-			compactKeywordScoreDiagnostic(row.Error),
+			CompactDiagnostic(row.Error),
 		})
 	}
 	render(
@@ -132,10 +132,10 @@ func keywordScoreTables(report *KeywordScoreReport, render func([]string, [][]st
 	sourceRows := make([][]string, 0, len(report.Sources))
 	for _, source := range report.Sources {
 		sourceRows = append(sourceRows, []string{
-			formatKeywordScoreSourceName(source.Name),
+			FormatSourceName(source.Name),
 			source.Status,
 			strconv.Itoa(source.Count),
-			compactKeywordScoreDiagnostic(source.Error),
+			CompactDiagnostic(source.Error),
 		})
 	}
 	render([]string{"Sources", "Status", "Count", "Notes"}, sourceRows)
@@ -193,7 +193,7 @@ func formatKeywordScoreMatch(match string) string {
 	}
 }
 
-func formatKeywordScoreSourceName(value string) string {
+func FormatSourceName(value string) string {
 	words := strings.Fields(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(value)), "_", " "))
 	for index, word := range words {
 		if word == "cpa" {
@@ -203,26 +203,4 @@ func formatKeywordScoreSourceName(value string) string {
 		words[index] = strings.ToUpper(word[:1]) + word[1:]
 	}
 	return strings.Join(words, " ")
-}
-
-func compactKeywordScoreDiagnostic(value string) string {
-	compact := strings.TrimSpace(value)
-	lower := strings.ToLower(compact)
-	htmlIndex := len(compact)
-	for _, marker := range []string{"<!doctype html", "<html", "<head", "<body"} {
-		if index := strings.Index(lower, marker); index >= 0 && index < htmlIndex {
-			htmlIndex = index
-		}
-	}
-	if htmlIndex < len(compact) {
-		compact = strings.TrimSpace(compact[:htmlIndex])
-	}
-	compact = strings.TrimSpace(strings.TrimSuffix(compact, ":"))
-	compact = strings.Join(strings.Fields(compact), " ")
-	const maxRunes = 72
-	runes := []rune(compact)
-	if len(runes) > maxRunes {
-		compact = string(runes[:maxRunes-1]) + "…"
-	}
-	return compact
 }

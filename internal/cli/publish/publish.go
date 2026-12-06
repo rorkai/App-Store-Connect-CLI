@@ -1020,7 +1020,7 @@ Examples:
 				}
 			}
 
-			resolvedBuildNumberValue := firstNonEmpty(strings.TrimSpace(buildResp.Data.Attributes.Version), buildNumberValue)
+			resolvedBuildNumberValue := shared.FirstNonEmpty(strings.TrimSpace(buildResp.Data.Attributes.Version), buildNumberValue)
 
 			result := &asc.AppStorePublishResult{
 				Mode:         mode,

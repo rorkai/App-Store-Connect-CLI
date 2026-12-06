@@ -581,7 +581,7 @@ func renderCIWorkflowDetailTable(d *shared.Deps, wf *webcore.CIWorkflowUsage) er
 	minutes, builds := normalizeWorkflowUsage(*wf)
 	maxDayMinutes := maxDayUsageMinutes(wf.Usage)
 
-	fmt.Fprintf(d.IO.Out, "Workflow: %s (%s)\n", valueOrNA(wf.WorkflowName), wf.WorkflowID)
+	fmt.Fprintf(d.IO.Out, "Workflow: %s (%s)\n", shared.OrNA(wf.WorkflowName), wf.WorkflowID)
 	fmt.Fprintf(d.IO.Out, "Current: %d minutes, %d builds\n", minutes, builds)
 	fmt.Fprintf(d.IO.Out, "Previous: %d minutes, %d builds\n\n", wf.PreviousUsageInMinutes, wf.PreviousNumberOfBuilds)
 
@@ -604,7 +604,7 @@ func renderCIWorkflowDetailMarkdown(d *shared.Deps, wf *webcore.CIWorkflowUsage)
 	minutes, builds := normalizeWorkflowUsage(*wf)
 	maxDayMinutes := maxDayUsageMinutes(wf.Usage)
 
-	fmt.Fprintf(d.IO.Out, "**Workflow:** %s (%s)\n\n", valueOrNA(wf.WorkflowName), wf.WorkflowID)
+	fmt.Fprintf(d.IO.Out, "**Workflow:** %s (%s)\n\n", shared.OrNA(wf.WorkflowName), wf.WorkflowID)
 	fmt.Fprintf(d.IO.Out, "**Current:** %d minutes, %d builds\n\n", minutes, builds)
 	fmt.Fprintf(d.IO.Out, "**Previous:** %d minutes, %d builds\n\n", wf.PreviousUsageInMinutes, wf.PreviousNumberOfBuilds)
 
@@ -694,14 +694,14 @@ func buildCIUsageSummaryRows(result *webcore.CIUsageSummary) [][]string {
 	}
 	return [][]string{
 		{
-			valueOrNA(result.Plan.Name),
+			shared.OrNA(result.Plan.Name),
 			formatUsageBarWithValues(result.Plan.Used, result.Plan.Total),
 			fmt.Sprintf("%d", result.Plan.Used),
 			fmt.Sprintf("%d", result.Plan.Available),
 			fmt.Sprintf("%d", result.Plan.Total),
-			valueOrNA(result.Plan.ResetDate),
-			valueOrNA(result.Plan.ResetDateTime),
-			valueOrNA(result.Links["manage"]),
+			shared.OrNA(result.Plan.ResetDate),
+			shared.OrNA(result.Plan.ResetDateTime),
+			shared.OrNA(result.Links["manage"]),
 		},
 	}
 }
@@ -771,9 +771,9 @@ func buildCIProductUsageSummaryRows(productUsage []webcore.CIProductUsage, planT
 	for _, product := range productUsage {
 		minutes, builds := normalizeProductUsage(product)
 		rows = append(rows, []string{
-			valueOrNA(product.ProductID),
-			valueOrNA(product.ProductName),
-			valueOrNA(product.BundleID),
+			shared.OrNA(product.ProductID),
+			shared.OrNA(product.ProductName),
+			shared.OrNA(product.BundleID),
 			fmt.Sprintf("%d", minutes),
 			fmt.Sprintf("%d", builds),
 			fmt.Sprintf("%d", product.PreviousUsageInMinutes),
@@ -911,7 +911,7 @@ func buildCIDayUsageRows(usage []webcore.CIDayUsage, maxMinutes int) [][]string 
 	rows := make([][]string, 0, len(usage))
 	for _, dayUsage := range usage {
 		rows = append(rows, []string{
-			valueOrNA(dayUsage.Date),
+			shared.OrNA(dayUsage.Date),
 			fmt.Sprintf("%d", dayUsage.Duration),
 			fmt.Sprintf("%d", dayUsage.NumberOfBuilds),
 			formatUsageBar(dayUsage.Duration, maxMinutes),
@@ -925,8 +925,8 @@ func buildCIWorkflowUsageRows(workflowUsage []webcore.CIWorkflowUsage, maxMinute
 	for _, workflow := range workflowUsage {
 		minutes, builds := normalizeWorkflowUsage(workflow)
 		rows = append(rows, []string{
-			valueOrNA(workflow.WorkflowID),
-			valueOrNA(workflow.WorkflowName),
+			shared.OrNA(workflow.WorkflowID),
+			shared.OrNA(workflow.WorkflowName),
 			fmt.Sprintf("%d", minutes),
 			fmt.Sprintf("%d", builds),
 			fmt.Sprintf("%d", workflow.PreviousUsageInMinutes),
@@ -954,10 +954,10 @@ func buildCIProductRows(result *webcore.CIProductListResponse) [][]string {
 	rows := make([][]string, 0, len(result.Items))
 	for _, item := range result.Items {
 		rows = append(rows, []string{
-			valueOrNA(item.ID),
-			valueOrNA(item.Name),
-			valueOrNA(item.BundleID),
-			valueOrNA(item.Type),
+			shared.OrNA(item.ID),
+			shared.OrNA(item.Name),
+			shared.OrNA(item.BundleID),
+			shared.OrNA(item.Type),
 		})
 	}
 	return rows
@@ -982,7 +982,7 @@ func formatCIDayRange(usage []webcore.CIDayUsage, info webcore.CIUsageInfo) stri
 	if len(usage) == 0 {
 		return "n/a"
 	}
-	return fmt.Sprintf("%s to %s", valueOrNA(usage[0].Date), valueOrNA(usage[len(usage)-1].Date))
+	return fmt.Sprintf("%s to %s", shared.OrNA(usage[0].Date), shared.OrNA(usage[len(usage)-1].Date))
 }
 
 func parseProductIDs(value string) ([]string, error) {

@@ -516,7 +516,7 @@ func collectQuery(spec appleads.EndpointSpec, flags endpointFlagValues) (url.Val
 		switch param.Type {
 		case appleads.ParamInt:
 			raw := intValue(flags.queryInts[param.Name])
-			provided := flagProvided(flags.flagSet, param.Flag)
+			provided := shared.FlagProvided(flags.flagSet, param.Flag)
 			if raw == 0 {
 				if param.Required {
 					return nil, fmt.Errorf("--%s is required", param.Flag)
@@ -650,19 +650,6 @@ func validatePlatformGeoSearch(query url.Values) error {
 		return fmt.Errorf("--country-code must be an ISO 3166-1 alpha-2 country or region code")
 	}
 	return nil
-}
-
-func flagProvided(fs *flag.FlagSet, name string) bool {
-	if fs == nil {
-		return false
-	}
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	return provided
 }
 
 func validateAllowed(param appleads.ParamSpec, raw string) error {

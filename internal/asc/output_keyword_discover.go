@@ -57,7 +57,7 @@ func keywordDiscoverTables(report *KeywordDiscoverReport, render func([]string, 
 		{"Ready To Score", strconv.Itoa(report.Summary.ScoreReady)},
 	}
 	if report.Genre != "" {
-		summaryRows = append(summaryRows, []string{"Genre", formatKeywordScoreSourceName(report.Genre)})
+		summaryRows = append(summaryRows, []string{"Genre", FormatSourceName(report.Genre)})
 	}
 	if report.Truncated {
 		summaryRows = append(summaryRows, []string{"Truncated", "true (--limit " + strconv.Itoa(report.Limit) + ")"})
@@ -77,11 +77,11 @@ func keywordDiscoverTables(report *KeywordDiscoverReport, render func([]string, 
 	sourceRows := make([][]string, 0, len(report.Sources))
 	for _, source := range report.Sources {
 		sourceRows = append(sourceRows, []string{
-			formatKeywordScoreSourceName(source.Name),
+			FormatSourceName(source.Name),
 			source.Status,
 			strconv.Itoa(source.Count),
 			source.Scope,
-			compactKeywordScoreDiagnostic(source.Error),
+			CompactDiagnostic(source.Error),
 		})
 	}
 	render([]string{"Sources", "Status", "Count", "Scope", "Notes"}, sourceRows)

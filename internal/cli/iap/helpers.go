@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,22 +22,6 @@ var validOfferCodeEligibilities = map[string]struct{}{
 
 func contextWithAssetUploadTimeout(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
 	return d.ResolvedTimeout(ctx, iapAssetUploadDefaultTimeout)
-}
-
-func openImageFile(path string) (*os.File, os.FileInfo, error) {
-	if err := asc.ValidateImageFile(path); err != nil {
-		return nil, nil, err
-	}
-	file, err := shared.OpenExistingNoFollow(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return nil, nil, err
-	}
-	return file, info, nil
 }
 
 func parseOfferCodeEligibilities(value string) ([]string, error) {

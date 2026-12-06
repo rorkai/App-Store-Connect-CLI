@@ -339,22 +339,7 @@ func AuditKeywords(input KeywordAuditInput, strict bool) KeywordAuditReport {
 }
 
 func summarizeKeywordAudit(checks []KeywordAuditCheck, strict bool) Summary {
-	summary := Summary{}
-	for _, check := range checks {
-		switch check.Severity {
-		case SeverityError:
-			summary.Errors++
-		case SeverityWarning:
-			summary.Warnings++
-		case SeverityInfo:
-			summary.Infos++
-		}
-	}
-	summary.Blocking = summary.Errors
-	if strict {
-		summary.Blocking += summary.Warnings
-	}
-	return summary
+	return summarizeSeverities(checks, func(check KeywordAuditCheck) Severity { return check.Severity }, strict)
 }
 
 func incrementKeywordAuditSeverity(locale *KeywordAuditLocale, severity Severity) {

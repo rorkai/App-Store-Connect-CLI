@@ -116,7 +116,7 @@ Examples:
 					return d.UsageError("--refund-risking-preference is required")
 				}
 				request.RefundRiskingPreference = risking.Value()
-				if flagWasSet(fs, "revoke-seat-quantity") {
+				if shared.FlagProvided(fs, "revoke-seat-quantity") {
 					if *seats < 1 {
 						return d.UsageError("--revoke-seat-quantity must be at least 1")
 					}
@@ -181,7 +181,7 @@ Examples:
 					request.RefundRiskingPreference = &value
 				}
 				custom := request.RefundItem.RefundType == "CUSTOM"
-				if custom != flagWasSet(fs, "refund-amount") {
+				if custom != shared.FlagProvided(fs, "refund-amount") {
 					return d.UsageError("--refund-amount is required for --refund-type CUSTOM and allowed only with it")
 				}
 				if custom {
@@ -190,7 +190,7 @@ Examples:
 					}
 					request.RefundItem.RefundAmount = amount
 				}
-				if flagWasSet(fs, "currency") && !isThreeUpperLetters(request.Currency) {
+				if shared.FlagProvided(fs, "currency") && !isThreeUpperLetters(request.Currency) {
 					return d.UsageError("--currency must be a three-letter ISO 4217 code")
 				}
 				request.RequestInfo, request.Storefront, err = flags.requestInfo(d)

@@ -107,9 +107,9 @@ Examples:
 			next := fs.Lookup("next").Value
 			builds = fs.String("build-id", "", "Filter by build IDs (comma-separated)")
 			shared.BindFlagAlias(fs, "build", "build-id")
-			fields := fs.String("fields", "", "Fields to include: "+strings.Join(encryptionDeclarationFieldList(), ", "))
-			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(encryptionDocumentFieldList(), ", "))
-			include := fs.String("include", "", "Include relationships: "+strings.Join(encryptionDeclarationIncludeList(), ", "))
+			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
+			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
+			include := fs.String("include", "", "Include relationships: "+strings.Join(shared.EncryptionDeclarationIncludeList(), ", "))
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"app": "apps", "builds": "builds"})
 			buildLimit = fs.Int("build-limit", 0, "Maximum included builds per declaration (1-50)")
 			return func() error {
@@ -171,9 +171,9 @@ Examples:
 		IDType:             "appEncryptionDeclarations",
 		RequiredDiagnostic: true,
 		Flags: func(fs *flag.FlagSet) func() error {
-			fields := fs.String("fields", "", "Fields to include: "+strings.Join(encryptionDeclarationFieldList(), ", "))
-			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(encryptionDocumentFieldList(), ", "))
-			include := fs.String("include", "", "Include relationships: "+strings.Join(encryptionDeclarationIncludeList(), ", "))
+			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
+			documentFields := fs.String("document-fields", "", "Document fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
+			include := fs.String("include", "", "Include relationships: "+strings.Join(shared.EncryptionDeclarationIncludeList(), ", "))
 			includedFields := shared.BindIncludedFieldFlags(fs, map[string]string{"app": "apps", "builds": "builds"})
 			buildLimit = fs.Int("build-limit", 0, "Maximum included builds (1-50)")
 			return func() (err error) {
@@ -598,7 +598,7 @@ Examples:
 		IDType:             "appEncryptionDeclarationDocuments",
 		RequiredDiagnostic: true,
 		Flags: func(fs *flag.FlagSet) func() error {
-			fields := fs.String("fields", "", "Fields to include: "+strings.Join(encryptionDocumentFieldList(), ", "))
+			fields := fs.String("fields", "", "Fields to include: "+strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 			return func() (err error) {
 				if fieldsValue, err = normalizeEncryptionDocumentFields(*fields, "--fields"); err != nil {
 					return d.UsageErrorf("encryption documents view: %v", err)
@@ -706,12 +706,12 @@ func normalizeEncryptionDeclarationFields(value string) ([]string, error) {
 		return nil, nil
 	}
 	allowed := map[string]struct{}{}
-	for _, field := range encryptionDeclarationFieldList() {
+	for _, field := range shared.EncryptionDeclarationFieldsList() {
 		allowed[field] = struct{}{}
 	}
 	for _, field := range fields {
 		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(encryptionDeclarationFieldList(), ", "))
+			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(shared.EncryptionDeclarationFieldsList(), ", "))
 		}
 	}
 	return fields, nil
@@ -723,12 +723,12 @@ func normalizeEncryptionDocumentFields(value, flagName string) ([]string, error)
 		return nil, nil
 	}
 	allowed := map[string]struct{}{}
-	for _, field := range encryptionDocumentFieldList() {
+	for _, field := range shared.EncryptionDocumentFieldsList() {
 		allowed[field] = struct{}{}
 	}
 	for _, field := range fields {
 		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(encryptionDocumentFieldList(), ", "))
+			return nil, fmt.Errorf("%s must be one of: %s", flagName, strings.Join(shared.EncryptionDocumentFieldsList(), ", "))
 		}
 	}
 	return fields, nil
@@ -740,55 +740,13 @@ func normalizeEncryptionDeclarationInclude(value string) ([]string, error) {
 		return nil, nil
 	}
 	allowed := map[string]struct{}{}
-	for _, item := range encryptionDeclarationIncludeList() {
+	for _, item := range shared.EncryptionDeclarationIncludeList() {
 		allowed[item] = struct{}{}
 	}
 	for _, item := range include {
 		if _, ok := allowed[item]; !ok {
-			return nil, fmt.Errorf("--include must be one of: %s", strings.Join(encryptionDeclarationIncludeList(), ", "))
+			return nil, fmt.Errorf("--include must be one of: %s", strings.Join(shared.EncryptionDeclarationIncludeList(), ", "))
 		}
 	}
 	return include, nil
-}
-
-func encryptionDeclarationFieldList() []string {
-	return []string{
-		"appDescription",
-		"createdDate",
-		"usesEncryption",
-		"exempt",
-		"containsProprietaryCryptography",
-		"containsThirdPartyCryptography",
-		"availableOnFrenchStore",
-		"platform",
-		"uploadedDate",
-		"documentUrl",
-		"documentName",
-		"documentType",
-		"appEncryptionDeclarationState",
-		"codeValue",
-		"app",
-		"builds",
-		"appEncryptionDeclarationDocument",
-	}
-}
-
-func encryptionDocumentFieldList() []string {
-	return []string{
-		"fileSize",
-		"fileName",
-		"assetToken",
-		"downloadUrl",
-		"sourceFileChecksum",
-		"uploadOperations",
-		"assetDeliveryState",
-	}
-}
-
-func encryptionDeclarationIncludeList() []string {
-	return []string{
-		"app",
-		"builds",
-		"appEncryptionDeclarationDocument",
-	}
 }

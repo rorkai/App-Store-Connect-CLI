@@ -87,7 +87,7 @@ func newIAPVersionImagesCreateCommand(d *shared.Deps) *ffcli.Command {
 			if path == "" {
 				return d.RequiredFlag("--file")
 			}
-			file, info, err := openImageFile(path)
+			file, info, err := shared.OpenValidatedImageFile(path)
 			if err != nil {
 				return fmt.Errorf("iap versions images create: %w", err)
 			}

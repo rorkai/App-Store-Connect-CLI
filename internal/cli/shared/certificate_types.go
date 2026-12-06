@@ -83,6 +83,20 @@ func CertificateCreateTypeList() []string {
 	return values
 }
 
+func CertificateFieldsList() []string {
+	return []string{
+		"name",
+		"certificateType",
+		"displayName",
+		"serialNumber",
+		"platform",
+		"expirationDate",
+		"certificateContent",
+		"activated",
+		"passTypeId",
+	}
+}
+
 // ValidateCertificateCreateType returns the canonical certificate type for value,
 // or a usage-class error, with its "Error:" line on d's stderr, when the value is
 // not a CertificateType.

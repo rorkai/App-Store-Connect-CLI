@@ -1237,3 +1237,15 @@ func TestDistributePublishRunsOnTheDepsClock(t *testing.T) {
 		t.Fatalf("publication clock = %s, want the deps clock %s", got.Format(time.RFC3339), beforeExpiry.Format(time.RFC3339))
 	}
 }
+
+func preflightArtifactPaths(receiptPath, linkPath string) (artifactPaths, error) {
+	paths, err := inspectArtifactPaths(receiptPath, linkPath)
+	if err != nil {
+		return artifactPaths{}, err
+	}
+	if err := paths.preflightNew(); err != nil {
+		paths.close()
+		return artifactPaths{}, err
+	}
+	return paths, nil
+}

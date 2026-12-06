@@ -347,27 +347,11 @@ func parseSubscriptionPromotionalOfferInlinePrices(value string) ([]asc.Subscrip
 	return prices, nil
 }
 
-func openSubscriptionImageFile(path string) (*os.File, os.FileInfo, error) {
-	if err := asc.ValidateImageFile(path); err != nil {
-		return nil, nil, err
-	}
-	file, err := shared.OpenExistingNoFollow(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return nil, nil, err
-	}
-	return file, info, nil
-}
-
 // validateSubscriptionReviewScreenshotFile rejects an App Review screenshot
 // whose format or dimensions App Store Connect would refuse. It prints no
 // warnings; the upload prints them for the bytes it actually sends.
 func validateSubscriptionReviewScreenshotFile(path string) error {
-	file, _, err := openSubscriptionImageFile(path)
+	file, _, err := shared.OpenValidatedImageFile(path)
 	if err != nil {
 		return err
 	}
@@ -381,7 +365,7 @@ func validateSubscriptionReviewScreenshotFile(path string) error {
 // file replaced or rewritten after the check cannot reach App Store Connect
 // unchecked or under a different checksum.
 func snapshotSubscriptionReviewScreenshot(path string) (*os.File, os.FileInfo, func(), error) {
-	file, info, err := openSubscriptionImageFile(path)
+	file, info, err := shared.OpenValidatedImageFile(path)
 	if err != nil {
 		return nil, nil, func() {}, err
 	}

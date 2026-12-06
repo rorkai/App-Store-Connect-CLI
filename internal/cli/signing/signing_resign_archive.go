@@ -754,7 +754,7 @@ func validateSigningResignPlatform(info map[string]any, kind string) error {
 
 func signingResignPlatformString(value any, key string) (string, error) {
 	text, ok := value.(string)
-	if !ok || text == "" || strings.TrimSpace(text) != text || signingResignPlatformStringHasControl(text) {
+	if !ok || text == "" || strings.TrimSpace(text) != text || signingResignStringHasControl(text) {
 		return "", fmt.Errorf("%s must be a non-empty string without control characters", key)
 	}
 	return text, nil
@@ -793,7 +793,7 @@ func signingResignPlatformStrings(value any) ([]string, error) {
 	return result, nil
 }
 
-func signingResignPlatformStringHasControl(value string) bool {
+func signingResignStringHasControl(value string) bool {
 	for _, character := range value {
 		if unicode.IsControl(character) || unicode.Is(unicode.Cf, character) || unicode.In(character, unicode.Bidi_Control) {
 			return true

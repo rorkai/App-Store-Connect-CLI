@@ -348,7 +348,7 @@ func fetchOptimizationCampaigns(ctx context.Context, client *appleads.Client, re
 	result := make([]SearchCampaign, 0, len(rows))
 	for _, row := range rows {
 		countries := row.Targeting.CountryOrRegion.Include
-		if len(countries) > 0 && !containsFold(countries, request.Country) {
+		if len(countries) > 0 && !shared.ContainsFoldTrimmed(countries, request.Country) {
 			continue
 		}
 		result = append(result, SearchCampaign{
@@ -757,15 +757,6 @@ func mustOptimizationEndpoint(path ...string) appleads.EndpointSpec {
 
 func optimizationFilter(field, operator string, value any) map[string]any {
 	return map[string]any{"field": field, "operator": operator, "value": value}
-}
-
-func containsFold(values []string, want string) bool {
-	for _, value := range values {
-		if strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(want)) {
-			return true
-		}
-	}
-	return false
 }
 
 func joinedOptimizationError(messages []string) error {

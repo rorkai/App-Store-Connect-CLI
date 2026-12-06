@@ -928,26 +928,6 @@ func applySigningPullSelectionResult(result *SyncResult, profileType string, bun
 	}
 }
 
-func prepareDecryptedSigningFiles(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password, outDir string) ([]decryptedSigningFile, error) {
-	root, err := rootfs.New(outDir)
-	if err != nil {
-		return nil, fmt.Errorf("create output root: %w", err)
-	}
-	defer root.Close()
-	return prepareDecryptedSigningFilesInRoot(d, store, encryptedFiles, password, root)
-}
-
-func prepareDecryptedSigningFilesInRoot(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password string, root rootfs.Root) ([]decryptedSigningFile, error) {
-	decrypted, err := decryptAndValidateSigningFiles(d, store, encryptedFiles, password)
-	if err != nil {
-		return nil, err
-	}
-	if err := preflightSigningPullFilesInRoot(root, decrypted); err != nil {
-		return nil, err
-	}
-	return decrypted, nil
-}
-
 func decryptAndValidateSigningFiles(d *shared.Deps, store *signingpkg.GitStore, encryptedFiles []string, password string) ([]decryptedSigningFile, error) {
 	decrypted, activeIdentityPaths, err := loadAndValidateSigningFiles(d, store, encryptedFiles, password)
 	if err != nil {
@@ -1141,7 +1121,7 @@ func validateIdentityArtifactGraph(d *shared.Deps, files []decryptedSigningFile)
 		if err != nil || profileUUID != bindingUUID {
 			return nil, fmt.Errorf("identity context profile UUID does not match profile artifact")
 		}
-		if !profile.ExpirationDate.After(d.Now()) || !containsFold(profile.TeamIdentifier, binding.TeamID) {
+		if !profile.ExpirationDate.After(d.Now()) || !shared.ContainsFoldTrimmed(profile.TeamIdentifier, binding.TeamID) {
 			return nil, fmt.Errorf("identity context profile is expired or belongs to another team")
 		}
 		if !identityProfileTypeMatches(profile, binding.ProfileType) || !signingPullProfilePlatformMatches(profile, binding.ProfileType) {
@@ -1277,15 +1257,6 @@ func classifySigningFile(relPath string, plaintext []byte, metadata signingpkg.E
 
 func sanitizeRepoURLForOutput(raw string) string {
 	return signingpkg.RedactRepoURL(raw)
-}
-
-func writeDecryptedOutputFile(outDir, relPath string, plaintext []byte, sensitive bool) error {
-	root, err := rootfs.New(outDir)
-	if err != nil {
-		return fmt.Errorf("create output root: %w", err)
-	}
-	defer root.Close()
-	return writeDecryptedOutputFileInRoot(root, relPath, plaintext, sensitive)
 }
 
 func writeDecryptedOutputFileInRoot(root rootfs.Root, relPath string, plaintext []byte, sensitive bool) error {

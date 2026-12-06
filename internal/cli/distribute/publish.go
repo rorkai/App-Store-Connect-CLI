@@ -162,7 +162,7 @@ Examples:
 				if _, err := core.ValidatePublicBaseURL(*publicBaseURL); err != nil {
 					return d.UsageErrorf("--public-base-url: %v", err)
 				}
-				if flagWasSet(fs, "url-ttl") || flagWasSet(fs, "download-grace") || flagWasSet(fs, "download-endpoint") {
+				if shared.FlagProvided(fs, "url-ttl") || shared.FlagProvided(fs, "download-grace") || shared.FlagProvided(fs, "download-endpoint") {
 					return d.UsageErrorf("--url-ttl, --download-grace, and --download-endpoint are only valid with --access private")
 				}
 			} else if strings.TrimSpace(*publicBaseURL) != "" {
@@ -327,18 +327,6 @@ type artifactPaths struct {
 	linkPath      string
 	receiptExists bool
 	linkExists    bool
-}
-
-func preflightArtifactPaths(receiptPath, linkPath string) (artifactPaths, error) {
-	paths, err := inspectArtifactPaths(receiptPath, linkPath)
-	if err != nil {
-		return artifactPaths{}, err
-	}
-	if err := paths.preflightNew(); err != nil {
-		paths.close()
-		return artifactPaths{}, err
-	}
-	return paths, nil
 }
 
 func inspectArtifactPaths(receiptPath, linkPath string) (artifactPaths, error) {
@@ -1094,16 +1082,6 @@ func rejectAnchoredBundleContainedArtifacts(bundleRoot rootfs.Root, artifacts ar
 		}
 	}
 	return rejectBundleContainedArtifacts(bundleRoot, artifacts.receiptPath, artifacts.linkPath)
-}
-
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	found := false
-	fs.Visit(func(item *flag.Flag) {
-		if item.Name == name {
-			found = true
-		}
-	})
-	return found
 }
 
 func publishRows(receipt core.PublishReceipt, receiptPath, linkPath string) [][]string {

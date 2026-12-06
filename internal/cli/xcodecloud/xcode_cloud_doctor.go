@@ -63,13 +63,13 @@ Examples:
 			if *wait && *pollInterval <= 0 {
 				return d.UsageError("--poll-interval must be greater than 0")
 			}
-			if !*wait && flagProvided(fs, "poll-interval") {
+			if !*wait && shared.FlagProvided(fs, "poll-interval") {
 				return d.UsageError("--poll-interval requires --wait")
 			}
 			if *skipLogs && strings.TrimSpace(*saveLogs) != "" {
 				return d.UsageError("--save-logs and --skip-logs are mutually exclusive")
 			}
-			if flagProvided(fs, "save-logs") && strings.TrimSpace(*saveLogs) == "" {
+			if shared.FlagProvided(fs, "save-logs") && strings.TrimSpace(*saveLogs) == "" {
 				return d.UsageError("--save-logs must not be empty")
 			}
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
