@@ -240,6 +240,15 @@ func resolveIAPPriceSummary(
 		asc.WithIAPPriceScheduleManualPricesLimit(maxIncludedScheduleLimit),
 		asc.WithIAPPriceScheduleAutomaticPricesLimit(maxIncludedScheduleLimit),
 	)
+	if asc.IsNotFound(err) {
+		// Apple has no schedule for an IAP that was never priced: report it unpriced.
+		return iapPriceSummary{
+			ID:        iap.ID,
+			Name:      iap.Attributes.Name,
+			ProductID: iap.Attributes.ProductID,
+			Type:      iap.Attributes.InAppPurchaseType,
+		}, nil
+	}
 	if err != nil {
 		return iapPriceSummary{}, fmt.Errorf("fetch price schedule: %w", err)
 	}

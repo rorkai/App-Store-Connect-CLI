@@ -240,6 +240,68 @@ func TestIAPPricesTableOutput(t *testing.T) {
 	}
 }
 
+func TestIAPPricesAppSummaryReportsIAPWithoutPriceSchedule(t *testing.T) {
+	setupAuth(t)
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/app-1/inAppPurchasesV2", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[
+			{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Lifetime Unlock","productId":"com.example.lifetime","inAppPurchaseType":"NON_CONSUMABLE"}},
+			{"type":"inAppPurchases","id":"9000000002","attributes":{"name":"Draft Pack","productId":"com.example.draft","inAppPurchaseType":"CONSUMABLE"}}
+		],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/app-1/inAppPurchasesV2"}}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/iapPriceSchedule", "fields[inAppPurchasePriceSchedules]=baseTerritory,manualPrices,automaticPrices", "fields[inAppPurchasePrices]=startDate,endDate,manual,inAppPurchasePricePoint,territory", "fields[territories]=currency", "include=baseTerritory,manualPrices,automaticPrices", "limit[automaticPrices]=50", "limit[manualPrices]=50"),
+		asctest.JSON(http.StatusOK, `{
+			"data":{
+				"type":"inAppPurchasePriceSchedules",
+				"id":"schedule-1",
+				"relationships":{"baseTerritory":{"data":{"type":"territories","id":"USA"}}}
+			},
+			"included":[
+				{
+					"type":"inAppPurchasePrices",
+					"id":"iap-price-1",
+					"attributes":{"startDate":"2024-01-01","manual":true},
+					"relationships":{
+						"territory":{"data":{"type":"territories","id":"USA"}},
+						"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":"pp-1"}}
+					}
+				},
+				{"type":"territories","id":"USA","attributes":{"currency":"USD"}}
+			]
+		}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/pricePoints", "fields[inAppPurchasePricePoints]=customerPrice,proceeds,territory", "fields[territories]=currency", "filter[territory]=USA", "include=territory", "limit=8000"),
+		asctest.JSON(http.StatusOK, `{
+			"data":[{"type":"inAppPurchasePricePoints","id":"pp-1","attributes":{"customerPrice":"9.99","proceeds":"8.49"}}],
+			"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],
+			"links":{"next":""}
+		}`))
+	reg.Register(asctest.GET("/v2/inAppPurchases/9000000002/iapPriceSchedule", "fields[inAppPurchasePriceSchedules]=baseTerritory,manualPrices,automaticPrices", "fields[inAppPurchasePrices]=startDate,endDate,manual,inAppPurchasePricePoint,territory", "fields[territories]=currency", "include=baseTerritory,manualPrices,automaticPrices", "limit[automaticPrices]=50", "limit[manualPrices]=50"),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'inAppPurchasePriceSchedules' with id '9000000002'"}]}`))
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	stdout, stderr := captureOutput(t, func() {
+		if err := root.Parse([]string{"iap", "pricing", "summary", "--app", "app-1"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := root.Run(context.Background()); err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	})
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !strings.Contains(stdout, `"currentPrice":{"amount":"9.99","currency":"USD"}`) {
+		t.Fatalf("expected the priced IAP's current price in output, got %q", stdout)
+	}
+	if !strings.Contains(stdout, `{"id":"9000000002","name":"Draft Pack","productId":"com.example.draft","type":"CONSUMABLE"}`) {
+		t.Fatalf("expected the unpriced IAP without a price in output, got %q", stdout)
+	}
+}
+
 func TestIAPPricesFetchesAllScheduleEntriesWhenIncludedHitsLimit(t *testing.T) {
 	setupAuth(t)
 
