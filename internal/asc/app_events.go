@@ -70,13 +70,6 @@ const (
 	AppEventPurchaseRequirementIAPRequired      AppEventPurchaseRequirement = "IAP_REQUIRED"
 )
 
-// ValidAppEventPurchaseRequirements lists supported purchase requirement values.
-var ValidAppEventPurchaseRequirements = []string{
-	string(AppEventPurchaseRequirementNoCostAssociated),
-	string(AppEventPurchaseRequirementNoIAPRequired),
-	string(AppEventPurchaseRequirementIAPRequired),
-}
-
 // AppEventAssetType represents app event asset types.
 type AppEventAssetType string
 

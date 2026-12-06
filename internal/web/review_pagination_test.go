@@ -100,10 +100,11 @@ func TestReviewReadersFollowNextLinks(t *testing.T) {
 			page2:   `{"data": [{"id":"rej-2","type":"reviewRejections","attributes":{"reasons":[{"reasonCode":"4.0.0"}]}}]}`,
 			wantIDs: []string{"rej-1", "rej-2"},
 			collectIDs: func(client *Client) ([]string, error) {
-				got, err := client.ListReviewRejections(context.Background(), "thread-1")
+				payload, err := client.listReviewRejectionsPayload(context.Background(), "thread-1")
 				if err != nil {
 					return nil, err
 				}
+				got := decodeReviewRejections(payload.Data, payload.Included)
 				ids := make([]string, 0, len(got))
 				for _, item := range got {
 					ids = append(ids, item.ID)
@@ -224,7 +225,7 @@ func TestReviewReadersTerminateSelfReferentialNext(t *testing.T) {
 			path:   "/reviewRejections",
 			bodyID: "rej-1",
 			collectErr: func(client *Client) error {
-				_, err := client.ListReviewRejections(context.Background(), "thread-1")
+				_, err := client.listReviewRejectionsPayload(context.Background(), "thread-1")
 				return err
 			},
 		},
@@ -289,10 +290,11 @@ func TestReviewReadersFollowQueryOnlyNextLinks(t *testing.T) {
 	}))
 	defer server.Close()
 
-	got, err := testWebClient(server).ListReviewRejections(context.Background(), "thread-1")
+	payload, err := testWebClient(server).listReviewRejectionsPayload(context.Background(), "thread-1")
 	if err != nil {
-		t.Fatalf("ListReviewRejections() error = %v", err)
+		t.Fatalf("listReviewRejectionsPayload() error = %v", err)
 	}
+	got := decodeReviewRejections(payload.Data, payload.Included)
 	if requests != 2 {
 		t.Fatalf("expected 2 page requests, got %d", requests)
 	}

@@ -9,22 +9,8 @@ import (
 // DeliveryStatus describes fulfillment of an In-App Purchase.
 type DeliveryStatus string
 
-const (
-	DeliveryDelivered               DeliveryStatus = "DELIVERED"
-	DeliveryUndeliveredQualityIssue DeliveryStatus = "UNDELIVERED_QUALITY_ISSUE"
-	DeliveryUndeliveredWrongItem    DeliveryStatus = "UNDELIVERED_WRONG_ITEM"
-	DeliveryUndeliveredServerOutage DeliveryStatus = "UNDELIVERED_SERVER_OUTAGE"
-	DeliveryUndeliveredOther        DeliveryStatus = "UNDELIVERED_OTHER"
-)
-
 // RefundPreference supplies a preference; Apple decides the refund outcome.
 type RefundPreference string
-
-const (
-	RefundDecline       RefundPreference = "DECLINE"
-	RefundGrantFull     RefundPreference = "GRANT_FULL"
-	RefundGrantProrated RefundPreference = "GRANT_PRORATED"
-)
 
 // ConsumptionRequest is Apple's current v2 consumption request. A nil
 // ConsumptionPercentage omits it, as required for auto-renewable subscriptions.

@@ -44,7 +44,7 @@ func TestWaitForBuildProcessing_ReturnsValid(t *testing.T) {
 	synctest.Test(t, func(*testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		build, err = client.WaitForBuildProcessing(ctx, "build-1", 1*time.Millisecond)
+		build, err = client.WaitForBuildProcessingTo(ctx, nil, "build-1", 1*time.Millisecond)
 	})
 	if err != nil {
 		t.Fatalf("WaitForBuildProcessing() error: %v", err)
@@ -76,7 +76,7 @@ func TestWaitForBuildProcessing_InvalidReturnsError(t *testing.T) {
 	synctest.Test(t, func(*testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		build, err = client.WaitForBuildProcessing(ctx, "build-1", 1*time.Millisecond)
+		build, err = client.WaitForBuildProcessingTo(ctx, nil, "build-1", 1*time.Millisecond)
 	})
 	if err == nil {
 		t.Fatalf("expected error, got nil")
@@ -108,7 +108,7 @@ func TestWaitForBuildProcessing_FailedReturnsError(t *testing.T) {
 	synctest.Test(t, func(*testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		build, err = client.WaitForBuildProcessing(ctx, "build-1", 1*time.Millisecond)
+		build, err = client.WaitForBuildProcessingTo(ctx, nil, "build-1", 1*time.Millisecond)
 	})
 	if err == nil {
 		t.Fatalf("expected error, got nil")
@@ -148,7 +148,7 @@ func TestWaitForBuildProcessing_ToleratesTransientLookupFailures(t *testing.T) {
 
 	var build *BuildResponse
 	stderr := captureWaitStderr(t, func() {
-		build, err = client.WaitForBuildProcessing(context.Background(), "build-1", time.Millisecond)
+		build, err = client.WaitForBuildProcessingTo(context.Background(), nil, "build-1", time.Millisecond)
 	})
 	if err != nil {
 		t.Fatalf("WaitForBuildProcessing() error: %v", err)
@@ -203,7 +203,7 @@ func TestWaitForBuildProcessing_FailsAfterConsecutiveTransientLimit(t *testing.T
 	}
 
 	captureWaitStderr(t, func() {
-		_, err = client.WaitForBuildProcessing(context.Background(), "build-1", time.Millisecond)
+		_, err = client.WaitForBuildProcessingTo(context.Background(), nil, "build-1", time.Millisecond)
 	})
 	if err == nil {
 		t.Fatal("expected error once transient failures exceed the ceiling, got nil")

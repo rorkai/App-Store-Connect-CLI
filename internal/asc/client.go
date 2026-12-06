@@ -551,19 +551,16 @@ type BetaTesterAppDevice struct {
 type BetaInviteType string
 
 const (
-	BetaInviteTypeEmail      BetaInviteType = "EMAIL"
-	BetaInviteTypePublicLink BetaInviteType = "PUBLIC_LINK"
+	BetaInviteTypeEmail BetaInviteType = "EMAIL"
 )
 
 // BetaTesterState represents the invitation state for a beta tester.
 type BetaTesterState string
 
 const (
-	BetaTesterStateNotInvited BetaTesterState = "NOT_INVITED"
-	BetaTesterStateInvited    BetaTesterState = "INVITED"
-	BetaTesterStateAccepted   BetaTesterState = "ACCEPTED"
-	BetaTesterStateInstalled  BetaTesterState = "INSTALLED"
-	BetaTesterStateRevoked    BetaTesterState = "REVOKED"
+	BetaTesterStateInvited  BetaTesterState = "INVITED"
+	BetaTesterStateAccepted BetaTesterState = "ACCEPTED"
+	BetaTesterStateRevoked  BetaTesterState = "REVOKED"
 )
 
 // AppStoreVersionLocalizationUpdateData is the data portion of a version localization update request.

@@ -74,6 +74,6 @@ func CloudKitConsoleAppleID(flagValue string) string {
 	if appleID := envAppleID(); appleID != "" {
 		return appleID
 	}
-	appleID, _ := webcore.DefaultCachedAppleID()
+	appleID, _, _ := webcore.DefaultCachedAppleIDWithSource()
 	return strings.TrimSpace(appleID)
 }

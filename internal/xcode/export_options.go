@@ -69,14 +69,6 @@ var (
 	atomicWriteNewExportOptionsFileFn = atomicWriteNewExportOptionsFile
 )
 
-// DefaultExportOptionsPathForArchive returns the archive-adjacent default path
-// used when an explicit ExportOptions.plist was not supplied.
-func DefaultExportOptionsPathForArchive(archivePath string) string {
-	archivePath = normalizeDirectoryPath(archivePath)
-	extension := filepath.Ext(archivePath)
-	return strings.TrimSuffix(archivePath, extension) + "-ExportOptions.plist"
-}
-
 // UniqueExportOptionsPathForArchive returns a non-existing archive-adjacent
 // path suitable for implicit generation. The random suffix prevents an
 // implicit export from replacing a user-managed ExportOptions.plist.

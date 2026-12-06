@@ -1458,11 +1458,6 @@ func (project *structuredVersionProject) xcconfigConsumers(selectedIDs map[strin
 	return consumers, files, identities, uncertain, lexicalPaths, err
 }
 
-func (project *structuredVersionProject) signingXCConfigConsumers(selectedIDs map[string]bool, allowExternal bool) (map[string]map[string]bool, map[string][]string, map[string]string, bool, []string, []string, map[string][]string, bool, error) {
-	consumers, configFiles, identities, uncertain, protected, blocked, lexical, unauthorized, _, err := project.signingXCConfigConsumersWithOptionalMissing(selectedIDs, allowExternal)
-	return consumers, configFiles, identities, uncertain, protected, blocked, lexical, unauthorized, err
-}
-
 const signingPlanMaxMissingOptionalIncludes = 256
 
 func (project *structuredVersionProject) signingXCConfigConsumersWithOptionalMissing(selectedIDs map[string]bool, allowExternal bool) (map[string]map[string]bool, map[string][]string, map[string]string, bool, []string, []string, map[string][]string, bool, []string, error) {

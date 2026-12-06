@@ -8,15 +8,6 @@ import (
 // AppEncryptionDeclarationState represents the state of an encryption declaration.
 type AppEncryptionDeclarationState string
 
-const (
-	AppEncryptionDeclarationStateCreated  AppEncryptionDeclarationState = "CREATED"
-	AppEncryptionDeclarationStateInReview AppEncryptionDeclarationState = "IN_REVIEW"
-	AppEncryptionDeclarationStateApproved AppEncryptionDeclarationState = "APPROVED"
-	AppEncryptionDeclarationStateRejected AppEncryptionDeclarationState = "REJECTED"
-	AppEncryptionDeclarationStateInvalid  AppEncryptionDeclarationState = "INVALID"
-	AppEncryptionDeclarationStateExpired  AppEncryptionDeclarationState = "EXPIRED"
-)
-
 // AppEncryptionDeclarationAttributes describes encryption declaration attributes.
 type AppEncryptionDeclarationAttributes struct {
 	AppDescription                  string                        `json:"appDescription,omitempty"`

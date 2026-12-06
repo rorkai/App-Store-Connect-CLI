@@ -788,19 +788,6 @@ func openSigningResignTreeRoot(treeRoot string) (rootfs.Root, *os.Root, error) {
 	return root, opened, nil
 }
 
-func validateSigningResignSwiftSupport(ctx context.Context, treeRoot string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	owner, root, err := openSigningResignTreeRoot(treeRoot)
-	if err != nil {
-		return fmt.Errorf("open staging tree: %w", err)
-	}
-	defer root.Close()
-	defer owner.Close()
-	return validateSigningResignSwiftSupportRoot(ctx, treeRoot, root)
-}
-
 func validateSigningResignSwiftSupportRoot(ctx context.Context, treeRoot string, root *os.Root) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -911,23 +898,10 @@ func validateSigningResignSwiftSupportRoot(ctx context.Context, treeRoot string,
 	return nil
 }
 
-// validateSigningResignWatchKitSupport enforces the standard Watch
+// validateSigningResignWatchKitSupportRoot enforces the standard Watch
 // distribution layout: an optional WatchKitSupport2 directory containing
 // exactly the regular, non-symlink WK binary, whose Apple provenance is
 // verified before it is preserved.
-func validateSigningResignWatchKitSupport(ctx context.Context, treeRoot string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	owner, root, err := openSigningResignTreeRoot(treeRoot)
-	if err != nil {
-		return fmt.Errorf("open staging tree: %w", err)
-	}
-	defer root.Close()
-	defer owner.Close()
-	return validateSigningResignWatchKitSupportRoot(ctx, treeRoot, root)
-}
-
 func validateSigningResignWatchKitSupportRoot(ctx context.Context, treeRoot string, root *os.Root) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -1091,19 +1065,6 @@ func captureSigningResignPreservedInventoryRoot(ctx context.Context, root *os.Ro
 		return nil, nil
 	}
 	return combined, nil
-}
-
-func captureSigningResignSwiftSupportInventory(ctx context.Context, treeRoot string) ([]signingResignSwiftSupportEntry, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	owner, root, err := openSigningResignTreeRoot(treeRoot)
-	if err != nil {
-		return nil, fmt.Errorf("open staging tree: %w", err)
-	}
-	defer root.Close()
-	defer owner.Close()
-	return captureSigningResignSwiftSupportInventoryRoot(ctx, root)
 }
 
 func captureSigningResignSwiftSupportInventoryRoot(ctx context.Context, root *os.Root) ([]signingResignSwiftSupportEntry, error) {
@@ -1870,22 +1831,6 @@ func validateSigningResignSwiftSupportInventory(actual, expected []signingResign
 		return fmt.Errorf("re-signed IPA SwiftSupport inventory changed during repack")
 	}
 	return nil
-}
-
-func validateSigningResignPackedCodeInventory(ctx context.Context, packedTreePath, originalTreePath string, original signingResignPreparedTree) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	packedRoot, err := filepath.Abs(filepath.Clean(packedTreePath))
-	if err != nil {
-		return fmt.Errorf("resolve packed verification tree: %w", err)
-	}
-	root, err := os.OpenRoot(packedRoot)
-	if err != nil {
-		return fmt.Errorf("open packed verification tree: %w", err)
-	}
-	defer root.Close()
-	return validateSigningResignPackedCodeInventoryRoot(ctx, root, originalTreePath, original)
 }
 
 func validateSigningResignPackedCodeInventoryRoot(ctx context.Context, packedRoot *os.Root, originalTreePath string, original signingResignPreparedTree) error {

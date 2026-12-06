@@ -148,9 +148,6 @@ type GameCenterLeaderboardImageV2CreateData struct {
 	Relationships *GameCenterLeaderboardImageV2Relationships `json:"relationships"`
 }
 
-// GameCenterLeaderboardImagesResponse is the response from leaderboard image list endpoints.
-type GameCenterLeaderboardImagesResponse = Response[GameCenterLeaderboardImageAttributes]
-
 // GameCenterLeaderboardImageUploadResult represents CLI output for image uploads.
 type GameCenterLeaderboardImageUploadResult struct {
 	ID                 string `json:"id"`

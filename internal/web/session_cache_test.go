@@ -3450,8 +3450,8 @@ func TestClearLastSessionMarkerDefaultBackendIgnoresUnavailableKeychainFallback(
 		t.Fatalf("writeSessionToFile error: %v", err)
 	}
 
-	if err := clearLastSessionMarker(); err != nil {
-		t.Fatalf("clearLastSessionMarker error: %v", err)
+	if err := clearLastSessionMarkerUnlocked(); err != nil {
+		t.Fatalf("clearLastSessionMarkerUnlocked error: %v", err)
 	}
 
 	if _, ok, err := readLastKeyFromFile(); err != nil {
@@ -4111,8 +4111,8 @@ func TestBypassKeychainKeepsWebSessionsOutOfKeychain(t *testing.T) {
 	}
 	t.Cleanup(func() { sessionKeyringOpen = previousOpen })
 
-	if appleIDs, err := CachedSessionAppleIDs(); err != nil || len(appleIDs) != 0 {
-		t.Fatalf("CachedSessionAppleIDs() = %v, %v; want empty, nil", appleIDs, err)
+	if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, ErrNoCachedSession) {
+		t.Fatalf("DefaultCachedAppleIDWithSource() error = %v, want ErrNoCachedSession", err)
 	}
 	if err := DeleteAllSessions(); err != nil {
 		t.Fatalf("DeleteAllSessions() error: %v", err)

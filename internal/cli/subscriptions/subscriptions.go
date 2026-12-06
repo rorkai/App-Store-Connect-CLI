@@ -1158,10 +1158,6 @@ Examples:
 	}
 }
 
-func mergeSubscriptionPricesPlanType(next string, planType asc.SubscriptionPlanType) (string, error) {
-	return mergeSubscriptionPricesListFilters(next, planType, "")
-}
-
 func mergeSubscriptionPricesListFilters(next string, planType asc.SubscriptionPlanType, territory string) (string, error) {
 	return mergeSubscriptionPricesListQuery(next, planType, territory, nil, nil, nil, nil, nil)
 }

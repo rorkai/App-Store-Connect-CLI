@@ -38,21 +38,10 @@ func (e *AmbiguousCachedSessionError) Error() string {
 	return "multiple cached web sessions are available: " + strings.Join(e.AppleIDs, ", ")
 }
 
-// DefaultCachedAppleID returns the Apple ID of the only cached web session so
-// commands can omit --apple-id when there is nothing to choose between. It
-// reports ErrNoCachedSession when the cache is disabled or empty and an
-// *AmbiguousCachedSessionError listing every cached Apple ID when there are
-// several. Entries that predate stored Apple ID metadata cannot be selected by
-// name and are ignored.
-func DefaultCachedAppleID() (string, error) {
-	appleID, _, err := DefaultCachedAppleIDWithSource()
-	return appleID, err
-}
-
-// DefaultCachedAppleIDWithSource is DefaultCachedAppleID plus the backend that
-// supplied the selected account. The source prevents a fallback keychain
-// identity from being shadowed by an anonymous legacy file entry during the
-// immediately following session lookup.
+// DefaultCachedAppleIDWithSource returns the Apple ID of the only cached web
+// session plus the backend that supplied it. The source prevents a fallback
+// keychain identity from being shadowed by an anonymous legacy file entry
+// during the immediately following session lookup.
 func DefaultCachedAppleIDWithSource() (string, CachedSessionSource, error) {
 	selection := resolveBackendSelection()
 	sessions, source, err := listSessionsBySelectionWithSource(selection)
@@ -68,19 +57,6 @@ func DefaultCachedAppleIDWithSource() (string, CachedSessionSource, error) {
 	default:
 		return "", source, &AmbiguousCachedSessionError{AppleIDs: appleIDs}
 	}
-}
-
-// CachedSessionAppleIDs lists the Apple IDs of every cached web session in the
-// selected backend, sorted case-insensitively. Like the last-session lookup, an
-// automatic backend consults the keychain when the file cache has no usable
-// account identity.
-func CachedSessionAppleIDs() ([]string, error) {
-	selection := resolveBackendSelection()
-	sessions, _, err := listSessionsBySelectionWithSource(selection)
-	if err != nil {
-		return nil, err
-	}
-	return cachedSessionAppleIDs(sessions), nil
 }
 
 func cachedSessionAppleIDs(sessions []persistedSession) []string {

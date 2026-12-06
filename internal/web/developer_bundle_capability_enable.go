@@ -40,16 +40,6 @@ func setDeveloperCapabilitySettings(attributes json.RawMessage, settings []Bundl
 	return json.Marshal(values)
 }
 
-func developerCapabilityResourceSettingsApplied(capability developerResource, requested []BundleIDCapabilitySetting) bool {
-	var attributes struct {
-		Settings json.RawMessage `json:"settings"`
-	}
-	if err := json.Unmarshal(capability.Attributes, &attributes); err != nil {
-		return false
-	}
-	return requestedSettingsApplied(requested, attributes.Settings)
-}
-
 func verifyDeveloperBundleIDCapabilityGraph(payload developerBundleIDPatchRequest, after developerBundleIDResponse, skipCapability string) error {
 	var desired developerResourceRelationship
 	if err := json.Unmarshal(payload.Data.Relationships["bundleIdCapabilities"], &desired); err != nil {

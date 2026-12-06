@@ -965,24 +965,6 @@ type MigrateExportResult struct {
 	TotalFiles int      `json:"totalFiles"`
 }
 
-// readFastlaneMetadata reads metadata from a fastlane metadata directory.
-func readFastlaneMetadata(d *shared.Deps, metadataDir string) ([]FastlaneLocalization, error) {
-	localeDirs, _, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
-	if err != nil {
-		return nil, err
-	}
-	return readFastlaneMetadataFromLocaleDirs(d, metadataDir, localeDirs)
-}
-
-// readFastlaneAppInfoMetadata reads app-level metadata (name, subtitle) from fastlane structure.
-func readFastlaneAppInfoMetadata(d *shared.Deps, metadataDir string) ([]AppInfoFastlaneLocalization, error) {
-	localeDirs, _, err := scanFastlaneMetadataLocaleDirs(d, metadataDir)
-	if err != nil {
-		return nil, err
-	}
-	return readFastlaneAppInfoMetadataFromLocaleDirs(d, metadataDir, localeDirs)
-}
-
 // newMigrateContentRoot anchors metadata and screenshot reads for dir so
 // repository-controlled directories and files cannot redirect reads to local
 // secrets before they are published upstream. A directory inside the working

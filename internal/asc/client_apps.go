@@ -26,7 +26,6 @@ const (
 type SubscriptionStatusURLVersion string
 
 const (
-	SubscriptionStatusURLVersionV1 SubscriptionStatusURLVersion = "V1"
 	SubscriptionStatusURLVersionV2 SubscriptionStatusURLVersion = "V2"
 )
 

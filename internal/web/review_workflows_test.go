@@ -172,10 +172,11 @@ func TestListReviewRejectionsParsesReasons(t *testing.T) {
 	defer server.Close()
 
 	client := testWebClient(server)
-	rejections, err := client.ListReviewRejections(context.Background(), "thread-1")
+	payload, err := client.listReviewRejectionsPayload(context.Background(), "thread-1")
 	if err != nil {
-		t.Fatalf("ListReviewRejections() error = %v", err)
+		t.Fatalf("listReviewRejectionsPayload() error = %v", err)
 	}
+	rejections := decodeReviewRejections(payload.Data, payload.Included)
 	if len(rejections) != 1 {
 		t.Fatalf("expected one rejection, got %d", len(rejections))
 	}

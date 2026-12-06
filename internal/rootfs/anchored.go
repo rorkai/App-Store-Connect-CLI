@@ -75,17 +75,6 @@ func CheckContainedPath(path string) error {
 	return errors.Join(root.CheckContained(relative), root.Close())
 }
 
-// ChmodFile changes the mode of an existing regular file through the same
-// rooted traversal OpenFile uses. A symlinked final component, a symlink in any
-// component below the selected root, and any non-regular file are rejected.
-func ChmodFile(path string, mode os.FileMode) error {
-	root, relative, err := trustedAnchorFor(path)
-	if err != nil {
-		return err
-	}
-	return errors.Join(root.ChmodFile(relative, mode), root.Close())
-}
-
 // ChmodFileIfSame changes the mode of an existing regular file only when it
 // still has the identity captured in expected. This closes the gap for callers
 // that inspect a file before deciding whether its mode needs repair.

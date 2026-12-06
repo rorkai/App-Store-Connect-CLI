@@ -546,18 +546,6 @@ func entryExists(path string) bool {
 	return false
 }
 
-// planAgentsLink computes the updated AGENTS.md content without writing it.
-func planAgentsLink(root rootfs.Root, name string, relRef string) (string, bool, error) {
-	data, found, err := root.ReadFileOptional(name)
-	if err != nil {
-		return "", false, err
-	}
-	if !found {
-		return "", false, nil
-	}
-	return planAgentsLinkContent(string(data), relRef)
-}
-
 func planAgentsLinkContent(content string, relRef string) (string, bool, error) {
 	desiredLine := fmt.Sprintf("See `%s` for the command catalog and workflows.", relRef)
 
@@ -589,18 +577,6 @@ func planAgentsLinkContent(content string, relRef string) (string, bool, error) 
 
 	section := fmt.Sprintf("## asc cli reference\n\n%s", desiredLine)
 	return plannedContent(content, appendSection(content, section))
-}
-
-// planClaudeLink computes the updated CLAUDE.md content without writing it.
-func planClaudeLink(root rootfs.Root, name string, relRef string) (string, bool, error) {
-	data, found, err := root.ReadFileOptional(name)
-	if err != nil {
-		return "", false, err
-	}
-	if !found {
-		return "", false, nil
-	}
-	return planClaudeLinkContent(string(data), relRef)
 }
 
 func planClaudeLinkContent(content string, relRef string) (string, bool, error) {

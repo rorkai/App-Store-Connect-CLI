@@ -12,17 +12,10 @@ type NominationType string
 const (
 	NominationTypeAppLaunch       NominationType = "APP_LAUNCH"
 	NominationTypeAppEnhancements NominationType = "APP_ENHANCEMENTS"
-	NominationTypeNewContent      NominationType = "NEW_CONTENT"
 )
 
 // NominationState represents the state of a nomination.
 type NominationState string
-
-const (
-	NominationStateDraft     NominationState = "DRAFT"
-	NominationStateSubmitted NominationState = "SUBMITTED"
-	NominationStateArchived  NominationState = "ARCHIVED"
-)
 
 // NominationAttributes describes a featuring nomination.
 type NominationAttributes struct {

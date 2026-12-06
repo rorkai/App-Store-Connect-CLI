@@ -209,25 +209,6 @@ func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, gr
 	})
 }
 
-func resolveBuildBetaGroupsFromList(inputGroups []string, groups *asc.BetaGroupsResponse, skipInternal bool) ([]resolvedBuildBetaGroup, error) {
-	return shared.ResolveBetaGroupsFromList(inputGroups, groups, shared.ResolveBetaGroupsOptions{
-		SkipInternal:            skipInternal,
-		IncludeSkipInternalHint: true,
-	})
-}
-
-func resolveBuildBetaGroupIDsFromList(inputGroups []string, groups *asc.BetaGroupsResponse, skipInternal bool) ([]string, error) {
-	resolvedGroups, err := resolveBuildBetaGroupsFromList(inputGroups, groups, skipInternal)
-	if err != nil {
-		return nil, err
-	}
-	resolvedIDs := make([]string, 0, len(resolvedGroups))
-	for _, group := range resolvedGroups {
-		resolvedIDs = append(resolvedIDs, group.ID)
-	}
-	return resolvedIDs, nil
-}
-
 // newBuildsUpdateCommand returns the builds update subcommand.
 func newBuildsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("builds update", flag.ExitOnError)

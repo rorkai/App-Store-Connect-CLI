@@ -435,23 +435,6 @@ func signingConfigurationInheritedEntitlementValues(
 	}
 }
 
-// signingXCConfigEntitlementAssignmentCandidates returns the assignments that
-// can still contribute to CODE_SIGN_ENTITLEMENTS when effective resolution is
-// uncertain. It uses the configuration-scoped resolver's event traversal and
-// rooted read/stat/identity callbacks; it does not replay a global path list or
-// implement a second include walker.
-func signingXCConfigEntitlementAssignmentCandidates(
-	configuration *versionConfiguration,
-	files []string,
-	resolver *signingSettingResolver,
-	base xcconfigResolvedValue,
-) (map[string]map[int]bool, []string, error) {
-	candidates, composed, _, err := signingXCConfigEntitlementAssignmentCandidatesWithExpansions(
-		configuration, files, resolver, base,
-	)
-	return candidates, composed, err
-}
-
 func signingXCConfigEntitlementAssignmentCandidatesWithExpansions(
 	configuration *versionConfiguration,
 	files []string,
