@@ -14,7 +14,7 @@ func TestFetchSubscriptionPriceDeriveCandidatesBatchesTerritoriesAndPaginates(t 
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	calls := 0
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		switch calls {
 		case 1:
@@ -56,7 +56,7 @@ func TestFetchSubscriptionPriceDeriveCandidatesBatchesTerritoriesAndPaginates(t 
 func TestFetchSubscriptionPriceDeriveCandidatesRequiresTerritoryRelationship(t *testing.T) {
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
 		return resolvedPricesJSONResponse(`{"data":[{"type":"subscriptionPricePoints","id":"pp-89","attributes":{"customerPrice":"89"}}],"links":{}}`), nil
 	})
 	client, err := asc.NewClientFromPEM("KEY123", "issuer", introImportTestPrivateKeyPEM(t))

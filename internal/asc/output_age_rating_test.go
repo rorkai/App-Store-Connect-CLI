@@ -6,32 +6,6 @@ import (
 	"testing"
 )
 
-func TestPrintTableAgeRatingIncludesSocialMediaFields(t *testing.T) {
-	gracNumber := "CC-2026-123"
-	socialMedia := true
-	ageRestricted := false
-	resp := &AgeRatingDeclarationResponse{
-		Data: Resource[AgeRatingDeclarationAttributes]{
-			ID:   "age-441",
-			Type: ResourceTypeAgeRatingDeclarations,
-			Attributes: AgeRatingDeclarationAttributes{
-				SharedLocation:                 &socialMedia,
-				DatingAndRelationships:         &ageRestricted,
-				SocialMedia:                    &NullableBool{Value: &socialMedia},
-				GracRatingClassificationNumber: &NullableString{Value: &gracNumber},
-				SocialMediaAgeRestricted:       &NullableBool{Value: &ageRestricted},
-			},
-		},
-	}
-
-	output := captureStdout(t, func() error { return PrintTable(resp) })
-	for _, want := range []string{"Shared Location", "Dating and Relationships", "Social Media", "Social Media Age Restricted", "true", "false", "GRAC Rating Classification Number", gracNumber} {
-		if !strings.Contains(output, want) {
-			t.Fatalf("expected table output to contain %q, got %q", want, output)
-		}
-	}
-}
-
 func TestAgeRatingAuditResultRows(t *testing.T) {
 	result := &AgeRatingAuditResult{
 		Apps: []AgeRatingAuditRow{
@@ -95,5 +69,31 @@ func TestAgeRatingAuditResultRows(t *testing.T) {
 	ensureOutputRegistryPopulated()
 	if !isRegistryTypeRegistered(typeForPtr[AgeRatingAuditResult]()) {
 		t.Fatal("AgeRatingAuditResult is not registered with the output renderer")
+	}
+}
+
+func TestPrintTableAgeRatingIncludesSocialMediaFields(t *testing.T) {
+	gracNumber := "CC-2026-123"
+	socialMedia := true
+	ageRestricted := false
+	resp := &AgeRatingDeclarationResponse{
+		Data: Resource[AgeRatingDeclarationAttributes]{
+			ID:   "age-441",
+			Type: ResourceTypeAgeRatingDeclarations,
+			Attributes: AgeRatingDeclarationAttributes{
+				SharedLocation:                 &socialMedia,
+				DatingAndRelationships:         &ageRestricted,
+				SocialMedia:                    &NullableBool{Value: &socialMedia},
+				GracRatingClassificationNumber: &NullableString{Value: &gracNumber},
+				SocialMediaAgeRestricted:       &NullableBool{Value: &ageRestricted},
+			},
+		},
+	}
+
+	output := captureStdout(t, func() error { return PrintTable(resp) })
+	for _, want := range []string{"Shared Location", "Dating and Relationships", "Social Media", "Social Media Age Restricted", "true", "false", "GRAC Rating Classification Number", gracNumber} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("expected table output to contain %q, got %q", want, output)
+		}
 	}
 }

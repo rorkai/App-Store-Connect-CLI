@@ -8,34 +8,6 @@ import (
 	"testing"
 )
 
-func TestGetPassTypeIDs_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/passTypeIds" {
-			t.Fatalf("expected path /v1/passTypeIds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[identifier]") != "pass.com.example" {
-			t.Fatalf("expected filter[identifier]=pass.com.example, got %q", values.Get("filter[identifier]"))
-		}
-		if values.Get("filter[name]") != "Wallet" {
-			t.Fatalf("expected filter[name]=Wallet, got %q", values.Get("filter[name]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetPassTypeIDs(
-		context.Background(),
-		WithPassTypeIDsFilterIdentifier("pass.com.example"),
-		WithPassTypeIDsFilterName("Wallet"),
-	); err != nil {
-		t.Fatalf("GetPassTypeIDs() error: %v", err)
-	}
-}
-
 func TestGetPassTypeIDs_WithFieldsIncludeSort(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":[]}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -75,23 +47,6 @@ func TestGetPassTypeIDs_WithFieldsIncludeSort(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("GetPassTypeIDs() error: %v", err)
-	}
-}
-
-func TestGetPassTypeID_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/passTypeIds/p1" {
-			t.Fatalf("expected path /v1/passTypeIds/p1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetPassTypeID(context.Background(), "p1"); err != nil {
-		t.Fatalf("GetPassTypeID() error: %v", err)
 	}
 }
 
@@ -206,26 +161,6 @@ func TestUpdatePassTypeID_SendsRequest(t *testing.T) {
 	}
 }
 
-func TestGetPassTypeIDCertificates_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"certificates","id":"c1","attributes":{"name":"Cert","certificateType":"APPLE_PAY"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/passTypeIds/p1/certificates" {
-			t.Fatalf("expected path /v1/passTypeIds/p1/certificates, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetPassTypeIDCertificates(context.Background(), "p1", Limit[PassTypeIDCertificatesOption](10)); err != nil {
-		t.Fatalf("GetPassTypeIDCertificates() error: %v", err)
-	}
-}
-
 func TestGetPassTypeIDCertificates_WithFilters(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":[]}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -273,22 +208,44 @@ func TestGetPassTypeIDCertificates_WithFilters(t *testing.T) {
 	}
 }
 
-func TestGetPassTypeIDCertificatesRelationships_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"certificates","id":"c1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/passTypeIds/p1/relationships/certificates" {
-			t.Fatalf("expected path /v1/passTypeIds/p1/relationships/certificates, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetPassTypeIDCertificatesRelationships(context.Background(), "p1", Limit[LinkagesOption](5)); err != nil {
-		t.Fatalf("GetPassTypeIDCertificatesRelationships() error: %v", err)
-	}
+func TestPassTypeIDsGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetPassTypeIDs_WithFilters",
+			path: "/v1/passTypeIds",
+			query: map[string]string{
+				"filter[identifier]": "pass.com.example",
+				"filter[name]":       "Wallet",
+			},
+			body: `{"data":[{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeIDs(ctx, WithPassTypeIDsFilterIdentifier("pass.com.example"), WithPassTypeIDsFilterName("Wallet")))
+			},
+		},
+		{
+			name: "TestGetPassTypeID_SendsRequest",
+			path: "/v1/passTypeIds/p1",
+			body: `{"data":{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}}`,
+			call: func(c *Client) error { return discardResult(c.GetPassTypeID(ctx, "p1")) },
+		},
+		{
+			name:  "TestGetPassTypeIDCertificates_SendsRequest",
+			path:  "/v1/passTypeIds/p1/certificates",
+			query: map[string]string{"limit": "10"},
+			body:  `{"data":[{"type":"certificates","id":"c1","attributes":{"name":"Cert","certificateType":"APPLE_PAY"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeIDCertificates(ctx, "p1", Limit[PassTypeIDCertificatesOption](10)))
+			},
+		},
+		{
+			name:  "TestGetPassTypeIDCertificatesRelationships_SendsRequest",
+			path:  "/v1/passTypeIds/p1/relationships/certificates",
+			query: map[string]string{"limit": "5"},
+			body:  `{"data":[{"type":"certificates","id":"c1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeIDCertificatesRelationships(ctx, "p1", Limit[LinkagesOption](5)))
+			},
+		},
+	})
 }

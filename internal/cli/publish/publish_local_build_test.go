@@ -736,7 +736,7 @@ func TestPublishTestFlightLocalBuildTableIncludesArchiveAndExportSections(t *tes
 	stubPublishCommandSeams(t)
 	stubPublishArchiveAndExport()
 	stubPublishIPAUpload(asc.BuildProcessingStateValid)
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if err := req.Context().Err(); err != nil {
 			t.Fatalf("expected healthy post-upload request context, got %v", err)
 		}
@@ -1098,7 +1098,7 @@ func TestPublishAppStoreMetadataDirAppliesAfterEnsureVersionBeforeAttach(t *test
 		return nil, nil
 	}
 
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
 			sequence = append(sequence, "ensure_version")
@@ -1155,7 +1155,7 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 
 	metadataDir := t.TempDir()
 	writePublishVersionMetadataFixture(t, metadataDir, "1.2.3")
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet || req.URL.Path != "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
 			t.Fatalf("unexpected input validation request: %s %s", req.Method, req.URL.Path)
 		}
@@ -1191,7 +1191,7 @@ func TestPublishAppStoreMetadataInputFailureUsesUsageExit(t *testing.T) {
 		return nil, inputErr
 	}
 
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions" {
 			return publishCommandJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}]}`)
 		}
@@ -1245,7 +1245,7 @@ func TestPublishAppStoreRefreshesVersionContextAfterProcessingWait(t *testing.T)
 		}}, nil
 	}
 
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
 			deadline, ok := req.Context().Deadline()
@@ -1459,7 +1459,7 @@ func scriptPublishRequests(t *testing.T, requests ...publishRequest) *int {
 
 	fixture := handlertest.New(t)
 	count := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		count++
 		if count > len(requests) {
 			return nil, fixture.Errorf("unexpected request %d: %s %s", count, req.Method, req.URL.String())
@@ -1666,12 +1666,6 @@ func newPublishTestFileInfo(t *testing.T) (os.FileInfo, error) {
 	return os.Stat(path)
 }
 
-type publishCommandRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn publishCommandRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func publishCommandJSONResponse(statusCode int, body string) (*http.Response, error) {
 	return &http.Response{
 		Status:     fmt.Sprintf("%d %s", statusCode, http.StatusText(statusCode)),
@@ -1696,7 +1690,7 @@ func TestPublishBuildProcessingWaitIncludesProcessingDetails(t *testing.T) {
 		return "ITMS-90000: processing details", nil
 	}))
 
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Path {
 		case "/v1/builds/build-1":
 			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"FAILED"}}}`)

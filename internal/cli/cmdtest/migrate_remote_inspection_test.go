@@ -154,27 +154,27 @@ func TestMigrateImportRemoteInspectionStoreAssets(t *testing.T) {
 						if scenario == "wrong owner" {
 							owner = "OTHER_APP"
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":%q}}}}}`, owner)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":%q}}}}}`, owner)), nil
 					case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
 						if scenario == "missing experience" {
-							return migrateJSONResponse(200, `{"data":null}`), nil
+							return cloudKitJSONResponse(200, `{"data":null}`), nil
 						}
 						if scenario == "read failure" {
-							return migrateJSONResponse(400, `{"errors":[{"status":"400","code":"READ_FAILED","detail":"asset inspection failed"}]}`), nil
+							return cloudKitJSONResponse(400, `{"errors":[{"status":"400","code":"READ_FAILED","detail":"asset inspection failed"}]}`), nil
 						}
 						action := "PLAY"
 						if scenario == "changed" {
 							action = "OPEN"
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":%q}}}`, action)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":%q}}}`, action)), nil
 					case "/v1/apps/APP_ID/appClips":
-						return migrateJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
 					case "/v1/appClipDefaultExperiences/EXP/appClipDefaultExperienceLocalizations":
 						subtitle := "Clip subtitle"
 						if scenario == "changed" {
 							subtitle = "Old subtitle"
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":%q}}]}`, subtitle)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":%q}}]}`, subtitle)), nil
 					case "/v1/appClipDefaultExperienceLocalizations/CLIP_LOC/appClipHeaderImage":
 						checksum := headerChecksum
 						asset := ""
@@ -185,19 +185,19 @@ func TestMigrateImportRemoteInspectionStoreAssets(t *testing.T) {
 							checksum = "original upload"
 							asset = `,"imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}`
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":%q%s}}}`, checksum, asset)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":%q%s}}}`, checksum, asset)), nil
 					case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 						if scenario == "missing preview locale" {
-							return migrateJSONResponse(200, `{"data":[]}`), nil
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
 						}
-						return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
 					case "/v1/appStoreVersionLocalizations/LOC/appPreviewSets":
 						if scenario == "missing preview set" {
-							return migrateJSONResponse(200, `{"data":[]}`), nil
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
 						}
-						return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 					case "/v1/appPreviewSets/SET/relationships/appPreviews":
-						return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
 					case "/v1/appPreviewSets/SET/appPreviews":
 						frame := "00:00:02.000"
 						if scenario == "changed" {
@@ -209,7 +209,7 @@ func TestMigrateImportRemoteInspectionStoreAssets(t *testing.T) {
 							checksum = "original upload"
 							url = `,"videoUrl":"https://media.example/preview.mp4"`
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","sourceFileChecksum":%q,"previewFrameTimeCode":%q%s}}]}`, checksum, frame, url)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","sourceFileChecksum":%q,"previewFrameTimeCode":%q%s}}]}`, checksum, frame, url)), nil
 					default:
 						return nil, fmt.Errorf("unexpected request: %s", req.URL.Path)
 					}

@@ -27,13 +27,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
-type pricesDeleteRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f pricesDeleteRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
-	return f(r)
-}
-
-func newPricesDeleteTestClient(t *testing.T, rt pricesDeleteRoundTripFunc) *asc.Client {
+func newPricesDeleteTestClient(t *testing.T, rt introImportRoundTripFunc) *asc.Client {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

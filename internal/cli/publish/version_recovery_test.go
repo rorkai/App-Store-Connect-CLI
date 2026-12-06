@@ -19,7 +19,7 @@ func TestFindOrCreatePublishAppStoreVersionUsesFreshCreateDeadline(t *testing.T)
 	t.Setenv("ASC_TIMEOUT", "500ms")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
 			deadline, ok := req.Context().Deadline()
@@ -59,7 +59,7 @@ func TestFindOrCreatePublishAppStoreVersionReadsTwiceBeforeReplay(t *testing.T) 
 	sequence := make([]string, 0, 5)
 	reads := 0
 	creates := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
 			reads++
@@ -94,7 +94,7 @@ func TestFindOrCreatePublishAppStoreVersionReconcilesAmbiguousCreate(t *testing.
 
 	reads := 0
 	creates := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
 			reads++
@@ -123,7 +123,7 @@ func TestFindOrCreatePublishAppStoreVersionReconcilesAmbiguousCreate(t *testing.
 
 func TestFindOrCreatePublishAppStoreVersionReturnsNormalizedExistingMatch(t *testing.T) {
 	requests := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		if req.Method != http.MethodGet || req.URL.Path != "/v1/apps/app-1/appStoreVersions" {
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
@@ -145,7 +145,7 @@ func TestFindOrCreatePublishAppStoreVersionReturnsNormalizedExistingMatch(t *tes
 }
 
 func TestFindOrCreatePublishAppStoreVersionRejectsMultipleExactMatches(t *testing.T) {
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet {
 			return nil, fmt.Errorf("unexpected mutation: %s %s", req.Method, req.URL.RequestURI())
 		}
@@ -161,7 +161,7 @@ func TestFindOrCreatePublishAppStoreVersionRejectsMultipleExactMatches(t *testin
 
 func TestFindOrCreatePublishAppStoreVersionRejectsSingleIncompleteMatch(t *testing.T) {
 	requests := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		if req.Method != http.MethodGet {
 			return nil, fmt.Errorf("unexpected mutation: %s %s", req.Method, req.URL.RequestURI())
@@ -182,7 +182,7 @@ func TestFindOrCreatePublishAppStoreVersionRejectsSingleIncompleteMatch(t *testi
 func TestFindOrCreatePublishAppStoreVersionPreservesNonTransientCreateError(t *testing.T) {
 	reads := 0
 	creates := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.Method {
 		case http.MethodGet:
 			reads++
@@ -209,7 +209,7 @@ func TestFindOrCreatePublishAppStoreVersionPreservesNonTransientCreateError(t *t
 func TestFindOrCreatePublishAppStoreVersionExplainsRefusedCreate(t *testing.T) {
 	fixture := handlertest.New(t)
 	creates := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions" && req.URL.Query().Has("filter[versionString]"):
 			return publishCommandJSONResponse(http.StatusOK, `{"data":[]}`)
@@ -244,7 +244,7 @@ func TestFindOrCreatePublishAppStoreVersionExplainsRefusedCreate(t *testing.T) {
 func TestFindOrCreatePublishAppStoreVersionSkipsDiagnosticsAfterFailedReadBack(t *testing.T) {
 	fixture := handlertest.New(t)
 	lookups := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions" && req.URL.Query().Has("filter[versionString]"):
 			lookups++

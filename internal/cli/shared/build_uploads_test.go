@@ -20,13 +20,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-type buildUploadsRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn buildUploadsRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
-func newBuildUploadsTestClient(t *testing.T, transport buildUploadsRoundTripFunc) *asc.Client {
+func newBuildUploadsTestClient(t *testing.T, transport appResolutionRoundTripFunc) *asc.Client {
 	t.Helper()
 
 	keyPath := filepath.Join(t.TempDir(), "key.p8")
@@ -50,7 +44,7 @@ func newBuildUploadsServerTestClient(t *testing.T, server *httptest.Server) *asc
 
 	httpClient := server.Client()
 	serverTransport := httpClient.Transport
-	httpClient.Transport = buildUploadsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	httpClient.Transport = appResolutionRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		routedReq := req.Clone(req.Context())
 		routedURL := *req.URL
 		routedURL.Scheme = serverURL.Scheme

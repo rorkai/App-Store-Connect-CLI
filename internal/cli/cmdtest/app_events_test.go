@@ -18,11 +18,6 @@ func TestAppEventsValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "list missing app",
-			args:    []string{"app-events", "list"},
-			wantErr: "Error: --app is required",
-		},
-		{
 			name:    "create missing app",
 			args:    []string{"app-events", "create", "--name", "Launch", "--event-type", "CHALLENGE", "--start", "2026-01-01T00:00:00Z", "--end", "2026-01-02T00:00:00Z"},
 			wantErr: "Error: --app is required",

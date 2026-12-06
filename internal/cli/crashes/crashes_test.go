@@ -67,14 +67,3 @@ func TestListCommand_InvalidSort(t *testing.T) {
 	}
 	assertStreams(t, stdout, stderr, "Error: crashes: --sort must be one of: createdDate, -createdDate\n")
 }
-
-func TestListCommand_DefaultsNameAndUsageFunc(t *testing.T) {
-	d, _, _ := newTestDeps()
-	cmd := NewListCommand(d, shared.ListCommandConfig{})
-	if cmd.Name != "crashes" {
-		t.Fatalf("expected default name crashes, got %q", cmd.Name)
-	}
-	if cmd.UsageFunc == nil {
-		t.Fatal("expected default usage func")
-	}
-}

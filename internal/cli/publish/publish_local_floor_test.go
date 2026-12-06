@@ -76,7 +76,7 @@ func TestPublishBuildNumberFloorCombinesRemoteHistory(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
-			swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				requests++
 				if req.Method != http.MethodGet {
 					t.Fatalf("unexpected mutation: %s", req.Method)

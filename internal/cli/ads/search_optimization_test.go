@@ -14,12 +14,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 )
 
-type searchOptimizationRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn searchOptimizationRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
-	return fn(request)
-}
-
 func TestFetchSearchOptimizationDataUsesOfficialEndpointsAndPreservesPartialFailures(t *testing.T) {
 	var mu sync.Mutex
 	requests := make(map[string]int)
@@ -675,7 +669,7 @@ func TestExecuteOptimizationQueryAppliesRequestTimeout(t *testing.T) {
 	deadlinePresent := false
 	client, err := appleads.NewClient(
 		appleads.Credentials{AccessToken: "token", AdAccountID: "account-1"},
-		appleads.WithHTTPClient(&http.Client{Transport: searchOptimizationRoundTripFunc(func(request *http.Request) (*http.Response, error) {
+		appleads.WithHTTPClient(&http.Client{Transport: platformRoundTripFunc(func(request *http.Request) (*http.Response, error) {
 			_, deadlinePresent = request.Context().Deadline()
 			return &http.Response{
 				StatusCode: http.StatusOK,

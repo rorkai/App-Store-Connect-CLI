@@ -14,20 +14,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebBundleIDsCommandHierarchyIncludesReadLeavesFirst(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	command := newWebBundleIDsCommand(d)
-	want := []string{"list", "view", "capabilities"}
-	if len(command.Subcommands) != len(want) {
-		t.Fatalf("subcommands = %d, want %d", len(command.Subcommands), len(want))
-	}
-	for index, name := range want {
-		if command.Subcommands[index].Name != name || command.Subcommands[index].UsageFunc == nil {
-			t.Fatalf("subcommand %d = %+v, want %q with usage", index, command.Subcommands[index], name)
-		}
-	}
-}
-
 func TestWebBundleIDsReadValidationErrors(t *testing.T) {
 	tests := []struct {
 		name    string

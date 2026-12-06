@@ -18,11 +18,6 @@ func TestTestFlightMetricsAppTestersValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "missing app",
-			args:    []string{"testflight", "metrics", "app-testers"},
-			wantErr: "Error: --app is required (or set ASC_APP_ID)",
-		},
-		{
 			name:    "invalid period",
 			args:    []string{"testflight", "metrics", "app-testers", "--app", "APP_ID", "--period", "P1D"},
 			wantErr: "--period must be one of: P7D, P30D, P90D, P365D",

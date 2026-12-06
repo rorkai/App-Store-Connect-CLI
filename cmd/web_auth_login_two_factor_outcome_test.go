@@ -18,12 +18,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-type webTwoFactorRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn webTwoFactorRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -135,7 +129,7 @@ func TestRunWebAuthLoginFailuresAreClassified(t *testing.T) {
 			if err != nil {
 				t.Fatalf("cookiejar.New() error: %v", err)
 			}
-			client := &http.Client{Jar: jar, Transport: webTwoFactorRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			client := &http.Client{Jar: jar, Transport: metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				appleRequests++
 				status, body := http.StatusOK, `{"trustedDevices":[{}],"securityCode":{"length":6}}`
 				switch {

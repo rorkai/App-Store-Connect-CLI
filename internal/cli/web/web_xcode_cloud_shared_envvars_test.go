@@ -13,41 +13,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestSharedEnvVarsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebXcodeCloudCommand(d)
-	envVarsCmd := findSub(cmd, "env-vars")
-	if envVarsCmd == nil {
-		t.Fatal("expected 'env-vars' subcommand")
-	}
-	sharedCmd := findSub(envVarsCmd, "shared")
-	if sharedCmd == nil {
-		t.Fatal("expected 'shared' subcommand under env-vars")
-		return
-	}
-	if len(sharedCmd.Subcommands) != 3 {
-		t.Fatalf("expected 3 subcommands (list, set, delete), got %d", len(sharedCmd.Subcommands))
-	}
-	names := map[string]bool{}
-	for _, sub := range sharedCmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, name := range []string{"list", "set", "delete"} {
-		if !names[name] {
-			t.Fatalf("expected %q subcommand", name)
-		}
-	}
-}
-
-func TestSharedEnvVarsGroupReturnsErrHelp(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudEnvVarsSharedCommand(d)
-	err := cmd.Exec(context.Background(), nil)
-	if !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected flag.ErrHelp, got %v", err)
-	}
-}
-
 func TestSharedEnvVarsList_EmptyList(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })
@@ -829,5 +794,14 @@ func TestSharedEnvVarsSetWithWorkflowIDs(t *testing.T) {
 	// Verify PUT body contains workflow IDs
 	if !strings.Contains(string(putBody), "wf-1") || !strings.Contains(string(putBody), "wf-2") {
 		t.Fatalf("expected workflow IDs in PUT body, got %q", string(putBody))
+	}
+}
+
+func TestSharedEnvVarsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudEnvVarsSharedCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
 }

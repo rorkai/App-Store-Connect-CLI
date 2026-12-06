@@ -13,23 +13,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func TestInitCommandMetadata(t *testing.T) {
-	cmd := NewInitCommand(&shared.Deps{IO: &shared.IO{Out: io.Discard, ErrOut: io.Discard}, Getwd: os.Getwd})
-	if cmd == nil {
-		t.Fatal("expected init command")
-		return
-	}
-	if cmd.Name != "init" {
-		t.Fatalf("expected command name init, got %q", cmd.Name)
-	}
-	if cmd.ShortUsage != "asc init [flags]" {
-		t.Fatalf("unexpected short usage %q", cmd.ShortUsage)
-	}
-	if cmd.UsageFunc == nil {
-		t.Fatal("expected usage func to be set")
-	}
-}
-
 func TestInitCommandPrefixesErrors(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {

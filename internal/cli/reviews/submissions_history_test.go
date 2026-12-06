@@ -146,12 +146,6 @@ func TestReviewHistoryCommand_InvalidState(t *testing.T) {
 	}
 }
 
-type testRoundTripper func(*http.Request) (*http.Response, error)
-
-func (fn testRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func testJSONResponse(status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
@@ -219,7 +213,7 @@ func makeSubmissionVersionContexts(entries ...struct {
 }
 
 func TestEnrichSubmissions_HappyPath(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		path := req.URL.Path
 		switch path {
 		case "/v1/reviewSubmissions/sub-1/items":
@@ -287,7 +281,7 @@ func TestEnrichSubmissions_HappyPath(t *testing.T) {
 }
 
 func TestEnrichSubmissions_EmptySubmissions(t *testing.T) {
-	client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		t.Fatal("no API calls expected for empty submissions")
 		return nil, nil
 	}))
@@ -344,7 +338,7 @@ func TestSubmissionVersionContexts_FromIncluded(t *testing.T) {
 }
 
 func TestFetchReviewSubmissions_PaginateDetectsRepeatedNextURL(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path != "/v1/apps/app-1/reviewSubmissions" {
 			return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
 		}
@@ -404,7 +398,7 @@ func TestFetchReviewSubmissions_PaginateDetectsRepeatedNextURL(t *testing.T) {
 }
 
 func TestFetchReviewSubmissions_PaginateAnnotatesIncludedParseErrorWithPage(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path != "/v1/apps/app-1/reviewSubmissions" {
 			return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
 		}
@@ -470,7 +464,7 @@ func TestFetchReviewSubmissions_PaginateAnnotatesIncludedParseErrorWithPage(t *t
 }
 
 func TestEnrichSubmissions_VersionFilter(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		path := req.URL.Path
 		switch path {
 		case "/v1/reviewSubmissions/sub-1/items":
@@ -512,7 +506,7 @@ func TestEnrichSubmissions_VersionFilter(t *testing.T) {
 }
 
 func TestEnrichSubmissions_NoItems(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/v1/reviewSubmissions/sub-1/items" {
 			return testJSONResponse(200, `{
 				"data": [],
@@ -545,7 +539,7 @@ func TestEnrichSubmissions_NoItems(t *testing.T) {
 }
 
 func TestEnrichSubmissions_ItemWithoutVersionRelationship(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/v1/reviewSubmissions/sub-1/items" {
 			return testJSONResponse(200, `{
 				"data": [{
@@ -601,7 +595,7 @@ func TestPrintHistoryTable_NoError(t *testing.T) {
 }
 
 func TestEnrichSubmissions_PaginatesItemsBeforeOutcome(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path != "/v1/reviewSubmissions/sub-1/items" {
 			return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
 		}
@@ -648,7 +642,7 @@ func TestEnrichSubmissions_PaginatesItemsBeforeOutcome(t *testing.T) {
 }
 
 func TestEnrichSubmissions_RequestsAndPopulatesItemRelationships(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path != "/v1/reviewSubmissions/sub-1/items" {
 			return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
 		}
@@ -835,7 +829,7 @@ func TestPopulateSubmissionHistoryItem_SupportsAdditionalRelationshipTypes(t *te
 }
 
 func TestEnrichSubmissions_SortsByParsedTimestamp(t *testing.T) {
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return testJSONResponse(200, `{
 			"data": [],
 			"links": {"self": "/v1/reviewSubmissions/items"}
@@ -861,7 +855,7 @@ func TestEnrichSubmissions_SortsByParsedTimestamp(t *testing.T) {
 
 func TestEnrichSubmissions_SkipsEmptySubmittedDate(t *testing.T) {
 	calls := 0
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
 	})
@@ -883,7 +877,7 @@ func TestEnrichSubmissions_SkipsEmptySubmittedDate(t *testing.T) {
 }
 
 func TestEnrichSubmissions_EmptyResultsMarshalAsArray(t *testing.T) {
-	client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		t.Fatal("no API calls expected for draft-only results")
 		return nil, nil
 	}))
@@ -963,7 +957,7 @@ func TestEnrichSubmissions_FetchesItemsOnlyForMatchingSubmissions(t *testing.T) 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var requests atomic.Int32
-			client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+			client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				requests.Add(1)
 				return historyItemsResponse(submissionIDFromItemsPath(req.URL.Path)), nil
 			}))
@@ -1002,7 +996,7 @@ func TestEnrichSubmissions_ConcurrentItemFetchesKeepEntryItemsAndOrder(t *testin
 	var arrived atomic.Int32
 	release := make(chan struct{})
 	var releaseOnce sync.Once
-	client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		current := inFlight.Add(1)
 		defer inFlight.Add(-1)
 		for {
@@ -1051,7 +1045,7 @@ func TestEnrichSubmissions_ItemFetchFailureReportsEarliestSubmission(t *testing.
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := newTestHistoryClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+			client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				id := submissionIDFromItemsPath(req.URL.Path)
 				if tt.failing[id] {
 					return testJSONResponse(403, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"forbidden"}]}`), nil

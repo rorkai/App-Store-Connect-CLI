@@ -40,7 +40,7 @@ func TestBuildsDsymsCommandGivesEachDownloadFreshTimeout(t *testing.T) {
 	})
 
 	var downloadDeadlines []time.Time
-	downloads := buildsWaitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	downloads := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		deadline, ok := req.Context().Deadline()
 		if !ok {
 			return nil, fmt.Errorf("dSYM download has no deadline")

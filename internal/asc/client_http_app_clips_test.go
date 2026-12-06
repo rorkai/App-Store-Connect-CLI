@@ -8,30 +8,6 @@ import (
 	"testing"
 )
 
-func TestGetAppClips_WithFiltersAndLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appClips","id":"clip-1","attributes":{"bundleId":"com.example.clip"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/appClips" {
-			t.Fatalf("expected path /v1/apps/app-1/appClips, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[bundleId]") != "com.example.clip" {
-			t.Fatalf("expected filter[bundleId]=com.example.clip, got %q", values.Get("filter[bundleId]"))
-		}
-		if values.Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppClips(context.Background(), "app-1", WithAppClipsBundleIDs([]string{"com.example.clip"}), Limit[AppClipsOption](10)); err != nil {
-		t.Fatalf("GetAppClips() error: %v", err)
-	}
-}
-
 func TestCreateAppClipDefaultExperience(t *testing.T) {
 	action := AppClipActionOpen
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appClipDefaultExperiences","id":"exp-1","attributes":{"action":"OPEN"}}}`)
@@ -93,34 +69,6 @@ func TestUpdateAppClipDefaultExperience(t *testing.T) {
 	}
 }
 
-func TestGetAppClipDefaultExperienceLocalizations_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appClipDefaultExperiences/exp-1/appClipDefaultExperienceLocalizations" {
-			t.Fatalf("expected path /v1/appClipDefaultExperiences/exp-1/appClipDefaultExperienceLocalizations, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[locale]") != "en-US,fr-FR" {
-			t.Fatalf("expected filter[locale]=en-US,fr-FR, got %q", values.Get("filter[locale]"))
-		}
-		if values.Get("limit") != "20" {
-			t.Fatalf("expected limit=20, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppClipDefaultExperienceLocalizations(
-		context.Background(), "exp-1",
-		WithAppClipDefaultExperienceLocalizationsLocales([]string{"en-US", "fr-FR"}),
-		Limit[AppClipDefaultExperienceLocalizationsOption](20),
-	); err != nil {
-		t.Fatalf("GetAppClipDefaultExperienceLocalizations() error: %v", err)
-	}
-}
-
 func TestCreateAppClipDefaultExperienceLocalization(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appClipDefaultExperienceLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -172,62 +120,6 @@ func TestUpdateAppClipDefaultExperienceLocalization(t *testing.T) {
 	attrs := &AppClipDefaultExperienceLocalizationUpdateAttributes{Subtitle: &subtitle}
 	if _, err := client.UpdateAppClipDefaultExperienceLocalization(context.Background(), "loc-1", attrs); err != nil {
 		t.Fatalf("UpdateAppClipDefaultExperienceLocalization() error: %v", err)
-	}
-}
-
-func TestGetAppClipDefaultExperience_WithInclude(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appClipDefaultExperiences","id":"exp-1","attributes":{"action":"OPEN"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appClipDefaultExperiences/exp-1" {
-			t.Fatalf("expected path /v1/appClipDefaultExperiences/exp-1, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("include") != "releaseWithAppStoreVersion,appClipAppStoreReviewDetail" {
-			t.Fatalf("expected include=releaseWithAppStoreVersion,appClipAppStoreReviewDetail, got %q", values.Get("include"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppClipDefaultExperience(
-		context.Background(), "exp-1",
-		WithAppClipDefaultExperienceInclude([]string{"releaseWithAppStoreVersion", "appClipAppStoreReviewDetail"}),
-	); err != nil {
-		t.Fatalf("GetAppClipDefaultExperience() error: %v", err)
-	}
-}
-
-func TestGetAppClipAdvancedExperiences_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appClips/clip-1/appClipAdvancedExperiences" {
-			t.Fatalf("expected path /v1/appClips/clip-1/appClipAdvancedExperiences, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[action]") != "OPEN,VIEW" {
-			t.Fatalf("expected filter[action]=OPEN,VIEW, got %q", values.Get("filter[action]"))
-		}
-		if values.Get("filter[status]") != "ACTIVE" {
-			t.Fatalf("expected filter[status]=ACTIVE, got %q", values.Get("filter[status]"))
-		}
-		if values.Get("filter[placeStatus]") != "ACTIVE" {
-			t.Fatalf("expected filter[placeStatus]=ACTIVE, got %q", values.Get("filter[placeStatus]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppClipAdvancedExperiences(
-		context.Background(), "clip-1",
-		WithAppClipAdvancedExperiencesActions([]string{"OPEN", "VIEW"}),
-		WithAppClipAdvancedExperiencesStatuses([]string{"ACTIVE"}),
-		WithAppClipAdvancedExperiencesPlaceStatuses([]string{"ACTIVE"}),
-	); err != nil {
-		t.Fatalf("GetAppClipAdvancedExperiences() error: %v", err)
 	}
 }
 
@@ -505,23 +397,6 @@ func TestCreateAppClipHeaderImage(t *testing.T) {
 	}
 }
 
-func TestGetBetaAppClipInvocation(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"betaAppClipInvocations","id":"inv-1","attributes":{"url":"https://example.com/clip"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/betaAppClipInvocations/inv-1" {
-			t.Fatalf("expected path /v1/betaAppClipInvocations/inv-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetBetaAppClipInvocation(context.Background(), "inv-1"); err != nil {
-		t.Fatalf("GetBetaAppClipInvocation() error: %v", err)
-	}
-}
-
 func TestCreateBetaAppClipInvocation(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"betaAppClipInvocations","id":"inv-1","attributes":{"url":"https://example.com/clip"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -704,4 +579,64 @@ func TestUpdateBetaAppClipInvocationLocalization(t *testing.T) {
 	if _, err := client.UpdateBetaAppClipInvocationLocalization(context.Background(), "loc-1", attrs); err != nil {
 		t.Fatalf("UpdateBetaAppClipInvocationLocalization() error: %v", err)
 	}
+}
+
+func TestAppClipsGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetAppClips_WithFiltersAndLimit",
+			path: "/v1/apps/app-1/appClips",
+			query: map[string]string{
+				"filter[bundleId]": "com.example.clip",
+				"limit":            "10",
+			},
+			body: `{"data":[{"type":"appClips","id":"clip-1","attributes":{"bundleId":"com.example.clip"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppClips(ctx, "app-1", WithAppClipsBundleIDs([]string{"com.example.clip"}), Limit[AppClipsOption](10)))
+			},
+		},
+		{
+			name: "TestGetAppClipDefaultExperienceLocalizations_WithFilters",
+			path: "/v1/appClipDefaultExperiences/exp-1/appClipDefaultExperienceLocalizations",
+			query: map[string]string{
+				"filter[locale]": "en-US,fr-FR",
+				"limit":          "20",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppClipDefaultExperienceLocalizations(ctx, "exp-1", WithAppClipDefaultExperienceLocalizationsLocales([]string{"en-US", "fr-FR"}), Limit[AppClipDefaultExperienceLocalizationsOption](20)))
+			},
+		},
+		{
+			name: "TestGetAppClipDefaultExperience_WithInclude",
+			path: "/v1/appClipDefaultExperiences/exp-1",
+			query: map[string]string{
+				"include": "releaseWithAppStoreVersion,appClipAppStoreReviewDetail",
+			},
+			body: `{"data":{"type":"appClipDefaultExperiences","id":"exp-1","attributes":{"action":"OPEN"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppClipDefaultExperience(ctx, "exp-1", WithAppClipDefaultExperienceInclude([]string{"releaseWithAppStoreVersion", "appClipAppStoreReviewDetail"})))
+			},
+		},
+		{
+			name: "TestGetAppClipAdvancedExperiences_WithFilters",
+			path: "/v1/appClips/clip-1/appClipAdvancedExperiences",
+			query: map[string]string{
+				"filter[action]":      "OPEN,VIEW",
+				"filter[status]":      "ACTIVE",
+				"filter[placeStatus]": "ACTIVE",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppClipAdvancedExperiences(ctx, "clip-1", WithAppClipAdvancedExperiencesActions([]string{"OPEN", "VIEW"}), WithAppClipAdvancedExperiencesStatuses([]string{"ACTIVE"}), WithAppClipAdvancedExperiencesPlaceStatuses([]string{"ACTIVE"})))
+			},
+		},
+		{
+			name: "TestGetBetaAppClipInvocation",
+			path: "/v1/betaAppClipInvocations/inv-1",
+			body: `{"data":{"type":"betaAppClipInvocations","id":"inv-1","attributes":{"url":"https://example.com/clip"}}}`,
+			call: func(c *Client) error { return discardResult(c.GetBetaAppClipInvocation(ctx, "inv-1")) },
+		},
+	})
 }

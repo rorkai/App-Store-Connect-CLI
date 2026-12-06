@@ -395,13 +395,7 @@ func TestResolveSubmitReadinessOptionsForVersionBestEffort_SwallowsResolutionErr
 	}
 }
 
-type submitReadinessRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f submitReadinessRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func newSubmitReadinessTestClient(t *testing.T, transport submitReadinessRoundTripFunc) *asc.Client {
+func newSubmitReadinessTestClient(t *testing.T, transport appResolutionRoundTripFunc) *asc.Client {
 	t.Helper()
 
 	keyPath := filepath.Join(t.TempDir(), "key.p8")

@@ -22,7 +22,7 @@ func TestUploadBuildAndWaitForIDRecoversAmbiguousCommit(t *testing.T) {
 	}
 
 	buildUploadLookups := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1":
 			return publishCommandJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"bundleId":"com.example.app"}}}`)
@@ -88,7 +88,7 @@ func TestUploadPKGBuildAndWaitForIDPinsValidatedFile(t *testing.T) {
 	}
 
 	uploadedOriginal := false
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
 			return publishCommandJSONResponse(http.StatusCreated, `{"data":{"type":"buildUploads","id":"upload-1"}}`)

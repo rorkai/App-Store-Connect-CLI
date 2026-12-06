@@ -29,43 +29,43 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 				}
 				switch req.URL.Path {
 				case "/v1/appStoreVersions/VERSION_ID":
-					return migrateJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 					// Asset discovery already paginates independently. Limit distinguishes metadata discovery.
 					if req.URL.Query().Get("page") == "2" {
 						if scenario == "version later error" && req.URL.Query().Get("limit") == "200" {
-							return migrateJSONResponse(400, `{"errors":[{"status":"400","code":"PAGE_FAILED","detail":"version later page failed"}]}`), nil
+							return cloudKitJSONResponse(400, `{"errors":[{"status":"400","code":"PAGE_FAILED","detail":"version later page failed"}]}`), nil
 						}
-						return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_FR","attributes":{"locale":"fr-FR","description":"French description"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_FR","attributes":{"locale":"fr-FR","description":"French description"}}]}`), nil
 					}
 					next := "https://api.appstoreconnect.apple.com/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations?page=2"
 					if req.URL.Query().Get("limit") == "200" {
 						next += "&limit=200"
 					}
-					return migrateJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US","description":"English description"}}],"links":{"next":%q}}`, next)), nil
+					return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US","description":"English description"}}],"links":{"next":%q}}`, next)), nil
 				case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
-					return migrateJSONResponse(200, `{"data":null}`), nil
+					return cloudKitJSONResponse(200, `{"data":null}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appStoreReviewDetail":
-					return migrateJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
+					return cloudKitJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
 				case "/v1/appStoreVersionLocalizations/LOC_EN/appPreviewSets", "/v1/appStoreVersionLocalizations/LOC_FR/appPreviewSets":
-					return migrateJSONResponse(200, `{"data":[]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[]}`), nil
 				case "/v1/apps/APP_ID/appInfos":
 					if scenario == "optional app info absent" {
-						return migrateJSONResponse(200, `{"data":[]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 				case "/v1/appInfos/INFO_ID/appInfoLocalizations":
 					if req.URL.Query().Get("page") == "2" {
 						if strings.Contains(scenario, "app info") {
-							return migrateJSONResponse(400, `{"errors":[{"status":"400","code":"PAGE_FAILED","detail":"app info later page failed"}]}`), nil
+							return cloudKitJSONResponse(400, `{"errors":[{"status":"400","code":"PAGE_FAILED","detail":"app info later page failed"}]}`), nil
 						}
-						return migrateJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_FR","attributes":{"locale":"fr-FR","name":"French name"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_FR","attributes":{"locale":"fr-FR","name":"French name"}}]}`), nil
 					}
 					data := `[{"type":"appInfoLocalizations","id":"INFO_EN","attributes":{"locale":"en-US","name":"English name"}}]`
 					if strings.Contains(scenario, "empty first page") {
 						data = `[]`
 					}
-					return migrateJSONResponse(200, fmt.Sprintf(`{"data":%s,"links":{"next":"https://api.appstoreconnect.apple.com/v1/appInfos/INFO_ID/appInfoLocalizations?page=2"}}`, data)), nil
+					return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":%s,"links":{"next":"https://api.appstoreconnect.apple.com/v1/appInfos/INFO_ID/appInfoLocalizations?page=2"}}`, data)), nil
 				default:
 					return nil, fmt.Errorf("unexpected request: %s", req.URL)
 				}

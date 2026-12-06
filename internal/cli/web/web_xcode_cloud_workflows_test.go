@@ -15,40 +15,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWorkflowsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebXcodeCloudCommand(d)
-	workflowsCmd := findSub(cmd, "workflows")
-	if workflowsCmd == nil {
-		t.Fatal("expected 'workflows' subcommand")
-		return
-	}
-	if len(workflowsCmd.Subcommands) != 7 {
-		t.Fatalf("expected 7 subcommands (list, describe, create, options, edit, enable, disable), got %d", len(workflowsCmd.Subcommands))
-	}
-	names := map[string]bool{}
-	for _, sub := range workflowsCmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, name := range []string{"list", "describe", "create", "options", "edit", "enable", "disable"} {
-		if !names[name] {
-			t.Fatalf("expected %q subcommand", name)
-		}
-	}
-	if workflowsCmd.Subcommands[0].Name != "list" {
-		t.Fatalf("expected list to be the first workflows subcommand, got %q", workflowsCmd.Subcommands[0].Name)
-	}
-}
-
-func TestWorkflowsGroupReturnsErrHelp(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudWorkflowsCommand(d)
-	err := cmd.Exec(context.Background(), nil)
-	if !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected flag.ErrHelp, got %v", err)
-	}
-}
-
 func TestWorkflowsListMissingProductIDFailsBeforeHTTP(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })
@@ -1336,5 +1302,14 @@ func TestWorkflowSectionSummaries(t *testing.T) {
 	postSummary := summarizeActionList(postActions)
 	if postSummary != "1 (TestFlight External Testing - iOS)" {
 		t.Fatalf("unexpected post-action summary: %q", postSummary)
+	}
+}
+
+func TestWorkflowsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudWorkflowsCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
 }

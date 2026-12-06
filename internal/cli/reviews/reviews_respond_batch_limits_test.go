@@ -332,7 +332,7 @@ func TestLoadReviewBatchTargetsAcceptsAllSpaceFilename(t *testing.T) {
 
 func TestFetchReviewBatchReviewInfoRejectsRepeatedPaginationURL(t *testing.T) {
 	requests := 0
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		return testJSONResponse(http.StatusOK, `{
 			"data": [],
@@ -360,7 +360,7 @@ func TestFetchReviewBatchReviewInfoRejectsRepeatedPaginationURL(t *testing.T) {
 
 func TestFetchReviewBatchReviewInfoAppliesPageBound(t *testing.T) {
 	requests := 0
-	transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		return testJSONResponse(http.StatusOK, fmt.Sprintf(`{
 			"data": [],

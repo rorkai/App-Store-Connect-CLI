@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -35,16 +34,8 @@ func newGCLeaderboardSetTestClient(t *testing.T, check func(*http.Request), resp
 	}
 }
 
-func gcLeaderboardSetJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-}
-
 func TestCreateGameCenterLeaderboardSet(t *testing.T) {
-	response := gcLeaderboardSetJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "gameCenterLeaderboardSets",
 			"id": "set-789",
@@ -106,7 +97,7 @@ func TestCreateGameCenterLeaderboardSet(t *testing.T) {
 }
 
 func TestGetGameCenterLeaderboardSets_UsesNextURL(t *testing.T) {
-	response := gcLeaderboardSetJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [],
 		"links": {
 			"self": "https://api.appstoreconnect.apple.com/v1/gameCenterDetails/gc-detail-123/gameCenterLeaderboardSets?cursor=abc"

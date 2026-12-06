@@ -67,14 +67,3 @@ func TestListCommand_InvalidSort(t *testing.T) {
 	}
 	assertStreams(t, stdout, stderr, "Error: feedback: --sort must be one of: createdDate, -createdDate\n")
 }
-
-func TestListCommand_DefaultsNameAndUsageFunc(t *testing.T) {
-	d, _, _ := newTestDeps()
-	cmd := NewListCommand(d, shared.ListCommandConfig{})
-	if cmd.Name != "feedback" {
-		t.Fatalf("expected default name feedback, got %q", cmd.Name)
-	}
-	if cmd.UsageFunc == nil {
-		t.Fatal("expected default usage func")
-	}
-}

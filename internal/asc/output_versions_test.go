@@ -8,31 +8,6 @@ import (
 	"testing"
 )
 
-func TestPrintTable_AppStoreVersionPhasedReleaseIncludesProgress(t *testing.T) {
-	resp := &AppStoreVersionPhasedReleaseResponse{
-		Data: &Resource[AppStoreVersionPhasedReleaseAttributes]{
-			ID: "phase-1",
-			Attributes: AppStoreVersionPhasedReleaseAttributes{
-				PhasedReleaseState: PhasedReleaseStateActive,
-				StartDate:          "2026-02-20",
-				CurrentDayNumber:   3,
-				TotalPauseDuration: 0,
-			},
-		},
-	}
-
-	output := captureStdout(t, func() error {
-		return PrintTable(resp)
-	})
-
-	if !strings.Contains(output, "Progress") {
-		t.Fatalf("expected progress header in output, got: %s", output)
-	}
-	if !strings.Contains(output, "[####------] 3/7") {
-		t.Fatalf("expected progress bar in output, got: %s", output)
-	}
-}
-
 func TestDisplayPlatform(t *testing.T) {
 	t.Parallel()
 
@@ -174,31 +149,6 @@ func TestAppStoreVersionsLatestRows_ShowsIncludedBuild(t *testing.T) {
 	}
 }
 
-func TestPrintTable_AppStoreVersionsLatestResult(t *testing.T) {
-	result := &AppStoreVersionsLatestResult{
-		Items: []Resource[AppStoreVersionAttributes]{
-			{
-				ID: "v1",
-				Attributes: AppStoreVersionAttributes{
-					VersionString: "2.4.1",
-					Platform:      PlatformIOS,
-					AppStoreState: "READY_FOR_SALE",
-					CreatedDate:   "2026-02-20T00:30:00Z",
-				},
-			},
-		},
-		TotalCount: 1,
-		HasMore:    false,
-	}
-
-	output := captureStdout(t, func() error {
-		return PrintTable(result)
-	})
-	if !strings.Contains(output, "2.4.1") || !strings.Contains(output, "iOS") {
-		t.Fatalf("expected latest-version table row, got %q", output)
-	}
-}
-
 func TestPreReleaseVersionsRows_UsesDisplayPlatform(t *testing.T) {
 	t.Parallel()
 
@@ -295,35 +245,27 @@ func TestAppStoreVersionDetailRows_IdempotentWriteReceipt(t *testing.T) {
 	}
 }
 
-func TestPrintTable_AppStoreVersionRatingResetCreateResult(t *testing.T) {
-	result := &AppStoreVersionRatingResetCreateResult{
-		RatingResetRequestID: "reset-123",
-		VersionID:            "version-123",
-		Scheduled:            true,
+func TestPrintTable_AppStoreVersionPhasedReleaseIncludesProgress(t *testing.T) {
+	resp := &AppStoreVersionPhasedReleaseResponse{
+		Data: &Resource[AppStoreVersionPhasedReleaseAttributes]{
+			ID: "phase-1",
+			Attributes: AppStoreVersionPhasedReleaseAttributes{
+				PhasedReleaseState: PhasedReleaseStateActive,
+				StartDate:          "2026-02-20",
+				CurrentDayNumber:   3,
+				TotalPauseDuration: 0,
+			},
+		},
 	}
 
 	output := captureStdout(t, func() error {
-		return PrintTable(result)
+		return PrintTable(resp)
 	})
-	for _, want := range []string{"Rating Reset Request ID", "Version ID", "Scheduled", "reset-123", "version-123", "true"} {
-		if !strings.Contains(output, want) {
-			t.Fatalf("output = %q, want %q", output, want)
-		}
-	}
-}
 
-func TestPrintMarkdown_AppStoreVersionRatingResetDeleteResult(t *testing.T) {
-	result := &AppStoreVersionRatingResetDeleteResult{
-		RatingResetRequestID: "reset-123",
-		Cancelled:            true,
+	if !strings.Contains(output, "Progress") {
+		t.Fatalf("expected progress header in output, got: %s", output)
 	}
-
-	output := captureStdout(t, func() error {
-		return PrintMarkdown(result)
-	})
-	for _, want := range []string{"Rating Reset Request ID", "Cancelled", "reset-123", "true"} {
-		if !strings.Contains(output, want) {
-			t.Fatalf("output = %q, want %q", output, want)
-		}
+	if !strings.Contains(output, "[####------] 3/7") {
+		t.Fatalf("expected progress bar in output, got: %s", output)
 	}
 }

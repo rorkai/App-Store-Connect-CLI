@@ -123,7 +123,7 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			if err != nil {
 				t.Fatalf("cookiejar.New() error: %v", err)
 			}
-			client := &http.Client{Jar: jar, Transport: webTwoFactorRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			client := &http.Client{Jar: jar, Transport: metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				key := req.Method + " " + req.URL.Path
 				response, ok := test.responses[key]
 				if !ok {

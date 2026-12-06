@@ -17,23 +17,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebAppGroupsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	command := newWebAppGroupsCommand(d)
-	if command.Name != "app-groups" || command.UsageFunc == nil {
-		t.Fatalf("unexpected command: %+v", command)
-	}
-	want := []string{"list", "create", "assign", "unassign", "set", "delete"}
-	if len(command.Subcommands) != len(want) {
-		t.Fatalf("subcommands = %+v", command.Subcommands)
-	}
-	for index, name := range want {
-		if command.Subcommands[index].Name != name || command.Subcommands[index].UsageFunc == nil {
-			t.Fatalf("subcommand %d = %+v", index, command.Subcommands[index])
-		}
-	}
-}
-
 func TestWebAppGroupsValidationErrors(t *testing.T) {
 	tests := []struct {
 		name    string

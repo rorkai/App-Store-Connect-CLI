@@ -431,23 +431,6 @@ func TestUpdateSubscriptionIntroductoryOffer(t *testing.T) {
 	}
 }
 
-func TestGetSubscriptionPromotionalOffer(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"subscriptionPromotionalOffers","id":"offer-1","attributes":{"name":"Spring"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptionPromotionalOffers/offer-1" {
-			t.Fatalf("expected path /v1/subscriptionPromotionalOffers/offer-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionPromotionalOffer(context.Background(), "offer-1"); err != nil {
-		t.Fatalf("GetSubscriptionPromotionalOffer() error: %v", err)
-	}
-}
-
 func TestCreateSubscriptionPromotionalOffer(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -581,23 +564,6 @@ func TestUpdateSubscriptionPromotionalOffer(t *testing.T) {
 
 	if _, err := client.UpdateSubscriptionPromotionalOffer(context.Background(), "offer-1", []string{"price-1"}); err != nil {
 		t.Fatalf("UpdateSubscriptionPromotionalOffer() error: %v", err)
-	}
-}
-
-func TestGetSubscriptionOfferCode(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"subscriptionOfferCodes","id":"code-1","attributes":{"name":"Spring"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptionOfferCodes/code-1" {
-			t.Fatalf("expected path /v1/subscriptionOfferCodes/code-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionOfferCode(context.Background(), "code-1"); err != nil {
-		t.Fatalf("GetSubscriptionOfferCode() error: %v", err)
 	}
 }
 
@@ -793,30 +759,6 @@ func TestUpdateSubscriptionOfferCode(t *testing.T) {
 	}
 }
 
-func TestGetSubscriptionPricePoints_WithTerritoryFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"price-1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptions/sub-1/pricePoints" {
-			t.Fatalf("expected path /v1/subscriptions/sub-1/pricePoints, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("filter[territory]") != "USA" {
-			t.Fatalf("expected filter[territory]=USA, got %q", req.URL.Query().Get("filter[territory]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionPricePoints(
-		context.Background(),
-		"sub-1",
-		WithSubscriptionPricePointsTerritory("USA"),
-	); err != nil {
-		t.Fatalf("GetSubscriptionPricePoints() error: %v", err)
-	}
-}
-
 func TestGetSubscriptionPricePoint(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":{"type":"subscriptionPricePoints","id":"price-1","relationships":{"adjustedEqualizations":{"links":{"related":"https://api.appstoreconnect.apple.com/v1/subscriptionPricePoints/price-1/adjustedEqualizations"}}}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -839,23 +781,6 @@ func TestGetSubscriptionPricePoint(t *testing.T) {
 	}
 	if _, ok := relationships["adjustedEqualizations"]; !ok {
 		t.Fatalf("expected adjustedEqualizations relationship, got %s", resp.Data.Relationships)
-	}
-}
-
-func TestGetSubscriptionPricePointEqualizations(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"subscriptionPricePoints","id":"eq-1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptionPricePoints/price-1/equalizations" {
-			t.Fatalf("expected path /v1/subscriptionPricePoints/price-1/equalizations, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionPricePointEqualizations(context.Background(), "price-1"); err != nil {
-		t.Fatalf("GetSubscriptionPricePointEqualizations() error: %v", err)
 	}
 }
 
@@ -913,23 +838,6 @@ func TestGetSubscriptionPricePointAdjustedEqualizationsRequiresIDWithoutNext(t *
 
 	if _, err := client.GetSubscriptionPricePointAdjustedEqualizations(context.Background(), ""); err == nil {
 		t.Fatal("expected missing price point ID error")
-	}
-}
-
-func TestGetSubscriptionAppStoreReviewScreenshot(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"fileName":"shot.png","fileSize":1234}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptionAppStoreReviewScreenshots/shot-1" {
-			t.Fatalf("expected path /v1/subscriptionAppStoreReviewScreenshots/shot-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionAppStoreReviewScreenshot(context.Background(), "shot-1"); err != nil {
-		t.Fatalf("GetSubscriptionAppStoreReviewScreenshot() error: %v", err)
 	}
 }
 
@@ -995,47 +903,6 @@ func TestUpdateSubscriptionAppStoreReviewScreenshot(t *testing.T) {
 	}
 }
 
-func TestGetSubscriptionAppStoreReviewScreenshotForSubscription(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"fileName":"shot.png"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptions/sub-1/appStoreReviewScreenshot" {
-			t.Fatalf("expected path /v1/subscriptions/sub-1/appStoreReviewScreenshot, got %s", req.URL.Path)
-		}
-		if got := req.URL.Query().Get("fields[subscriptionAppStoreReviewScreenshots]"); got != "fileName,fileSize,sourceFileChecksum,uploadOperations,assetDeliveryState" {
-			t.Fatalf("unexpected screenshot fields: %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionAppStoreReviewScreenshotForSubscription(
-		context.Background(),
-		"sub-1",
-		WithSubscriptionAppStoreReviewScreenshotFields([]string{"fileName", "fileSize", "sourceFileChecksum", "uploadOperations", "assetDeliveryState"}),
-	); err != nil {
-		t.Fatalf("GetSubscriptionAppStoreReviewScreenshotForSubscription() error: %v", err)
-	}
-}
-
-func TestGetSubscriptionPromotedPurchase(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"promotedPurchases","id":"promo-1"}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptions/sub-1/promotedPurchase" {
-			t.Fatalf("expected path /v1/subscriptions/sub-1/promotedPurchase, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSubscriptionPromotedPurchase(context.Background(), "sub-1"); err != nil {
-		t.Fatalf("GetSubscriptionPromotedPurchase() error: %v", err)
-	}
-}
-
 func TestCreateSubscriptionGroupLocalization(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"subscriptionGroupLocalizations","id":"loc-1","attributes":{"name":"Premium","locale":"en-US"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -1071,4 +938,60 @@ func TestCreateSubscriptionGroupLocalization(t *testing.T) {
 	if _, err := client.CreateSubscriptionGroupLocalization(context.Background(), "group-1", attrs); err != nil {
 		t.Fatalf("CreateSubscriptionGroupLocalization() error: %v", err)
 	}
+}
+
+func TestSubscriptionsResourcesGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetSubscriptionPromotionalOffer",
+			path: "/v1/subscriptionPromotionalOffers/offer-1",
+			body: `{"data":{"type":"subscriptionPromotionalOffers","id":"offer-1","attributes":{"name":"Spring"}}}`,
+			call: func(c *Client) error { return discardResult(c.GetSubscriptionPromotionalOffer(ctx, "offer-1")) },
+		},
+		{
+			name: "TestGetSubscriptionOfferCode",
+			path: "/v1/subscriptionOfferCodes/code-1",
+			body: `{"data":{"type":"subscriptionOfferCodes","id":"code-1","attributes":{"name":"Spring"}}}`,
+			call: func(c *Client) error { return discardResult(c.GetSubscriptionOfferCode(ctx, "code-1")) },
+		},
+		{
+			name:  "TestGetSubscriptionPricePoints_WithTerritoryFilter",
+			path:  "/v1/subscriptions/sub-1/pricePoints",
+			query: map[string]string{"filter[territory]": "USA"},
+			body:  `{"data":[{"type":"subscriptionPricePoints","id":"price-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetSubscriptionPricePoints(ctx, "sub-1", WithSubscriptionPricePointsTerritory("USA")))
+			},
+		},
+		{
+			name: "TestGetSubscriptionPricePointEqualizations",
+			path: "/v1/subscriptionPricePoints/price-1/equalizations",
+			body: `{"data":[{"type":"subscriptionPricePoints","id":"eq-1"}]}`,
+			call: func(c *Client) error { return discardResult(c.GetSubscriptionPricePointEqualizations(ctx, "price-1")) },
+		},
+		{
+			name: "TestGetSubscriptionAppStoreReviewScreenshot",
+			path: "/v1/subscriptionAppStoreReviewScreenshots/shot-1",
+			body: `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"fileName":"shot.png","fileSize":1234}}}`,
+			call: func(c *Client) error { return discardResult(c.GetSubscriptionAppStoreReviewScreenshot(ctx, "shot-1")) },
+		},
+		{
+			name: "TestGetSubscriptionAppStoreReviewScreenshotForSubscription",
+			path: "/v1/subscriptions/sub-1/appStoreReviewScreenshot",
+			query: map[string]string{
+				"fields[subscriptionAppStoreReviewScreenshots]": "fileName,fileSize,sourceFileChecksum,uploadOperations,assetDeliveryState",
+			},
+			body: `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"fileName":"shot.png"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetSubscriptionAppStoreReviewScreenshotForSubscription(ctx, "sub-1", WithSubscriptionAppStoreReviewScreenshotFields([]string{"fileName", "fileSize", "sourceFileChecksum", "uploadOperations", "assetDeliveryState"})))
+			},
+		},
+		{
+			name: "TestGetSubscriptionPromotedPurchase",
+			path: "/v1/subscriptions/sub-1/promotedPurchase",
+			body: `{"data":{"type":"promotedPurchases","id":"promo-1"}}`,
+			call: func(c *Client) error { return discardResult(c.GetSubscriptionPromotedPurchase(ctx, "sub-1")) },
+		},
+	})
 }

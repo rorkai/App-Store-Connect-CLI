@@ -1593,7 +1593,7 @@ func TestDepsRequestContextHelpersMatchProcessVariants(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "key.p8")
 	writeECDSAPEM(t, keyPath)
 	var reads []time.Duration
-	transport := buildUploadsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := appResolutionRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		reads = append(reads, budget(req.Context()))
 		body := `{"data":{"type":"reviewSubmissions","id":"sub-1","attributes":{"state":"COMPLETE"}}}`
 		switch req.URL.Path {

@@ -6,12 +6,6 @@ import (
 	"time"
 )
 
-type testRoundTripper func(*http.Request) (*http.Response, error)
-
-func (fn testRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func TestNewDefaultHTTPClient_UsesTunedTransport(t *testing.T) {
 	client := newDefaultHTTPClient(42 * time.Second)
 
@@ -33,7 +27,7 @@ func TestNewDefaultHTTPClient_UsesTunedTransport(t *testing.T) {
 
 func TestNewDefaultHTTPClient_RespectsCustomDefaultTransport(t *testing.T) {
 	originalDefaultTransport := http.DefaultTransport
-	customTransport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
+	customTransport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return nil, nil
 	})
 	http.DefaultTransport = customTransport
@@ -42,7 +36,7 @@ func TestNewDefaultHTTPClient_RespectsCustomDefaultTransport(t *testing.T) {
 	})
 
 	client := newDefaultHTTPClient(5 * time.Second)
-	if _, ok := client.Transport.(testRoundTripper); !ok {
+	if _, ok := client.Transport.(roundTripFunc); !ok {
 		t.Fatalf("Transport = %T, want custom transport type %T", client.Transport, customTransport)
 	}
 }

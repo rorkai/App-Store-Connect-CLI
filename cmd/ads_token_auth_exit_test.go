@@ -28,7 +28,7 @@ func TestRunAdsRejectedOAuthClientIsAuthError(t *testing.T) {
 
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	http.DefaultTransport = metadataApplyRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path != "/auth/oauth2/token" {
 			t.Fatalf("unexpected request after token rejection: %s %s", req.Method, req.URL)
 		}

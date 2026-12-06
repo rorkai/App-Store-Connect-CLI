@@ -97,7 +97,7 @@ func TestEqualizeRateLimitReplayUsesFreshRequestDeadlines(t *testing.T) {
 	var calls []string
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		call := req.Method + " " + req.URL.Path
 		calls = append(calls, call)
 		select {
@@ -152,7 +152,7 @@ func TestApplyEqualizedPricesDoesNotReplayExhaustedClientRateLimit(t *testing.T)
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	postAttempts := 0
 	readbacks := 0
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
 			postAttempts++
@@ -208,7 +208,7 @@ func TestApplyEqualizedPricesDoesNotSleepOnUnhonoredRetryAfter(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	postAttempts := 0
 	readbacks := 0
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
 			postAttempts++

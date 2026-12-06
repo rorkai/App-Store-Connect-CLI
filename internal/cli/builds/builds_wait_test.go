@@ -25,13 +25,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-type buildsWaitRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn buildsWaitRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
-func newBuildsWaitTestClient(t *testing.T, transport buildsWaitRoundTripFunc) *asc.Client {
+func newBuildsWaitTestClient(t *testing.T, transport roundTripFunc) *asc.Client {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

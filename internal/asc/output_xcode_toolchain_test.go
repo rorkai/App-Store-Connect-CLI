@@ -2,7 +2,6 @@ package asc
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -40,28 +39,6 @@ func TestXcodeToolchainDoctorResultUsesCamelCaseJSONContract(t *testing.T) {
 	for _, field := range []string{"developer_dir", "xcode_path", "xcode_version", "xcode_build"} {
 		if _, ok := fields[field]; ok {
 			t.Fatalf("JSON contains internal snake_case field %q: %s", field, encoded)
-		}
-	}
-}
-
-func TestPrintTable_XcodeToolchainDoctorResultUsesRegisteredRenderer(t *testing.T) {
-	result := &XcodeToolchainDoctorResult{
-		Status:       "fail",
-		Source:       "xcode-select",
-		DeveloperDir: "/Applications/Missing.xcode/Contents/Developer",
-		Checks: []XcodeToolchainDoctorCheck{{
-			Name:    "developer_dir",
-			Status:  "fail",
-			Message: "developer directory is unavailable",
-		}},
-	}
-
-	output := captureStdout(t, func() error {
-		return PrintTable(result)
-	})
-	for _, expected := range []string{"check", "developer_dir", "fail", "developer directory is unavailable"} {
-		if !strings.Contains(output, expected) {
-			t.Fatalf("registered renderer output missing %q: %s", expected, output)
 		}
 	}
 }

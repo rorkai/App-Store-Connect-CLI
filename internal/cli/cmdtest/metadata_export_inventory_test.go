@@ -105,35 +105,35 @@ func installMetadataAssetExportTransport(t *testing.T, empty *bool) {
 		}
 		switch req.URL.Path {
 		case "/v1/apps/123456789/appClips":
-			return migrateJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
 		case "/v1/apps/123456789/appStoreVersions":
-			return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 		case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
 			if *empty {
-				return migrateJSONResponse(404, `{}`), nil
+				return cloudKitJSONResponse(404, `{}`), nil
 			}
-			return migrateJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
 		case "/v1/appClipDefaultExperiences/EXP/appClipDefaultExperienceLocalizations":
-			return migrateJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":"Original subtitle"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":"Original subtitle"}}]}`), nil
 		case "/v1/appClipDefaultExperienceLocalizations/CLIP_LOC/appClipHeaderImage":
-			return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`), nil
 		case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 			if *empty {
-				return migrateJSONResponse(200, `{"data":[]}`), nil
+				return cloudKitJSONResponse(200, `{"data":[]}`), nil
 			}
-			return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
 		case "/v1/appStoreVersionLocalizations/LOC/appPreviewSets":
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 		case "/v1/appPreviewSets/SET/appPreviews":
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW","attributes":{"fileName":"demo.mp4","videoUrl":"https://media.example/demo.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW","attributes":{"fileName":"demo.mp4","videoUrl":"https://media.example/demo.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
 		case "/v1/appPreviewSets/SET/relationships/appPreviews":
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW"}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"PREVIEW"}]}`), nil
 		case "/v1/apps/123456789/appInfos":
-			return migrateJSONResponse(200, `{"data":[{"type":"appInfos","id":"APP_INFO","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"APP_INFO","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 		case "/v1/appInfos/APP_INFO/appInfoLocalizations":
-			return migrateJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"en-US","name":"App"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"en-US","name":"App"}}]}`), nil
 		case "/header.png", "/demo.mp4":
-			return migrateJSONResponse(200, `delivered media`), nil
+			return cloudKitJSONResponse(200, `delivered media`), nil
 		default:
 			return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 		}

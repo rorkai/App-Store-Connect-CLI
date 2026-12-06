@@ -54,26 +54,6 @@ func publishSigningObjectSeed(t *testing.T, fake *objectstoretest.Server, seed *
 	}
 }
 
-func TestSigningSyncObjectStorageFlagsArePresent(t *testing.T) {
-	d, _, _ := newSigningTestDeps()
-	for _, command := range []*ffcli.Command{syncPushCommand(d), syncPullCommand(d), syncRotatePasswordCommand(d)} {
-		for _, name := range signingSyncObjectFlagNames {
-			found := command.FlagSet.Lookup(name)
-			if found == nil || strings.TrimSpace(found.Usage) == "" {
-				t.Fatalf("%s: expected a documented --%s flag", command.Name, name)
-			}
-		}
-		if !strings.Contains(command.FlagSet.Lookup("storage").Usage, signingSyncStorageObject) {
-			t.Fatalf("%s: --storage usage does not name object storage", command.Name)
-		}
-		for _, secret := range []string{"object-access-key", "object-secret-key", "object-session-token"} {
-			if command.FlagSet.Lookup(secret) != nil {
-				t.Fatalf("%s: credentials must not be accepted as flags (--%s)", command.Name, secret)
-			}
-		}
-	}
-}
-
 func TestSigningSyncObjectStorageRejectsMixedBackendFlagsBeforeSideEffects(t *testing.T) {
 	object := []string{"--storage", signingSyncStorageObject, "--object-bucket", signingObjectTestBucket}
 	tests := []struct {
@@ -466,5 +446,25 @@ func TestSigningSyncBatchPartialResultDescribesDefaultGitStorage(t *testing.T) {
 	want := asc.SigningSyncStorage{Kind: "git", Location: "https://%5BREDACTED%5D@example.com/team/certs.git", Branch: "main"}
 	if result.Storage == nil || *result.Storage != want || result.RepoURL != want.Location {
 		t.Fatalf("partial result repoUrl=%q storage=%#v, want %#v", result.RepoURL, result.Storage, want)
+	}
+}
+
+func TestSigningSyncObjectStorageFlagsArePresent(t *testing.T) {
+	d, _, _ := newSigningTestDeps()
+	for _, command := range []*ffcli.Command{syncPushCommand(d), syncPullCommand(d), syncRotatePasswordCommand(d)} {
+		for _, name := range signingSyncObjectFlagNames {
+			found := command.FlagSet.Lookup(name)
+			if found == nil || strings.TrimSpace(found.Usage) == "" {
+				t.Fatalf("%s: expected a documented --%s flag", command.Name, name)
+			}
+		}
+		if !strings.Contains(command.FlagSet.Lookup("storage").Usage, signingSyncStorageObject) {
+			t.Fatalf("%s: --storage usage does not name object storage", command.Name)
+		}
+		for _, secret := range []string{"object-access-key", "object-secret-key", "object-session-token"} {
+			if command.FlagSet.Lookup(secret) != nil {
+				t.Fatalf("%s: credentials must not be accepted as flags (--%s)", command.Name, secret)
+			}
+		}
 	}
 }

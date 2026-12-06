@@ -10,47 +10,6 @@ import (
 	"testing"
 )
 
-func TestGetMarketplaceSearchDetailForApp_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/marketplaceSearchDetail" {
-			t.Fatalf("expected path /v1/apps/app-1/marketplaceSearchDetail, got %s", req.URL.Path)
-		}
-		if req.URL.RawQuery != "" {
-			t.Fatalf("expected no query params, got %s", req.URL.RawQuery)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetMarketplaceSearchDetailForApp(context.Background(), "app-1", nil); err != nil {
-		t.Fatalf("GetMarketplaceSearchDetailForApp() error: %v", err)
-	}
-}
-
-func TestGetMarketplaceSearchDetailForApp_WithFields(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/marketplaceSearchDetail" {
-			t.Fatalf("expected path /v1/apps/app-1/marketplaceSearchDetail, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("fields[marketplaceSearchDetails]") != "catalogUrl" {
-			t.Fatalf("expected fields catalogUrl, got %q", values.Get("fields[marketplaceSearchDetails]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetMarketplaceSearchDetailForApp(context.Background(), "app-1", []string{"catalogUrl"}); err != nil {
-		t.Fatalf("GetMarketplaceSearchDetailForApp() error: %v", err)
-	}
-}
-
 func TestCreateMarketplaceSearchDetail_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -354,4 +313,28 @@ func TestUpdateMarketplaceWebhook_SendsRequest(t *testing.T) {
 	if _, err := client.UpdateMarketplaceWebhook(context.Background(), "wh-1", MarketplaceWebhookUpdateAttributes{EndpointURL: &urlValue}); err != nil {
 		t.Fatalf("UpdateMarketplaceWebhook() error: %v", err)
 	}
+}
+
+func TestMarketplaceGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name:    "TestGetMarketplaceSearchDetailForApp_SendsRequest",
+			path:    "/v1/apps/app-1/marketplaceSearchDetail",
+			noQuery: true,
+			body:    `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`,
+			call:    func(c *Client) error { return discardResult(c.GetMarketplaceSearchDetailForApp(ctx, "app-1", nil)) },
+		},
+		{
+			name: "TestGetMarketplaceSearchDetailForApp_WithFields",
+			path: "/v1/apps/app-1/marketplaceSearchDetail",
+			query: map[string]string{
+				"fields[marketplaceSearchDetails]": "catalogUrl",
+			},
+			body: `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetMarketplaceSearchDetailForApp(ctx, "app-1", []string{"catalogUrl"}))
+			},
+		},
+	})
 }

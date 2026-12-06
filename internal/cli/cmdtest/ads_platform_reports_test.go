@@ -42,7 +42,7 @@ func TestAdsPlatformAppCampaignReportRequest(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodPost || req.URL.Host != "api.ads.apple.com" || req.URL.Path != test.path || req.URL.RawQuery != "" {
 					t.Fatalf("request = %s %s", req.Method, req.URL.String())
 				}
@@ -94,7 +94,7 @@ func TestAdsPlatformSearchTermPopularityUsesRuntimeSortKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodPost || req.URL.Host != "api.ads.apple.com" || req.URL.Path != "/v1/insights/apps/search-term-popularity/query" {
 			t.Fatalf("request = %s %s", req.Method, req.URL.String())
 		}
@@ -133,7 +133,7 @@ func TestAdsPlatformChangeHistoryDetailRequest(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 
 	requests := 0
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requests++
 		if req.Method != http.MethodGet || req.URL.Path != "/v1/change-history/Campaign.444555666.txn_abc123def456" {
 			t.Fatalf("request = %s %s", req.Method, req.URL.String())

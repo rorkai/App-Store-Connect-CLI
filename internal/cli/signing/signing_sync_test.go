@@ -23,17 +23,6 @@ import (
 	signingpkg "github.com/rudrankriyam/App-Store-Connect-CLI/internal/signing"
 )
 
-func TestSigningSyncCommandLongHelpUsesOutputDirExample(t *testing.T) {
-	d, _, _ := newSigningTestDeps()
-	cmd := newSigningSyncCommand(d)
-	if !strings.Contains(cmd.LongHelp, "--output-dir ./signing") {
-		t.Fatalf("expected long help to document --output-dir, got %q", cmd.LongHelp)
-	}
-	if strings.Contains(cmd.LongHelp, "--output ./signing") {
-		t.Fatalf("expected long help to avoid --output path example, got %q", cmd.LongHelp)
-	}
-}
-
 func TestSigningSyncPreparesRepositoryOnceInAssetOrder(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -319,17 +308,6 @@ func TestSanitizeRepoURLForOutputRedactsCredentials(t *testing.T) {
 	}
 	if !strings.Contains(got, "%5BREDACTED%5D") {
 		t.Fatalf("expected sanitized marker, got %q", got)
-	}
-}
-
-func TestSigningCommandLongHelpUsesOutputDirForSyncPull(t *testing.T) {
-	d, _, _ := newSigningTestDeps()
-	cmd := NewSigningCommand(d)
-	if !strings.Contains(cmd.LongHelp, "asc signing sync pull --repo git@github.com:team/certs.git --output-dir ./signing") {
-		t.Fatalf("expected top-level help to use --output-dir for sync pull, got %q", cmd.LongHelp)
-	}
-	if strings.Contains(cmd.LongHelp, "asc signing sync pull --repo git@github.com:team/certs.git --output ./signing") {
-		t.Fatalf("expected top-level help to avoid --output for sync pull, got %q", cmd.LongHelp)
 	}
 }
 

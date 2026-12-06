@@ -13,36 +13,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebICloudContainersCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	command := newWebICloudContainersCommand(d)
-	if command.Name != "icloud-containers" || command.UsageFunc == nil {
-		t.Fatalf("unexpected command: %+v", command)
-	}
-	if len(command.Subcommands) != 2 || command.Subcommands[0].Name != "list" || command.Subcommands[1].Name != "create" {
-		t.Fatalf("subcommands = %+v, want list and create", command.Subcommands)
-	}
-	if command.Subcommands[0].UsageFunc == nil || command.Subcommands[1].UsageFunc == nil {
-		t.Fatal("iCloud container subcommands must set UsageFunc")
-	}
-	if command.Subcommands[0].FlagSet.Lookup("paginate") != nil {
-		t.Fatal("iCloud container list must not advertise --paginate")
-	}
-
-	d, _, _ = newWebTestDeps()
-	root := NewWebCommand(d)
-	var found bool
-	for _, subcommand := range root.Subcommands {
-		if subcommand.Name == "icloud-containers" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatal("web command did not register icloud-containers")
-	}
-}
-
 func stubWebICloudContainerCreateDependencies(t *testing.T) (*int, *int) {
 	t.Helper()
 	origResolveSession := resolveSessionFn
@@ -336,5 +306,16 @@ func TestWebICloudContainersListWarnsAboutIncompletePages(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestWebICloudContainersListDoesNotAdvertisePaginate(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	command := newWebICloudContainersCommand(d)
+	if len(command.Subcommands) == 0 || command.Subcommands[0].Name != "list" {
+		t.Fatalf("subcommands = %+v, want list first", command.Subcommands)
+	}
+	if command.Subcommands[0].FlagSet.Lookup("paginate") != nil {
+		t.Fatal("iCloud container list must not advertise --paginate")
 	}
 }

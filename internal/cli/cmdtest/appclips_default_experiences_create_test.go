@@ -24,7 +24,7 @@ func newDefaultExperiencesCreateClient(t *testing.T, srv *httptest.Server) func(
 	keyPath := t.TempDir() + "/key.p8"
 	writeECDSAPEM(t, keyPath)
 
-	transport := appClipsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		cloned := req.Clone(req.Context())
 		cloned.URL.Scheme = serverURL.Scheme
 		cloned.URL.Host = serverURL.Host

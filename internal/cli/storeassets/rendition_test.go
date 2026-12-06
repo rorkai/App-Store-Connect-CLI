@@ -17,7 +17,7 @@ func TestDeliveredPreviewComparisonBoundsUnknownLength(t *testing.T) {
 	body := &unboundedPreviewBody{}
 	d := testDeps()
 	d.HTTPTransport = func() http.RoundTripper {
-		return previewRoundTripper(func(req *http.Request) (*http.Response, error) {
+		return exportRoundTripper(func(req *http.Request) (*http.Response, error) {
 			if _, ok := req.Context().Deadline(); !ok {
 				t.Error("comparison request has no deadline")
 			}
@@ -35,10 +35,6 @@ func TestDeliveredPreviewComparisonBoundsUnknownLength(t *testing.T) {
 		t.Fatalf("unbounded body read=%d, closed=%v; want only staged size plus sentinel", body.read, body.closed)
 	}
 }
-
-type previewRoundTripper func(*http.Request) (*http.Response, error)
-
-func (fn previewRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) { return fn(req) }
 
 type unboundedPreviewBody struct {
 	read   int

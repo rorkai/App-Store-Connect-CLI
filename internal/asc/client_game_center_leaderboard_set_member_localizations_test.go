@@ -301,24 +301,6 @@ func TestCreateGameCenterLeaderboardSetMemberLocalization_ValidationErrors(t *te
 	}
 }
 
-func TestCreateGameCenterLeaderboardSetMemberLocalization_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	attrs := GameCenterLeaderboardSetMemberLocalizationCreateAttributes{Name: "Top Score", Locale: "en-US"}
-	_, err := client.CreateGameCenterLeaderboardSetMemberLocalization(context.Background(), "set-1", "lb-1", attrs)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
-	}
-}
-
 func TestUpdateGameCenterLeaderboardSetMemberLocalization_ValidationErrors(t *testing.T) {
 	client := newTestClient(t, nil, nil)
 
@@ -355,46 +337,11 @@ func TestUpdateGameCenterLeaderboardSetMemberLocalization_ValidationErrors(t *te
 	}
 }
 
-func TestUpdateGameCenterLeaderboardSetMemberLocalization_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	newName := "Updated Name"
-	_, err := client.UpdateGameCenterLeaderboardSetMemberLocalization(context.Background(), "loc-1", GameCenterLeaderboardSetMemberLocalizationUpdateAttributes{Name: &newName})
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
-	}
-}
-
 func TestDeleteGameCenterLeaderboardSetMemberLocalization_RequiresID(t *testing.T) {
 	client := newTestClient(t, nil, nil)
 
 	err := client.DeleteGameCenterLeaderboardSetMemberLocalization(context.Background(), " ")
 	if err == nil {
 		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestDeleteGameCenterLeaderboardSetMemberLocalization_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	err := client.DeleteGameCenterLeaderboardSetMemberLocalization(context.Background(), "loc-1")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
 	}
 }

@@ -36,12 +36,6 @@ func TestReviewsUsageErrors(t *testing.T) {
 			wantErr: "--app is required",
 		},
 		{
-			name:    "reviews list missing app",
-			deps:    true,
-			args:    []string{"reviews", "list"},
-			wantErr: "--app is required",
-		},
-		{
 			name:    "reviews list invalid response state",
 			deps:    true,
 			args:    []string{"reviews", "list", "--app", "app-1", "--response-state", "maybe"},

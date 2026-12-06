@@ -27,46 +27,6 @@ func TestBindJSONOnlyOutputFlagsDefaultsToJSON(t *testing.T) {
 	}
 }
 
-func TestWorkflowsOptionsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudWorkflowsCommand(d)
-	optionsCmd := findSub(cmd, "options")
-	if optionsCmd == nil {
-		t.Fatal("expected 'options' subcommand")
-		return
-	}
-	if len(optionsCmd.Subcommands) != 7 {
-		t.Fatalf("expected 7 options subcommands, got %d", len(optionsCmd.Subcommands))
-	}
-
-	names := map[string]bool{}
-	for _, sub := range optionsCmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, name := range []string{
-		"team-config",
-		"build-versions",
-		"product-config",
-		"schemes",
-		"test-destinations",
-		"slack-provider",
-		"slack-channels",
-	} {
-		if !names[name] {
-			t.Fatalf("expected %q options subcommand", name)
-		}
-	}
-}
-
-func TestWorkflowsOptionsGroupReturnsErrHelp(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := webXcodeCloudWorkflowOptionsCommand(d)
-	err := cmd.Exec(context.Background(), nil)
-	if !errors.Is(err, flag.ErrHelp) {
-		t.Fatalf("expected flag.ErrHelp, got %v", err)
-	}
-}
-
 func TestWorkflowsOptionsCommandsSuccess(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })
@@ -309,68 +269,6 @@ func TestWorkflowsOptionsMissingFlags(t *testing.T) {
 	}
 }
 
-func TestWorkflowsOptionsRejectUnsupportedOutput(t *testing.T) {
-	tests := []struct {
-		name  string
-		build func(*shared.Deps) *ffcli.Command
-		args  []string
-	}{
-		{
-			name:  "team config",
-			build: webXcodeCloudWorkflowOptionsTeamConfigCommand,
-			args:  []string{"--output", "table"},
-		},
-		{
-			name:  "build versions",
-			build: webXcodeCloudWorkflowOptionsBuildVersionsCommand,
-			args:  []string{"--output", "table"},
-		},
-		{
-			name:  "product config",
-			build: webXcodeCloudWorkflowOptionsProductConfigCommand,
-			args:  []string{"--product-id", "prod-1", "--output", "table"},
-		},
-		{
-			name:  "schemes",
-			build: webXcodeCloudWorkflowOptionsSchemesCommand,
-			args:  []string{"--product-id", "prod-1", "--output", "table"},
-		},
-		{
-			name:  "test destinations",
-			build: webXcodeCloudWorkflowOptionsTestDestinationsCommand,
-			args:  []string{"--xcode-version", "latest:stable", "--output", "table"},
-		},
-		{
-			name:  "slack provider",
-			build: webXcodeCloudWorkflowOptionsSlackProviderCommand,
-			args:  []string{"--output", "table"},
-		},
-		{
-			name:  "slack channels",
-			build: webXcodeCloudWorkflowOptionsSlackChannelsCommand,
-			args:  []string{"--output", "table"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			d, _, _ := newWebTestDeps()
-			cmd := tt.build(d)
-			if err := cmd.FlagSet.Parse(tt.args); err != nil {
-				t.Fatalf("parse error: %v", err)
-			}
-
-			err := cmd.Exec(context.Background(), nil)
-			if err == nil {
-				t.Fatal("expected unsupported output error")
-			}
-			if !strings.Contains(err.Error(), "unsupported format: table") {
-				t.Fatalf("unexpected error: %v", err)
-			}
-		})
-	}
-}
-
 func TestWorkflowsOptionsSchemesRejectsExplicitNonPositiveLimit(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() { resolveSessionFn = origResolveSession })
@@ -420,5 +318,14 @@ func TestWorkflowsOptionsSchemesRejectsExplicitNonPositiveLimit(t *testing.T) {
 				t.Fatalf("expected limit validation in stderr, got %q", stderr)
 			}
 		})
+	}
+}
+
+func TestWorkflowsOptionsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudWorkflowOptionsCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
 }

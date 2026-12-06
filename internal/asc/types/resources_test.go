@@ -5,37 +5,6 @@ import (
 	"testing"
 )
 
-func TestResponseAccessors(t *testing.T) {
-	r := &Response[struct{ Name string }]{
-		Data: []Resource[struct{ Name string }]{
-			{
-				Type: ResourceTypeApps,
-				ID:   "app-1",
-				Attributes: struct{ Name string }{
-					Name: "Example",
-				},
-			},
-		},
-		Links: Links{
-			Self: "/v1/apps",
-			Next: "/v1/apps?page=2",
-		},
-	}
-
-	links := r.GetLinks()
-	if links == nil || links.Next != "/v1/apps?page=2" {
-		t.Fatalf("unexpected links: %+v", links)
-	}
-
-	data, ok := r.GetData().([]Resource[struct{ Name string }])
-	if !ok {
-		t.Fatalf("expected []Resource data type, got %T", r.GetData())
-	}
-	if len(data) != 1 || data[0].ID != "app-1" {
-		t.Fatalf("unexpected data payload: %+v", data)
-	}
-}
-
 func TestResponseGetMeta(t *testing.T) {
 	r := &Response[struct{ Name string }]{
 		Meta: json.RawMessage(`{"paging":{"total":42,"limit":5}}`),

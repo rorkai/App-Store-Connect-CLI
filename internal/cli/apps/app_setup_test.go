@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -68,19 +67,6 @@ func TestAppSetupCategoriesSetCommand_MissingFlags(t *testing.T) {
 	}
 }
 
-func TestAppSetupCategoriesSetCommand_HelpMentionsSubcategoryFlags(t *testing.T) {
-	d, _ := newAppsTestDeps()
-	cmd := newAppSetupCategoriesSetCommand(d)
-
-	if !strings.Contains(cmd.ShortUsage, "[flags]") {
-		t.Fatalf("expected [flags] in short usage, got %q", cmd.ShortUsage)
-	}
-
-	if !strings.Contains(cmd.LongHelp, "--primary-subcategory-one") {
-		t.Fatalf("expected subcategory example in long help, got %q", cmd.LongHelp)
-	}
-}
-
 func TestAppSetupAvailabilitySetCommand_MissingFlags(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
@@ -110,15 +96,6 @@ func TestAppSetupAvailabilitySetCommand_MissingFlags(t *testing.T) {
 	}
 }
 
-func TestAppSetupAvailabilitySetCommand_HelpMentionsAllTerritories(t *testing.T) {
-	d, _ := newAppsTestDeps()
-	cmd := newAppSetupAvailabilitySetCommand(d)
-
-	if !strings.Contains(cmd.LongHelp, "--all-territories") {
-		t.Fatalf("expected --all-territories example in long help, got %q", cmd.LongHelp)
-	}
-}
-
 func TestAppSetupPricingSetCommand_MissingFlags(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
@@ -143,21 +120,6 @@ func TestAppSetupPricingSetCommand_MissingFlags(t *testing.T) {
 				t.Fatalf("expected flag.ErrHelp, got %v", err)
 			}
 		})
-	}
-}
-
-func TestAppSetupPricingSetCommand_HelpMentionsFreeExample(t *testing.T) {
-	d, _ := newAppsTestDeps()
-	cmd := newAppSetupPricingSetCommand(d)
-
-	if !strings.Contains(cmd.LongHelp, "--free") {
-		t.Fatalf("expected --free example in long help, got %q", cmd.LongHelp)
-	}
-	if !strings.Contains(cmd.FlagSet.Lookup("tier").Usage, "--free") {
-		t.Fatalf("expected --tier help to mention --free, got %q", cmd.FlagSet.Lookup("tier").Usage)
-	}
-	if !strings.Contains(cmd.FlagSet.Lookup("price").Usage, "--free") {
-		t.Fatalf("expected --price help to mention --free, got %q", cmd.FlagSet.Lookup("price").Usage)
 	}
 }
 

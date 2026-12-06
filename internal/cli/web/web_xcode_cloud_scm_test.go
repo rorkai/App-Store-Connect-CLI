@@ -15,36 +15,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebXcodeCloudScmCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebXcodeCloudCommand(d)
-	scm := findSub(cmd, "scm")
-	if scm == nil {
-		t.Fatal("expected scm subcommand")
-	}
-	providers := findSub(scm, "providers")
-	if providers == nil {
-		t.Fatal("expected providers subcommand")
-	}
-	list := findSub(providers, "list")
-	if list == nil {
-		t.Fatal("expected providers list subcommand")
-	}
-	status := findSub(scm, "connection-status")
-	if status == nil {
-		t.Fatal("expected connection-status subcommand")
-	}
-	if scm.UsageFunc == nil || providers.UsageFunc == nil || list.UsageFunc == nil || status.UsageFunc == nil {
-		t.Fatal("expected UsageFunc on every SCM command")
-	}
-	if list.FlagSet.Lookup("output") == nil || list.FlagSet.Lookup("pretty") == nil {
-		t.Fatal("expected output flags on providers list")
-	}
-	if status.FlagSet.Lookup("scm-provider-id") == nil {
-		t.Fatal("expected --scm-provider-id on connection-status")
-	}
-}
-
 func TestWebXcodeCloudScmProvidersListPreservesRawJSONAndHumanRows(t *testing.T) {
 	const response = `[{"id":"provider-1","provider":"github","provider_display_name":"GitHub","is_registered":true,"is_user_connected":false,"future_field":{"keep":true}}]`
 

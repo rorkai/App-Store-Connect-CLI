@@ -68,7 +68,7 @@ func TestRunStoreKitMissingCredentialsIsAuthError(t *testing.T) {
 
 			originalTransport := http.DefaultTransport
 			t.Cleanup(func() { http.DefaultTransport = originalTransport })
-			http.DefaultTransport = metadataApplyRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				t.Fatalf("unexpected request without credentials: %s %s", req.Method, req.URL)
 				return nil, nil
 			})

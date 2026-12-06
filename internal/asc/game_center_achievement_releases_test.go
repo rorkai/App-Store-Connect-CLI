@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -35,16 +34,8 @@ func newGCAchievementReleaseTestClient(t *testing.T, check func(*http.Request), 
 	}
 }
 
-func gcAchievementReleaseJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-}
-
 func TestCreateGameCenterAchievementRelease(t *testing.T) {
-	response := gcAchievementReleaseJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "gameCenterAchievementReleases",
 			"id": "release-789",

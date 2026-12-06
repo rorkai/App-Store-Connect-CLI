@@ -80,12 +80,6 @@ func retryTestClient(server *httptest.Server) *Client {
 	}
 }
 
-type retryRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f retryRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
 // useFastRetries pins retry options so retry tests stay fast and hermetic.
 func useFastRetries(t *testing.T, maxRetries string) {
 	t.Helper()
@@ -341,7 +335,7 @@ func TestPublicRetryExplicitCancellationWinsWhenRetryAfterOutlastsDeadline(t *te
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	client := &Client{
 		BaseURL: "https://example.test",
-		HTTPClient: &http.Client{Transport: retryRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		HTTPClient: &http.Client{Transport: ratingsRoundTripFunc(func(*http.Request) (*http.Response, error) {
 			cancel()
 			return &http.Response{
 				StatusCode: http.StatusTooManyRequests,
@@ -394,7 +388,7 @@ func TestPublicRetryFinalFallbackCancellationWins(t *testing.T) {
 	var requests atomic.Int32
 	client := &Client{
 		BaseURL: "https://example.test",
-		HTTPClient: &http.Client{Transport: retryRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		HTTPClient: &http.Client{Transport: ratingsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			if requests.Add(1) == 2 {
 				cancel()
 			}

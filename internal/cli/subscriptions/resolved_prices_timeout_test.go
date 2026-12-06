@@ -13,19 +13,13 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-type resolvedPricesRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn resolvedPricesRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func TestFetchResolvedSubscriptionPricesUsesFreshDeadlinePerPage(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "100ms")
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	calls := 0
-	http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
 		if calls == 1 {
 			time.Sleep(60 * time.Millisecond)
@@ -83,7 +77,7 @@ func TestMonthlyCommitmentResolvedPriceCallersUseFreshDeadlinePerPage(t *testing
 			originalTransport := http.DefaultTransport
 			t.Cleanup(func() { http.DefaultTransport = originalTransport })
 			calls := 0
-			http.DefaultTransport = resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			http.DefaultTransport = introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				calls++
 				if calls == 1 {
 					time.Sleep(60 * time.Millisecond)

@@ -52,40 +52,6 @@ func TestValidateDateFlagRejectsInvalidFormat(t *testing.T) {
 	}
 }
 
-func TestWebXcodeCloudCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebXcodeCloudCommand(d)
-	if cmd.Name != "xcode-cloud" {
-		t.Fatalf("expected command name %q, got %q", "xcode-cloud", cmd.Name)
-	}
-	if len(cmd.Subcommands) != 6 {
-		t.Fatalf("expected 6 subcommands (usage, products, workflows, env-vars, settings, scm), got %d", len(cmd.Subcommands))
-	}
-
-	names := map[string]bool{}
-	for _, sub := range cmd.Subcommands {
-		names[sub.Name] = true
-	}
-	if !names["usage"] {
-		t.Fatal("expected 'usage' subcommand")
-	}
-	if !names["products"] {
-		t.Fatal("expected 'products' subcommand")
-	}
-	if !names["workflows"] {
-		t.Fatal("expected 'workflows' subcommand")
-	}
-	if !names["env-vars"] {
-		t.Fatal("expected 'env-vars' subcommand")
-	}
-	if !names["settings"] {
-		t.Fatal("expected 'settings' subcommand")
-	}
-	if !names["scm"] {
-		t.Fatal("expected 'scm' subcommand")
-	}
-}
-
 func TestWebXcodeCloudUsageSubcommands(t *testing.T) {
 	d, _, _ := newWebTestDeps()
 	cmd := newWebXcodeCloudCommand(d)

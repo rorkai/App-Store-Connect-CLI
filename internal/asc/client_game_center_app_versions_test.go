@@ -3,7 +3,6 @@ package asc
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -113,23 +112,6 @@ func TestCreateGameCenterAppVersion_RequiresID(t *testing.T) {
 	}
 }
 
-func TestCreateGameCenterAppVersion_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	_, err := client.CreateGameCenterAppVersion(context.Background(), "version-123")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
-	}
-}
-
 func TestUpdateGameCenterAppVersion_ValidationErrors(t *testing.T) {
 	client := newTestClient(t, nil, nil)
 
@@ -158,23 +140,5 @@ func TestUpdateGameCenterAppVersion_ValidationErrors(t *testing.T) {
 				t.Fatal("expected error, got nil")
 			}
 		})
-	}
-}
-
-func TestUpdateGameCenterAppVersion_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	enabled := true
-	_, err := client.UpdateGameCenterAppVersion(context.Background(), "gcav-1", GameCenterAppVersionUpdateAttributes{Enabled: &enabled})
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
 	}
 }

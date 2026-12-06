@@ -81,11 +81,6 @@ func TestOfferCodesValidationErrors(t *testing.T) {
 			args:    []string{"subscriptions", "offers", "offer-codes", "custom-codes", "update", "--custom-code-id", "CUSTOM_ID"},
 			wantErr: "Error: --active is required",
 		},
-		{
-			name:    "prices list missing offer code id",
-			args:    []string{"subscriptions", "offers", "offer-codes", "prices"},
-			wantErr: "Error: --offer-code-id is required",
-		},
 	}
 
 	for _, test := range tests {

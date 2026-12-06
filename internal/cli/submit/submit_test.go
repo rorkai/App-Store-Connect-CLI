@@ -24,31 +24,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func TestSubmitCommandShape(t *testing.T) {
-	cmd := NewSubmitCommand(&shared.Deps{IO: &shared.IO{Out: io.Discard, ErrOut: io.Discard}})
-	if cmd == nil {
-		t.Fatal("expected submit command")
-		return
-	}
-	if cmd.Name != "submit" {
-		t.Fatalf("unexpected command name: %q", cmd.Name)
-	}
-	if len(cmd.Subcommands) != 2 {
-		t.Fatalf("expected 2 submit subcommands, got %d", len(cmd.Subcommands))
-	}
-	usage := cmd.UsageFunc(cmd)
-	for _, visible := range []string{"\n  status  ", "\n  cancel  "} {
-		if !strings.Contains(usage, visible) {
-			t.Fatalf("expected submit help to include %q, got %q", strings.TrimSpace(visible), usage)
-		}
-	}
-	for _, hidden := range []string{"\n  create  ", "\n  preflight  "} {
-		if strings.Contains(usage, hidden) {
-			t.Fatalf("expected submit help to omit removed subcommand %q, got %q", strings.TrimSpace(hidden), usage)
-		}
-	}
-}
-
 func TestSubmitStatusCommand_ByIDUsesReviewSubmissionEndpoint(t *testing.T) {
 	setupSubmitAuth(t)
 

@@ -14,7 +14,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-func pricingGroupsClient(t testing.TB, transport resolvedPricesRoundTripFunc) *asc.Client {
+func pricingGroupsClient(t testing.TB, transport introImportRoundTripFunc) *asc.Client {
 	t.Helper()
 	t.Setenv("ASC_MAX_RETRIES", "0")
 	original := http.DefaultTransport

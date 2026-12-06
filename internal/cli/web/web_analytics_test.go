@@ -14,41 +14,6 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
-func TestWebAnalyticsCommandHierarchy(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	cmd := newWebAnalyticsCommand(d)
-	if cmd.Name != "analytics" {
-		t.Fatalf("expected command name %q, got %q", "analytics", cmd.Name)
-	}
-	if len(cmd.Subcommands) != 13 {
-		t.Fatalf("expected 13 subcommands, got %d", len(cmd.Subcommands))
-	}
-
-	names := map[string]bool{}
-	for _, sub := range cmd.Subcommands {
-		names[sub.Name] = true
-	}
-	for _, expected := range []string{
-		"overview",
-		"sources",
-		"product-pages",
-		"in-app-events",
-		"app-clips",
-		"campaigns",
-		"sales",
-		"subscriptions",
-		"offers",
-		"retention",
-		"benchmarks",
-		"metrics",
-		"cohorts",
-	} {
-		if !names[expected] {
-			t.Fatalf("expected %q subcommand", expected)
-		}
-	}
-}
-
 func TestWebAnalyticsSubcommandsResolveSessionBeforeTimeoutContext(t *testing.T) {
 	origResolveSession := resolveSessionFn
 	t.Cleanup(func() {

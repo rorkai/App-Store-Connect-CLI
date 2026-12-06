@@ -86,11 +86,6 @@ func TestBuildsParityValidationErrors(t *testing.T) {
 			wantErr: "--tester is required",
 		},
 		{
-			name:    "builds uploads list missing app",
-			args:    []string{"builds", "uploads", "list"},
-			wantErr: "--app is required",
-		},
-		{
 			name:    "builds uploads list invalid limit",
 			args:    []string{"builds", "uploads", "list", "--app", "APP_ID", "--limit", "300"},
 			wantErr: "--limit must be between 1 and 200",

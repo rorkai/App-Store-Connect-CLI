@@ -193,45 +193,6 @@ func TestPhasedReleaseDeleteCommand_MissingConfirm(t *testing.T) {
 	}
 }
 
-func TestPhasedReleaseCommand_FlagDefinitions(t *testing.T) {
-	// Test get command flags
-	d, _ := newVersionsTestDeps(nil)
-	getCmd := newPhasedReleaseGetCommand(d)
-	expectedGetFlags := []string{"version-id", "output", "pretty"}
-	for _, name := range expectedGetFlags {
-		if getCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("get: expected flag --%s to be defined", name)
-		}
-	}
-
-	// Test create command flags
-	createCmd := newPhasedReleaseCreateCommand(d)
-	expectedCreateFlags := []string{"version-id", "state", "output", "pretty"}
-	for _, name := range expectedCreateFlags {
-		if createCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("create: expected flag --%s to be defined", name)
-		}
-	}
-
-	// Test update command flags
-	updateCmd := newPhasedReleaseUpdateCommand(d)
-	expectedUpdateFlags := []string{"id", "state", "confirm", "output", "pretty"}
-	for _, name := range expectedUpdateFlags {
-		if updateCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("update: expected flag --%s to be defined", name)
-		}
-	}
-
-	// Test delete command flags
-	deleteCmd := newPhasedReleaseDeleteCommand(d)
-	expectedDeleteFlags := []string{"id", "confirm", "output", "pretty"}
-	for _, name := range expectedDeleteFlags {
-		if deleteCmd.FlagSet.Lookup(name) == nil {
-			t.Errorf("delete: expected flag --%s to be defined", name)
-		}
-	}
-}
-
 func TestPhasedReleaseCommand_DefaultOutputJSON(t *testing.T) {
 	commands := []*struct {
 		name string

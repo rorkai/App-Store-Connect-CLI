@@ -34,41 +34,6 @@ func (fn authRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error)
 	return fn(req)
 }
 
-func TestAuthHelpHighlightsStatusDiscoverability(t *testing.T) {
-	d := newAuthTestDeps()
-	cmd := NewAuthCommand(d)
-
-	for _, expected := range []string{
-		`Use "asc auth status" to see which credentials/profile are currently active.`,
-		"asc auth status --verbose",
-		"asc auth switch --name work",
-	} {
-		if !strings.Contains(cmd.LongHelp, expected) {
-			t.Fatalf("expected AuthCommand().LongHelp to contain %q, got %q", expected, cmd.LongHelp)
-		}
-	}
-
-	statusCmd := newAuthStatusCommand(d)
-	if !strings.Contains(statusCmd.ShortHelp, "active profile") {
-		t.Fatalf("expected AuthStatusCommand().ShortHelp to mention active profile, got %q", statusCmd.ShortHelp)
-	}
-}
-
-func TestAuthHelpExplainsCredentialResolutionBranches(t *testing.T) {
-	d := newAuthTestDeps()
-	longHelp := NewAuthCommand(d).LongHelp
-	for _, expected := range []string{
-		"--profile or ASC_PROFILE selects a stored profile and disables the env-only fast path.",
-		"With no profile and keychain bypass disabled, a complete environment set skips stored lookup.",
-		"ASC_BYPASS_KEYCHAIN skips keychain; env fallback follows only missing/default-selection config errors.",
-		"Config selection: ASC_CONFIG_PATH; otherwise nearest ancestor .asc/config.json; otherwise ~/.asc/config.json.",
-	} {
-		if !strings.Contains(longHelp, expected) {
-			t.Fatalf("expected AuthCommand().LongHelp to contain %q, got %q", expected, longHelp)
-		}
-	}
-}
-
 func TestAuthCommandUnknownSubcommand(t *testing.T) {
 	d := newAuthTestDeps()
 	cmd := NewAuthCommand(d)

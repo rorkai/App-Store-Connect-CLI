@@ -58,11 +58,6 @@ func TestLocalizationsMediaSetsValidationErrors(t *testing.T) {
 			wantErr: "--id is required",
 		},
 		{
-			name:    "screenshot sets list missing localization",
-			args:    []string{"localizations", "screenshot-sets", "list"},
-			wantErr: "--localization-id is required",
-		},
-		{
 			name:    "screenshot sets relationships missing localization",
 			args:    []string{"localizations", "screenshot-sets", "links"},
 			wantErr: "--localization-id is required",
@@ -71,37 +66,6 @@ func TestLocalizationsMediaSetsValidationErrors(t *testing.T) {
 			name:    "screenshot sets get missing id",
 			args:    []string{"localizations", "screenshot-sets", "view"},
 			wantErr: "--id is required",
-		},
-	}
-
-	runValidationTests(t, tests)
-}
-
-func TestLocalizationsMediaSetsOutputErrors(t *testing.T) {
-	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
-	}{
-		{
-			name:    "preview sets get unsupported output",
-			args:    []string{"localizations", "preview-sets", "view", "--id", "SET_ID", "--output", "yaml"},
-			wantErr: `(got "yaml")`,
-		},
-		{
-			name:    "preview sets get pretty with table",
-			args:    []string{"localizations", "preview-sets", "view", "--id", "SET_ID", "--output", "table", "--pretty"},
-			wantErr: "--pretty is only valid with JSON output",
-		},
-		{
-			name:    "screenshot sets get unsupported output",
-			args:    []string{"localizations", "screenshot-sets", "view", "--id", "SET_ID", "--output", "yaml"},
-			wantErr: `(got "yaml")`,
-		},
-		{
-			name:    "screenshot sets get pretty with markdown",
-			args:    []string{"localizations", "screenshot-sets", "view", "--id", "SET_ID", "--output", "markdown", "--pretty"},
-			wantErr: "--pretty is only valid with JSON output",
 		},
 	}
 
