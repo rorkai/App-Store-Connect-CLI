@@ -270,7 +270,7 @@ func TestCloudKitSecretsCreateNeedsConfirmInProduction(t *testing.T) {
 		wantStderr string
 		wantStdout string
 	}{
-		{name: "production token without confirm prints the plan", args: prod(tokensArgs("create", "--name", "Web")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitUsage, wantStderr: "--confirm is required to create a token in production", wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"Web","allowedOrigins":null,"dryRun":true}`},
+		{name: "production token without confirm prints the plan", args: prod(tokensArgs("create", "--name", "Web")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitUsage, wantStderr: "--confirm is required to create a token in production", wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"Web","allowedOrigins":[],"dryRun":true}`},
 		{name: "production token dry run", args: prod(tokensArgs("create", "--name", "Web", "--allowed-origin", "https://example.com", "--dry-run")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"Web","allowedOrigins":["https://example.com"],"dryRun":true}`},
 		{name: "production token with confirm", args: prod(tokensArgs("create", "--name", "Web", "--confirm")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantPosts: 1},
 		{name: "development token needs no flag", args: tokensArgs("create", "--name", "Web"), post: consoleSecretsPath, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantPosts: 1},

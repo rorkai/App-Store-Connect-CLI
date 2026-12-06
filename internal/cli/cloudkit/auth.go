@@ -83,10 +83,10 @@ func authLoginCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Save a CloudKit management or user token read from stdin.
 
 The token goes to the keychain, or to the config file when the keychain is
-unavailable. Use --bypass-keychain (or ASC_BYPASS_KEYCHAIN) to store it in
-config.json instead, which also removes a keychain copy that would otherwise
-win; add --local to write ./.asc/config.json for the current repo. The token
-is never printed.
+unavailable. Use --bypass-keychain to store it in config.json instead, which
+also removes a keychain copy that would otherwise win (ASC_BYPASS_KEYCHAIN
+stores it in config.json but leaves the keychain alone); add --local to write
+./.asc/config.json for the current repo. The token is never printed.
 
 Examples:
   pbpaste | asc cloudkit auth login --type management --token-stdin
