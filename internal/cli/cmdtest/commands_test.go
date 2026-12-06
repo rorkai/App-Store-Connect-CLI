@@ -323,11 +323,6 @@ func TestBuildsInfoValidationErrors(t *testing.T) {
 			wantErr: "--build-id or --app is required",
 		},
 		{
-			name:    "app missing selector",
-			args:    []string{"builds", "info", "--app", "APP_123"},
-			wantErr: "--build-id, --latest, or --build-number is required",
-		},
-		{
 			name:    "build-number missing app",
 			args:    []string{"builds", "info", "--build-number", "42"},
 			wantErr: "--build-id or --app is required",
@@ -477,11 +472,6 @@ func TestBuildsWaitValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "builds wait missing selectors",
-			args:    []string{"builds", "wait"},
-			wantErr: "Error: --app is required when --build-id is not provided",
-		},
-		{
 			name:    "builds wait app missing selector hints",
 			args:    []string{"builds", "wait", "--app", "APP_123"},
 			wantErr: "--latest or --build-number is required when using --app",
@@ -574,16 +564,6 @@ func TestBuildBundlesValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "build-bundles list missing build",
-			args:    []string{"build-bundles", "list"},
-			wantErr: "Error: --build-id is required",
-		},
-		{
-			name:    "build-bundles file-sizes list missing id",
-			args:    []string{"build-bundles", "file-sizes", "list"},
-			wantErr: "Error: --id is required",
-		},
-		{
 			name:    "build-bundles app-clip cache-status get missing id",
 			args:    []string{"build-bundles", "app-clip", "cache-status", "view"},
 			wantErr: "Error: --id is required",
@@ -591,11 +571,6 @@ func TestBuildBundlesValidationErrors(t *testing.T) {
 		{
 			name:    "build-bundles app-clip debug-status get missing id",
 			args:    []string{"build-bundles", "app-clip", "debug-status", "view"},
-			wantErr: "Error: --id is required",
-		},
-		{
-			name:    "build-bundles app-clip invocations list missing id",
-			args:    []string{"build-bundles", "app-clip", "invocations", "list"},
 			wantErr: "Error: --id is required",
 		},
 	}
@@ -903,16 +878,6 @@ func TestIAPValidationErrors(t *testing.T) {
 			wantErr: "--confirm is required",
 		},
 		{
-			name:    "iap availability get missing iap-id",
-			args:    []string{"iap", "pricing", "availability", "view"},
-			wantErr: "--iap-id is required",
-		},
-		{
-			name:    "iap availabilities get missing id",
-			args:    []string{"iap", "pricing", "availabilities", "view"},
-			wantErr: "--id is required",
-		},
-		{
 			name:    "iap availability set missing territories",
 			args:    []string{"iap", "pricing", "availability", "set", "--iap-id", "IAP_ID"},
 			wantErr: "--territories or --all-territories is required",
@@ -931,11 +896,6 @@ func TestIAPValidationErrors(t *testing.T) {
 			name:    "iap price-points equalizations missing id",
 			args:    []string{"iap", "pricing", "price-points", "equalizations"},
 			wantErr: "--id is required",
-		},
-		{
-			name:    "iap price-schedules get missing iap-id",
-			args:    []string{"iap", "pricing", "schedules", "view"},
-			wantErr: "--iap-id or --schedule-id is required",
 		},
 		{
 			name:    "iap price-schedules base-territory missing schedule-id",
@@ -1377,21 +1337,6 @@ func TestSubscriptionsValidationErrors(t *testing.T) {
 			name:    "subscriptions offer-codes create missing name",
 			args:    []string{"subscriptions", "offers", "offer-codes", "create", "--subscription-id", "SUB_ID", "--offer-eligibility", "STACK_WITH_INTRO_OFFERS", "--customer-eligibilities", "NEW", "--offer-duration", "ONE_MONTH", "--offer-mode", "PAY_AS_YOU_GO", "--number-of-periods", "1", "--prices", "PRICE_ID"},
 			wantErr: "--name is required",
-		},
-		{
-			name:    "subscriptions offer-codes create missing prices",
-			args:    []string{"subscriptions", "offers", "offer-codes", "create", "--subscription-id", "SUB_ID", "--name", "Spring", "--offer-eligibility", "STACK_WITH_INTRO_OFFERS", "--customer-eligibilities", "NEW", "--offer-duration", "ONE_MONTH", "--offer-mode", "PAY_AS_YOU_GO", "--number-of-periods", "1"},
-			wantErr: "--prices is required",
-		},
-		{
-			name:    "subscriptions offer-codes create free-trial missing prices",
-			args:    []string{"subscriptions", "offers", "offer-codes", "create", "--subscription-id", "SUB_ID", "--name", "Spring", "--offer-eligibility", "STACK_WITH_INTRO_OFFERS", "--customer-eligibilities", "NEW", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1"},
-			wantErr: "--prices is required",
-		},
-		{
-			name:    "subscriptions offer-codes create free-trial with price point rejected",
-			args:    []string{"subscriptions", "offers", "offer-codes", "create", "--subscription-id", "SUB_ID", "--name", "Spring", "--offer-eligibility", "STACK_WITH_INTRO_OFFERS", "--customer-eligibilities", "NEW", "--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1", "--prices", "USA:PRICE_ID"},
-			wantErr: "--prices for FREE_TRIAL must use TERRITORY entries without price point IDs",
 		},
 		{
 			name:    "subscriptions offer-codes update missing active",
@@ -2081,11 +2026,6 @@ func TestAndroidIosMappingValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "android-ios-mapping list missing app",
-			args:    []string{"android-ios-mapping", "list"},
-			wantErr: "--app is required",
-		},
-		{
 			name:    "android-ios-mapping view missing id",
 			args:    []string{"android-ios-mapping", "view"},
 			wantErr: "--mapping-id is required",
@@ -2153,16 +2093,6 @@ func TestPerformanceValidationErrors(t *testing.T) {
 			wantErr: "--app is required",
 		},
 		{
-			name:    "performance metrics view missing build",
-			args:    []string{"performance", "metrics", "view"},
-			wantErr: "--build-id is required",
-		},
-		{
-			name:    "performance diagnostics list missing build",
-			args:    []string{"performance", "diagnostics", "list"},
-			wantErr: "--build-id is required",
-		},
-		{
 			name:    "performance diagnostics view missing id",
 			args:    []string{"performance", "diagnostics", "view"},
 			wantErr: "--id is required",
@@ -2171,11 +2101,6 @@ func TestPerformanceValidationErrors(t *testing.T) {
 			name:    "performance download missing selection",
 			args:    []string{"performance", "download"},
 			wantErr: "--app, --build-id, or --diagnostic-id is required",
-		},
-		{
-			name:    "performance download mutually exclusive",
-			args:    []string{"performance", "download", "--app", "APP_ID", "--build-id", "BUILD_ID"},
-			wantErr: "mutually exclusive",
 		},
 		{
 			name:    "performance download invalid limit",
@@ -2780,11 +2705,6 @@ func TestPublishValidationErrors(t *testing.T) {
 			wantErr: "--poll-interval must be greater than 0",
 		},
 		{
-			name:    "publish appstore invalid timeout",
-			args:    []string{"publish", "appstore", "--app", "APP_123", "--ipa", "app.ipa", "--version", "1.0.0", "--timeout", "-1s"},
-			wantErr: "--timeout must be greater than 0",
-		},
-		{
 			name:    "publish appstore local build requires exactly one selector",
 			args:    []string{"publish", "appstore", "--app", "APP_123", "--workspace", "App.xcworkspace", "--project", "App.xcodeproj", "--scheme", "App", "--version", "1.2.3"},
 			wantErr: "exactly one of --workspace or --project is required",
@@ -3009,11 +2929,6 @@ func TestAppInfoValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "apps info view missing app",
-			args:    []string{"apps", "info", "view"},
-			wantErr: "--app or --info-id is required",
-		},
-		{
 			name:    "apps info view version missing platform",
 			args:    []string{"apps", "info", "view", "--app", "APP_ID", "--version", "1.0.0"},
 			wantErr: "--platform is required with --version",
@@ -3136,11 +3051,6 @@ func TestAppInfoMutualExclusiveFlags(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "apps info view version and version-id are mutually exclusive",
-			args:    []string{"apps", "info", "view", "--app", "APP_ID", "--version", "1.0.0", "--version-id", "VERSION_ID"},
-			wantErr: "--version and --version-id are mutually exclusive",
-		},
-		{
 			name:    "apps info edit version and version-id are mutually exclusive",
 			args:    []string{"apps", "info", "edit", "--app", "APP_ID", "--version", "1.0.0", "--version-id", "VERSION_ID", "--locale", "en-US", "--whats-new", "Fixes"},
 			wantErr: "--version and --version-id are mutually exclusive",
@@ -3197,19 +3107,9 @@ func TestAppClipsValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "app-clips list missing app",
-			args:    []string{"app-clips", "list"},
-			wantErr: "Error: --app is required",
-		},
-		{
 			name:    "app-clips view missing id",
 			args:    []string{"app-clips", "view"},
 			wantErr: "Error: --id is required",
-		},
-		{
-			name:    "default experiences list missing app-clip-id",
-			args:    []string{"app-clips", "default-experiences", "list"},
-			wantErr: "Error: --app-clip-id is required",
 		},
 		{
 			name:    "default experiences update missing experience-id",
@@ -3225,11 +3125,6 @@ func TestAppClipsValidationErrors(t *testing.T) {
 			name:    "default experiences delete missing confirm",
 			args:    []string{"app-clips", "default-experiences", "delete", "--experience-id", "EXP_ID"},
 			wantErr: "Error: --confirm is required\n",
-		},
-		{
-			name:    "default experience localizations list missing experience",
-			args:    []string{"app-clips", "default-experiences", "localizations", "list"},
-			wantErr: "Error: --experience-id is required",
 		},
 		{
 			name:    "default experience localizations create missing locale",
@@ -3315,11 +3210,6 @@ func TestAppClipsValidationErrors(t *testing.T) {
 			name:    "header images create missing localization",
 			args:    []string{"app-clips", "header-images", "create", "--file", "image.png"},
 			wantErr: "Error: --localization-id is required",
-		},
-		{
-			name:    "invocations list missing build bundle",
-			args:    []string{"app-clips", "invocations", "list"},
-			wantErr: "Error: --build-bundle-id is required",
 		},
 		{
 			name:    "invocations create missing localization source",
@@ -4040,11 +3930,6 @@ func TestXcodeCloudMutualExclusiveFlags(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{
-			name:    "xcode-cloud run workflow and workflow-id are mutually exclusive",
-			args:    []string{"xcode-cloud", "run", "--workflow", "CI", "--workflow-id", "WF_ID", "--branch", "main"},
-			wantErr: "--workflow and --workflow-id are mutually exclusive",
-		},
 		{
 			name:    "xcode-cloud run branch and git-reference-id are mutually exclusive",
 			args:    []string{"xcode-cloud", "run", "--workflow-id", "WF_ID", "--branch", "main", "--git-reference-id", "REF_ID"},

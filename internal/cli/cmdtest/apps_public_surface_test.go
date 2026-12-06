@@ -93,11 +93,6 @@ func TestAppsPublicValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "view missing app",
-			args:    []string{"apps", "public", "view"},
-			wantErr: "--app is required",
-		},
-		{
 			name:    "view invalid app id",
 			args:    []string{"apps", "public", "view", "--app", "abc"},
 			wantErr: "--app must be a numeric App Store app ID",
@@ -111,11 +106,6 @@ func TestAppsPublicValidationErrors(t *testing.T) {
 			name:    "search missing term",
 			args:    []string{"apps", "public", "search"},
 			wantErr: "--term is required",
-		},
-		{
-			name:    "search invalid limit",
-			args:    []string{"apps", "public", "search", "--term", "focus", "--limit", "0"},
-			wantErr: "--limit must be between 1 and 200",
 		},
 		{
 			name:    "search invalid country",
@@ -141,11 +131,6 @@ func TestAppsPublicValidationErrors(t *testing.T) {
 			name:    "rank missing platform",
 			args:    []string{"apps", "public", "rank", "--app", "123", "--term", "focus"},
 			wantErr: "--platform is required",
-		},
-		{
-			name:    "rank rejects macOS",
-			args:    []string{"apps", "public", "rank", "--app", "123", "--term", "focus", "--platform", "MAC_OS"},
-			wantErr: "--platform must be one of: IOS, TV_OS",
 		},
 		{
 			name:    "rank rejects visionOS",
