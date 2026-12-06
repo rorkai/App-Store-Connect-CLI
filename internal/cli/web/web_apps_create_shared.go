@@ -7,8 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/AlecAivazis/survey/v2"
-
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -47,7 +45,7 @@ const (
 )
 
 var (
-	appCreateAskOneFn                 = survey.AskOne
+	appCreateAskOneFn                 = shared.AskOne
 	resolveAppCreateSessionFn         any
 	appCreateCanPromptInteractivelyFn = terminalPromptAvailable
 )
@@ -59,10 +57,8 @@ func callResolveAppCreateSessionFn(ctx context.Context, d *shared.Deps, appleID,
 	return callSessionResolverHook(ctx, resolveAppCreateSessionFn, "app create session resolver", appleID, password, twoFactorCode, twoFactorCodeCommand)
 }
 
-// The field wizard reads stdin and renders to stdout, so a reachable
-// controlling TTY is not enough: piped or captured streams must fail fast.
-// The prompts read and write the process streams, so those must be terminals
-// too, not only d's.
+// Keep the field wizard gated on interactive stdin and stdout. Stdout
+// can be reserved for piped results even though prompts go to stderr.
 func appCreateCanPromptForFields(d *shared.Deps) bool {
 	return d.IO.StdinTTY && d.IO.StdoutTTY &&
 		termIsTerminalFn(int(os.Stdin.Fd())) && termIsTerminalFn(int(os.Stdout.Fd()))
@@ -127,30 +123,30 @@ func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 
 	nameValue := strings.TrimSpace(opts.Name)
 	if nameValue == "" {
-		if err := appCreateAskOneFn(&survey.Input{
+		if err := appCreateAskOneFn(&shared.PromptInput{
 			Message: "App name:",
 			Help:    "The name of your app as it will appear in App Store Connect",
-		}, &nameValue, survey.WithValidator(survey.Required)); err != nil {
+		}, &nameValue, shared.PromptRequired); err != nil {
 			return err
 		}
 	}
 
 	bundleIDValue := strings.TrimSpace(opts.BundleID)
 	if bundleIDValue == "" {
-		if err := appCreateAskOneFn(&survey.Input{
+		if err := appCreateAskOneFn(&shared.PromptInput{
 			Message: "Bundle ID:",
 			Help:    "The bundle identifier (for example, com.example.myapp). Must match an App ID in your developer account.",
-		}, &bundleIDValue, survey.WithValidator(survey.Required)); err != nil {
+		}, &bundleIDValue, shared.PromptRequired); err != nil {
 			return err
 		}
 	}
 
 	skuValue := strings.TrimSpace(opts.SKU)
 	if skuValue == "" {
-		if err := appCreateAskOneFn(&survey.Input{
+		if err := appCreateAskOneFn(&shared.PromptInput{
 			Message: "SKU:",
 			Help:    "A unique identifier for your app used internally by Apple",
-		}, &skuValue, survey.WithValidator(survey.Required)); err != nil {
+		}, &skuValue, shared.PromptRequired); err != nil {
 			return err
 		}
 	}
@@ -161,7 +157,7 @@ func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 		if localeValue == "" {
 			localeValue = appCreateDefaultPrimaryLocale
 		}
-		if err := appCreateAskOneFn(&survey.Input{
+		if err := appCreateAskOneFn(&shared.PromptInput{
 			Message: "Primary locale:",
 			Default: localeValue,
 			Help:    "The primary language for your app (for example, en-US, en-GB, de-DE)",
@@ -172,7 +168,7 @@ func promptAppsCreateFields(d *shared.Deps, opts *AppsCreateRunOptions) error {
 		if platformValue == "" {
 			platformValue = appCreateDefaultPlatform
 		}
-		if err := appCreateAskOneFn(&survey.Select{
+		if err := appCreateAskOneFn(&shared.PromptSelect{
 			Message: "Platform:",
 			Options: []string{"IOS", "MAC_OS", "TV_OS", "UNIVERSAL"},
 			Default: platformValue,
@@ -195,10 +191,10 @@ func promptAppsCreateAppleID(appleID *string) error {
 		return fmt.Errorf("apple id target is required")
 	}
 	value := strings.TrimSpace(*appleID)
-	if err := appCreateAskOneFn(&survey.Input{
+	if err := appCreateAskOneFn(&shared.PromptInput{
 		Message: "Apple ID (email):",
 		Help:    "Your Apple ID email address",
-	}, &value, survey.WithValidator(survey.Required)); err != nil {
+	}, &value, shared.PromptRequired); err != nil {
 		return err
 	}
 	*appleID = strings.TrimSpace(value)
@@ -210,10 +206,10 @@ func promptAppsCreatePassword(password *string) error {
 		return fmt.Errorf("password target is required")
 	}
 	value := *password
-	if err := appCreateAskOneFn(&survey.Password{
+	if err := appCreateAskOneFn(&shared.PromptPassword{
 		Message: "Apple ID password:",
 		Help:    "Your Apple ID password",
-	}, &value, survey.WithValidator(survey.Required)); err != nil {
+	}, &value, shared.PromptRequired); err != nil {
 		return err
 	}
 	*password = value

@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AlecAivazis/survey/v2"
-
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -210,7 +208,7 @@ func TestCollectCommunityWallSubmitInputRejectsPromptedManualLinkWithCountry(t *
 	previousPromptText := communityWallPromptSubmitText
 	communityWallPromptEnabled = func() bool { return true }
 	responses := []string{"", "https://example.com/beta"}
-	communityWallPromptSubmitText = func(message, help string, validator survey.Validator) (string, error) {
+	communityWallPromptSubmitText = func(message, help string, validator shared.PromptValidator) (string, error) {
 		if len(responses) == 0 {
 			t.Fatalf("unexpected prompt %q", message)
 		}
