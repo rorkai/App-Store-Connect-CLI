@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -35,16 +34,8 @@ func newReviewResponsesTestClient(t *testing.T, check func(*http.Request), respo
 	}
 }
 
-func reviewResponsesJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-}
-
 func TestCreateCustomerReviewResponse(t *testing.T) {
-	response := reviewResponsesJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "customerReviewResponses",
 			"id": "response-123",

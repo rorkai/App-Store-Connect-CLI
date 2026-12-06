@@ -80,15 +80,15 @@ func (p *webAgreementsPortal) roundTrip(t *testing.T, req *http.Request) (*http.
 	case req.Method == http.MethodGet && req.URL.String() == webAgreementsContractMessageURL:
 		p.messageCalls++
 		if p.contractMessagesStatus != 0 {
-			return webAgreementsJSONResponse(p.contractMessagesStatus, `{}`), nil
+			return cloudKitJSONResponse(p.contractMessagesStatus, `{}`), nil
 		}
-		return webAgreementsJSONResponse(http.StatusOK, `[]`), nil
+		return cloudKitJSONResponse(http.StatusOK, `[]`), nil
 	case req.Method == http.MethodPost && req.URL.Host == webAgreementsPortalHost && req.URL.Path == webAgreementsTeamsPath:
 		p.teamsCalls++
-		return webAgreementsJSONResponse(http.StatusOK, `{"teams":[{"teamId":"TEAM123456","name":"Example Team","status":"active"}]}`), nil
+		return cloudKitJSONResponse(http.StatusOK, `{"teams":[{"teamId":"TEAM123456","name":"Example Team","status":"active"}]}`), nil
 	case req.Method == http.MethodPost && req.URL.Host == webAgreementsPortalHost && req.URL.Path == webAgreementsHistoryPath:
 		p.readCalls++
-		return webAgreementsJSONResponse(http.StatusOK, p.historyJSON()), nil
+		return cloudKitJSONResponse(http.StatusOK, p.historyJSON()), nil
 	case req.Method == http.MethodPost && req.URL.Host == webAgreementsPortalHost && req.URL.Path == webAgreementsAcceptPath:
 		p.acceptCalls++
 		var payload map[string]any
@@ -104,7 +104,7 @@ func (p *webAgreementsPortal) roundTrip(t *testing.T, req *http.Request) (*http.
 				}
 			}
 		}
-		return webAgreementsJSONResponse(http.StatusOK, p.historyJSON()), nil
+		return cloudKitJSONResponse(http.StatusOK, p.historyJSON()), nil
 	case req.Method == http.MethodGet && req.URL.Host == webAgreementsPortalHost && strings.HasPrefix(req.URL.Path, "/services-account/agreement/") && strings.HasSuffix(req.URL.Path, "/content/pdf"):
 		p.contentCalls++
 		if p.contentResponse != nil {
@@ -117,15 +117,7 @@ func (p *webAgreementsPortal) roundTrip(t *testing.T, req *http.Request) (*http.
 		}, nil
 	default:
 		t.Errorf("unexpected request %s %s", req.Method, req.URL.String())
-		return webAgreementsJSONResponse(http.StatusInternalServerError, `{}`), nil
-	}
-}
-
-func webAgreementsJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
+		return cloudKitJSONResponse(http.StatusInternalServerError, `{}`), nil
 	}
 }
 

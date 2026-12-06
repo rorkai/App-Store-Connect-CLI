@@ -23,32 +23,32 @@ func TestExportReusesVersionLocalizationSnapshot(t *testing.T) {
 				installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					switch req.URL.Path {
 					case "/v1/appStoreVersions/VERSION_ID":
-						return migrateJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
+						return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
 					case "/v1/apps/123456789/appStoreVersions":
-						return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"}}]}`), nil
 					case "/v1/apps/123456789/appInfos":
-						return migrateJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 					case "/v1/appInfos/INFO_ID/appInfoLocalizations":
-						return migrateJSONResponse(200, `{"data":[]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
-						return migrateJSONResponse(200, `{"data":null}`), nil
+						return cloudKitJSONResponse(200, `{"data":null}`), nil
 					case "/v1/appStoreVersions/VERSION_ID/appStoreReviewDetail":
-						return migrateJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
+						return cloudKitJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
 					case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
 						pageRequests++
 						if empty {
-							return migrateJSONResponse(200, `{"data":[]}`), nil
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
 						}
 						page := req.URL.Query().Get("page")
 						locale, suffix, links := "en-US", "EN", `,"links":{"next":"https://api.appstoreconnect.apple.com/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations?page=2"}`
 						if page == "2" {
 							locale, suffix, links = "fr-FR", "FR", ""
 						}
-						return migrateJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_%d_%s","attributes":{"locale":%q,"description":"description"}}]%s}`, phase, suffix, locale, links)), nil
+						return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_%d_%s","attributes":{"locale":%q,"description":"description"}}]%s}`, phase, suffix, locale, links)), nil
 					default:
 						if strings.HasPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/") && strings.HasSuffix(req.URL.Path, "/appPreviewSets") {
 							previewIDs = append(previewIDs, strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/"), "/appPreviewSets"))
-							return migrateJSONResponse(200, `{"data":[]}`), nil
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
 						}
 						return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 					}
@@ -97,28 +97,28 @@ func TestExportSnapshotPreservesAssetFailureChecks(t *testing.T) {
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch req.URL.Path {
 				case "/v1/apps/123456789/appStoreVersions":
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"}}]}`), nil
 				case "/v1/apps/123456789/appInfos":
-					return migrateJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 				case "/v1/appInfos/INFO_ID/appInfoLocalizations":
-					return migrateJSONResponse(200, `{"data":[]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[]}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US","description":"description"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US","description":"description"}}]}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
 					if scenario == "clip failure" {
-						return migrateJSONResponse(400, `{"errors":[{"status":"400","code":"CLIP_FAILED","detail":"clip failed"}]}`), nil
+						return cloudKitJSONResponse(400, `{"errors":[{"status":"400","code":"CLIP_FAILED","detail":"clip failed"}]}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":null}`), nil
+					return cloudKitJSONResponse(200, `{"data":null}`), nil
 				case "/v1/appStoreVersionLocalizations/LOC/appPreviewSets":
 					previewReads++
-					return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 				case "/v1/appPreviewSets/SET/appPreviews":
-					return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/video"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/video"}}]}`), nil
 				case "/v1/appPreviewSets/SET/relationships/appPreviews":
 					if scenario == "missing ordered asset" {
-						return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"MISSING"}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"MISSING"}]}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":[]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[]}`), nil
 				default:
 					return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 				}

@@ -22,7 +22,7 @@ func TestWebReviewSubscriptionsMutationReportsUnknownAttachmentState(t *testing.
 						if req.Method != http.MethodGet || req.URL.Path != "/iris/v1/apps/app-1/subscriptionGroups" {
 							t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 						}
-						return webAgreementsJSONResponse(http.StatusOK, `{
+						return cloudKitJSONResponse(http.StatusOK, `{
 							"data": [{
 								"id": "group-1",
 								"type": "subscriptionGroups",

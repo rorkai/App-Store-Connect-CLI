@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -35,16 +34,8 @@ func newGCLeaderboardLocalizationTestClient(t *testing.T, check func(*http.Reque
 	}
 }
 
-func gcLeaderboardLocalizationJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-}
-
 func TestCreateGameCenterLeaderboardLocalization(t *testing.T) {
-	response := gcLeaderboardLocalizationJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "gameCenterLeaderboardLocalizations",
 			"id": "loc-789",

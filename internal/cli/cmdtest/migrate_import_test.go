@@ -983,39 +983,39 @@ func TestMigrateImportUploadsAndSkipsExistingScreenshots(t *testing.T) {
 
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appStoreVersions/") && strings.HasSuffix(req.URL.Path, "/appStoreVersionLocalizations"):
 			body := `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_ID/appInfos":
 			body := `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appInfos/appinfo-1/appInfoLocalizations":
-			return migrateJSONResponse(http.StatusOK, `{"data":[]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[]}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appInfoLocalizations":
-			return migrateJSONResponse(http.StatusCreated, `{"data":{"type":"appInfoLocalizations","id":"appinfo-loc-1","attributes":{"locale":"en-US"}}}`), nil
+			return cloudKitJSONResponse(http.StatusCreated, `{"data":{"type":"appInfoLocalizations","id":"appinfo-loc-1","attributes":{"locale":"en-US"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID/appStoreReviewDetail":
-			return migrateJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","title":"not found"}]}`), nil
+			return cloudKitJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","title":"not found"}]}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreReviewDetails":
-			return migrateJSONResponse(http.StatusCreated, `{"data":{"type":"appStoreReviewDetails","id":"review-1"}}`), nil
+			return cloudKitJSONResponse(http.StatusCreated, `{"data":{"type":"appStoreReviewDetails","id":"review-1"}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
 			body := `{"data":[{"type":"appScreenshots","id":"shot-existing","attributes":{"fileName":"iphone_65_existing.png"}}]}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			body := `{"data":[{"type":"appScreenshots","id":"shot-existing"}],"links":{}}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 			resp := `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png","fileSize":1234,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/upload/shot-new","length":1234,"offset":0}]}}}`
-			return migrateJSONResponse(http.StatusCreated, resp), nil
+			return cloudKitJSONResponse(http.StatusCreated, resp), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/shot-new":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png"}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/shot-new":
 			body := `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png","sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			body, err := io.ReadAll(req.Body)
 			if err != nil {
@@ -1029,7 +1029,7 @@ func TestMigrateImportUploadsAndSkipsExistingScreenshots(t *testing.T) {
 				t.Fatalf("unexpected relationship patch payload: %#v", payload.Data)
 			}
 			relationshipPatchCalled = true
-			return migrateJSONResponse(http.StatusNoContent, ""), nil
+			return cloudKitJSONResponse(http.StatusNoContent, ""), nil
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
@@ -1366,9 +1366,9 @@ func TestMigrateImportWarnsAboutEveryUnreportedScreenshotLocalization(t *testing
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-			return migrateJSONResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreVersionLocalizations":
 			var payload struct {
 				Data struct {
@@ -1383,17 +1383,17 @@ func TestMigrateImportWarnsAboutEveryUnreportedScreenshotLocalization(t *testing
 			createdLocales = append(createdLocales, payload.Data.Attributes.Locale)
 			localizationID := fmt.Sprintf("loc-%d", len(createdLocales))
 			body := fmt.Sprintf(`{"data":{"type":"appStoreVersionLocalizations","id":%q,"attributes":{"locale":%q}}}`, localizationID, payload.Data.Attributes.Locale)
-			return migrateJSONResponse(http.StatusCreated, body), nil
+			return cloudKitJSONResponse(http.StatusCreated, body), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-existing"}],"links":{}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-existing"}],"links":{}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-existing","attributes":{"fileName":"iphone_65_existing.png"}}]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-existing","attributes":{"fileName":"iphone_65_existing.png"}}]}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			return migrateJSONResponse(http.StatusNoContent, ""), nil
+			return cloudKitJSONResponse(http.StatusNoContent, ""), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-2/appScreenshotSets":
-			return migrateJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Request failed","detail":"sets unavailable"}]}`), nil
+			return cloudKitJSONResponse(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Request failed","detail":"sets unavailable"}]}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
@@ -1631,27 +1631,27 @@ func TestMigrateImportUploadPhaseKeepsFullUploadBudget(t *testing.T) {
 
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
-			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			return migrateJSONResponse(http.StatusOK, `{"data":[]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[]}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			return migrateJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 			resp := `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png","fileSize":1234,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/upload/shot-new","length":1234,"offset":0}]}}}`
-			return migrateJSONResponse(http.StatusCreated, resp), nil
+			return cloudKitJSONResponse(http.StatusCreated, resp), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/shot-new":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png"}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/shot-new":
 			body := `{"data":{"type":"appScreenshots","id":"shot-new","attributes":{"fileName":"iphone_65_new.png","sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`
-			return migrateJSONResponse(http.StatusOK, body), nil
+			return cloudKitJSONResponse(http.StatusOK, body), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			return migrateJSONResponse(http.StatusNoContent, ""), nil
+			return cloudKitJSONResponse(http.StatusNoContent, ""), nil
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
@@ -1803,23 +1803,23 @@ func TestMigrateImportDoesNotWarnForScreenshotBootstrapCreates(t *testing.T) {
 
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-			return migrateJSONResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[],"links":{"next":""}}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreVersionLocalizations":
-			return migrateJSONResponse(http.StatusCreated, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-shot","attributes":{"locale":"en-US"}}}`), nil
+			return cloudKitJSONResponse(http.StatusCreated, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-shot","attributes":{"locale":"en-US"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-shot/appScreenshotSets":
-			return migrateJSONResponse(http.StatusOK, `{"data":[]}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":[]}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshotSets":
-			return migrateJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`), nil
+			return cloudKitJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
-			return migrateJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png","fileSize":1234,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/upload/shot-1","length":1234,"offset":0}]}}}`), nil
+			return cloudKitJSONResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png","fileSize":1234,"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/upload/shot-1","length":1234,"offset":0}]}}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/shot-1":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png"}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png"}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/shot-1":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png","sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return cloudKitJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"iphone_65_screen.png","sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			return migrateJSONResponse(http.StatusNoContent, ""), nil
+			return cloudKitJSONResponse(http.StatusNoContent, ""), nil
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
@@ -2375,14 +2375,6 @@ func TestMigrateImportFastlaneDirHonorsDeliverfileMetadataPath(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("skipped = %+v, want the overridden conventional metadata directory reported", result.Skipped)
-	}
-}
-
-func migrateJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Body:       io.NopCloser(strings.NewReader(body)),
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
 	}
 }
 

@@ -39,45 +39,45 @@ func TestMetadataHeaderRenditionRoundTrip(t *testing.T) {
 				}
 				switch req.URL.Path {
 				case "/v1/appStoreVersions/VERSION_ID":
-					return migrateJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
 				case "/v1/apps/123456789/appClips":
-					return migrateJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appClips","id":"CLIP"}]}`), nil
 				case "/v1/apps/123456789/appStoreVersions":
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 				case "/v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
 					experienceReads++
 					if phase == "import" && scenario == "new-experience" && experienceReads == 1 {
-						return migrateJSONResponse(404, `{}`), nil
+						return cloudKitJSONResponse(404, `{}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
 				case "/v1/appClipDefaultExperiences/EXP/appClipDefaultExperienceLocalizations":
 					localeReads++
 					if phase == "import" && scenario == "new-locale" && localeReads == 1 {
-						return migrateJSONResponse(200, `{"data":[]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"LOC","attributes":{"locale":"en-US","subtitle":"Play now"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"LOC","attributes":{"locale":"en-US","subtitle":"Play now"}}]}`), nil
 				case "/v1/appClipDefaultExperienceLocalizations/LOC/appClipHeaderImage":
 					headerReads++
 					if phase == "import" && scenario == "new-header" && headerReads == 1 {
-						return migrateJSONResponse(404, `{}`), nil
+						return cloudKitJSONResponse(404, `{}`), nil
 					}
 					if phase == "import" && scenario == "unavailable-dimensions" {
-						return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"https://media.example/header.png"}}}}`), nil
+						return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"https://media.example/header.png"}}}}`), nil
 					}
 					if phase == "import" && scenario == "unsafe-delivery" {
-						return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"file:///private/header.png","width":1800,"height":1200}}}}`), nil
+						return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"file:///private/header.png","width":1800,"height":1200}}}}`), nil
 					}
 					if phase == "import" && scenario == "unavailable-delivery" {
-						return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{}}}}`), nil
+						return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{}}}}`), nil
 					}
 					id := "HEADER"
 					if phase == "import" && scenario == "stale-header" && mode == "--confirm" && headerReads > 1 {
 						id = "REPLACED_HEADER"
 					}
-					return migrateJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":%q,"attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`, id)), nil
+					return cloudKitJSONResponse(200, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":%q,"attributes":{"sourceFileChecksum":"original-upload-checksum","imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`, id)), nil
 				case "/header.png":
 					if phase == "import" && scenario == "download-failure" {
-						return migrateJSONResponse(503, `{}`), nil
+						return cloudKitJSONResponse(503, `{}`), nil
 					}
 					return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(delivered)), Header: http.Header{}}, nil
 				default:

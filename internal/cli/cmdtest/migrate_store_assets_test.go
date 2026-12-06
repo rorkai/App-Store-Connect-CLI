@@ -218,48 +218,48 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 		key := req.Method + " " + req.URL.Path
 		switch key {
 		case "GET /v1/appStoreVersions/VERSION_ID":
-			return migrateJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"1000000001"}}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"1000000001"}}}}}`), nil
 		case "GET /v1/apps/1000000001/appInfos":
-			return migrateJSONResponse(200, `{"data":[]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[]}`), nil
 		case "GET /v1/appStoreVersions/VERSION_ID/appStoreReviewDetail":
-			return migrateJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
+			return cloudKitJSONResponse(404, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not found"}]}`), nil
 		case "GET /v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-			return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
 		case "GET /v1/appStoreVersions/VERSION_ID/appClipDefaultExperience":
-			return migrateJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appClipDefaultExperiences","id":"EXP","attributes":{"action":"PLAY"}}}`), nil
 		case "GET /v1/appClipDefaultExperiences/EXP/appClipDefaultExperienceLocalizations":
-			return migrateJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":"Play now"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appClipDefaultExperienceLocalizations","id":"CLIP_LOC","attributes":{"locale":"en-US","subtitle":"Play now"}}]}`), nil
 		case "GET /v1/appClipDefaultExperienceLocalizations/CLIP_LOC/appClipHeaderImage":
 			if phase == "import" {
-				return migrateJSONResponse(200, `{"data":null}`), nil
+				return cloudKitJSONResponse(200, `{"data":null}`), nil
 			}
-			return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"imageAsset":{"templateUrl":"https://media.example/header.png","width":1800,"height":1200}}}}`), nil
 		case "GET /v1/appStoreVersionLocalizations/LOC/appPreviewSets":
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 		case "GET /v1/appPreviewSets/SET/appPreviews":
 			if phase == "import" {
-				return migrateJSONResponse(200, `{"data":[]}`), nil
+				return cloudKitJSONResponse(200, `{"data":[]}`), nil
 			}
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/preview.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO","attributes":{"fileName":"preview.mp4","videoUrl":"https://media.example/preview.mp4","previewFrameTimeCode":"00:00:01.000"}}]}`), nil
 		case "GET /v1/appPreviewSets/SET/relationships/appPreviews":
 			if phase == "import" && !previewCommitted {
-				return migrateJSONResponse(200, `{"data":[]}`), nil
+				return cloudKitJSONResponse(200, `{"data":[]}`), nil
 			}
-			return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
 		case "GET /header.png":
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(header)), Header: http.Header{}}, nil
 		case "GET /preview.mp4":
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(video)), Header: http.Header{}}, nil
 		case "POST /v1/appClipHeaderImages":
-			return migrateJSONResponse(201, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/header","length":%d,"offset":0}]}}}`, len(header))), nil
+			return cloudKitJSONResponse(201, fmt.Sprintf(`{"data":{"type":"appClipHeaderImages","id":"HEADER","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/header","length":%d,"offset":0}]}}}`, len(header))), nil
 		case "POST /v1/appPreviews":
-			return migrateJSONResponse(201, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/video","length":%d,"offset":0}]}}}`, len(video))), nil
+			return cloudKitJSONResponse(201, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/video","length":%d,"offset":0}]}}}`, len(video))), nil
 		case "PUT /header", "PUT /video":
 			uploaded[req.URL.Path], err = io.ReadAll(req.Body)
 			if err != nil {
 				return nil, err
 			}
-			return migrateJSONResponse(200, `{}`), nil
+			return cloudKitJSONResponse(200, `{}`), nil
 		case "PATCH /v1/appClipHeaderImages/HEADER":
 			body, readErr := io.ReadAll(req.Body)
 			if readErr != nil {
@@ -269,7 +269,7 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 				t.Errorf("header commit body %s lacks %s", body, want)
 			}
 			headerCommitted = true
-			return migrateJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER"}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appClipHeaderImages","id":"HEADER"}}`), nil
 		case "PATCH /v1/appPreviews/VIDEO":
 			body, readErr := io.ReadAll(req.Body)
 			if readErr != nil {
@@ -280,9 +280,9 @@ func TestMigrateStoreAssetsProductionRoundTrip(t *testing.T) {
 			} else {
 				previewCommitted = true
 			}
-			return migrateJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		case "GET /v1/appPreviews/VIDEO":
-			return migrateJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected %s during %s", key, phase)
 		}

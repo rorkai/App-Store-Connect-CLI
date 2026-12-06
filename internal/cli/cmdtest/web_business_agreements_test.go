@@ -305,7 +305,7 @@ func TestWebBusinessAgreementsAcceptRetainsCancellation(t *testing.T) {
 					if strings.HasSuffix(req.URL.Path, "/agreements") {
 						body = businessAgreementsFixture
 					}
-					return webAgreementsJSONResponse(http.StatusOK, body), nil
+					return cloudKitJSONResponse(http.StatusOK, body), nil
 				})},
 			})
 			result, err := client.AcceptBusinessAgreement(context.Background(), "config-new")

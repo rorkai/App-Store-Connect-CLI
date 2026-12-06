@@ -12,16 +12,8 @@ import (
 	"testing"
 )
 
-func reviewSubmissionsJSONResponse(status int, body string) *http.Response {
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-}
-
 func TestCreateReviewSubmission(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "reviewSubmissions",
 			"id": "submission-123",
@@ -94,7 +86,7 @@ func TestCreateReviewSubmissionPreservesPartialCreateID(t *testing.T) {
 		`[]`,
 		`[{"status":"500","detail":"partial response"}]`,
 	} {
-		response := reviewSubmissionsJSONResponse(http.StatusCreated, `{
+		response := eulaJSONResponse(http.StatusCreated, `{
 			"errors": `+errorsMember+`,
 			"data": {"type": "reviewSubmissions", "id": "submission-created"}
 		}`)
@@ -121,7 +113,7 @@ func TestCreateReviewSubmissionPreservesPartialCreateID(t *testing.T) {
 }
 
 func TestCreateReviewSubmissionDoesNotClassifyFailedRequestAsPartialCreate(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusBadRequest, `{
+	response := eulaJSONResponse(http.StatusBadRequest, `{
 		"errors": [{"status": "400", "detail": "request failed"}],
 		"data": {"type": "reviewSubmissions", "id": "untrusted-id"}
 	}`)
@@ -146,7 +138,7 @@ func TestCreateReviewSubmissionDoesNotInventPartialCreateID(t *testing.T) {
 		`{"errors":[],"data":{"type":"apps","id":"app-123"}}`,
 	}
 	for _, body := range tests {
-		client := newTestClient(t, nil, reviewSubmissionsJSONResponse(http.StatusCreated, body))
+		client := newTestClient(t, nil, eulaJSONResponse(http.StatusCreated, body))
 		_, err := client.CreateReviewSubmission(context.Background(), "app-123", PlatformIOS)
 		if err == nil || !strings.Contains(err.Error(), "top-level errors") {
 			t.Fatalf("CreateReviewSubmission() error = %v, want top-level errors rejection", err)
@@ -159,7 +151,7 @@ func TestCreateReviewSubmissionDoesNotInventPartialCreateID(t *testing.T) {
 }
 
 func TestReviewSubmissionsResponsePreservesSchemaMetadata(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [{
 			"type": "reviewSubmissions",
 			"id": "submission-123",
@@ -231,7 +223,7 @@ func TestReviewSubmissionCollectionAllowsSparseToManyItemsRelationship(t *testin
 }
 
 func TestSubmitReviewSubmission(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": {
 			"type": "reviewSubmissions",
 			"id": "submission-123",
@@ -283,7 +275,7 @@ func TestSubmitReviewSubmission(t *testing.T) {
 }
 
 func TestUpdateReviewSubmissionUsesExactNullableSchema(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"submission-123"}}`)
+	response := eulaJSONResponse(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"submission-123"}}`)
 	client := newTestClient(t, func(req *http.Request) {
 		body, err := io.ReadAll(req.Body)
 		if err != nil {
@@ -321,7 +313,7 @@ func TestUpdateReviewSubmissionUsesExactNullableSchema(t *testing.T) {
 }
 
 func TestCreateReviewSubmissionItem(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusCreated, `{
+	response := eulaJSONResponse(http.StatusCreated, `{
 		"data": {
 			"type": "reviewSubmissionItems",
 			"id": "item-123",
@@ -531,7 +523,7 @@ func TestCreateReviewSubmissionItem_SupportedItemTypes(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			response := reviewSubmissionsJSONResponse(http.StatusCreated, `{
+			response := eulaJSONResponse(http.StatusCreated, `{
 				"data": {
 					"type": "reviewSubmissionItems",
 					"id": "item-123",
@@ -598,7 +590,7 @@ func TestCreateReviewSubmissionItem_SupportedItemTypes(t *testing.T) {
 }
 
 func TestUpdateReviewSubmissionItem(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": {
 			"type": "reviewSubmissionItems",
 			"id": "item-123",
@@ -708,7 +700,7 @@ func TestReviewSubmissionItemMutationsDecode441VersionRelationships(t *testing.T
 				if req.Method != test.method {
 					t.Fatalf("method = %q, want %q", req.Method, test.method)
 				}
-			}, reviewSubmissionsJSONResponse(http.StatusOK, body))
+			}, eulaJSONResponse(http.StatusOK, body))
 
 			response, err := test.call(client)
 			if err != nil {
@@ -727,7 +719,7 @@ func TestReviewSubmissionItemMutationsDecode441VersionRelationships(t *testing.T
 }
 
 func TestGetReviewSubmissionItemsRelationships(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [
 			{
 				"type": "reviewSubmissionItems",
@@ -767,7 +759,7 @@ func TestGetReviewSubmissionItemsRelationships(t *testing.T) {
 }
 
 func TestGetReviewSubmissionItems(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [
 			{
 				"type": "reviewSubmissionItems",
@@ -809,7 +801,7 @@ func TestGetReviewSubmissionItems(t *testing.T) {
 func TestGetReviewSubmissionItemsStrictRejectsCursorForDifferentSubmission(t *testing.T) {
 	client := newTestClient(t, func(req *http.Request) {
 		t.Fatalf("unexpected request to %s", req.URL.Path)
-	}, reviewSubmissionsJSONResponse(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/submission-2/items"}}`))
+	}, eulaJSONResponse(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/reviewSubmissions/submission-2/items"}}`))
 
 	_, err := client.GetReviewSubmissionItemsStrict(context.Background(), "submission-1",
 		NextURL[ReviewSubmissionItemsOption]("https://api.appstoreconnect.apple.com/v1/reviewSubmissions/submission-2/items?cursor=next"))
@@ -853,7 +845,7 @@ func TestReviewSubmissionItemResponsesRejectTopLevelErrors(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			client := newTestClient(t, nil, reviewSubmissionsJSONResponse(http.StatusOK, test.body))
+			client := newTestClient(t, nil, eulaJSONResponse(http.StatusOK, test.body))
 			if err := test.call(client); err == nil || !strings.Contains(err.Error(), "top-level errors") {
 				t.Fatalf("call error = %v, want top-level errors rejection", err)
 			}
@@ -862,7 +854,7 @@ func TestReviewSubmissionItemResponsesRejectTopLevelErrors(t *testing.T) {
 }
 
 func TestGetReviewSubmissionItems_WithIncludeAndFields(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [
 			{
 				"type": "reviewSubmissionItems",
@@ -899,7 +891,7 @@ func TestGetReviewSubmissionItems_WithIncludeAndFields(t *testing.T) {
 }
 
 func TestGetReviewSubmissionItems_With441VersionSparseFields(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data":[{
 			"type":"reviewSubmissionItems",
 			"id":"item-441",
@@ -965,7 +957,7 @@ func TestGetReviewSubmissionItems_With441VersionSparseFields(t *testing.T) {
 }
 
 func TestGetReviewSubmissions_WithInclude(t *testing.T) {
-	response := reviewSubmissionsJSONResponse(http.StatusOK, `{
+	response := eulaJSONResponse(http.StatusOK, `{
 		"data": [
 			{
 				"type": "reviewSubmissions",
@@ -1073,7 +1065,7 @@ func TestReviewSubmissionGetOperationsSend441ItemFieldsAndIncludeItems(t *testin
 				if got := req.URL.Query().Get("include"); got != "items" {
 					t.Fatalf("include = %q, want items", got)
 				}
-			}, reviewSubmissionsJSONResponse(http.StatusOK, test.body))
+			}, eulaJSONResponse(http.StatusOK, test.body))
 
 			if err := test.call(client); err != nil {
 				t.Fatalf("call error: %v", err)

@@ -37,34 +37,34 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 			installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				switch req.Method + " " + req.URL.Path {
 				case "GET /v1/apps/123456789/appStoreVersions":
-					return migrateJSONResponse(200, metadataPushVersionsList), nil
+					return cloudKitJSONResponse(200, metadataPushVersionsList), nil
 				case "GET /v1/apps/123456789/appInfos":
 					if policy != "unmanaged-version" {
 						t.Error("version-only metadata must not resolve app-info")
 					}
-					return migrateJSONResponse(200, metadataPushAppInfosList), nil
+					return cloudKitJSONResponse(200, metadataPushAppInfosList), nil
 				case "GET /v1/appInfos/appinfo-1/appInfoLocalizations":
-					return migrateJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App","subtitle":"Clear me"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App","subtitle":"Clear me"}}]}`), nil
 				case "PATCH /v1/appInfoLocalizations/INFO_LOC":
 					body, err := io.ReadAll(req.Body)
 					if err != nil {
 						return nil, err
 					}
 					cleared = strings.Contains(string(body), `"subtitle":null`)
-					return migrateJSONResponse(200, `{"data":{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App"}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appInfoLocalizations","id":"INFO_LOC","attributes":{"locale":"ja","name":"App"}}}`), nil
 				case "GET /v1/appStoreVersions/version-1/appStoreVersionLocalizations":
 					if policy != "unmanaged-version" && localeCreates == 0 {
-						return migrateJSONResponse(200, metadataPushEmptyList), nil
+						return cloudKitJSONResponse(200, metadataPushEmptyList), nil
 					}
-					return migrateJSONResponse(200, metadataPushVersionLocalizationsRemote), nil
+					return cloudKitJSONResponse(200, metadataPushVersionLocalizationsRemote), nil
 				case "POST /v1/appStoreVersionLocalizations":
 					localeCreates++
-					return migrateJSONResponse(409, metadataVersionLocaleDuplicate409), nil
+					return cloudKitJSONResponse(409, metadataVersionLocaleDuplicate409), nil
 				case "PATCH /v1/appStoreVersionLocalizations/loc-ja":
 					localePatches++
-					return migrateJSONResponse(200, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-ja","attributes":{"locale":"ja","description":"Planned JA description","whatsNew":"Planned JA release notes"}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-ja","attributes":{"locale":"ja","description":"Planned JA description","whatsNew":"Planned JA release notes"}}}`), nil
 				case "GET /v1/appStoreVersionLocalizations/loc-ja/appPreviewSets":
-					return migrateJSONResponse(200, metadataPushEmptyList), nil
+					return cloudKitJSONResponse(200, metadataPushEmptyList), nil
 				case "POST /v1/appPreviewSets":
 					setCreates++
 					body, err := io.ReadAll(req.Body)
@@ -74,22 +74,22 @@ func TestMetadataPreviewsPreserveLocalizationPolicy(t *testing.T) {
 					if !strings.Contains(string(body), `"id":"loc-ja"`) {
 						t.Errorf("preview set must use recovered/existing locale: %s", body)
 					}
-					return migrateJSONResponse(201, `{"data":{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}}`), nil
+					return cloudKitJSONResponse(201, `{"data":{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}}`), nil
 				case "GET /v1/appPreviewSets/SET/appPreviews":
-					return migrateJSONResponse(200, metadataPushEmptyList), nil
+					return cloudKitJSONResponse(200, metadataPushEmptyList), nil
 				case "POST /v1/appPreviews":
-					return migrateJSONResponse(201, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/video","length":13,"offset":0}]}}}`), nil
+					return cloudKitJSONResponse(201, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/video","length":13,"offset":0}]}}}`), nil
 				case "PUT /video":
 					body, err := io.ReadAll(req.Body)
 					uploaded = string(body)
-					return migrateJSONResponse(200, `{}`), err
+					return cloudKitJSONResponse(200, `{}`), err
 				case "PATCH /v1/appPreviews/VIDEO":
 					committed = true
-					return migrateJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 				case "GET /v1/appPreviews/VIDEO":
-					return migrateJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appPreviews","id":"VIDEO","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
 				case "GET /v1/appPreviewSets/SET/relationships/appPreviews":
-					return migrateJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviews","id":"VIDEO"}]}`), nil
 				default:
 					t.Errorf("out-of-scope request %s %s", req.Method, req.URL.Path)
 					return nil, fmt.Errorf("unexpected request")

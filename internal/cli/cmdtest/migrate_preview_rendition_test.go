@@ -79,46 +79,46 @@ func TestMetadataPreviewRenditionRoundTrip(t *testing.T) {
 						return &http.Response{StatusCode: http.StatusOK, ContentLength: 500_000_001, Body: io.NopCloser(bytes.NewReader(body)), Header: http.Header{}}, nil
 					}
 					if phase == "import" && scenario == "download-failure" {
-						return migrateJSONResponse(http.StatusServiceUnavailable, `{}`), nil
+						return cloudKitJSONResponse(http.StatusServiceUnavailable, `{}`), nil
 					}
 					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body)), Header: http.Header{}}, nil
 				}
 				switch req.URL.Path {
 				case "/v1/apps/1000000001/appInfos":
-					return migrateJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appInfos","id":"INFO_ID","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 				case "/v1/apps/1000000001/appStoreVersions":
 					if phase == "import" && (scenario == "other-version" || scenario == "playlist-missing") {
-						return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"OTHER_VERSION","attributes":{"versionString":"2.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"OTHER_VERSION","attributes":{"versionString":"2.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 					}
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
 				case "/v1/appStoreVersions/VERSION_ID":
-					return migrateJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"1000000001"}}}}}`), nil
+					return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"1000000001"}}}}}`), nil
 				case "/v1/appStoreVersions/OTHER_VERSION/appStoreVersionLocalizations":
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"OTHER_LOC","attributes":{"locale":"en-US"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"OTHER_LOC","attributes":{"locale":"en-US"}}]}`), nil
 				case "/v1/appStoreVersionLocalizations/OTHER_LOC/appPreviewSets":
-					return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"OTHER_SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"OTHER_SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 				case "/v1/appPreviewSets/OTHER_SET/appPreviews":
 					if scenario == "playlist-missing" {
 						other := strings.ReplaceAll(string(previewJSON), "VIDEO_", "OTHER_VIDEO_")
-						return migrateJSONResponse(200, strings.ReplaceAll(other, `"sourceFileChecksum":"`, `"sourceFileChecksum":"0`)), nil
+						return cloudKitJSONResponse(200, strings.ReplaceAll(other, `"sourceFileChecksum":"`, `"sourceFileChecksum":"0`)), nil
 					}
 					other := strings.ReplaceAll(string(previewJSON), "VIDEO_", "OTHER_VIDEO_")
 					other = strings.ReplaceAll(other, "media.example/", "media.example/other/")
-					return migrateJSONResponse(200, other), nil
+					return cloudKitJSONResponse(200, other), nil
 				case "/v1/appPreviewSets/OTHER_SET/relationships/appPreviews":
-					return migrateJSONResponse(200, strings.ReplaceAll(string(orderJSON), "VIDEO_", "OTHER_VIDEO_")), nil
+					return cloudKitJSONResponse(200, strings.ReplaceAll(string(orderJSON), "VIDEO_", "OTHER_VIDEO_")), nil
 				case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
-					return migrateJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC","attributes":{"locale":"en-US"}}]}`), nil
 				case "/v1/appStoreVersionLocalizations/LOC/appPreviewSets":
-					return migrateJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
+					return cloudKitJSONResponse(200, `{"data":[{"type":"appPreviewSets","id":"SET","attributes":{"previewType":"IPHONE_65"}}]}`), nil
 				case "/v1/appPreviewSets/SET/appPreviews":
 					setReads++
 					if phase == "import" && scenario == "stale-membership" && pushMode == "--confirm" && setReads > 1 {
-						return migrateJSONResponse(200, `{"data":[]}`), nil
+						return cloudKitJSONResponse(200, `{"data":[]}`), nil
 					}
-					return migrateJSONResponse(200, string(previewJSON)), nil
+					return cloudKitJSONResponse(200, string(previewJSON)), nil
 				case "/v1/appPreviewSets/SET/relationships/appPreviews":
-					return migrateJSONResponse(200, string(orderJSON)), nil
+					return cloudKitJSONResponse(200, string(orderJSON)), nil
 				default:
 					return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
 				}
