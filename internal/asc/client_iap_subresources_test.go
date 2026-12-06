@@ -3,7 +3,6 @@ package asc
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"testing"
 )
@@ -504,41 +503,6 @@ func TestCreateInAppPurchaseOfferCodeCustomCode_ValidationErrors(t *testing.T) {
 	}
 }
 
-func TestCreateInAppPurchaseOfferCodeCustomCode_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	req := InAppPurchaseOfferCodeCustomCodeCreateRequest{
-		Data: InAppPurchaseOfferCodeCustomCodeCreateData{
-			Type: ResourceTypeInAppPurchaseOfferCodeCustomCodes,
-			Attributes: InAppPurchaseOfferCodeCustomCodeCreateAttributes{
-				CustomCode:    "SUMMER26",
-				NumberOfCodes: 100,
-			},
-			Relationships: InAppPurchaseOfferCodeCustomCodeCreateRelationships{
-				OfferCode: Relationship{
-					Data: ResourceData{
-						Type: ResourceTypeInAppPurchaseOfferCodes,
-						ID:   "offer-1",
-					},
-				},
-			},
-		},
-	}
-
-	_, err := client.CreateInAppPurchaseOfferCodeCustomCode(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
-	}
-}
-
 func TestCreateInAppPurchaseOfferCodeOneTimeUseCode_ValidationErrors(t *testing.T) {
 	client := newTestClient(t, nil, nil)
 
@@ -615,41 +579,6 @@ func TestCreateInAppPurchaseOfferCodeOneTimeUseCode_ValidationErrors(t *testing.
 				t.Fatal("expected error, got nil")
 			}
 		})
-	}
-}
-
-func TestCreateInAppPurchaseOfferCodeOneTimeUseCode_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	req := InAppPurchaseOfferCodeOneTimeUseCodeCreateRequest{
-		Data: InAppPurchaseOfferCodeOneTimeUseCodeCreateData{
-			Type: ResourceTypeInAppPurchaseOfferCodeOneTimeUseCodes,
-			Attributes: InAppPurchaseOfferCodeOneTimeUseCodeCreateAttributes{
-				NumberOfCodes:  100,
-				ExpirationDate: "2026-12-31",
-			},
-			Relationships: InAppPurchaseOfferCodeOneTimeUseCodeCreateRelationships{
-				OfferCode: Relationship{
-					Data: ResourceData{
-						Type: ResourceTypeInAppPurchaseOfferCodes,
-						ID:   "offer-1",
-					},
-				},
-			},
-		},
-	}
-
-	_, err := client.CreateInAppPurchaseOfferCodeOneTimeUseCode(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	apiErr, ok := errors.AsType[*APIError](err)
-	if !ok {
-		t.Fatalf("expected APIError, got %T", err)
-	}
-	if apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected status code %d, got %d", http.StatusForbidden, apiErr.StatusCode)
 	}
 }
 

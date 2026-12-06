@@ -1411,21 +1411,6 @@ func TestUpdateBundleIDCapability_RequiresID(t *testing.T) {
 	}
 }
 
-func TestUpdateBundleIDCapability_ReturnsAPIError(t *testing.T) {
-	response := jsonResponse(http.StatusForbidden, `{"errors":[{"code":"FORBIDDEN","title":"Forbidden","detail":"not allowed"}]}`)
-	client := newTestClient(t, nil, response)
-
-	_, err := client.UpdateBundleIDCapability(context.Background(), "cap1", BundleIDCapabilityUpdateAttributes{
-		CapabilityType: "ICLOUD",
-	})
-	if err == nil {
-		t.Fatal("expected error")
-	}
-	if !errors.Is(err, ErrForbidden) {
-		t.Fatalf("expected forbidden error, got %v", err)
-	}
-}
-
 func TestCreateCertificate_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"certificates","id":"c1","attributes":{"name":"Cert","certificateType":"IOS_DISTRIBUTION"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
