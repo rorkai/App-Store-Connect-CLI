@@ -82,6 +82,10 @@ func TestBetaLicenseAgreementsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetBetaLicenseAgreement",
 			path: "/v1/betaLicenseAgreements/bla-1",
+			query: map[string]string{
+				"fields[betaLicenseAgreements]": "agreementText",
+				"include":                       "app",
+			},
 			body: `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetBetaLicenseAgreement(ctx, "bla-1", WithBetaLicenseAgreementFields([]string{"agreementText"}), WithBetaLicenseAgreementInclude([]string{"app"})))
@@ -90,6 +94,9 @@ func TestBetaLicenseAgreementsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetBetaLicenseAgreementForApp",
 			path: "/v1/apps/app-1/betaLicenseAgreement",
+			query: map[string]string{
+				"fields[betaLicenseAgreements]": "agreementText",
+			},
 			body: `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetBetaLicenseAgreementForApp(ctx, "app-1", []string{"agreementText"}))

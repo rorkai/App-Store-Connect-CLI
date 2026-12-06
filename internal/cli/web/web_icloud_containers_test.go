@@ -308,3 +308,14 @@ func TestWebICloudContainersListWarnsAboutIncompletePages(t *testing.T) {
 		}
 	}
 }
+
+func TestWebICloudContainersListDoesNotAdvertisePaginate(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	command := newWebICloudContainersCommand(d)
+	if len(command.Subcommands) == 0 || command.Subcommands[0].Name != "list" {
+		t.Fatalf("subcommands = %+v, want list first", command.Subcommands)
+	}
+	if command.Subcommands[0].FlagSet.Lookup("paginate") != nil {
+		t.Fatal("iCloud container list must not advertise --paginate")
+	}
+}

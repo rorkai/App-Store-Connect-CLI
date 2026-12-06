@@ -66,6 +66,18 @@ func TestProductPagesUsageErrors(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "CustomPagesLocalizationsPreviewSetsListRequiresLocalizationID",
+			args:    []string{"product-pages", "custom-pages", "localizations", "preview-sets", "list"},
+			wantErr: "--localization-id is required",
+			deps:    true,
+		},
+		{
+			name:    "ExperimentsTreatmentsLocalizationsPreviewSetsListRequiresLocalizationID",
+			args:    []string{"product-pages", "experiments", "treatments", "localizations", "preview-sets", "list"},
+			wantErr: "--localization-id is required",
+			deps:    true,
+		},
+		{
 			name:    "CustomPagesLocalizationsPreviewSetsUploadRequiresLocalizationID",
 			args:    []string{"product-pages", "custom-pages", "localizations", "preview-sets", "upload", "--path", "./previews", "--device-type", "IPHONE_65"},
 			wantErr: "--localization-id is required",

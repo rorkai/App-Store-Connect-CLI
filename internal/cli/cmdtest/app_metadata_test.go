@@ -43,9 +43,24 @@ func TestLocalizationsMediaSetsValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
+			name:    "preview sets list missing localization",
+			args:    []string{"localizations", "preview-sets", "list"},
+			wantErr: "--localization-id is required",
+		},
+		{
+			name:    "preview sets relationships missing localization",
+			args:    []string{"localizations", "preview-sets", "links"},
+			wantErr: "--localization-id is required",
+		},
+		{
 			name:    "preview sets get missing id",
 			args:    []string{"localizations", "preview-sets", "view"},
 			wantErr: "--id is required",
+		},
+		{
+			name:    "screenshot sets relationships missing localization",
+			args:    []string{"localizations", "screenshot-sets", "links"},
+			wantErr: "--localization-id is required",
 		},
 		{
 			name:    "screenshot sets get missing id",
@@ -146,6 +161,11 @@ func TestCategoriesValidationErrors(t *testing.T) {
 		{
 			name:    "categories parent missing id",
 			args:    []string{"categories", "parent"},
+			wantErr: "--category-id is required",
+		},
+		{
+			name:    "categories subcategories missing id",
+			args:    []string{"categories", "subcategories"},
 			wantErr: "--category-id is required",
 		},
 		{

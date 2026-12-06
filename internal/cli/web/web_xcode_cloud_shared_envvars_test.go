@@ -796,3 +796,12 @@ func TestSharedEnvVarsSetWithWorkflowIDs(t *testing.T) {
 		t.Fatalf("expected workflow IDs in PUT body, got %q", string(putBody))
 	}
 }
+
+func TestSharedEnvVarsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudEnvVarsSharedCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+}

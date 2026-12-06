@@ -587,6 +587,10 @@ func TestAppClipsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetAppClips_WithFiltersAndLimit",
 			path: "/v1/apps/app-1/appClips",
+			query: map[string]string{
+				"filter[bundleId]": "com.example.clip",
+				"limit":            "10",
+			},
 			body: `{"data":[{"type":"appClips","id":"clip-1","attributes":{"bundleId":"com.example.clip"}}]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetAppClips(ctx, "app-1", WithAppClipsBundleIDs([]string{"com.example.clip"}), Limit[AppClipsOption](10)))
@@ -595,6 +599,10 @@ func TestAppClipsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetAppClipDefaultExperienceLocalizations_WithFilters",
 			path: "/v1/appClipDefaultExperiences/exp-1/appClipDefaultExperienceLocalizations",
+			query: map[string]string{
+				"filter[locale]": "en-US,fr-FR",
+				"limit":          "20",
+			},
 			body: `{"data":[]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetAppClipDefaultExperienceLocalizations(ctx, "exp-1", WithAppClipDefaultExperienceLocalizationsLocales([]string{"en-US", "fr-FR"}), Limit[AppClipDefaultExperienceLocalizationsOption](20)))
@@ -603,6 +611,9 @@ func TestAppClipsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetAppClipDefaultExperience_WithInclude",
 			path: "/v1/appClipDefaultExperiences/exp-1",
+			query: map[string]string{
+				"include": "releaseWithAppStoreVersion,appClipAppStoreReviewDetail",
+			},
 			body: `{"data":{"type":"appClipDefaultExperiences","id":"exp-1","attributes":{"action":"OPEN"}}}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetAppClipDefaultExperience(ctx, "exp-1", WithAppClipDefaultExperienceInclude([]string{"releaseWithAppStoreVersion", "appClipAppStoreReviewDetail"})))
@@ -611,6 +622,11 @@ func TestAppClipsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetAppClipAdvancedExperiences_WithFilters",
 			path: "/v1/appClips/clip-1/appClipAdvancedExperiences",
+			query: map[string]string{
+				"filter[action]":      "OPEN,VIEW",
+				"filter[status]":      "ACTIVE",
+				"filter[placeStatus]": "ACTIVE",
+			},
 			body: `{"data":[]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetAppClipAdvancedExperiences(ctx, "clip-1", WithAppClipAdvancedExperiencesActions([]string{"OPEN", "VIEW"}), WithAppClipAdvancedExperiencesStatuses([]string{"ACTIVE"}), WithAppClipAdvancedExperiencesPlaceStatuses([]string{"ACTIVE"})))

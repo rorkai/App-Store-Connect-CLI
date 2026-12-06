@@ -53,6 +53,21 @@ func TestWinBackOffersValidationErrors(t *testing.T) {
 			args:    []string{"subscriptions", "offers", "win-back", "delete", "--id", "OFFER_ID"},
 			wantErr: "Error: --confirm is required",
 		},
+		{
+			name:    "prices missing id",
+			args:    []string{"subscriptions", "offers", "win-back", "prices"},
+			wantErr: "Error: --id is required",
+		},
+		{
+			name:    "prices relationships missing id",
+			args:    []string{"subscriptions", "offers", "win-back", "prices-links"},
+			wantErr: "Error: --id is required",
+		},
+		{
+			name:    "relationships missing subscription",
+			args:    []string{"subscriptions", "offers", "win-back", "links"},
+			wantErr: "Error: --subscription-id is required",
+		},
 	}
 
 	for _, test := range tests {

@@ -108,6 +108,11 @@ func TestReviewCommandSubmissionsValidationErrors(t *testing.T) {
 			wantErr: "at least one update flag is required",
 		},
 		{
+			name:    "review submissions-items-ids missing id",
+			args:    []string{"review", "submissions-items-ids"},
+			wantErr: "--id is required",
+		},
+		{
 			name:    "review submissions-items-ids invalid limit",
 			args:    []string{"review", "submissions-items-ids", "--id", "sub-1", "--limit", "201"},
 			wantErr: "--limit must be between 1 and 200",

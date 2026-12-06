@@ -103,6 +103,11 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			wantErr: "Error: --confirm is required",
 		},
 		{
+			name:    "localizations list missing event-id",
+			args:    []string{"app-events", "localizations", "list"},
+			wantErr: "Error: --event-id is required",
+		},
+		{
 			name:    "localizations create missing locale",
 			args:    []string{"app-events", "localizations", "create", "--event-id", "EVENT_ID"},
 			wantErr: "Error: --locale is required",
@@ -138,6 +143,11 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			wantErr: "Error: --confirm is required",
 		},
 		{
+			name:    "screenshots list missing localization",
+			args:    []string{"app-events", "screenshots", "list"},
+			wantErr: "Error: --event-id or --localization-id is required",
+		},
+		{
 			name:    "screenshots create missing path",
 			args:    []string{"app-events", "screenshots", "create", "--event-id", "EVENT_ID", "--asset-type", "EVENT_CARD"},
 			wantErr: "Error: --path is required",
@@ -151,6 +161,11 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			name:    "screenshots delete missing confirm",
 			args:    []string{"app-events", "screenshots", "delete", "--screenshot-id", "SHOT_ID"},
 			wantErr: "Error: --confirm is required",
+		},
+		{
+			name:    "video-clips list missing localization",
+			args:    []string{"app-events", "video-clips", "list"},
+			wantErr: "Error: --event-id or --localization-id is required",
 		},
 		{
 			name:    "video-clips create missing path",
@@ -183,6 +198,16 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			wantErr: "Error: --app is required",
 		},
 		{
+			name:    "screenshots relationships missing event or localization id",
+			args:    []string{"app-events", "screenshots", "links"},
+			wantErr: "Error: --event-id or --localization-id is required",
+		},
+		{
+			name:    "video-clips relationships missing event or localization id",
+			args:    []string{"app-events", "video-clips", "links"},
+			wantErr: "Error: --event-id or --localization-id is required",
+		},
+		{
 			name:    "localizations screenshots list missing localization id",
 			args:    []string{"app-events", "localizations", "screenshots", "list"},
 			wantErr: "Error: --localization-id is required",
@@ -191,6 +216,21 @@ func TestAppEventsValidationErrors(t *testing.T) {
 			name:    "localizations video-clips list missing localization id",
 			args:    []string{"app-events", "localizations", "video-clips", "list"},
 			wantErr: "Error: --localization-id is required",
+		},
+		{
+			name:    "localizations screenshots relationships missing localization id",
+			args:    []string{"app-events", "localizations", "screenshots-links"},
+			wantErr: "Error: --localization-id is required",
+		},
+		{
+			name:    "localizations video-clips relationships missing localization id",
+			args:    []string{"app-events", "localizations", "video-clips-links"},
+			wantErr: "Error: --localization-id is required",
+		},
+		{
+			name:    "relationships missing event id",
+			args:    []string{"app-events", "links"},
+			wantErr: "Error: --event-id is required",
 		},
 	}
 

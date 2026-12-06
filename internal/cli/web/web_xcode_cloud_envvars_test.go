@@ -759,3 +759,12 @@ func TestEnvVarsDelete_MissingFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvVarsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudEnvVarsCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+}

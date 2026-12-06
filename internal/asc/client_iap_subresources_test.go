@@ -657,10 +657,14 @@ func TestIAPSubresourcesGetEndpoints(t *testing.T) {
 			},
 		},
 		{
-			name:  "TestGetInAppPurchaseOfferCodePrices_WithQuery",
-			path:  "/v1/inAppPurchaseOfferCodes/offer-1/prices",
-			query: map[string]string{"limit": "5"},
-			body:  `{"data":[{"type":"inAppPurchaseOfferPrices","id":"price-1"}]}`,
+			name: "TestGetInAppPurchaseOfferCodePrices_WithQuery",
+			path: "/v1/inAppPurchaseOfferCodes/offer-1/prices",
+			query: map[string]string{
+				"limit":                            "5",
+				"fields[inAppPurchaseOfferPrices]": "territory,pricePoint",
+				"include":                          "territory,pricePoint",
+			},
+			body: `{"data":[{"type":"inAppPurchaseOfferPrices","id":"price-1"}]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetInAppPurchaseOfferCodePrices(ctx, "offer-1", Limit[IAPOfferCodePricesOption](5), WithIAPOfferCodePricesFields([]string{"territory", "pricePoint"}), WithIAPOfferCodePricesInclude([]string{"territory", "pricePoint"})))
 			},

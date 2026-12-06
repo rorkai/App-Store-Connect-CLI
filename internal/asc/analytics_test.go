@@ -510,6 +510,10 @@ func TestAnalyticsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetAnalyticsReportRequests_WithAccessTypeFilter",
 			path: "/v1/apps/app-1/analyticsReportRequests",
+			query: map[string]string{
+				"filter[accessType]": "ONGOING",
+				"limit":              "10",
+			},
 			body: `{"data":[]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetAnalyticsReportRequests(ctx, "app-1", Limit[AnalyticsReportRequestsOption](10), WithAnalyticsReportRequestsAccessType(AnalyticsAccessTypeOngoing)))

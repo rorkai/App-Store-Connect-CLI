@@ -979,6 +979,9 @@ func TestSubscriptionsResourcesGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetSubscriptionAppStoreReviewScreenshotForSubscription",
 			path: "/v1/subscriptions/sub-1/appStoreReviewScreenshot",
+			query: map[string]string{
+				"fields[subscriptionAppStoreReviewScreenshots]": "fileName,fileSize,sourceFileChecksum,uploadOperations,assetDeliveryState",
+			},
 			body: `{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"fileName":"shot.png"}}}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetSubscriptionAppStoreReviewScreenshotForSubscription(ctx, "sub-1", WithSubscriptionAppStoreReviewScreenshotFields([]string{"fileName", "fileSize", "sourceFileChecksum", "uploadOperations", "assetDeliveryState"})))

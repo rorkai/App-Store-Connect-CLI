@@ -328,6 +328,9 @@ func TestMarketplaceGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetMarketplaceSearchDetailForApp_WithFields",
 			path: "/v1/apps/app-1/marketplaceSearchDetail",
+			query: map[string]string{
+				"fields[marketplaceSearchDetails]": "catalogUrl",
+			},
 			body: `{"data":{"type":"marketplaceSearchDetails","id":"detail-1","attributes":{"catalogUrl":"https://example.com/catalog"}}}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetMarketplaceSearchDetailForApp(ctx, "app-1", []string{"catalogUrl"}))

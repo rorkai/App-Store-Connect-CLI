@@ -214,6 +214,10 @@ func TestPassTypeIDsGetEndpoints(t *testing.T) {
 		{
 			name: "TestGetPassTypeIDs_WithFilters",
 			path: "/v1/passTypeIds",
+			query: map[string]string{
+				"filter[identifier]": "pass.com.example",
+				"filter[name]":       "Wallet",
+			},
 			body: `{"data":[{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}]}`,
 			call: func(c *Client) error {
 				return discardResult(c.GetPassTypeIDs(ctx, WithPassTypeIDsFilterIdentifier("pass.com.example"), WithPassTypeIDsFilterName("Wallet")))

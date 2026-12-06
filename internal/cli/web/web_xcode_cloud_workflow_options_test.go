@@ -320,3 +320,12 @@ func TestWorkflowsOptionsSchemesRejectsExplicitNonPositiveLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkflowsOptionsGroupReturnsErrHelp(t *testing.T) {
+	d, _, _ := newWebTestDeps()
+	cmd := webXcodeCloudWorkflowOptionsCommand(d)
+	err := cmd.Exec(context.Background(), nil)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+}

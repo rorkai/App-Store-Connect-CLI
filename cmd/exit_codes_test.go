@@ -1355,3 +1355,30 @@ func filterEnvVars(env []string, remove ...string) []string {
 	}
 	return filtered
 }
+
+func TestExitCodeConstants(t *testing.T) {
+	if ExitSuccess != 0 {
+		t.Errorf("ExitSuccess = %d, want 0", ExitSuccess)
+	}
+	if ExitError != 1 {
+		t.Errorf("ExitError = %d, want 1", ExitError)
+	}
+	if ExitUsage != 2 {
+		t.Errorf("ExitUsage = %d, want 2", ExitUsage)
+	}
+	if ExitAuth != 3 {
+		t.Errorf("ExitAuth = %d, want 3", ExitAuth)
+	}
+	if ExitNotFound != 4 {
+		t.Errorf("ExitNotFound = %d, want 4", ExitNotFound)
+	}
+	if ExitConflict != 5 {
+		t.Errorf("ExitConflict = %d, want 5", ExitConflict)
+	}
+	if ExitReadOnly != 6 {
+		t.Errorf("ExitReadOnly = %d, want 6", ExitReadOnly)
+	}
+	if ExitPending != 7 {
+		t.Errorf("ExitPending = %d, want 7", ExitPending)
+	}
+}
