@@ -242,3 +242,66 @@ func TestCloudKitKeysErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCloudKitSecretsCreateNeedsConfirmInProduction(t *testing.T) {
+	pubDER, err := x509.MarshalPKIXPublicKey(setupCloudKitServerKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedConsoleSession(t)
+	pubPath := filepath.Join(t.TempDir(), "public.pem")
+	if err := os.WriteFile(pubPath, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prod := func(args []string) []string {
+		out := slices.Clone(args)
+		out[slices.Index(out, "development")] = "production"
+		return out
+	}
+	prodSecrets := consoleContainerPath + "/environments/PRODUCTION/secrets"
+	created := `{"secret":{"secretId":"key-2","type":"PUBLIC_KEY","name":"CI","value":"MFkw","active":true}}`
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		post       string
+		body       string
+		wantCode   int
+		wantPosts  int
+		wantStderr string
+		wantStdout string
+	}{
+		{name: "production token without confirm prints the plan", args: prod(tokensArgs("create", "--name", "Web")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitUsage, wantStderr: "--confirm is required to create a token in production", wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"Web","allowedOrigins":null,"dryRun":true}`},
+		{name: "production token dry run", args: prod(tokensArgs("create", "--name", "Web", "--allowed-origin", "https://example.com", "--dry-run")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"Web","allowedOrigins":["https://example.com"],"dryRun":true}`},
+		{name: "production token with confirm", args: prod(tokensArgs("create", "--name", "Web", "--confirm")), post: prodSecrets, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantPosts: 1},
+		{name: "development token needs no flag", args: tokensArgs("create", "--name", "Web"), post: consoleSecretsPath, body: consoleTokenCreated, wantCode: rootcmd.ExitSuccess, wantPosts: 1},
+		{name: "production key without confirm prints the plan", args: prod(keysArgs("create", "--name", "CI", "--public-key", pubPath)), post: prodSecrets, body: created, wantCode: rootcmd.ExitUsage, wantStderr: "--confirm is required to create a key in production", wantStdout: `{"container":"iCloud.com.example.app","environment":"production","name":"CI","keySource":"public key ` + pubPath + `","dryRun":true}`},
+		{name: "production key dry run", args: prod(keysArgs("create", "--name", "CI", "--out", "KEYFILE", "--dry-run")), post: prodSecrets, body: created, wantCode: rootcmd.ExitSuccess},
+		{name: "production generated key without confirm", args: prod(keysArgs("create", "--name", "CI", "--out", "KEYFILE")), post: prodSecrets, body: created, wantCode: rootcmd.ExitUsage, wantStderr: "--confirm is required"},
+		{name: "production key with confirm", args: prod(keysArgs("create", "--name", "CI", "--out", "KEYFILE", "--confirm")), post: prodSecrets, body: created, wantCode: rootcmd.ExitSuccess, wantPosts: 1},
+		{name: "development key needs no flag", args: keysArgs("create", "--name", "CI", "--out", "KEYFILE"), post: consoleSecretsPath, body: created, wantCode: rootcmd.ExitSuccess, wantPosts: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keyFile := filepath.Join(t.TempDir(), "key.pem")
+			args := slices.Clone(tc.args)
+			for i, a := range args {
+				if a == "KEYFILE" {
+					args[i] = keyFile
+				}
+			}
+			transport, got := consoleFake(t, map[string][]string{"POST " + tc.post: {tc.body}}, nil)
+			stdout, stderr, code := runCloudKit(t, transport, "", args...)
+			if code != tc.wantCode || !strings.Contains(stderr, tc.wantStderr) {
+				t.Fatalf("exit %d, stderr %q, want %d and %q", code, stderr, tc.wantCode, tc.wantStderr)
+			}
+			if len(*got) != tc.wantPosts {
+				t.Fatalf("requests = %q, want %d POST", requestLines(*got), tc.wantPosts)
+			}
+			if tc.wantStdout != "" && strings.TrimSpace(stdout) != tc.wantStdout {
+				t.Fatalf("stdout = %s, want %s", stdout, tc.wantStdout)
+			}
+			if _, err := os.Lstat(keyFile); (err == nil) != (tc.wantPosts == 1 && slices.Contains(tc.args, "KEYFILE")) {
+				t.Fatalf("private key file exists = %v after %d POSTs", err == nil, tc.wantPosts)
+			}
+		})
+	}
+}

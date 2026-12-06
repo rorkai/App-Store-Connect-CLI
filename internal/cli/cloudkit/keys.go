@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,7 +17,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -125,6 +123,15 @@ type keyCreateResult struct {
 	PrivateKeyPath string `json:"privateKeyPath,omitempty"`
 }
 
+// keyCreatePlan is what asc cloudkit keys create prints instead of creating.
+type keyCreatePlan struct {
+	Container   string `json:"container"`
+	Environment string `json:"environment"`
+	Name        string `json:"name"`
+	KeySource   string `json:"keySource"`
+	DryRun      bool   `json:"dryRun"`
+}
+
 func keysCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("cloudkit keys create", flag.ExitOnError)
 	target := bindConsoleTargetFlags(fs)
@@ -133,6 +140,8 @@ func keysCreateCommand(d *shared.Deps) *ffcli.Command {
 	publicKey := fs.String("public-key", "", "P-256 public key PEM file")
 	out := fs.String("out", "", "Generate a P-256 key pair and write the private key PEM here (mode 0600)")
 	overwrite := fs.Bool("overwrite", false, "Replace the file at --out")
+	dryRun := fs.Bool("dry-run", false, "Print the key to create without creating it")
+	confirm := fs.Bool("confirm", false, "Confirm creating a key in production")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
 		Name:       "create",
@@ -144,13 +153,15 @@ Pass --public-key with a P-256 public key PEM (openssl ec -in key.pem
 -pubout), or --out to have asc generate the key pair: the private key is
 written to --out with mode 0600 once Apple has created the key. --out does not replace an existing file without
 --overwrite. The receipt's keyId is the --key-id for records and
-subscriptions commands.
+subscriptions commands. Creating in production needs --confirm; without
+it, or with --dry-run, asc prints the key it would create and writes
+nothing.
 
 ` + consoleSessionHelp + `
 
 Examples:
   asc cloudkit keys create --container iCloud.com.example.app --environment development --name CI --out ci-key.pem
-  asc cloudkit keys create --container iCloud.com.example.app --environment production --name CI --public-key ci-public.pem`,
+  asc cloudkit keys create --container iCloud.com.example.app --environment production --name CI --public-key ci-public.pem --confirm`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -181,7 +192,8 @@ Examples:
 			case *overwrite && outPath == "":
 				return d.UsageError("--overwrite needs --out")
 			}
-			if err := readonly.Check(ctx, http.MethodPost, "CloudKit keys create"); err != nil {
+			plan, err := planOnly(ctx, *dryRun, *confirm, env == "PRODUCTION", "keys create")
+			if err != nil {
 				return err
 			}
 			var value string
@@ -195,7 +207,7 @@ Examples:
 				if value, err = cloudkitcore.ServerKeyPublicValue(data); err != nil {
 					return d.InvalidInputErrorf("--public-key: %v", err)
 				}
-			} else {
+			} else if !plan {
 				if privatePEM, value, err = cloudkitcore.GenerateServerKey(); err != nil {
 					return err
 				}
@@ -212,6 +224,19 @@ Examples:
 				} else if err := checkWritableDir(filepath.Dir(outPath)); err != nil {
 					return fmt.Errorf("write private key: %w", err)
 				}
+			}
+			if plan {
+				source := "public key " + publicPath
+				if outPath != "" {
+					source = "generated; private key to " + outPath
+				}
+				result := keyCreatePlan{Container: strings.TrimSpace(*target.container), Environment: strings.ToLower(env), Name: keyName, KeySource: source, DryRun: true}
+				if err := d.PrintOutputRows(result, format, *output.Pretty,
+					[]string{"Container", "Environment", "Name", "Key", "Dry Run"},
+					[][]string{{result.Container, result.Environment, result.Name, result.KeySource, "true"}}); err != nil {
+					return err
+				}
+				return confirmRequired(d, plan, *dryRun, "create a key in production")
 			}
 			var created cloudkitcore.Secret
 			var unknown error
