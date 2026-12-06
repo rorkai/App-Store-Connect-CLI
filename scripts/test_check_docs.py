@@ -66,6 +66,21 @@ class RepoDocsChecksTest(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("escapes repository root", errors[0])
 
+    def test_repo_docs_enforce_exact_case_for_claude_md_includes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            (root / "AGENTS.md").write_text("# Agents\n")
+            claude_md = root / "CLAUDE.md"
+
+            claude_md.write_text("@Agents.md\n")
+            errors = check_repo_docs.check_files(root, [claude_md])
+            self.assertEqual(len(errors), 1)
+            self.assertIn("missing or wrong case", errors[0])
+
+            claude_md.write_text("@AGENTS.md\n")
+            errors = check_repo_docs.check_files(root, [claude_md])
+            self.assertEqual(errors, [])
+
 
 class WinGetManifestGenerationTest(unittest.TestCase):
     def test_generate_winget_manifests_uses_windows_checksum(self) -> None:
