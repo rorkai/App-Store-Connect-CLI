@@ -2,9 +2,11 @@ package cmdtest
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -193,6 +195,30 @@ func TestIAPSetupValidationErrors(t *testing.T) {
 				"--review-note", " ",
 			},
 			wantErr: "--review-note cannot be empty",
+		},
+		{
+			name: "invalid territory",
+			args: []string{
+				"iap", "setup",
+				"--app", "app-1",
+				"--type", "CONSUMABLE",
+				"--reference-name", "Coins",
+				"--product-id", "coins",
+				"--territories", "US,Atlantis",
+			},
+			wantErr: `territory "Atlantis" could not be mapped to an App Store Connect territory ID`,
+		},
+		{
+			name: "available in new territories without territories",
+			args: []string{
+				"iap", "setup",
+				"--app", "app-1",
+				"--type", "CONSUMABLE",
+				"--reference-name", "Coins",
+				"--product-id", "coins",
+				"--available-in-new-territories",
+			},
+			wantErr: "--territories is required when --available-in-new-territories is provided",
 		},
 	}
 
@@ -1749,4 +1775,231 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 			}
 		})
 	}
+}
+
+// iapSetupCatalogFake models one app's in-app purchase catalog with the
+// resources setup creates.
+type iapSetupCatalogFake struct {
+	t *testing.T
+
+	iap           *asc.InAppPurchaseV2Attributes
+	versionID     string
+	localizations []asc.InAppPurchaseLocalizationAttributes
+
+	availabilityID string
+	availableInNew bool
+	territories    []string
+
+	screenshotID       string
+	screenshotName     string
+	screenshotSize     int64
+	screenshotChecksum string
+	screenshotState    string
+}
+
+const iapSetupNotFoundBody = `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`
+
+func (f *iapSetupCatalogFake) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.t.Helper()
+	path := req.URL.Path
+	switch {
+	case req.Method == http.MethodPost && path == "/v2/inAppPurchases":
+		var payload asc.InAppPurchaseV2CreateRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode create payload: %v", err)
+		}
+		attrs := payload.Data.Attributes
+		f.iap = &asc.InAppPurchaseV2Attributes{Name: attrs.Name, ProductID: attrs.ProductID, InAppPurchaseType: attrs.InAppPurchaseType, FamilySharable: attrs.FamilySharable, ReviewNote: attrs.ReviewNote}
+		return jsonHTTPResponse(http.StatusCreated, f.iapJSON()), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1":
+		return jsonHTTPResponse(http.StatusOK, f.iapJSON()), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/versions":
+		items := ""
+		if f.versionID != "" {
+			items = `{"type":"inAppPurchaseVersions","id":"` + f.versionID + `","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}`
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+items+`],"links":{}}`), nil
+	case req.Method == http.MethodPost && path == "/v1/inAppPurchaseVersions":
+		f.versionID = "ver-1"
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"inAppPurchaseVersions","id":"ver-1","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}}`), nil
+	case req.Method == http.MethodPost && path == "/v2/inAppPurchaseLocalizations":
+		var payload struct {
+			Data struct {
+				Attributes asc.InAppPurchaseLocalizationAttributes `json:"attributes"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode localization payload: %v", err)
+		}
+		f.localizations = append(f.localizations, payload.Data.Attributes)
+		return jsonHTTPResponse(http.StatusCreated, f.localizationJSON(len(f.localizations)-1)), nil
+	case req.Method == http.MethodGet && path == "/v1/inAppPurchaseVersions/"+f.versionID+"/localizations":
+		items := make([]string, 0, len(f.localizations))
+		for idx := range f.localizations {
+			items = append(items, f.localizationJSON(idx))
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
+	case req.Method == http.MethodPost && path == "/v1/inAppPurchaseAvailabilities":
+		var payload asc.InAppPurchaseAvailabilityCreateRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode availability payload: %v", err)
+		}
+		f.availabilityID = "avail-1"
+		f.availableInNew = payload.Data.Attributes.AvailableInNewTerritories
+		f.territories = nil
+		for _, territory := range payload.Data.Relationships.AvailableTerritories.Data {
+			f.territories = append(f.territories, territory.ID)
+		}
+		return jsonHTTPResponse(http.StatusCreated, f.availabilityJSON()), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/inAppPurchaseAvailability":
+		if f.availabilityID == "" {
+			return jsonHTTPResponse(http.StatusNotFound, iapSetupNotFoundBody), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, f.availabilityJSON()), nil
+	case req.Method == http.MethodGet && path == "/v1/inAppPurchaseAvailabilities/"+f.availabilityID+"/availableTerritories":
+		items := make([]string, 0, len(f.territories))
+		for _, territory := range f.territories {
+			items = append(items, `{"type":"territories","id":"`+territory+`"}`)
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{}}`), nil
+	case req.Method == http.MethodPost && path == "/v1/inAppPurchaseAppStoreReviewScreenshots":
+		var payload struct {
+			Data struct {
+				Attributes struct {
+					FileName string `json:"fileName"`
+					FileSize int64  `json:"fileSize"`
+				} `json:"attributes"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode screenshot payload: %v", err)
+		}
+		f.screenshotID = "shot-1"
+		f.screenshotName = payload.Data.Attributes.FileName
+		f.screenshotSize = payload.Data.Attributes.FileSize
+		f.screenshotChecksum = ""
+		f.screenshotState = "AWAITING_UPLOAD"
+		return jsonHTTPResponse(http.StatusCreated, f.screenshotJSON()), nil
+	case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+	case req.Method == http.MethodPatch && path == "/v1/inAppPurchaseAppStoreReviewScreenshots/"+f.screenshotID:
+		var payload asc.InAppPurchaseAppStoreReviewScreenshotUpdateRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			f.t.Fatalf("decode screenshot commit payload: %v", err)
+		}
+		if payload.Data.Attributes.SourceFileChecksum != nil {
+			f.screenshotChecksum = *payload.Data.Attributes.SourceFileChecksum
+		}
+		f.screenshotState = "COMPLETE"
+		return jsonHTTPResponse(http.StatusOK, f.screenshotJSON()), nil
+	case req.Method == http.MethodGet && path == "/v1/inAppPurchaseAppStoreReviewScreenshots/"+f.screenshotID:
+		return jsonHTTPResponse(http.StatusOK, f.screenshotJSON()), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/appStoreReviewScreenshot":
+		if f.screenshotID == "" {
+			return jsonHTTPResponse(http.StatusNotFound, iapSetupNotFoundBody), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, f.screenshotJSON()), nil
+	}
+	f.t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+	return nil, nil
+}
+
+func (f *iapSetupCatalogFake) iapJSON() string {
+	attrs, err := json.Marshal(f.iap)
+	if err != nil {
+		f.t.Fatalf("marshal iap: %v", err)
+	}
+	return `{"data":{"type":"inAppPurchases","id":"iap-1","attributes":` + string(attrs) + `}}`
+}
+
+func (f *iapSetupCatalogFake) localizationJSON(idx int) string {
+	attrs, err := json.Marshal(f.localizations[idx])
+	if err != nil {
+		f.t.Fatalf("marshal localization: %v", err)
+	}
+	return fmt.Sprintf(`{"type":"inAppPurchaseLocalizations","id":"loc-%d","attributes":%s}`, idx+1, attrs)
+}
+
+func (f *iapSetupCatalogFake) availabilityJSON() string {
+	return fmt.Sprintf(`{"data":{"type":"inAppPurchaseAvailabilities","id":%q,"attributes":{"availableInNewTerritories":%t}}}`, f.availabilityID, f.availableInNew)
+}
+
+func (f *iapSetupCatalogFake) screenshotJSON() string {
+	return fmt.Sprintf(`{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":%q,"attributes":{"fileName":%q,"fileSize":%d,"sourceFileChecksum":%q,"assetDeliveryState":{"state":%q},"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/upload/%s","length":%d,"offset":0}]}}}`,
+		f.screenshotID, f.screenshotName, f.screenshotSize, f.screenshotChecksum, f.screenshotState, f.screenshotID, f.screenshotSize)
+}
+
+type iapSetupAvailabilityOutput struct {
+	iapSetupOutput
+	AvailabilityID     string `json:"availabilityId"`
+	ReviewScreenshotID string `json:"reviewScreenshotId"`
+	Verification       struct {
+		Status                   string   `json:"status"`
+		AvailabilityVerified     *bool    `json:"availabilityVerified"`
+		Territories              []string `json:"territories"`
+		ReviewScreenshotVerified *bool    `json:"reviewScreenshotVerified"`
+		ReviewScreenshotState    string   `json:"reviewScreenshotState"`
+	} `json:"verification"`
+}
+
+func TestIAPSetupSetsAvailabilityAndUploadsReviewScreenshot(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	imagePath := filepath.Join(t.TempDir(), "review.png")
+	writeReviewScreenshotPNG(t, imagePath)
+	fake := &iapSetupCatalogFake{t: t}
+	asctest.SwapDefaultTransport(t, fake)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--territories", "US,Canada", "--available-in-new-territories", "--review-screenshot", imagePath, "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !slices.Equal(fake.territories, []string{"USA", "CAN"}) || !fake.availableInNew {
+		t.Fatalf("availability = %v availableInNew=%t, want [USA CAN] and true", fake.territories, fake.availableInNew)
+	}
+	wantChecksum := fmt.Sprintf("%x", md5.Sum(reviewScreenshotPNG(t)))
+	if fake.screenshotName != "review.png" || fake.screenshotSize != int64(len(reviewScreenshotPNG(t))) || fake.screenshotChecksum != wantChecksum {
+		t.Fatalf("screenshot = %q/%d/%q, want review.png/%d/%q", fake.screenshotName, fake.screenshotSize, fake.screenshotChecksum, len(reviewScreenshotPNG(t)), wantChecksum)
+	}
+
+	var result iapSetupAvailabilityOutput
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+	}
+	if result.Status != "ok" || result.AvailabilityID != "avail-1" || result.ReviewScreenshotID != "shot-1" {
+		t.Fatalf("status=%q availabilityId=%q reviewScreenshotId=%q, want ok, avail-1, shot-1", result.Status, result.AvailabilityID, result.ReviewScreenshotID)
+	}
+	var stepNames []string
+	for _, step := range result.Steps {
+		stepNames = append(stepNames, step.Name+":"+step.Status)
+	}
+	wantSteps := []string{"create_iap:completed", "create_version:completed", "create_localization:skipped", "resolve_price_point:skipped", "create_price_schedule:skipped", "set_availability:completed", "upload_review_screenshot:completed", "verify_state:completed"}
+	if !slices.Equal(stepNames, wantSteps) {
+		t.Fatalf("steps = %v, want %v", stepNames, wantSteps)
+	}
+	verification := result.Verification
+	if verification.Status != "verified" || verification.AvailabilityVerified == nil || !*verification.AvailabilityVerified || !slices.Equal(verification.Territories, []string{"CAN", "USA"}) {
+		t.Fatalf("expected verified availability in CAN and USA, got %+v", verification)
+	}
+	if verification.ReviewScreenshotVerified == nil || !*verification.ReviewScreenshotVerified || verification.ReviewScreenshotState != "COMPLETE" {
+		t.Fatalf("expected verified COMPLETE review screenshot, got %+v", verification)
+	}
+}
+
+func TestIAPSetupRejectsBadReviewScreenshotBeforeAnyRequest(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	requests := failOnAnyRequest(t)
+
+	path := filepath.Join(t.TempDir(), "missing.png")
+	assertReviewScreenshotRejectedBeforeRequest(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--territories", "US", "--review-screenshot", path,
+	}, requests, fmt.Sprintf("invalid --review-screenshot: lstat %s: no such file or directory", path))
 }
