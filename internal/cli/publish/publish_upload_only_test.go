@@ -362,7 +362,7 @@ func rejectPublishUploadOnlyHTTP(t *testing.T) *int {
 	t.Helper()
 
 	requestCalls := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requestCalls++
 		t.Fatalf("upload-only must not make post-upload client call: %s %s", req.Method, req.URL.String())
 		return nil, nil

@@ -21,19 +21,13 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-type buildWaitRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn buildWaitRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 type transientBuildWaitError struct{}
 
 func (transientBuildWaitError) Error() string   { return "temporary network failure" }
 func (transientBuildWaitError) Timeout() bool   { return true }
 func (transientBuildWaitError) Temporary() bool { return true }
 
-func newBuildWaitTestClient(t *testing.T, transport buildWaitRoundTripFunc) *asc.Client {
+func newBuildWaitTestClient(t *testing.T, transport appResolutionRoundTripFunc) *asc.Client {
 	t.Helper()
 
 	keyPath := filepath.Join(t.TempDir(), "key.p8")
@@ -57,7 +51,7 @@ func newBuildWaitServerTestClient(t *testing.T, server *httptest.Server) *asc.Cl
 
 	httpClient := server.Client()
 	serverTransport := httpClient.Transport
-	httpClient.Transport = buildWaitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	httpClient.Transport = appResolutionRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		routedReq := req.Clone(req.Context())
 		routedURL := *req.URL
 		routedURL.Scheme = serverURL.Scheme

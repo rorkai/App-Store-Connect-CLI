@@ -19,7 +19,7 @@ func TestAdsAuthNetworkValidationUsesPlatformV1(t *testing.T) {
 	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
 
 	seenMe := 0
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Path {
 		case "/auth/oauth2/token":
 			return adsJSONResponse(`{"access_token":"ACCESS","token_type":"Bearer","expires_in":3600}`), nil

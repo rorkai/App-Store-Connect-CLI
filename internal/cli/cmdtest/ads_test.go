@@ -14,12 +14,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
-type adsRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f adsRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
 func TestAdsRejectsInvalidInputBeforeNetwork(t *testing.T) {
 	dir := t.TempDir()
 	missingPayload := filepath.Join(dir, "missing.json")
@@ -145,7 +139,7 @@ func TestAdsPlatformAPIRequestUsesV1HostAndAdAccountContext(t *testing.T) {
 	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
 	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodGet || req.URL.Host != "api.ads.apple.com" || req.URL.Path != "/v1/ad-accounts/123" {
 			t.Fatalf("request = %s %s", req.Method, req.URL.String())
 		}
@@ -183,7 +177,7 @@ func TestAdsPlatformAPIRequestOmitsContextForMe(t *testing.T) {
 	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
 	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "AD_ACCOUNT")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host != "api.ads.apple.com" || req.URL.Path != "/v1/me" {
 			t.Fatalf("request URL = %s", req.URL.String())
 		}
@@ -299,7 +293,7 @@ func TestAdsPlatformAPIRequestDefersBodyDependentConfirmationUntilAfterPayload(t
 			t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
 			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "AD_ACCOUNT")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-			transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method != test.wantMethod || req.URL.Path != test.wantPath {
 					t.Fatalf("request = %s %s, want %s %s", req.Method, req.URL.Path, test.wantMethod, test.wantPath)
 				}
@@ -332,7 +326,7 @@ func TestAdsPlatformAPIRequestAllowsKnownReadOnlyPostWithoutConfirmation(t *test
 	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
 	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "AD_ACCOUNT")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method != http.MethodPost || req.URL.Path != "/v1/campaigns/query" {
 			t.Fatalf("request = %s %s, want POST /v1/campaigns/query", req.Method, req.URL.Path)
 		}

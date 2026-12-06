@@ -68,7 +68,7 @@ func TestPublishCommandsCheckIPABundleBeforeReservation(t *testing.T) {
 				}
 				lookupDeadline := time.Now().Add(10 * time.Second)
 				var requests []string
-				swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					requests = append(requests, req.Method+" "+req.URL.Path)
 					switch req.Method + " " + req.URL.Path {
 					case "GET /v1/apps/123":

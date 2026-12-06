@@ -190,7 +190,7 @@ func TestWaitForNotarizationReportsCancellationSeparatelyFromTimeout(t *testing.
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeNotaryStatus(t, w, asc.NotaryStatusInProgress)
 	})
-	client := newNotarizationTestClientWithHTTPClient(t, &http.Client{Transport: notarizationRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	client := newNotarizationTestClientWithHTTPClient(t, &http.Client{Transport: notaryRoundTripper(func(req *http.Request) (*http.Response, error) {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, req)
 		return response.Result(), nil
@@ -219,12 +219,6 @@ func TestWaitForNotarizationReportsCancellationSeparatelyFromTimeout(t *testing.
 	if strings.Contains(waitErr.Error(), "timed out") {
 		t.Fatalf("waitForNotarization() error = %v, cancellation must not be reported as a timeout", waitErr)
 	}
-}
-
-type notarizationRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn notarizationRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
 }
 
 // expiringContext reports an expired deadline once its parent is canceled, so

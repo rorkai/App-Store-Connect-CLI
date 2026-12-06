@@ -244,7 +244,7 @@ func newAppClipsTestServerClient(t *testing.T, server *httptest.Server, keyPath 
 	if err != nil {
 		return nil, err
 	}
-	transport := appClipsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		cloned := req.Clone(req.Context())
 		cloned.URL.Scheme = serverURL.Scheme
 		cloned.URL.Host = serverURL.Host

@@ -27,7 +27,7 @@ func TestUploadPKGBuildAndWaitForIDUsesPKGUTI(t *testing.T) {
 	}
 
 	requestCount := 0
-	swapTransport(t, publishCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requestCount++
 		switch requestCount {
 		case 1:

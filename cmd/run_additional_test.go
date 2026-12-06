@@ -637,7 +637,7 @@ func TestRun_ReviewSubmitPreflightReadinessFailuresAreExpectedNegative(t *testin
 			appUpdateChecked := false
 			originalTransport := http.DefaultTransport
 			t.Cleanup(func() { http.DefaultTransport = originalTransport })
-			http.DefaultTransport = metadataApplyRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodGet {
 					t.Fatalf("unexpected request method: %s %s", req.Method, req.URL.RequestURI())
 				}
@@ -1007,7 +1007,7 @@ func TestRun_MetadataApplyMixedFailuresUseFirstCauseConsistently(t *testing.T) {
 
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-	http.DefaultTransport = metadataApplyRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		responses := map[string]struct {
 			status int
 			body   string
@@ -1089,12 +1089,6 @@ func TestRun_MetadataApplyMixedFailuresUseFirstCauseConsistently(t *testing.T) {
 		gotContext.OutcomeKind != telemetry.OutcomeAPIServerError {
 		t.Fatalf("inconsistent event classification: exit=%d context=%+v", gotExitCode, gotContext)
 	}
-}
-
-type metadataApplyRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn metadataApplyRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
 }
 
 func TestRun_MissingRequiredFlagsEmitContext(t *testing.T) {

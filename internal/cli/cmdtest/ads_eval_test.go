@@ -18,7 +18,7 @@ func TestAdsAuthDiscoverSummarizesMeAndAcls(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 
 	log := newRequestLog(2)
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		assertAdsEvalBearer(t, req)
 		if req.URL.Host != "api.ads.apple.com" {
 			t.Fatalf("unexpected auth discovery host %q", req.URL.Host)
@@ -96,7 +96,7 @@ func TestAdsPlatformAdAccountViewUsesOneValueForPathAndContext(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 
 	seen := []string{}
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		seen = append(seen, req.URL.Path+" "+req.Header.Get("X-AP-Context"))
 		return adsJSONResponse(`{"result":{"id":123}}`), nil
 	})
@@ -123,7 +123,7 @@ func TestAdsAuthDiscoverTableShowsUserAndAccounts(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 
 	log := newRequestLog(2)
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		assertAdsEvalBearer(t, req)
 		if req.URL.Host != "api.ads.apple.com" {
 			t.Fatalf("unexpected auth discovery host %q", req.URL.Host)
@@ -173,7 +173,7 @@ func TestAdsAuthDiscoverAcceptsRealMeFieldsAndSingletonACL(t *testing.T) {
 	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "111")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
 
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		assertAdsEvalBearer(t, req)
 		if req.URL.Host != "api.ads.apple.com" {
 			t.Fatalf("unexpected auth discovery host %q", req.URL.Host)
@@ -236,7 +236,7 @@ func TestAdsAuthDiscoverRejectsMalformedDiscoveryResponses(t *testing.T) {
 			isolateAdsGuideEnv(t)
 			t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
-			transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				assertAdsEvalBearer(t, req)
 				if req.URL.Host != "api.ads.apple.com" {
 					t.Fatalf("unexpected auth discovery host %q", req.URL.Host)
@@ -285,7 +285,7 @@ func TestAdsAuthDiscoverContinuesWhenOptionalOrgConfigIsInvalid(t *testing.T) {
 	configPath := writeAdsEvalPayload(t, "config.json", `{"ads":`)
 	t.Setenv("ASC_CONFIG_PATH", configPath)
 
-	transport := adsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		assertAdsEvalBearer(t, req)
 		if req.URL.Host != "api.ads.apple.com" {
 			t.Fatalf("unexpected auth discovery host %q", req.URL.Host)

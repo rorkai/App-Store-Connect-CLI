@@ -19,10 +19,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-type ephemeralSessionTransport func(*http.Request) (*http.Response, error)
-
-func (f ephemeralSessionTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
 func ephemeralSessionFixture(t *testing.T, status int, email string) (*[]string, string) {
 	t.Helper()
 	cache := isolateWebSessionCache(t)
@@ -68,7 +64,7 @@ func ephemeralSessionFixture(t *testing.T, status int, email string) (*[]string,
 	t.Cleanup(server.Close)
 	target, _ := url.Parse(server.URL)
 	transport := http.DefaultTransport
-	installDefaultTransport(t, ephemeralSessionTransport(func(r *http.Request) (*http.Response, error) {
+	installDefaultTransport(t, roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Scheme != "https" || r.URL.Host != "appstoreconnect.apple.com" {
 			t.Fatalf("unexpected origin: %s", r.URL.Host)
 		}

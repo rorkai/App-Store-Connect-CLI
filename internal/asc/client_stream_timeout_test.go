@@ -112,7 +112,7 @@ func TestDoStreamingRequestClientTimeoutBoundsBodyWithoutEarlierCallerDeadline(t
 
 func TestDoStreamingRequestBoundsCustomTransportBeforeHeaders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			select {
 			case <-time.After(300 * time.Millisecond):
 				return &http.Response{
@@ -143,7 +143,7 @@ func TestDoStreamingRequestBoundsCustomTransportBeforeHeaders(t *testing.T) {
 }
 
 func TestDoStreamingRequestHeaderTimeoutWrapsDeadlineExceeded(t *testing.T) {
-	transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		<-req.Context().Done()
 		return nil, req.Context().Err()
 	})
@@ -162,7 +162,7 @@ func TestDoStreamingRequestHeaderTimeoutWrapsDeadlineExceeded(t *testing.T) {
 }
 
 func TestDoStreamingRequestCallerCancellationWins(t *testing.T) {
-	transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		<-req.Context().Done()
 		return nil, req.Context().Err()
 	})

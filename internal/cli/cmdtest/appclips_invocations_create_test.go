@@ -71,7 +71,7 @@ func TestAppClipsInvocationsCreateSendsLocalizations(t *testing.T) {
 			}
 			keyPath := t.TempDir() + "/key.p8"
 			writeECDSAPEM(t, keyPath)
-			transport := appClipsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				cloned := req.Clone(req.Context())
 				cloned.URL.Scheme = serverURL.Scheme
 				cloned.URL.Host = serverURL.Host
@@ -106,10 +106,4 @@ func TestAppClipsInvocationsCreateSendsLocalizations(t *testing.T) {
 			}
 		})
 	}
-}
-
-type appClipsRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn appClipsRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
 }

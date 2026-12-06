@@ -298,7 +298,7 @@ func TestExecuteUploadOperations_PreCanceledContextDoesNotSucceed(t *testing.T) 
 	}
 
 	var requests int32
-	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		atomic.AddInt32(&requests, 1)
 		return nil, errors.New("unexpected upload request")
 	})}
@@ -325,7 +325,7 @@ func TestExecuteUploadOperations_SucceedsWhenParentCanceledAfterFinalPUT(t *test
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Status:     "200 OK",
@@ -357,7 +357,7 @@ func TestExecuteUploadOperations_UsesFreshTimeoutForEachOperation(t *testing.T) 
 	}
 
 	var requests int32
-	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		request := atomic.AddInt32(&requests, 1)
 		deadline, ok := req.Context().Deadline()
 		if !ok {
@@ -408,7 +408,7 @@ func TestExecuteUploadOperations_RetriesPUTAfterAttemptTimeout(t *testing.T) {
 	}
 
 	var requests int32
-	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if atomic.AddInt32(&requests, 1) == 1 {
 			<-req.Context().Done()
 			return nil, req.Context().Err()
@@ -442,7 +442,7 @@ func TestExecuteUploadOperations_RetriesPUTWhenServerClosedIdleConnection(t *tes
 	}
 
 	requests := 0
-	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		requests++
 		if requests == 1 {
 			// net/http returns this unexported error when a reused keep-alive
@@ -491,7 +491,7 @@ func TestExecuteUploadOperations_RetriesPUTTransientStatuses(t *testing.T) {
 			}
 
 			requests := 0
-			client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				requests++
 				responseStatus := status
 				if requests == 2 {
@@ -531,7 +531,7 @@ func TestExecuteUploadOperations_DoesNotReplayNonPUT(t *testing.T) {
 	}
 
 	requests := 0
-	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		requests++
 		return &http.Response{
 			StatusCode: http.StatusServiceUnavailable,
@@ -561,7 +561,7 @@ func TestExecuteUploadOperations_RedactsSignedURLInRequestConstructionError(t *t
 	}
 
 	var requests int32
-	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		atomic.AddInt32(&requests, 1)
 		return nil, errors.New("unexpected upload request")
 	})}
@@ -611,7 +611,7 @@ func TestExecuteUploadOperations_RedactsSignedURLInTransportErrors(t *testing.T)
 			}
 
 			var attempts int32
-			client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 				atomic.AddInt32(&attempts, 1)
 				return nil, test.transportErr
 			})}
@@ -701,7 +701,7 @@ func TestExecuteUploadOperations_CancelsDuringDispatch(t *testing.T) {
 	var op1Seen int32
 
 	client := &http.Client{
-		Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch req.URL.Path {
 			case "/op0":
 				startedOnce.Do(func() { close(started) })
@@ -771,12 +771,6 @@ func TestExecuteUploadOperations_CancelsDuringDispatch(t *testing.T) {
 	if atomic.LoadInt32(&op1Seen) != 0 {
 		t.Fatalf("unexpected upload dispatch after cancellation")
 	}
-}
-
-type roundTripperFunc func(*http.Request) (*http.Response, error)
-
-func (fn roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
 }
 
 type cancelOnCloseReadCloser struct {

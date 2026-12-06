@@ -1177,7 +1177,7 @@ func TestHTTPVerifierEnvironmentTrustTransportRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	var requests int
-	custom := publishVerifyRoundTripFunc(func(request *http.Request) (*http.Response, error) {
+	custom := roundTripperFunc(func(request *http.Request) (*http.Response, error) {
 		requests++
 		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: request}, nil
 	})
@@ -1247,12 +1247,6 @@ func TestHTTPVerifierEnvironmentTrustTransportRule(t *testing.T) {
 			t.Fatalf("NewHTTPVerifierWithEnvironmentTrust() error = %v, want the configuration error", err)
 		}
 	})
-}
-
-type publishVerifyRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f publishVerifyRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
-	return f(request)
 }
 
 func TestPublishChecksProfileExpiryOnItsClock(t *testing.T) {

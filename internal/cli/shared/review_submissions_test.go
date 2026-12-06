@@ -11,13 +11,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
-type reviewSubmissionsSharedRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f reviewSubmissionsSharedRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-func newReviewSubmissionsSharedTestClient(t *testing.T, transport reviewSubmissionsSharedRoundTripFunc) *asc.Client {
+func newReviewSubmissionsSharedTestClient(t *testing.T, transport appResolutionRoundTripFunc) *asc.Client {
 	t.Helper()
 
 	keyPath := filepath.Join(t.TempDir(), "key.p8")

@@ -17,12 +17,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-type subscriptionsRoundTripFunc func(*http.Request) (*http.Response, error)
-
-func (fn subscriptionsRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
-	return fn(req)
-}
-
 func newSubscriptionsReviewScreenshotTestDeps(t *testing.T, transport http.RoundTripper) (*shared.Deps, *bytes.Buffer) {
 	t.Helper()
 	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
@@ -45,7 +39,7 @@ func TestSubscriptionsReviewScreenshotsViewBySubscriptionID(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	var gotPath string
-	transport := subscriptionsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/appStoreReviewScreenshot" {
 			gotPath = req.URL.Path
 			return &http.Response{
@@ -76,7 +70,7 @@ func TestSubscriptionsReviewScreenshotsViewByProductIDWithApp(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	var gotScreenshotPath string
-	transport := subscriptionsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	transport := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/subscriptionGroups":
 			return &http.Response{

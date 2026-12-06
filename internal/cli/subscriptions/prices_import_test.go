@@ -401,7 +401,7 @@ func TestSubscriptionsPricesImport_ConcurrentWorkersPreservesCSVOrder(t *testing
 	postBarrier := make(chan struct{})
 	var closePostOnce sync.Once
 
-	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
@@ -484,7 +484,7 @@ func TestSubscriptionsPricesImport_FailFastStopsDeterministically(t *testing.T) 
 	t.Chdir(t.TempDir())
 
 	var posts atomic.Int32
-	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
@@ -537,7 +537,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 		var subStateReads atomic.Int32
 		var pricesReads atomic.Int32
 
-		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 				pricesReads.Add(1)
@@ -633,7 +633,7 @@ func TestSubscriptionsPricesImport_AutoStartDateAndEarliestAdoption(t *testing.T
 
 	t.Run("auto-start-date=false skips state lookup and posts immediate price", func(t *testing.T) {
 		var postedStartDate string
-		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 				return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
@@ -685,7 +685,7 @@ func TestSubscriptionsPricesImport_DuplicateTerritoryRowsSerializeAndSkipSecondP
 	var mu sync.Mutex
 	postsByTerritory := make(map[string]int)
 
-	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
@@ -807,7 +807,7 @@ func TestSubscriptionsPricesImport_AutoStartDateFailureEmitsSummaryAndRunsExplic
 	t.Chdir(t.TempDir())
 	now := time.Date(2026, time.September, 30, 18, 0, 0, 0, time.UTC)
 
-	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 			return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
@@ -867,7 +867,7 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 		var pricesReads atomic.Int32
 		var usaPosts atomic.Int32
 
-		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 				pricesReads.Add(1)
@@ -955,7 +955,7 @@ func TestSubscriptionsPricesImport_ProbeReconcilesOn500(t *testing.T) {
 		var canPosts atomic.Int32
 		var pricesReads atomic.Int32
 
-		rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 				if pricesReads.Add(1) == 1 {
@@ -1042,7 +1042,7 @@ func TestSubscriptionsPricesImport_AutoStartDateProbePreservesCSVOrderForTerrito
 	var usaPosts []recordedPost
 	var canPosts []recordedPost
 
-	rt := resolvedPricesRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
 			return pricesImportJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"price-old","attributes":{"startDate":"2026-01-01","planType":"UPFRONT"},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}}}}],"links":{}}`), nil
