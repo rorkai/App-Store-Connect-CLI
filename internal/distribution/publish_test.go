@@ -1268,3 +1268,36 @@ func TestPublishChecksProfileExpiryOnItsClock(t *testing.T) {
 		t.Fatalf("Publish() at %s with a profile that expires on %s: %v", injected.Format(time.RFC3339), descriptor.Signing.ExpiresAt, err)
 	}
 }
+
+func TestMakeInstallPageCompatibility(t *testing.T) {
+	app := PreparedApp{Title: "+'\"&<>\x00", Version: "+'\"&<>\x00", BuildNumber: "+'\"&<>\x00"}
+	const direct = "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2Fmanifest.plist&extra=é+()'%2F%"
+	page, err := makeInstallPage(app, direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const escaped = "&#43;&#39;&#34;&amp;&lt;&gt;�"
+	const want = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<title>Install ` + escaped + `</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem;color:#171717}a{display:inline-block;background:#111;color:#fff;text-decoration:none;padding:.8rem 1.1rem;border-radius:.65rem}small{color:#666}</style></head>
+<body><h1>` + escaped + `</h1><p><small>Version ` + escaped + ` (` + escaped + `)</small></p><p><a href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fexample.com%2Fmanifest.plist&amp;extra=%c3%a9&#43;%28%29%27%2F%25" rel="noreferrer">Install on this iPhone</a></p></body></html>
+`
+	if string(page) != want {
+		t.Fatalf("install page bytes differ\ngot  %q\nwant %q", page, want)
+	}
+	for _, unsafeURL := range []string{
+		"javascript:alert(1)",
+		"http://example.com/?action=download-manifest&url=https://example.com/manifest.plist",
+		"itms-services://example.com/?action=download-manifest&url=https://example.com/manifest.plist",
+		"itms-services://?action=other&url=https://example.com/manifest.plist",
+		"itms-services://?action=download-manifest&url=http://example.com/manifest.plist",
+		"itms-services://?action=download-manifest&url=https://user@example.com/manifest.plist",
+		"itms-services://?action=download-manifest",
+		"itms-services://?action=download-manifest&url=https://example.com/manifest.plist\x00",
+	} {
+		if page, err := makeInstallPage(app, unsafeURL); err == nil || len(page) != 0 {
+			t.Errorf("makeInstallPage accepted %q", unsafeURL)
+		}
+	}
+}

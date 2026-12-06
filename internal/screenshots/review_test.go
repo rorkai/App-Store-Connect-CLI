@@ -409,3 +409,66 @@ func TestGenerateReviewRefusesSymlinkedOutputManifest(t *testing.T) {
 		t.Fatalf("outside file modified or missing: content=%q err=%v", string(got), err)
 	}
 }
+
+func TestRenderReviewHTMLEscapesManifestAndPaths(t *testing.T) {
+	const payload = `<script>"&+` + "\x00"
+	const escaped = "&lt;script&gt;&#34;&amp;&#43;�"
+	path := filepath.Join(t.TempDir(), `shot"<&+.png`)
+	got := renderReviewHTML(ReviewManifest{
+		GeneratedAt: payload,
+		RawDir:      payload,
+		FramedDir:   payload,
+		OutputDir:   payload,
+		Entries: []ReviewEntry{{
+			ScreenshotID:   payload,
+			Locale:         payload,
+			Device:         payload,
+			DisplayTypes:   []string{payload},
+			RawPath:        path,
+			RawRelative:    payload,
+			FramedPath:     path,
+			FramedRelative: payload,
+		}},
+	})
+	for _, fragment := range []string{
+		"Generated at " + escaped + "<br />",
+		"Framed: <code>" + escaped + "</code>",
+		"Raw: <code>" + escaped + "</code>",
+		"Manifest: <code>" + escaped + "/manifest.json</code>",
+		`alt="raw ` + escaped + `"`,
+		`alt="framed ` + escaped + `"`,
+	} {
+		if !strings.Contains(got, fragment) {
+			t.Errorf("review HTML missing %q", fragment)
+		}
+	}
+	if count := strings.Count(got, "<code>"+escaped+"</code>"); count != 8 {
+		t.Errorf("escaped code elements = %d, want 8", count)
+	}
+	if strings.Contains(got, "<script>") {
+		t.Error("review HTML contains an unescaped script tag")
+	}
+	const pathSuffix = `/shot%22%3C&amp;&#43;.png"`
+	if strings.Count(got, pathSuffix) != 4 {
+		t.Errorf("expected escaped path suffix %q in both href and src for both images", pathSuffix)
+	}
+}
+
+func TestEscapeReviewURLAttr(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                        "",
+		"/shots/a%3Fb%23c.png":    "/shots/a%3Fb%23c.png",
+		"/shots/a.png?query":      "#ZgotmplZ",
+		"/shots/a.png#fragment":   "#ZgotmplZ",
+		"/C:/shots/a&b.png":       "/C:/shots/a&amp;b.png",
+		"javascript:alert(1)":     "#ZgotmplZ",
+		"file:///tmp/shot.png":    "#ZgotmplZ",
+		"//server/share/shot.png": "//server/share/shot.png",
+		`/\example.com/a.png`:     "#ZgotmplZ",
+		"/\t/example.com/a.png":   "#ZgotmplZ",
+	} {
+		if got := escapeReviewURLAttr(input); got != want {
+			t.Errorf("escapeReviewURLAttr(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

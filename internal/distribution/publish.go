@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net/http"
 	"net/url"
@@ -928,25 +927,58 @@ func makeManifest(app PreparedApp, ipaURL string) ([]byte, error) {
 }
 
 func makeInstallPage(app PreparedApp, directInstallURL string) ([]byte, error) {
-	const source = `<!doctype html>
+	parsed, err := url.Parse(directInstallURL)
+	if err != nil || parsed.Scheme != "itms-services" || parsed.Host != "" {
+		return nil, fmt.Errorf("invalid direct install URL")
+	}
+	query := parsed.Query()
+	if query.Get("action") != "download-manifest" || requireHTTPSURL(query.Get("url")) != nil {
+		return nil, fmt.Errorf("invalid direct install URL")
+	}
+
+	// Persisted receipts and intents hash these bytes, including the escaping and whitespace.
+	return []byte(fmt.Sprintf(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
-<title>Install {{.Title}}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem;color:#171717}a{display:inline-block;background:#111;color:#fff;text-decoration:none;padding:.8rem 1.1rem;border-radius:.65rem}small{color:#666}</style></head>
-<body><h1>{{.Title}}</h1><p><small>Version {{.Version}} ({{.Build}})</small></p><p><a href="{{.URL}}" rel="noreferrer">Install on this iPhone</a></p></body></html>
-`
-	tmpl, err := template.New("install").Parse(source)
-	if err != nil {
-		return nil, err
+<title>Install %s</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.5rem;color:#171717}a{display:inline-block;background:#111;color:#fff;text-decoration:none;padding:.8rem 1.1rem;border-radius:.65rem}small{color:#666}</style></head>
+<body><h1>%s</h1><p><small>Version %s (%s)</small></p><p><a href="%s" rel="noreferrer">Install on this iPhone</a></p></body></html>
+`,
+		escapeHTMLTemplateText(app.Title), escapeHTMLTemplateText(app.Title),
+		escapeHTMLTemplateText(app.Version), escapeHTMLTemplateText(app.BuildNumber),
+		normalizeURLForHTMLAttr(directInstallURL))), nil
+}
+
+var installPageTextEscaper = strings.NewReplacer(
+	"\x00", "\uFFFD", `"`, "&#34;", "&", "&amp;", "'", "&#39;", "+", "&#43;", "<", "&lt;", ">", "&gt;",
+)
+
+func escapeHTMLTemplateText(s string) string {
+	return installPageTextEscaper.Replace(s)
+}
+
+func normalizeURLForHTMLAttr(s string) string {
+	const hex = "0123456789abcdef"
+	isHex := func(c byte) bool {
+		return ('0' <= c && c <= '9') || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F')
 	}
-	var output bytes.Buffer
-	data := struct {
-		Title, Version, Build string
-		URL                   template.URL
-	}{app.Title, app.Version, app.BuildNumber, template.URL(directInstallURL)} // #nosec G203 -- URL is generated internally from a validated HTTPS manifest URL.
-	if err := tmpl.Execute(&output, data); err != nil {
-		return nil, err
+
+	// Match the previous URL normalization, including the case of percent escapes.
+	var normalized strings.Builder
+	normalized.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9',
+			strings.IndexByte("-._~!#$&*+,/:;=?@[]", c) >= 0,
+			c == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]):
+			normalized.WriteByte(c)
+		default:
+			normalized.WriteByte('%')
+			normalized.WriteByte(hex[c>>4])
+			normalized.WriteByte(hex[c&15])
+		}
 	}
-	return output.Bytes(), nil
+	return escapeHTMLTemplateText(normalized.String())
 }
 
 func containsUnsafeText(value string) bool {

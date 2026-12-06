@@ -13,7 +13,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/AlecAivazis/survey/v2"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -450,17 +449,16 @@ func TestResolveAppCreateSessionPromptedAppleIDReusesCachedSession(t *testing.T)
 		return expected, true, nil
 	}
 	appCreateCanPromptInteractivelyFn = func() bool { return true }
-	appCreateAskOneFn = func(p survey.Prompt, response interface{}, _ ...survey.AskOpt) error {
-		prompt, ok := p.(*survey.Input)
+	appCreateAskOneFn = func(p any, target *string, _ ...shared.PromptValidator) error {
+		prompt, ok := p.(*shared.PromptInput)
 		if !ok {
 			t.Fatalf("expected apple-id input prompt, got %T", p)
 		}
 		if prompt.Message != "Apple ID (email):" {
 			t.Fatalf("unexpected prompt message %q", prompt.Message)
 		}
-		target, ok := response.(*string)
-		if !ok {
-			t.Fatalf("expected *string response, got %T", response)
+		if target == nil {
+			t.Fatal("expected a response target")
 		}
 		*target = "prompted@example.com"
 		return nil
@@ -522,17 +520,16 @@ func TestPromptAppsCreatePasswordPreservesWhitespace(t *testing.T) {
 		appCreateAskOneFn = origAskOne
 	})
 
-	appCreateAskOneFn = func(p survey.Prompt, response interface{}, _ ...survey.AskOpt) error {
-		prompt, ok := p.(*survey.Password)
+	appCreateAskOneFn = func(p any, target *string, _ ...shared.PromptValidator) error {
+		prompt, ok := p.(*shared.PromptPassword)
 		if !ok {
 			t.Fatalf("expected password prompt, got %T", p)
 		}
 		if prompt.Message != "Apple ID password:" {
 			t.Fatalf("unexpected prompt message %q", prompt.Message)
 		}
-		target, ok := response.(*string)
-		if !ok {
-			t.Fatalf("expected *string response, got %T", response)
+		if target == nil {
+			t.Fatal("expected a response target")
 		}
 		*target = "  prompted-password  "
 		return nil
@@ -569,17 +566,16 @@ func TestResolveAppCreateSessionPromptedWhitespacePasswordReturnsUsageError(t *t
 		return nil, false, nil
 	}
 	appCreateCanPromptInteractivelyFn = func() bool { return true }
-	appCreateAskOneFn = func(p survey.Prompt, response interface{}, _ ...survey.AskOpt) error {
-		prompt, ok := p.(*survey.Password)
+	appCreateAskOneFn = func(p any, target *string, _ ...shared.PromptValidator) error {
+		prompt, ok := p.(*shared.PromptPassword)
 		if !ok {
 			t.Fatalf("expected password prompt, got %T", p)
 		}
 		if prompt.Message != "Apple ID password:" {
 			t.Fatalf("unexpected prompt message %q", prompt.Message)
 		}
-		target, ok := response.(*string)
-		if !ok {
-			t.Fatalf("expected *string response, got %T", response)
+		if target == nil {
+			t.Fatal("expected a response target")
 		}
 		*target = "   "
 		return nil
@@ -702,13 +698,12 @@ func TestWebAppsCreateInteractiveWizardPromptsForMissingFields(t *testing.T) {
 	})
 
 	promptOrder := []string{}
-	appCreateAskOneFn = func(p survey.Prompt, response interface{}, _ ...survey.AskOpt) error {
+	appCreateAskOneFn = func(p any, target *string, _ ...shared.PromptValidator) error {
 		switch prompt := p.(type) {
-		case *survey.Input:
+		case *shared.PromptInput:
 			promptOrder = append(promptOrder, prompt.Message)
-			target, ok := response.(*string)
-			if !ok {
-				t.Fatalf("expected *string response for input prompt %q", prompt.Message)
+			if target == nil {
+				t.Fatalf("expected response target for input prompt %q", prompt.Message)
 			}
 			switch prompt.Message {
 			case "App name:":
@@ -722,11 +717,10 @@ func TestWebAppsCreateInteractiveWizardPromptsForMissingFields(t *testing.T) {
 			default:
 				t.Fatalf("unexpected input prompt %q", prompt.Message)
 			}
-		case *survey.Select:
+		case *shared.PromptSelect:
 			promptOrder = append(promptOrder, prompt.Message)
-			target, ok := response.(*string)
-			if !ok {
-				t.Fatalf("expected *string response for select prompt %q", prompt.Message)
+			if target == nil {
+				t.Fatalf("expected response target for select prompt %q", prompt.Message)
 			}
 			if prompt.Message != "Platform:" {
 				t.Fatalf("unexpected select prompt %q", prompt.Message)
@@ -815,12 +809,11 @@ func TestWebAppsCreateInteractiveWizardPreservesProvidedLocaleDefault(t *testing
 		createWebAppFn = origCreateWebApp
 	})
 
-	appCreateAskOneFn = func(p survey.Prompt, response interface{}, _ ...survey.AskOpt) error {
+	appCreateAskOneFn = func(p any, target *string, _ ...shared.PromptValidator) error {
 		switch prompt := p.(type) {
-		case *survey.Input:
-			target, ok := response.(*string)
-			if !ok {
-				t.Fatalf("expected *string response for input prompt %q", prompt.Message)
+		case *shared.PromptInput:
+			if target == nil {
+				t.Fatalf("expected response target for input prompt %q", prompt.Message)
 			}
 			switch prompt.Message {
 			case "App name:":
@@ -837,10 +830,9 @@ func TestWebAppsCreateInteractiveWizardPreservesProvidedLocaleDefault(t *testing
 			default:
 				t.Fatalf("unexpected input prompt %q", prompt.Message)
 			}
-		case *survey.Select:
-			target, ok := response.(*string)
-			if !ok {
-				t.Fatalf("expected *string response for select prompt %q", prompt.Message)
+		case *shared.PromptSelect:
+			if target == nil {
+				t.Fatalf("expected response target for select prompt %q", prompt.Message)
 			}
 			if prompt.Message != "Platform:" {
 				t.Fatalf("unexpected select prompt %q", prompt.Message)

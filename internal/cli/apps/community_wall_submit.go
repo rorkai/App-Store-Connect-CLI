@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AlecAivazis/survey/v2"
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"golang.org/x/term"
 
@@ -366,31 +365,25 @@ func normalizeCommunityWallCountryFlag(countryValue, linkValue string) (string, 
 	return normalizedCountry, nil
 }
 
-func promptCommunityWallSubmitText(message, help string, validator survey.Validator) (string, error) {
+func promptCommunityWallSubmitText(message, help string, validator shared.PromptValidator) (string, error) {
 	answer := ""
-	opts := []survey.AskOpt{}
-	if validator != nil {
-		opts = append(opts, survey.WithValidator(validator))
-	}
-	if err := survey.AskOne(&survey.Input{
+	if err := shared.AskOne(&shared.PromptInput{
 		Message: message,
 		Help:    help,
-	}, &answer, opts...); err != nil {
+	}, &answer, validator); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(answer), nil
 }
 
-func validateCommunityWallRequiredValue(ans interface{}) error {
-	value, _ := ans.(string)
+func validateCommunityWallRequiredValue(value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("value is required")
 	}
 	return nil
 }
 
-func validateCommunityWallLinkValue(ans interface{}) error {
-	value, _ := ans.(string)
+func validateCommunityWallLinkValue(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return fmt.Errorf("value is required")
@@ -401,8 +394,7 @@ func validateCommunityWallLinkValue(ans interface{}) error {
 	return nil
 }
 
-func validateCommunityWallOptionalAppIDValue(ans interface{}) error {
-	value, _ := ans.(string)
+func validateCommunityWallOptionalAppIDValue(value string) error {
 	value = normalizeCommunityWallAppID(value)
 	if value == "" {
 		return nil
