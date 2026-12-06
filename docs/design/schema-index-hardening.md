@@ -17,7 +17,7 @@ existing request attributes.
 
 Add deterministic checks for both generated OpenAPI artifacts to `make
 check-docs`: `docs/openapi/paths.txt` must match the snapshot, and
-`internal/cli/schema/schema_index.json` must match the compact generator. The
+`internal/cli/schema/schema_index.json.gz` must match the compact generator. The
 checks are read-only and print the regeneration command on failure.
 
 ## Compatibility and failure behavior
