@@ -2,6 +2,7 @@ package iap
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -65,6 +66,45 @@ func (o iapSetupOptions) hasPricing(startDateInput string) bool {
 		o.Price != "" ||
 		strings.TrimSpace(startDateInput) != "" ||
 		o.RefreshTierCache
+}
+
+var errIAPSetupExistingResourceFound = errors.New("existing iap setup resource found")
+
+type iapSetupConflictError struct {
+	message string
+}
+
+func (e iapSetupConflictError) Error() string {
+	return e.message
+}
+
+func (e iapSetupConflictError) Unwrap() error {
+	return asc.ErrConflict
+}
+
+func newIAPSetupConflictError(format string, args ...any) error {
+	return iapSetupConflictError{message: fmt.Sprintf(format, args...)}
+}
+
+type iapSetupReviewScreenshotAction string
+
+const (
+	iapSetupReviewScreenshotCreate iapSetupReviewScreenshotAction = ""
+	iapSetupReviewScreenshotSkip   iapSetupReviewScreenshotAction = "skip"
+	iapSetupReviewScreenshotPoll   iapSetupReviewScreenshotAction = "poll"
+	iapSetupReviewScreenshotResume iapSetupReviewScreenshotAction = "resume"
+)
+
+// iapSetupExisting holds the resources an existing in-app purchase already
+// has that match the request; empty IDs are still to be created.
+type iapSetupExisting struct {
+	VersionID        string
+	LocalizationID   string
+	PricePointID     string
+	PriceScheduleID  string
+	AvailabilityID   string
+	Screenshot       *asc.InAppPurchaseAppStoreReviewScreenshotResponse
+	ScreenshotAction iapSetupReviewScreenshotAction
 }
 
 type iapSetupStepResult struct {
@@ -147,12 +187,15 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	return &ffcli.Command{
 		Name:       "setup",
 		ShortUsage: "asc iap setup [flags]",
-		ShortHelp:  "Create an in-app purchase with optional pricing, availability, and review screenshot.",
-		LongHelp: `Create a new in-app purchase and optionally bootstrap its price
-schedule, availability, and App Review screenshot in one workflow.
+		ShortHelp:  "Create or reconcile an in-app purchase with optional pricing, availability, and review screenshot.",
+		LongHelp: `Create or reconcile an in-app purchase and optionally bootstrap its
+price schedule, availability, and App Review screenshot in one workflow.
 
-The setup command is create-oriented: use it when you want a one-shot happy
-path for a new IAP. Existing low-level commands remain available for partial
+When the app already has an in-app purchase with --product-id, setup reuses it
+and each existing resource whose values match the request, and creates the
+pieces that are still missing. It never updates or deletes anything: a value
+that differs fails with a conflict naming the field and the low-level command
+that changes it. Existing low-level commands remain available for partial
 updates, repair flows, and advanced cases.
 
 Setup also creates the in-app purchase version (or reuses one App Store
@@ -354,35 +397,55 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		return result, fmt.Errorf("iap setup: %w", err)
 	}
 
-	createCtx, createCancel := d.Timeout(ctx)
-	iapResp, err := client.CreateInAppPurchaseV2(createCtx, opts.AppID, asc.InAppPurchaseV2CreateAttributes{
-		Name:              opts.ReferenceName,
-		ProductID:         opts.ProductID,
-		InAppPurchaseType: opts.Type,
-		FamilySharable:    opts.FamilySharable,
-		ReviewNote:        opts.ReviewNote,
-	})
-	createCancel()
+	lookupCtx, lookupCancel := d.Timeout(ctx)
+	existingIAP, reused, err := findExistingIAPSetupProduct(lookupCtx, client, opts.AppID, opts.ProductID)
+	lookupCancel()
 	if err != nil {
-		result.Status = "error"
-		result.Error = err.Error()
-		result.FailedStep = iapSetupStepCreateIAP
+		return failIAPSetupStep(result, iapSetupStepCreateIAP, err, "failed to find existing iap")
+	}
+	var existing iapSetupExisting
+	if reused {
+		if err := validateExistingIAPSetupProduct(existingIAP, opts); err != nil {
+			return failIAPSetupStep(result, iapSetupStepCreateIAP, err, "existing iap does not match")
+		}
+		result.IAPID = strings.TrimSpace(existingIAP.ID)
 		result.Steps = append(result.Steps, iapSetupStepResult{
 			Name:    iapSetupStepCreateIAP,
-			Status:  "failed",
-			Message: err.Error(),
+			Status:  "completed",
+			ID:      result.IAPID,
+			Message: "used existing in-app purchase",
 		})
-		return result, fmt.Errorf("iap setup: failed to create iap: %w", err)
+		var step string
+		existing, step, err = reconcileExistingIAPSetup(ctx, d, client, result.IAPID, opts)
+		if err != nil {
+			return failIAPSetupStep(result, step, err, "failed to reconcile existing iap")
+		}
+	} else {
+		createCtx, createCancel := d.Timeout(ctx)
+		iapResp, err := client.CreateInAppPurchaseV2(createCtx, opts.AppID, asc.InAppPurchaseV2CreateAttributes{
+			Name:              opts.ReferenceName,
+			ProductID:         opts.ProductID,
+			InAppPurchaseType: opts.Type,
+			FamilySharable:    opts.FamilySharable,
+			ReviewNote:        opts.ReviewNote,
+		})
+		createCancel()
+		if err != nil {
+			return failIAPSetupStep(result, iapSetupStepCreateIAP, err, "failed to create iap")
+		}
+
+		result.IAPID = strings.TrimSpace(iapResp.Data.ID)
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:   iapSetupStepCreateIAP,
+			Status: "completed",
+			ID:     result.IAPID,
+		})
 	}
 
-	result.IAPID = strings.TrimSpace(iapResp.Data.ID)
-	result.Steps = append(result.Steps, iapSetupStepResult{
-		Name:   iapSetupStepCreateIAP,
-		Status: "completed",
-		ID:     result.IAPID,
-	})
-
-	versionID, err := resolveIAPImportVersionID(ctx, d, client, result.IAPID)
+	versionID := existing.VersionID
+	if versionID == "" {
+		versionID, err = resolveIAPImportVersionID(ctx, d, client, result.IAPID)
+	}
 	if err != nil {
 		result.Status = "error"
 		result.Error = err.Error()
@@ -406,6 +469,14 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Name:    iapSetupStepCreateLocalization,
 			Status:  "skipped",
 			Message: "no localization flags provided",
+		})
+	} else if existing.LocalizationID != "" {
+		result.LocalizationID = existing.LocalizationID
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepCreateLocalization,
+			Status:  "completed",
+			ID:      result.LocalizationID,
+			Message: "used existing localization",
 		})
 	} else {
 		attrs := asc.InAppPurchaseLocalizationV2CreateAttributes{Name: opts.DisplayName, Locale: opts.Locale}
@@ -452,53 +523,34 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			},
 		)
 	} else {
-		resolvedPricePointID := opts.PricePointID
-		if resolvedPricePointID != "" {
-			result.Steps = append(result.Steps, iapSetupStepResult{
-				Name:    iapSetupStepResolvePricePoint,
-				Status:  "completed",
-				ID:      resolvedPricePointID,
-				Message: "used explicit price point id",
-			})
-		} else {
-			pricePointCtx, pricePointCancel := d.Timeout(ctx)
-			tiers, err := d.ResolveIAPTiers(pricePointCtx, client, result.IAPID, opts.BaseTerritory, opts.RefreshTierCache)
-			pricePointCancel()
+		resolvedPricePointID := existing.PricePointID
+		if resolvedPricePointID == "" {
+			resolvedPricePointID, err = resolveIAPSetupPricePoint(ctx, d, client, result.IAPID, opts)
 			if err != nil {
-				result.Status = "error"
-				result.Error = err.Error()
-				result.FailedStep = iapSetupStepResolvePricePoint
-				result.Steps = append(result.Steps, iapSetupStepResult{
-					Name:    iapSetupStepResolvePricePoint,
-					Status:  "failed",
-					Message: err.Error(),
-				})
-				return result, fmt.Errorf("iap setup: resolve price point: %w", err)
+				return failIAPSetupStep(result, iapSetupStepResolvePricePoint, err, "resolve price point")
 			}
-			if opts.Tier > 0 {
-				resolvedPricePointID, err = shared.ResolvePricePointByTier(tiers, opts.Tier)
-			} else {
-				resolvedPricePointID, err = shared.ResolvePricePointByPrice(tiers, opts.Price)
-			}
-			if err != nil {
-				result.Status = "error"
-				result.Error = err.Error()
-				result.FailedStep = iapSetupStepResolvePricePoint
-				result.Steps = append(result.Steps, iapSetupStepResult{
-					Name:    iapSetupStepResolvePricePoint,
-					Status:  "failed",
-					Message: err.Error(),
-				})
-				return result, fmt.Errorf("iap setup: resolve price point: %w", err)
-			}
-			result.Steps = append(result.Steps, iapSetupStepResult{
-				Name:   iapSetupStepResolvePricePoint,
-				Status: "completed",
-				ID:     resolvedPricePointID,
-			})
 		}
+		pricePointStep := iapSetupStepResult{
+			Name:   iapSetupStepResolvePricePoint,
+			Status: "completed",
+			ID:     resolvedPricePointID,
+		}
+		if opts.PricePointID != "" {
+			pricePointStep.Message = "used explicit price point id"
+		}
+		result.Steps = append(result.Steps, pricePointStep)
 		result.ResolvedPricePointID = strings.TrimSpace(resolvedPricePointID)
+	}
 
+	if hasPricing && existing.PriceScheduleID != "" {
+		result.PriceScheduleID = existing.PriceScheduleID
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepCreatePriceSchedule,
+			Status:  "completed",
+			ID:      result.PriceScheduleID,
+			Message: "used existing price schedule",
+		})
+	} else if hasPricing {
 		priceScheduleCtx, priceScheduleCancel := d.Timeout(ctx)
 		priceScheduleResp, err := client.CreateInAppPurchasePriceSchedule(priceScheduleCtx, result.IAPID, asc.InAppPurchasePriceScheduleCreateAttributes{
 			BaseTerritoryID: opts.BaseTerritory,
@@ -536,6 +588,14 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 			Status:  "skipped",
 			Message: "no availability flags provided",
 		})
+	} else if existing.AvailabilityID != "" {
+		result.AvailabilityID = existing.AvailabilityID
+		result.Steps = append(result.Steps, iapSetupStepResult{
+			Name:    iapSetupStepSetAvailability,
+			Status:  "completed",
+			ID:      result.AvailabilityID,
+			Message: "used existing availability",
+		})
 	} else {
 		availabilityCtx, availabilityCancel := d.Timeout(ctx)
 		availabilityResp, err := client.CreateInAppPurchaseAvailability(availabilityCtx, result.IAPID, opts.AvailableInNewTerritories, opts.Territories)
@@ -559,16 +619,27 @@ func executeIAPSetup(ctx context.Context, d *shared.Deps, opts iapSetupOptions) 
 		})
 	} else {
 		screenshot := opts.ReviewScreenshot
-		screenshotID, err := uploadIAPReviewScreenshotSnapshot(ctx, d, client, result.IAPID, screenshot.FileName, screenshot.Snapshot, screenshot.Size, screenshot.Checksum)
-		result.ReviewScreenshotID = screenshotID
+		step := iapSetupStepResult{Name: iapSetupStepUploadScreenshot, Status: "completed"}
+		switch existing.ScreenshotAction {
+		case iapSetupReviewScreenshotCreate:
+			result.ReviewScreenshotID, err = uploadIAPReviewScreenshotSnapshot(ctx, d, client, result.IAPID, screenshot.FileName, screenshot.Snapshot, screenshot.Size, screenshot.Checksum)
+		case iapSetupReviewScreenshotSkip:
+			result.ReviewScreenshotID = strings.TrimSpace(existing.Screenshot.Data.ID)
+			step.Message = "used existing review screenshot"
+		case iapSetupReviewScreenshotPoll:
+			result.ReviewScreenshotID = strings.TrimSpace(existing.Screenshot.Data.ID)
+			step.Message = "used existing review screenshot"
+			err = pollIAPReviewScreenshot(ctx, d, client, result.ReviewScreenshotID)
+		case iapSetupReviewScreenshotResume:
+			result.ReviewScreenshotID = strings.TrimSpace(existing.Screenshot.Data.ID)
+			step.Message = "resumed existing review screenshot upload"
+			err = finishIAPReviewScreenshotUpload(ctx, d, client, result.ReviewScreenshotID, existing.Screenshot.Data.Attributes.UploadOperations, screenshot.Snapshot, screenshot.Size, screenshot.Checksum)
+		}
 		if err != nil {
 			return failIAPSetupStep(result, iapSetupStepUploadScreenshot, err, "failed to upload review screenshot")
 		}
-		result.Steps = append(result.Steps, iapSetupStepResult{
-			Name:   iapSetupStepUploadScreenshot,
-			Status: "completed",
-			ID:     result.ReviewScreenshotID,
-		})
+		step.ID = result.ReviewScreenshotID
+		result.Steps = append(result.Steps, step)
 	}
 
 	if opts.NoVerify {
@@ -1105,4 +1176,289 @@ func isFutureSetupStartDate(startDate string, now time.Time) bool {
 		return false
 	}
 	return dateOnlyUTC(parsed.UTC()).After(shared.PricingDate(now))
+}
+
+func findExistingIAPSetupProduct(ctx context.Context, client *asc.Client, appID, productID string) (asc.Resource[asc.InAppPurchaseV2Attributes], bool, error) {
+	firstPage, err := client.GetInAppPurchasesV2(
+		ctx,
+		appID,
+		asc.WithIAPProductIDs([]string{productID}),
+		asc.WithIAPFields([]string{"name", "productId", "inAppPurchaseType", "familySharable", "reviewNote"}),
+		asc.Limit[asc.IAPOption](200),
+	)
+	if err != nil {
+		return asc.Resource[asc.InAppPurchaseV2Attributes]{}, false, err
+	}
+
+	var found asc.Resource[asc.InAppPurchaseV2Attributes]
+	if err := asc.PaginateEach(
+		ctx,
+		firstPage,
+		func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetInAppPurchasesV2(ctx, appID, asc.NextURL[asc.IAPOption](nextURL))
+		},
+		func(page asc.PaginatedResponse) error {
+			resp, ok := page.(*asc.InAppPurchasesV2Response)
+			if !ok {
+				return fmt.Errorf("unexpected in-app purchases pagination type %T", page)
+			}
+			for _, item := range resp.Data {
+				if strings.TrimSpace(item.Attributes.ProductID) == productID && strings.TrimSpace(item.ID) != "" {
+					found = item
+					return errIAPSetupExistingResourceFound
+				}
+			}
+			return nil
+		},
+	); err != nil && !errors.Is(err, errIAPSetupExistingResourceFound) {
+		return asc.Resource[asc.InAppPurchaseV2Attributes]{}, false, err
+	}
+	return found, strings.TrimSpace(found.ID) != "", nil
+}
+
+func validateExistingIAPSetupProduct(iap asc.Resource[asc.InAppPurchaseV2Attributes], opts iapSetupOptions) error {
+	id := strings.TrimSpace(iap.ID)
+	attrs := iap.Attributes
+	if attrs.InAppPurchaseType != opts.Type {
+		return newIAPSetupConflictError("existing in-app purchase %q has type %s, not %s; the type cannot change, so choose a different product ID", id, attrs.InAppPurchaseType, opts.Type)
+	}
+	if strings.TrimSpace(attrs.Name) != opts.ReferenceName {
+		return newIAPSetupConflictError("existing in-app purchase %q has a different reference name; update it with `asc iap update --id %s --ref-name` or choose a different product ID", id, id)
+	}
+	if opts.ReviewNote != "" && strings.TrimSpace(attrs.ReviewNote) != opts.ReviewNote {
+		return newIAPSetupConflictError("existing in-app purchase %q has a different review note; update it with `asc iap update --id %s --review-note` or choose a different product ID", id, id)
+	}
+	if attrs.FamilySharable && !opts.FamilySharable {
+		return newIAPSetupConflictError("existing in-app purchase %q has Family Sharing enabled, which cannot be undone; pass --family-sharable or choose a different product ID", id)
+	}
+	if !attrs.FamilySharable && opts.FamilySharable {
+		return newIAPSetupConflictError("existing in-app purchase %q does not have Family Sharing enabled; enable it with `asc iap update --id %s --family-sharable` or choose a different product ID", id, id)
+	}
+	return nil
+}
+
+// reconcileExistingIAPSetup checks every requested resource of an existing
+// in-app purchase before setup writes anything, returning the failed step and
+// a conflict for the first one that differs.
+func reconcileExistingIAPSetup(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (iapSetupExisting, string, error) {
+	var existing iapSetupExisting
+	versionID, err := findIAPVersionID(ctx, d, client, iapID)
+	if err != nil {
+		return existing, iapSetupStepCreateVersion, err
+	}
+	existing.VersionID = versionID
+
+	if versionID != "" && (opts.Locale != "" || opts.DisplayName != "" || opts.Description != "") {
+		locCtx, locCancel := d.Timeout(ctx)
+		localization, found, err := findExistingIAPSetupLocalization(locCtx, client, versionID, opts.Locale)
+		locCancel()
+		if err != nil {
+			return existing, iapSetupStepCreateLocalization, fmt.Errorf("find existing localization: %w", err)
+		}
+		if found {
+			localizationID := strings.TrimSpace(localization.ID)
+			if strings.TrimSpace(localization.Attributes.Name) != opts.DisplayName {
+				return existing, iapSetupStepCreateLocalization, newIAPSetupConflictError("existing %s localization %q has a different display name; update it with `asc iap versions localizations update --localization-id %s --name` or choose a different locale", opts.Locale, localizationID, localizationID)
+			}
+			if strings.TrimSpace(localization.Attributes.Description) != opts.Description {
+				return existing, iapSetupStepCreateLocalization, newIAPSetupConflictError("existing %s localization %q has a different description; update it with `asc iap versions localizations update --localization-id %s --description` or choose a different locale", opts.Locale, localizationID, localizationID)
+			}
+			existing.LocalizationID = localizationID
+		}
+	}
+
+	if opts.hasPricing(opts.StartDate) {
+		existing.PricePointID, err = resolveIAPSetupPricePoint(ctx, d, client, iapID, opts)
+		if err != nil {
+			return existing, iapSetupStepResolvePricePoint, err
+		}
+		scheduleCtx, scheduleCancel := d.Timeout(ctx)
+		scheduleID, matches, err := findExistingIAPSetupPriceSchedule(scheduleCtx, client, iapID, existing.PricePointID, opts)
+		scheduleCancel()
+		if err != nil {
+			return existing, iapSetupStepCreatePriceSchedule, fmt.Errorf("find existing price schedule: %w", err)
+		}
+		if scheduleID != "" && !matches {
+			return existing, iapSetupStepCreatePriceSchedule, newIAPSetupConflictError("existing in-app purchase %q already has a price schedule that does not match the requested price point, base territory, and start date; replace it with `asc iap pricing schedules create --iap-id %s` or choose a different product ID", iapID, iapID)
+		}
+		existing.PriceScheduleID = scheduleID
+	}
+
+	if len(opts.Territories) > 0 {
+		availabilityCtx, availabilityCancel := d.Timeout(ctx)
+		availabilityID, matches, err := findExistingIAPSetupAvailability(availabilityCtx, client, iapID, opts)
+		availabilityCancel()
+		if err != nil {
+			return existing, iapSetupStepSetAvailability, fmt.Errorf("find existing availability: %w", err)
+		}
+		if availabilityID != "" && !matches {
+			return existing, iapSetupStepSetAvailability, newIAPSetupConflictError("existing in-app purchase %q already has availability that does not match the requested territories and available-in-new-territories setting; update it with `asc iap pricing availability set --iap-id %s` or choose a different product ID", iapID, iapID)
+		}
+		existing.AvailabilityID = availabilityID
+	}
+
+	if opts.ReviewScreenshot != nil {
+		screenshotCtx, screenshotCancel := d.Timeout(ctx)
+		screenshot, err := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(screenshotCtx, iapID, asc.WithIAPReviewScreenshotFields([]string{"fileName", "fileSize", "sourceFileChecksum", "uploadOperations", "assetDeliveryState"}))
+		screenshotCancel()
+		if err != nil && !asc.IsNotFound(err) {
+			return existing, iapSetupStepUploadScreenshot, fmt.Errorf("find existing review screenshot: %w", err)
+		}
+		if err == nil && screenshot != nil && strings.TrimSpace(screenshot.Data.ID) != "" {
+			existing.ScreenshotAction, err = classifyIAPSetupReviewScreenshot(screenshot, opts.ReviewScreenshot)
+			if err != nil {
+				return existing, iapSetupStepUploadScreenshot, err
+			}
+			existing.Screenshot = screenshot
+		}
+	}
+	return existing, "", nil
+}
+
+func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.Client, iapID string, opts iapSetupOptions) (string, error) {
+	if opts.PricePointID != "" {
+		return opts.PricePointID, nil
+	}
+	pricePointCtx, pricePointCancel := d.Timeout(ctx)
+	tiers, err := d.ResolveIAPTiers(pricePointCtx, client, iapID, opts.BaseTerritory, opts.RefreshTierCache)
+	pricePointCancel()
+	if err != nil {
+		return "", err
+	}
+	if opts.Tier > 0 {
+		return shared.ResolvePricePointByTier(tiers, opts.Tier)
+	}
+	return shared.ResolvePricePointByPrice(tiers, opts.Price)
+}
+
+func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.InAppPurchaseLocalizationAttributes], bool, error) {
+	firstPage, err := client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))
+	if err != nil {
+		return asc.Resource[asc.InAppPurchaseLocalizationAttributes]{}, false, err
+	}
+	var found asc.Resource[asc.InAppPurchaseLocalizationAttributes]
+	if err := asc.PaginateEach(
+		ctx,
+		firstPage,
+		func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.NextURL[asc.IAPVersionLocalizationsOption](nextURL))
+		},
+		func(page asc.PaginatedResponse) error {
+			resp, ok := page.(*asc.InAppPurchaseLocalizationsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected in-app purchase localizations pagination type %T", page)
+			}
+			for _, item := range resp.Data {
+				if strings.TrimSpace(item.Attributes.Locale) == locale {
+					found = item
+					return errIAPSetupExistingResourceFound
+				}
+			}
+			return nil
+		},
+	); err != nil && !errors.Is(err, errIAPSetupExistingResourceFound) {
+		return asc.Resource[asc.InAppPurchaseLocalizationAttributes]{}, false, err
+	}
+	return found, strings.TrimSpace(found.ID) != "", nil
+}
+
+// findExistingIAPSetupPriceSchedule returns the existing schedule ID, or ""
+// when the in-app purchase has no price schedule, and whether it has the
+// requested base territory and a price at the requested point and start date.
+func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, iapID, pricePointID string, opts iapSetupOptions) (string, bool, error) {
+	scheduleResp, err := client.GetInAppPurchasePriceSchedule(
+		ctx,
+		iapID,
+		asc.WithIAPPriceScheduleInclude([]string{"baseTerritory", "manualPrices"}),
+		asc.WithIAPPriceScheduleFields([]string{"baseTerritory", "manualPrices"}),
+		asc.WithIAPPriceSchedulePriceFields([]string{"startDate", "endDate", "manual", "inAppPurchasePricePoint", "territory"}),
+		asc.WithIAPPriceScheduleManualPricesLimit(maxIncludedScheduleLimit),
+	)
+	if err != nil {
+		if asc.IsNotFound(err) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	scheduleID := strings.TrimSpace(scheduleResp.Data.ID)
+	baseTerritory, _ := relationshipID(scheduleResp.Data.Relationships, "baseTerritory")
+	baseTerritory = strings.ToUpper(strings.TrimSpace(baseTerritory))
+	entries, _, err := parseIAPPriceScheduleIncluded(scheduleResp.Included)
+	if err != nil {
+		return "", false, err
+	}
+	if scheduleID == "" || (baseTerritory == "" && len(entries) == 0) {
+		return "", false, nil
+	}
+	if baseTerritory != opts.BaseTerritory {
+		return scheduleID, false, nil
+	}
+	if len(entries) >= maxIncludedScheduleLimit {
+		entries, err = fetchAllSchedulePriceEntries(ctx, client, scheduleID)
+		if err != nil {
+			return "", false, err
+		}
+	}
+	for _, entry := range entries {
+		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
+			strings.TrimSpace(entry.PricePointID) == pricePointID &&
+			strings.TrimSpace(entry.StartDate) == opts.StartDate {
+			return scheduleID, true, nil
+		}
+	}
+	return scheduleID, false, nil
+}
+
+// findExistingIAPSetupAvailability returns the existing availability ID, or ""
+// when none is set, and whether it has the requested new-territories setting
+// and includes every requested territory.
+func findExistingIAPSetupAvailability(ctx context.Context, client *asc.Client, iapID string, opts iapSetupOptions) (string, bool, error) {
+	resp, err := client.GetInAppPurchaseAvailability(ctx, iapID)
+	if err != nil {
+		if asc.IsNotFound(err) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	availabilityID := strings.TrimSpace(resp.Data.ID)
+	if availabilityID == "" {
+		return "", false, nil
+	}
+	if resp.Data.Attributes.AvailableInNewTerritories != opts.AvailableInNewTerritories {
+		return availabilityID, false, nil
+	}
+	actual, _, err := fetchIAPSetupAvailabilityTerritories(ctx, client, availabilityID)
+	if err != nil {
+		return "", false, err
+	}
+	for _, territory := range opts.Territories {
+		if _, ok := actual[territory]; !ok {
+			return availabilityID, false, nil
+		}
+	}
+	return availabilityID, true, nil
+}
+
+func classifyIAPSetupReviewScreenshot(resp *asc.InAppPurchaseAppStoreReviewScreenshotResponse, target *iapSetupReviewScreenshot) (iapSetupReviewScreenshotAction, error) {
+	id := strings.TrimSpace(resp.Data.ID)
+	attrs := resp.Data.Attributes
+	state := ""
+	if attrs.AssetDeliveryState != nil && attrs.AssetDeliveryState.State != nil {
+		state = strings.ToUpper(strings.TrimSpace(*attrs.AssetDeliveryState.State))
+	}
+	remoteChecksum := strings.TrimSpace(attrs.SourceFileChecksum)
+	sameChecksum := remoteChecksum != "" && strings.EqualFold(remoteChecksum, target.Checksum)
+	switch {
+	case state == "FAILED":
+		return "", newIAPSetupConflictError("existing review screenshot %q failed delivery; delete it with `asc iap review-screenshots delete --screenshot-id %s --confirm` and run setup again", id, id)
+	case state == "COMPLETE" && sameChecksum:
+		return iapSetupReviewScreenshotSkip, nil
+	case state == "COMPLETE":
+		return "", newIAPSetupConflictError("existing review screenshot %q is complete with a different checksum and cannot be replaced by update; delete it with `asc iap review-screenshots delete --screenshot-id %s --confirm` and run setup again", id, id)
+	case sameChecksum:
+		return iapSetupReviewScreenshotPoll, nil
+	case remoteChecksum == "" && attrs.FileName == target.FileName && attrs.FileSize == target.Size && len(attrs.UploadOperations) > 0:
+		return iapSetupReviewScreenshotResume, nil
+	}
+	return "", newIAPSetupConflictError("existing review screenshot %q is a different upload; delete it with `asc iap review-screenshots delete --screenshot-id %s --confirm` and run setup again", id, id)
 }

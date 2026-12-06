@@ -52,13 +52,16 @@ type iapSetupOutput struct {
 	} `json:"steps"`
 }
 
-// withNewIAPVersion answers the version lookup and create that setup sends after
+// withNewIAPVersion answers the product ID lookup that finds no existing
+// in-app purchase, and the version lookup and create that setup sends after
 // creating iap-1 the way App Store Connect does for a new in-app purchase: no
 // version exists until one is created.
 func withNewIAPVersion(t *testing.T, next roundTripFunc) roundTripFunc {
 	t.Helper()
 	return func(req *http.Request) (*http.Response, error) {
 		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/inAppPurchasesV2":
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v2/inAppPurchases/iap-1/versions":
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v2/inAppPurchases/iap-1/versions"},"meta":{"paging":{"total":0,"limit":200}}}`), nil
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/inAppPurchaseVersions":
@@ -1659,6 +1662,8 @@ func (f *iapSetupVersionFake) RoundTrip(req *http.Request) (*http.Response, erro
 	f.t.Helper()
 	path := req.URL.Path
 	switch {
+	case req.Method == http.MethodGet && path == "/v1/apps/app-1/inAppPurchasesV2":
+		return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 	case req.Method == http.MethodPost && path == "/v2/inAppPurchases":
 		if f.provisioned {
 			f.versions = append(f.versions, "ver-existing")
@@ -1778,9 +1783,10 @@ func TestIAPSetupCreatesVersionAndVersionScopedLocalization(t *testing.T) {
 }
 
 // iapSetupCatalogFake models one app's in-app purchase catalog with the
-// resources setup creates.
+// resources setup creates, recording every write it receives.
 type iapSetupCatalogFake struct {
-	t *testing.T
+	t      *testing.T
+	writes []string
 
 	iap           *asc.InAppPurchaseV2Attributes
 	versionID     string
@@ -1789,6 +1795,10 @@ type iapSetupCatalogFake struct {
 	availabilityID string
 	availableInNew bool
 	territories    []string
+
+	priceScheduleID    string
+	priceBaseTerritory string
+	pricePointID       string
 
 	screenshotID       string
 	screenshotName     string
@@ -1802,7 +1812,21 @@ const iapSetupNotFoundBody = `{"errors":[{"status":"404","code":"NOT_FOUND","tit
 func (f *iapSetupCatalogFake) RoundTrip(req *http.Request) (*http.Response, error) {
 	f.t.Helper()
 	path := req.URL.Path
+	if req.Method != http.MethodGet {
+		f.writes = append(f.writes, req.Method+" "+path)
+	}
 	switch {
+	case req.Method == http.MethodGet && path == "/v1/apps/app-1/inAppPurchasesV2":
+		if f.iap == nil || req.URL.Query().Get("filter[productId]") != f.iap.ProductID {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, `{"data":[`+strings.TrimSuffix(strings.TrimPrefix(f.iapJSON(), `{"data":`), "}")+`],"links":{}}`), nil
+	case req.Method == http.MethodGet && path == "/v2/inAppPurchases/iap-1/iapPriceSchedule":
+		if f.priceScheduleID == "" {
+			return jsonHTTPResponse(http.StatusNotFound, iapSetupNotFoundBody), nil
+		}
+		return jsonHTTPResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"inAppPurchasePriceSchedules","id":%q,"relationships":{"baseTerritory":{"data":{"type":"territories","id":%q}}}},"included":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null,"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":%q}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":%q}}}}]}`,
+			f.priceScheduleID, f.priceBaseTerritory, f.priceBaseTerritory, f.pricePointID)), nil
 	case req.Method == http.MethodPost && path == "/v2/inAppPurchases":
 		var payload asc.InAppPurchaseV2CreateRequest
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
@@ -2002,4 +2026,149 @@ func TestIAPSetupRejectsBadReviewScreenshotBeforeAnyRequest(t *testing.T) {
 		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
 		"--territories", "US", "--review-screenshot", path,
 	}, requests, fmt.Sprintf("invalid --review-screenshot: lstat %s: no such file or directory", path))
+}
+
+// newExistingIAPSetupCatalog returns a catalog whose in-app purchase "coins"
+// already has everything existingIAPSetupArgs requests.
+func newExistingIAPSetupCatalog(t *testing.T) *iapSetupCatalogFake {
+	t.Helper()
+	return &iapSetupCatalogFake{
+		t:                  t,
+		iap:                &asc.InAppPurchaseV2Attributes{Name: "Coins", ProductID: "coins", InAppPurchaseType: "CONSUMABLE", ReviewNote: "Buy from the shop"},
+		versionID:          "ver-1",
+		localizations:      []asc.InAppPurchaseLocalizationAttributes{{Locale: "en-US", Name: "Coins", Description: "A pile of coins"}},
+		priceScheduleID:    "sched-1",
+		priceBaseTerritory: "USA",
+		pricePointID:       "pp-1",
+		availabilityID:     "avail-1",
+		availableInNew:     true,
+		territories:        []string{"USA", "CAN", "GBR"},
+		screenshotID:       "shot-1",
+		screenshotName:     "review.png",
+		screenshotSize:     int64(len(reviewScreenshotPNG(t))),
+		screenshotChecksum: fmt.Sprintf("%x", md5.Sum(reviewScreenshotPNG(t))),
+		screenshotState:    "COMPLETE",
+	}
+}
+
+func existingIAPSetupArgs(t *testing.T) []string {
+	t.Helper()
+	imagePath := filepath.Join(t.TempDir(), "review.png")
+	writeReviewScreenshotPNG(t, imagePath)
+	return []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins", "--review-note", "Buy from the shop",
+		"--locale", "en-US", "--display-name", "Coins", "--description", "A pile of coins",
+		"--price-point-id", "pp-1", "--base-territory", "USA",
+		"--territories", "US,Canada", "--available-in-new-territories", "--review-screenshot", imagePath,
+		"--no-verify", "--output", "json",
+	}
+}
+
+func TestIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := newExistingIAPSetupCatalog(t)
+	asctest.SwapDefaultTransport(t, fake)
+
+	stdout, stderr, err := runCommand(t, existingIAPSetupArgs(t))
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+	if len(fake.writes) != 0 {
+		t.Fatalf("expected no writes for a matching re-run, got %v", fake.writes)
+	}
+	var result struct {
+		iapSetupAvailabilityOutput
+		LocalizationID  string `json:"localizationId"`
+		PriceScheduleID string `json:"priceScheduleId"`
+		Steps           []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			ID     string `json:"id"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+	}
+	if result.Status != "ok" || result.IAPID != "iap-1" || result.LocalizationID != "loc-1" || result.PriceScheduleID != "sched-1" || result.AvailabilityID != "avail-1" || result.ReviewScreenshotID != "shot-1" {
+		t.Fatalf("expected the existing resource IDs, got %s", stdout)
+	}
+	var steps []string
+	for _, step := range result.Steps {
+		steps = append(steps, step.Name+":"+step.Status+":"+step.ID)
+	}
+	wantSteps := []string{
+		"create_iap:completed:iap-1", "create_version:completed:ver-1", "create_localization:completed:loc-1", "resolve_price_point:completed:pp-1",
+		"create_price_schedule:completed:sched-1", "set_availability:completed:avail-1", "upload_review_screenshot:completed:shot-1", "verify_state:skipped:",
+	}
+	if !slices.Equal(steps, wantSteps) {
+		t.Fatalf("steps = %v, want %v", steps, wantSteps)
+	}
+}
+
+func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mutate     func(*iapSetupCatalogFake)
+		failedStep string
+		wantError  string
+	}{
+		{name: "reference name", mutate: func(f *iapSetupCatalogFake) { f.iap.Name = "Gold" }, failedStep: "create_iap", wantError: "asc iap update --id iap-1 --ref-name"},
+		{name: "localization description", mutate: func(f *iapSetupCatalogFake) { f.localizations[0].Description = "Old copy" }, failedStep: "create_localization", wantError: "asc iap versions localizations update --localization-id loc-1 --description"},
+		{name: "price point", mutate: func(f *iapSetupCatalogFake) { f.pricePointID = "pp-2" }, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
+		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1"},
+		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := newExistingIAPSetupCatalog(t)
+			tc.mutate(fake)
+			asctest.SwapDefaultTransport(t, fake)
+
+			stdout, _, err := runCommand(t, existingIAPSetupArgs(t))
+			if !errors.Is(err, asc.ErrConflict) {
+				t.Fatalf("expected a conflict error, got %v", err)
+			}
+			if len(fake.writes) != 0 {
+				t.Fatalf("expected no writes on conflict, got %v", fake.writes)
+			}
+			var result iapSetupOutput
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if result.Status != "error" || result.FailedStep != tc.failedStep || !strings.Contains(result.Error, tc.wantError) {
+				t.Fatalf("expected %s conflict naming %q, got status=%q failedStep=%q error=%q", tc.failedStep, tc.wantError, result.Status, result.FailedStep, result.Error)
+			}
+		})
+	}
+}
+
+func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	fake := &iapSetupCatalogFake{
+		t:         t,
+		iap:       &asc.InAppPurchaseV2Attributes{Name: "Coins", ProductID: "coins", InAppPurchaseType: "CONSUMABLE"},
+		versionID: "ver-1",
+	}
+	asctest.SwapDefaultTransport(t, fake)
+
+	stdout, stderr, err := runCommand(t, []string{
+		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+		"--territories", "US", "--output", "json",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v\nstderr=%s", err, stderr)
+	}
+	if want := []string{"POST /v1/inAppPurchaseAvailabilities"}; !slices.Equal(fake.writes, want) {
+		t.Fatalf("writes = %v, want %v", fake.writes, want)
+	}
+	var result iapSetupAvailabilityOutput
+	if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+		t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+	}
+	if result.Status != "ok" || result.IAPID != "iap-1" || result.AvailabilityID != "avail-1" || result.Verification.AvailabilityVerified == nil || !*result.Verification.AvailabilityVerified {
+		t.Fatalf("expected verified new availability on the existing iap-1, got %s", stdout)
+	}
 }

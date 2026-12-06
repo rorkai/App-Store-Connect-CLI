@@ -87,6 +87,7 @@ func TestIAPReviewNoteRequestAttributes(t *testing.T) {
 			reg.Install()
 			reg.Register(matcher, asctest.JSON(http.StatusOK, `{"data":{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro"}}}`))
 			if test.args[1] == "setup" {
+				reg.Register(asctest.GET("/v1/apps/app-1/inAppPurchasesV2", "filter[productId]=com.example.pro", "fields[inAppPurchases]=name,productId,inAppPurchaseType,familySharable,reviewNote", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 				reg.Register(asctest.GET("/v2/inAppPurchases/iap-1/versions", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[]}`))
 				reg.Register(asctest.POST("/v1/inAppPurchaseVersions"), asctest.JSON(http.StatusCreated, `{"data":{"type":"inAppPurchaseVersions","id":"ver-1","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}}`))
 			}
