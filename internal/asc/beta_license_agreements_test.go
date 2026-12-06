@@ -48,54 +48,6 @@ func TestGetBetaLicenseAgreements(t *testing.T) {
 	}
 }
 
-func TestGetBetaLicenseAgreement(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/betaLicenseAgreements/bla-1" {
-			t.Fatalf("expected path /v1/betaLicenseAgreements/bla-1, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if got := values.Get("fields[betaLicenseAgreements]"); got != "agreementText" {
-			t.Fatalf("expected fields[betaLicenseAgreements]=agreementText, got %q", got)
-		}
-		if got := values.Get("include"); got != "app" {
-			t.Fatalf("expected include=app, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetBetaLicenseAgreement(
-		context.Background(), "bla-1",
-		WithBetaLicenseAgreementFields([]string{"agreementText"}),
-		WithBetaLicenseAgreementInclude([]string{"app"}),
-	); err != nil {
-		t.Fatalf("GetBetaLicenseAgreement() error: %v", err)
-	}
-}
-
-func TestGetBetaLicenseAgreementForApp(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/betaLicenseAgreement" {
-			t.Fatalf("expected path /v1/apps/app-1/betaLicenseAgreement, got %s", req.URL.Path)
-		}
-		if got := req.URL.Query().Get("fields[betaLicenseAgreements]"); got != "agreementText" {
-			t.Fatalf("expected fields[betaLicenseAgreements]=agreementText, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetBetaLicenseAgreementForApp(context.Background(), "app-1", []string{"agreementText"}); err != nil {
-		t.Fatalf("GetBetaLicenseAgreementForApp() error: %v", err)
-	}
-}
-
 func TestUpdateBetaLicenseAgreement(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Updated terms"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -122,4 +74,26 @@ func TestUpdateBetaLicenseAgreement(t *testing.T) {
 	if _, err := client.UpdateBetaLicenseAgreement(context.Background(), "bla-1", &text); err != nil {
 		t.Fatalf("UpdateBetaLicenseAgreement() error: %v", err)
 	}
+}
+
+func TestBetaLicenseAgreementsGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name: "TestGetBetaLicenseAgreement",
+			path: "/v1/betaLicenseAgreements/bla-1",
+			body: `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBetaLicenseAgreement(ctx, "bla-1", WithBetaLicenseAgreementFields([]string{"agreementText"}), WithBetaLicenseAgreementInclude([]string{"app"})))
+			},
+		},
+		{
+			name: "TestGetBetaLicenseAgreementForApp",
+			path: "/v1/apps/app-1/betaLicenseAgreement",
+			body: `{"data":{"type":"betaLicenseAgreements","id":"bla-1","attributes":{"agreementText":"Terms"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBetaLicenseAgreementForApp(ctx, "app-1", []string{"agreementText"}))
+			},
+		},
+	})
 }

@@ -259,46 +259,6 @@ func TestAppStoreVersionListEndpoints_WithLimit(t *testing.T) {
 	}
 }
 
-func TestGetAppCategorySubcategories_SendsRequestWithLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appCategories/GAMES/subcategories" {
-			t.Fatalf("expected path /v1/appCategories/GAMES/subcategories, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "50" {
-			t.Fatalf("expected limit=50, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppCategorySubcategories(context.Background(), "GAMES", WithAppCategoriesLimit(50)); err != nil {
-		t.Fatalf("GetAppCategorySubcategories() error: %v", err)
-	}
-}
-
-func TestGetAppInfo_SendsRequestWithInclude(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"READY"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appInfos/info-1" {
-			t.Fatalf("expected path /v1/appInfos/info-1, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("include") != "ageRatingDeclaration" {
-			t.Fatalf("expected include=ageRatingDeclaration, got %q", req.URL.Query().Get("include"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppInfo(context.Background(), "info-1", WithAppInfoInclude([]string{"ageRatingDeclaration"})); err != nil {
-		t.Fatalf("GetAppInfo() error: %v", err)
-	}
-}
-
 func TestUpdateAppInfoCategories_SendsSubcategoryRelationships(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"READY"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -402,4 +362,28 @@ func TestGetAppInfoTerritoryAgeRatings_SendsRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAppInfoTerritoryAgeRatings() error: %v", err)
 	}
+}
+
+func TestAppMetadataGetEndpoints(t *testing.T) {
+	ctx := context.Background()
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name:  "TestGetAppCategorySubcategories_SendsRequestWithLimit",
+			path:  "/v1/appCategories/GAMES/subcategories",
+			query: map[string]string{"limit": "50"},
+			body:  `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppCategorySubcategories(ctx, "GAMES", WithAppCategoriesLimit(50)))
+			},
+		},
+		{
+			name:  "TestGetAppInfo_SendsRequestWithInclude",
+			path:  "/v1/appInfos/info-1",
+			query: map[string]string{"include": "ageRatingDeclaration"},
+			body:  `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"READY"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppInfo(ctx, "info-1", WithAppInfoInclude([]string{"ageRatingDeclaration"})))
+			},
+		},
+	})
 }
