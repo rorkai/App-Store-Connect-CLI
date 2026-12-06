@@ -18,8 +18,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AlecAivazis/survey/v2"
-
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -86,7 +84,7 @@ func TestRunAppsCreateInvalidAccessFailsBeforeWizard(t *testing.T) {
 		t.Fatal("did not expect web session lookup")
 		return nil, "", nil
 	}
-	appCreateAskOneFn = func(_ survey.Prompt, _ interface{}, _ ...survey.AskOpt) error {
+	appCreateAskOneFn = func(_ any, _ *string, _ ...shared.PromptValidator) error {
 		t.Fatal("did not expect app-details wizard")
 		return nil
 	}

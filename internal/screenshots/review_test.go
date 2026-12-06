@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -407,5 +408,97 @@ func TestGenerateReviewRefusesSymlinkedOutputManifest(t *testing.T) {
 	}
 	if got, err := os.ReadFile(outside); err != nil || string(got) != "keep" {
 		t.Fatalf("outside file modified or missing: content=%q err=%v", string(got), err)
+	}
+}
+
+func TestRenderReviewHTMLEscapesManifestAndPaths(t *testing.T) {
+	var manifest ReviewManifest
+	type expectation struct {
+		marker, escaped string
+		count           int
+	}
+	expected := make(map[string]expectation)
+	var populate func(reflect.Value, string)
+	populate = func(value reflect.Value, field string) {
+		switch value.Kind() {
+		case reflect.Struct:
+			for i := 0; i < value.NumField(); i++ {
+				member := value.Type().Field(i)
+				if member.IsExported() {
+					populate(value.Field(i), field+"."+member.Name)
+				}
+			}
+		case reflect.Slice:
+			value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+			populate(value.Index(0), field+"[0]")
+		case reflect.Array:
+			if value.Len() > 0 {
+				populate(value.Index(0), field+"[0]")
+			}
+		case reflect.Map:
+			key := reflect.New(value.Type().Key()).Elem()
+			item := reflect.New(value.Type().Elem()).Elem()
+			populate(key, field+"[key]")
+			populate(item, field+"[value]")
+			value.Set(reflect.MakeMap(value.Type()))
+			value.SetMapIndex(key, item)
+		case reflect.Pointer:
+			value.Set(reflect.New(value.Type().Elem()))
+			populate(value.Elem(), field)
+		case reflect.String:
+			marker := "XSS_" + strings.NewReplacer("[", "_", "]", "_").Replace(field) + "_END"
+			payload := `"<script>` + marker + `</script>'&+` + "\x00"
+			want := expectation{marker, "&#34;&lt;script&gt;" + marker + "&lt;/script&gt;&#39;&amp;&#43;�", 1}
+			switch field {
+			case "ReviewManifest.ApprovalPath", "ReviewManifest.Entries[0].Key", "ReviewManifest.Entries[0].ApprovalState":
+				want.count = 0 // JSON manifest metadata.
+			case "ReviewManifest.Entries[0].Status":
+				want.count = 0 // Only recognized status literals are rendered.
+			case "ReviewManifest.Entries[0].ScreenshotID":
+				want.count = 3 // ID column and both alt attributes.
+			case "ReviewManifest.Entries[0].RawPath", "ReviewManifest.Entries[0].FramedPath":
+				payload = filepath.Join("shots", marker+`"<script>&+.png`)
+				want.escaped = "/" + marker + `%22%3Cscript%3E&amp;&#43;.png"`
+				want.count = 2 // href and src.
+			}
+			value.SetString(payload)
+			expected[field] = want
+		case reflect.Bool, reflect.Int:
+			// Scalar fields cannot contain attacker-controlled text.
+		default:
+			t.Fatalf("add escaping coverage for %s (%s)", field, value.Type())
+		}
+	}
+	populate(reflect.ValueOf(&manifest).Elem(), "ReviewManifest")
+	got := renderReviewHTML(manifest)
+	for field, want := range expected {
+		if count := strings.Count(got, want.escaped); count != want.count {
+			t.Errorf("%s: escaped sentinel count = %d, want %d", field, count, want.count)
+		}
+		if count := strings.Count(got, want.marker); count != want.count {
+			t.Errorf("%s: total sentinel count = %d, want %d", field, count, want.count)
+		}
+	}
+	if strings.Contains(got, "<script>") || strings.Contains(got, "#ZgotmplZ") {
+		t.Error("review HTML contains an unescaped script tag or rejected path")
+	}
+}
+
+func TestEscapeReviewURLAttr(t *testing.T) {
+	for input, want := range map[string]string{
+		"":                        "",
+		"/shots/a%3Fb%23c.png":    "/shots/a%3Fb%23c.png",
+		"/shots/a.png?query":      "#ZgotmplZ",
+		"/shots/a.png#fragment":   "#ZgotmplZ",
+		"/C:/shots/a&b.png":       "/C:/shots/a&amp;b.png",
+		"javascript:alert(1)":     "#ZgotmplZ",
+		"file:///tmp/shot.png":    "#ZgotmplZ",
+		"//server/share/shot.png": "//server/share/shot.png",
+		`/\example.com/a.png`:     "#ZgotmplZ",
+		"/\t/example.com/a.png":   "#ZgotmplZ",
+	} {
+		if got := escapeReviewURLAttr(input); got != want {
+			t.Errorf("escapeReviewURLAttr(%q) = %q, want %q", input, got, want)
+		}
 	}
 }

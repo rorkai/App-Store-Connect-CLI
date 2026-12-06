@@ -1,9 +1,12 @@
 package schema
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,7 +19,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-//go:embed schema_index.json
+//go:embed schema_index.json.gz
 var schemaIndexData []byte
 
 // Endpoint is a compact representation of an API endpoint.
@@ -54,9 +57,30 @@ type Parameter struct {
 // loadIndex decodes the embedded schema index once per process.
 // Callers must treat the returned slice and any nested slices or maps as read-only.
 var loadIndex = sync.OnceValues(func() ([]Endpoint, error) {
-	var indexed []indexedEndpoint
-	if err := json.Unmarshal(schemaIndexData, &indexed); err != nil {
+	gzReader, err := gzip.NewReader(bytes.NewReader(schemaIndexData))
+	if err != nil {
 		return nil, fmt.Errorf("schema index: %w", err)
+	}
+
+	var indexed []indexedEndpoint
+	decoder := json.NewDecoder(gzReader)
+	err = decoder.Decode(&indexed)
+	if err == nil {
+		// Read through EOF to validate the gzip trailer and reject trailing JSON.
+		err = decoder.Decode(new(json.RawMessage))
+		switch {
+		case errors.Is(err, io.EOF):
+			err = nil
+		case err == nil:
+			err = fmt.Errorf("unexpected JSON after endpoints")
+		}
+	}
+	closeErr := gzReader.Close()
+	if err != nil {
+		return nil, fmt.Errorf("schema index: %w", err)
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("schema index: %w", closeErr)
 	}
 
 	endpoints := make([]Endpoint, 0, len(indexed))

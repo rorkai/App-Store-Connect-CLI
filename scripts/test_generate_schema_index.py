@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import gzip
 import importlib.util
+import io
 import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).with_name("generate-schema-index.py")
@@ -19,6 +24,40 @@ class GenerateSchemaIndexTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.spec = json.loads(generate_schema_index.SPEC_PATH.read_text())
         cls.schemas = cls.spec["components"]["schemas"]
+
+    def test_gzip_artifact_and_check(self) -> None:
+        expected = json.dumps(
+            generate_schema_index.build_index(self.spec),
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact = root / "schema_index.json.gz"
+            with (
+                patch.object(generate_schema_index, "REPO_ROOT", root),
+                patch.object(generate_schema_index, "EMBED_PATH", artifact),
+                patch("sys.argv", [str(MODULE_PATH)]),
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(generate_schema_index.main(), 0)
+                raw = artifact.read_bytes()
+                self.assertEqual(raw[4:8], b"\x00\x00\x00\x00")
+                self.assertEqual(gzip.decompress(raw), expected)
+
+                alternate = gzip.compress(expected, compresslevel=1, mtime=0)
+                self.assertNotEqual(alternate, raw)
+                with patch("sys.argv", [str(MODULE_PATH), "--check"]):
+                    for name, data, result in (
+                        ("alternate stream", alternate, 0),
+                        ("stale JSON", gzip.compress(b"[]", mtime=0), 1),
+                        ("nonzero mtime", gzip.compress(expected, mtime=1), 1),
+                        ("truncated stream", raw[:-1], 1),
+                        ("trailing NUL", raw + b"\x00", 1),
+                    ):
+                        with self.subTest(name=name):
+                            artifact.write_bytes(data)
+                            self.assertEqual(generate_schema_index.main(), result)
 
     def test_extracts_required_to_one_relationship(self) -> None:
         relationships = generate_schema_index.extract_request_relationships(
