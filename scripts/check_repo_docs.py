@@ -10,10 +10,37 @@ from doc_links import extract_targets, is_within_root, normalize_target
 
 DEFAULT_DOC_GLOBS = (
     "README.md",
+    "CLAUDE.md",
     "CONTRIBUTING.md",
     "SUPPORT.md",
     "docs/**/*.md",
 )
+
+
+def has_exact_case_path(repo_root: Path, target: Path) -> bool:
+    try:
+        rel = target.relative_to(repo_root)
+    except ValueError:
+        return False
+    current = repo_root
+    for part in rel.parts:
+        try:
+            entries = {entry.name for entry in current.iterdir()}
+        except OSError:
+            return False
+        if part not in entries:
+            return False
+        current = current / part
+    return current.exists()
+
+
+def extract_at_includes(text: str) -> list[str]:
+    targets: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("@") and len(line) > 1 and " " not in line:
+            targets.append(line[1:])
+    return targets
 
 
 def iter_doc_files(repo_root: Path, explicit_paths: list[str]) -> list[Path]:
@@ -36,12 +63,13 @@ def check_files(repo_root: Path, files: list[Path]) -> list[str]:
     repo_root = repo_root.resolve()
     for path in files:
         path = path.resolve()
-        for target in extract_targets(path.read_text()):
+        text = path.read_text()
+        rel_source = path.relative_to(repo_root)
+        for target in extract_targets(text):
             normalized = normalize_target(target, allow_root_relative=False)
             if normalized is None:
                 continue
             resolved = (path.parent / normalized).resolve()
-            rel_source = path.relative_to(repo_root)
             if not is_within_root(repo_root, resolved):
                 errors.append(
                     f"{rel_source}: local docs target {normalized!r} escapes repository root"
@@ -51,6 +79,17 @@ def check_files(repo_root: Path, files: list[Path]) -> list[str]:
                 errors.append(
                     f"{rel_source}: missing local docs target {normalized!r}"
                 )
+        if path.name == "CLAUDE.md":
+            for target in extract_at_includes(text):
+                resolved = (path.parent / target).resolve()
+                if not is_within_root(repo_root, resolved):
+                    errors.append(
+                        f"{rel_source}: include target {target!r} escapes repository root"
+                    )
+                elif not has_exact_case_path(repo_root, resolved):
+                    errors.append(
+                        f"{rel_source}: include target {target!r} missing or wrong case"
+                    )
     return errors
 
 
