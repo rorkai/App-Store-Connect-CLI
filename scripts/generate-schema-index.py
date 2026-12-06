@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate internal/cli/schema/schema_index.json from the OpenAPI snapshot.
+"""Generate internal/cli/schema/schema_index.json.gz from the OpenAPI snapshot.
 
 This produces a compact JSON index of every API endpoint with pre-resolved
 parameters, request attributes, and response schema names. The index is
@@ -10,13 +10,15 @@ Usage:
 """
 
 import argparse
+import gzip
 import json
 import sys
+import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SPEC_PATH = REPO_ROOT / "docs" / "openapi" / "latest.json"
-EMBED_PATH = REPO_ROOT / "internal" / "cli" / "schema" / "schema_index.json"
+EMBED_PATH = REPO_ROOT / "internal" / "cli" / "schema" / "schema_index.json.gz"
 
 
 def resolve_ref(schemas: dict, ref: str):
@@ -252,7 +254,7 @@ def main() -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Fail if schema_index.json differs from generated output",
+        help="Verify schema_index.json.gz has zero mtime and the generated JSON",
     )
     args = parser.parse_args()
 
@@ -267,19 +269,35 @@ def main() -> int:
     generated = json.dumps(index, separators=(",", ":"), ensure_ascii=False)
 
     if args.check:
-        embed_current = EMBED_PATH.read_text() if EMBED_PATH.exists() else ""
-        if embed_current != generated:
-            print("internal/cli/schema/schema_index.json is out of date.")
-            print("Run: make update-schema-index")
-            return 1
-        print(f"schema_index.json is up to date ({len(index)} endpoints).")
-        return 0
+        try:
+            raw = EMBED_PATH.read_bytes()
+            # Different zlib versions can produce different valid gzip streams,
+            # but Go's compress/gzip rejects trailing bytes (including NULs)
+            # after the single gzip member.
+            decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            decoded = decompressor.decompress(raw) + decompressor.flush()
+            if (
+                len(raw) >= 10
+                and raw[:2] == b"\x1f\x8b"
+                and raw[4:8] == b"\x00\x00\x00\x00"
+                and decompressor.eof
+                and decompressor.unused_data == b""
+                and decoded.decode("utf-8") == generated
+            ):
+                print(f"{EMBED_PATH.name} is up to date ({len(index)} endpoints).")
+                return 0
+        except (OSError, EOFError, UnicodeDecodeError, zlib.error):
+            pass
+        print(f"{EMBED_PATH.relative_to(REPO_ROOT)} is out of date.")
+        print("Run: make update-schema-index")
+        return 1
 
     EMBED_PATH.parent.mkdir(parents=True, exist_ok=True)
-    EMBED_PATH.write_text(generated)
+    compressed = gzip.compress(generated.encode("utf-8"), compresslevel=9, mtime=0)
+    EMBED_PATH.write_bytes(compressed)
     print(
         f"Generated {EMBED_PATH.relative_to(REPO_ROOT)} "
-        f"({len(index)} endpoints, {len(generated) // 1024} KB)"
+        f"({len(index)} endpoints, {len(compressed) // 1024} KiB)"
     )
     return 0
 
