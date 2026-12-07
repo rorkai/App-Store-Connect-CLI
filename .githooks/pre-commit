@@ -97,7 +97,7 @@ if [ "$needs_command_docs" -eq 1 ]; then
 fi
 
 if [ "$needs_code" -eq 0 ]; then
-  echo "Docs-only or Wall-only staged changes detected. Skipping Go format, lint, and tests."
+  echo "Docs-only or Wall-only staged changes detected. Skipping Go format check."
   exit 0
 fi
 
