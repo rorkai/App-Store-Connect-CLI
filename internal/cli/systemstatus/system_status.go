@@ -92,12 +92,7 @@ Examples:
 			if *maxPolls > 0 && !*watch {
 				return d.UsageError("--max-polls requires --watch")
 			}
-			pollIntervalSet := false
-			fs.Visit(func(current *flag.Flag) {
-				if current.Name == "poll-interval" {
-					pollIntervalSet = true
-				}
-			})
+			pollIntervalSet := shared.FlagProvided(fs, "poll-interval")
 			if pollIntervalSet && !*watch {
 				return d.UsageError("--poll-interval requires --watch")
 			}
@@ -109,12 +104,7 @@ Examples:
 				return d.UsageError("--pretty is not supported with --watch JSON output")
 			}
 
-			serviceFilterSet := false
-			fs.Visit(func(current *flag.Flag) {
-				if current.Name == "service" {
-					serviceFilterSet = true
-				}
-			})
+			serviceFilterSet := shared.FlagProvided(fs, "service")
 			if serviceFilterSet {
 				for _, service := range strings.Split(services.String(), ",") {
 					if strings.TrimSpace(service) == "" {

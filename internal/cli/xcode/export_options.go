@@ -105,12 +105,7 @@ Examples:
 			if trimmedArchivePath == "" {
 				return d.RequiredFlag("--archive-path")
 			}
-			outputPathSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "output-path" {
-					outputPathSet = true
-				}
-			})
+			outputPathSet := shared.FlagProvided(fs, "output-path")
 			trimmedOutputPath := strings.TrimSpace(*outputPath)
 			if !outputPathSet {
 				trimmedOutputPath = defaultXcodeExportOptionsPath

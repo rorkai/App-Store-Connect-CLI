@@ -33,8 +33,7 @@ Examples:
 				return d.UsageError("performance overview: --app is required (or set ASC_APP_ID)")
 			}
 			devices := shared.SplitCSV(*deviceType)
-			supplied := false
-			fs.Visit(func(f *flag.Flag) { supplied = supplied || f.Name == "device-type" })
+			supplied := shared.FlagProvided(fs, "device-type")
 			if supplied && len(devices) == 0 {
 				return d.UsageError("performance overview: --device-type must not be empty")
 			}

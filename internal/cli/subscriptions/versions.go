@@ -149,7 +149,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if flagWasProvided(fs, "state") && len(csvValues(*state)) == 0 {
+			if shared.FlagProvided(fs, "state") && len(csvValues(*state)) == 0 {
 				return d.UsageError("--state must not be empty")
 			}
 			states, err := parseSubscriptionVersionStates(*state)

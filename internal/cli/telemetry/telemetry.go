@@ -112,8 +112,7 @@ func enableCommand(d *shared.Deps) *ffcli.Command {
 			if err := telemetry.SetEnabled(true); err != nil {
 				return err
 			}
-			installIDSet := false
-			fs.Visit(func(f *flag.Flag) { installIDSet = installIDSet || f.Name == "install-id" })
+			installIDSet := shared.FlagProvided(fs, "install-id")
 			if !installIDSet {
 				fmt.Fprintln(d.IO.Out, "Telemetry enabled")
 				return nil

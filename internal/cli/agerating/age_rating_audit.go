@@ -52,10 +52,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			appProvided := false
-			fs.Visit(func(parsed *flag.Flag) {
-				appProvided = appProvided || parsed.Name == "app"
-			})
+			appProvided := shared.FlagProvided(fs, "app")
 			only := shared.SplitUniqueCSV(appIDs.String())
 			if appProvided && len(only) == 0 {
 				return d.UsageError("--app must include at least one app ID")

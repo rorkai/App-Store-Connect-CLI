@@ -305,7 +305,7 @@ Pass [] to propose no additional tiers.`,
 			if point == "" {
 				return d.RequiredFlag("--base-price-point")
 			}
-			if flagWasProvided(fs, "price-points-limit") && (*pointLimit < 1 || *pointLimit > 50) {
+			if shared.FlagProvided(fs, "price-points-limit") && (*pointLimit < 1 || *pointLimit > 50) {
 				return d.UsageError("--price-points-limit must be between 1 and 50")
 			}
 			selectedFields, err := normalizeOptionalSelection(fs, "fields", *fields, []string{"equalizedPrices", "priceTierPricePoints"})
@@ -320,14 +320,14 @@ Pass [] to propose no additional tiers.`,
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			if (len(selectedPoints) > 0 || flagWasProvided(fs, "price-points-limit")) && !slices.Contains(includes, "priceTierPricePoints") {
+			if (len(selectedPoints) > 0 || shared.FlagProvided(fs, "price-points-limit")) && !slices.Contains(includes, "priceTierPricePoints") {
 				includes = append(includes, "priceTierPricePoints")
 			}
 			if len(selectedFields) > 0 && slices.Contains(includes, "priceTierPricePoints") && !slices.Contains(selectedFields, "priceTierPricePoints") {
 				selectedFields = append(selectedFields, "priceTierPricePoints")
 			}
 			var tiers *[]asc.ProposedSubscriptionPriceTier
-			if flagWasProvided(fs, "additional-price-tiers") {
+			if shared.FlagProvided(fs, "additional-price-tiers") {
 				tiers, err = readSubscriptionPriceTiersInput(d, *tiersInput)
 				if err != nil {
 					return d.UsageError(err.Error())
@@ -384,7 +384,7 @@ The API returns each territory's change classification without applying prices.`
 				return d.RequiredFlag("--subscription-id")
 			}
 			var changes *[]asc.ProposedSubscriptionPriceChange
-			if flagWasProvided(fs, "proposed-changes") {
+			if shared.FlagProvided(fs, "proposed-changes") {
 				data, err := readSubscriptionPricingInput(d, *input)
 				if err != nil {
 					return d.UsageError(err.Error())

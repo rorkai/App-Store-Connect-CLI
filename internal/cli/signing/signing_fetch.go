@@ -191,12 +191,7 @@ Examples:
 			if *createMissingCertificate && !*createMissing {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
-			p12EncodingSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "p12-encoding" {
-					p12EncodingSet = true
-				}
-			})
+			p12EncodingSet := shared.FlagProvided(fs, "p12-encoding")
 			if p12EncodingSet && !*createMissingCertificate {
 				return d.UsageError("--p12-encoding requires --create-missing-certificate")
 			}

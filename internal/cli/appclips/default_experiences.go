@@ -193,10 +193,7 @@ Examples:
 			}
 
 			templateValue := strings.TrimSpace(*templateID)
-			templateProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				templateProvided = templateProvided || f.Name == "template-id"
-			})
+			templateProvided := shared.FlagProvided(fs, "template-id")
 			if templateProvided && templateValue == "" {
 				return d.UsageError("app-clips default-experiences create: --template-id must not be empty")
 			}

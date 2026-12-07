@@ -1099,12 +1099,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			confirmProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "confirm" {
-					confirmProvided = true
-				}
-			})
+			confirmProvided := shared.FlagProvided(fs, "confirm")
 			if confirmProvided && !*confirm {
 				return d.UsageError("--confirm must be true when specified")
 			}

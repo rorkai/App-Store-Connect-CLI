@@ -9,7 +9,7 @@ import (
 )
 
 func normalizeSelectionFlag(d *shared.Deps, fs *flag.FlagSet, value, flagName string, allowed []string) ([]string, error) {
-	provided := flagWasProvided(fs, strings.TrimPrefix(flagName, "--"))
+	provided := shared.FlagProvided(fs, strings.TrimPrefix(flagName, "--"))
 	values, err := shared.NormalizeSelection(value, allowed, flagName)
 	if err != nil {
 		return nil, d.UsageError(err.Error())

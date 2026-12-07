@@ -69,19 +69,11 @@ func isValidSubmissionType(value string) bool {
 	return slices.Contains(asc.ValidSubmissionTypes, value)
 }
 
-func flagPassed(fs *flag.FlagSet, name string) bool {
-	passed := false
-	fs.Visit(func(item *flag.Flag) {
-		passed = passed || item.Name == name
-	})
-	return passed
-}
-
 // parseStringMapFlag decodes a flag holding a JSON object of string values. It
 // returns nil when the flag was not passed and a non-nil map otherwise, so an
 // empty object still reaches Apple.
 func parseStringMapFlag(d *shared.Deps, fs *flag.FlagSet, name string) (map[string]string, error) {
-	if !flagPassed(fs, name) {
+	if !shared.FlagProvided(fs, name) {
 		return nil, nil
 	}
 	shapeError := func() error {
@@ -105,7 +97,7 @@ func parseStringMapFlag(d *shared.Deps, fs *flag.FlagSet, name string) (map[stri
 // parseLeaderboardVisibilityFlag returns the normalized --visibility value, or
 // an empty string when the flag was not passed.
 func parseLeaderboardVisibilityFlag(d *shared.Deps, fs *flag.FlagSet) (string, error) {
-	if !flagPassed(fs, "visibility") {
+	if !shared.FlagProvided(fs, "visibility") {
 		return "", nil
 	}
 	value := strings.TrimSpace(strings.ToUpper(fs.Lookup("visibility").Value.String()))

@@ -76,7 +76,7 @@ Examples:
 			if id != "" && subscription != "" {
 				return d.UsageError("--version-id and --subscription-id are mutually exclusive")
 			}
-			if subscription == "" && flagWasProvided(fs, "app") {
+			if subscription == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
 			}
 			if id == "" && subscription == "" && strings.TrimSpace(*next) == "" {

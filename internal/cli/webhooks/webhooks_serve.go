@@ -146,8 +146,7 @@ Examples:
 
 			var secret []byte
 			var secretEnvName string
-			secretEnvSet := false
-			fs.Visit(func(f *flag.Flag) { secretEnvSet = secretEnvSet || f.Name == "secret-env" })
+			secretEnvSet := shared.FlagProvided(fs, "secret-env")
 			if name := strings.TrimSpace(*secretEnv); secretEnvSet {
 				if name == "" {
 					return d.UsageError("--secret-env requires an environment variable name")
@@ -296,8 +295,8 @@ func (r *webhookServeRuntime) newHandler() http.Handler {
 			EventID:    eventID,
 		}
 
-		safeType := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventType), "unknown"))
-		safeID := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
+		safeType := asc.SanitizeTerminalText(shared.FirstNonEmpty(strings.TrimSpace(event.EventType), "unknown"))
+		safeID := asc.SanitizeTerminalText(shared.FirstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
 		r.logf(
 			"webhooks serve: received event type=%s id=%s bytes=%d\n",
 			safeType,
@@ -403,7 +402,7 @@ func validWebhookSignature(secret, body []byte, header string) bool {
 
 func (r *webhookServeRuntime) processEvent(event webhookServeEvent) {
 	failed := false
-	safeID := asc.SanitizeTerminalText(firstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
+	safeID := asc.SanitizeTerminalText(shared.FirstNonEmpty(strings.TrimSpace(event.EventID), "unknown"))
 	if r.dir != "" {
 		path, err := r.writeEventFile(event)
 		if err != nil {
@@ -525,12 +524,12 @@ func compactWebhookServeJSON(raw []byte) ([]byte, error) {
 }
 
 func extractWebhookServeEventMetadata(header http.Header, payload []byte) (string, string) {
-	eventType := strings.TrimSpace(firstNonEmpty(
+	eventType := strings.TrimSpace(shared.FirstNonEmpty(
 		header.Get("X-Apple-Event-Type"),
 		header.Get("X-ASC-Event-Type"),
 		header.Get("X-Apple-Notification-Type"),
 	))
-	eventID := strings.TrimSpace(firstNonEmpty(
+	eventID := strings.TrimSpace(shared.FirstNonEmpty(
 		header.Get("X-Request-ID"),
 		header.Get("X-Apple-Request-ID"),
 		header.Get("X-Apple-Notification-ID"),
@@ -539,7 +538,7 @@ func extractWebhookServeEventMetadata(header http.Header, payload []byte) (strin
 	var obj map[string]any
 	if err := json.Unmarshal(payload, &obj); err == nil {
 		if eventType == "" {
-			eventType = strings.TrimSpace(firstNonEmpty(
+			eventType = strings.TrimSpace(shared.FirstNonEmpty(
 				stringValueAtPath(obj, "eventType"),
 				stringValueAtPath(obj, "notificationType"),
 				stringValueAtPath(obj, "type"),
@@ -547,7 +546,7 @@ func extractWebhookServeEventMetadata(header http.Header, payload []byte) (strin
 			))
 		}
 		if eventID == "" {
-			eventID = strings.TrimSpace(firstNonEmpty(
+			eventID = strings.TrimSpace(shared.FirstNonEmpty(
 				stringValueAtPath(obj, "id"),
 				stringValueAtPath(obj, "notificationId"),
 				stringValueAtPath(obj, "data", "id"),
@@ -637,15 +636,6 @@ func sanitizeWebhookServeFilenameSegment(value string) string {
 		return result[:48]
 	}
 	return result
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func isLoopbackWebhookBindHost(host string) bool {

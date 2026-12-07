@@ -384,8 +384,8 @@ Examples:
 			if trimmedID == "" {
 				return d.RequiredFlag("--id")
 			}
-			resolvedProvided := reviewFlagWasProvided(fs, "resolved")
-			removedProvided := reviewFlagWasProvided(fs, "removed")
+			resolvedProvided := shared.FlagProvided(fs, "resolved")
+			removedProvided := shared.FlagProvided(fs, "removed")
 			if resolvedProvided && *clearResolved {
 				return fmt.Errorf("%s: %w", errorPrefix, shared.WithDiagnostic(d.UsageError("--resolved cannot be combined with --clear-resolved"), shared.DiagnosticConflictingInput, ""))
 			}
@@ -435,14 +435,6 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-func reviewFlagWasProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		provided = provided || f.Name == name
-	})
-	return provided
 }
 
 func parseReviewSubmissionItemBool(d *shared.Deps, value, name string) (bool, error) {

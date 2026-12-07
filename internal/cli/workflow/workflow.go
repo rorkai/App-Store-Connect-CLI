@@ -257,8 +257,7 @@ Examples:
 				return d.UsageErrorf("--env-file: %s", err)
 			}
 
-			progressSet := false
-			fs.Visit(func(f *flag.Flag) { progressSet = progressSet || f.Name == "progress-file" })
+			progressSet := shared.FlagProvided(fs, "progress-file")
 			if progressSet && strings.TrimSpace(*progressFile) == "" {
 				return d.UsageError("--progress-file must not be empty")
 			}

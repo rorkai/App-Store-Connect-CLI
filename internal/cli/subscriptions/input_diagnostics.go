@@ -8,7 +8,7 @@ import (
 
 func requiredPositiveIntegerUsageError(fs *flag.FlagSet, name string) error {
 	parameter := "--" + name
-	if flagWasProvided(fs, name) {
+	if shared.FlagProvided(fs, name) {
 		return shared.InvalidValueUsageError(parameter)
 	}
 	return shared.MissingRequiredUsageError(parameter)

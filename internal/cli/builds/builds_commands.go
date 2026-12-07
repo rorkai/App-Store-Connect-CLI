@@ -179,12 +179,7 @@ Examples:
 			default:
 				return d.UsageError("builds upload: --platform must be IOS, MAC_OS, TV_OS, or VISION_OS")
 			}
-			concurrencySet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "concurrency" {
-					concurrencySet = true
-				}
-			})
+			concurrencySet := shared.FlagProvided(fs, "concurrency")
 			if reserve {
 				if concurrencySet {
 					return d.UsageError("builds upload: --concurrency is not supported with " + reserveFlag)
@@ -738,12 +733,7 @@ Examples:
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("builds list: %v", err), shared.DiagnosticInvalidInput, "--fields")
 			}
-			fieldsProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "fields" {
-					fieldsProvided = true
-				}
-			})
+			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
 				return shared.WithDiagnostic(d.UsageError("builds list: --fields must not be empty"), shared.DiagnosticInvalidInput, "--fields")
 			}

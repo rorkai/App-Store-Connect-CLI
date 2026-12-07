@@ -1074,7 +1074,7 @@ Examples:
 				return d.UsageError("--thread-id is required")
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
-			if webReviewDraftFlagProvided(fs, "app") && trimmedAppID == "" {
+			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {
 				return d.UsageError("--app must not be empty")
 			}
 			messageBody, err := readWebReviewDraftBody(d, fs, *message, *bodyFile)
@@ -1370,7 +1370,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 				)
 			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
-			if webReviewDraftFlagProvided(fs, "thread-id") {
+			if shared.FlagProvided(fs, "thread-id") {
 				if trimmedThreadID == "" {
 					return shared.WithDiagnostic(
 						d.UsageError("--thread-id must not be empty"),

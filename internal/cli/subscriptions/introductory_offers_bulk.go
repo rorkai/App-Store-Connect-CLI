@@ -73,7 +73,7 @@ func validateBulkWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continue
 	if workers < 1 || workers > asc.BulkMutatingRequestLimit {
 		return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)), shared.DiagnosticInvalidInput, "--workers")
 	}
-	if !continueOnError && workers > 1 && flagWasProvided(fs, "workers") {
+	if !continueOnError && workers > 1 && shared.FlagProvided(fs, "workers") {
 		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--workers")
 	}
 	return nil
@@ -92,7 +92,7 @@ func validateIntroductoryOfferSingleModeFlags(d *shared.Deps, fs *flag.FlagSet, 
 		disallowed = append(disallowed, "confirm")
 	}
 	for _, name := range disallowed {
-		if flagWasProvided(fs, name) {
+		if shared.FlagProvided(fs, name) {
 			return d.UsageError(fmt.Sprintf("--%s requires --subscription-id", name))
 		}
 	}
@@ -100,7 +100,7 @@ func validateIntroductoryOfferSingleModeFlags(d *shared.Deps, fs *flag.FlagSet, 
 }
 
 func validateIntroductoryOfferBulkTerritorySelector(d *shared.Deps, fs *flag.FlagSet, rawTerritory string, allTerritories bool) ([]string, error) {
-	territoryProvided := flagWasProvided(fs, "territory")
+	territoryProvided := shared.FlagProvided(fs, "territory")
 	trimmed := strings.TrimSpace(rawTerritory)
 	if territoryProvided && trimmed == "" {
 		return nil, d.UsageError("invalid value for --territory: cannot be empty")

@@ -226,12 +226,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			timeoutSet := false
-			fs.Visit(func(flag *flag.Flag) {
-				if flag.Name == "timeout" {
-					timeoutSet = true
-				}
-			})
+			timeoutSet := shared.FlagProvided(fs, "timeout")
 			options, err := parseSigningKeychainPasswordOptions(d, *keychainPath, *passwordFile, *timeout, timeoutSet, *noTimeout, "", "")
 			if err != nil {
 				return err

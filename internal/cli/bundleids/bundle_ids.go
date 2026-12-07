@@ -83,8 +83,8 @@ Examples:
 			if err := d.ValidatePaginationFlags(ctx, fs, "bundle-ids list", 200, "name", "platform", "identifier", "seed-id", "id", "sort", "fields", "profile-fields", "capability-fields", "app-fields", "include", "profiles-limit", "capabilities-limit", "limit"); err != nil {
 				return err
 			}
-			profilesLimitSet := bundleIDsListFlagWasSet(fs, "profiles-limit")
-			capabilitiesLimitSet := bundleIDsListFlagWasSet(fs, "capabilities-limit")
+			profilesLimitSet := shared.FlagProvided(fs, "profiles-limit")
+			capabilitiesLimitSet := shared.FlagProvided(fs, "capabilities-limit")
 			if profilesLimitSet && (*profilesLimit < 1 || *profilesLimit > 50) {
 				return fmt.Errorf("bundle-ids list: %w", d.UsageError("--profiles-limit must be between 1 and 50"))
 			}
@@ -225,14 +225,6 @@ func bundleIDsListRequestValidationUsageError(d *shared.Deps, err error) error {
 	)
 }
 
-func bundleIDsListFlagWasSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(value *flag.Flag) {
-		set = set || value.Name == name
-	})
-	return set
-}
-
 // newBundleIDsGetCommand returns the bundle IDs get subcommand.
 func newBundleIDsGetCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
@@ -288,12 +280,7 @@ Examples:
 				return fmt.Errorf("bundle-ids create: %w", d.UsageError(err.Error()))
 			}
 			seedIDValue := strings.TrimSpace(*seedID)
-			seedIDSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "seed-id" {
-					seedIDSet = true
-				}
-			})
+			seedIDSet := shared.FlagProvided(fs, "seed-id")
 			if seedIDSet && seedIDValue == "" {
 				return fmt.Errorf("bundle-ids create: %w", d.UsageError("--seed-id must not be empty"))
 			}
