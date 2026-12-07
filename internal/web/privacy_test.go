@@ -483,9 +483,9 @@ func TestNormalizeNextPath(t *testing.T) {
 			want:     "/apps?cursor=2",
 		},
 		{
-			name:     "preserves sibling prefix path outside base path segment",
-			nextLink: "/iris/v1-other/apps?cursor=2",
-			want:     "/iris/v1-other/apps?cursor=2",
+			name:     "rejects absolute url outside client base path",
+			nextLink: "https://appstoreconnect.apple.com/iris/v1-other/apps?cursor=2",
+			wantErr:  "outside client base path",
 		},
 		{
 			name:     "rejects protocol-relative host",
@@ -533,5 +533,18 @@ func TestNormalizeNextPath(t *testing.T) {
 				t.Fatalf("normalizeNextPath(%q) = %q, want %q", tc.nextLink, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestResolveJSONAPINextPathKeepsRelativeLinksUnderBasePath(t *testing.T) {
+	const baseURL = "https://appstoreconnect.apple.com/iris/v1"
+	for _, nextLink := range []string{"?cursor=2", "/apps?cursor=2"} {
+		got, err := resolveJSONAPINextPath(nextLink, "/apps", baseURL)
+		if err != nil {
+			t.Fatalf("resolveJSONAPINextPath(%q) unexpected error: %v", nextLink, err)
+		}
+		if got != "/apps?cursor=2" {
+			t.Fatalf("resolveJSONAPINextPath(%q) = %q, want %q", nextLink, got, "/apps?cursor=2")
+		}
 	}
 }
