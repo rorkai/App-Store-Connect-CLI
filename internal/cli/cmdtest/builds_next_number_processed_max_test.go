@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	processedBuildsQuery       = "filter%5Bapp%5D=100000001&limit=200&sort=-uploadedDate"
+	processedBuildsQuery       = "fields%5Bbuilds%5D=version%2CuploadedDate&filter%5Bapp%5D=100000001&limit=200&sort=-uploadedDate"
 	processedBuildUploadsQuery = "filter%5Bstate%5D=AWAITING_UPLOAD%2CPROCESSING%2CCOMPLETE&limit=200"
 )
 
@@ -25,47 +25,41 @@ type processedMaximumRequestStep struct {
 	path         string
 	rawQuery     string
 	responseBody string
+	served       bool
 }
 
 type processedMaximumRequestRecorder struct {
 	t     *testing.T
 	mu    sync.Mutex
 	steps []processedMaximumRequestStep
-	next  int
 }
 
 func (r *processedMaximumRequestRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if r.next >= len(r.steps) {
-		r.t.Errorf("unexpected extra request: %s %s", req.Method, req.URL.RequestURI())
-		http.Error(w, "unexpected request", http.StatusInternalServerError)
+	for i := range r.steps {
+		step := &r.steps[i]
+		if step.served || req.Method != http.MethodGet || req.URL.EscapedPath() != step.path || req.URL.RawQuery != step.rawQuery {
+			continue
+		}
+		step.served = true
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, step.responseBody)
 		return
 	}
-
-	step := r.steps[r.next]
-	r.next++
-	if req.Method != http.MethodGet {
-		r.t.Errorf("request %d method = %s, want GET", r.next, req.Method)
-	}
-	if req.URL.EscapedPath() != step.path {
-		r.t.Errorf("request %d path = %q, want %q", r.next, req.URL.EscapedPath(), step.path)
-	}
-	if req.URL.RawQuery != step.rawQuery {
-		r.t.Errorf("request %d query = %q, want %q", r.next, req.URL.RawQuery, step.rawQuery)
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, step.responseBody)
+	r.t.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+	http.Error(w, "unexpected request", http.StatusInternalServerError)
 }
 
 func (r *processedMaximumRequestRecorder) requireComplete() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.next != len(r.steps) {
-		r.t.Errorf("requests = %d, want %d in exact order", r.next, len(r.steps))
+	for _, step := range r.steps {
+		if !step.served {
+			r.t.Errorf("request never made: GET %s?%s", step.path, step.rawQuery)
+		}
 	}
 }
 
@@ -157,16 +151,15 @@ func requireProcessedMaximumValue(t *testing.T, label string, got *string, want 
 
 func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 	tests := []struct {
-		name              string
-		chronologicalBody string
-		maximumBody       string
-		wantLatest        string
-		wantObserved      string
-		wantNext          string
+		name         string
+		buildsBody   string
+		wantLatest   string
+		wantObserved string
+		wantNext     string
 	}{
 		{
 			name: "older numeric maximum",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-50","attributes":{"version":"50","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-51","attributes":{"version":"51","uploadedDate":"2026-02-02T00:00:00Z"}},
 				{"type":"builds","id":"build-old-100","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}
@@ -177,7 +170,7 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 		},
 		{
 			name: "dotted numeric maximum",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-1-9","attributes":{"version":"1.9","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-1-10","attributes":{"version":"1.10","uploadedDate":"2026-02-02T00:00:00Z"}}
 			]}`,
@@ -186,16 +179,8 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 			wantNext:     "1.11",
 		},
 		{
-			name:              "chronological seed survives lower second read",
-			chronologicalBody: `{"data":[{"type":"builds","id":"build-new-100","attributes":{"version":"100","uploadedDate":"2026-02-03T00:00:00Z"}}]}`,
-			maximumBody:       `{"data":[{"type":"builds","id":"build-old-50","attributes":{"version":"50","uploadedDate":"2026-02-02T00:00:00Z"}}]}`,
-			wantLatest:        "100",
-			wantObserved:      "100",
-			wantNext:          "101",
-		},
-		{
 			name: "latest zero placeholder",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-zero","attributes":{"version":"0","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-100","attributes":{"version":"100","uploadedDate":"2026-02-02T00:00:00Z"}}
 			]}`,
@@ -204,7 +189,7 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 		},
 		{
 			name: "latest zero-style placeholder",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-zero-dot","attributes":{"version":"0.1","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-100","attributes":{"version":"100","uploadedDate":"2026-02-02T00:00:00Z"}}
 			]}`,
@@ -213,7 +198,7 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 		},
 		{
 			name: "only non-positive placeholders",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-zero","attributes":{"version":"0","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-zero-dot","attributes":{"version":"0.1","uploadedDate":"2026-02-02T00:00:00Z"}}
 			]}`,
@@ -221,7 +206,7 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 		},
 		{
 			name: "older non-positive placeholders",
-			chronologicalBody: `{"data":[
+			buildsBody: `{"data":[
 				{"type":"builds","id":"build-new-50","attributes":{"version":"50","uploadedDate":"2026-02-03T00:00:00Z"}},
 				{"type":"builds","id":"build-old-zero","attributes":{"version":"0","uploadedDate":"2026-02-02T00:00:00Z"}},
 				{"type":"builds","id":"build-old-zero-dot","attributes":{"version":"0.1","uploadedDate":"2026-02-01T00:00:00Z"}}
@@ -234,13 +219,8 @@ func TestBuildsNextBuildNumberUsesHighestProcessedNumber(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			maximumBody := test.maximumBody
-			if maximumBody == "" {
-				maximumBody = test.chronologicalBody
-			}
 			setProcessedMaximumTestClient(t, []processedMaximumRequestStep{
-				{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: test.chronologicalBody},
-				{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: maximumBody},
+				{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: test.buildsBody},
 				{
 					path:         "/v1/apps/100000001/buildUploads",
 					rawQuery:     processedBuildUploadsQuery,
@@ -293,8 +273,6 @@ func TestBuildsNextBuildNumberScansEveryProcessedPageForMaximum(t *testing.T) {
 	setProcessedMaximumTestClient(t, []processedMaximumRequestStep{
 		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: firstPageBody},
 		{path: "/v1/builds", rawQuery: "cursor=page-2", responseBody: secondPageBody},
-		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: firstPageBody},
-		{path: "/v1/builds", rawQuery: "cursor=page-2", responseBody: secondPageBody},
 		{path: "/v1/builds", rawQuery: "cursor=page-3", responseBody: thirdPageBody},
 		{
 			path:         "/v1/apps/100000001/buildUploads",
@@ -325,7 +303,6 @@ func TestBuildsNextBuildNumberSkipsMalformedOlderProcessedNumber(t *testing.T) {
 			]}`
 	setProcessedMaximumTestClient(t, []processedMaximumRequestStep{
 		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: responseBody},
-		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: responseBody},
 		{
 			path:         "/v1/apps/100000001/buildUploads",
 			rawQuery:     processedBuildUploadsQuery,
@@ -354,7 +331,6 @@ func TestBuildsNextBuildNumberSkipsMalformedLatestProcessedNumber(t *testing.T) 
 				{"type":"builds","id":"build-old-50","attributes":{"version":"50","uploadedDate":"2026-02-02T00:00:00Z"}}
 			]}`
 	setProcessedMaximumTestClient(t, []processedMaximumRequestStep{
-		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: responseBody},
 		{path: "/v1/builds", rawQuery: processedBuildsQuery, responseBody: responseBody},
 		{
 			path:         "/v1/apps/100000001/buildUploads",
