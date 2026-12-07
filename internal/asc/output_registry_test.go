@@ -834,7 +834,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			cleanupRegistryTypes(t, key)
 
 			expectNilRowsFunctionPanic(t, func() {
-				registerRows[nilRows](nil)
+				registerRows[*nilRows](nil)
 			})
 
 			assertRegistryTypeAbsent(t, key)
@@ -863,7 +863,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			key := typeKey[nilRowsErr]()
 			cleanupRegistryTypes(t, key)
 			expectNilRowsFunctionPanic(t, func() {
-				registerRowsErr[nilRowsErr](nil)
+				registerRowsErr[*nilRowsErr](nil)
 			})
 			assertRegistryTypeAbsent(t, key)
 		})

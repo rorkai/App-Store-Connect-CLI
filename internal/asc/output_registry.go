@@ -52,10 +52,6 @@ func ptrOrZero[T any](v *T) *T {
 	return &zero
 }
 
-func dataAsPtrOrZero[T any](data any) *T {
-	return ptrOrZero(data.(*T))
-}
-
 func panicNilHelperFunction(kind string, t reflect.Type) {
 	panic(fmt.Sprintf("output registry: nil %s for %s", kind, t))
 }
@@ -135,29 +131,46 @@ func ensureRegistryTypesAvailable(types ...reflect.Type) {
 // registerRows registers a rows function for the given pointer type.
 // The function must accept a pointer and return (headers, rows).
 // Typed-nil pointers are normalized to zero-value pointers before invocation.
-func registerRows[T any](fn func(*T) ([]string, [][]string)) {
-	t := typeForPtr[T]()
+// P is the pointer type itself so every registration shares one GC shape.
+func registerRows[P any](fn func(P) ([]string, [][]string)) {
+	t := registryPtrType[P]()
 	if fn == nil {
 		panicNilHelperFunction("rows function", t)
 	}
 	ensureRegistryTypeAvailable(t)
 	outputRegistry[t] = func(data any) ([]string, [][]string, error) {
-		h, r := fn(dataAsPtrOrZero[T](data))
+		h, r := fn(nilToZeroPtr(t, data).(P))
 		return h, r, nil
 	}
 }
 
 // registerRowsErr registers a rows function that can return an error.
 // Typed-nil pointers are normalized to zero-value pointers before invocation.
-func registerRowsErr[T any](fn func(*T) ([]string, [][]string, error)) {
-	t := typeForPtr[T]()
+func registerRowsErr[P any](fn func(P) ([]string, [][]string, error)) {
+	t := registryPtrType[P]()
 	if fn == nil {
 		panicNilHelperFunction("rows function", t)
 	}
 	ensureRegistryTypeAvailable(t)
 	outputRegistry[t] = func(data any) ([]string, [][]string, error) {
-		return fn(dataAsPtrOrZero[T](data))
+		return fn(nilToZeroPtr(t, data).(P))
 	}
+}
+
+func registryPtrType[P any]() reflect.Type {
+	t := reflect.TypeFor[P]()
+	if t.Kind() != reflect.Pointer {
+		panic(fmt.Sprintf("output registry: %s is not a pointer type", t))
+	}
+	return t
+}
+
+// nilToZeroPtr replaces a typed-nil pointer of type t with a pointer to a new zero value.
+func nilToZeroPtr(t reflect.Type, data any) any {
+	if v := reflect.ValueOf(data); v.Kind() == reflect.Pointer && v.IsNil() && v.Type() == t {
+		return reflect.New(t.Elem()).Interface()
+	}
+	return data
 }
 
 func registerSingleLinkageRows[T any](extract func(*T) ResourceData) {
@@ -187,36 +200,48 @@ func registerIDStateRows[T any](extract func(*T) (string, string), rows func(str
 // registerSingleResourceRowsAdapter registers rows rendering for list renderers
 // by adapting SingleResponse[T] into Response[T] with one item in Data.
 func registerSingleResourceRowsAdapter[T any](rows func(*Response[T]) ([]string, [][]string)) {
-	t := typeForPtr[SingleResponse[T]]()
-	if rows == nil {
-		panicNilHelperFunction("rows function", t)
-	}
-	// Normalize typed-nil *SingleResponse[T] to zero-value Resource[T].
-	registerRows(func(v *SingleResponse[T]) ([]string, [][]string) {
-		single := ptrOrZero(v)
-		return rows(&Response[T]{
-			Data:     []Resource[T]{single.Data},
-			Links:    single.Links,
-			Included: single.Included,
-			Meta:     single.Meta,
-		})
-	})
+	registerSingleAsListRows(typeForPtr[SingleResponse[T]](), rows)
 }
 
 // registerRowsWithSingleResourceAdapter registers both list and single handlers
 // for row renderers that operate on Response[T].
 func registerRowsWithSingleResourceAdapter[T any](rows func(*Response[T]) ([]string, [][]string)) {
-	listType := typeForPtr[Response[T]]()
 	singleType := typeForPtr[SingleResponse[T]]()
+	listType := registryPtrType[*Response[T]]()
 	if rows == nil {
 		panicNilHelperFunction("rows function", listType)
 	}
 	ensureRegistryTypesAvailable(listType, singleType)
-	// Normalize typed-nil list handler inputs while preserving rows semantics.
-	registerRows(func(v *Response[T]) ([]string, [][]string) {
-		return rows(ptrOrZero(v))
-	})
-	registerSingleResourceRowsAdapter(rows)
+	registerRows(rows)
+	registerSingleAsListRows(singleType, rows)
+}
+
+// registerSingleAsListRows registers singleType (a *SingleResponse[T]) by
+// copying it into the list type P (a *Response[T]) with one item in Data.
+// P is a pointer type so every registration shares one GC shape.
+func registerSingleAsListRows[P any](singleType reflect.Type, rows func(P) ([]string, [][]string)) {
+	if rows == nil {
+		panicNilHelperFunction("rows function", singleType)
+	}
+	listType := registryPtrType[P]()
+	ensureRegistryTypeAvailable(singleType)
+	outputRegistry[singleType] = func(data any) ([]string, [][]string, error) {
+		h, r := rows(singleResponseAsList(singleType, listType, data).(P))
+		return h, r, nil
+	}
+}
+
+func singleResponseAsList(singleType, listType reflect.Type, data any) any {
+	single := reflect.ValueOf(nilToZeroPtr(singleType, data)).Elem()
+	list := reflect.New(listType.Elem())
+	target := list.Elem()
+	items := reflect.MakeSlice(target.FieldByName("Data").Type(), 1, 1)
+	items.Index(0).Set(single.FieldByName("Data"))
+	target.FieldByName("Data").Set(items)
+	for _, name := range [...]string{"Links", "Included", "Meta"} {
+		target.FieldByName(name).Set(single.FieldByName(name))
+	}
+	return list.Interface()
 }
 
 // registerSingleToListRowsAdapter registers rows rendering by adapting a single
@@ -333,14 +358,14 @@ func registerDirect[T any](fn func(*T, func([]string, [][]string)) error) {
 
 // registerDirectTo is registerDirect for a renderer that also writes text
 // between its tables, to the writer the output goes to.
-func registerDirectTo[T any](fn func(io.Writer, *T, func([]string, [][]string)) error) {
-	t := typeForPtr[T]()
+func registerDirectTo[P any](fn func(io.Writer, P, func([]string, [][]string)) error) {
+	t := registryPtrType[P]()
 	if fn == nil {
 		panicNilHelperFunction("direct render function", t)
 	}
 	ensureRegistryTypeAvailable(t)
 	directRenderRegistry[t] = func(w io.Writer, data any, render func([]string, [][]string)) error {
-		return fn(w, dataAsPtrOrZero[T](data), render)
+		return fn(w, nilToZeroPtr(t, data).(P), render)
 	}
 }
 
