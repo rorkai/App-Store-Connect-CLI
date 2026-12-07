@@ -20,10 +20,10 @@ Before using `asc`, you need to create an API key in App Store Connect:
     * Click the **+** button to create a new key
     * Assign a name (e.g., "CI/CD Pipeline" or "Local Development")
     * Select an access level:
-      * **Admin**: Full read/write access (use with caution)
-      * **Developer**: Read/write for apps, builds, TestFlight (recommended)
-      * **App Manager**: Limited to app management tasks
-      * **Customer Support**: Read-only for reviews and feedback
+      * **App Manager** (recommended): builds, TestFlight, App Store metadata, screenshots, pricing, in-app purchases, subscriptions, review submissions and customer reviews
+      * **Developer**: builds and TestFlight; App Store Connect rejects metadata, screenshot, pricing and submission changes
+      * **Admin**: everything, including users and agreements (use with caution)
+      * **Customer Support**: read-only for reviews and feedback
   </Step>
 
   <Step title="Download the private key">
@@ -499,9 +499,9 @@ Without `ASC_CONFIG_PATH`, logout removes matching credentials from the active c
   </Accordion>
 
   <Accordion title="Use appropriate permissions">
-    * **Developer role**: Sufficient for most automation tasks
-    * **Admin role**: Only for account-wide operations
-    * **App Manager**: For metadata-only workflows
+    * **App Manager**: Covers app releases end to end, including metadata and screenshots
+    * **Developer role**: Only for build upload and TestFlight pipelines
+    * **Admin role**: Only for account-wide operations such as users and agreements
     * Create separate keys for different environments (dev, staging, production)
   </Accordion>
 
