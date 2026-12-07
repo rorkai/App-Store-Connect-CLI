@@ -298,41 +298,43 @@ func TestClientDo_DoesNotRetryAmbiguousMutationFailures(t *testing.T) {
 		http.StatusGatewayTimeout,
 	}
 
-	for _, status := range statuses {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			setFastRetryEnv(t, "3")
+	for _, method := range []string{http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete} {
+		for _, status := range statuses {
+			t.Run(method+" "+http.StatusText(status), func(t *testing.T) {
+				setFastRetryEnv(t, "3")
 
-			var attempts atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				attempts.Add(1)
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(status)
-				_, _ = io.WriteString(w, `{"errors":[{"code":"UNEXPECTED_ERROR","title":"Server error"}]}`)
-			}))
-			t.Cleanup(server.Close)
+				var attempts atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					attempts.Add(1)
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(status)
+					_, _ = io.WriteString(w, `{"errors":[{"code":"UNEXPECTED_ERROR","title":"Server error"}]}`)
+				}))
+				t.Cleanup(server.Close)
 
-			client := newMutationRetryTestClient(t, server.Client())
+				client := newMutationRetryTestClient(t, server.Client())
 
-			_, err := client.do(context.Background(), http.MethodPost, server.URL+"/v1/apps", nil)
-			if err == nil {
-				t.Fatal("expected error, got nil")
-			}
-			if got := attempts.Load(); got != 1 {
-				t.Fatalf("expected exactly 1 attempt, got %d", got)
-			}
-			// Callers that reconcile ambiguous writes still need the retryable
-			// classification and the HTTP status.
-			if !IsRetryable(err) {
-				t.Fatalf("expected retryable classification to be preserved, got %v", err)
-			}
-			apiErr, ok := errors.AsType[*APIError](err)
-			if !ok {
-				t.Fatalf("expected *APIError in chain, got %v", err)
-			}
-			if apiErr.StatusCode != status {
-				t.Fatalf("expected status %d, got %d", status, apiErr.StatusCode)
-			}
-		})
+				_, err := client.do(context.Background(), method, server.URL+"/v1/apps/1", nil)
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				if got := attempts.Load(); got != 1 {
+					t.Fatalf("expected exactly 1 attempt, got %d", got)
+				}
+				// Callers that reconcile ambiguous writes still need the retryable
+				// classification and the HTTP status.
+				if !IsRetryable(err) {
+					t.Fatalf("expected retryable classification to be preserved, got %v", err)
+				}
+				apiErr, ok := errors.AsType[*APIError](err)
+				if !ok {
+					t.Fatalf("expected *APIError in chain, got %v", err)
+				}
+				if apiErr.StatusCode != status {
+					t.Fatalf("expected status %d, got %d", status, apiErr.StatusCode)
+				}
+			})
+		}
 	}
 }
 
