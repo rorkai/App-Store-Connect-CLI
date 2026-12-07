@@ -73,8 +73,12 @@ with the reason, and is never run implicitly.
 
 `asc` runs the extension with the remaining arguments, the same stdin, stdout and
 stderr, and the same working directory, and exits with the extension's exit code
-unchanged. On Windows, where a process cannot replace itself, `asc` waits for
-the child and forwards Ctrl-C.
+unchanged. A child killed by a signal exits `asc` with 128 plus the signal number.
+On Unix, a terminal Ctrl-C already reaches the extension through the foreground
+process group, so `asc` drops its own SIGINT and forwards only SIGTERM and SIGHUP.
+On Windows, the console delivers Ctrl-C to both, and `asc` waits for the child.
+An extension whose metadata is broken never runs implicitly, only through
+`asc extensions exec`.
 
 ### Environment passed to the extension
 
@@ -82,15 +86,24 @@ the child and forwards Ctrl-C.
 | --- | --- |
 | `ASC_PATH` | Absolute path of the running `asc`, so the extension can call back |
 | `ASC_EXTENSION` | `1` |
-| `ASC_PROFILE` | The resolved profile name, when one applies |
-| `ASC_BEARER_TOKEN_COMMAND` | `"<ASC_PATH>" auth token --confirm --name <profile>` |
+| `ASC_BEARER_TOKEN_COMMAND` | `<ASC_PATH> auth token --confirm`, plus `--name <profile>` when a profile was selected, shell-quoted |
 
 Authentication goes through the existing `ASC_BEARER_TOKEN_COMMAND` contract. The
 extension gets short-lived App Store Connect tokens from the parent's own auth
 resolution. It never reads the `.p8` key or the keychain: keychain items trust
-the `asc` binary only, so another executable would prompt or fail. Read-only
-mode, telemetry opt-outs and output defaults pass through as environment
-variables, as they do today.
+the `asc` binary only, so another executable would prompt or fail. `asc` removes
+`ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_PRIVATE_KEY*` from the extension's
+environment. It also removes `ASC_PROFILE`, because `asc` rejects a profile
+combined with a token command; the profile travels in `--name` instead. If the
+user already set `ASC_BEARER_TOKEN` or `ASC_BEARER_TOKEN_COMMAND`, `asc` leaves
+them as they are. Read-only mode and telemetry opt-outs pass through as
+environment variables.
+
+Open question: a user whose key exists only in environment variables (common in
+CI) has no stored profile, so the token command cannot sign once the key
+variables are removed. The options are to keep the key variables for
+first-party extensions only, or to pre-mint `ASC_BEARER_TOKEN` (valid for at
+most 20 minutes) before running the extension.
 
 Operations that need the private key itself, such as notarization, stay in the
 core binary.
