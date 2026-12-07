@@ -27,6 +27,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"golang.org/x/sys/unix"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
@@ -576,8 +577,8 @@ func verifySigningRunIdentityUsable(ctx context.Context, tempDir, keychainPath, 
 	}()
 	cmd := signingRunCommandContext(ctx, "/usr/bin/codesign", "--force", "--sign", expectedSHA1, "--keychain", keychainPath, probePath)
 	cmd.Env = SanitizedChildEnvironment(os.Environ())
-	stdout := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
-	stderr := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
+	stdout := boundedio.NewBuffer(signingRunDiagnosticLimit)
+	stderr := boundedio.NewBuffer(signingRunDiagnosticLimit)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
@@ -1127,8 +1128,8 @@ func activeSigningRunXcodeMajorVersion(ctx context.Context) (int, error) {
 	}
 	cmd := signingRunCommandContext(ctx, signingRunXcodebuildPath, "-version")
 	cmd.Env = SanitizedChildEnvironment(os.Environ())
-	stdout := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
-	stderr := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
+	stdout := boundedio.NewBuffer(signingRunDiagnosticLimit)
+	stderr := boundedio.NewBuffer(signingRunDiagnosticLimit)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
@@ -1220,8 +1221,8 @@ func runSigningUtility(ctx context.Context, stdin []byte, args ...string) ([]byt
 	cmd.Stdin = bytes.NewReader(stdin)
 	// security prompts on a controlling terminal and ignores stdin if it has one.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	stdout := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
-	stderr := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
+	stdout := boundedio.NewBuffer(signingRunDiagnosticLimit)
+	stderr := boundedio.NewBuffer(signingRunDiagnosticLimit)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := cmd.Run()

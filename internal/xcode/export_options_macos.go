@@ -25,6 +25,7 @@ import (
 	"github.com/bitrise-io/go-xcode/v2/plistutil"
 	"github.com/bitrise-io/go-xcode/v2/profileutil"
 	"github.com/fullsailor/pkcs7"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
@@ -377,8 +378,8 @@ func readMacExecutableEntitlements(ctx context.Context, executable *os.File) (pl
 		ctx = context.Background()
 	}
 	command := macCodesignCommandContextFn(ctx, "/usr/bin/codesign", "-d", "--entitlements", ":-", snapshotPath)
-	stdout := &macBoundedCapture{limit: macCodesignOutputMaxBytes}
-	stderr := &macBoundedCapture{limit: macCodesignOutputMaxBytes}
+	stdout := boundedio.NewBuffer(macCodesignOutputMaxBytes)
+	stderr := boundedio.NewBuffer(macCodesignOutputMaxBytes)
 	command.Stdout = stdout
 	command.Stderr = stderr
 	if err := command.Run(); err != nil {
@@ -387,12 +388,12 @@ func readMacExecutableEntitlements(ctx context.Context, executable *os.File) (pl
 		}
 		return nil, fmt.Errorf("codesign failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	if stdout.overflow || stderr.overflow {
+	if stdout.Truncated() || stderr.Truncated() {
 		return nil, fmt.Errorf("codesign output exceeded the %d-byte limit", macCodesignOutputMaxBytes)
 	}
 	data := bytes.TrimSpace(stdout.Bytes())
 	if len(data) == 0 {
-		data = extractMacPlistDocument(stderr.Bytes())
+		data = infoplist.ExtractXMLDocument(stderr.Bytes())
 	}
 	if len(data) == 0 {
 		return plistutil.PlistData{}, nil
@@ -455,7 +456,7 @@ func snapshotMacExecutable(ctx context.Context, executable *os.File) (string, fu
 		cleanup()
 		return "", nil, fmt.Errorf("secure private macOS executable snapshot: %w", err)
 	}
-	written, copyErr := copyMacExecutableContext(ctx, temporary, io.LimitReader(executable, before.Size()+1))
+	written, copyErr := boundedio.CopyContext(ctx, temporary, io.LimitReader(executable, before.Size()+1), nil)
 	if copyErr == nil && written != before.Size() {
 		copyErr = fmt.Errorf("copied %d of %d bytes", written, before.Size())
 	}
@@ -479,73 +480,6 @@ func snapshotMacExecutable(ctx context.Context, executable *os.File) (string, fu
 		return "", nil, fmt.Errorf("snapshot macOS executable: %w", copyErr)
 	}
 	return filepath.Join(directory, "Executable"), cleanup, nil
-}
-
-func copyMacExecutableContext(ctx context.Context, destination io.Writer, source io.Reader) (int64, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	buffer := make([]byte, 64<<10)
-	var written int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return written, err
-		}
-		read, readErr := source.Read(buffer)
-		if read > 0 {
-			if err := ctx.Err(); err != nil {
-				return written, err
-			}
-			count, writeErr := destination.Write(buffer[:read])
-			written += int64(count)
-			if writeErr != nil {
-				return written, writeErr
-			}
-			if count != read {
-				return written, io.ErrShortWrite
-			}
-		}
-		if readErr != nil {
-			if errors.Is(readErr, io.EOF) {
-				return written, nil
-			}
-			return written, readErr
-		}
-	}
-}
-
-type macBoundedCapture struct {
-	bytes.Buffer
-	limit    int
-	overflow bool
-}
-
-func (capture *macBoundedCapture) Write(data []byte) (int, error) {
-	original := len(data)
-	remaining := capture.limit - capture.Len()
-	if remaining <= 0 {
-		capture.overflow = true
-		return original, nil
-	}
-	if len(data) > remaining {
-		data = data[:remaining]
-		capture.overflow = true
-	}
-	_, _ = capture.Buffer.Write(data)
-	return original, nil
-}
-
-func extractMacPlistDocument(data []byte) []byte {
-	start := bytes.Index(data, []byte("<?xml"))
-	if start < 0 {
-		start = bytes.Index(data, []byte("<plist"))
-	}
-	endMarker := []byte("</plist>")
-	end := bytes.LastIndex(data, endMarker)
-	if start < 0 || end < start {
-		return nil
-	}
-	return bytes.TrimSpace(data[start : end+len(endMarker)])
 }
 
 func installedMacProvisioningProfileInfos(ctx context.Context) ([]profileutil.ProvisioningProfileInfoModel, error) {
@@ -779,8 +713,8 @@ func installedCertificateInfos(ctx context.Context) ([]certificateutil.Certifica
 		return nil, err
 	}
 	command := macSecurityCommandContextFn(ctx, "/usr/bin/security", "find-certificate", "-a", "-p")
-	stdout := &macBoundedCapture{limit: macSecurityCertificateMaxBytes}
-	stderr := &macBoundedCapture{limit: macSecurityOutputMaxBytes}
+	stdout := boundedio.NewBuffer(macSecurityCertificateMaxBytes)
+	stderr := boundedio.NewBuffer(macSecurityOutputMaxBytes)
 	command.Stdout = stdout
 	command.Stderr = stderr
 	if err := macSecurityRunCommandFn(command); err != nil {
@@ -789,7 +723,7 @@ func installedCertificateInfos(ctx context.Context) ([]certificateutil.Certifica
 		}
 		return nil, fmt.Errorf("security find-certificate failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	if stdout.overflow || stderr.overflow {
+	if stdout.Truncated() || stderr.Truncated() {
 		return nil, fmt.Errorf("security find-certificate output exceeded its size limit")
 	}
 	return parseInstalledCertificateInfos(ctx, stdout.Bytes())
@@ -832,8 +766,8 @@ func installedIdentityFingerprints(ctx context.Context, policy string) ([]string
 		return nil, fmt.Errorf("unsupported security identity policy %q", policy)
 	}
 	command := macSecurityCommandContextFn(ctx, "/usr/bin/security", "find-identity", "-v", "-p", policy)
-	stdout := &macBoundedCapture{limit: macSecurityOutputMaxBytes}
-	stderr := &macBoundedCapture{limit: macSecurityOutputMaxBytes}
+	stdout := boundedio.NewBuffer(macSecurityOutputMaxBytes)
+	stderr := boundedio.NewBuffer(macSecurityOutputMaxBytes)
 	command.Stdout = stdout
 	command.Stderr = stderr
 	if err := macSecurityRunCommandFn(command); err != nil {
@@ -842,7 +776,7 @@ func installedIdentityFingerprints(ctx context.Context, policy string) ([]string
 		}
 		return nil, fmt.Errorf("security find-identity -p %s failed: %w: %s", policy, err, strings.TrimSpace(stderr.String()))
 	}
-	if stdout.overflow || stderr.overflow {
+	if stdout.Truncated() || stderr.Truncated() {
 		return nil, fmt.Errorf("security find-identity -p %s output exceeded the %d-byte limit", policy, macSecurityOutputMaxBytes)
 	}
 	return parseInstalledIdentityFingerprints(stdout.Bytes())

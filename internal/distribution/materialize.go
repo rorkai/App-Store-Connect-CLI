@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -242,7 +243,7 @@ func copyZipMemberToNewFileContextWithMode(ctx context.Context, root *os.Root, n
 	if err != nil {
 		return err
 	}
-	written, copyErr := copyWithContext(ctx, file, io.LimitReader(reader, limit+1), nil)
+	written, copyErr := boundedio.CopyContext(ctx, file, io.LimitReader(reader, limit+1), nil)
 	chmodErr := file.Chmod(mode)
 	closeErr := file.Close()
 	if copyErr != nil {

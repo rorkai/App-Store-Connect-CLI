@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -89,7 +90,7 @@ func snapshotValidationArtifact(ctx context.Context, source *os.File, size int64
 	}
 
 	copiedHash := sha256.New()
-	written, err := copyValidationSnapshotWithContext(ctx, io.MultiWriter(snapshot, copiedHash), io.NewSectionReader(source, 0, size))
+	written, err := boundedio.CopyContext(ctx, io.MultiWriter(snapshot, copiedHash), io.NewSectionReader(source, 0, size), nil)
 	if err != nil {
 		cleanup()
 		return "", nil, fmt.Errorf("copy validation snapshot: %w", err)
@@ -102,7 +103,7 @@ func snapshotValidationArtifact(ctx context.Context, source *os.File, size int64
 		afterValidationSnapshotCopyForTest()
 	}
 	verifiedHash := sha256.New()
-	verified, err := copyValidationSnapshotWithContext(ctx, verifiedHash, io.NewSectionReader(source, 0, size))
+	verified, err := boundedio.CopyContext(ctx, verifiedHash, io.NewSectionReader(source, 0, size), nil)
 	if err != nil {
 		cleanup()
 		return "", nil, fmt.Errorf("verify validation source after snapshot: %w", err)
@@ -151,34 +152,4 @@ func snapshotValidationArtifact(ctx context.Context, source *os.File, size int64
 	}
 
 	return snapshotPath, cleanup, nil
-}
-
-func copyValidationSnapshotWithContext(ctx context.Context, destination io.Writer, source io.Reader) (int64, error) {
-	buffer := make([]byte, 64<<10)
-	var written int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return written, err
-		}
-		read, readErr := source.Read(buffer)
-		if read > 0 {
-			if err := ctx.Err(); err != nil {
-				return written, err
-			}
-			count, writeErr := destination.Write(buffer[:read])
-			written += int64(count)
-			if writeErr != nil {
-				return written, writeErr
-			}
-			if count != read {
-				return written, io.ErrShortWrite
-			}
-		}
-		if readErr != nil {
-			if readErr == io.EOF {
-				return written, nil
-			}
-			return written, readErr
-		}
-	}
 }

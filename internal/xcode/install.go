@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/distribution"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
@@ -170,9 +171,9 @@ func (processInstallDeviceRunner) ResolveDevicectl(ctx context.Context, environm
 	command := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "devicectl")
 	command.Env = environment
 	command.Stdin = nil
-	stdout := &limitedInstallBuffer{limit: installDiagnosticLimit}
+	stdout := boundedio.NewBuffer(installDiagnosticLimit)
 	command.Stdout = stdout
-	command.Stderr = &limitedInstallBuffer{limit: installDiagnosticLimit}
+	command.Stderr = boundedio.NewBuffer(installDiagnosticLimit)
 	if err := runXcodeCommand(command); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return "", contextErr
@@ -197,30 +198,9 @@ func (processInstallDeviceRunner) Run(ctx context.Context, pathValue string, arg
 	command := exec.CommandContext(ctx, pathValue, args...)
 	command.Env = environment
 	command.Stdin = nil
-	command.Stdout = &limitedInstallBuffer{limit: installDiagnosticLimit}
-	command.Stderr = &limitedInstallBuffer{limit: installDiagnosticLimit}
+	command.Stdout = boundedio.NewBuffer(installDiagnosticLimit)
+	command.Stderr = boundedio.NewBuffer(installDiagnosticLimit)
 	return runXcodeCommand(command)
-}
-
-type limitedInstallBuffer struct {
-	buffer bytes.Buffer
-	limit  int
-}
-
-func (b *limitedInstallBuffer) Write(data []byte) (int, error) {
-	written := len(data)
-	remaining := b.limit - b.buffer.Len()
-	if remaining > 0 {
-		if len(data) > remaining {
-			data = data[:remaining]
-		}
-		_, _ = b.buffer.Write(data)
-	}
-	return written, nil
-}
-
-func (b *limitedInstallBuffer) String() string {
-	return b.buffer.String()
 }
 
 // Install validates, materializes, installs, and verifies one IPA on one exact

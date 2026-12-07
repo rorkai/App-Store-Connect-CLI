@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"howett.net/plist"
 )
@@ -225,7 +226,7 @@ func LoadPreparedBundleContext(ctx context.Context, root rootfs.Root, now time.T
 		return nil, fmt.Errorf("payload/app.ipa exceeds %d bytes", MaxIPABytes)
 	}
 	digest := sha256.New()
-	written, err := copyWithContext(ctx, digest, io.LimitReader(ipa, MaxIPABytes+1), nil)
+	written, err := boundedio.CopyContext(ctx, digest, io.LimitReader(ipa, MaxIPABytes+1), nil)
 	if err != nil {
 		return nil, fmt.Errorf("hash payload/app.ipa: %w", err)
 	}
