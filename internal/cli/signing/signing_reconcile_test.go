@@ -728,6 +728,65 @@ func TestGetAllBundleIDCapabilitiesUsesLiveUnparameterizedFirstPage(t *testing.T
 	}
 }
 
+func TestReconcileFetchersRejectRepeatedNextURL(t *testing.T) {
+	tests := []struct {
+		name  string
+		path  string
+		fetch func(context.Context, *asc.Client) error
+	}{
+		{"devices", "/v1/devices", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllReconcileDevices(ctx, client)
+			return err
+		}},
+		{"certificates", "/v1/certificates", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllReconcileCertificates(ctx, client)
+			return err
+		}},
+		{"bundle ID capabilities", "/v1/bundleIds/bundle-1/bundleIdCapabilities", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllBundleIDCapabilities(ctx, client, "bundle-1")
+			return err
+		}},
+		{"bundle IDs", "/v1/bundleIds", func(ctx context.Context, client *asc.Client) error {
+			_, err := findExactReconcileBundleID(ctx, client, "com.example.app")
+			return err
+		}},
+		{"bundle profiles", "/v1/bundleIds/bundle-1/profiles", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllBundleProfiles(ctx, client, "bundle-1")
+			return err
+		}},
+		{"profile certificates", "/v1/profiles/profile-1/certificates", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllProfileCertificateIDs(ctx, client, "profile-1")
+			return err
+		}},
+		{"profile devices", "/v1/profiles/profile-1/devices", func(ctx context.Context, client *asc.Client) error {
+			_, err := getAllProfileDeviceIDs(ctx, client, "profile-1")
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			client := newSigningFetchTestClient(t, func(request *http.Request) *http.Response {
+				calls++
+				if request.URL.Path != tt.path {
+					t.Fatalf("request path = %q, want %q", request.URL.Path, tt.path)
+				}
+				if calls > 2 {
+					return signingFetchJSONResponse(http.StatusBadRequest, `{"errors":[{"status":"400","detail":"test stop"}]}`)
+				}
+				return signingFetchJSONResponse(http.StatusOK, `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com`+tt.path+`?cursor=repeat"}}`)
+			})
+			err := tt.fetch(context.Background(), client)
+			if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
+				t.Fatalf("fetch error = %v, want ErrRepeatedPaginationURL", err)
+			}
+			if calls != 2 {
+				t.Fatalf("requests = %d, want 2 (the repeated next URL must not be refetched)", calls)
+			}
+		})
+	}
+}
+
 func TestPreflightSigningApplyFindsLaterTargetBlockerBeforeMutation(t *testing.T) {
 	devices, err := decodeSigningDevicesFile([]byte(`{"schemaVersion":1,"devices":[{"name":"Phone","udid":"SECRET-UDID","platform":"IOS"}]}`))
 	if err != nil {
