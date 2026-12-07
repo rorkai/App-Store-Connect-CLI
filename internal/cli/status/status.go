@@ -535,16 +535,16 @@ func parseInclude(value string) (includeSet, error) {
 
 func collectDashboard(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, watchMode bool) (*dashboardResponse, error) {
 	resp := &dashboardResponse{}
+	var appResp *asc.AppResponse
+	var appErr error
+	appDone := make(chan struct{})
 	if includes.app {
-		appResp, err := client.GetApp(ctx, appID)
-		if err != nil {
-			return nil, err
-		}
-		resp.App = &statusApp{
-			ID:       appResp.Data.ID,
-			BundleID: appResp.Data.Attributes.BundleID,
-			Name:     appResp.Data.Attributes.Name,
-		}
+		go func() {
+			defer close(appDone)
+			appResp, appErr = client.GetApp(ctx, appID)
+		}()
+	} else {
+		close(appDone)
 	}
 
 	if includes.links {
@@ -582,8 +582,20 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 		})
 	}
 
-	if err := runTasks(tasks, 3); err != nil {
-		return nil, err
+	tasksErr := runTasks(tasks, 3)
+	<-appDone
+	if appErr != nil {
+		return nil, appErr
+	}
+	if tasksErr != nil {
+		return nil, tasksErr
+	}
+	if appResp != nil {
+		resp.App = &statusApp{
+			ID:       appResp.Data.ID,
+			BundleID: appResp.Data.Attributes.BundleID,
+			Name:     appResp.Data.Attributes.Name,
+		}
 	}
 	resp.Summary = buildStatusSummary(resp)
 	resp.Summary.NextCommands = resolveNextCommands(resp, appID, platform)
