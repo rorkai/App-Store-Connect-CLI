@@ -18,7 +18,7 @@ func TestSearchCommandsStreamingFields(t *testing.T) {
 			LongHelp:    "eXAMPLES:\n\n  asc cities --İndex files\n\neXAMPLES:\n  asc cities --not-an-example",
 			Subcommands: []*ffcli.Command{{Name: "beta--reports"}},
 		},
-		{Name: "tools", ShortHelp: "Dork Cork"},
+		{Name: "tools", ShortHelp: "Dork\x11Cork"},
 	}
 	for _, tc := range []struct {
 		query, command string

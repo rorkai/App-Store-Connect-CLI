@@ -495,13 +495,13 @@ func (s *streamingSearch) scan(text string, field fieldMask, dst []streamTermMat
 		}
 	}
 	for i := 0; i < len(text); {
-		if !isTokenStartByte(text[i] | 0x20) {
+		if !isFoldableTokenByte(text[i]) {
 			i++
 			continue
 		}
 		start := i
 		caseBit := byte(0x20)
-		for i < len(text) && (isTokenStartByte(text[i]|0x20) || text[i] == '-') {
+		for i < len(text) && (isFoldableTokenByte(text[i]) || text[i] == '-') {
 			caseBit &= text[i]
 			i++
 		}
@@ -1484,6 +1484,10 @@ func lowercaseForTokenScan(text string) string {
 
 func isTokenStartByte(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+func isFoldableTokenByte(b byte) bool {
+	return isTokenStartByte(b) || (b >= 'A' && b <= 'Z')
 }
 
 func scanUniqueTokens(out []string, text string, seen map[string]struct{}) []string {
