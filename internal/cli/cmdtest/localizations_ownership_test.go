@@ -63,11 +63,13 @@ func TestAppInfoLocalizationDirectUpdateChecksSelectedApp(t *testing.T) {
 	tests := []struct {
 		name      string
 		app       string
+		flagApp   string
 		mode      string
 		wantError string
 		wantPatch bool
 	}{
 		{name: "matching selected app", app: "100000001", mode: "matching", wantPatch: true},
+		{name: "--app overrides ASC_APP_ID", app: "100000002", flagApp: "100000001", mode: "matching", wantPatch: true},
 		{name: "localization wrong type", app: "100000001", mode: "localization-wrong-type", wantError: "expected resource type"},
 		{name: "localization wrong ID", app: "100000001", mode: "localization-wrong-id", wantError: "expected app info localization"},
 		{name: "app info wrong type", app: "100000001", mode: "app-info-wrong-type", wantError: "expected app info resource type"},
@@ -121,6 +123,9 @@ func TestAppInfoLocalizationDirectUpdateChecksSelectedApp(t *testing.T) {
 				}
 			})
 			args := []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--name", "Updated", "--output", "json"}
+			if tt.flagApp != "" {
+				args = append(args, "--app", tt.flagApp)
+			}
 			var code int
 			stdout, stderr := captureOutput(t, func() { code = cmd.Run(args, "test") })
 			if tt.wantError != "" {

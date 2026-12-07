@@ -140,8 +140,8 @@ func localizationVersionID(ctx context.Context, client *asc.Client, localization
 	return relationshipID(response.Data.Relationships, "appStoreVersion"), nil
 }
 
-func verifyVersionLocalizationOwner(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID string) error {
-	appSelector := d.ResolveAppSelector("")
+func verifyVersionLocalizationOwner(ctx context.Context, d *shared.Deps, client *asc.Client, appID, localizationID string) error {
+	appSelector := d.ResolveAppSelector(appID)
 	if appSelector.Value == "" {
 		return nil
 	}

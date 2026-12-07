@@ -62,8 +62,9 @@ Connect.
 
 For version localizations, --version accepts a version ID, or a version string
 such as 1.2.3 with --app (or ASC_APP_ID). Use --platform when the string exists
-on multiple platforms. With a version ID, the app selected by --app,
-ASC_APP_ID, or the CLI config must own that version before updating.
+on multiple platforms. With a version ID or --id, the app selected by --app,
+ASC_APP_ID, or the CLI config must own the record before updating; pass --app
+to override ASC_APP_ID.
 
 Pass the exact locale value already stored in App Store Connect. Common accepted
 forms include en-US, de-DE, ja, ar-SA, zh-Hans, and zh-Hant.
@@ -101,8 +102,8 @@ At least one field flag must be provided.`,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationIDValue := strings.TrimSpace(*localizationID)
-			if conflicting := idSelectorConflict(fs, localizationIDValue, *versionID, *appID, *appInfoID, *locale); conflicting != "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --id cannot be combined with --version, --app, --app-info, --locale, or --platform")
+			if conflicting := idSelectorConflict(fs, localizationIDValue, *versionID, *appInfoID, *locale); conflicting != "" {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --id cannot be combined with --version, --app-info, --locale, or --platform")
 				fmt.Fprintln(d.IO.ErrOut, "A localization ID names the record on its own. Either drop the other selectors:")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --type app-info --id APP_INFO_LOCALIZATION_ID --name TEXT")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --id VERSION_LOCALIZATION_ID --description TEXT")
@@ -288,13 +289,12 @@ func emptyClearableFlagError(d *shared.Deps, fs *flag.FlagSet, normalizedType st
 }
 
 // idSelectorConflict returns the first parent selector passed with --id.
-func idSelectorConflict(fs *flag.FlagSet, localizationID, versionID, appID, appInfoID, locale string) string {
+func idSelectorConflict(fs *flag.FlagSet, localizationID, versionID, appInfoID, locale string) string {
 	if localizationID == "" {
 		return ""
 	}
 	for _, selector := range []struct{ flag, value string }{
 		{"--version", versionID},
-		{"--app", appID},
 		{"--app-info", appInfoID},
 		{"--locale", locale},
 	} {
@@ -605,7 +605,7 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		if localizationID == "" {
 			return fmt.Errorf("localizations update: no existing localization found for locale %q", p.locale)
 		}
-	} else if err := verifyVersionLocalizationOwner(requestCtx, d, client, localizationID); err != nil {
+	} else if err := verifyVersionLocalizationOwner(requestCtx, d, client, p.appID, localizationID); err != nil {
 		return fmt.Errorf("localizations update: %w", err)
 	}
 

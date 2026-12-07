@@ -184,7 +184,6 @@ func TestLocalizationsUpdateResourceIDRejectsDiscoverySelectorsBeforeAuth(t *tes
 		{"--id", "loc-1", "--version", "ver-1", "--description", "Updated"},
 		{"--id", "loc-1", "--locale", "en-US", "--description", "Updated"},
 		{"--id", "loc-1", "--platform", "", "--description", "Updated"},
-		{"--type", "app-info", "--id", "loc-1", "--app", "123456789", "--name", "Updated"},
 		{"--type", "app-info", "--id", "loc-1", "--app-info", "info-1", "--name", "Updated"},
 	}
 
@@ -208,7 +207,7 @@ func TestLocalizationsUpdateResourceIDRejectsDiscoverySelectorsBeforeAuth(t *tes
 	}
 }
 
-// A localization ID names the record on its own, so --id with --app, --version,
+// A localization ID names the record on its own, so --id with --version,
 // --app-info, --locale or --platform is refused. The error must name both valid
 // forms, so an agent that probes with --app and --id fixes the call in one step.
 func TestLocalizationsUpdateIDWithSelectorsNamesTheValidForms(t *testing.T) {
@@ -217,7 +216,7 @@ func TestLocalizationsUpdateIDWithSelectorsNamesTheValidForms(t *testing.T) {
 	}))
 
 	_, stderr := captureOutput(t, func() {
-		code := cmd.Run([]string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--app", "123456789", "--name", "Updated"}, "1.2.3")
+		code := cmd.Run([]string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--app-info", "info-1", "--name", "Updated"}, "1.2.3")
 		if code != cmd.ExitUsage {
 			t.Fatalf("expected exit code %d, got %d", cmd.ExitUsage, code)
 		}
@@ -800,6 +799,7 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 		name                 string
 		useConfig            bool
 		selectedApp          string
+		flagApp              string
 		versionApp           string
 		localizationResponse string
 		wantError            string
@@ -808,6 +808,7 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 	}{
 		{name: "ASC_APP_ID mismatch", versionApp: "9876543210", wantError: `belongs to app "9876543210", not "1234567890"`},
 		{name: "ASC_APP_ID match", versionApp: "1234567890"},
+		{name: "--app overrides ASC_APP_ID", flagApp: "9876543210", versionApp: "9876543210"},
 		{name: "ASC_APP_ID configured bundle miss does not use name", selectedApp: "com.example.missing", wantError: `no app found for bundle ID "com.example.missing" (exact match required)`, wantCode: cmd.ExitNotFound, wantRequests: 1},
 		{name: "stored config match", useConfig: true, versionApp: "1234567890"},
 		{name: "wrong localization type", localizationResponse: `{"data":{"type":"appInfoLocalizations","id":"loc-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}}`, wantError: `expected resource type "appStoreVersionLocalizations"`, wantRequests: 1},
@@ -866,7 +867,11 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 			})
 			var code int
 			stdout, stderr := captureOutput(t, func() {
-				code = cmd.Run([]string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--output", "json"}, "test")
+				args := []string{"localizations", "update", "--id", "loc-1", "--description", "Updated", "--output", "json"}
+				if test.flagApp != "" {
+					args = append(args, "--app", test.flagApp)
+				}
+				code = cmd.Run(args, "test")
 			})
 			if test.wantError != "" {
 				if code != cmp.Or(test.wantCode, cmd.ExitError) || stdout != "" || !strings.Contains(stderr, test.wantError) {
