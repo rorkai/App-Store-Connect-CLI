@@ -46,14 +46,7 @@ func retryReadWithFreshTimeout[T any](ctx context.Context, timeout func(context.
 }
 
 func readRetryDelay(opts asc.RetryOptions, attempt int) time.Duration {
-	delay := opts.BaseDelay
-	if attempt > 0 && attempt < 31 {
-		delay *= time.Duration(1 << attempt)
-	}
-	if opts.MaxDelay > 0 && (delay > opts.MaxDelay || delay <= 0) {
-		return opts.MaxDelay
-	}
-	return delay
+	return asc.BackoffDelay(opts.BaseDelay, opts.MaxDelay, attempt)
 }
 
 func sleepForReadRetry(ctx context.Context, after func(time.Duration) <-chan time.Time, delay time.Duration) error {

@@ -420,6 +420,15 @@ func ResolveRetryOptions() RetryOptions {
 	return opts
 }
 
+// BackoffDelay returns base doubled retry times, capped at maxDelay before
+// shifting so the delay cannot overflow.
+func BackoffDelay(base, maxDelay time.Duration, retry int) time.Duration {
+	if retry < 63 && base <= maxDelay>>retry {
+		return base << retry
+	}
+	return maxDelay
+}
+
 // WithRetry executes a function with retry logic for rate limiting.
 // It uses exponential backoff with jitter and respects Retry-After headers.
 func WithRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptions) (T, error) {
@@ -487,12 +496,7 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 
 		switch {
 		case delay <= 0:
-			// Exponential backoff with jitter, capped at MaxDelay before
-			// shifting so the delay cannot overflow.
-			expDelay := opts.MaxDelay
-			if retryCount < 63 && opts.BaseDelay <= opts.MaxDelay>>retryCount {
-				expDelay = opts.BaseDelay << retryCount
-			}
+			expDelay := BackoffDelay(opts.BaseDelay, opts.MaxDelay, retryCount)
 			// Add jitter: ±25% of the delay
 			jitter := float64(expDelay) * 0.25 * (2*rand.Float64() - 1)
 			delay = expDelay + time.Duration(jitter)
