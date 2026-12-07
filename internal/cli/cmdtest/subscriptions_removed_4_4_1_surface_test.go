@@ -41,16 +41,10 @@ func TestSubscriptionsRemoved441CommandsAreUnknown(t *testing.T) {
 			wantHelp: "asc subscriptions --help",
 		},
 		{
-			name:     "groups localizations list",
-			args:     []string{"subscriptions", "groups", "localizations", "list", "--group-id", "GROUP_ID"},
-			wantErr:  "Error: unknown command `asc subscriptions groups localizations`",
-			wantHelp: "asc subscriptions groups --help",
-		},
-		{
 			name:     "groups localizations sync",
 			args:     []string{"subscriptions", "groups", "localizations", "sync", "--group-id", "GROUP_ID", "--file", "./localizations.json"},
-			wantErr:  "Error: unknown command `asc subscriptions groups localizations`",
-			wantHelp: "asc subscriptions groups --help",
+			wantErr:  "Error: unknown command `asc subscriptions groups versions localizations sync`",
+			wantHelp: "asc subscriptions groups versions localizations --help",
 		},
 		{
 			name:     "review submit",

@@ -26,6 +26,8 @@ func newIAPVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions localizations list", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
+	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name; lists its newest version's localizations")
+	appID := addIAPLookupAppFlag(fs)
 	include := fs.String("include", "", "Include relationship: version")
 	localizationFields := fs.String("localization-fields", "", "fields[inAppPurchaseLocalizations] (comma-separated)")
 	versionFields := fs.String("version-fields", "", "fields[inAppPurchaseVersions] (comma-separated)")
@@ -34,13 +36,28 @@ func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "list", ShortUsage: `asc iap versions localizations list --version-id "VERSION_ID" [flags]`, ShortHelp: "List localizations for an IAP version.", LongHelp: "List localizations for an IAP version.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "list", ShortUsage: `asc iap versions localizations list [flags]`, ShortHelp: "List localizations for an IAP version.",
+		LongHelp: `List localizations for an IAP version.
+
+Pass --iap-id to list the localizations of the in-app purchase's newest
+version: the draft being edited when there is one, else the live version.
+
+Examples:
+  asc iap versions localizations list --version-id "VERSION_ID"
+  asc iap versions localizations list --iap-id "IAP_ID"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "iap versions localizations list", 200, "limit", "include", "localization-fields", "version-fields"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "iap versions localizations list", 200, "iap-id", "app", "limit", "include", "localization-fields", "version-fields"); err != nil {
 				return err
 			}
 			id := strings.TrimSpace(*versionID)
-			if id == "" && strings.TrimSpace(*next) == "" {
+			iap := strings.TrimSpace(*iapID)
+			if id != "" && iap != "" {
+				return d.UsageError("--version-id and --iap-id are mutually exclusive")
+			}
+			if iap == "" && shared.FlagProvided(fs, "app") {
+				return d.UsageError("--app requires --iap-id")
+			}
+			if id == "" && iap == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--version-id")
 			}
 			includes, err := shared.NormalizeSelection(*include, []string{"version"}, "--include")
@@ -58,6 +75,12 @@ func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions localizations list: %w", err)
+			}
+			if iap != "" {
+				id, err = resolveNewestIAPVersionID(ctx, d, client, *appID, iap)
+				if err != nil {
+					return fmt.Errorf("iap versions localizations list: %w", err)
+				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
@@ -93,14 +116,18 @@ func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions localizations create", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
+	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name; creates on its newest version")
+	appID := addIAPLookupAppFlag(fs)
 	name := fs.String("name", "", "Localization name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
 	description := fs.String("description", "", "Description")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.",
+		Name: "create", ShortUsage: `asc iap versions localizations create [flags]`, ShortHelp: "Create a localization for an IAP version.",
 		LongHelp: `Create a localization for an IAP version.
+
+Pass --iap-id to target the in-app purchase's newest version.
 
 --if-exists controls what happens when App Store Connect answers 409 because
 the locale already exists on that version. fail (default) returns the error.
@@ -108,10 +135,18 @@ skip reads the existing localization back, prints it unchanged, and exits 0.
 Any other 409 keeps failing.
 
 Examples:
-  asc iap versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Pro"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+  asc iap versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Pro"
+  asc iap versions localizations create --iap-id "IAP_ID" --locale "en-US" --name "Pro"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
-			if vid == "" {
+			iap := strings.TrimSpace(*iapID)
+			if vid != "" && iap != "" {
+				return d.UsageError("--version-id and --iap-id are mutually exclusive")
+			}
+			if iap == "" && shared.FlagProvided(fs, "app") {
+				return d.UsageError("--app requires --iap-id")
+			}
+			if vid == "" && iap == "" {
 				return d.RequiredFlag("--version-id")
 			}
 			nameValue := strings.TrimSpace(*name)
@@ -129,6 +164,12 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions localizations create: %w", err)
+			}
+			if iap != "" {
+				vid, err = resolveNewestIAPVersionID(ctx, d, client, *appID, iap)
+				if err != nil {
+					return fmt.Errorf("iap versions localizations create: %w", err)
+				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
@@ -329,4 +370,33 @@ func findIAPVersionLocalization(ctx context.Context, client *asc.Client, version
 		}
 	}
 	return "", false, nil
+}
+
+func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, appValue, selector string) (string, error) {
+	iapID, err := resolveIAPLookupIDWithTimeout(ctx, d, client, appValue, selector)
+	if err != nil {
+		return "", err
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	resp, err := client.GetInAppPurchaseVersions(requestCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch versions: %w", err)
+	}
+	aggregated, err := asc.PaginateAll(requestCtx, resp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetInAppPurchaseVersions(pageCtx, iapID, asc.WithIAPVersionsNextURL(nextURL))
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch versions: %w", err)
+	}
+	newestID, newest := "", -1
+	for _, version := range aggregated.(*asc.InAppPurchaseVersionsResponse).Data {
+		if id := strings.TrimSpace(version.ID); id != "" && version.Attributes.Version > newest {
+			newestID, newest = id, version.Attributes.Version
+		}
+	}
+	if newestID == "" {
+		return "", shared.WithDiagnostic(fmt.Errorf("in-app purchase %s has no versions; create one with: asc iap versions create --iap-id %q", iapID, iapID), shared.DiagnosticResourceNotFound, "--iap-id")
+	}
+	return newestID, nil
 }

@@ -183,3 +183,59 @@ func TestSubscriptionGroupVersionLocalizationUpdateSendsExplicitNull(t *testing.
 		t.Fatalf("unexpected stderr: %s", stderr)
 	}
 }
+
+func TestSubscriptionGroupVersionLocalizationsResolveNewestByGroupID(t *testing.T) {
+	var hitLocalizationsPath string
+	client := useSubscriptionGroupVersionTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/versions":
+			_, _ = io.WriteString(w, `{"data":[{"type":"subscriptionGroupVersions","id":"ver-1","attributes":{"version":1}},{"type":"subscriptionGroupVersions","id":"ver-2","attributes":{"version":2}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroupVersions/ver-2/localizations":
+			hitLocalizationsPath = req.URL.Path
+			_, _ = io.WriteString(w, `{"data":[{"type":"subscriptionGroupLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US"}}]}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	})
+
+	stdout, stderr, err := runRootWithDeps(t, client, "subscriptions", "groups", "versions", "localizations", "list", "--group-id", "group-1", "--output", "json")
+	if err != nil {
+		t.Fatalf("unexpected err: %v (stderr: %s)", err, stderr)
+	}
+	if hitLocalizationsPath != "/v1/subscriptionGroupVersions/ver-2/localizations" {
+		t.Fatalf("hit path = %q, want newest version ver-2", hitLocalizationsPath)
+	}
+	if !strings.Contains(stdout, `"loc-1"`) {
+		t.Fatalf("unexpected stdout: %s", stdout)
+	}
+}
+
+func TestIAPVersionLocalizationsResolveNewestByIAPID(t *testing.T) {
+	var hitCreatePath string
+	client := useSubscriptionGroupVersionTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v2/inAppPurchases/6840041933/versions":
+			_, _ = io.WriteString(w, `{"data":[{"type":"inAppPurchaseVersions","id":"iapv-1","attributes":{"version":1}},{"type":"inAppPurchaseVersions","id":"iapv-3","attributes":{"version":3}}]}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v2/inAppPurchaseLocalizations":
+			body, _ := io.ReadAll(req.Body)
+			if !strings.Contains(string(body), `"id":"iapv-3"`) {
+				t.Fatalf("expected newest version iapv-3 in body: %s", body)
+			}
+			hitCreatePath = req.URL.Path
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"data":{"type":"inAppPurchaseLocalizations","id":"iaploc-1","attributes":{"name":"Coins","locale":"en-US"}}}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	})
+
+	stdout, stderr, err := runRootWithDeps(t, client, "iap", "versions", "localizations", "create", "--iap-id", "6840041933", "--name", "Coins", "--locale", "en-US", "--output", "json")
+	if err != nil {
+		t.Fatalf("unexpected err: %v (stderr: %s)", err, stderr)
+	}
+	if hitCreatePath != "/v2/inAppPurchaseLocalizations" || !strings.Contains(stdout, `"iaploc-1"`) {
+		t.Fatalf("unexpected result: path=%q stdout=%s", hitCreatePath, stdout)
+	}
+}
