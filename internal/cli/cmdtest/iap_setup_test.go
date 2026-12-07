@@ -2136,3 +2136,48 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 		t.Fatalf("expected verified new availability on the existing iap-1, got %s", stdout)
 	}
 }
+
+func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*iapSetupCatalogFake)
+		locale string
+	}{
+		{name: "reference name with trailing space", mutate: func(f *iapSetupCatalogFake) { f.iap.Name = "Coins " }, locale: "en-US"},
+		{name: "locale in different case", mutate: func(*iapSetupCatalogFake) {}, locale: "en-us"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			fake := &iapSetupCatalogFake{
+				t:             t,
+				iap:           &asc.InAppPurchaseV2Attributes{Name: "Coins", ProductID: "coins", InAppPurchaseType: "CONSUMABLE"},
+				versionID:     "ver-1",
+				localizations: []asc.InAppPurchaseLocalizationAttributes{{Locale: "en-US", Name: "Coins", Description: "A pile of coins"}},
+			}
+			tc.mutate(fake)
+			asctest.SwapDefaultTransport(t, fake)
+
+			stdout, stderr, err := runCommand(t, []string{
+				"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
+				"--locale", tc.locale, "--display-name", "Coins", "--description", "A pile of coins", "--output", "json",
+			})
+			if err != nil {
+				t.Fatalf("run error: %v\nstdout=%s\nstderr=%s", err, stdout, stderr)
+			}
+			if len(fake.writes) != 0 {
+				t.Fatalf("expected no writes, got %v", fake.writes)
+			}
+			var result struct {
+				iapSetupOutput
+				LocalizationID string `json:"localizationId"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+				t.Fatalf("parse setup result: %v\nstdout=%q", err, stdout)
+			}
+			if result.Status != "ok" || result.LocalizationID != "loc-1" {
+				t.Fatalf("expected ok reusing loc-1, got %s", stdout)
+			}
+		})
+	}
+}
