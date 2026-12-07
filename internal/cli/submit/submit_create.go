@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -435,16 +435,9 @@ func prepareReviewSubmission(
 	// version are inspected first, so the usual case reads one draft; an empty
 	// draft is kept as the fallback while the rest are inspected, because the
 	// appStoreVersionForReview link can be empty.
-	slices.SortStableFunc(submissions, func(a, b asc.ReviewSubmissionResource) int {
-		aLinked := reviewSubmissionAppStoreVersionID(&a) == targetVersionID
-		bLinked := reviewSubmissionAppStoreVersionID(&b) == targetVersionID
-		switch {
-		case aLinked && !bLinked:
-			return -1
-		case bLinked && !aLinked:
-			return 1
-		}
-		return 0
+	sort.SliceStable(submissions, func(i, j int) bool {
+		return reviewSubmissionAppStoreVersionID(&submissions[i]) == targetVersionID &&
+			reviewSubmissionAppStoreVersionID(&submissions[j]) != targetVersionID
 	})
 
 	reuseVerb := "Reusing existing"

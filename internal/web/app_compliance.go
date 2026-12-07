@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -386,7 +387,7 @@ func (c *Client) SetAppComplianceDeclaration(ctx context.Context, accountID, app
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("app compliance form for %q has no fields to answer", declaration.Requirement)
 	}
-	slices.SortStableFunc(fields, func(a, b appComplianceField) int { return int(a.role) - int(b.role) })
+	sort.SliceStable(fields, func(i, j int) bool { return fields[i].role < fields[j].role })
 	// A branch that never opened would save an answer without its evidence.
 	for role, given := range map[appComplianceFieldRole]bool{
 		appComplianceFieldProof:         declaration.Proof != nil,

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -135,8 +136,8 @@ func downloadAssets(ctx context.Context, d *shared.Deps, records []json.RawMessa
 	if err != nil {
 		return err
 	}
-	slices.SortFunc(assets, func(a, b cloudkitcore.RecordAsset) int {
-		return strings.Compare(a.RecordName+"/"+a.Field, b.RecordName+"/"+b.Field)
+	sort.Slice(assets, func(i, j int) bool {
+		return assets[i].RecordName+"/"+assets[i].Field < assets[j].RecordName+"/"+assets[j].Field
 	})
 	if len(assets) == 0 {
 		fmt.Fprintln(d.IO.ErrOut, "No assets to download.")

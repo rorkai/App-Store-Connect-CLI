@@ -13,7 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -506,7 +506,7 @@ func readTestCoverage(ctx context.Context, resultBundlePath string) (*Coverage, 
 		return nil, fmt.Errorf("result bundle has no code coverage data")
 	}
 	coverage.LineCoverage = float64(coverage.CoveredLines) / float64(coverage.ExecutableLines)
-	slices.SortFunc(coverage.Targets, func(a, b Coverage) int { return strings.Compare(a.Name, b.Name) })
+	sort.Slice(coverage.Targets, func(i, j int) bool { return coverage.Targets[i].Name < coverage.Targets[j].Name })
 	return &coverage, nil
 }
 

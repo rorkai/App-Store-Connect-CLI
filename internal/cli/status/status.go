@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -1219,8 +1220,8 @@ func selectLatestReviewSubmissionsByPlatform(submissions []asc.ReviewSubmissionR
 		selected = append(selected, submission)
 	}
 
-	slices.SortFunc(selected, func(a, b asc.ReviewSubmissionResource) int {
-		return strings.Compare(a.ID, b.ID)
+	sort.Slice(selected, func(i, j int) bool {
+		return selected[i].ID < selected[j].ID
 	})
 	return selected
 }
@@ -1290,12 +1291,13 @@ func selectBetaReviewSubmissionForLatestBuild(
 }
 
 func sortBetaReviewSubmissionsLatestFirst(submissions []asc.Resource[asc.BetaAppReviewSubmissionAttributes]) {
-	slices.SortFunc(submissions, func(first, second asc.Resource[asc.BetaAppReviewSubmissionAttributes]) int {
+	sort.Slice(submissions, func(i, j int) bool {
+		first, second := &submissions[i], &submissions[j]
 		dateOrder := shared.CompareRFC3339DateStrings(first.Attributes.SubmittedDate, second.Attributes.SubmittedDate)
 		if dateOrder != 0 {
-			return -dateOrder
+			return dateOrder > 0
 		}
-		return -strings.Compare(first.ID, second.ID)
+		return first.ID > second.ID
 	})
 }
 
