@@ -19,6 +19,7 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 	var (
 		nilUsage         []string
 		emptyName        []string
+		emptyShortUsage  []string
 		duplicateSubs    []string
 		emptyFlagUsage   []string
 		nonLongFormFlags []string
@@ -36,6 +37,9 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 		fullPath := strings.TrimSpace(path + " " + name)
 		if name == "" {
 			emptyName = append(emptyName, path)
+		}
+		if strings.TrimSpace(cmd.ShortUsage) == "" {
+			emptyShortUsage = append(emptyShortUsage, fullPath)
 		}
 
 		if cmd.UsageFunc == nil {
@@ -72,6 +76,9 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 	}
 	if len(emptyName) > 0 {
 		t.Errorf("commands with empty Name:\n%s", strings.Join(emptyName, "\n"))
+	}
+	if len(emptyShortUsage) > 0 {
+		t.Errorf("commands missing ShortUsage (%d):\n%s", len(emptyShortUsage), strings.Join(emptyShortUsage, "\n"))
 	}
 	if len(nilUsage) > 0 {
 		t.Errorf("commands missing UsageFunc (%d):\n%s", len(nilUsage), strings.Join(nilUsage, "\n"))
