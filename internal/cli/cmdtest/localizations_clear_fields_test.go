@@ -158,6 +158,26 @@ func TestLocalizationsUpdateRejectsClearFlagConflicts(t *testing.T) {
 			args:    []string{"--type", "app-info", "--id", "loc-1", "--subtitle", "", "--clear-subtitle"},
 			wantErr: "--subtitle and --clear-subtitle are mutually exclusive",
 		},
+		{
+			name:    "empty promotional text points to clear flag",
+			args:    []string{"--id", "loc-1", "--promotional-text", ""},
+			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
+		},
+		{
+			name:    "blank promotional text with another field points to clear flag",
+			args:    []string{"--id", "loc-1", "--description", "New", "--promotional-text", "  "},
+			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
+		},
+		{
+			name:    "empty subtitle points to clear flag",
+			args:    []string{"--type", "app-info", "--id", "loc-1", "--subtitle", ""},
+			wantErr: "localizations update: --subtitle is empty; to remove the subtitle, pass --clear-subtitle --confirm",
+		},
+		{
+			name:    "empty privacy policy URL points to clear flag",
+			args:    []string{"--type", "app-info", "--id", "loc-1", "--privacy-policy-url", ""},
+			wantErr: "localizations update: --privacy-policy-url is empty; to remove the privacy policy URL, pass --clear-privacy-policy-url --confirm",
+		},
 	}
 
 	for _, test := range tests {

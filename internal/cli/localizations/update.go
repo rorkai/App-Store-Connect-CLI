@@ -42,7 +42,7 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	description := fs.String("description", "", "App description (version)")
 	keywords := fs.String("keywords", "", "Search keywords (version)")
 	whatsNew := fs.String("whats-new", "", "What's new text (version)")
-	promotionalText := fs.String("promotional-text", "", "Promotional text (version)")
+	promotionalText := fs.String("promotional-text", "", "Promotional text (version); use --clear-promotional-text to remove it")
 	clearPromotionalText := fs.Bool("clear-promotional-text", false, "Clear the promotional text (version)")
 	supportURL := fs.String("support-url", "", "Support URL (version)")
 	marketingURL := fs.String("marketing-url", "", "Marketing URL (version)")
@@ -94,7 +94,7 @@ To clear optional listing text that App Store Connect models as nullable:
   asc localizations update --version "VERSION_ID" --locale "zh-Hans" --clear-promotional-text --confirm
 
 Each --clear-* flag rejects the matching set flag, and a clear flag alone is a
-valid update with --confirm. An empty or omitted set flag never clears a field.
+valid update with --confirm. An empty set flag is rejected and never clears a field.
 
 At least one field flag must be provided.`,
 		FlagSet:   fs,
@@ -225,22 +225,31 @@ At least one field flag must be provided.`,
 	}
 }
 
-// clearFlagRules pairs each clear flag with the set flag it excludes and the
-// localization type that supports it.
+// clearFlagRules pairs each clear flag with the set flag it excludes, the
+// field it clears, and the localization type that supports it.
 var clearFlagRules = []struct {
 	clearFlag          string
 	setFlag            string
+	fieldLabel         string
 	supportedLocType   string
 	supportedTypeLabel string
 }{
-	{clearFlag: "clear-subtitle", setFlag: "subtitle", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
-	{clearFlag: "clear-privacy-policy-url", setFlag: "privacy-policy-url", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
-	{clearFlag: "clear-promotional-text", setFlag: "promotional-text", supportedLocType: shared.LocalizationTypeVersion, supportedTypeLabel: "version"},
+	{clearFlag: "clear-subtitle", setFlag: "subtitle", fieldLabel: "subtitle", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
+	{clearFlag: "clear-privacy-policy-url", setFlag: "privacy-policy-url", fieldLabel: "privacy policy URL", supportedLocType: shared.LocalizationTypeAppInfo, supportedTypeLabel: "app-info"},
+	{clearFlag: "clear-promotional-text", setFlag: "promotional-text", fieldLabel: "promotional text", supportedLocType: shared.LocalizationTypeVersion, supportedTypeLabel: "version"},
 }
 
 func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
 	for _, rule := range clearFlagRules {
 		if !shared.FlagProvided(fs, rule.clearFlag) || fs.Lookup(rule.clearFlag).Value.String() != "true" {
+			if normalizedType == rule.supportedLocType && shared.FlagProvided(fs, rule.setFlag) && strings.TrimSpace(fs.Lookup(rule.setFlag).Value.String()) == "" {
+				return shared.WithDiagnostic(d.UsageErrorf(
+					"localizations update: --%s is empty; to remove the %s, pass --%s --confirm",
+					rule.setFlag,
+					rule.fieldLabel,
+					rule.clearFlag,
+				), shared.DiagnosticInvalidInput, "--"+rule.setFlag)
+			}
 			continue
 		}
 		if normalizedType != rule.supportedLocType {

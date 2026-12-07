@@ -361,6 +361,9 @@ Examples:
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
 				return d.UsageError("--version and --version-id are mutually exclusive")
 			}
+			if shared.FlagProvided(fs, "promotional-text") && strings.TrimSpace(*promotionalText) == "" {
+				return shared.WithDiagnostic(d.UsageError("--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm"), shared.DiagnosticInvalidInput, "--promotional-text")
+			}
 
 			appSelector := d.ResolveAppSelector(*appID)
 			resolvedAppID := appSelector.Value
