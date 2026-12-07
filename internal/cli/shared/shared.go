@@ -2158,6 +2158,12 @@ func validateNextURL(next string) error {
 	if err != nil {
 		return fmt.Errorf("--next must be a valid URL: %w", err)
 	}
+	if strings.Contains(next, "#") {
+		return fmt.Errorf("--next must not contain a fragment")
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("--next must not contain userinfo")
+	}
 	if parsed.Scheme != "https" || !asc.IsAPIHost(parsed.Host) {
 		return fmt.Errorf("--next must be an App Store Connect URL")
 	}

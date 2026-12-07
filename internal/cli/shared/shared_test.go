@@ -2523,3 +2523,44 @@ func TestContextWithoutTimeoutUnwrapsNestedSharedTimeouts(t *testing.T) {
 		t.Fatalf("expected parent cancellation to be preserved, got %v", baseCtx.Err())
 	}
 }
+
+func TestValidateNextURL_RejectsUserinfoAndFragments(t *testing.T) {
+	tests := []struct {
+		name    string
+		next    string
+		wantErr string
+	}{
+		{
+			name:    "userinfo",
+			next:    "https://user:pass@api.appstoreconnect.apple.com/v1/apps",
+			wantErr: "--next must not contain userinfo",
+		},
+		{
+			name:    "username only",
+			next:    "https://user@api.appstoreconnect.apple.com/v1/apps",
+			wantErr: "--next must not contain userinfo",
+		},
+		{
+			name:    "fragment",
+			next:    "https://api.appstoreconnect.apple.com/v1/apps#section",
+			wantErr: "--next must not contain a fragment",
+		},
+		{
+			name:    "empty trailing hash",
+			next:    "https://api.appstoreconnect.apple.com/v1/apps#",
+			wantErr: "--next must not contain a fragment",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateNextURL(tc.next)
+			if err == nil {
+				t.Fatalf("validateNextURL(%q) expected error %q, got nil", tc.next, tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("validateNextURL(%q) error = %q, want substring %q", tc.next, err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
