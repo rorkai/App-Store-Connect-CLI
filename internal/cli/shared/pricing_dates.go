@@ -1,11 +1,9 @@
 package shared
 
 import (
+	_ "embed"
 	"sync"
 	"time"
-	// Embed the IANA time zone database so US Pacific pricing dates work
-	// without system zoneinfo (Windows, minimal containers).
-	_ "time/tzdata"
 )
 
 // pricingTimeZone is the zone App Store Connect uses to decide "today" for
@@ -15,11 +13,21 @@ import (
 // boundaries at US Pacific midnight (see docs/API_NOTES.md).
 const pricingTimeZone = "America/Los_Angeles"
 
-// pricingLocation loads pricingTimeZone once. The time zone database is
-// embedded, so loading cannot fail at run time; the fixed UTC-8 fallback only
-// keeps a broken build from panicking.
+// americaLosAngeles is the IANA zone data for pricingTimeZone, copied from
+// Go's lib/time/zoneinfo.zip. It is used when the host has no time zone
+// database (Windows, minimal containers).
+//
+//go:embed america_los_angeles.tzif
+var americaLosAngeles []byte
+
+// pricingLocation loads pricingTimeZone once, preferring the host's time zone
+// database and falling back to the embedded copy. The fixed UTC-8 fallback
+// only keeps a broken build from panicking.
 var pricingLocation = sync.OnceValue(func() *time.Location {
-	location, err := time.LoadLocation(pricingTimeZone)
+	if location, err := time.LoadLocation(pricingTimeZone); err == nil {
+		return location
+	}
+	location, err := time.LoadLocationFromTZData(pricingTimeZone, americaLosAngeles)
 	if err != nil {
 		return time.FixedZone("PST", -8*60*60)
 	}
