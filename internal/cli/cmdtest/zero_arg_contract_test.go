@@ -101,8 +101,7 @@ var zeroArgRequests = map[string][]string{
 	"game-center matchmaking rule-sets list": {
 		"GET /v1/gameCenterMatchmakingRuleSets",
 	},
-	// Apple's create request has no required attribute, so the command
-	// creates an unnamed group when --reference-name is omitted.
+	// Known gap: writes with no input; requiring --reference-name needs a deprecation path.
 	"game-center groups create": {"POST /v1/gameCenterGroups"},
 }
 
@@ -196,6 +195,7 @@ func TestLeafCommandsWithoutFlagsKeepTheStreamContract(t *testing.T) {
 			}
 
 			if code != rootcmd.ExitSuccess {
+				// Stricter than error-handling.mdx's partial receipt on purpose: no flags means no work to report.
 				if stdout != "" {
 					t.Errorf("exit %d printed on stdout: %q", code, stdout)
 				}
