@@ -45,7 +45,8 @@ var commandPathAliases = map[string]map[string][]string{
 		"betagroups":  {"builds", "groups"},
 	},
 	"asc iap": {
-		"availability":  {"iap", "pricing", "availability"},
+		"availability": {"iap", "pricing", "availability"},
+		// v1 and v2 share the inAppPurchaseLocalizations resource type and IDs.
 		"localizations": {"iap", "versions", "localizations"},
 	},
 	"asc iap review-screenshots": {
@@ -65,6 +66,7 @@ var commandPathAliases = map[string]map[string][]string{
 		"review-screenshots": {"subscriptions", "review", "screenshots"},
 	},
 	"asc subscriptions groups": {
+		// v1 and v2 share the subscriptionGroupLocalizations resource type and IDs.
 		"localizations": {"subscriptions", "groups", "versions", "localizations"},
 	},
 	"asc subscriptions review screenshots": {

@@ -116,18 +116,14 @@ Examples:
 func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions localizations create", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
-	iapID := shared.BindResourceIDFlag(fs, "iap-id", "inAppPurchases", "In-app purchase ID, product ID, or exact current name; creates on its newest version")
-	appID := addIAPLookupAppFlag(fs)
 	name := fs.String("name", "", "Localization name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
 	description := fs.String("description", "", "Description")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "create", ShortUsage: `asc iap versions localizations create [flags]`, ShortHelp: "Create a localization for an IAP version.",
+		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.",
 		LongHelp: `Create a localization for an IAP version.
-
-Pass --iap-id to target the in-app purchase's newest version.
 
 --if-exists controls what happens when App Store Connect answers 409 because
 the locale already exists on that version. fail (default) returns the error.
@@ -135,18 +131,10 @@ skip reads the existing localization back, prints it unchanged, and exits 0.
 Any other 409 keeps failing.
 
 Examples:
-  asc iap versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Pro"
-  asc iap versions localizations create --iap-id "IAP_ID" --locale "en-US" --name "Pro"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+  asc iap versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Pro"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
-			iap := strings.TrimSpace(*iapID)
-			if vid != "" && iap != "" {
-				return d.UsageError("--version-id and --iap-id are mutually exclusive")
-			}
-			if iap == "" && shared.FlagProvided(fs, "app") {
-				return d.UsageError("--app requires --iap-id")
-			}
-			if vid == "" && iap == "" {
+			if vid == "" {
 				return d.RequiredFlag("--version-id")
 			}
 			nameValue := strings.TrimSpace(*name)
@@ -164,12 +152,6 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("iap versions localizations create: %w", err)
-			}
-			if iap != "" {
-				vid, err = resolveNewestIAPVersionID(ctx, d, client, *appID, iap)
-				if err != nil {
-					return fmt.Errorf("iap versions localizations create: %w", err)
-				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()

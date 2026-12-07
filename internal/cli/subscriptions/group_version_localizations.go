@@ -132,27 +132,16 @@ Examples:
 func newSubscriptionsGroupsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("groups versions localizations create", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionGroupVersions", "Subscription group version ID")
-	groupID := shared.BindResourceIDFlag(fs, "group-id", "subscriptionGroups", "Subscription group ID; creates on its newest version")
 	name := fs.String("name", "", "Localized name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
 	customAppName := fs.String("custom-app-name", "", "Custom app name")
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "create", ShortUsage: `asc subscriptions groups versions localizations create [flags]`, ShortHelp: "Create a localization for a subscription group version.",
-		LongHelp: `Create a localization for a subscription group version.
-
-Pass --group-id to target the group's newest version.
-
-Examples:
-  asc subscriptions groups versions localizations create --version-id "VERSION_ID" --name "Premium" --locale "en-US"
-  asc subscriptions groups versions localizations create --group-id "GROUP_ID" --name "Premium" --locale "en-US"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "create", ShortUsage: `asc subscriptions groups versions localizations create --version-id "VERSION_ID" --name "Premium" --locale "en-US"`, ShortHelp: "Create a localization for a subscription group version.",
+		LongHelp: "Create a localization for a subscription group version.\n\nExamples:\n  asc subscriptions groups versions localizations create --version-id \"VERSION_ID\" --name \"Premium\" --locale \"en-US\"", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			vid := strings.TrimSpace(*versionID)
-			group := strings.TrimSpace(*groupID)
-			if vid != "" && group != "" {
-				return d.UsageError("--version-id and --group-id are mutually exclusive")
-			}
-			if vid == "" && group == "" {
+			if vid == "" {
 				return d.RequiredFlag("--version-id")
 			}
 			nameValue := strings.TrimSpace(*name)
@@ -166,12 +155,6 @@ Examples:
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions localizations create: %w", err)
-			}
-			if group != "" {
-				vid, err = resolveNewestSubscriptionGroupVersionID(ctx, d, client, group)
-				if err != nil {
-					return fmt.Errorf("subscriptions groups versions localizations create: %w", err)
-				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
