@@ -128,7 +128,7 @@ func TestApplyWritePlansRejectsSymlink(t *testing.T) {
 		t.Skipf("symlink not supported: %v", err)
 	}
 
-	err := ApplyWritePlans([]WritePlan{
+	err := applyWritePlansInRoot(dir, []WritePlan{
 		{
 			Path:     link,
 			Contents: []byte(`{"name":"app"}`),
@@ -238,5 +238,69 @@ func TestValidateLocaleRejectsUnsupportedLocale(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("expected error to contain %q, got %v", want, err)
 		}
+	}
+}
+
+func TestApplyWritePlansInRootRejectsSymlinkedSubdir(t *testing.T) {
+	rootDir := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(rootDir, appInfoDirName)); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	err := applyWritePlansInRoot(rootDir, []WritePlan{
+		{
+			Path:     filepath.Join(rootDir, appInfoDirName, "en-US.json"),
+			Contents: []byte(`{"name":"app"}`),
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected symlink error for symlinked app-info subdir, got %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(outsideDir, "en-US.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected no write outside rootDir, stat err = %v", statErr)
+	}
+}
+
+func TestApplyWritePlansInRootWritesThroughInternalSymlinkedVersionDir(t *testing.T) {
+	rootDir := t.TempDir()
+	sharedDir := filepath.Join(rootDir, versionDirName, "1.9.0")
+	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error: %v", err)
+	}
+	if err := os.Symlink("1.9.0", filepath.Join(rootDir, versionDirName, "2.0.0")); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	err := applyWritePlansInRoot(rootDir, []WritePlan{
+		{
+			Path:     filepath.Join(rootDir, versionDirName, "2.0.0", "en-US.json"),
+			Contents: []byte(`{"description":"shared"}`),
+		},
+	})
+	if err != nil {
+		t.Fatalf("applyWritePlansInRoot() error: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(sharedDir, "en-US.json"))
+	if err != nil || string(data) != `{"description":"shared"}` {
+		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
+	}
+}
+
+func TestWriteFileInRootWritesThroughInternalSymlinkedReportsDir(t *testing.T) {
+	rootDir := t.TempDir()
+	archiveDir := filepath.Join(rootDir, "archive", "reports")
+	if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error: %v", err)
+	}
+	if err := os.Symlink(filepath.Join("archive", "reports"), filepath.Join(rootDir, "reports")); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	if err := writeFileInRoot(rootDir, filepath.Join("reports", "side-data.json"), []byte(`{}`)); err != nil {
+		t.Fatalf("writeFileInRoot() error: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(archiveDir, "side-data.json")); err != nil || string(data) != `{}` {
+		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
 	}
 }

@@ -188,7 +188,7 @@ func executeMetadataKeywordsImportWithState(d *shared.Deps, opts metadataKeyword
 		return keywordImportPayload{}, err
 	}
 	if !opts.DryRun && len(issues) == 0 {
-		if err := ApplyWritePlans(plans); err != nil {
+		if err := applyWritePlansInRoot(dirValue, plans); err != nil {
 			return keywordImportPayload{}, err
 		}
 	}
@@ -258,11 +258,21 @@ func maybeWriteMetadataKeywordSideDataReport(
 	if err != nil {
 		return "", 0, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", 0, err
-	}
-	if err := writeFileNoFollow(path, data); err != nil {
-		return "", 0, err
+	if strings.TrimSpace(reportFile) == "" {
+		relPath, err := filepath.Rel(strings.TrimSpace(dir), path)
+		if err != nil {
+			return "", 0, err
+		}
+		if err := writeFileInRoot(strings.TrimSpace(dir), relPath, data); err != nil {
+			return "", 0, err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", 0, err
+		}
+		if err := writeFileNoFollow(path, data); err != nil {
+			return "", 0, err
+		}
 	}
 	return path, len(records), nil
 }

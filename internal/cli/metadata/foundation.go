@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 const (
@@ -375,16 +376,45 @@ func BuildWritePlans(
 	return plans, nil
 }
 
-// ApplyWritePlans writes plans in deterministic order.
-func ApplyWritePlans(plans []WritePlan) error {
+func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
+	if len(plans) == 0 {
+		return nil
+	}
+	root, err := rootfs.New(rootDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+	root = root.AllowingInternalSymlinks()
+
 	sortedPlans := append([]WritePlan(nil), plans...)
 	sort.Slice(sortedPlans, func(i, j int) bool {
 		return sortedPlans[i].Path < sortedPlans[j].Path
 	})
 	for _, plan := range sortedPlans {
-		if err := writeFileNoFollow(plan.Path, plan.Contents); err != nil {
+		relPath, err := filepath.Rel(rootDir, plan.Path)
+		if err != nil {
 			return err
 		}
+		if err := root.WriteFile(relPath, plan.Contents, 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", plan.Path, err)
+		}
+	}
+	return nil
+}
+
+func writeFileInRoot(rootDir, relPath string, data []byte) error {
+	root, err := rootfs.New(rootDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+	if err := root.AllowingInternalSymlinks().WriteFile(relPath, data, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", filepath.Join(rootDir, relPath), err)
 	}
 	return nil
 }
