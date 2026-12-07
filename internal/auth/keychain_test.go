@@ -1748,6 +1748,40 @@ func TestGetCredentialsWithSourceUsesConfigWhenKeychainNeedsApprovalWithPromptsO
 	}
 }
 
+func TestGetCredentialsWithSourceKeepsPinnedDefaultWhenKeychainNeedsApproval(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	if err := config.SaveAt(filepath.Join(repo, ".asc", "config.json"), &config.Config{DefaultKeyName: "pinned"}); err != nil {
+		t.Fatalf("SaveAt(repo) error: %v", err)
+	}
+	globalPath, err := config.GlobalPath()
+	if err != nil {
+		t.Fatalf("GlobalPath() error: %v", err)
+	}
+	global := &config.Config{Keys: []config.Credential{{Name: "other", KeyID: "OTHERKEY", IssuerID: "ISS", PrivateKeyPath: "/tmp/AuthKey.p8"}}}
+	if err := config.SaveAt(globalPath, global); err != nil {
+		t.Fatalf("SaveAt(global) error: %v", err)
+	}
+	t.Chdir(repo)
+	previousKeyringOpener := keyringOpener
+	previousLegacyKeyringOpener := legacyKeyringOpener
+	t.Cleanup(func() {
+		keyringOpener = previousKeyringOpener
+		legacyKeyringOpener = previousLegacyKeyringOpener
+	})
+	keyringOpener = func() (keyring.Keyring, error) {
+		return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("pinned")}}, nil
+	}
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+
+	got, source, err := GetCredentialsWithSource("")
+	if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
+		t.Fatalf("GetCredentialsWithSource(\"\") = %+v, %q, %v; want the approval error, not another profile", got, source, err)
+	}
+}
+
 func TestStoreCredentials_TrimsKeychainProfileNameBeforeSelectingDefault(t *testing.T) {
 	newKr, _ := withSeparateKeyrings(t)
 	storeCredentialInKeyring(t, newKr, "  spaced  ", "OLDKEY", "OLDISSUER", "/tmp/OldAuthKey.p8")
