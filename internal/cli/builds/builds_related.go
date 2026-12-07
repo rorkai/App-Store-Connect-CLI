@@ -33,21 +33,28 @@ Examples:
 
 // newBuildsAppViewCommand returns the builds app view subcommand.
 func newBuildsAppViewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app view", flag.ExitOnError)
+	return newBuildsRelatedViewCommand(d, "app", "View the app for a build.", func(ctx context.Context, client *asc.Client, buildID string) (any, error) {
+		return client.GetBuildApp(ctx, buildID)
+	})
+}
+
+func newBuildsRelatedViewCommand(d *shared.Deps, name, shortHelp string, fetch func(ctx context.Context, client *asc.Client, buildID string) (any, error)) *ffcli.Command {
+	fs := d.NewFlagSet(name+" view", flag.ExitOnError)
 
 	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
 	shared.BindFlagAlias(fs, "id", "build-id")
 	output := d.BindOutputFlags(fs)
 
+	cmdPath := "builds " + name + " view"
 	return &ffcli.Command{
 		Name:       "view",
-		ShortUsage: "asc builds app view (--build-id BUILD_ID | --app APP --latest | --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION])",
-		ShortHelp:  "View the app for a build.",
-		LongHelp: `View the app for a build.
+		ShortUsage: "asc " + cmdPath + " (--build-id BUILD_ID | --app APP --latest | --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION])",
+		ShortHelp:  shortHelp,
+		LongHelp: fmt.Sprintf(`%[2]s
 
 Examples:
-  asc builds app view --build-id "BUILD_ID"
-  asc builds app view --app "123456789" --latest`,
+  asc %[1]s --build-id "BUILD_ID"
+  asc %[1]s --app "123456789" --latest`, cmdPath, shortHelp),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -57,7 +64,7 @@ Examples:
 
 			client, err := d.Client()
 			if err != nil {
-				return fmt.Errorf("builds app view: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
@@ -65,12 +72,12 @@ Examples:
 
 			buildID, err := selectors.resolveBuildID(requestCtx, client)
 			if err != nil {
-				return fmt.Errorf("builds app view: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			resp, err := client.GetBuildApp(requestCtx, buildID)
+			resp, err := fetch(requestCtx, client, buildID)
 			if err != nil {
-				return fmt.Errorf("builds app view: failed to fetch: %w", err)
+				return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -98,49 +105,9 @@ Examples:
 
 // newBuildsPreReleaseVersionViewCommand returns the pre-release-version view subcommand.
 func newBuildsPreReleaseVersionViewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pre-release-version view", flag.ExitOnError)
-
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
-	shared.BindFlagAlias(fs, "id", "build-id")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "view",
-		ShortUsage: "asc builds pre-release-version view (--build-id BUILD_ID | --app APP --latest | --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION])",
-		ShortHelp:  "View the pre-release version for a build.",
-		LongHelp: `View the pre-release version for a build.
-
-Examples:
-  asc builds pre-release-version view --build-id "BUILD_ID"
-  asc builds pre-release-version view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := selectors.validate(); err != nil {
-				return err
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("builds pre-release-version view: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			buildID, err := selectors.resolveBuildID(requestCtx, client)
-			if err != nil {
-				return fmt.Errorf("builds pre-release-version view: %w", err)
-			}
-
-			resp, err := client.GetBuildPreReleaseVersion(requestCtx, buildID)
-			if err != nil {
-				return fmt.Errorf("builds pre-release-version view: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
-		},
-	}
+	return newBuildsRelatedViewCommand(d, "pre-release-version", "View the pre-release version for a build.", func(ctx context.Context, client *asc.Client, buildID string) (any, error) {
+		return client.GetBuildPreReleaseVersion(ctx, buildID)
+	})
 }
 
 // newBuildsIconsCommand returns the builds icons command group.
@@ -298,47 +265,7 @@ Examples:
 
 // newBuildsBuildBetaDetailViewCommand returns the build-beta-detail view subcommand.
 func newBuildsBuildBetaDetailViewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("build-beta-detail view", flag.ExitOnError)
-
-	selectors := bindBuildSelectorFlags(d, fs, buildSelectorFlagOptions{})
-	shared.BindFlagAlias(fs, "id", "build-id")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "view",
-		ShortUsage: "asc builds build-beta-detail view (--build-id BUILD_ID | --app APP --latest | --app APP --build-number BUILD_NUMBER --platform PLATFORM [--version VERSION])",
-		ShortHelp:  "View build beta detail for a build.",
-		LongHelp: `View build beta detail for a build.
-
-Examples:
-  asc builds build-beta-detail view --build-id "BUILD_ID"
-  asc builds build-beta-detail view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := selectors.validate(); err != nil {
-				return err
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("builds build-beta-detail view: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			buildID, err := selectors.resolveBuildID(requestCtx, client)
-			if err != nil {
-				return fmt.Errorf("builds build-beta-detail view: %w", err)
-			}
-
-			resp, err := client.GetBuildBuildBetaDetail(requestCtx, buildID)
-			if err != nil {
-				return fmt.Errorf("builds build-beta-detail view: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
-		},
-	}
+	return newBuildsRelatedViewCommand(d, "build-beta-detail", "View build beta detail for a build.", func(ctx context.Context, client *asc.Client, buildID string) (any, error) {
+		return client.GetBuildBuildBetaDetail(ctx, buildID)
+	})
 }

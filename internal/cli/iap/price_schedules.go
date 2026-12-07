@@ -357,92 +357,17 @@ same command with --confirm to apply it.`,
 
 // newIAPPriceSchedulesManualPricesCommand returns the price schedules manual prices subcommand.
 func newIAPPriceSchedulesManualPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("schedules manual-prices", flag.ExitOnError)
-
-	scheduleID := shared.BindResourceIDFlag(fs, "schedule-id", "inAppPurchasePriceSchedules", "Price schedule ID")
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next := fs.String("next", "", shared.NextFlagUsage)
-	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	resolved := fs.Bool("resolved", false, "Return the current effective price per territory")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "manual-prices",
-		ShortUsage: "asc iap pricing schedules manual-prices --schedule-id \"SCHEDULE_ID\"",
-		ShortHelp:  "List manual prices for an in-app purchase price schedule.",
-		LongHelp: `List manual prices for an in-app purchase price schedule.
-
-Examples:
-  asc iap pricing schedules manual-prices --schedule-id "SCHEDULE_ID"
-  asc iap pricing schedules manual-prices --schedule-id "SCHEDULE_ID" --paginate
-  asc iap pricing schedules manual-prices --schedule-id "SCHEDULE_ID" --resolved`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "iap pricing schedules manual-prices", 200); err != nil {
-				return err
-			}
-			if *resolved && strings.TrimSpace(*next) != "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --resolved cannot be combined with --next")
-				return flag.ErrHelp
-			}
-
-			id := strings.TrimSpace(*scheduleID)
-			if id == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--schedule-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("iap pricing schedules manual-prices: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			if *resolved {
-				resp, err := fetchResolvedIAPSchedulePrices(requestCtx, client, id, "manual", *limit, *next, d.Now(), false)
-				if err != nil {
-					return fmt.Errorf("iap pricing schedules manual-prices: failed to resolve: %w", err)
-				}
-				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
-			}
-
-			opts := []asc.IAPPriceSchedulePricesOption{
-				asc.Limit[asc.IAPPriceSchedulePricesOption](*limit),
-				asc.NextURL[asc.IAPPriceSchedulePricesOption](*next),
-			}
-
-			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.IAPPriceSchedulePricesOption](200))
-				firstPage, err := client.GetInAppPurchasePriceScheduleManualPrices(requestCtx, id, paginateOpts...)
-				if err != nil {
-					return fmt.Errorf("iap pricing schedules manual-prices: failed to fetch: %w", err)
-				}
-
-				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetInAppPurchasePriceScheduleManualPrices(ctx, id, asc.NextURL[asc.IAPPriceSchedulePricesOption](nextURL))
-				})
-				if err != nil {
-					return fmt.Errorf("iap pricing schedules manual-prices: %w", err)
-				}
-
-				return d.PrintOutput(resp, *output.Output, *output.Pretty)
-			}
-
-			resp, err := client.GetInAppPurchasePriceScheduleManualPrices(requestCtx, id, opts...)
-			if err != nil {
-				return fmt.Errorf("iap pricing schedules manual-prices: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
-		},
-	}
+	return newIAPPriceSchedulesPricesCommand(d, "manual", (*asc.Client).GetInAppPurchasePriceScheduleManualPrices)
 }
 
 // newIAPPriceSchedulesAutomaticPricesCommand returns the price schedules automatic prices subcommand.
 func newIAPPriceSchedulesAutomaticPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("schedules automatic-prices", flag.ExitOnError)
+	return newIAPPriceSchedulesPricesCommand(d, "automatic", (*asc.Client).GetInAppPurchasePriceScheduleAutomaticPrices)
+}
+
+func newIAPPriceSchedulesPricesCommand(d *shared.Deps, kind string, fetch func(*asc.Client, context.Context, string, ...asc.IAPPriceSchedulePricesOption) (*asc.InAppPurchasePricesResponse, error)) *ffcli.Command {
+	name := kind + "-prices"
+	fs := d.NewFlagSet("schedules "+name, flag.ExitOnError)
 
 	scheduleID := shared.BindResourceIDFlag(fs, "schedule-id", "inAppPurchasePriceSchedules", "Price schedule ID")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -451,20 +376,21 @@ func newIAPPriceSchedulesAutomaticPricesCommand(d *shared.Deps) *ffcli.Command {
 	resolved := fs.Bool("resolved", false, "Return the current effective price per territory")
 	output := d.BindOutputFlags(fs)
 
+	cmdPath := "iap pricing schedules " + name
 	return &ffcli.Command{
-		Name:       "automatic-prices",
-		ShortUsage: "asc iap pricing schedules automatic-prices --schedule-id \"SCHEDULE_ID\"",
-		ShortHelp:  "List automatic prices for an in-app purchase price schedule.",
-		LongHelp: `List automatic prices for an in-app purchase price schedule.
+		Name:       name,
+		ShortUsage: "asc " + cmdPath + " --schedule-id \"SCHEDULE_ID\"",
+		ShortHelp:  "List " + kind + " prices for an in-app purchase price schedule.",
+		LongHelp: fmt.Sprintf(`List %[2]s prices for an in-app purchase price schedule.
 
 Examples:
-  asc iap pricing schedules automatic-prices --schedule-id "SCHEDULE_ID"
-  asc iap pricing schedules automatic-prices --schedule-id "SCHEDULE_ID" --paginate
-  asc iap pricing schedules automatic-prices --schedule-id "SCHEDULE_ID" --resolved`,
+  asc %[1]s --schedule-id "SCHEDULE_ID"
+  asc %[1]s --schedule-id "SCHEDULE_ID" --paginate
+  asc %[1]s --schedule-id "SCHEDULE_ID" --resolved`, cmdPath, kind),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "iap pricing schedules automatic-prices", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200); err != nil {
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
@@ -479,16 +405,16 @@ Examples:
 
 			client, err := d.Client()
 			if err != nil {
-				return fmt.Errorf("iap pricing schedules automatic-prices: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *resolved {
-				resp, err := fetchResolvedIAPSchedulePrices(requestCtx, client, id, "automatic", *limit, *next, d.Now(), false)
+				resp, err := fetchResolvedIAPSchedulePrices(requestCtx, client, id, kind, *limit, *next, d.Now(), false)
 				if err != nil {
-					return fmt.Errorf("iap pricing schedules automatic-prices: failed to resolve: %w", err)
+					return fmt.Errorf("%s: failed to resolve: %w", cmdPath, err)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
@@ -500,24 +426,24 @@ Examples:
 
 			if *paginate {
 				paginateOpts := append(opts, asc.Limit[asc.IAPPriceSchedulePricesOption](200))
-				firstPage, err := client.GetInAppPurchasePriceScheduleAutomaticPrices(requestCtx, id, paginateOpts...)
+				firstPage, err := fetch(client, requestCtx, id, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("iap pricing schedules automatic-prices: failed to fetch: %w", err)
+					return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetInAppPurchasePriceScheduleAutomaticPrices(ctx, id, asc.NextURL[asc.IAPPriceSchedulePricesOption](nextURL))
+					return fetch(client, ctx, id, asc.NextURL[asc.IAPPriceSchedulePricesOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("iap pricing schedules automatic-prices: %w", err)
+					return fmt.Errorf("%s: %w", cmdPath, err)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			resp, err := client.GetInAppPurchasePriceScheduleAutomaticPrices(requestCtx, id, opts...)
+			resp, err := fetch(client, requestCtx, id, opts...)
 			if err != nil {
-				return fmt.Errorf("iap pricing schedules automatic-prices: failed to fetch: %w", err)
+				return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
