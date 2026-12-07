@@ -1,6 +1,7 @@
 package reviews
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -50,5 +51,48 @@ func TestReviewDetailCommandsExposeIncludeSensitiveFlag(t *testing.T) {
 		if !strings.Contains(flag.Usage, "only to this invocation") {
 			t.Fatalf("%s --%s usage = %q, want per-invocation scope", name, shared.IncludeSensitiveFlagName, flag.Usage)
 		}
+	}
+}
+
+func TestReviewDetailMutationsRejectRedactedPasswordAsUsageError(t *testing.T) {
+	tests := []struct {
+		name  string
+		build func(*shared.Deps) *ffcli.Command
+		args  []string
+	}{
+		{
+			name:  "details-create",
+			build: newReviewDetailsCreateCommand,
+			args:  []string{"--version-id", "v1", "--contact-first-name", "Ada", "--contact-phone", "+1 408 555 0100", "--demo-account-required=true", "--demo-account-name", "demo", "--demo-account-password", asc.RedactedValuePlaceholder},
+		},
+		{
+			name:  "details-update",
+			build: newReviewDetailsUpdateCommand,
+			args:  []string{"--id", "d1", "--demo-account-password", asc.RedactedValuePlaceholder},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			d, _, stderr := newReviewTestDeps(nil)
+			cmd := test.build(d)
+			if err := cmd.FlagSet.Parse(test.args); err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			err := cmd.Exec(context.Background(), nil)
+			if err == nil {
+				t.Fatal("Exec() error = nil, want usage error")
+			}
+			if !shared.IsReportedUsageError(err) {
+				t.Fatalf("expected ReportedUsageError, got %T (%v)", err, err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--demo-account-password" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want invalid_input on --demo-account-password", diag, ok)
+			}
+			if !strings.Contains(stderr.String(), "redaction placeholder") {
+				t.Fatalf("stderr = %q, want redaction placeholder message", stderr.String())
+			}
+		})
 	}
 }
