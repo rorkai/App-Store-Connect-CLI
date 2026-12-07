@@ -1435,7 +1435,7 @@ class HookChecksTest(unittest.TestCase):
                 code, calls = self.run_hook(paths)
                 self.assertEqual(code, 0)
                 self.assertIn("make format-check", calls)
-                self.assertFalse(any(call.startswith(("make lint", "make test")) for call in calls))
+                self.assertFalse(any(call.startswith(("make lint", "make test", "make check-command-docs")) for call in calls))
 
     def test_instruction_validation_failure_blocks_commit(self) -> None:
         for target in ["check-repo-docs", "check-agent-skills"]:
