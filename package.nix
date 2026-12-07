@@ -40,7 +40,7 @@ assert lib.assertMsg (lib.versionAtLeast go.version goModVersion)
     ];
   };
 
-  vendorHash = "sha256-ZZRPPOEZsBqZ3+anvAtm1n3X6nFTj7zEqNgYwEzPagE=";
+  vendorHash = "sha256-UbO6Rs37RPXgjypQj8De6H1fts/i1y5WIBovVp9OMWc=";
 
   subPackages = [ "." ];
 
