@@ -47,17 +47,21 @@ func alternativeDistributionPackageVersionsRows(resp *AlternativeDistributionPac
 	return headers, rows
 }
 
+func alternativeDistributionPackageAssetRow(id, url, expirationDate, keyBlob, checksum string) []string {
+	return []string{
+		id,
+		compactWhitespace(url),
+		compactWhitespace(expirationDate),
+		compactWhitespace(keyBlob),
+		compactWhitespace(checksum),
+	}
+}
+
 func alternativeDistributionPackageVariantsRows(resp *AlternativeDistributionPackageVariantsResponse) ([]string, [][]string) {
 	headers := []string{"ID", "URL", "URL Expiration Date", "Key Blob", "File Checksum"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			compactWhitespace(item.Attributes.URL),
-			compactWhitespace(item.Attributes.URLExpirationDate),
-			compactWhitespace(item.Attributes.AlternativeDistributionKeyBlob),
-			compactWhitespace(item.Attributes.FileChecksum),
-		})
+		rows = append(rows, alternativeDistributionPackageAssetRow(item.ID, item.Attributes.URL, item.Attributes.URLExpirationDate, item.Attributes.AlternativeDistributionKeyBlob, item.Attributes.FileChecksum))
 	}
 	return headers, rows
 }
@@ -66,13 +70,7 @@ func alternativeDistributionPackageDeltasRows(resp *AlternativeDistributionPacka
 	headers := []string{"ID", "URL", "URL Expiration Date", "Key Blob", "File Checksum"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		rows = append(rows, []string{
-			item.ID,
-			compactWhitespace(item.Attributes.URL),
-			compactWhitespace(item.Attributes.URLExpirationDate),
-			compactWhitespace(item.Attributes.AlternativeDistributionKeyBlob),
-			compactWhitespace(item.Attributes.FileChecksum),
-		})
+		rows = append(rows, alternativeDistributionPackageAssetRow(item.ID, item.Attributes.URL, item.Attributes.URLExpirationDate, item.Attributes.AlternativeDistributionKeyBlob, item.Attributes.FileChecksum))
 	}
 	return headers, rows
 }

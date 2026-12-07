@@ -370,7 +370,7 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 					return fmt.Errorf("%s: generate csr: %w", spec.commandPath, err)
 				}
 			} else {
-				if csrCreateOnlyFlagsSet(fs) {
+				if shared.FlagProvided(fs, "key-out", "csr-out", "common-name", "email", "organization", "organizational-unit", "country", "key-type", "key-size", "force") {
 					return d.UsageError("--key-out, --csr-out, CSR subject flags, --key-type, --key-size, and --force require --generate-csr")
 				}
 				if csrValue == "" {
@@ -409,17 +409,6 @@ func newCertificateCreateCommand(d *shared.Deps, spec certificateCreateSpec) *ff
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
-}
-
-func csrCreateOnlyFlagsSet(fs *flag.FlagSet) bool {
-	seen := false
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "key-out", "csr-out", "common-name", "email", "organization", "organizational-unit", "country", "key-type", "key-size", "force":
-			seen = true
-		}
-	})
-	return seen
 }
 
 // newCertificatesUpdateCommand returns the certificates update subcommand.

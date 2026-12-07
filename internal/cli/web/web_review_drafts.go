@@ -175,7 +175,7 @@ Example:
 				return err
 			}
 			resolvedDraftID := strings.TrimSpace(*draftID)
-			if webReviewDraftFlagProvided(fs, "draft-id") && resolvedDraftID == "" {
+			if shared.FlagProvided(fs, "draft-id") && resolvedDraftID == "" {
 				return d.UsageError("--draft-id must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -228,7 +228,7 @@ Example:
 				return err
 			}
 			resolvedDraftID := strings.TrimSpace(*draftID)
-			if webReviewDraftFlagProvided(fs, "draft-id") && resolvedDraftID == "" {
+			if shared.FlagProvided(fs, "draft-id") && resolvedDraftID == "" {
 				return d.UsageError("--draft-id must not be empty")
 			}
 			if err := d.RequireConfirm(*confirm); err != nil {
@@ -272,8 +272,8 @@ func validateWebReviewDraftIDs(d *shared.Deps, appID, threadID string) (string, 
 }
 
 func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile string) (string, error) {
-	messageSet := webReviewDraftFlagProvided(fs, "message")
-	bodyFileSet := webReviewDraftFlagProvided(fs, "body-file")
+	messageSet := shared.FlagProvided(fs, "message")
+	bodyFileSet := shared.FlagProvided(fs, "body-file")
 	switch {
 	case messageSet && bodyFileSet:
 		return "", d.UsageError("--message and --body-file cannot be combined")
@@ -322,16 +322,6 @@ func readWebReviewDraftBody(d *shared.Deps, fs *flag.FlagSet, message, bodyFile 
 		return "", err
 	}
 	return messageBody, nil
-}
-
-func webReviewDraftFlagProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(flag *flag.Flag) {
-		if flag.Name == name {
-			provided = true
-		}
-	})
-	return provided
 }
 
 func executeWebReviewDraftMutation(ctx context.Context, d *shared.Deps, authFlags webSessionFlags, output shared.OutputFlags, mutation webReviewDraftMutation) error {

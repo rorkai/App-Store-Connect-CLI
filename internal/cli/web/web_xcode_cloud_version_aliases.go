@@ -229,14 +229,6 @@ func webVersionAliasJSONEqual(left, right json.RawMessage) bool {
 	return reflect.DeepEqual(leftValue, rightValue)
 }
 
-func versionAliasFlagProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(value *flag.Flag) {
-		provided = provided || value.Name == name
-	})
-	return provided
-}
-
 func webVersionAliasTeamID(session *webcore.AuthSession, operation string) (string, error) {
 	teamID := strings.TrimSpace(session.PublicProviderID)
 	if teamID == "" {
@@ -464,24 +456,24 @@ Example:
 			if id == "" {
 				return d.RequiredFlag("--id")
 			}
-			fieldProvided := versionAliasFlagProvided(fs, "name") || versionAliasFlagProvided(fs, "type") || versionAliasFlagProvided(fs, "build") || versionAliasFlagProvided(fs, "locked")
+			fieldProvided := shared.FlagProvided(fs, "name", "type", "build", "locked")
 			if !fieldProvided {
 				fmt.Fprintln(d.IO.ErrOut, "Error: at least one of --name, --type, --build, or --locked is required")
 				return shared.MissingRequiredUsageError("")
 			}
 			var normalizedName string
-			if versionAliasFlagProvided(fs, "name") {
+			if shared.FlagProvided(fs, "name") {
 				var nameErr error
 				normalizedName, nameErr = webVersionAliasNameFlag(d, "name", *name)
 				if nameErr != nil {
 					return nameErr
 				}
 			}
-			if versionAliasFlagProvided(fs, "build") && *build == "" {
+			if shared.FlagProvided(fs, "build") && *build == "" {
 				return d.RequiredFlag("--build")
 			}
 			var normalizedType string
-			if versionAliasFlagProvided(fs, "type") {
+			if shared.FlagProvided(fs, "type") {
 				var typeErr error
 				normalizedType, typeErr = webVersionAliasType(*typeValue)
 				if typeErr != nil {
@@ -507,16 +499,16 @@ Example:
 				return withWebAuthHint(err, "xcode-cloud settings version-aliases update")
 			}
 			request := webVersionAliasRequestFromItem(current)
-			if versionAliasFlagProvided(fs, "name") {
+			if shared.FlagProvided(fs, "name") {
 				request.Name = normalizedName
 			}
-			if versionAliasFlagProvided(fs, "type") {
+			if shared.FlagProvided(fs, "type") {
 				request.Type = normalizedType
 			}
-			if versionAliasFlagProvided(fs, "build") {
+			if shared.FlagProvided(fs, "build") {
 				request.Build = webVersionAliasBuild(*build)
 			}
-			if versionAliasFlagProvided(fs, "locked") {
+			if shared.FlagProvided(fs, "locked") {
 				request.Locked = *locked
 			}
 			normalizedEffectiveName, err := webVersionAliasEffectiveValues(request)

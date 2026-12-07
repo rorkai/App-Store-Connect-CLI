@@ -8,10 +8,10 @@ import (
 )
 
 // TestIAPProductScopedCommandsAreUnknown locks the 5.0.0 removal of the App
-// Store Connect API 4.4.1 product-scoped surfaces. The former `asc iap images`,
-// `asc iap localizations`, and `asc iap submit` commands must behave like any
-// other unknown command: a generic usage error, exit code 2, no stub text, and
-// no deprecation warning. Their replacements live under `asc iap versions` and
+// Store Connect API 4.4.1 product-scoped surfaces. The former `asc iap images`
+// and `asc iap submit` commands must behave like any other unknown command: a
+// generic usage error, exit code 2, no stub text, and no deprecation warning.
+// Their replacements live under `asc iap versions` and
 // `asc review items add --item-type inAppPurchaseVersions`.
 func TestIAPProductScopedCommandsAreUnknown(t *testing.T) {
 	setupUsageExitCodeEnv(t)
@@ -30,16 +30,6 @@ func TestIAPProductScopedCommandsAreUnknown(t *testing.T) {
 			name:       "images create",
 			args:       []string{"iap", "images", "create", "--iap-id", "IAP_ID", "--file", "./image.png"},
 			wantStderr: "Error: unknown command `asc iap images`\n",
-		},
-		{
-			name:       "localizations list",
-			args:       []string{"iap", "localizations", "list", "--iap-id", "IAP_ID"},
-			wantStderr: "Error: unknown command `asc iap localizations`\n",
-		},
-		{
-			name:       "localizations update",
-			args:       []string{"iap", "localizations", "update", "--localization-id", "LOC_ID", "--name", "Name"},
-			wantStderr: "Error: unknown command `asc iap localizations`\n",
 		},
 		{
 			name:       "submit",

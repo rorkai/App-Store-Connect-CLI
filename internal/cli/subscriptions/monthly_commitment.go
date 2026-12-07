@@ -343,12 +343,7 @@ Examples:
 				return d.UsageError("--subscription-id is required")
 			}
 			var planTypeFilter asc.SubscriptionPlanType
-			planTypeProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "plan-type" {
-					planTypeProvided = true
-				}
-			})
+			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
 					return d.UsageError("invalid value for --plan-type: cannot be empty")
@@ -404,7 +399,7 @@ func normalizeSubscriptionPlanType(value string) (asc.SubscriptionPlanType, erro
 // parseSubscriptionPricePlanType returns the --plan-type value, or "" when the
 // flag was omitted so the request keeps Apple's default.
 func parseSubscriptionPricePlanType(d *shared.Deps, fs *flag.FlagSet, value string) (asc.SubscriptionPlanType, error) {
-	if !flagWasProvided(fs, "plan-type") {
+	if !shared.FlagProvided(fs, "plan-type") {
 		return "", nil
 	}
 	planType, err := normalizeSubscriptionPlanType(value)

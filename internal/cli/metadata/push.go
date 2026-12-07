@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -631,10 +632,16 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 	setFields := make(map[string]string)
 	clearFields := make(map[string]struct{})
 	loc := AppInfoLocalization{}
-	for key, rawValue := range raw {
+	var unknownErrs []string
+	for _, key := range slices.Sorted(maps.Keys(raw)) {
+		rawValue := raw[key]
 		canonicalKey, err := canonicalStringFieldPatchKey(key, appInfoPlanFields)
 		if err != nil {
-			return appInfoLocalPatch{}, err
+			unknownErrs = append(unknownErrs, err.Error())
+			continue
+		}
+		if len(unknownErrs) > 0 {
+			continue
 		}
 		if fieldPatchAlreadyDecoded(canonicalKey, setFields, clearFields) {
 			return appInfoLocalPatch{}, fmt.Errorf("json: duplicate field %q", canonicalKey)
@@ -660,6 +667,9 @@ func readAppInfoLocalizationPatchFromFile(path string) (appInfoLocalPatch, error
 		case "privacyPolicyText":
 			loc.PrivacyPolicyText = value
 		}
+	}
+	if len(unknownErrs) > 0 {
+		return appInfoLocalPatch{}, errors.New(strings.Join(unknownErrs, "; "))
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {
@@ -687,10 +697,16 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 	setFields := make(map[string]string)
 	clearFields := make(map[string]struct{})
 	loc := VersionLocalization{}
-	for key, rawValue := range raw {
+	var unknownErrs []string
+	for _, key := range slices.Sorted(maps.Keys(raw)) {
+		rawValue := raw[key]
 		canonicalKey, err := canonicalStringFieldPatchKey(key, versionPlanFields)
 		if err != nil {
-			return versionLocalPatch{}, err
+			unknownErrs = append(unknownErrs, err.Error())
+			continue
+		}
+		if len(unknownErrs) > 0 {
+			continue
 		}
 		if fieldPatchAlreadyDecoded(canonicalKey, setFields, clearFields) {
 			return versionLocalPatch{}, fmt.Errorf("json: duplicate field %q", canonicalKey)
@@ -718,6 +734,9 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 		case "whatsNew":
 			loc.WhatsNew = value
 		}
+	}
+	if len(unknownErrs) > 0 {
+		return versionLocalPatch{}, errors.New(strings.Join(unknownErrs, "; "))
 	}
 
 	if len(setFields) == 0 && len(clearFields) == 0 {

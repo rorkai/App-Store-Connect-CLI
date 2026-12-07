@@ -74,7 +74,7 @@ func uploadAssetFromFile(ctx context.Context, file *os.File, fileSize int64, ope
 		if op.Length <= 0 {
 			return fmt.Errorf("upload operation %d has non-positive length", i)
 		}
-		if op.Offset+op.Length > fileSize {
+		if op.Offset > fileSize || op.Length > fileSize-op.Offset {
 			return fmt.Errorf("upload operation %d exceeds file size", i)
 		}
 	}

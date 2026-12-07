@@ -355,6 +355,11 @@ Any other 409 keeps failing.`,
 				visited[f.Name] = true
 			})
 
+			if visited["demo-account-password"] {
+				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+					return err
+				}
+			}
 			needsExistingDemoCredentials := ifExistsMode == shared.IfExistsUpdate &&
 				visited["demo-account-required"] && *demoAccountRequired &&
 				(!visited["demo-account-name"] || !visited["demo-account-password"])
@@ -561,6 +566,9 @@ Examples:
 				return d.UpdateFlagRequired(fs, contactFirstName, contactLastName, contactEmail, contactPhone, demoAccountName, demoAccountPassword, demoAccountRequired, notes)
 			}
 			if visited["demo-account-password"] {
+				if err := validateReviewDetailDemoPasswordSecret(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
+					return err
+				}
 				if err := validateReviewDetailDemoPasswordLength(d, strings.TrimSpace(*demoAccountPassword)); err != nil {
 					return err
 				}
@@ -766,6 +774,13 @@ func validateReviewDetailDemoCredentialValues(d *shared.Deps, demoAccountName, d
 	}
 
 	return validateReviewDetailDemoPasswordLength(d, demoAccountPassword)
+}
+
+func validateReviewDetailDemoPasswordSecret(d *shared.Deps, demoAccountPassword string) error {
+	if err := asc.ValidateSecretMutationValue(&demoAccountPassword); err != nil {
+		return reportReviewDetailUsageError(d, shared.UsageErrorInvalidValue, shared.DiagnosticInvalidInput, "--demo-account-password", err.Error())
+	}
+	return nil
 }
 
 func validateReviewDetailDemoPasswordLength(d *shared.Deps, demoAccountPassword string) error {

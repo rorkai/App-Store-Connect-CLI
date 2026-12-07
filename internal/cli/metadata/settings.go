@@ -232,12 +232,12 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return "", fmt.Errorf("%s must be a string", field.name)
 		}
-		if field.secretEnv != "" {
-			return resolveMetadataSecretValue(d, dir, field, value)
-		}
 		value = strings.TrimSpace(value)
 		if value == "" {
 			return "", fmt.Errorf("%s cannot be empty; omit it to leave the value unchanged", field.name)
+		}
+		if field.secretEnv != "" {
+			return resolveMetadataSecretValue(d, dir, field, value)
 		}
 		if len(field.values) > 0 && !slices.Contains(field.values, value) {
 			return "", fmt.Errorf("%s must be one of %s", field.name, strings.Join(field.values, ", "))

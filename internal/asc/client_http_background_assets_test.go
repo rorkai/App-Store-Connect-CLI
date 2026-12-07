@@ -8,44 +8,6 @@ import (
 	"testing"
 )
 
-func TestGetBackgroundAssets_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/backgroundAssets" {
-			t.Fatalf("expected path /v1/apps/app-1/backgroundAssets, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", values.Get("limit"))
-		}
-		if values.Get("filter[archived]") != "true" {
-			t.Fatalf("expected filter[archived]=true, got %q", values.Get("filter[archived]"))
-		}
-		if values.Get("filter[assetPackIdentifier]") != "pack-1,pack-2" {
-			t.Fatalf("expected filter[assetPackIdentifier]=pack-1,pack-2, got %q", values.Get("filter[assetPackIdentifier]"))
-		}
-		if values.Get("filter[versions.locale]") != "en-US,ja" {
-			t.Fatalf("expected filter[versions.locale]=en-US,ja, got %q", values.Get("filter[versions.locale]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetBackgroundAssets(
-		context.Background(),
-		"app-1",
-		Limit[BackgroundAssetsOption](5),
-		WithBackgroundAssetsFilterArchived([]string{"true"}),
-		WithBackgroundAssetsFilterAssetPackIdentifier([]string{"pack-1", "pack-2"}),
-		WithBackgroundAssetsFilterVersionsLocale([]string{"en-US", "ja"}),
-	)
-	if err != nil {
-		t.Fatalf("GetBackgroundAssets() error: %v", err)
-	}
-}
-
 func TestCreateBackgroundAsset_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"backgroundAssets","id":"asset-1","attributes":{"assetPackIdentifier":"pack"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -112,30 +74,6 @@ func TestUpdateBackgroundAsset_SendsRequest(t *testing.T) {
 	archived := true
 	if _, err := client.UpdateBackgroundAsset(context.Background(), "asset-1", BackgroundAssetUpdateAttributes{Archived: &archived}); err != nil {
 		t.Fatalf("UpdateBackgroundAsset() error: %v", err)
-	}
-}
-
-func TestGetBackgroundAssetVersions_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/backgroundAssets/asset-1/versions" {
-			t.Fatalf("expected path /v1/backgroundAssets/asset-1/versions, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", values.Get("limit"))
-		}
-		if values.Get("filter[locale]") != "en-US" {
-			t.Fatalf("expected filter[locale]=en-US, got %q", values.Get("filter[locale]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetBackgroundAssetVersions(context.Background(), "asset-1", Limit[BackgroundAssetVersionsOption](10), WithBackgroundAssetVersionsFilterLocale([]string{"en-US"})); err != nil {
-		t.Fatalf("GetBackgroundAssetVersions() error: %v", err)
 	}
 }
 

@@ -75,12 +75,7 @@ Examples:
 			sinceTagValue := strings.TrimSpace(*sinceTag)
 			sinceRefValue := strings.TrimSpace(*sinceRef)
 			sinceTagPatternValue := strings.TrimSpace(*sinceTagPattern)
-			maxCommitsSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "max-commits" {
-					maxCommitsSet = true
-				}
-			})
+			maxCommitsSet := shared.FlagProvided(fs, "max-commits")
 			starts := 0
 			for _, set := range []bool{sinceTagValue != "", sinceRefValue != "", sinceTagPatternValue != "", maxCommitsSet} {
 				if set {

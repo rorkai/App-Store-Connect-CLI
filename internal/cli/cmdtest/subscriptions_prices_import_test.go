@@ -214,6 +214,10 @@ func TestSubscriptionsPricesImport_RejectsCurrencyMismatchBeforeResolvingOrCreat
 					t.Fatalf("unexpected currency failure: %+v", result)
 				}
 			}
+			_, statErr := os.Stat(".asc")
+			if wrote := statErr == nil; wrote != (mode == "--confirm") {
+				t.Fatalf("%s wrote failure artifact = %v, want %v", mode, wrote, mode == "--confirm")
+			}
 		})
 	}
 }

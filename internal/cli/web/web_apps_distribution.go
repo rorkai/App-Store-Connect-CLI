@@ -202,20 +202,11 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result *webcore.AppDistribution
-			err = withWebSpinnerWith(d, "Fetching app distribution method", func() error {
-				var err error
-				result, err = getWebAppDistributionFn(requestCtx, newWebClientFn(session), resolvedAppID)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching app distribution method", "web apps distribution view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AppDistribution, error) {
+				return getWebAppDistributionFn(requestCtx, newWebClientFn(session), resolvedAppID)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps distribution view")
+				return err
 			}
 
 			return printWebAppDistribution(d, result, *output.Output, *output.Pretty)

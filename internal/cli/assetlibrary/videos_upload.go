@@ -36,8 +36,7 @@ func uploadReferenceName(fs *flag.FlagSet, value string) (string, error) {
 	if name != "" {
 		return name, nil
 	}
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == "reference-name" })
+	set := shared.FlagProvided(fs, "reference-name")
 	if set {
 		return "", fmt.Errorf("--reference-name must not be blank")
 	}
@@ -48,8 +47,7 @@ func uploadReferenceName(fs *flag.FlagSet, value string) (string, error) {
 // fails the format check instead of silently dropping the requested frame.
 func uploadTimeCode(fs *flag.FlagSet, value string) (string, error) {
 	timeCode := strings.TrimSpace(value)
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == "time-code" })
+	set := shared.FlagProvided(fs, "time-code")
 	if set && !libraryTimeCode.MatchString(timeCode) {
 		return "", fmt.Errorf("--time-code must be HH:MM:SS:FF or HH:MM:SS.mmm")
 	}
@@ -94,8 +92,7 @@ Examples:
   asc asset-library videos upload --library-id LIBRARY_ID --file ./cms-8f3a21.mp4 --reference-name "Hero en-US 3.14"
   asc asset-library videos upload --library-id LIBRARY_ID --file ./header.mp4 --time-code 00:00:03:00`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		if *noWait {
-			pollSet := false
-			fs.Visit(func(f *flag.Flag) { pollSet = pollSet || f.Name == "poll-interval" })
+			pollSet := shared.FlagProvided(fs, "poll-interval")
 			if pollSet {
 				return d.UsageError("asset-library videos upload: --no-wait cannot be combined with --poll-interval")
 			}

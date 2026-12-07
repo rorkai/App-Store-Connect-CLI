@@ -94,6 +94,22 @@ func resolveWebSessionForCommandWith(ctx context.Context, d *shared.Deps, flags 
 	return session, requestCtx, cancel, nil
 }
 
+func runWebSessionRequestWith[T any](ctx context.Context, d *shared.Deps, flags webSessionFlags, label, operation string, fn func(context.Context, *webcore.AuthSession) (T, error)) (T, error) {
+	session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, flags)
+	defer cancel()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	result, err := withWebSpinnerValueWith(d, label, func() (T, error) {
+		return fn(requestCtx, session)
+	})
+	if err != nil {
+		return result, withWebAuthHint(err, operation)
+	}
+	return result, nil
+}
+
 // providerSwitchRefusalSetting names the setting under which this command must
 // not move the web session to another provider: read-only mode, or the
 // command's own --dry-run. Signing in stays allowed under both.

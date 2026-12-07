@@ -978,7 +978,7 @@ func parseLeaderboardRecurrence(d *shared.Deps, fs *flag.FlagSet) (leaderboardRe
 
 func leaderboardRecurrenceFlagValue(d *shared.Deps, fs *flag.FlagSet, name string) (string, error) {
 	value := strings.TrimSpace(fs.Lookup(name).Value.String())
-	if flagPassed(fs, name) && value == "" {
+	if shared.FlagProvided(fs, name) && value == "" {
 		return "", d.UsageErrorf("--%s must not be blank", name)
 	}
 	return value, nil

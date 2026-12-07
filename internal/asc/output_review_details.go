@@ -10,7 +10,7 @@ func appStoreReviewDetailRows(resp *AppStoreReviewDetailResponse) ([]string, [][
 	attr := resp.Data.Attributes
 	rows := [][]string{{
 		resp.Data.ID,
-		compactWhitespace(formatReviewContactName(attr.ContactFirstName, attr.ContactLastName)),
+		compactWhitespace(formatPersonName(attr.ContactFirstName, attr.ContactLastName)),
 		compactWhitespace(attr.ContactEmail),
 		compactWhitespace(attr.ContactPhone),
 		fmt.Sprintf("%t", attr.DemoAccountRequired),

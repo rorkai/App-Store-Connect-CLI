@@ -84,7 +84,7 @@ Examples:
 				return d.RequiredFlag("--set-id")
 			}
 
-			if !flagPassed(fs, "leaderboard-ids") {
+			if !shared.FlagProvided(fs, "leaderboard-ids") {
 				return d.RequiredFlag("--leaderboard-ids")
 			}
 

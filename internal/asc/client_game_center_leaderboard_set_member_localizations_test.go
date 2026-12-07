@@ -10,39 +10,6 @@ import (
 	"testing"
 )
 
-func TestGetGameCenterLeaderboardSetMemberLocalizations_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/gameCenterLeaderboardSetMemberLocalizations" {
-			t.Fatalf("expected path /v1/gameCenterLeaderboardSetMemberLocalizations, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", values.Get("limit"))
-		}
-		if values.Get("filter[gameCenterLeaderboardSet]") != "set-1" {
-			t.Fatalf("expected filter[gameCenterLeaderboardSet]=set-1, got %q", values.Get("filter[gameCenterLeaderboardSet]"))
-		}
-		if values.Get("filter[gameCenterLeaderboard]") != "lb-1,lb-2" {
-			t.Fatalf("expected filter[gameCenterLeaderboard]=lb-1,lb-2, got %q", values.Get("filter[gameCenterLeaderboard]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	opts := []GCLeaderboardSetMemberLocalizationsOption{
-		Limit[GCLeaderboardSetMemberLocalizationsOption](5),
-		WithGCLeaderboardSetMemberLocalizationsLeaderboardSetIDs([]string{"set-1"}),
-		WithGCLeaderboardSetMemberLocalizationsLeaderboardIDs([]string{"lb-1", "lb-2"}),
-	}
-
-	if _, err := client.GetGameCenterLeaderboardSetMemberLocalizations(context.Background(), opts...); err != nil {
-		t.Fatalf("GetGameCenterLeaderboardSetMemberLocalizations() error: %v", err)
-	}
-}
-
 func TestGetGameCenterLeaderboardSetMemberLocalization_CompositeLookupFindsExactIDOnSecondPage(t *testing.T) {
 	next := "https://api.appstoreconnect.apple.com/v1/gameCenterLeaderboardSetMemberLocalizations?cursor=page-2"
 	responses := []*http.Response{

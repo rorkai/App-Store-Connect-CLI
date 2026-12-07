@@ -403,7 +403,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || flagWasProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
+			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || shared.FlagProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
 				return d.UsageError("--fields, --version-fields, --include, --versions-limit, and included resource field flags require --group-id")
 			}
 
@@ -776,10 +776,7 @@ Examples:
 }
 
 func validateSubscriptionReviewFlags(d *shared.Deps, fs *flag.FlagSet, reviewNote string, groupLevel optionalInt) error {
-	reviewNoteSet := false
-	fs.Visit(func(f *flag.Flag) {
-		reviewNoteSet = reviewNoteSet || f.Name == "review-note"
-	})
+	reviewNoteSet := shared.FlagProvided(fs, "review-note")
 	if reviewNoteSet && reviewNote == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 		return flag.ErrHelp
@@ -941,7 +938,7 @@ Examples:
 			}
 			if *resolved {
 				for _, name := range []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"} {
-					if flagWasProvided(fs, name) {
+					if shared.FlagProvided(fs, name) {
 						return subscriptionPriceListResolvedConflict{
 							error: d.UsageErrorf("--resolved cannot be combined with --%s", name), flagName: "--" + name,
 						}
@@ -958,12 +955,7 @@ Examples:
 			}
 
 			var planTypeFilter asc.SubscriptionPlanType
-			planTypeProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "plan-type" {
-					planTypeProvided = true
-				}
-			})
+			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
 					return d.UsageError("invalid value for --plan-type: cannot be empty")
@@ -1001,7 +993,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			if flagWasProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
+			if shared.FlagProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
 				return d.UsageError("--additional-price-tiers-limit must be between 1 and 50")
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
@@ -1545,7 +1537,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			tierValue := *tier
 			priceValue := strings.TrimSpace(*price)
 
-			if flagWasProvided(fs, "tier") && tierValue <= 0 {
+			if shared.FlagProvided(fs, "tier") && tierValue <= 0 {
 				return d.UsageError("--tier must be a positive integer")
 			}
 			if err := shared.ValidatePriceSelectionFlags(pricePoint, tierValue, priceValue); err != nil {
@@ -1585,9 +1577,15 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if *force && planTypeValue == asc.SubscriptionPlanTypeMonthly {
 				return d.UsageError("--force only repairs UPFRONT prices")
 			}
+			trimmedStartDate := strings.TrimSpace(*startDate)
+			if trimmedStartDate != "" {
+				if _, err := time.Parse("2006-01-02", trimmedStartDate); err != nil {
+					return shared.WithDiagnostic(d.UsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
+				}
+			}
 
 			var tiers []asc.ProposedSubscriptionPriceTier
-			if flagWasProvided(fs, "additional-price-tiers") {
+			if shared.FlagProvided(fs, "additional-price-tiers") {
 				if *force {
 					return d.UsageError("--additional-price-tiers cannot be combined with --force")
 				}
@@ -1630,6 +1628,11 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 					pricePoint, err = shared.ResolvePricePointByTier(tiers, tierValue)
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
+					if err != nil {
+						if hint := closestSubscriptionPriceHint(tiers, priceValue, id, territoryID); hint != "" {
+							err = &shared.HintedError{Err: err, Hint: hint}
+						}
+					}
 				}
 				if err != nil {
 					return fmt.Errorf("subscriptions prices add: %w", err)
@@ -1649,7 +1652,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				StartDate: strings.TrimSpace(*startDate),
 				PlanType:  planTypeValue,
 			}
-			if *preserved || flagWasProvided(fs, "preserved") || (tiers != nil && len(tiers) == 0) {
+			if *preserved || shared.FlagProvided(fs, "preserved") || (tiers != nil && len(tiers) == 0) {
 				attrs.Preserved = preserved
 			}
 
@@ -1739,7 +1742,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 					return client.SetSubscriptionPriceMatrix(requestCtx, id, matrix)
 				})
 				if matrixErr != nil {
-					return fmt.Errorf("subscriptions prices add: failed to re-save price matrix: %w", matrixErr)
+					return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to re-save price matrix", attrs.StartDate, matrixErr)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -1790,6 +1793,42 @@ func isApprovedInitialPriceConflict(err error) bool {
 		return false
 	}
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
+}
+
+func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscriptionID, territoryID string) string {
+	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
+	if err != nil || len(tiers) == 0 {
+		return ""
+	}
+	var below, above string
+	bestBelow, bestAbove := -1.0, -1.0
+	for _, tier := range tiers {
+		cp, parseErr := strconv.ParseFloat(strings.TrimSpace(tier.CustomerPrice), 64)
+		if parseErr != nil {
+			continue
+		}
+		if cp < target {
+			if diff := target - cp; bestBelow < 0 || diff < bestBelow {
+				bestBelow, below = diff, strings.TrimSpace(tier.CustomerPrice)
+			}
+		} else if cp > target {
+			if diff := cp - target; bestAbove < 0 || diff < bestAbove {
+				bestAbove, above = diff, strings.TrimSpace(tier.CustomerPrice)
+			}
+		}
+	}
+	var nearby []string
+	if below != "" {
+		nearby = append(nearby, below)
+	}
+	if above != "" {
+		nearby = append(nearby, above)
+	}
+	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate", subscriptionID, territoryID)
+	if len(nearby) > 0 {
+		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
+	}
+	return fmt.Sprintf("List available prices with `%s`.", listCmd)
 }
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
@@ -1932,7 +1971,7 @@ Examples:
 			if availabilityValue != "" && subscriptionValue != "" {
 				return d.UsageError("--availability-id and --subscription-id are mutually exclusive")
 			}
-			if subscriptionValue == "" && flagWasProvided(fs, "app") {
+			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
 			}
 			appSelector := d.ResolveAppSelector(*appID)

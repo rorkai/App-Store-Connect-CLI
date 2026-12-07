@@ -134,14 +134,7 @@ func inAppPurchaseOfferCodeCustomCodesRows(resp *InAppPurchaseOfferCodeCustomCod
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
 		attrs := item.Attributes
-		rows = append(rows, []string{
-			SanitizeTerminalText(item.ID),
-			SanitizeTerminalText(attrs.CustomCode),
-			fmt.Sprintf("%d", attrs.NumberOfCodes),
-			SanitizeTerminalText(attrs.ExpirationDate),
-			SanitizeTerminalText(attrs.CreatedDate),
-			fmt.Sprintf("%t", attrs.Active),
-		})
+		rows = append(rows, offerCodeCustomCodeRow(item.ID, attrs.CustomCode, attrs.NumberOfCodes, attrs.ExpirationDate, attrs.CreatedDate, attrs.Active))
 	}
 	return headers, rows
 }
@@ -151,14 +144,7 @@ func inAppPurchaseOfferCodeOneTimeUseCodesRows(resp *InAppPurchaseOfferCodeOneTi
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
 		attrs := item.Attributes
-		rows = append(rows, []string{
-			SanitizeTerminalText(item.ID),
-			fmt.Sprintf("%d", attrs.NumberOfCodes),
-			SanitizeTerminalText(attrs.ExpirationDate),
-			SanitizeTerminalText(attrs.CreatedDate),
-			fmt.Sprintf("%t", attrs.Active),
-			SanitizeTerminalText(attrs.Environment),
-		})
+		rows = append(rows, offerCodeOneTimeUseCodeRow(item.ID, attrs.NumberOfCodes, attrs.ExpirationDate, attrs.CreatedDate, attrs.Active, attrs.Environment))
 	}
 	return headers, rows
 }

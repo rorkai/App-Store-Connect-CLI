@@ -123,21 +123,12 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newWebAPIKeyClientFn(session)
-
-			var keys []webcore.APIKeyListItem
-			err = withWebSpinnerWith(d, "Loading App Store Connect API keys", func() error {
-				var listErr error
-				keys, listErr = listWebAPIKeysFn(requestCtx, client)
-				return listErr
+			keys, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API keys", "web api-keys list", func(requestCtx context.Context, session *webcore.AuthSession) ([]webcore.APIKeyListItem, error) {
+				client := newWebAPIKeyClientFn(session)
+				return listWebAPIKeysFn(requestCtx, client)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web api-keys list")
+				return err
 			}
 			if keys == nil {
 				keys = []webcore.APIKeyListItem{}
@@ -195,21 +186,12 @@ Examples:
 				return d.UsageError("--key-id is required")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newWebAPIKeyClientFn(session)
-
-			var details *webcore.APIKey
-			err = withWebSpinnerWith(d, "Loading App Store Connect API key", func() error {
-				var getErr error
-				details, getErr = getWebAPIKeyFn(requestCtx, client, keyIDValue)
-				return getErr
+			details, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading App Store Connect API key", "web api-keys view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.APIKey, error) {
+				client := newWebAPIKeyClientFn(session)
+				return getWebAPIKeyFn(requestCtx, client, keyIDValue)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web api-keys view")
+				return err
 			}
 			if details == nil {
 				return fmt.Errorf("web api-keys view failed: response did not include a key")

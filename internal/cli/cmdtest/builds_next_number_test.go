@@ -23,11 +23,7 @@ func TestBuildsNextBuildNumberUsesUploadsAndBuilds(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{
-				"data":[{"type":"builds","id":"build-1","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]
-			}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{
 				"data":[{"type":"builds","id":"build-1","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]
 			}`))
@@ -161,9 +157,8 @@ func TestBuildsNextBuildNumberExplainsUnavailableUploadHistory(t *testing.T) {
 
 			reg := asctest.NewRegistry(t)
 			reg.Install()
-			builds := asctest.GET("/v1/builds", "filter[app]=100000001", "limit=200", "sort=-uploadedDate")
+			builds := asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "limit=200", "sort=-uploadedDate")
 			const buildsBody = `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`
-			reg.Register(builds, asctest.JSON(http.StatusOK, buildsBody))
 			reg.Register(builds, asctest.JSON(http.StatusOK, buildsBody))
 			uploads := asctest.GET("/v1/apps/100000001/buildUploads", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200")
 			if tt.paginate {
@@ -223,9 +218,7 @@ func TestBuildsNextBuildNumberWithFiltersUsesCanonicalQueryShape(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=100000001", "filter[platform]=IOS", "filter[version]=1.2.3", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "filter[processingState]=VALID", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-new-50","attributes":{"version":"50","uploadedDate":"2026-02-02T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "filter[processingState]=VALID", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "filter[processingState]=VALID", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[
 					{"type":"builds","id":"build-new-50","attributes":{"version":"50","uploadedDate":"2026-02-02T00:00:00Z"}},
 					{"type":"builds","id":"build-old-100","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}
@@ -270,20 +263,14 @@ func TestBuildsNextBuildNumberWithFiltersUsesCanonicalQueryShape(t *testing.T) {
 	if out.NextBuildNumber != "101" {
 		t.Fatalf("expected nextBuildNumber=101, got %q", out.NextBuildNumber)
 	}
-	chronologicalBuildRequests, maximumBuildRequests := 0, 0
+	var buildFields []string
 	for _, req := range reg.Requests() {
-		if req.URL.Path != "/v1/builds" {
-			continue
-		}
-		switch req.URL.Query().Get("limit") {
-		case "1":
-			chronologicalBuildRequests++
-		case "200":
-			maximumBuildRequests++
+		if req.URL.Path == "/v1/builds" {
+			buildFields = append(buildFields, req.URL.Query().Get("fields[builds]"))
 		}
 	}
-	if chronologicalBuildRequests != 1 || maximumBuildRequests != 1 {
-		t.Fatalf("build requests = chronological:%d maximum:%d, want 1 each", chronologicalBuildRequests, maximumBuildRequests)
+	if len(buildFields) != 1 || buildFields[0] != "version,uploadedDate" {
+		t.Fatalf("build requests fields[builds] = %q, want one sparse history scan", buildFields)
 	}
 }
 
@@ -298,9 +285,7 @@ func TestBuildsNextBuildNumberScansEveryEquivalentVersionUpload(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=100000001", "filter[platform]=IOS", "filter[version]=76.54", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-equivalent","attributes":{"version":"76.54","platform":"IOS"}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-equivalent", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-10","attributes":{"version":"10","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-equivalent", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[preReleaseVersion]=prv-equivalent", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-10","attributes":{"version":"10","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[cfBundleShortVersionString]=76.54.0,76.54", "filter[platform]=IOS", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-20","attributes":{"cfBundleShortVersionString":"76.54","cfBundleVersion":"20"}},{"type":"buildUploads","id":"upload-30","attributes":{"cfBundleShortVersionString":"76.54.0","cfBundleVersion":"30"}}],"links":{"next":""}}`))
@@ -350,9 +335,7 @@ func TestBuildsNextBuildNumberSkipsNonPositiveBuildUploadNumber(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=100000001", "filter[version]=1.2.3", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[expired]=false", "filter[preReleaseVersion]=prv-1", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[cfBundleShortVersionString]=1.2.3", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusOK, `{
@@ -404,11 +387,7 @@ func TestBuildsNextBuildNumberVersionFilterCollectsEquivalentPlatforms(t *testin
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=100000001", "filter[version]=1.1,1.1.0", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-exact","attributes":{"version":"1.1","platform":"MAC_OS"}},{"type":"preReleaseVersions","id":"prv-near","attributes":{"version":"1.1.0","platform":"IOS"}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-exact","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-near", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact,prv-near", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact,prv-near", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-exact","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[cfBundleShortVersionString]=1.1,1.1.0", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleVersion":"101"}}],"links":{"next":""}}`))
@@ -445,8 +424,8 @@ func TestBuildsNextBuildNumberVersionFilterCollectsEquivalentPlatforms(t *testin
 			buildFilters = append(buildFilters, req.URL.Query().Get("filter[preReleaseVersion]"))
 		}
 	}
-	if len(buildFilters) != 3 || buildFilters[0] != "prv-exact" || buildFilters[1] != "prv-near" || buildFilters[2] != "prv-exact,prv-near" {
-		t.Fatalf("expected both equivalent platform trains in latest and history lookups, got %v", buildFilters)
+	if len(buildFilters) != 1 || buildFilters[0] != "prv-exact,prv-near" {
+		t.Fatalf("expected both equivalent platform trains in one history lookup, got %v", buildFilters)
 	}
 }
 
@@ -458,9 +437,7 @@ func TestBuildsNextBuildNumberVersionFilterKeepsServerMatchedPreReleaseVersionsW
 	reg.Install()
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=100000001", "filter[version]=1.1,1.1.0", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-server","attributes":{}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-server", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-server","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-server", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[preReleaseVersion]=prv-server", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-server","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[cfBundleShortVersionString]=1.1,1.1.0", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleVersion":"101"}}],"links":{"next":""}}`))
@@ -504,9 +481,7 @@ func TestBuildsNextBuildNumberVersionAndPlatformPaginatesPastNearMatches(t *test
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-near","attributes":{"version":"1.1.0","platform":"IOS"}}],"links":{"next":"`+nextURL+`"}}`))
 	reg.Register(asctest.GET("/v1/preReleaseVersions", "cursor=page-2"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"prv-exact","attributes":{"version":"1.1","platform":"IOS"}}],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact", "limit=1", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-exact","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "filter[preReleaseVersion]=prv-exact", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-exact","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[cfBundleShortVersionString]=1.1,1.1.0", "filter[platform]=IOS", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleVersion":"101"}}],"links":{"next":""}}`))
@@ -558,9 +533,7 @@ func TestBuildsNextBuildNumberRetriesBuildUploadsNotFoundForExistingApp(t *testi
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "fields[builds]=version,uploadedDate", "filter[app]=100000001", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"100","uploadedDate":"2026-02-01T00:00:00Z"}}]}`))
 	reg.Register(asctest.GET("/v1/apps/100000001/buildUploads", "filter[state]=AWAITING_UPLOAD,PROCESSING,COMPLETE", "limit=200"),
 		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id '100000001'"}]}`))

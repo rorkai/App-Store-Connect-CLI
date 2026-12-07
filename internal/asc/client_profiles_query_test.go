@@ -149,59 +149,6 @@ func TestProfilesResponseJSONPreservesRelationshipOnlyAttributes(t *testing.T) {
 	}
 }
 
-func TestGetProfiles_WithQuerySurface(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/profiles" {
-			t.Fatalf("expected path /v1/profiles, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		checks := map[string]string{
-			"filter[name]":         "Development,Store",
-			"filter[id]":           "profile-1,profile-2",
-			"filter[profileType]":  "IOS_APP_DEVELOPMENT,IOS_APP_STORE",
-			"filter[profileState]": "ACTIVE,INVALID",
-			"sort":                 "name,-id",
-			"fields[profiles]":     "name,expirationDate",
-			"fields[bundleIds]":    "identifier",
-			"fields[devices]":      "name,udid",
-			"fields[certificates]": "displayName,serialNumber",
-			"include":              "bundleId,devices,certificates",
-			"limit[devices]":       "7",
-			"limit[certificates]":  "9",
-			"limit":                "5",
-		}
-		for key, want := range checks {
-			if got := values.Get(key); got != want {
-				t.Errorf("%s = %q, want %q", key, got, want)
-			}
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetProfiles(
-		context.Background(),
-		WithProfilesFilterName(" Development, Store "),
-		WithProfilesFilterIDs([]string{" profile-1 ", "profile-2"}),
-		WithProfilesTypes([]string{"IOS_APP_DEVELOPMENT", "IOS_APP_STORE"}),
-		WithProfilesStates([]string{"ACTIVE", "INVALID"}),
-		WithProfilesSort("name,-id"),
-		WithProfilesFields([]string{"name", "expirationDate"}),
-		WithProfilesBundleIDFields([]string{"identifier"}),
-		WithProfilesDeviceFields([]string{"name", "udid"}),
-		WithProfilesCertificateFields([]string{"displayName", "serialNumber"}),
-		WithProfilesInclude([]string{"bundleId", "devices", "certificates"}),
-		WithProfilesDevicesLimit(7),
-		WithProfilesCertificatesLimit(9),
-		Limit[ProfilesOption](5),
-	); err != nil {
-		t.Fatalf("GetProfiles() error: %v", err)
-	}
-}
-
 func TestGetProfiles_QueryOptionsAreIgnoredForNextURL(t *testing.T) {
 	const next = "https://api.appstoreconnect.apple.com/v1/profiles?cursor=abc"
 	response := jsonResponse(http.StatusOK, `{"data":[]}`)

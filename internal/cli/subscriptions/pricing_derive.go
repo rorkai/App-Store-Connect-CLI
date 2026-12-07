@@ -87,7 +87,7 @@ Examples:
 				return err
 			}
 			territoryID := ""
-			if flagWasProvided(fs, "territory") && strings.TrimSpace(*territory) == "" {
+			if shared.FlagProvided(fs, "territory") && strings.TrimSpace(*territory) == "" {
 				return d.UsageError("invalid --territory: cannot be empty")
 			}
 			if strings.TrimSpace(*territory) != "" {

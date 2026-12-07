@@ -241,10 +241,7 @@ Examples:
 				return err
 			}
 			filePathValue := *filePath
-			fileFlagProvided := false
-			fs.Visit(func(flagDef *flag.Flag) {
-				fileFlagProvided = fileFlagProvided || flagDef.Name == "file"
-			})
+			fileFlagProvided := shared.FlagProvided(fs, "file")
 			if *fromEnv && fileFlagProvided {
 				return d.UsageError("--file and --from-env are mutually exclusive")
 			}

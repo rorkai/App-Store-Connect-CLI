@@ -9,6 +9,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// newAppClipDefaultExperienceRelationshipsCommand returns the default experience links command group.
 func newAppClipDefaultExperienceRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
@@ -25,6 +26,7 @@ Examples:
 	)
 }
 
+// newAppClipDefaultExperienceReviewDetailRelationshipCommand fetches review detail relationship.
 func newAppClipDefaultExperienceReviewDetailRelationshipCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "app-store-review-detail",
@@ -38,13 +40,14 @@ Examples:
 		IDUsage:            "Default experience ID",
 		IDType:             "appClipDefaultExperiences",
 		RequiredDiagnostic: true,
-		Deps:               d,
-		Fetch: func(ctx context.Context, client *asc.Client, experienceID string) (any, error) {
-			return client.GetAppClipDefaultExperienceReviewDetailRelationship(ctx, experienceID)
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppClipDefaultExperienceReviewDetailRelationship(ctx, id)
 		},
+		Deps: d,
 	})
 }
 
+// newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand fetches releaseWithAppStoreVersion relationship.
 func newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "release-with-app-store-version",
@@ -58,9 +61,9 @@ Examples:
 		IDUsage:            "Default experience ID",
 		IDType:             "appClipDefaultExperiences",
 		RequiredDiagnostic: true,
-		Deps:               d,
-		Fetch: func(ctx context.Context, client *asc.Client, experienceID string) (any, error) {
-			return client.GetAppClipDefaultExperienceReleaseWithAppStoreVersionRelationship(ctx, experienceID)
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppClipDefaultExperienceReleaseWithAppStoreVersionRelationship(ctx, id)
 		},
+		Deps: d,
 	})
 }

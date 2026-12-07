@@ -1,20 +1,11 @@
 package app_events
 
 import (
-	"flag"
 	"fmt"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
-
-func appEventFlagWasProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		provided = provided || f.Name == name
-	})
-	return provided
-}
 
 func validateAppEventCSV(value, flagName string) error {
 	if strings.TrimSpace(value) == "" {

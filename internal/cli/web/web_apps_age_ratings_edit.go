@@ -63,20 +63,11 @@ to null to clear the Age Suitability URL.`,
 				return d.UsageError(err.Error())
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result json.RawMessage
-			err = withWebSpinnerWith(d, "Saving age rating declaration", func() error {
-				var err error
-				result, err = newWebClientFn(session).UpdateAgeRatingDeclaration(requestCtx, declarationID, edit)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Saving age rating declaration", command, func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
+				return newWebClientFn(session).UpdateAgeRatingDeclaration(requestCtx, declarationID, edit)
 			})
 			if err != nil {
-				return withWebAuthHint(err, command)
+				return err
 			}
 			if len(result) == 0 {
 				return d.PrintOutput(&asc.WebAgeRatingEditResult{DeclarationID: declarationID}, *output.Output, *output.Pretty)

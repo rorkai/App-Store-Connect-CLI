@@ -183,3 +183,30 @@ func TestSubscriptionGroupVersionLocalizationUpdateSendsExplicitNull(t *testing.
 		t.Fatalf("unexpected stderr: %s", stderr)
 	}
 }
+
+func TestSubscriptionGroupVersionLocalizationsResolveNewestByGroupID(t *testing.T) {
+	var hitLocalizationsPath string
+	client := useSubscriptionGroupVersionTestServer(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroups/group-1/versions":
+			_, _ = io.WriteString(w, `{"data":[{"type":"subscriptionGroupVersions","id":"ver-1","attributes":{"version":1}},{"type":"subscriptionGroupVersions","id":"ver-3","attributes":{"version":3}},{"type":"subscriptionGroupVersions","id":"ver-2","attributes":{"version":2}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptionGroupVersions/ver-3/localizations":
+			hitLocalizationsPath = req.URL.Path
+			_, _ = io.WriteString(w, `{"data":[{"type":"subscriptionGroupLocalizations","id":"loc-1","attributes":{"name":"Pro","locale":"en-US"}}]}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	})
+
+	stdout, stderr, err := runRootWithDeps(t, client, "subscriptions", "groups", "versions", "localizations", "list", "--group-id", "group-1", "--output", "json")
+	if err != nil {
+		t.Fatalf("unexpected err: %v (stderr: %s)", err, stderr)
+	}
+	if hitLocalizationsPath != "/v1/subscriptionGroupVersions/ver-3/localizations" {
+		t.Fatalf("hit path = %q, want newest version ver-3", hitLocalizationsPath)
+	}
+	if !strings.Contains(stdout, `"loc-1"`) {
+		t.Fatalf("unexpected stdout: %s", stdout)
+	}
+}

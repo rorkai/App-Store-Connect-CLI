@@ -763,7 +763,7 @@ ok game-center app-versions --help
 ok game-center leaderboards --help
 ok iap delete --id X --confirm --output X
 ok iap list --app X --output X X X
-unknown-command iap localizations list --iap-id X --output X
+ok iap localizations list --iap-id X --output X
 ok iap offer-codes custom-codes create --offer-code-id X --custom-code X --quantity X
 ok iap pricing price-points list --iap-id X --output X
 ok iap review-screenshots --help
@@ -863,7 +863,7 @@ ok submit cancel --version-id X --confirm --output X
 ok subscriptions create --group-id X --reference-name X --product-id X --subscription-period X --group-level X --review-note X
 ok subscriptions create --help
 ok subscriptions delete --id X --confirm --output X
-unknown-command subscriptions groups localizations list --group-id X --output X
+ok subscriptions groups localizations list --group-id X --output X
 ok subscriptions groups versions --help
 ok subscriptions groups versions create --group-id X --output X
 ok subscriptions groups versions localizations create --version-id X --name X --locale X --output X
@@ -1113,7 +1113,7 @@ unknown-command content-rights view --app X
 unknown-command crashes --help
 unknown-flag encryption declarations app view --app X
 unknown-command get X
-unknown-command iap localizations --iap-version-id X --output X
+unknown-flag iap localizations --iap-version-id X --output X
 unknown-command iap prices --iap-id X --output X
 unknown-flag iap versions images view --screenshot-id X --output X
 unknown-command iaps list --output X
@@ -1169,7 +1169,7 @@ unknown-command offer-codes --help
 unknown-command pre-release-versions list
 unknown-command pre-release-versions list --app X --output X
 unknown-flag pricing availability create --app X --all-countries --output X
-unknown-command pricing availability territories --app X --paginate --output X
+ok pricing availability territories --app X --paginate --output X
 unknown-flag pricing availability territory-availabilities --app X --filter X X --paginate --output X
 unknown-flag pricing availability view --app X --all-territories --output X
 ok pricing current --app X --json
@@ -1255,7 +1255,7 @@ unknown-flag subscriptions pricing prices set --subscription-id X --price-point 
 ok subscriptions review screenshots get --subscription-id X --output X
 unknown-flag subscriptions review screenshots update --subscription-id X --file X --checksum X --output X
 ok subscriptions review screenshots view --subscription-id X --output X
-unknown-command subscriptions review-screenshots view --subscription-id X --output X
+ok subscriptions review-screenshots view --subscription-id X --output X
 unknown-command subscriptions submit --help
 unknown-flag subscriptions versions localizations update --id X --description X --confirm
 unknown-flag subscriptions versions localizations update --localization-id X --name X

@@ -23,6 +23,7 @@ import (
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/deviceset"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 )
@@ -257,7 +258,7 @@ func inspectSnapshotContext(ctx context.Context, file *os.File, size int64, dige
 		if err != nil {
 			return Inspection{}, fmt.Errorf("open IPA member %q: %w", member.Name, err)
 		}
-		written, readErr := copyWithContext(ctx, io.Discard, io.LimitReader(opened, int64(remaining)+1), duringZIPStreamReadForTest)
+		written, readErr := boundedio.CopyContext(ctx, io.Discard, io.LimitReader(opened, int64(remaining)+1), duringZIPStreamReadForTest)
 		closeErr := opened.Close()
 		if written < 0 || uint64(written) > remaining {
 			return Inspection{}, fmt.Errorf("IPA expanded contents exceed %d bytes", maxArchiveExpandedBytes)
@@ -631,7 +632,7 @@ func readZipMemberBoundedContext(ctx context.Context, member *zip.File, limit in
 	if limit < 1<<20 {
 		destination.Grow(int(limit))
 	}
-	_, err = copyWithContext(ctx, &destination, io.LimitReader(reader, limit+1), nil)
+	_, err = boundedio.CopyContext(ctx, &destination, io.LimitReader(reader, limit+1), nil)
 	if err != nil {
 		return nil, err
 	}

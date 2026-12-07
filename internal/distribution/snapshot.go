@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
 
@@ -69,7 +70,7 @@ func snapshotReaderContext(ctx context.Context, source io.Reader, size int64) (*
 		return nil, "", nil, fmt.Errorf("create private IPA snapshot: %w", err)
 	}
 	hash := sha256.New()
-	written, copyErr := copyWithContext(ctx, io.MultiWriter(snapshot, hash), source, duringIPASnapshotForTest)
+	written, copyErr := boundedio.CopyContext(ctx, io.MultiWriter(snapshot, hash), source, duringIPASnapshotForTest)
 	if copyErr == nil && written != size {
 		copyErr = fmt.Errorf("copied %d of %d bytes", written, size)
 	}
@@ -107,40 +108,4 @@ func contextError(ctx context.Context) error {
 		return nil
 	}
 	return ctx.Err()
-}
-
-func copyWithContext(ctx context.Context, destination io.Writer, source io.Reader, hook func()) (int64, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	buffer := make([]byte, 64<<10)
-	var written int64
-	for {
-		if hook != nil {
-			hook()
-		}
-		if err := ctx.Err(); err != nil {
-			return written, err
-		}
-		read, readErr := source.Read(buffer)
-		if read > 0 {
-			if err := ctx.Err(); err != nil {
-				return written, err
-			}
-			count, writeErr := destination.Write(buffer[:read])
-			written += int64(count)
-			if writeErr != nil {
-				return written, writeErr
-			}
-			if count != read {
-				return written, io.ErrShortWrite
-			}
-		}
-		if readErr != nil {
-			if readErr == io.EOF {
-				return written, nil
-			}
-			return written, readErr
-		}
-	}
 }

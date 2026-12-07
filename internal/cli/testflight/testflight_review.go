@@ -169,6 +169,10 @@ Examples:
 			}
 			if visited["demo-account-password"] {
 				value := strings.TrimSpace(*demoAccountPassword)
+				if err := asc.ValidateSecretMutationValue(&value); err != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
+					return shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, err.Error()), shared.DiagnosticInvalidInput, "--demo-account-password")
+				}
 				attrs.DemoAccountPassword = &value
 			}
 			if visited["demo-account-required"] {
@@ -459,43 +463,23 @@ Examples:
 
 // newTestFlightReviewSubmissionsBuildCommand retrieves the build for a beta app review submission.
 func newTestFlightReviewSubmissionsBuildCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("submissions build", flag.ExitOnError)
-
-	id := shared.BindResourceIDFlag(fs, "id", "betaAppReviewSubmissions", "Beta app review submission ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "build",
-		ShortUsage: "asc testflight review submissions build --id \"SUBMISSION_ID\"",
-		ShortHelp:  "Get the build for a beta app review submission.",
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+		FlagSetName: "submissions build",
+		Name:        "build",
+		ShortUsage:  "asc testflight review submissions build --id \"SUBMISSION_ID\"",
+		ShortHelp:   "Get the build for a beta app review submission.",
 		LongHelp: `Get the build for a beta app review submission.
 
 Examples:
   asc testflight review submissions build --id "SUBMISSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			idValue := strings.TrimSpace(*id)
-			if idValue == "" {
-				return d.RequiredFlag("--id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("testflight review submissions build: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetBetaAppReviewSubmissionBuild(requestCtx, idValue)
-			if err != nil {
-				return fmt.Errorf("testflight review submissions build: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDUsage:            "Beta app review submission ID",
+		IDType:             "betaAppReviewSubmissions",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetBetaAppReviewSubmissionBuild(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newTestFlightBetaDetailsCommand returns the testflight beta-details command with subcommands.
@@ -962,12 +946,7 @@ Examples:
 
 // newTestFlightMetricsPublicLinkCommand fetches public link usage metrics.
 func newTestFlightMetricsPublicLinkCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("public-link", flag.ExitOnError)
-
-	groupID := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "public-link",
 		ShortUsage: "asc testflight metrics public-link --group GROUP_ID",
 		ShortHelp:  "Fetch TestFlight public link usage metrics.",
@@ -975,40 +954,20 @@ func newTestFlightMetricsPublicLinkCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight metrics public-link --group "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedGroupID := strings.TrimSpace(*groupID)
-			if trimmedGroupID == "" {
-				return d.RequiredFlag("--group")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("testflight metrics public-link: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			metrics, err := client.GetBetaGroupPublicLinkUsages(requestCtx, trimmedGroupID)
-			if err != nil {
-				return fmt.Errorf("testflight metrics public-link: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(metrics, *output.Output, *output.Pretty)
+		IDFlag:             "group",
+		IDUsage:            "Beta group ID",
+		IDType:             "betaGroups",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetBetaGroupPublicLinkUsages(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newTestFlightMetricsTestersCommand fetches beta tester usage metrics.
 func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("testers", flag.ExitOnError)
-
-	groupID := shared.BindResourceIDFlag(fs, "group", "betaGroups", "Beta group ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "testers",
 		ShortUsage: "asc testflight metrics testers --group GROUP_ID",
 		ShortHelp:  "Fetch TestFlight beta tester usage metrics.",
@@ -1016,28 +975,13 @@ func newTestFlightMetricsTestersCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight metrics testers --group "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedGroupID := strings.TrimSpace(*groupID)
-			if trimmedGroupID == "" {
-				return d.RequiredFlag("--group")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("testflight metrics testers: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			metrics, err := client.GetBetaGroupTesterUsages(requestCtx, trimmedGroupID)
-			if err != nil {
-				return fmt.Errorf("testflight metrics testers: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(metrics, *output.Output, *output.Pretty)
+		IDFlag:             "group",
+		IDUsage:            "Beta group ID",
+		IDType:             "betaGroups",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetBetaGroupTesterUsages(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }

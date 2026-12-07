@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -329,7 +330,8 @@ func guidanceFlagNames(rule removedFlagRule) []string {
 // answer applies. A key that means a different thing to Apple than to the flag
 // of the same name (ambiguousFilterKeyNote) never carries a value, and its note
 // is returned for the caller to print unless the filter already names the
-// flag the note points to.
+// flag the note points to. The command's own flags the caller passed around
+// the filter stay in place, unless a filter key already names them.
 func filterSuggestion(analysis invocationAnalysis, commandName string, args []string) (string, string, []string, bool) {
 	command := analysis.command
 	if command == nil || command.FlagSet == nil {
@@ -374,6 +376,7 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 	var notes []string
 	suggestion.WriteString(commandName)
 	safeSuggestion.WriteString(commandName)
+	writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[:index], flags)
 	for i, name := range flags {
 		value := values[i]
 		note, meant, ambiguous := ambiguousFilterKeyNote(command.FlagSet, name)
@@ -386,7 +389,48 @@ func filterSuggestion(analysis invocationAnalysis, commandName string, args []st
 		suggestion.WriteString(" --" + name + " " + value)
 		safeSuggestion.WriteString(" --" + name + " " + filterFlagPlaceholder(name))
 	}
+	writeCallerFlags(&suggestion, &safeSuggestion, command.FlagSet, args[index:], flags)
 	return suggestion.String(), safeSuggestion.String(), notes, true
+}
+
+// writeCallerFlags appends the flags in args that the command defines, except
+// those in skip. The suggestion carries the caller's values; the safe
+// suggestion names each value with a placeholder.
+func writeCallerFlags(suggestion, safeSuggestion *strings.Builder, flags *flag.FlagSet, args []string, skip []string) {
+	for i := 0; i < len(args); {
+		start := i
+		next, consumed := consumeFlagToken(flags, args[i], args, i)
+		if !consumed {
+			i++
+			continue
+		}
+		i = next
+		name, value, hasInlineValue := strings.Cut(strings.TrimLeft(args[start], "-"), "=")
+		item := flags.Lookup(name)
+		if item == nil || slices.Contains(skip, name) {
+			continue
+		}
+		if isBoolFlag(item) {
+			if hasInlineValue {
+				if _, err := strconv.ParseBool(value); err != nil {
+					continue
+				}
+				name += "=" + value
+			}
+			suggestion.WriteString(" --" + name)
+			safeSuggestion.WriteString(" --" + name)
+			continue
+		}
+		if !hasInlineValue && next == start+2 {
+			value = args[start+1]
+		}
+		quoted, ok := shared.ShellQuote(value)
+		if !ok || value == "" {
+			quoted = filterFlagPlaceholder(name)
+		}
+		suggestion.WriteString(" --" + name + " " + quoted)
+		safeSuggestion.WriteString(" --" + name + " " + filterFlagPlaceholder(name))
+	}
 }
 
 // ambiguousFilterKeyNote reports a mapped flag whose filter key means

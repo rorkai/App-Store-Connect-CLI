@@ -56,43 +56,23 @@ Examples:
 }
 
 func newRoutingCoverageInfoCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("routing-coverage info", flag.ExitOnError)
-
-	coverageID := shared.BindResourceIDFlag(fs, "id", "routingAppCoverages", "Routing app coverage ID (required)")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "info",
-		ShortUsage: "asc routing-coverage info --id \"COVERAGE_ID\"",
-		ShortHelp:  "Get routing app coverage by ID.",
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+		FlagSetName: "routing-coverage info",
+		Name:        "info",
+		ShortUsage:  "asc routing-coverage info --id \"COVERAGE_ID\"",
+		ShortHelp:   "Get routing app coverage by ID.",
 		LongHelp: `Get routing app coverage by ID.
 
 Examples:
   asc routing-coverage info --id "COVERAGE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			coverageValue := strings.TrimSpace(*coverageID)
-			if coverageValue == "" {
-				return d.RequiredFlag("--id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("routing-coverage info: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetRoutingAppCoverage(requestCtx, coverageValue)
-			if err != nil {
-				return fmt.Errorf("routing-coverage info: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDUsage:            "Routing app coverage ID (required)",
+		IDType:             "routingAppCoverages",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetRoutingAppCoverage(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 func newRoutingCoverageCreateCommand(d *shared.Deps) *ffcli.Command {

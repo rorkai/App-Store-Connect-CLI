@@ -3,8 +3,6 @@ package appclips
 import (
 	"context"
 	"flag"
-	"fmt"
-	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -166,12 +164,7 @@ Examples:
 
 // newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand returns the header image relationship command.
 func newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("header-image-relationship", flag.ExitOnError)
-
-	localizationID := shared.BindResourceIDFlag(fs, "localization-id", "appClipDefaultExperienceLocalizations", "Localization ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "header-image-relationship",
 		ShortUsage: "asc app-clips default-experiences localizations header-image-relationship --localization-id \"LOC_ID\"",
 		ShortHelp:  "Get header image relationship for a localization.",
@@ -179,28 +172,13 @@ func newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand(d *sh
 
 Examples:
   asc app-clips default-experiences localizations header-image-relationship --localization-id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			locValue := strings.TrimSpace(*localizationID)
-			if locValue == "" {
-				return d.RequiredFlag("--localization-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences localizations header-image-relationship: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppClipDefaultExperienceLocalizationHeaderImageRelationship(requestCtx, locValue)
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences localizations header-image-relationship: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "localization-id",
+		IDUsage:            "Localization ID",
+		IDType:             "appClipDefaultExperienceLocalizations",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppClipDefaultExperienceLocalizationHeaderImageRelationship(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }

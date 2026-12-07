@@ -715,6 +715,10 @@ func TestDeviceURLRejectsTerminalSequencesAndNeutralizesFormulas(t *testing.T) {
 	records := []deviceBatchRecord{
 		{UDID: "ABCDEF0123456789", Name: "=cmd|'/C calc'!A0", Platform: "IOS"},
 		{UDID: "1234567890ABCDEF", Name: "iPhone 16 Pro", Platform: "IOS"},
+		{UDID: "00008110-0011223344550002", Name: "'=1+1", Platform: "IOS"},
+		{UDID: "00008110-0011223344550003", Name: "'+foo", Platform: "IOS"},
+		{UDID: "00008110-0011223344550009", Name: " '=1+1", Platform: "IOS"},
+		{UDID: "00008110-0011223344550010", Name: "\t'+foo", Platform: "IOS"},
 	}
 	if err := writeDeviceRegistrationBatch(path, records); err != nil {
 		t.Fatal(err)
@@ -734,7 +738,12 @@ func TestDeviceURLRejectsTerminalSequencesAndNeutralizesFormulas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roundTrip) != 2 || roundTrip[0].Name != records[0].Name || roundTrip[1].Name != records[1].Name {
-		t.Fatalf("register-batch read %+v, want the names that were written", roundTrip)
+	if len(roundTrip) != len(records) {
+		t.Fatalf("register-batch read %d records, want %d", len(roundTrip), len(records))
+	}
+	for i, record := range records {
+		if want := strings.TrimSpace(record.Name); roundTrip[i].Name != want {
+			t.Errorf("register-batch read name %q, want %q", roundTrip[i].Name, want)
+		}
 	}
 }

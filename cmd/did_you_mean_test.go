@@ -240,32 +240,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc testflight feedback list --app APP_ID"},
 		},
 		{
-			args:  []string{"subscriptions", "review-screenshots"},
-			group: "asc subscriptions",
-			want: []string{
-				"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH",
-				"asc subscriptions review screenshots view --screenshot-id SCREENSHOT_ID",
-			},
-		},
-		{
-			args:  []string{"subscriptions", "review", "screenshots", "list", "--subscription-id", "SUBSCRIPTION_ID"},
-			group: "asc subscriptions review screenshots",
-			want:  []string{"asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
-		},
-		{
-			args:  []string{"iap", "review-screenshots", "list", "--iap-id", "IAP_ID"},
-			group: "asc iap review-screenshots",
-			want:  []string{"asc iap review-screenshots view --iap-id IAP_ID"},
-		},
-		{
-			args:  []string{"subscriptions", "groups", "localizations"},
-			group: "asc subscriptions groups",
-			want: []string{
-				"asc subscriptions groups versions list --group-id GROUP_ID",
-				"asc subscriptions groups versions localizations list --version-id VERSION_ID",
-			},
-		},
-		{
 			args:  []string{"versions", "build"},
 			group: "asc versions",
 			want: []string{
@@ -292,15 +266,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want: []string{
 				"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
 				"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
-			},
-		},
-		{
-			args:  []string{"pricing", "availability", "territories"},
-			group: "asc pricing availability",
-			want: []string{
-				"asc pricing availability view --app APP_ID",
-				"asc pricing availability territory-availabilities --availability AVAILABILITY_ID",
-				"asc pricing territories list",
 			},
 		},
 		{
@@ -337,15 +302,6 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			args:  []string{"builds", "beta-build-localizations"},
 			group: "asc builds",
 			want:  []string{"asc builds links view --build-id BUILD_ID --type betaBuildLocalizations"},
-		},
-		{
-			args:  []string{"iap", "localizations", "list", "--iap-id", "IAP_ID"},
-			group: "asc iap",
-			want: []string{
-				"asc iap versions list --iap-id IAP_ID",
-				"asc iap versions localizations list --version-id VERSION_ID",
-				"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
-			},
 		},
 		{
 			args:  []string{"asset-library", "upload", "--file", "header.png"},
@@ -487,11 +443,9 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc builds",
 		"asc builds test-notes",
 		"asc iap",
-		"asc iap review-screenshots",
 		"asc localizations",
 		"asc metadata",
 		"asc pricing",
-		"asc pricing availability",
 		"asc pricing schedule",
 		"asc review",
 		"asc review submissions",
@@ -702,10 +656,10 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 		},
 		{
 			name: "a child of a child names the nested command",
-			args: []string{"iap", "availability"},
-			wantStderr: "Error: unknown command `asc iap availability`\n" +
+			args: []string{"iap", "schedules"},
+			wantStderr: "Error: unknown command `asc iap schedules`\n" +
 				"Try:\n" +
-				"  asc iap pricing availability --help\n" +
+				"  asc iap pricing schedules --help\n" +
 				"For help:\n" +
 				"  asc iap --help\n",
 		},
@@ -888,9 +842,6 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// pricing.go: schedule create sets StartDateDefaultToday, so --start-date is
 	// optional; the only --free example still passes it.
 	"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY": "start date defaults to today",
-	// group_version_localizations.go: list requires only --version-id; its one
-	// example adds --paginate.
-	"asc subscriptions groups versions localizations list --version-id VERSION_ID": "list requires only --version-id",
 }
 
 // A curated suggestion must carry every flag some documented example of the

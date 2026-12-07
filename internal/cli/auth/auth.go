@@ -895,7 +895,7 @@ func newAuthExportToConfigCommand(d *shared.Deps) *ffcli.Command {
 	configPath := fs.String("config", "", "Write credentials to this config.json path")
 	privateKeyDir := fs.String("private-key-dir", "", "Directory for exported .p8 files when original key files are missing")
 	removeKeychain := fs.Bool("remove-keychain", false, "Remove migrated credentials from keychain after config.json is written")
-	output := shared.BindOutputFlagsWithAllowed(fs, "output", "table", "Output format: table, json", "table", "json")
+	output := shared.BindOutputFlagsWithAllowed(fs, "output", defaultAuthStatusOutputFormat(d), "Output format: table, json", "table", "json")
 
 	return &ffcli.Command{
 		Name:       "export-to-config",
@@ -1099,12 +1099,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			confirmProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "confirm" {
-					confirmProvided = true
-				}
-			})
+			confirmProvided := shared.FlagProvided(fs, "confirm")
 			if confirmProvided && !*confirm {
 				return d.UsageError("--confirm must be true when specified")
 			}

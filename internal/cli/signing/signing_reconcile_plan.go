@@ -143,6 +143,7 @@ func signingRequestContext(ctx context.Context, d *shared.Deps) (context.Context
 func getAllReconcileDevices(ctx context.Context, client *asc.Client) ([]asc.Resource[asc.DeviceAttributes], error) {
 	var result []asc.Resource[asc.DeviceAttributes]
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetDevices(
 			ctx,
@@ -158,6 +159,9 @@ func getAllReconcileDevices(ctx context.Context, client *asc.Client) ([]asc.Reso
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
+		}
 		next = page.Links.Next
 	}
 	return result, nil
@@ -166,6 +170,7 @@ func getAllReconcileDevices(ctx context.Context, client *asc.Client) ([]asc.Reso
 func getAllReconcileCertificates(ctx context.Context, client *asc.Client) ([]asc.Resource[asc.CertificateAttributes], error) {
 	var result []asc.Resource[asc.CertificateAttributes]
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetCertificates(
 			ctx,
@@ -179,6 +184,9 @@ func getAllReconcileCertificates(ctx context.Context, client *asc.Client) ([]asc
 		result = append(result, page.Data...)
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
+		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
 		}
 		next = page.Links.Next
 	}
@@ -465,6 +473,7 @@ func hashSortedStrings(values []string) string {
 func getAllBundleIDCapabilities(ctx context.Context, client *asc.Client, bundleID string) ([]asc.Resource[asc.BundleIDCapabilityAttributes], error) {
 	var result []asc.Resource[asc.BundleIDCapabilityAttributes]
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetBundleIDCapabilities(ctx, bundleID, asc.NextURL[asc.BundleIDCapabilitiesOption](next))
 		if err != nil {
@@ -474,12 +483,16 @@ func getAllBundleIDCapabilities(ctx context.Context, client *asc.Client, bundleI
 		if strings.TrimSpace(page.Links.Next) == "" {
 			return result, nil
 		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
+		}
 		next = page.Links.Next
 	}
 }
 
 func findExactReconcileBundleID(ctx context.Context, client *asc.Client, identifier string) (*asc.Resource[asc.BundleIDAttributes], error) {
 	next := ""
+	seenNext := map[string]struct{}{}
 	var exact []asc.Resource[asc.BundleIDAttributes]
 	for {
 		page, err := client.GetBundleIDs(ctx, asc.WithBundleIDsFilterIdentifier(identifier), asc.Limit[asc.BundleIDsOption](200), asc.NextURL[asc.BundleIDsOption](next))
@@ -493,6 +506,9 @@ func findExactReconcileBundleID(ctx context.Context, client *asc.Client, identif
 		}
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
+		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
 		}
 		next = page.Links.Next
 	}
@@ -571,6 +587,7 @@ func getProfileCandidates(ctx context.Context, clock func() time.Time, client *a
 func getAllBundleProfiles(ctx context.Context, client *asc.Client, bundleID string) ([]asc.Resource[asc.ProfileAttributes], error) {
 	var result []asc.Resource[asc.ProfileAttributes]
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetBundleIDProfiles(ctx, bundleID, asc.Limit[asc.BundleIDProfilesOption](200), asc.NextURL[asc.BundleIDProfilesOption](next))
 		if err != nil {
@@ -580,6 +597,9 @@ func getAllBundleProfiles(ctx context.Context, client *asc.Client, bundleID stri
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
+		}
 		next = page.Links.Next
 	}
 	return result, nil
@@ -588,6 +608,7 @@ func getAllBundleProfiles(ctx context.Context, client *asc.Client, bundleID stri
 func getAllProfileCertificateIDs(ctx context.Context, client *asc.Client, profileID string) ([]string, error) {
 	var result []string
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetProfileCertificates(ctx, profileID, asc.Limit[asc.ProfileCertificatesOption](200), asc.NextURL[asc.ProfileCertificatesOption](next))
 		if err != nil {
@@ -599,6 +620,9 @@ func getAllProfileCertificateIDs(ctx context.Context, client *asc.Client, profil
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
 		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
+		}
 		next = page.Links.Next
 	}
 	sort.Strings(result)
@@ -608,6 +632,7 @@ func getAllProfileCertificateIDs(ctx context.Context, client *asc.Client, profil
 func getAllProfileDeviceIDs(ctx context.Context, client *asc.Client, profileID string) ([]string, error) {
 	var result []string
 	next := ""
+	seenNext := map[string]struct{}{}
 	for {
 		page, err := client.GetProfileDevices(ctx, profileID, asc.Limit[asc.ProfileDevicesOption](200), asc.NextURL[asc.ProfileDevicesOption](next))
 		if err != nil {
@@ -618,6 +643,9 @@ func getAllProfileDeviceIDs(ctx context.Context, client *asc.Client, profileID s
 		}
 		if strings.TrimSpace(page.Links.Next) == "" {
 			break
+		}
+		if err := markReconcileNextURL(seenNext, page.Links.Next); err != nil {
+			return nil, err
 		}
 		next = page.Links.Next
 	}
@@ -961,4 +989,15 @@ func signingCertificateRefCandidates(refs []*signingCertificateRef) []shared.Amb
 		})
 	}
 	return candidates
+}
+
+// markReconcileNextURL records a continuation and rejects one already followed,
+// so a repeated links.next ends the read instead of looping.
+func markReconcileNextURL(seen map[string]struct{}, next string) error {
+	identity := asc.PaginationURLIdentity(next)
+	if _, ok := seen[identity]; ok {
+		return asc.ErrRepeatedPaginationURL
+	}
+	seen[identity] = struct{}{}
+	return nil
 }

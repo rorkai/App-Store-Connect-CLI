@@ -114,9 +114,12 @@ Examples:
   asc game-center groups create --reference-name "Group 1"`,
 		TopLevel: true,
 		Fields: []shared.AttributeFlag{
-			shared.OptionalStringFlag(&referenceName, "reference-name", "Reference name for the group"),
+			shared.OptionalStringFlag(&referenceName, "reference-name", "Reference name for the group (required in a future release)"),
 		},
 		Send: func(ctx context.Context, client *asc.Client, _ string) (any, error) {
+			if referenceName == nil {
+				fmt.Fprintln(d.IO.ErrOut, "Warning: creating a Game Center group without --reference-name is deprecated; --reference-name will be required in a future release.")
+			}
 			return client.CreateGameCenterGroup(ctx, referenceName)
 		},
 		Deps: d,

@@ -429,8 +429,8 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		wantTry  string
 		wantNote string
 	}{
-		{args: []string{"builds", "list", "--filter", "app:1234567890", "--sort", "-uploadedDate"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890"},
-		{args: []string{"builds", "list", "--filter[app]=1234567890", "--output", "json"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 1234567890"},
+		{args: []string{"builds", "list", "--filter", "app:1234567890", "--sort", "-uploadedDate"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890 --sort -uploadedDate"},
+		{args: []string{"builds", "list", "--filter[app]=1234567890", "--output", "json"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 1234567890 --output json"},
 		{args: []string{"builds", "list", "--filter[app]", "1234567890"}, command: "asc builds list", flag: "--filter[app]", wantTry: "asc builds list --app 1234567890"},
 		{args: []string{"builds", "list", "--filter", "app", "1234567890"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app 1234567890"},
 		{args: []string{"builds", "list", "--filter=app=com.example.app"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --app com.example.app"},
@@ -447,7 +447,7 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		{args: []string{"builds", "list", "--filter", "processingState:VALID"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --processing-state VALID"},
 		{args: []string{"versions", "list", "--filter", "app=1234567890,version=1.0"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --version 1.0"},
 		{args: []string{"versions", "list", "--filter", "app=1234567890,platform=IOS"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --platform IOS"},
-		{args: []string{"versions", "list", "--app", "1234567890", "--filter", "versionString=8.0.18"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --version 8.0.18"},
+		{args: []string{"versions", "list", "--app", "1234567890", "--filter", "versionString=8.0.18"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --version 8.0.18"},
 		{args: []string{"versions", "list", "--filter", "appStoreState=READY_FOR_SALE"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --state READY_FOR_SALE"},
 		// A key with no exact flag, a piece without a key, a repeated key, a
 		// value holding another expression, or a missing value: no value is

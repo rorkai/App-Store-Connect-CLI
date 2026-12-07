@@ -384,9 +384,9 @@ Examples:
 				return d.RequiredFlag("--id")
 			}
 
-			platformProvided := reviewFlagWasProvided(fs, "platform")
-			submittedProvided := reviewFlagWasProvided(fs, "submitted")
-			canceledProvided := reviewFlagWasProvided(fs, "canceled")
+			platformProvided := shared.FlagProvided(fs, "platform")
+			submittedProvided := shared.FlagProvided(fs, "submitted")
+			canceledProvided := shared.FlagProvided(fs, "canceled")
 			if platformProvided && *clearPlatform {
 				return shared.WithDiagnostic(d.UsageError("--platform cannot be combined with --clear-platform"), shared.DiagnosticConflictingInput, "")
 			}

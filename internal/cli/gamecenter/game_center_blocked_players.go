@@ -98,7 +98,7 @@ func gameCenterBlockedPlayersUpdateCommand(d *shared.Deps) *ffcli.Command {
 			return d.UsageError(command + ": --blocked is required")
 		}
 		var bundle *string
-		if flagPassed(fs, "bundle-id") {
+		if shared.FlagProvided(fs, "bundle-id") {
 			value := strings.TrimSpace(*bundleID)
 			bundle = &value
 		}

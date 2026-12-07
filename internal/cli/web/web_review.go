@@ -1074,7 +1074,7 @@ Examples:
 				return d.UsageError("--thread-id is required")
 			}
 			trimmedAppID := strings.TrimSpace(*appID)
-			if webReviewDraftFlagProvided(fs, "app") && trimmedAppID == "" {
+			if shared.FlagProvided(fs, "app") && trimmedAppID == "" {
 				return d.UsageError("--app must not be empty")
 			}
 			messageBody, err := readWebReviewDraftBody(d, fs, *message, *bodyFile)
@@ -1203,21 +1203,12 @@ func newWebReviewListCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(contextWithPublicAPIAlternative(ctx, reviewSubmissionsPublicAPIAlternative(trimmedAppID)), d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := webcore.NewClient(session)
-
-			var submissions []webcore.ReviewSubmission
-			err = withWebSpinnerWith(d, "Loading review submissions", func() error {
-				var err error
-				submissions, err = client.ListReviewSubmissions(requestCtx, trimmedAppID)
-				return err
+			submissions, err := runWebSessionRequestWith(contextWithPublicAPIAlternative(ctx, reviewSubmissionsPublicAPIAlternative(trimmedAppID)), d, authFlags, "Loading review submissions", "web review list", func(requestCtx context.Context, session *webcore.AuthSession) ([]webcore.ReviewSubmission, error) {
+				client := webcore.NewClient(session)
+				return client.ListReviewSubmissions(requestCtx, trimmedAppID)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web review list")
+				return err
 			}
 			filtered := filterSubmissionsByState(submissions, states)
 			return d.PrintOutputWithRenderers(
@@ -1370,7 +1361,7 @@ With --thread-id, the thread must belong to --app; any other thread is refused.
 				)
 			}
 			trimmedThreadID := strings.TrimSpace(*threadID)
-			if webReviewDraftFlagProvided(fs, "thread-id") {
+			if shared.FlagProvided(fs, "thread-id") {
 				if trimmedThreadID == "" {
 					return shared.WithDiagnostic(
 						d.UsageError("--thread-id must not be empty"),

@@ -242,12 +242,7 @@ Examples:
 			if id == "" {
 				return d.RequiredFlag("--screenshot-id")
 			}
-			fileProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "file" {
-					fileProvided = true
-				}
-			})
+			fileProvided := shared.FlagProvided(fs, "file")
 
 			checksumValue := strings.TrimSpace(*checksum)
 			if fileProvided {

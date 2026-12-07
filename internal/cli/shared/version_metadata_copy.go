@@ -190,7 +190,26 @@ func findSourceAppStoreVersion(
 				Hint:        "App Store Connect returned an incomplete version sample; --copy-metadata-from cannot select safely.",
 			})
 		}
-		return nil, fmt.Errorf("source version %q not found for platform %s", versionValue, platformValue)
+		if !IsAppStoreVersionString(versionValue) {
+			fetched, idErr := ResolveOwnedAppStoreVersionByID(ctx, client, appID, versionValue, platformValue)
+			if idErr == nil {
+				if strings.TrimSpace(fetched.ID) == strings.TrimSpace(excludeVersionID) {
+					return nil, WithDiagnostic(NewValidationError(fmt.Errorf("source version %q matches the destination version", versionValue)), DiagnosticInvalidInput, "--copy-metadata-from")
+				}
+				return &fetched, nil
+			}
+			if !asc.IsNotFound(idErr) {
+				if diag, ok := DiagnosticFromError(idErr); ok && diag.Parameter == "--version-id" {
+					return nil, WithDiagnostic(idErr, diag.Code, "--copy-metadata-from")
+				}
+				return nil, idErr
+			}
+		}
+		return nil, WithDiagnostic(
+			NewErrorWithCause(fmt.Errorf("source version %q not found for platform %s", versionValue, platformValue), asc.ErrNotFound),
+			DiagnosticResourceNotFound,
+			"--copy-metadata-from",
+		)
 	}
 	if len(matches) > 1 || pageHasNext {
 		ambiguous := &AmbiguousSelectionError{

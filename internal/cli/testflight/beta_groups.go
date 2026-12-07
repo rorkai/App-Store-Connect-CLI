@@ -802,12 +802,7 @@ func BuildGroupsListCommandWith(d *shared.Deps, config BuildGroupsListCommandCon
 		UsageFunc:  d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedBuildID := strings.TrimSpace(*buildID)
-			buildIDSet := false
-			fs.Visit(func(value *flag.Flag) {
-				if value.Name == "build-id" {
-					buildIDSet = true
-				}
-			})
+			buildIDSet := shared.FlagProvided(fs, "build-id")
 			if buildIDSet && resolvedBuildID == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --build-id cannot be empty")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--build-id")

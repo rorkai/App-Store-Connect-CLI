@@ -138,3 +138,11 @@ func TestRecordThrottlesWritesAndFlushWritesTheNewest(t *testing.T) {
 		t.Fatalf("expected Flush to write the newest held-back observation, got %+v, %v", entries, err)
 	}
 }
+
+func TestParseRejectsNegativeValues(t *testing.T) {
+	for _, header := range []string{"user-hour-lim:-1;user-hour-rem:10", "user-hour-lim:3600;user-hour-rem:-1"} {
+		if _, _, ok := Parse(header); ok {
+			t.Fatalf("Parse(%q) ok = true, want false", header)
+		}
+	}
+}

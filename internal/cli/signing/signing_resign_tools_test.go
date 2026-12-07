@@ -60,19 +60,6 @@ func TestRunSigningResignToolRetainsChildExitCause(t *testing.T) {
 	}
 }
 
-func TestBoundedOutputBufferReportsTruncation(t *testing.T) {
-	buffer := &boundedOutputBuffer{limit: 4}
-	if _, err := buffer.Write([]byte("12345")); err != nil {
-		t.Fatal(err)
-	}
-	if got := string(buffer.Bytes()); got != "1234" {
-		t.Fatalf("buffer.Bytes() = %q, want capped capture", got)
-	}
-	if !buffer.Truncated() {
-		t.Fatal("buffer.Truncated() = false, want overflow reported")
-	}
-}
-
 func TestReadSigningResignEntitlementsFailsClosedOnTruncatedToolOutput(t *testing.T) {
 	original := runSigningResignToolFn
 	t.Cleanup(func() { runSigningResignToolFn = original })

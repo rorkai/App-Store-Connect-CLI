@@ -582,6 +582,6 @@ func subscriptionPromotionalOfferPricesRows(resp *SubscriptionPromotionalOfferPr
 func subscriptionAppStoreReviewScreenshotRows(resp *SubscriptionAppStoreReviewScreenshotResponse) ([]string, [][]string) {
 	headers := []string{"ID", "File Name", "File Size", "State"}
 	attrs := resp.Data.Attributes
-	rows := [][]string{{resp.Data.ID, attrs.FileName, fmt.Sprintf("%d", attrs.FileSize), formatAssetDeliveryState(attrs.AssetDeliveryState)}}
+	rows := [][]string{{resp.Data.ID, attrs.FileName, fmt.Sprintf("%d", attrs.FileSize), formatAppMediaAssetState(attrs.AssetDeliveryState)}}
 	return headers, rows
 }

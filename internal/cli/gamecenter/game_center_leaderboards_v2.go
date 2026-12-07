@@ -36,6 +36,12 @@ Examples:
 
 // newGameCenterLeaderboardsV2ListCommand returns the leaderboards v2 list subcommand.
 func newGameCenterLeaderboardsV2ListCommand(d *shared.Deps) *ffcli.Command {
+	return newGameCenterV2ListCommand(d, "leaderboards", "leaderboards", "--app", func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error) {
+		return client.GetGameCenterLeaderboardsV2(ctx, gcDetailID, groupID, asc.Limit[asc.GCLeaderboardsOption](limit), asc.NextURL[asc.GCLeaderboardsOption](next))
+	})
+}
+
+func newGameCenterV2ListCommand(d *shared.Deps, resource, noun, missingFlag string, fetch func(ctx context.Context, client *asc.Client, gcDetailID, groupID string, limit int, next string) (asc.PaginatedResponse, error)) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
@@ -45,20 +51,21 @@ func newGameCenterLeaderboardsV2ListCommand(d *shared.Deps) *ffcli.Command {
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
 
+	cmdPath := "game-center " + resource + " v2 list"
 	return &ffcli.Command{
 		Name:       "list",
-		ShortUsage: "asc game-center leaderboards v2 list [flags]",
-		ShortHelp:  "List Game Center leaderboards (v2) for an app or group.",
-		LongHelp: `List Game Center leaderboards (v2) for an app or group.
+		ShortUsage: "asc " + cmdPath + " [flags]",
+		ShortHelp:  "List Game Center " + noun + " (v2) for an app or group.",
+		LongHelp: fmt.Sprintf(`List Game Center %[2]s (v2) for an app or group.
 
 Examples:
-  asc game-center leaderboards v2 list --app "APP_ID"
-  asc game-center leaderboards v2 list --group-id "GROUP_ID"
-  asc game-center leaderboards v2 list --app "APP_ID" --paginate`,
+  asc %[1]s --app "APP_ID"
+  asc %[1]s --group-id "GROUP_ID"
+  asc %[1]s --app "APP_ID" --paginate`, cmdPath, noun),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "game-center leaderboards v2 list", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200); err != nil {
 				return err
 			}
 
@@ -72,12 +79,12 @@ Examples:
 			nextURL := strings.TrimSpace(*next)
 			if group == "" && resolvedAppID == "" && nextURL == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-				return shared.MissingRequiredUsageError("--app")
+				return shared.MissingRequiredUsageError(missingFlag)
 			}
 
 			client, err := d.Client()
 			if err != nil {
-				return fmt.Errorf("game-center leaderboards v2 list: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
@@ -88,35 +95,29 @@ Examples:
 				var err error
 				gcDetailID, err = client.GetGameCenterDetailID(requestCtx, resolvedAppID)
 				if err != nil {
-					return fmt.Errorf("game-center leaderboards v2 list: failed to get Game Center detail: %w", err)
+					return fmt.Errorf("%s: failed to get Game Center detail: %w", cmdPath, err)
 				}
-			}
-
-			opts := []asc.GCLeaderboardsOption{
-				asc.Limit[asc.GCLeaderboardsOption](*limit),
-				asc.NextURL[asc.GCLeaderboardsOption](*next),
 			}
 
 			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.GCLeaderboardsOption](200))
-				firstPage, err := client.GetGameCenterLeaderboardsV2(requestCtx, gcDetailID, group, paginateOpts...)
+				firstPage, err := fetch(requestCtx, client, gcDetailID, group, 200, *next)
 				if err != nil {
-					return fmt.Errorf("game-center leaderboards v2 list: failed to fetch: %w", err)
+					return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetGameCenterLeaderboardsV2(ctx, gcDetailID, group, asc.NextURL[asc.GCLeaderboardsOption](nextURL))
+					return fetch(ctx, client, gcDetailID, group, 0, nextURL)
 				})
 				if err != nil {
-					return fmt.Errorf("game-center leaderboards v2 list: %w", err)
+					return fmt.Errorf("%s: %w", cmdPath, err)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			resp, err := client.GetGameCenterLeaderboardsV2(requestCtx, gcDetailID, group, opts...)
+			resp, err := fetch(requestCtx, client, gcDetailID, group, *limit, *next)
 			if err != nil {
-				return fmt.Errorf("game-center leaderboards v2 list: failed to fetch: %w", err)
+				return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

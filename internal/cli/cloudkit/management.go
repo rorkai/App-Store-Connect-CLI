@@ -124,8 +124,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			limitSet := false
-			fs.Visit(func(f *flag.Flag) { limitSet = limitSet || f.Name == "limit" })
+			limitSet := shared.FlagProvided(fs, "limit")
 			if limitSet && *limit < 1 {
 				return d.UsageError("--limit must be greater than 0")
 			}

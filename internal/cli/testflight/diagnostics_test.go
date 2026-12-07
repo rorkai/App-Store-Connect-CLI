@@ -12,6 +12,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -215,6 +216,15 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			wantCode:   shared.DiagnosticConflictingInput,
 			wantParam:  "--tester",
 			noOutput:   true,
+		},
+		{
+			name:       "review update redacted demo password",
+			command:    newTestFlightReviewUpdateCommand,
+			args:       []string{"--id", "detail-1", "--demo-account-password", asc.RedactedValuePlaceholder},
+			wantStderr: "Error: demo account password is the redaction placeholder; provide the actual password or omit the field\n",
+			wantError:  "demo account password is the redaction placeholder; provide the actual password or omit the field",
+			wantCode:   shared.DiagnosticInvalidInput,
+			wantParam:  "--demo-account-password",
 		},
 	}
 

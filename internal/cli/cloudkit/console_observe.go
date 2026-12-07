@@ -128,8 +128,7 @@ Examples:
 				return d.UsageErrorf("--granularity must be one of: %s", strings.Join(telemetryGranularities, ", "))
 			}
 			if grain != "custom" {
-				windowSet := false
-				fs.Visit(func(f *flag.Flag) { windowSet = windowSet || f.Name == "since" || f.Name == "start" || f.Name == "end" })
+				windowSet := shared.FlagProvided(fs, "since", "start", "end")
 				if windowSet {
 					return d.UsageErrorf("--granularity %s returns Apple's fixed window ending at today 00:00 UTC; drop --since, --start and --end, or use --granularity custom", grain)
 				}
@@ -336,8 +335,7 @@ Examples:
 // sinceFlag returns --since, or "" when only its default applies and
 // --start was given.
 func sinceFlag(fs *flag.FlagSet, since string) string {
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == "since" })
+	set := shared.FlagProvided(fs, "since")
 	if !set && strings.TrimSpace(fs.Lookup("start").Value.String()) != "" {
 		return ""
 	}

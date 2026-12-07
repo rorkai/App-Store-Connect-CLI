@@ -265,7 +265,7 @@ func requiredRetentionValue(d *shared.Deps, value *string, name string) (string,
 // optionalRetentionText returns nil when the flag was not provided and enforces
 // Apple's documented character limit when it was.
 func optionalRetentionText(d *shared.Deps, fs *flag.FlagSet, value *string, name string, maxLength int) (*string, error) {
-	if !flagWasProvided(fs, name) {
+	if !shared.FlagProvided(fs, name) {
 		return nil, nil
 	}
 	trimmed := strings.TrimSpace(*value)
