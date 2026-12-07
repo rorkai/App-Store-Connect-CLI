@@ -201,13 +201,6 @@ func WithTokenURL(tokenURL string) ClientOption {
 	}
 }
 
-// WithNow configures the clock used by token caching.
-func WithNow(now func() time.Time) ClientOption {
-	return func(client *Client) {
-		client.now = now
-	}
-}
-
 // Do executes a documented Apple Ads endpoint.
 func (c *Client) Do(ctx context.Context, spec EndpointSpec, pathParams map[string]string, query url.Values, body json.RawMessage) (RawResponse, error) {
 	path, err := expandPath(spec.Path, pathParams)
