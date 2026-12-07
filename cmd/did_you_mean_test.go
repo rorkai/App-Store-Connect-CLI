@@ -367,6 +367,56 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc iap",
 			want:  []string{"asc iap pricing price-points list --iap-id IAP_ID"},
 		},
+		{
+			args:  []string{"pre-release-versions", "list"},
+			group: "asc",
+			want:  []string{"asc testflight pre-release list --app APP_ID", "asc builds list --app APP_ID"},
+		},
+		{
+			args:  []string{"beta-reviews"},
+			group: "asc",
+			want:  []string{"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
+		},
+		{
+			args:  []string{"agreements", "list"},
+			group: "asc agreements",
+			want: []string{
+				"asc web business agreements list --output json",
+				"asc web agreements status",
+				"asc agreements territories list --id EULA_ID",
+			},
+		},
+		{
+			args:  []string{"apps", "metadata"},
+			group: "asc apps",
+			want:  []string{"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
+		},
+		{
+			args:  []string{"builds", "beta-details"},
+			group: "asc builds",
+			want:  []string{"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc testflight review view --app APP_ID"},
+		},
+		{
+			args:  []string{"builds", "test-notes", "set"},
+			group: "asc builds test-notes",
+			want: []string{
+				"asc builds test-notes update --build-id BUILD_ID --locale LOCALE --whats-new TEXT",
+				"asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new TEXT",
+			},
+		},
+		{
+			args:  []string{"review", "attachments"},
+			group: "asc review",
+			want:  []string{"asc review attachments-list --review-detail DETAIL_ID"},
+		},
+		{
+			args:  []string{"web", "business", "status"},
+			group: "asc web business",
+			want: []string{
+				"asc web business agreements list --output json",
+				"asc web business dsa status --output json",
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -403,6 +453,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc asset-library",
 		"asc auth",
 		"asc builds",
+		"asc builds test-notes",
 		"asc iap",
 		"asc iap review-screenshots",
 		"asc localizations",
@@ -419,6 +470,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc testflight",
 		"asc testflight groups",
 		"asc versions",
+		"asc web business",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {

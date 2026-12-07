@@ -513,3 +513,34 @@ func TestRunSubscriptionsPricesSetIdentifiesFailedReplayRead(t *testing.T) {
 		}
 	}
 }
+
+func TestRunSubscriptionsPricesSetApprovedSubscriptionWithoutStartDateHintsStartDate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	run := runSubscriptionPricingCommand(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/relationships/prices":
+			fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"old-price"}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/prices":
+			fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"old-price","attributes":{},"relationships":{"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"pp-old"}},"territory":{"data":{"type":"territories","id":"USA"}},"additionalPriceTiers":{"data":[]}}}],"links":{}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionPrices":
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"errors":[{"status":"409","code":"STATE_ERROR.ENTITY_STATE_INVALID","title":"There is a problem with the request entity","detail":"Initial price cannot be created again after subscription is approved."}]}`)
+		default:
+			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}, "subscriptions", "pricing", "prices", "set",
+		"--subscription-id", "8000000001", "--price-point", "pp-wanted", "--territory", "USA")
+
+	if run.exitCode != ExitConflict || run.stdout != "" {
+		t.Fatalf("exit=%d stdout=%q stderr=%q, want ExitConflict", run.exitCode, run.stdout, run.stderr)
+	}
+	if run.context.OutcomeKind != telemetry.OutcomeConflict || run.context.FailureParameter != "--start-date" {
+		t.Fatalf("telemetry=%+v, want conflict on --start-date", run.context)
+	}
+	if !strings.Contains(run.stderr, "Hint:") || !strings.Contains(run.stderr, "--start-date YYYY-MM-DD") {
+		t.Fatalf("stderr=%q, want --start-date Hint line", run.stderr)
+	}
+}

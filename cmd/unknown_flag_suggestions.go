@@ -32,6 +32,7 @@ var flagSynonyms = map[string][]string{
 	"group":      {"group-id"},
 	"group-id":   {"group"},
 	"id":         {"app"},
+	"notes":      {"whats-new"},
 	"path":       {"file", "dir", "ipa"},
 	"version":    {"version-id", "app-store-version-id"},
 	"version-id": {"version", "app-store-version-id", "id"},
