@@ -41,10 +41,18 @@ func applyOptions[Q any, O ~func(*Q)](opts []O) *Q {
 
 // getJSON sends a GET and decodes the JSON response into T.
 func getJSON[T any](ctx context.Context, c *Client, r readRequest) (*T, error) {
+	response := new(T)
+	if err := getJSONInto(ctx, c, r, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func getJSONInto(ctx context.Context, c *Client, r readRequest, dst any) error {
 	path := r.Path
 	if r.Next != "" {
 		if err := validateNextURL(r.Next); err != nil {
-			return nil, fmt.Errorf("%s: %w", r.NextContext, err)
+			return fmt.Errorf("%s: %w", r.NextContext, err)
 		}
 		path = r.Next
 	} else if r.Query != "" {
@@ -53,23 +61,31 @@ func getJSON[T any](ctx context.Context, c *Client, r readRequest) (*T, error) {
 
 	data, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return decodeJSON[T](data, r.ParseErr)
+	return decodeJSONInto(data, r.ParseErr, dst)
 }
 
 // sendJSON sends the payload as a JSON body and decodes the JSON response into T.
 func sendJSON[T any](ctx context.Context, c *Client, r writeRequest) (*T, error) {
+	response := new(T)
+	if err := sendJSONInto(ctx, c, r, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func sendJSONInto(ctx context.Context, c *Client, r writeRequest, dst any) error {
 	body, err := BuildRequestBody(r.Payload)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	data, err := c.do(ctx, r.Method, r.Path, body)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return decodeJSON[T](data, r.ParseErr)
+	return decodeJSONInto(data, r.ParseErr, dst)
 }
 
 // sendNoContent sends a request whose response body is not read. A nil
@@ -89,12 +105,19 @@ func sendNoContent(ctx context.Context, c *Client, method, path string, payload 
 }
 
 func decodeJSON[T any](data []byte, parseErr string) (*T, error) {
+	response := new(T)
+	if err := decodeJSONInto(data, parseErr, response); err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
+func decodeJSONInto(data []byte, parseErr string, dst any) error {
 	if parseErr == "" {
 		parseErr = "failed to parse response"
 	}
-	var response T
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("%s: %w", parseErr, err)
+	if err := json.Unmarshal(data, dst); err != nil {
+		return fmt.Errorf("%s: %w", parseErr, err)
 	}
-	return &response, nil
+	return nil
 }
