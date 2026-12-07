@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -1678,7 +1679,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 					return client.SetSubscriptionInitialPrice(requestCtx, id, pricePoint, territoryID, attrs, tiers...)
 				})
 				if err != nil {
-					return fmt.Errorf("subscriptions prices add: failed to set initial price: %w", err)
+					return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to set initial price", attrs.StartDate, err)
 				}
 				return d.PrintOutput(subResp, *output.Output, *output.Pretty)
 			}
@@ -1764,12 +1765,31 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				if replayReadFailed {
 					return fmt.Errorf("subscriptions prices add: could not verify current prices after a rate-limited write; read current prices before retrying: %w", err)
 				}
-				return fmt.Errorf("subscriptions prices add: failed to create: %w", err)
+				return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to create", attrs.StartDate, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func wrapSubscriptionPriceWriteError(operation, startDate string, err error) error {
+	wrapped := fmt.Errorf("%s: %w", operation, err)
+	if strings.TrimSpace(startDate) == "" && isApprovedInitialPriceConflict(err) {
+		return &shared.HintedError{
+			Err:  shared.WithDiagnostic(wrapped, shared.DiagnosticRequiredInputMissing, "--start-date"),
+			Hint: "This subscription is already approved; pass a future --start-date YYYY-MM-DD (or, to price all storefronts together, run `asc subscriptions pricing equalize --subscription-id SUB_ID --base-price PRICE --base-territory USA --auto-start-date --confirm`).",
+		}
+	}
+	return wrapped
+}
+
+func isApprovedInitialPriceConflict(err error) bool {
+	var apiErr *asc.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusConflict {
+		return false
+	}
+	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
 }
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.

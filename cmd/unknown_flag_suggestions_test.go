@@ -469,3 +469,15 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownFlagSuggestionsMapsNotesSynonymToWhatsNew(t *testing.T) {
+	resetReportFlags(t)
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"builds", "test-notes", "update", "--build-id", "BUILD_ID", "--locale", "en-US", "--notes", "Fixes"}, "1.0.0"); code != ExitUsage {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+	if stdout != "" || !strings.Contains(stderr, "  --whats-new\n") {
+		t.Fatalf("stdout=%q stderr=%q, want --whats-new suggestion", stdout, stderr)
+	}
+}
