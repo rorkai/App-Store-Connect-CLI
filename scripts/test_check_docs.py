@@ -1414,14 +1414,10 @@ class HookChecksTest(unittest.TestCase):
         code, calls = self.run_hook(["main.go"], unstaged_changes=True)
         self.assertEqual(code, 0)
         self.assertIn("make format-check", calls)
-        self.assertIn("make lint", calls)
-        self.assertIn("make test-short TEST_AFFECTED_BY=main.go", calls)
 
-    def test_format_check_failure_blocks_lint_and_tests(self) -> None:
+    def test_format_check_failure_blocks_commit(self) -> None:
         code, calls = self.run_hook(["main.go"], fail_target="format-check")
         self.assertNotEqual(code, 0)
-        self.assertNotIn("make lint", calls)
-        self.assertNotIn("make test-short", calls)
 
     def test_instruction_docs_run_validators_without_go_gates(self) -> None:
         for path in ["AGENTS.md", ".agents/skills/watch-asc-pr/SKILL.md",
@@ -1432,27 +1428,14 @@ class HookChecksTest(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(calls, ["make check-repo-docs", "make check-agent-skills"])
 
-    def test_executable_and_mixed_changes_keep_code_gates(self) -> None:
-        for paths, tests in [([".agents/skills/example/scripts/check.py"], "make test-short"),
-                             (["AGENTS.md", "internal/cli/main.go"], "make test-short TEST_AFFECTED_BY=internal/cli/main.go"),
-                             (["docs/example.go"], "make test-short TEST_AFFECTED_BY=docs/example.go"),
-                             ([".githooks/pre-commit"], "make test-short")]:
+    def test_code_changes_leave_lint_and_tests_to_ci(self) -> None:
+        for paths in [[".agents/skills/example/scripts/check.py"], ["AGENTS.md", "internal/cli/main.go"],
+                      ["docs/example.go"], [".githooks/pre-commit"], ["internal/a/a.go", "go.mod"]]:
             with self.subTest(paths=paths):
                 code, calls = self.run_hook(paths)
                 self.assertEqual(code, 0)
                 self.assertIn("make format-check", calls)
-                self.assertIn("make lint", calls)
-                self.assertIn(tests, calls)
-
-    def test_go_only_changes_scope_tests_to_affected_packages(self) -> None:
-        for paths, tests in [(["internal/a/a.go", "internal/b/b_test.go"],
-                              "make test-short TEST_AFFECTED_BY=internal/a/a.go internal/b/b_test.go"),
-                             (["internal/a/a.go", "go.mod"], "make test-short"),
-                             (["internal/a/a.go", "internal/a/testdata/fixture.json"], "make test-short")]:
-            with self.subTest(paths=paths):
-                code, calls = self.run_hook(paths)
-                self.assertEqual(code, 0)
-                self.assertEqual(calls[-1], tests)
+                self.assertFalse(any(call.startswith(("make lint", "make test")) for call in calls))
 
     def test_instruction_validation_failure_blocks_commit(self) -> None:
         for target in ["check-repo-docs", "check-agent-skills"]:
