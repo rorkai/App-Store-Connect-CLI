@@ -1074,8 +1074,8 @@ jobs:
             exit 1
           fi
 
-          SHA256_AMD64=$(shasum -a 256 "release/asc_${VERSION}_macOS_amd64" | cut -d ' ' -f 1)
-          SHA256=$(shasum -a 256 "release/asc_${VERSION}_macOS_arm64" | cut -d ' ' -f 1)
+          SHA256_AMD64=$(shasum -a 256 "release/asc_${VERSION}_macOS_amd64.tar.gz" | cut -d ' ' -f 1)
+          SHA256=$(shasum -a 256 "release/asc_${VERSION}_macOS_arm64.tar.gz" | cut -d ' ' -f 1)
           export SHA256_AMD64 SHA256
 
           git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/rorkai/homebrew-tap.git" homebrew-tap
@@ -1104,20 +1104,16 @@ jobs:
 
                 on_macos do
                   if Hardware::CPU.arm?
-                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_arm64'
+                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_arm64.tar.gz'
                     sha256 '{sha256_arm64}'
                   else
-                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_amd64'
+                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_amd64.tar.gz'
                     sha256 '{sha256_amd64}'
                   end
                 end
 
                 def install
-                  if Hardware::CPU.arm?
-                    bin.install 'asc_{version}_macOS_arm64' => 'asc'
-                  else
-                    bin.install 'asc_{version}_macOS_amd64' => 'asc'
-                  end
+                  bin.install 'asc'
                 end
 
                 test do
