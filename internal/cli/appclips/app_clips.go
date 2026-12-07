@@ -3,8 +3,6 @@ package appclips
 import (
 	"context"
 	"flag"
-	"fmt"
-	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -42,16 +40,10 @@ Examples:
 
 // newAppClipsListCommand returns the app clips list subcommand.
 func newAppClipsListCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("list", flag.ExitOnError)
+	var bundleID *string
+	var userNext *flag.Flag
 
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
-	bundleID := fs.String("bundle-id", "", "Filter by bundle ID(s), comma-separated")
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next := fs.String("next", "", shared.NextFlagUsage)
-	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
 		ShortUsage: "asc app-clips list --app \"APP_ID\" [flags]",
 		ShortHelp:  "List App Clips for an app.",
@@ -62,65 +54,31 @@ Examples:
   asc app-clips list --app "APP_ID" --bundle-id "com.example.clip"
   asc app-clips list --app "APP_ID" --limit 50
   asc app-clips list --app "APP_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "app-clips list", 200, "bundle-id"); err != nil {
-				return err
-			}
-
-			appValue := strings.TrimSpace(d.ResolveAppID(*appID))
-			if appValue == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--app")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips list: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			opts := []asc.AppClipsOption{
-				asc.Limit[asc.AppClipsOption](*limit),
-				asc.NextURL[asc.AppClipsOption](*next),
-				asc.WithAppClipsBundleIDs(shared.SplitCSV(*bundleID)),
-			}
-
-			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppClipsOption](200))
-				firstPage, err := client.GetAppClips(requestCtx, appValue, paginateOpts...)
-				if err != nil {
-					if asc.IsNotFound(err) {
-						empty := &asc.AppClipsResponse{Data: []asc.Resource[asc.AppClipAttributes]{}}
-						return d.PrintOutput(empty, *output.Output, *output.Pretty)
-					}
-					return fmt.Errorf("app-clips list: failed to fetch: %w", err)
-				}
-
-				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetAppClips(ctx, appValue, asc.NextURL[asc.AppClipsOption](nextURL))
-				})
-				if err != nil {
-					return fmt.Errorf("app-clips list: %w", err)
-				}
-
-				return d.PrintOutput(resp, *output.Output, *output.Pretty)
-			}
-
-			resp, err := client.GetAppClips(requestCtx, appValue, opts...)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					empty := &asc.AppClipsResponse{Data: []asc.Resource[asc.AppClipAttributes]{}}
-					return d.PrintOutput(empty, *output.Output, *output.Pretty)
-				}
-				return fmt.Errorf("app-clips list: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		ParentFlag:           "app",
+		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
+		ResolveApp:           true,
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		NextConflicts:        []string{"bundle-id"},
+		Deps:                 d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			bundleID = fs.String("bundle-id", "", "Filter by bundle ID(s), comma-separated")
+			userNext = fs.Lookup("next")
+			return nil
 		},
-	}
+		FetchPage: func(ctx context.Context, client *asc.Client, appID string, limit int, next string) (asc.PaginatedResponse, error) {
+			resp, err := client.GetAppClips(ctx, appID,
+				asc.Limit[asc.AppClipsOption](limit),
+				asc.NextURL[asc.AppClipsOption](next),
+				asc.WithAppClipsBundleIDs(shared.SplitCSV(*bundleID)),
+			)
+			if isFirstPageNotFound(err, next, userNext) {
+				return &asc.AppClipsResponse{Data: []asc.Resource[asc.AppClipAttributes]{}}, nil
+			}
+			return resp, err
+		},
+	})
 }
 
 // newAppClipsGetCommand returns the app clips get subcommand.
@@ -141,4 +99,10 @@ Examples:
 			return client.GetAppClip(ctx, id)
 		},
 	})
+}
+
+// isFirstPageNotFound reports a 404 on the page the command started from, so
+// a missing parent lists as empty while a 404 on a later page stays an error.
+func isFirstPageNotFound(err error, next string, userNext *flag.Flag) bool {
+	return asc.IsNotFound(err) && (next == "" || next == userNext.Value.String())
 }

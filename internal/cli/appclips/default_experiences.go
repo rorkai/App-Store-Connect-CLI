@@ -41,15 +41,9 @@ Examples:
 
 // newAppClipDefaultExperiencesListCommand lists default experiences.
 func newAppClipDefaultExperiencesListCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("list", flag.ExitOnError)
+	var userNext *flag.Flag
 
-	appClipID := shared.BindResourceIDFlag(fs, "app-clip-id", "appClips", "App Clip ID")
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next := fs.String("next", "", shared.NextFlagUsage)
-	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
 		ShortUsage: "asc app-clips default-experiences list --app-clip-id \"CLIP_ID\" [flags]",
 		ShortHelp:  "List default experiences for an App Clip.",
@@ -58,64 +52,28 @@ func newAppClipDefaultExperiencesListCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips default-experiences list --app-clip-id "CLIP_ID"
   asc app-clips default-experiences list --app-clip-id "CLIP_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "app-clips default-experiences list", 200); err != nil {
-				return err
-			}
-
-			appClipValue := strings.TrimSpace(*appClipID)
-			if appClipValue == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--app-clip-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences list: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			opts := []asc.AppClipDefaultExperiencesOption{
-				asc.Limit[asc.AppClipDefaultExperiencesOption](*limit),
-				asc.NextURL[asc.AppClipDefaultExperiencesOption](*next),
-			}
-
-			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppClipDefaultExperiencesOption](200))
-				firstPage, err := client.GetAppClipDefaultExperiences(requestCtx, appClipValue, paginateOpts...)
-				if err != nil {
-					if asc.IsNotFound(err) {
-						empty := &asc.AppClipDefaultExperiencesResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceAttributes]{}}
-						return d.PrintOutput(empty, *output.Output, *output.Pretty)
-					}
-					return fmt.Errorf("app-clips default-experiences list: failed to fetch: %w", err)
-				}
-
-				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetAppClipDefaultExperiences(ctx, appClipValue, asc.NextURL[asc.AppClipDefaultExperiencesOption](nextURL))
-				})
-				if err != nil {
-					return fmt.Errorf("app-clips default-experiences list: %w", err)
-				}
-
-				return d.PrintOutput(resp, *output.Output, *output.Pretty)
-			}
-
-			resp, err := client.GetAppClipDefaultExperiences(requestCtx, appClipValue, opts...)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					empty := &asc.AppClipDefaultExperiencesResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceAttributes]{}}
-					return d.PrintOutput(empty, *output.Output, *output.Pretty)
-				}
-				return fmt.Errorf("app-clips default-experiences list: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		ParentFlag:           "app-clip-id",
+		ParentUsage:          "App Clip ID",
+		ParentType:           "appClips",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		Deps:                 d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			userNext = fs.Lookup("next")
+			return nil
 		},
-	}
+		FetchPage: func(ctx context.Context, client *asc.Client, appClipID string, limit int, next string) (asc.PaginatedResponse, error) {
+			resp, err := client.GetAppClipDefaultExperiences(ctx, appClipID,
+				asc.Limit[asc.AppClipDefaultExperiencesOption](limit),
+				asc.NextURL[asc.AppClipDefaultExperiencesOption](next),
+			)
+			if isFirstPageNotFound(err, next, userNext) {
+				return &asc.AppClipDefaultExperiencesResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceAttributes]{}}, nil
+			}
+			return resp, err
+		},
+	})
 }
 
 // newAppClipDefaultExperiencesGetCommand gets a default experience by ID.

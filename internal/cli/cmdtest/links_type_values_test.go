@@ -345,6 +345,14 @@ func TestLinksPaginateLaterPageNotFoundBlamesPageURL(t *testing.T) {
 			body: notFoundBody("preReleaseVersions", "pr-1"),
 			want: "testflight pre-release links view: page 2: the pre-release version referenced by the requested page URL was not found",
 		},
+		{
+			name: "app-clips list paginate",
+			args: []string{"app-clips", "list", "--app", "app-1", "--paginate", "--output", "json"},
+			deps: true,
+			path: "/v1/apps/app-1/appClips",
+			body: notFoundBody("apps", "app-1"),
+			want: "app-clips list: page 2: The specified resource does not exist: There is no resource of type 'apps' with id 'app-1'",
+		},
 	}
 
 	for _, test := range tests {
