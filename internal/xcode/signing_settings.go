@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -24,9 +24,9 @@ const (
 )
 
 var (
-	signingTeamIDPattern    = regexp.MustCompile(`^[A-Z0-9]{10}$`)
-	signingBundleIDPattern  = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$`)
-	signingReferencePattern = regexp.MustCompile(`\$\(([^):]+)(?::([^)]*))?\)|\$\{([^}:]+)(?::([^}]*))?\}`)
+	signingTeamIDPattern    = &lazyregexp.Regexp{Expr: `^[A-Z0-9]{10}$`}
+	signingBundleIDPattern  = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$`}
+	signingReferencePattern = &lazyregexp.Regexp{Expr: `\$\(([^):]+)(?::([^)]*))?\)|\$\{([^}:]+)(?::([^}]*))?\}`}
 )
 
 // signingInputError marks deterministic manifest or artifact-shape failures

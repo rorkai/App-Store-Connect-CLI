@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // selfLinkHost names the API host in errors; asc.IsAPIHost decides which URLs
@@ -16,8 +16,8 @@ import (
 const selfLinkHost = "api.appstoreconnect.apple.com"
 
 var (
-	selfLinkVersionSegment     = regexp.MustCompile(`^v[0-9]+$`)
-	appBundleIdentifierPattern = regexp.MustCompile(`^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$`)
+	selfLinkVersionSegment     = &lazyregexp.Regexp{Expr: `^v[0-9]+$`}
+	appBundleIdentifierPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$`}
 )
 
 func isAppBundleIdentifier(value string) bool {

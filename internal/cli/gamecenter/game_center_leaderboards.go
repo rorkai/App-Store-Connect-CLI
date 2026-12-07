@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // newGameCenterLeaderboardsCommand returns the leaderboards command group.
@@ -959,11 +959,11 @@ Examples:
 // "duration", but Apple rejects P7D and P7DT0H with "Expected an ISO 8601
 // duration with time components" and accepts PT168H. It also matches "PT",
 // which the caller rejects.
-var leaderboardRecurrenceDuration = regexp.MustCompile(`^PT(\d+H)?(\d+M)?(\d+S)?$`)
+var leaderboardRecurrenceDuration = &lazyregexp.Regexp{Expr: `^PT(\d+H)?(\d+M)?(\d+S)?$`}
 
 // leaderboardRecurrenceRule is the only rule shape Apple accepts:
 // "Format must be 'FREQ=[MINUTELY,HOURLY,DAILY];INTERVAL=$INT'".
-var leaderboardRecurrenceRule = regexp.MustCompile(`^FREQ=(MINUTELY|HOURLY|DAILY);INTERVAL=[1-9][0-9]*$`)
+var leaderboardRecurrenceRule = &lazyregexp.Regexp{Expr: `^FREQ=(MINUTELY|HOURLY|DAILY);INTERVAL=[1-9][0-9]*$`}
 
 // leaderboardRecurrence holds validated recurrence flags. An empty field means
 // the flag was omitted.

@@ -6,9 +6,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 type DeliverfileConfig struct {
@@ -266,7 +267,7 @@ var unappliedConfigKeys = []string{
 // notOptionValue matches text after an option name that is not a value: an
 // assignment ("= x", "||= x", "+= 1") or the rest of an expression ("- 1",
 // "<< x", "!= x", "? a : b").
-var notOptionValue = regexp.MustCompile(`^(?:=|!=|!~|(?:\+|-|\*\*?|/|%|\|\|?|&&?|\^|<<|>>)=|(?:\+|-|\*\*?|/|%|\|\|?|&&?|\^|<=>|<=|>=|<<|>>|<|>|\?)\s)`)
+var notOptionValue = &lazyregexp.Regexp{Expr: `^(?:=|!=|!~|(?:\+|-|\*\*?|/|%|\|\|?|&&?|\^|<<|>>)=|(?:\+|-|\*\*?|/|%|\|\|?|&&?|\^|<=>|<=|>=|<<|>>|<|>|\?)\s)`}
 
 // isConfigOptionCall reports whether rest, the text that follows an option
 // name, sets the option: "name value" or "name(value)". "name: x" is a field

@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -32,7 +32,7 @@ var allowedReviewSubmissionStates = map[string]struct{}{
 	"COMPLETE":           {},
 }
 
-var reviewHTMLTagPattern = regexp.MustCompile(`(?s)<[^>]*>`)
+var reviewHTMLTagPattern = &lazyregexp.Regexp{Expr: `(?s)<[^>]*>`}
 
 type reviewAttachmentDownloadResult struct {
 	AttachmentID      string `json:"attachmentId"`

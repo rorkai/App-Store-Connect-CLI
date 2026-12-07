@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -26,7 +26,7 @@ const (
 	maxDoctorDiagnosticLength     = 2048
 )
 
-var doctorITMSCodePattern = regexp.MustCompile(`(?i)\bITMS-[0-9]+\b`)
+var doctorITMSCodePattern = &lazyregexp.Regexp{Expr: `(?i)\bITMS-[0-9]+\b`}
 
 type doctorLogBundleAnalysis struct {
 	ExportStatus         string

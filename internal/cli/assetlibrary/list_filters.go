@@ -3,13 +3,13 @@ package assetlibrary
 import (
 	"flag"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var libraryStateToken = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+var libraryStateToken = &lazyregexp.Regexp{Expr: `^[A-Z][A-Z0-9_]*$`}
 
 var libraryListFilterFlags = []string{"category", "state", "spec-id", "sort", "reference-name", "id"}
 

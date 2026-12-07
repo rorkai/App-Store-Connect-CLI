@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	cloudkitcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -40,7 +40,7 @@ const serverKeyHint = "Check the server-to-server key: --key-id (or " + keyIDEnv
 
 // indexErrorPattern matches Apple's error for a field without the index a
 // query needs, such as "Field 'body' is not marked queryable".
-var indexErrorPattern = regexp.MustCompile(`(?i)(?:field '([^']*)' )?is not marked (queryable|sortable)`)
+var indexErrorPattern = &lazyregexp.Regexp{Expr: `(?i)(?:field '([^']*)' )?is not marked (queryable|sortable)`}
 
 const recordsNotFoundHint = "Check the container with `asc cloudkit containers list` and the zone with `asc cloudkit zones list --container ID --environment ENV --database DB`."
 

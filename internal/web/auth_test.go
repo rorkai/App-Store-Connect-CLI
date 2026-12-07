@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
@@ -1849,5 +1850,19 @@ func TestSelectProviderRefusesSwitchWhenWritesAreOff(t *testing.T) {
 				t.Fatalf("refused switch changed the session to provider %d", session.ProviderID)
 			}
 		})
+	}
+}
+
+func TestSRPGroup2048(t *testing.T) {
+	n, g := srpGroup2048()
+	if got := n.BitLen(); got != 2048 {
+		t.Errorf("modulus bit length = %d, want 2048", got)
+	}
+	const wantDigest = "91b71d6b40d439954568d412e883de5186f9381e25aef36e7a4607722f7e15ca"
+	if got := fmt.Sprintf("%x", sha256.Sum256(n.Bytes())); got != wantDigest {
+		t.Errorf("modulus SHA-256 = %s, want %s", got, wantDigest)
+	}
+	if got := g.Int64(); got != 2 {
+		t.Errorf("generator = %d, want 2", got)
 	}
 }

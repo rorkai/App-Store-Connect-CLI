@@ -379,14 +379,6 @@ var publicCountryCodes = []string{
 	"vc", "ve", "vg", "vn", "vu", "xk", "ye", "za", "zm", "zw",
 }
 
-var publicCountrySet = func() map[string]struct{} {
-	set := make(map[string]struct{}, len(publicCountryCodes))
-	for _, code := range publicCountryCodes {
-		set[code] = struct{}{}
-	}
-	return set
-}()
-
 func publicCountryName(country string) string {
 	return CountryNames[strings.ToLower(strings.TrimSpace(country))]
 }

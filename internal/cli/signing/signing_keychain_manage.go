@@ -14,7 +14,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -22,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -39,7 +39,7 @@ var (
 	keychainListLimit     = 64
 	keychainIdentityLimit = 128
 
-	keychainIdentityLinePattern = regexp.MustCompile(`^\s*\d+\)\s+([0-9A-Fa-f]{40})\s`)
+	keychainIdentityLinePattern = &lazyregexp.Regexp{Expr: `^\s*\d+\)\s+([0-9A-Fa-f]{40})\s`}
 )
 
 func newSigningKeychainListCommand(d *shared.Deps) *ffcli.Command {

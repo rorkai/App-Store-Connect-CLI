@@ -10,7 +10,6 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/bitrise-io/go-xcode/xcodeproject/serialized"
 	"github.com/bitrise-io/go-xcode/xcodeproject/xcodeproj"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -31,7 +31,7 @@ const (
 
 var (
 	errXCProjAgvtoolUnsupported = fmt.Errorf("agvtool cannot read or edit the JSON project format (%s); define MARKETING_VERSION and CURRENT_PROJECT_VERSION in the project or referenced xcconfig files", xcprojFileName)
-	xcprojConfigCondition       = regexp.MustCompile(`\[config=([^\],]*)\]`)
+	xcprojConfigCondition       = &lazyregexp.Regexp{Expr: `\[config=([^\],]*)\]`}
 )
 
 type xcprojValue struct {

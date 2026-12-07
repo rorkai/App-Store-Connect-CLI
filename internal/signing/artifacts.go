@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // EncryptedArtifactSuffix is the on-disk suffix of an encrypted signing
@@ -75,7 +76,7 @@ func (g *GitStore) WriteEncryptedArtifact(relPath string, ciphertext []byte) err
 	return root.WriteFile(relPath+EncryptedArtifactSuffix, ciphertext, 0o600)
 }
 
-var artifactPrefixComponentPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)
+var artifactPrefixComponentPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`}
 
 const (
 	maxArtifactPrefixLength     = 64

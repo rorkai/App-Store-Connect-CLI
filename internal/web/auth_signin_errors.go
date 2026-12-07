@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -193,7 +194,7 @@ var signinBodyAllowedKeys = map[string]bool{
 	"title":   true,
 }
 
-var htmlTitlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+var htmlTitlePattern = &lazyregexp.Regexp{Expr: `(?is)<title[^>]*>(.*?)</title>`}
 
 // redactedSigninBodyExcerpt renders a bounded, redacted view of a failing
 // IdMSA response body for --api-debug.

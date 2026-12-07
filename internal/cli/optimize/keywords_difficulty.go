@@ -13,13 +13,13 @@ package optimize
 
 import (
 	"math"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -61,7 +61,7 @@ const (
 	keywordCompetitorSampleSize = 5
 )
 
-var keywordBrandTokenPattern = regexp.MustCompile(`[a-z0-9]+`)
+var keywordBrandTokenPattern = &lazyregexp.Regexp{Expr: `[a-z0-9]+`}
 
 // competitorApp is the raw public metadata behind one competitor's app score.
 type competitorApp struct {

@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -18,6 +17,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -30,7 +30,7 @@ const (
 	slackWebhookMaxResponseBodyBytes = 4096
 )
 
-var slackThreadTSPattern = regexp.MustCompile(`^\d+\.\d+$`)
+var slackThreadTSPattern = &lazyregexp.Regexp{Expr: `^\d+\.\d+$`}
 
 func webhookClientWithoutRedirects(d *shared.Deps) *http.Client {
 	return &http.Client{

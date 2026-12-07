@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -25,7 +25,7 @@ const textBoxPaddingFrac = 0.25
 
 // koubouHexColorPattern mirrors HEX_COLOR_PATTERN in Koubou 0.20.0's
 // config.py: #RGB, #RRGGBB, or #RRGGBBAA.
-var koubouHexColorPattern = regexp.MustCompile(`^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$`)
+var koubouHexColorPattern = &lazyregexp.Regexp{Expr: `^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$`}
 
 // TextBoxOptions draws a filled box behind each title and subtitle overlay.
 type TextBoxOptions struct {

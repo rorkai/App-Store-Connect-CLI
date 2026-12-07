@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var stepOutputPattern = regexp.MustCompile(`\$\{steps\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_]+)\}`)
+var stepOutputPattern = &lazyregexp.Regexp{Expr: `\$\{steps\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_]+)\}`}
 
 var (
 	errShellComment   = errors.New("cannot interpolate a multi-line step output inside a shell comment; pass the value via step env")

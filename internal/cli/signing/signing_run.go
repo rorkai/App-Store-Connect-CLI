@@ -17,13 +17,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/bitrise-io/go-pkcs12"
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"go.mozilla.org/pkcs7"
 	"howett.net/plist"
 
@@ -170,7 +170,7 @@ type signingRunReceipt struct {
 	KeychainCleanupState string `json:"keychainCleanupState"`
 }
 
-var signingRunUUIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var signingRunUUIDPattern = &lazyregexp.Regexp{Expr: `(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`}
 
 var (
 	executeSigningRunFn       = executeSigningRun

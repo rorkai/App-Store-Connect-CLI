@@ -4,14 +4,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const activeXcodeVersionDiagnosticLimit = 4 * 1024
 
-var activeXcodeVersionPattern = regexp.MustCompile(`(?m)^Xcode[\t ]+([0-9]+)(?:[.][0-9]+)*(?:[\t ].*)?$`)
+var activeXcodeVersionPattern = &lazyregexp.Regexp{Expr: `(?m)^Xcode[\t ]+([0-9]+)(?:[.][0-9]+)*(?:[\t ].*)?$`}
 
 // ActiveXcodeMajorVersion returns the major version reported by the active
 // xcodebuild selected through DEVELOPER_DIR or xcode-select.

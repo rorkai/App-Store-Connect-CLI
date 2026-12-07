@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	signingpkg "github.com/rudrankriyam/App-Store-Connect-CLI/internal/signing"
 )
@@ -21,7 +21,7 @@ import (
 // Macs (for example 00008103-001A2B3C4D5E6F70). Intel Macs use the hardware
 // UUID format and cannot run iOS apps, so they are never added to iOS
 // profiles.
-var appleSiliconMacUDID = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$`)
+var appleSiliconMacUDID = &lazyregexp.Regexp{Expr: `^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$`}
 
 // isDeviceProfileType reports whether a profile type carries an explicit
 // device list that --force-for-new-devices can refresh.

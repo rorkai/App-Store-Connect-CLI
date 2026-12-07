@@ -2,10 +2,11 @@ package shared
 
 import (
 	"fmt"
-	"regexp"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var buildLocalizationLocaleRegex = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`)
+var buildLocalizationLocaleRegex = &lazyregexp.Regexp{Expr: `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`}
 
 // ValidateBuildLocalizationLocales validates multiple locale strings.
 func ValidateBuildLocalizationLocales(locales []string) error {

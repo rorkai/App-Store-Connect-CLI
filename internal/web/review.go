@@ -11,11 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 )
 
@@ -37,7 +37,7 @@ const (
 	attachmentHostsEnv      = "ASC_WEB_ALLOWED_ATTACHMENT_HOSTS"
 )
 
-var htmlTagPattern = regexp.MustCompile(`(?s)<[^>]*>`)
+var htmlTagPattern = &lazyregexp.Regexp{Expr: `(?s)<[^>]*>`}
 
 var skippedReviewRelatedRelationships = map[string]struct{}{
 	"rejectionAttachments": {},

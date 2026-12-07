@@ -7,12 +7,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -85,7 +85,7 @@ func isTruthy(value string) bool {
 
 var (
 	errUnsupportedStepIf = errors.New("use NAME, $NAME, NAME == VALUE, or NAME != VALUE")
-	stepIfName           = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	stepIfName           = &lazyregexp.Regexp{Expr: `^[A-Za-z_][A-Za-z0-9_]*$`}
 )
 
 // evalStepIf reports whether a step's `if` passes. NAME or $NAME tests the

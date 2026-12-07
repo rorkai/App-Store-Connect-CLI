@@ -5,20 +5,20 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const analyticsMaxLimit = 200
 
 var (
-	uuidPattern               = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
-	salesReportVersionPattern = regexp.MustCompile(`^[0-9]+_[0-9]+$`)
+	uuidPattern               = &lazyregexp.Regexp{Expr: `^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`}
+	salesReportVersionPattern = &lazyregexp.Regexp{Expr: `^[0-9]+_[0-9]+$`}
 )
 
 func normalizeSalesReportType(value string) (asc.SalesReportType, error) {

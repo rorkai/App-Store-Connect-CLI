@@ -2,11 +2,12 @@ package validation
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // Check IDs for the announced App Store Connect upload requirement.
@@ -186,7 +187,7 @@ func sdkChecks(requirement uploadRequirement, platform, platformSDK string, buil
 	})
 }
 
-var sdkNamePattern = regexp.MustCompile(`^[A-Za-z]+([0-9]+)`)
+var sdkNamePattern = &lazyregexp.Regexp{Expr: `^[A-Za-z]+([0-9]+)`}
 
 // sdkNameMajor reads the SDK major version from a DTSDKName such as
 // iphoneos26.4.
