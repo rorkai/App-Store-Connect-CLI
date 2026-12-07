@@ -199,6 +199,9 @@ func findSourceAppStoreVersion(
 				return &fetched, nil
 			}
 			if !asc.IsNotFound(idErr) {
+				if diag, ok := DiagnosticFromError(idErr); ok && diag.Parameter == "--version-id" {
+					return nil, WithDiagnostic(idErr, diag.Code, "--copy-metadata-from")
+				}
 				return nil, idErr
 			}
 		}

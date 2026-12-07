@@ -169,6 +169,10 @@ Examples:
 			}
 			if visited["demo-account-password"] {
 				value := strings.TrimSpace(*demoAccountPassword)
+				if err := asc.ValidateSecretMutationValue(&value); err != nil {
+					fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", err.Error())
+					return shared.WithDiagnostic(shared.NewReportedUsageError(shared.UsageErrorInvalidValue, err.Error()), shared.DiagnosticInvalidInput, "--demo-account-password")
+				}
 				attrs.DemoAccountPassword = &value
 			}
 			if visited["demo-account-required"] {
