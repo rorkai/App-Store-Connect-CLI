@@ -512,6 +512,11 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 		return configCfg, "config", nil
 	}
 	if !isKeyringUnavailable(err) {
+		if isKeychainInteractionNotAllowedError(err) {
+			if cfg, configErr := getCredentialsFromConfig(profile); configErr == nil {
+				return cfg, "config", nil
+			}
+		}
 		return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
 	cfg, err := getCredentialsFromConfig(profile)
