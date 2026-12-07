@@ -92,7 +92,7 @@ func appEncryptionDeclarationDocumentFields(resp *AppEncryptionDeclarationDocume
 		{Name: "Download URL", Value: fallbackValue(attrs.DownloadURL)},
 		{Name: "Source File Checksum", Value: fallbackValue(attrs.SourceFileChecksum)},
 		{Name: "Asset Token", Value: fallbackValue(attrs.AssetToken)},
-		{Name: "Delivery State", Value: formatAssetDeliveryState(attrs.AssetDeliveryState)},
+		{Name: "Delivery State", Value: formatAppMediaAssetState(attrs.AssetDeliveryState)},
 	}
 }
 

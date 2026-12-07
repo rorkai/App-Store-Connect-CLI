@@ -230,12 +230,16 @@ func gameCenterChallengeImagesRows(resp *GameCenterChallengeImagesResponse) ([]s
 	})
 }
 
-func gameCenterChallengeImageUploadResultRows(result *GameCenterChallengeImageUploadResult) ([]string, [][]string) {
-	targetHeader, targetID := "Localization ID", result.LocalizationID
-	if result.VersionID != "" {
-		targetHeader, targetID = "Version ID", result.VersionID
+func gameCenterTargetImageUploadRows(id, localizationID, versionID, fileName string, fileSize int64, state string, uploaded bool) ([]string, [][]string) {
+	targetHeader, targetID := "Localization ID", localizationID
+	if versionID != "" {
+		targetHeader, targetID = "Version ID", versionID
 	}
-	return gameCenterImageUploadRows(result.ID, targetHeader, targetID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
+	return gameCenterImageUploadRows(id, targetHeader, targetID, fileName, fileSize, state, uploaded)
+}
+
+func gameCenterChallengeImageUploadResultRows(result *GameCenterChallengeImageUploadResult) ([]string, [][]string) {
+	return gameCenterTargetImageUploadRows(result.ID, result.LocalizationID, result.VersionID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func idOnlyRows[T any](items []Resource[T]) ([]string, [][]string) {
@@ -296,11 +300,7 @@ func gameCenterActivityImagesRows(resp *GameCenterActivityImagesResponse) ([]str
 }
 
 func gameCenterActivityImageUploadResultRows(result *GameCenterActivityImageUploadResult) ([]string, [][]string) {
-	targetHeader, targetID := "Localization ID", result.LocalizationID
-	if result.VersionID != "" {
-		targetHeader, targetID = "Version ID", result.VersionID
-	}
-	return gameCenterImageUploadRows(result.ID, targetHeader, targetID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
+	return gameCenterTargetImageUploadRows(result.ID, result.LocalizationID, result.VersionID, result.FileName, result.FileSize, result.AssetDeliveryState, result.Uploaded)
 }
 
 func gameCenterActivityReleasesRows(resp *GameCenterActivityVersionReleasesResponse) ([]string, [][]string) {

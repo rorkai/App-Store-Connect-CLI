@@ -16,13 +16,6 @@ func boolValue(value *bool) string {
 	return fmt.Sprintf("%t", *value)
 }
 
-func int64Value(value *int64) string {
-	if value == nil {
-		return ""
-	}
-	return fmt.Sprintf("%d", *value)
-}
-
 func buildBundleTypeValue(value *BuildBundleType) string {
 	if value == nil {
 		return ""
@@ -56,8 +49,8 @@ func buildBundleFileSizesRows(resp *BuildBundleFileSizesResponse) ([]string, [][
 			item.ID,
 			stringValue(attrs.DeviceModel),
 			stringValue(attrs.OSVersion),
-			int64Value(attrs.DownloadBytes),
-			int64Value(attrs.InstallBytes),
+			formatOptionalInt64(attrs.DownloadBytes),
+			formatOptionalInt64(attrs.InstallBytes),
 		})
 	}
 	return headers, rows

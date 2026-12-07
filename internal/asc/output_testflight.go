@@ -6,28 +6,13 @@ import (
 	"strings"
 )
 
-func formatReviewContactName(firstName, lastName string) string {
-	first := strings.TrimSpace(firstName)
-	last := strings.TrimSpace(lastName)
-	switch {
-	case first == "" && last == "":
-		return ""
-	case first == "":
-		return last
-	case last == "":
-		return first
-	default:
-		return first + " " + last
-	}
-}
-
 func betaAppReviewDetailsRows(resp *BetaAppReviewDetailsResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Contact", "Email", "Phone", "Demo Required", "Demo Account", "Notes"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
 		rows = append(rows, []string{
 			item.ID,
-			compactWhitespace(formatReviewContactName(item.Attributes.ContactFirstName, item.Attributes.ContactLastName)),
+			compactWhitespace(formatPersonName(item.Attributes.ContactFirstName, item.Attributes.ContactLastName)),
 			compactWhitespace(item.Attributes.ContactEmail),
 			compactWhitespace(item.Attributes.ContactPhone),
 			fmt.Sprintf("%t", item.Attributes.DemoAccountRequired),
