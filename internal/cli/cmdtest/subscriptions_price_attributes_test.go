@@ -86,6 +86,11 @@ func TestSubscriptionPriceAttributeFlagsRejectInvalidValuesBeforeRequests(t *tes
 			wantErr: "--force only repairs UPFRONT prices",
 		},
 		{
+			name:    "prices set malformed start date",
+			args:    []string{"subscriptions", "pricing", "prices", "set", "--subscription-id", "sub-1", "--price-point", "pp-1", "--start-date", "2026/12/07"},
+			wantErr: "--start-date must be in YYYY-MM-DD format",
+		},
+		{
 			name:    "prices import invalid plan type flag",
 			args:    []string{"subscriptions", "pricing", "prices", "import", "--subscription-id", "sub-1", "--input", badCSV, "--plan-type", "annual", "--dry-run"},
 			wantErr: "--plan-type must be one of: MONTHLY, UPFRONT",

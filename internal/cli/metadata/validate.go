@@ -415,11 +415,16 @@ func metadataFieldIntentIssues(data []byte, allowed []string, allowClear bool) (
 	hasClear := false
 	hasExplicitIntent := false
 	issues := make([]metadataFieldIntentIssue, 0)
+	var unknownErrs []string
 	for _, key := range sortedKeys(raw) {
 		rawValue := raw[key]
 		canonicalKey, err := canonicalStringFieldPatchKey(key, allowed)
 		if err != nil {
-			return nil, false, false, err
+			unknownErrs = append(unknownErrs, err.Error())
+			continue
+		}
+		if len(unknownErrs) > 0 {
+			continue
 		}
 		if isJSONNull(rawValue) {
 			hasExplicitIntent = true
@@ -463,6 +468,9 @@ func metadataFieldIntentIssues(data []byte, allowed []string, allowClear bool) (
 			continue
 		}
 		hasSetContent = true
+	}
+	if len(unknownErrs) > 0 {
+		return nil, false, false, errors.New(strings.Join(unknownErrs, "; "))
 	}
 	if !hasExplicitIntent {
 		return nil, false, false, nil

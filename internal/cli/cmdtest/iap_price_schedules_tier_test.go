@@ -9,7 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestIAPPriceSchedulesCreateValidationErrors(t *testing.T) {
@@ -108,6 +110,32 @@ func TestIAPPriceSchedulesCreateUsesCanonicalErrorPrefix(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "iap price-schedules create:") {
 		t.Fatalf("expected legacy error prefix to be removed, got %q", err.Error())
+	}
+}
+
+func TestIAPPriceSchedulesCreateKeepsPricesConflictUnexplained(t *testing.T) {
+	setupAuth(t)
+
+	body := readPricingScheduleConflictFixture(t, "start_date_past.json")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.POST("/v1/inAppPurchasePriceSchedules"), asctest.JSON(http.StatusConflict, body))
+
+	_, _, err := runCommand(t, []string{
+		"iap", "pricing", "schedules", "create",
+		"--iap-id", "9000000003",
+		"--base-territory", "USA",
+		"--prices", "PP1:2026-09-25",
+	})
+	if err == nil {
+		t.Fatal("expected conflict error")
+	}
+	want := "iap pricing schedules create: failed to create: " + asc.ParseErrorWithStatus([]byte(body), http.StatusConflict).Error()
+	if err.Error() != want {
+		t.Fatalf("error = %q, want unchanged %q", err.Error(), want)
+	}
+	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+		t.Fatalf("expected no --start-date diagnostic for --prices, got %+v", diagnostic)
 	}
 }
 

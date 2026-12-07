@@ -159,6 +159,47 @@ func pricePointNotFoundGuidance(input appPriceScheduleConflictInput) string {
 	)
 }
 
+// ExplainPriceScheduleStartDateConflict turns App Store Connect 409
+// ENTITY_ERROR.INVALID_START_DATE responses on price schedule creation into
+// actionable US Pacific date guidance while keeping the original *asc.APIError
+// in the error chain.
+func ExplainPriceScheduleStartDateConflict(err error, errorPrefix, startDate string) error {
+	wrapped := fmt.Errorf("%s: %w", errorPrefix, err)
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
+		return wrapped
+	}
+	entries := apiErr.Entries
+	if len(entries) == 0 {
+		entries = []asc.APIErrorEntry{{Code: apiErr.Code, Detail: apiErr.Detail}}
+	}
+	if !hasAPIErrorEntry(entries, appPriceScheduleInvalidStartDateCode, "") {
+		return wrapped
+	}
+	var guidance string
+	switch {
+	case hasAPIErrorEntry(entries, appPriceScheduleInvalidStartDateCode, "start date in the past"):
+		if strings.TrimSpace(startDate) != "" {
+			guidance = fmt.Sprintf("--start-date %s is in the past. Omit --start-date for immediate pricing, or pass today's date in US Pacific time. %s", startDate, appPriceScheduleTodayHint)
+		} else {
+			guidance = fmt.Sprintf("start date is in the past. Omit --start-date for immediate pricing, or pass today's date in US Pacific time. %s", appPriceScheduleTodayHint)
+		}
+	case hasAPIErrorEntry(entries, appPriceScheduleInvalidStartDateCode, "entire timeline must be covered"):
+		if strings.TrimSpace(startDate) != "" {
+			guidance = fmt.Sprintf("--start-date %s is in the future, and App Store Connect requires the price schedule to cover today. Omit --start-date for immediate pricing, or use today's date in US Pacific time. %s", startDate, appPriceScheduleTodayHint)
+		} else {
+			guidance = fmt.Sprintf("App Store Connect requires the price schedule to cover today. Omit --start-date for immediate pricing, or use today's date in US Pacific time. %s", appPriceScheduleTodayHint)
+		}
+	default:
+		guidance = fmt.Sprintf("invalid start date. Omit --start-date for immediate pricing, or pass today's date in US Pacific time. %s", appPriceScheduleTodayHint)
+	}
+	return WithDiagnostic(
+		fmt.Errorf("%s: %s\n\nApp Store Connect: %w", errorPrefix, guidance, err),
+		DiagnosticInvalidInput,
+		"--start-date",
+	)
+}
+
 // hasAPIErrorEntry reports whether one errors[] entry has code and, when
 // detailSubstring is not empty, a detail containing it (case-insensitively).
 func hasAPIErrorEntry(entries []asc.APIErrorEntry, code, detailSubstring string) bool {

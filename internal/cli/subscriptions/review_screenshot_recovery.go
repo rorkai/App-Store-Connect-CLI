@@ -164,6 +164,18 @@ func readSubscriptionReviewScreenshot(ctx context.Context, d *shared.Deps, clien
 	return resp, true, nil
 }
 
+func existingSubscriptionReviewScreenshotConflict(resp *asc.SubscriptionAppStoreReviewScreenshotResponse, message string) error {
+	id := strings.TrimSpace(resp.Data.ID)
+	if id != "" {
+		return shared.WithDiagnostic(
+			newSubscriptionReviewScreenshotConflictError("%s (id %s); delete it first with: asc subscriptions review screenshots delete --screenshot-id %q --confirm", message, id, id),
+			shared.DiagnosticResourceConflict,
+			"",
+		)
+	}
+	return shared.WithDiagnostic(newSubscriptionReviewScreenshotConflictError("%s", message), shared.DiagnosticResourceConflict, "")
+}
+
 func subscriptionReviewScreenshotReservationMatches(resp *asc.SubscriptionAppStoreReviewScreenshotResponse, target subscriptionReviewScreenshotTarget) (bool, error) {
 	if resp == nil {
 		return false, nil
@@ -174,12 +186,12 @@ func subscriptionReviewScreenshotReservationMatches(resp *asc.SubscriptionAppSto
 		if strings.EqualFold(remoteChecksum, target.Checksum) {
 			return true, nil
 		}
-		return false, newSubscriptionReviewScreenshotConflictError("subscription already has a review screenshot with a different checksum")
+		return false, existingSubscriptionReviewScreenshotConflict(resp, "subscription already has a review screenshot with a different checksum")
 	}
 	if attrs.FileName == target.FileName && attrs.FileSize == target.FileSize {
 		return true, nil
 	}
-	return false, newSubscriptionReviewScreenshotConflictError("subscription already has a different incomplete review screenshot reservation")
+	return false, existingSubscriptionReviewScreenshotConflict(resp, "subscription already has a different incomplete review screenshot reservation")
 }
 
 func classifySubscriptionReviewScreenshot(resp *asc.SubscriptionAppStoreReviewScreenshotResponse, target subscriptionReviewScreenshotTarget) (subscriptionReviewScreenshotAction, error) {
@@ -198,16 +210,16 @@ func classifySubscriptionReviewScreenshot(resp *asc.SubscriptionAppStoreReviewSc
 		if sameChecksum {
 			return subscriptionReviewScreenshotSkip, nil
 		}
-		return "", newSubscriptionReviewScreenshotConflictError("subscription already has a complete review screenshot with a different checksum")
+		return "", existingSubscriptionReviewScreenshotConflict(resp, "subscription already has a complete review screenshot with a different checksum")
 	}
 	if remoteChecksum != "" {
 		if !sameChecksum {
-			return "", newSubscriptionReviewScreenshotConflictError("subscription already has a review screenshot with a different checksum")
+			return "", existingSubscriptionReviewScreenshotConflict(resp, "subscription already has a review screenshot with a different checksum")
 		}
 		return subscriptionReviewScreenshotPoll, nil
 	}
 	if attrs.FileName != target.FileName || attrs.FileSize != target.FileSize {
-		return "", newSubscriptionReviewScreenshotConflictError("subscription already has a different incomplete review screenshot reservation")
+		return "", existingSubscriptionReviewScreenshotConflict(resp, "subscription already has a different incomplete review screenshot reservation")
 	}
 	if len(attrs.UploadOperations) == 0 {
 		return "", fmt.Errorf("matching incomplete review screenshot has no upload operations")
