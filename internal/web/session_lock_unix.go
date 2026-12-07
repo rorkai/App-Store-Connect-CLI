@@ -6,16 +6,21 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
 func acquireSharedSessionLockFile(path string) (func(), bool) {
-	dir := filepath.Dir(path)
-	if !prepareSharedSessionLockDir(dir) {
-		return nil, false
+	release, err := acquireSharedLockFileWithin(path, sessionLockWaitTimeout)
+	return release, err == nil
+}
+
+func acquireSharedLockFileWithin(path string, wait time.Duration) (func(), error) {
+	if !prepareSharedSessionLockDir(filepath.Dir(path)) {
+		return nil, errLockFileUnusable
 	}
-	return acquirePreparedLockFile(path, openSharedSessionLockFile)
+	return acquirePreparedLockFileWithin(path, openSharedSessionLockFile, wait)
 }
 
 func prepareSharedSessionLockDir(dir string) bool {

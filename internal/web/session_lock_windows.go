@@ -5,11 +5,20 @@ package web
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
 
 func acquireSharedSessionLockFile(path string) (func(), bool) { return acquireLockFile(path) }
+
+func acquireSharedLockFileWithin(path string, wait time.Duration) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, errLockFileUnusable
+	}
+	return acquirePreparedLockFileWithin(path, openLockFile, wait)
+}
 
 func lockSessionFile(file *os.File) error {
 	var overlapped windows.Overlapped

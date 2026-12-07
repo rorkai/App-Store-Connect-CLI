@@ -53,8 +53,9 @@ Builds that are not signed with the release Developer ID (for example a local `g
 
 For an interactive macOS setup where you want stored credentials:
 
-1. Run `asc web auth login --apple-id "you@example.com"` once in Terminal and choose **Always Allow** on the `ASC Apple Account Password` prompt. Once a valid cached session exists, `asc web auth status` skips the keychain password check and reports `"passwordStored": null` (`unknown`).
-2. Signed release builds use the shared `com.rorkai.asc` identifier so **Always Allow** carries across upgrades. Local `go build` binaries are identified by binary hash and re-prompt after each rebuild.
+1. Run `asc web auth login --apple-id "you@example.com"` once in Terminal and choose **Always Allow** on the `ASC Apple Account Password` prompt.
+2. When several `asc` processes need the saved password at once, they take turns, so only one Keychain prompt appears at a time. A run with no terminal attached never opens the prompt; it reports that Keychain access needs approval instead.
+3. Signed release builds use the shared `com.rorkai.asc` identifier so **Always Allow** carries across upgrades. Local `go build` binaries are identified by binary hash and re-prompt after each rebuild.
 
 For headless agents, CI runners, or when you never want `asc` to touch or prompt for a saved Apple Account password:
 
@@ -69,7 +70,7 @@ export ASC_WEB_NO_AUTO_LOGIN=1
 export ASC_BYPASS_KEYCHAIN=1
 ```
 
-If an automated workflow must sign in non-interactively without saving a password to the keychain, combine `ASC_WEB_DONT_STORE_PASSWORD=1` with `ASC_WEB_APPLE_ID`, `ASC_WEB_PASSWORD`, and `ASC_WEB_2FA_CODE_COMMAND`. To delete a previously saved Apple Account password from the keychain, run `asc web auth logout --forget-password --confirm`.
+If an automated workflow must sign in non-interactively without saving a password to the keychain, combine `ASC_WEB_DONT_STORE_PASSWORD=1` with `ASC_WEB_APPLE_ID`, `ASC_WEB_PASSWORD`, and `ASC_WEB_2FA_CODE_COMMAND`. To delete a previously saved Apple Account password from the keychain, run `asc web auth logout --apple-id "you@example.com" --forget-password --confirm`.
 
 ### Multiple Credential Sources Conflict
 

@@ -179,7 +179,7 @@ func openTTY() (*os.File, error) {
 
 type webAuthStatus struct {
 	Authenticated    bool   `json:"authenticated"`
-	PasswordStored   *bool  `json:"passwordStored"`
+	PasswordStored   bool   `json:"passwordStored"`
 	Source           string `json:"source,omitempty"`
 	AppleID          string `json:"appleId,omitempty"`
 	TeamID           string `json:"teamId,omitempty"`
@@ -192,13 +192,6 @@ type webAuthStatus struct {
 	AutoSignInPausedUntil string `json:"autoSignInPausedUntil,omitempty"`
 }
 
-func formatPasswordStored(value *bool) string {
-	if value == nil {
-		return "unknown"
-	}
-	return strconv.FormatBool(*value)
-}
-
 func printWebAuthStatus(d *shared.Deps, status webAuthStatus, format string, pretty bool) error {
 	providerID := ""
 	if status.ProviderID != 0 {
@@ -206,7 +199,7 @@ func printWebAuthStatus(d *shared.Deps, status webAuthStatus, format string, pre
 	}
 	rows := [][]string{
 		{"Authenticated", strconv.FormatBool(status.Authenticated)},
-		{"Password Stored", formatPasswordStored(status.PasswordStored)},
+		{"Password Stored", strconv.FormatBool(status.PasswordStored)},
 		{"Source", status.Source},
 		{"Apple ID", status.AppleID},
 		{"Team ID", status.TeamID},
@@ -238,7 +231,7 @@ func expiredWebAuthStatus(d *shared.Deps, appleID string) (webAuthStatus, *webco
 		}
 		status.DeveloperTeamID = strings.TrimSpace(cached.DeveloperTeamID)
 	}
-	status.PasswordStored = storedWebPasswordStatusPtr(d, status.AppleID)
+	status.PasswordStored = storedWebPasswordStatus(d, status.AppleID)
 	return status, cached
 }
 
@@ -815,11 +808,6 @@ func forgetRejectedStoredPassword(d *shared.Deps, appleID string) {
 	if err := deleteStoredWebPasswordFn(appleID); err != nil {
 		printPasswordStoreWarning(writer, "remove", err)
 	}
-}
-
-func storedWebPasswordStatusPtr(d *shared.Deps, appleID string) *bool {
-	stored := storedWebPasswordStatus(d, appleID)
-	return &stored
 }
 
 func storedWebPasswordStatus(d *shared.Deps, appleID string) bool {
@@ -2078,7 +2066,7 @@ Examples:
 
 			status := webAuthStatus{
 				Authenticated:    true,
-				PasswordStored:   storedWebPasswordStatusPtr(d, session.UserEmail),
+				PasswordStored:   storedWebPasswordStatus(d, session.UserEmail),
 				Source:           source,
 				AppleID:          session.UserEmail,
 				TeamID:           session.TeamID,
@@ -2158,7 +2146,7 @@ in by itself, and autoSignInPausedUntil when a sign-in cooldown is active.
 			if !ok || session == nil {
 				status := webAuthStatus{
 					Authenticated:  false,
-					PasswordStored: storedWebPasswordStatusPtr(d, trimmedAppleID),
+					PasswordStored: storedWebPasswordStatus(d, trimmedAppleID),
 					AppleID:        trimmedAppleID,
 				}
 				if err := addAutoSignInStatus(requestCtx, d, &status, trimmedAppleID, nil); err != nil {
@@ -2168,6 +2156,7 @@ in by itself, and autoSignInPausedUntil when a sign-in cooldown is active.
 			}
 			return printWebAuthStatus(d, webAuthStatus{
 				Authenticated:    true,
+				PasswordStored:   storedWebPasswordStatus(d, session.UserEmail),
 				Source:           "cache",
 				AppleID:          session.UserEmail,
 				TeamID:           session.TeamID,
