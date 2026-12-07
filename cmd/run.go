@@ -18,6 +18,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -70,7 +71,17 @@ func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
 	return strings.TrimSuffix(message, "parse error") + "use a duration with a unit, such as " + example + " or 15m"
 }
 
-var emitTelemetry = telemetry.EmitWithContext
+var (
+	emitTelemetry                 = telemetry.EmitWithContext
+	suppressKeychainInteractionFn = keychainprompt.Suppress
+)
+
+func shouldSuppressKeychainPrompts(d *shared.Deps) bool {
+	if d == nil || d.IO == nil {
+		return true
+	}
+	return !d.IO.StdinTTY && !d.IO.StderrTTY
+}
 
 // Run executes the CLI using the provided args (not including argv[0]) and version string.
 // It returns the intended process exit code.
@@ -381,6 +392,11 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 
 	runUsageOutput := &bytes.Buffer{}
 	restoreRunUsageOutput := redirectCommandFlagOutput(analysis.command, runUsageOutput)
+	restoreKeychainInteraction := func() {}
+	if shouldSuppressKeychainPrompts(d) {
+		restoreKeychainInteraction = suppressKeychainInteractionFn()
+	}
+	defer restoreKeychainInteraction()
 	start := d.Now()
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
 	runErr := root.Run(commandCtx)

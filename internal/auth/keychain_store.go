@@ -154,7 +154,7 @@ func currentKeychainItem(name string) (keyring.Item, bool, error) {
 		return keyring.Item{}, false, nil
 	}
 	if err != nil {
-		return keyring.Item{}, false, err
+		return keyring.Item{}, false, WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
 	return item, true, nil
 }

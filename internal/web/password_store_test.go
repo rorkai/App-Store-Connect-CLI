@@ -2,9 +2,12 @@ package web
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/99designs/keyring"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
 type passwordMetadataKeyring struct {
@@ -154,5 +157,37 @@ func TestStoredWebPasswordHonorsKeychainBypass(t *testing.T) {
 	}
 	if err := DeleteAllPasswords(); !errors.Is(err, ErrPasswordStoreUnavailable) {
 		t.Fatalf("DeleteAllPasswords() error = %v, want ErrPasswordStoreUnavailable", err)
+	}
+}
+
+type failingPasswordKeyring struct {
+	keyring.Keyring
+	err error
+}
+
+func (kr failingPasswordKeyring) Get(string) (keyring.Item, error) {
+	return keyring.Item{}, kr.err
+}
+
+func (kr failingPasswordKeyring) Set(keyring.Item) error {
+	return kr.err
+}
+
+func TestStoredWebPasswordWrapsInteractionNotAllowed(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	originalOpen := passwordKeyringOpen
+	passwordKeyringOpen = func() (keyring.Keyring, error) {
+		return failingPasswordKeyring{err: errors.New("SecItemCopyMatching failed (-25308)")}, nil
+	}
+	t.Cleanup(func() { passwordKeyringOpen = originalOpen })
+
+	_, ok, err := LoadPassword("user@example.com")
+	if ok || !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || !strings.Contains(err.Error(), "run `asc web auth login` once in Terminal") {
+		t.Fatalf("LoadPassword() = (_, %v, %v), want false with ErrKeychainInteractionNotAllowed naming asc web auth login", ok, err)
+	}
+
+	err = StorePassword("user@example.com", "secret")
+	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		t.Fatalf("StorePassword() error = %v, want ErrKeychainInteractionNotAllowed", err)
 	}
 }

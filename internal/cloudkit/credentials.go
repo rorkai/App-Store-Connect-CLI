@@ -276,7 +276,7 @@ func readKeychain(t TokenType) (string, error) {
 	}
 	item, err := kr.Get(keyringItemPrefix + string(t))
 	if err != nil {
-		return "", err
+		return "", auth.WrapKeychainAccessError(err, "asc cloudkit auth status", "ASC_BYPASS_KEYCHAIN")
 	}
 	token := strings.TrimSpace(string(item.Data))
 	if token == "" {

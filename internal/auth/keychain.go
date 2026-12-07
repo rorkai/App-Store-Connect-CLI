@@ -16,6 +16,7 @@ import (
 	"github.com/99designs/keyring"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/testguard"
 )
 
@@ -24,6 +25,10 @@ import (
 //
 // This is distinct from keychain being unavailable (`keyring.ErrNoAvailImpl`).
 var ErrKeychainAccessDenied = errors.New("keychain access denied")
+
+// ErrKeychainInteractionNotAllowed is returned when a keychain item needs the
+// user's approval while keychain prompts are off for a run without a terminal.
+var ErrKeychainInteractionNotAllowed = keychainprompt.ErrInteractionNotAllowed
 
 // ErrKeychainReadFailed is returned when a keychain backend is available but
 // reading stored credentials from it fails for any other reason.
@@ -507,16 +512,51 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 		return configCfg, "config", nil
 	}
 	if !isKeyringUnavailable(err) {
-		if isKeychainAccessDeniedError(err) {
-			return nil, "", fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
-		}
-		return nil, "", err
+		return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
 	cfg, err := getCredentialsFromConfig(profile)
 	if err != nil {
 		return nil, "", err
 	}
 	return cfg, "config", nil
+}
+
+// keychainApprovalCommand reads every stored API key, so running it once in
+// Terminal lets the user approve each item for this binary.
+const keychainApprovalCommand = "asc auth status --validate"
+
+// WrapKeychainAccessError marks a macOS Keychain ACL failure with
+// ErrKeychainAccessDenied. A read that needed approval while prompts were off
+// gets ErrKeychainInteractionNotAllowed and names the way out: run
+// grantCommand once in Terminal, or set bypassEnv.
+func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
+	switch {
+	case errors.Is(err, ErrKeychainAccessDenied):
+		return err
+	case isKeychainInteractionNotAllowedError(err):
+		if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
+			err = fmt.Errorf("%w: %w", ErrKeychainInteractionNotAllowed, err)
+		}
+		return fmt.Errorf("%w; run `%s` once in Terminal and choose \"Always Allow\", or set %s=1 to bypass the keychain", err, grantCommand, bypassEnv)
+	case isKeychainAccessDeniedError(err):
+		return fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
+	}
+	return err
+}
+
+// isKeychainInteractionNotAllowedError reports a keychain operation that
+// needed a prompt while prompts were off (errSecInteractionNotAllowed, -25308).
+func isKeychainInteractionNotAllowedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrKeychainInteractionNotAllowed) {
+		return true
+	}
+	if code, ok := parseTrailingOSStatus(err.Error()); ok && code == -25308 {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "interaction is not allowed")
 }
 
 func isKeychainAccessDeniedError(err error) bool {
@@ -529,19 +569,17 @@ func isKeychainAccessDeniedError(err error) bool {
 	//
 	// Common denial/cancel style codes:
 	// - errSecAuthFailed (-25293): user denied / auth failed
-	// - errSecInteractionNotAllowed (-25308): interaction not allowed
-	// - errSecNoAccessForItem (-25291): no access for item
+	// - errSecNotAvailable (-25291): no keychain available
 	if code, ok := parseTrailingOSStatus(err.Error()); ok {
 		switch code {
-		case -25293, -25308, -25291:
+		case -25293, -25291:
 			return true
 		}
 	}
 
 	// Fallback: match message fragments in case the OSStatus code is lost.
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "interaction is not allowed") ||
-		strings.Contains(msg, "passphrase you entered is not correct") ||
+	return strings.Contains(msg, "passphrase you entered is not correct") ||
 		strings.Contains(msg, "no access")
 }
 

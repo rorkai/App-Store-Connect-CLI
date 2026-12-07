@@ -36,6 +36,10 @@ var passwordKeyringOpen = func() (keyring.Keyring, error) {
 	})
 }
 
+func passwordStoreError(err error) error {
+	return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+}
+
 // PasswordStoreBypassed reports whether native credential-store access is
 // intentionally disabled for this process.
 func PasswordStoreBypassed() bool {
@@ -77,7 +81,7 @@ func LoadPassword(appleID string) (string, bool, error) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read native password store: %w", err)
+		return "", false, fmt.Errorf("read native password store: %w", passwordStoreError(err))
 	}
 	if len(item.Data) == 0 {
 		return "", false, nil
@@ -107,11 +111,11 @@ func PasswordStored(appleID string) (bool, error) {
 		if _, err := kr.Get(key); errors.Is(err, keyring.ErrKeyNotFound) {
 			return false, nil
 		} else if err != nil {
-			return false, fmt.Errorf("check native password store: %w", err)
+			return false, fmt.Errorf("check native password store: %w", passwordStoreError(err))
 		}
 		return true, nil
 	} else if err != nil {
-		return false, fmt.Errorf("check native password store: %w", err)
+		return false, fmt.Errorf("check native password store: %w", passwordStoreError(err))
 	}
 	return true, nil
 }
@@ -144,7 +148,7 @@ func StorePassword(appleID, password string) error {
 		Label:       "ASC Apple Account Password (" + normalized + ")",
 		Description: "Password saved by asc web auth",
 	}); err != nil {
-		return fmt.Errorf("store native password: %w", err)
+		return fmt.Errorf("store native password: %w", passwordStoreError(err))
 	}
 	return nil
 }
@@ -163,7 +167,7 @@ func DeletePassword(appleID string) error {
 		return fmt.Errorf("open native password store: %w", err)
 	}
 	if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-		return fmt.Errorf("delete native password: %w", err)
+		return fmt.Errorf("delete native password: %w", passwordStoreError(err))
 	}
 	return nil
 }
@@ -179,14 +183,14 @@ func DeleteAllPasswords() error {
 	}
 	keys, err := kr.Keys()
 	if err != nil {
-		return fmt.Errorf("list native passwords: %w", err)
+		return fmt.Errorf("list native passwords: %w", passwordStoreError(err))
 	}
 	for _, key := range keys {
 		if !strings.HasPrefix(key, webPasswordKeyPrefix) {
 			continue
 		}
 		if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-			return fmt.Errorf("delete native password: %w", err)
+			return fmt.Errorf("delete native password: %w", passwordStoreError(err))
 		}
 	}
 	return nil

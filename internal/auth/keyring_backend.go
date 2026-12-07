@@ -188,6 +188,9 @@ func listFromKeychain() ([]Credential, error) {
 	}
 
 	legacy, err := listFromLegacyKeychain()
+	if errors.Is(err, ErrKeychainInteractionNotAllowed) {
+		return nil, err
+	}
 	if err == nil && len(legacy) > 0 {
 		existing := make(map[string]struct{}, len(credentials))
 		for _, cred := range credentials {

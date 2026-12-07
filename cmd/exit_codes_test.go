@@ -30,6 +30,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -59,6 +60,11 @@ func TestExitCodeFromError(t *testing.T) {
 		{
 			name:     "ErrMissingAuth returns auth failure",
 			err:      shared.ErrMissingAuth,
+			expected: ExitAuth,
+		},
+		{
+			name:     "keychain item needing approval in a run without a terminal returns auth failure",
+			err:      fmt.Errorf("read CloudKit management token from keychain: %w", auth.ErrKeychainInteractionNotAllowed),
 			expected: ExitAuth,
 		},
 		{

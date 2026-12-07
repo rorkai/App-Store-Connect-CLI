@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -3078,6 +3079,14 @@ func (k failingKeyring) Set(keyring.Item) error  { return k.err }
 func (k failingKeyring) Remove(string) error     { return k.err }
 func (k failingKeyring) Keys() ([]string, error) { return nil, k.err }
 
+// listedKeyring lists keys whose reads fail.
+type listedKeyring struct {
+	failingKeyring
+	keys []string
+}
+
+func (k listedKeyring) Keys() ([]string, error) { return k.keys, nil }
+
 type countingKeyring struct {
 	inner    *keyring.ArrayKeyring
 	setCalls int
@@ -3190,12 +3199,15 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 	tests := []struct {
 		name    string
 		keyring keyring.Keyring
+		legacy  keyring.Keyring
 		config  string
 		want    error
 		notWant error
 		message string
 	}{
 		{name: "denied", keyring: failingKeyring{err: errors.New(denied)}, want: ErrKeychainAccessDenied},
+		{name: "needs approval with prompts off", keyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainInteractionNotAllowed)}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\", or set ASC_BYPASS_KEYCHAIN=1 to bypass the keychain"},
+		{name: "legacy item needs approval with prompts off", keyring: keyring.NewArrayKeyring(nil), legacy: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("legacy")}}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25308); run `asc auth status --validate` once in Terminal and choose \"Always Allow\", or set ASC_BYPASS_KEYCHAIN=1 to bypass the keychain"},
 		{name: "other failure", keyring: failingKeyring{err: errors.New(canceled)}, want: ErrKeychainReadFailed, notWant: ErrKeychainAccessDenied, message: canceled},
 		{name: "unparsable config", keyring: keyring.NewArrayKeyring(nil), config: "{", want: config.ErrParse, notWant: ErrKeychainReadFailed},
 	}
@@ -3220,6 +3232,9 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 				return test.keyring, nil
 			}
 			legacyKeyringOpener = func() (keyring.Keyring, error) {
+				if test.legacy != nil {
+					return test.legacy, nil
+				}
 				return nil, keyring.ErrNoAvailImpl
 			}
 
