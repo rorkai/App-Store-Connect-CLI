@@ -66,20 +66,11 @@ Examples:
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result *webcore.AppStatusHistory
-			err = withWebSpinnerWith(d, "Fetching app status history", func() error {
-				var err error
-				result, err = getWebAppStatusHistoryFn(requestCtx, newWebClientFn(session), resolvedAppID, strings.TrimSpace(*versionID))
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching app status history", "web apps history", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AppStatusHistory, error) {
+				return getWebAppStatusHistoryFn(requestCtx, newWebClientFn(session), resolvedAppID, strings.TrimSpace(*versionID))
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps history")
+				return err
 			}
 
 			return printWebAppStatusHistory(d, result, *output.Output, *output.Pretty)

@@ -87,20 +87,11 @@ Examples:
 				return d.RequiredFlag("--version-id")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var response *webcore.RatingResetRequestResponse
-			err = withWebSpinnerWith(d, "Loading rating reset request", func() error {
-				var requestErr error
-				response, requestErr = getVersionRatingResetFn(requestCtx, newWebClientFn(session), version)
-				return requestErr
+			response, err := runWebSessionRequestWith(ctx, d, authFlags, "Loading rating reset request", "rating-reset view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.RatingResetRequestResponse, error) {
+				return getVersionRatingResetFn(requestCtx, newWebClientFn(session), version)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "rating-reset view")
+				return err
 			}
 			if response == nil {
 				return fmt.Errorf("rating-reset view failed: response missing")
@@ -154,20 +145,11 @@ Examples:
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var response *webcore.RatingResetRequestResponse
-			err = withWebSpinnerWith(d, "Scheduling rating reset", func() error {
-				var requestErr error
-				response, requestErr = createVersionRatingResetFn(requestCtx, newWebClientFn(session), version)
-				return requestErr
+			response, err := runWebSessionRequestWith(ctx, d, authFlags, "Scheduling rating reset", "rating-reset create", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.RatingResetRequestResponse, error) {
+				return createVersionRatingResetFn(requestCtx, newWebClientFn(session), version)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "rating-reset create")
+				return err
 			}
 			if response == nil || response.Data == nil || strings.TrimSpace(response.Data.ID) == "" {
 				return fmt.Errorf("rating-reset create failed: rating reset request ID missing from response")

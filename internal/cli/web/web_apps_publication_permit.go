@@ -11,6 +11,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
 func newWebAppsChinaPublicationPermitCommand(d *shared.Deps) *ffcli.Command {
@@ -46,19 +47,11 @@ func newWebAppsChinaPublicationPermitViewCommand(d *shared.Deps) *ffcli.Command 
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
 			}
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			var result json.RawMessage
-			err = withWebSpinnerWith(d, "Fetching publication permit", func() error {
-				var err error
-				result, err = newWebClientFn(session).GetAppPublicationPermit(requestCtx, resolvedAppID)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching publication permit", command, func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
+				return newWebClientFn(session).GetAppPublicationPermit(requestCtx, resolvedAppID)
 			})
 			if err != nil {
-				return withWebAuthHint(err, command)
+				return err
 			}
 			var document struct {
 				Data struct {

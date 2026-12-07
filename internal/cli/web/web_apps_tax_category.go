@@ -79,19 +79,11 @@ accepted by ` + "`set`" + `.
 			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
 			}
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var catalog webcore.TaxCategoryCatalog
-			err = withWebSpinnerWith(d, "Fetching application tax category catalog", func() error {
-				catalog, err = listWebAppTaxCategoriesFn(requestCtx, newWebClientFn(session))
-				return err
+			catalog, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching application tax category catalog", "web apps tax-category list", func(requestCtx context.Context, session *webcore.AuthSession) (webcore.TaxCategoryCatalog, error) {
+				return listWebAppTaxCategoriesFn(requestCtx, newWebClientFn(session))
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps tax-category list")
+				return err
 			}
 			return printWebAppTaxCategoryCatalog(d, catalog, *output.Output, *output.Pretty)
 		},
