@@ -164,22 +164,34 @@ func normalizeNextPath(nextLink, baseURL string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("invalid next link: %w", err)
 	}
+	if strings.Contains(nextLink, "#") {
+		return "", fmt.Errorf("next link must not contain a fragment")
+	}
+	if nextURL.User != nil {
+		return "", fmt.Errorf("next link must not contain userinfo")
+	}
 
+	basePath := strings.TrimSuffix(baseURLParsed.EscapedPath(), "/")
 	var nextPath string
 	if nextURL.IsAbs() {
 		if !strings.EqualFold(nextURL.Scheme, baseURLParsed.Scheme) || !strings.EqualFold(nextURL.Host, baseURLParsed.Host) {
 			return "", fmt.Errorf("next link host %q does not match client host %q", nextURL.Host, baseURLParsed.Host)
 		}
 		nextPath = nextURL.EscapedPath()
+		if basePath != "" && nextPath != basePath && !strings.HasPrefix(nextPath, basePath+"/") {
+			return "", fmt.Errorf("next link path %q is outside client base path %q", nextPath, basePath)
+		}
 	} else {
+		if nextURL.Host != "" {
+			return "", fmt.Errorf("next link must not specify a host without a scheme")
+		}
 		nextPath = nextURL.EscapedPath()
 		if nextPath == "" {
 			nextPath = "/"
 		}
 	}
 
-	basePath := strings.TrimSuffix(baseURLParsed.EscapedPath(), "/")
-	if basePath != "" && strings.HasPrefix(nextPath, basePath) {
+	if basePath != "" && (nextPath == basePath || strings.HasPrefix(nextPath, basePath+"/")) {
 		nextPath = strings.TrimPrefix(nextPath, basePath)
 	}
 	if nextPath == "" {

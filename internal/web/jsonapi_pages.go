@@ -131,5 +131,9 @@ func resolveJSONAPINextPath(nextLink, currentPath, baseURL string) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("invalid next link: %w", err)
 	}
-	return normalizeNextPath(currentURL.ResolveReference(ref).String(), baseURL)
+	resolved := currentURL.ResolveReference(ref)
+	if !ref.IsAbs() && ref.Host == "" {
+		resolved.Scheme, resolved.Host = "", ""
+	}
+	return normalizeNextPath(resolved.String(), baseURL)
 }
