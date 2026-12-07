@@ -1672,15 +1672,11 @@ func validateOpenedNotarizationArtifactIdentity(pathInfo, openedInfo os.FileInfo
 
 // statusCommand returns the status subcommand.
 func statusCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("notarization status", flag.ExitOnError)
-
-	submissionID := fs.String("id", "", "Submission ID (required)")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "status",
-		ShortUsage: "asc notarization status --id \"SUBMISSION_ID\"",
-		ShortHelp:  "Get the status of a notarization submission.",
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+		FlagSetName: "notarization status",
+		Name:        "status",
+		ShortUsage:  "asc notarization status --id \"SUBMISSION_ID\"",
+		ShortHelp:   "Get the status of a notarization submission.",
 		LongHelp: `Get the status of a notarization submission.
 
 Status values: Accepted, In Progress, Invalid, Rejected.
@@ -1688,30 +1684,13 @@ Status values: Accepted, In Progress, Invalid, Rejected.
 Examples:
   asc notarization status --id "SUBMISSION_ID"
   asc notarization status --id "SUBMISSION_ID" --output table`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			idValue := strings.TrimSpace(*submissionID)
-			if idValue == "" {
-				return d.RequiredFlag("--id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("notarization status: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetNotarizationStatus(requestCtx, idValue)
-			if err != nil {
-				return fmt.Errorf("notarization status: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDUsage:            "Submission ID (required)",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetNotarizationStatus(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // logCommand returns the log subcommand.

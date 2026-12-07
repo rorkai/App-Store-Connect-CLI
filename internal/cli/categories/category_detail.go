@@ -37,43 +37,25 @@ Examples:
 
 // newCategoriesParentCommand returns the category parent subcommand.
 func newCategoriesParentCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("categories parent", flag.ExitOnError)
-
-	categoryID := shared.BindResourceIDFlag(fs, "category-id", "appCategories", "App category ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "parent",
-		ShortUsage: "asc categories parent --category-id \"CATEGORY_ID\"",
-		ShortHelp:  "Get the parent category for a category.",
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+		FlagSetName: "categories parent",
+		Name:        "parent",
+		ShortUsage:  "asc categories parent --category-id \"CATEGORY_ID\"",
+		ShortHelp:   "Get the parent category for a category.",
 		LongHelp: `Get the parent category for a category.
 
 Examples:
   asc categories parent --category-id "GAMES"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*categoryID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--category-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("categories parent: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppCategoryParent(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("categories parent: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "category-id",
+		IDUsage:            "App category ID",
+		IDType:             "appCategories",
+		RequiredDiagnostic: true,
+		FetchErrorPrefix:   "categories parent",
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppCategoryParent(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newCategoriesSubcategoriesCommand returns the category subcategories subcommand.

@@ -34,12 +34,7 @@ Examples:
 
 // newProfilesRelationshipsBundleIDCommand returns the bundle-id links command.
 func newProfilesRelationshipsBundleIDCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("bundle-id", flag.ExitOnError)
-
-	id := shared.BindResourceIDFlag(fs, "id", "profiles", "Profile ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "bundle-id",
 		ShortUsage: "asc profiles links bundle-id --id \"PROFILE_ID\"",
 		ShortHelp:  "Get bundle ID relationship for a profile.",
@@ -47,30 +42,14 @@ func newProfilesRelationshipsBundleIDCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc profiles links bundle-id --id "PROFILE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			idValue := strings.TrimSpace(*id)
-			if idValue == "" {
-				return d.RequiredFlag("--id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("profiles links bundle-id: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetProfileBundleIDRelationship(requestCtx, idValue)
-			if err != nil {
-				return fmt.Errorf("profiles links bundle-id: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDUsage:            "Profile ID",
+		IDType:             "profiles",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetProfileBundleIDRelationship(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newProfilesRelationshipsCertificatesCommand returns the certificates links command.
