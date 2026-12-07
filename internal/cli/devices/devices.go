@@ -259,19 +259,14 @@ Examples:
 						return d.UsageError("--stream cannot be combined with --pretty")
 					}
 				}
-				maxDevicesSet := false
-				fs.Visit(func(f *flag.Flag) {
-					if f.Name == "max-devices" {
-						maxDevicesSet = true
-					}
-				})
+				maxDevicesSet := shared.FlagProvided(fs, "max-devices")
 				if maxDevicesSet && *maxDevices < 1 {
 					return d.UsageError("--max-devices must be at least 1")
 				}
 				options := deviceURLServeOptions{
 					Name:           nameValue,
 					Listen:         strings.TrimSpace(*listen),
-					ListenExplicit: listenExplicit(fs),
+					ListenExplicit: shared.FlagProvided(fs, "listen"),
 					PublicURL:      strings.TrimSpace(*publicURL),
 					TTL:            *ttl,
 					Confirm:        *confirm,

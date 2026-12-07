@@ -615,10 +615,7 @@ be combined with skip, which would leave the build unattached.`,
 
 			buildIDValue := *buildID
 			if buildIDValue == "" {
-				buildIDSet := false
-				fs.Visit(func(f *flag.Flag) {
-					buildIDSet = buildIDSet || f.Name == "build-id"
-				})
+				buildIDSet := shared.FlagProvided(fs, "build-id")
 				if buildIDSet {
 					return d.UsageError("--build-id must not be empty")
 				}

@@ -106,12 +106,7 @@ func newCertificatesExportCommand(d *shared.Deps) *ffcli.Command {
 			if strings.TrimSpace(p12Value) == "" {
 				return d.RequiredFlag("--p12-out")
 			}
-			csrSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "csr" {
-					csrSet = true
-				}
-			})
+			csrSet := shared.FlagProvided(fs, "csr")
 			if csrSet && strings.TrimSpace(*csrPath) == "" {
 				// An explicitly empty --csr must not silently disable the
 				// requested CSR verification; omit the flag to skip it.

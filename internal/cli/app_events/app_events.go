@@ -85,14 +85,14 @@ Examples:
 					{name: "localization-fields", value: *localizationFields},
 					{name: "include", value: *include},
 				} {
-					if !appEventFlagWasProvided(fs, selection.name) {
+					if !shared.FlagProvided(fs, selection.name) {
 						continue
 					}
 					if err := validateAppEventCSV(selection.value, "--"+selection.name); err != nil {
 						return d.UsageErrorf("app-events list: %v", err)
 					}
 				}
-				localizationsLimitProvided := appEventFlagWasProvided(fs, "localizations-limit")
+				localizationsLimitProvided := shared.FlagProvided(fs, "localizations-limit")
 				if localizationsLimitProvided && (*localizationsLimit < 1 || *localizationsLimit > 50) {
 					return d.UsageErrorf("app-events list: --localizations-limit must be between 1 and 50")
 				}

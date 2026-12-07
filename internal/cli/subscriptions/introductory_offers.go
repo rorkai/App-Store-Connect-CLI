@@ -332,12 +332,7 @@ Timeouts:
 				}
 			}
 
-			territoryProvided := false
-			fs.Visit(func(parsed *flag.Flag) {
-				if parsed.Name == "territory" {
-					territoryProvided = true
-				}
-			})
+			territoryProvided := shared.FlagProvided(fs, "territory")
 			territoryID := strings.TrimSpace(*territory)
 			if territoryProvided && territoryID == "" {
 				return subscriptionIntroductoryOfferSelectorUsageError(d,
@@ -368,7 +363,7 @@ Timeouts:
 				}
 			}
 
-			if !useAllTerritories && flagWasProvided(fs, "workers") {
+			if !useAllTerritories && shared.FlagProvided(fs, "workers") {
 				return shared.WithDiagnostic(d.UsageError("--workers requires --all-territories"), shared.DiagnosticConflictingInput, "--workers")
 			}
 			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {

@@ -116,8 +116,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			fieldsProvided := false
-			fs.Visit(func(f *flag.Flag) { fieldsProvided = fieldsProvided || f.Name == "fields" })
+			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
 				return d.UsageError("--fields must not be empty")
 			}
@@ -324,8 +323,7 @@ Examples:
 				applyAllNoneDefaults(values)
 			}
 
-			gracProvided := false
-			fs.Visit(func(f *flag.Flag) { gracProvided = gracProvided || f.Name == "grac-rating-classification-number" })
+			gracProvided := shared.FlagProvided(fs, "grac-rating-classification-number")
 			if gracProvided && *clearGracNumber {
 				return d.UsageError("--grac-rating-classification-number cannot be combined with --clear-grac-rating-classification-number")
 			}

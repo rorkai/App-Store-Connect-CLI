@@ -9,7 +9,7 @@ import (
 // validateGameCenterReplacementConfirm enforces --confirm on relationship
 // replacements, which can drop existing relationships.
 func validateGameCenterReplacementConfirm(d *shared.Deps, fs *flag.FlagSet, confirmed bool) error {
-	if !confirmed && flagPassed(fs, "confirm") {
+	if !confirmed && shared.FlagProvided(fs, "confirm") {
 		return d.UsageError("--confirm must be true when specified")
 	}
 	return d.RequireConfirm(confirmed)

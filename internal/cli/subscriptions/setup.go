@@ -258,7 +258,7 @@ Examples:
 			}
 
 			priceTerritoryValue := strings.TrimSpace(*priceTerritory)
-			if subscriptionGroupFlagSet(fs, "price-territory") && priceTerritoryValue == "" {
+			if shared.FlagProvided(fs, "price-territory") && priceTerritoryValue == "" {
 				return d.UsageError("--price-territory cannot be empty")
 			}
 			if priceTerritoryValue != "" {
@@ -332,7 +332,7 @@ Examples:
 			}
 
 			if opts.hasLocalization() ||
-				subscriptionGroupFlagSet(fs, "locale") || subscriptionGroupFlagSet(fs, "display-name") || subscriptionGroupFlagSet(fs, "name") {
+				shared.FlagProvided(fs, "locale", "display-name", "name") {
 				if opts.Locale == "" {
 					return d.UsageError("--locale is required when localization flags are provided")
 				}
@@ -344,7 +344,7 @@ Examples:
 				}
 			}
 			if opts.hasGroupLocalization() ||
-				subscriptionGroupFlagSet(fs, "group-locale") || subscriptionGroupFlagSet(fs, "group-display-name") {
+				shared.FlagProvided(fs, "group-locale", "group-display-name") {
 				if opts.GroupLocale == "" {
 					return d.UsageError("--group-locale is required when group localization flags are provided")
 				}
@@ -371,16 +371,16 @@ Examples:
 				}
 			}
 
-			if subscriptionGroupFlagSet(fs, "price-point-id") && opts.PricePointID == "" {
+			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
 				return d.UsageError("--price-point-id cannot be empty")
 			}
-			if subscriptionGroupFlagSet(fs, "price") && opts.Price == "" {
+			if shared.FlagProvided(fs, "price") && opts.Price == "" {
 				return d.UsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
 				return d.UsageError(err.Error())
 			}
-			if subscriptionGroupFlagSet(fs, "tier") && opts.Tier <= 0 {
+			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
 				return d.UsageError("--tier must be a positive integer")
 			}
 			hasPricing := opts.hasPricing(*startDate)

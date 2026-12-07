@@ -55,10 +55,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			fieldsProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				fieldsProvided = fieldsProvided || f.Name == "fields"
-			})
+			fieldsProvided := shared.FlagProvided(fs, "fields")
 			if fieldsProvided && len(fieldValues) == 0 {
 				return d.UsageError("--fields must not be empty")
 			}

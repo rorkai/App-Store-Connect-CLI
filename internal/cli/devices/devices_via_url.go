@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -581,16 +580,6 @@ func validateDeviceRegisterListen(d *shared.Deps, address string, allowPublic bo
 		return d.UsageError("--listen must be a loopback address unless you explicitly bind a public address")
 	}
 	return nil
-}
-
-func listenExplicit(fs *flag.FlagSet) bool {
-	explicit := false
-	fs.Visit(func(item *flag.Flag) {
-		if item.Name == "listen" {
-			explicit = true
-		}
-	})
-	return explicit
 }
 
 func printDeviceRegistrationQR(w io.Writer, pageURL string) {

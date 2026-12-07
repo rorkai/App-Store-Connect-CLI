@@ -119,12 +119,7 @@ Examples:
 			if *timeout <= 0 {
 				return d.UsageError("--timeout must be a positive duration")
 			}
-			dbFlagSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "db" {
-					dbFlagSet = true
-				}
-			})
+			dbFlagSet := shared.FlagProvided(fs, "db")
 			if dbFlagSet && strings.TrimSpace(*dbPath) == "" {
 				return d.UsageError("--db must not be empty")
 			}
@@ -138,12 +133,7 @@ Examples:
 				return fmt.Errorf("web auth messages-code: %w", err)
 			}
 
-			sinceSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "since" {
-					sinceSet = true
-				}
-			})
+			sinceSet := shared.FlagProvided(fs, "since")
 			start := d.Now()
 			cutoff := start.Add(-*since)
 			window := fmt.Sprintf("received up to %s before start", *since)

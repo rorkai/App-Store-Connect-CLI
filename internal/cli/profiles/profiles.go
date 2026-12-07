@@ -136,10 +136,10 @@ profiles reference. It cannot be combined with --next. With --fields, both
 					return d.UsageErrorf("profiles list: --%s must not be empty", selector.name)
 				}
 			}
-			if profilesListFlagWasProvided(fs, "limit-devices") && (*devicesLimit < 1 || *devicesLimit > 50) {
+			if shared.FlagProvided(fs, "limit-devices") && (*devicesLimit < 1 || *devicesLimit > 50) {
 				return d.UsageError("profiles list: --limit-devices must be between 1 and 50")
 			}
-			if profilesListFlagWasProvided(fs, "limit-certificates") && (*certificatesLimit < 1 || *certificatesLimit > 50) {
+			if shared.FlagProvided(fs, "limit-certificates") && (*certificatesLimit < 1 || *certificatesLimit > 50) {
 				return d.UsageError("profiles list: --limit-certificates must be between 1 and 50")
 			}
 
@@ -400,16 +400,6 @@ func profileStaleRows(d *shared.Deps, resp *asc.ProfilesResponse) [][]string {
 	return rows
 }
 
-func profilesListFlagWasProvided(fs *flag.FlagSet, name string) bool {
-	provided := false
-	fs.Visit(func(parsed *flag.Flag) {
-		if parsed.Name == name {
-			provided = true
-		}
-	})
-	return provided
-}
-
 // newProfilesGetCommand returns the profiles view subcommand.
 func newProfilesGetCommand(d *shared.Deps) *ffcli.Command {
 	var (
@@ -586,15 +576,15 @@ fail the command; invalid content, UUIDs, and file errors still do.`,
 				return err
 			}
 			for _, selector := range []string{"profile-type", "profile-state", "name"} {
-				if value := fs.Lookup(selector).Value.String(); profilesListFlagWasProvided(fs, selector) && len(shared.SplitCSV(value)) == 0 {
+				if value := fs.Lookup(selector).Value.String(); shared.FlagProvided(fs, selector) && len(shared.SplitCSV(value)) == 0 {
 					return shared.UsageErrorf("profiles download: --%s must not be empty", selector)
 				}
 			}
-			if profilesListFlagWasProvided(fs, "skip-unavailable") && !*all {
+			if shared.FlagProvided(fs, "skip-unavailable") && !*all {
 				return shared.UsageError("profiles download: --skip-unavailable requires --all")
 			}
 			if *all {
-				if profilesListFlagWasProvided(fs, "id") || profilesListFlagWasProvided(fs, "output") {
+				if shared.FlagProvided(fs, "id", "output") {
 					return shared.UsageError("profiles download: --all cannot be combined with --id or --output")
 				}
 				dirValue := strings.TrimSpace(*outputDir)
@@ -614,7 +604,7 @@ fail the command; invalid content, UUIDs, and file errors still do.`,
 				}
 				return downloadAllProfiles(ctx, d, dirValue, opts, *overwrite, *skipUnavailable, *output.OutputFormat, *output.Pretty)
 			}
-			if slices.ContainsFunc([]string{"output-dir", "profile-type", "profile-state", "name"}, func(name string) bool { return profilesListFlagWasProvided(fs, name) }) {
+			if shared.FlagProvided(fs, "output-dir", "profile-type", "profile-state", "name") {
 				return shared.UsageError("profiles download: --output-dir, --profile-type, --profile-state, and --name require --all")
 			}
 			idValue := strings.TrimSpace(*id)

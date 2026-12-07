@@ -206,7 +206,7 @@ Examples:
 					"--territories must list at least one territory; use \"asc web subscriptions availability remove-from-sale\" to remove a subscription from sale",
 				)
 			}
-			availableInNewProvided := flagWasProvided(fs, "available-in-new-territories")
+			availableInNewProvided := shared.FlagProvided(fs, "available-in-new-territories")
 			if normalizedPlanType == asc.SubscriptionPlanTypeMonthly && availableInNewProvided {
 				return d.UsageError("--available-in-new-territories is not supported for MONTHLY plan availability")
 			}

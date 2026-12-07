@@ -403,7 +403,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || flagWasProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
+			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || shared.FlagProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
 				return d.UsageError("--fields, --version-fields, --include, --versions-limit, and included resource field flags require --group-id")
 			}
 
@@ -776,10 +776,7 @@ Examples:
 }
 
 func validateSubscriptionReviewFlags(d *shared.Deps, fs *flag.FlagSet, reviewNote string, groupLevel optionalInt) error {
-	reviewNoteSet := false
-	fs.Visit(func(f *flag.Flag) {
-		reviewNoteSet = reviewNoteSet || f.Name == "review-note"
-	})
+	reviewNoteSet := shared.FlagProvided(fs, "review-note")
 	if reviewNoteSet && reviewNote == "" {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 		return flag.ErrHelp
@@ -941,7 +938,7 @@ Examples:
 			}
 			if *resolved {
 				for _, name := range []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"} {
-					if flagWasProvided(fs, name) {
+					if shared.FlagProvided(fs, name) {
 						return subscriptionPriceListResolvedConflict{
 							error: d.UsageErrorf("--resolved cannot be combined with --%s", name), flagName: "--" + name,
 						}
@@ -958,12 +955,7 @@ Examples:
 			}
 
 			var planTypeFilter asc.SubscriptionPlanType
-			planTypeProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "plan-type" {
-					planTypeProvided = true
-				}
-			})
+			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
 					return d.UsageError("invalid value for --plan-type: cannot be empty")
@@ -1001,7 +993,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			if flagWasProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
+			if shared.FlagProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
 				return d.UsageError("--additional-price-tiers-limit must be between 1 and 50")
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
@@ -1545,7 +1537,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			tierValue := *tier
 			priceValue := strings.TrimSpace(*price)
 
-			if flagWasProvided(fs, "tier") && tierValue <= 0 {
+			if shared.FlagProvided(fs, "tier") && tierValue <= 0 {
 				return d.UsageError("--tier must be a positive integer")
 			}
 			if err := shared.ValidatePriceSelectionFlags(pricePoint, tierValue, priceValue); err != nil {
@@ -1587,7 +1579,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			}
 
 			var tiers []asc.ProposedSubscriptionPriceTier
-			if flagWasProvided(fs, "additional-price-tiers") {
+			if shared.FlagProvided(fs, "additional-price-tiers") {
 				if *force {
 					return d.UsageError("--additional-price-tiers cannot be combined with --force")
 				}
@@ -1649,7 +1641,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 				StartDate: strings.TrimSpace(*startDate),
 				PlanType:  planTypeValue,
 			}
-			if *preserved || flagWasProvided(fs, "preserved") || (tiers != nil && len(tiers) == 0) {
+			if *preserved || shared.FlagProvided(fs, "preserved") || (tiers != nil && len(tiers) == 0) {
 				attrs.Preserved = preserved
 			}
 
@@ -1932,7 +1924,7 @@ Examples:
 			if availabilityValue != "" && subscriptionValue != "" {
 				return d.UsageError("--availability-id and --subscription-id are mutually exclusive")
 			}
-			if subscriptionValue == "" && flagWasProvided(fs, "app") {
+			if subscriptionValue == "" && shared.FlagProvided(fs, "app") {
 				return d.UsageError("--app requires --subscription-id")
 			}
 			appSelector := d.ResolveAppSelector(*appID)

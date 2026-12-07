@@ -94,12 +94,7 @@ Examples:
 				return d.UsageError("--declared is required (supported values: true, false)")
 			}
 
-			regionsProvided := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "countries-or-regions" {
-					regionsProvided = true
-				}
-			})
+			regionsProvided := shared.FlagProvided(fs, "countries-or-regions")
 			if regionsProvided && strings.TrimSpace(*countriesOrRegions) == "" {
 				return d.UsageError("--countries-or-regions must not be empty")
 			}

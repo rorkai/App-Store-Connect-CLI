@@ -95,8 +95,7 @@ Example:
 					return d.UsageError(item.name + " is required")
 				}
 			}
-			bundleIDSet := false
-			fs.Visit(func(item *flag.Flag) { bundleIDSet = bundleIDSet || item.Name == "bundle-id" })
+			bundleIDSet := shared.FlagProvided(fs, "bundle-id")
 			if bundleIDSet && strings.TrimSpace(*bundleID) == "" {
 				return d.UsageError("--bundle-id must not be empty")
 			}

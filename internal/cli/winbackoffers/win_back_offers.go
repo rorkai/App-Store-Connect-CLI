@@ -370,8 +370,7 @@ Examples:
 			}
 
 			isFreeTrial := offerModeValue == asc.SubscriptionOfferModeFreeTrial
-			priceProvided := false
-			fs.Visit(func(f *flag.Flag) { priceProvided = priceProvided || f.Name == "price" })
+			priceProvided := shared.FlagProvided(fs, "price")
 			prices := shared.SplitCSV(priceIDs.String())
 			var freeTrialTerritories []string
 			if isFreeTrial {

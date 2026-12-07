@@ -123,7 +123,7 @@ Examples:
 			out := strings.TrimSpace(*outPath)
 			format := ""
 			if out == "" {
-				if schemaFlagWasSet(fs, "output") || *output.Pretty {
+				if shared.FlagProvided(fs, "output") || *output.Pretty {
 					return d.UsageError("--output and --pretty require --out; without --out the .ckdb text is written to stdout")
 				}
 				if *overwrite {
@@ -460,8 +460,8 @@ asc cloudkit schema export --environment development --out schema.ckdb
 			if err := target.check(d); err != nil {
 				return err
 			}
-			fileMode := schemaFlagWasSet(fs, "file") || schemaFlagWasSet(fs, "environment")
-			envMode := schemaFlagWasSet(fs, "from") || schemaFlagWasSet(fs, "to")
+			fileMode := shared.FlagProvided(fs, "file", "environment")
+			envMode := shared.FlagProvided(fs, "from", "to")
 			var fromValue, toValue, toFlag string
 			switch {
 			case fileMode && envMode:
@@ -685,10 +685,4 @@ func outFileError(path string, err error) error {
 		return fmt.Errorf("--out %q already exists; pass --overwrite to replace it", path)
 	}
 	return fmt.Errorf("--out %q: %w", path, err)
-}
-
-func schemaFlagWasSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
-	return set
 }

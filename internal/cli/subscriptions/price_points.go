@@ -108,7 +108,7 @@ Examples:
 			if streamOutput == "" {
 				streamOutput = "json"
 			}
-			if *stream && flagWasProvided(fs, "output") && streamOutput != "json" {
+			if *stream && shared.FlagProvided(fs, "output") && streamOutput != "json" {
 				return d.UsageError("--stream requires --output json")
 			}
 			if *stream && *output.Pretty {
@@ -272,21 +272,6 @@ func ensureTerritoryInSparsePricePointFields(fields, includes []string) []string
 		return fields
 	}
 	return append(fields, "territory")
-}
-
-func flagWasProvided(fs *flag.FlagSet, names ...string) bool {
-	wanted := make(map[string]struct{}, len(names))
-	for _, name := range names {
-		wanted[name] = struct{}{}
-	}
-
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if _, ok := wanted[f.Name]; ok {
-			provided = true
-		}
-	})
-	return provided
 }
 
 // filterSubscriptionPricePoints removes data entries that don't match the price filter.

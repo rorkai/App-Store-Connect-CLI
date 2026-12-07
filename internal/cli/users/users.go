@@ -235,12 +235,7 @@ Examples:
 				return d.RequiredFlag("--roles")
 			}
 			visibleAppIDs := shared.SplitCSV(visibleApps.String())
-			confirmSet := false
-			fs.Visit(func(parsed *flag.Flag) {
-				if parsed.Name == "confirm" {
-					confirmSet = true
-				}
-			})
+			confirmSet := shared.FlagProvided(fs, "confirm")
 			if len(visibleAppIDs) == 0 && confirmSet {
 				message := "--confirm requires --visible-app"
 				fmt.Fprintln(d.IO.ErrOut, "Error:", message)

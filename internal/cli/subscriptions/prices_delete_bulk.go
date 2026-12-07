@@ -115,7 +115,7 @@ Examples:
 				return d.PrintOutput(&asc.DeleteResult{ID: trimmedPriceID, Deleted: true}, *output.Output, *output.Pretty)
 			}
 
-			if flagWasProvided(fs, "price-id") {
+			if shared.FlagProvided(fs, "price-id") {
 				return shared.WithDiagnostic(
 					d.UsageError("--price-id cannot be combined with --subscription-id"),
 					shared.DiagnosticConflictingInput,
@@ -129,7 +129,7 @@ Examples:
 
 			today := subscriptionPricingToday(d)
 			normalizedStartDate := ""
-			if flagWasProvided(fs, "start-date") {
+			if shared.FlagProvided(fs, "start-date") {
 				normalized, err := shared.NormalizeDate(*startDate, "--start-date")
 				if err != nil {
 					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--start-date")
@@ -149,7 +149,7 @@ Examples:
 				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--plan-type")
 			}
 
-			territoryProvided := flagWasProvided(fs, "territory")
+			territoryProvided := shared.FlagProvided(fs, "territory")
 			trimmedTerritory := strings.TrimSpace(*territory)
 			if *allTerritories && territoryProvided {
 				return shared.WithDiagnostic(

@@ -186,16 +186,6 @@ func newSubscriptionsGroupsVersionLocalizationsViewCommand(d *shared.Deps) *ffcl
 	})
 }
 
-func subscriptionGroupFlagSet(fs *flag.FlagSet, name string) bool {
-	found := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			found = true
-		}
-	})
-	return found
-}
-
 // newSubscriptionsGroupsVersionLocalizationsUpdateCommand updates nullable v2 attributes.
 func newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("groups versions localizations update", flag.ExitOnError)
@@ -213,8 +203,8 @@ func newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d *shared.Deps) *ff
 			if value == "" {
 				return d.RequiredFlag("--id")
 			}
-			nameSet := subscriptionGroupFlagSet(fs, "name")
-			customNameSet := subscriptionGroupFlagSet(fs, "custom-app-name")
+			nameSet := shared.FlagProvided(fs, "name")
+			customNameSet := shared.FlagProvided(fs, "custom-app-name")
 			if nameSet && *clearName {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --name cannot be used with --clear-name")
 				return shared.WithDiagnostic(shared.InvalidValueUsageError("--name"), shared.DiagnosticConflictingInput, "--name")

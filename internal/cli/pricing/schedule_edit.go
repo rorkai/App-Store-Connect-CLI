@@ -59,12 +59,7 @@ Examples:
 			if _, ok := parseAppPriceDateStrict(startDate); !ok {
 				return d.UsageError("--start-date must be in YYYY-MM-DD format")
 			}
-			endSet := false
-			fs.Visit(func(f *flag.Flag) {
-				if f.Name == "end-date" {
-					endSet = true
-				}
-			})
+			endSet := shared.FlagProvided(fs, "end-date")
 			if endSet {
 				if _, ok := parseAppPriceDateStrict(endDate); !ok || endDate == "" {
 					return d.UsageError("--end-date must be in YYYY-MM-DD format")
