@@ -2,11 +2,10 @@ package appclips
 
 import (
 	"context"
-	"flag"
-	"fmt"
-	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -29,12 +28,7 @@ Examples:
 
 // newAppClipDefaultExperienceReviewDetailRelationshipCommand fetches review detail relationship.
 func newAppClipDefaultExperienceReviewDetailRelationshipCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-store-review-detail", flag.ExitOnError)
-
-	experienceID := shared.BindResourceIDFlag(fs, "experience-id", "appClipDefaultExperiences", "Default experience ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "app-store-review-detail",
 		ShortUsage: "asc app-clips default-experiences links app-store-review-detail --experience-id \"EXP_ID\"",
 		ShortHelp:  "Get review detail relationship for a default experience.",
@@ -42,40 +36,20 @@ func newAppClipDefaultExperienceReviewDetailRelationshipCommand(d *shared.Deps) 
 
 Examples:
   asc app-clips default-experiences links app-store-review-detail --experience-id "EXP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			experienceValue := strings.TrimSpace(*experienceID)
-			if experienceValue == "" {
-				return d.RequiredFlag("--experience-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences links app-store-review-detail: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppClipDefaultExperienceReviewDetailRelationship(requestCtx, experienceValue)
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences links app-store-review-detail: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "experience-id",
+		IDUsage:            "Default experience ID",
+		IDType:             "appClipDefaultExperiences",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppClipDefaultExperienceReviewDetailRelationship(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand fetches releaseWithAppStoreVersion relationship.
 func newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("release-with-app-store-version", flag.ExitOnError)
-
-	experienceID := shared.BindResourceIDFlag(fs, "experience-id", "appClipDefaultExperiences", "Default experience ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "release-with-app-store-version",
 		ShortUsage: "asc app-clips default-experiences links release-with-app-store-version --experience-id \"EXP_ID\"",
 		ShortHelp:  "Get release with App Store version relationship for a default experience.",
@@ -83,28 +57,13 @@ func newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d 
 
 Examples:
   asc app-clips default-experiences links release-with-app-store-version --experience-id "EXP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			experienceValue := strings.TrimSpace(*experienceID)
-			if experienceValue == "" {
-				return d.RequiredFlag("--experience-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences links release-with-app-store-version: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppClipDefaultExperienceReleaseWithAppStoreVersionRelationship(requestCtx, experienceValue)
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences links release-with-app-store-version: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "experience-id",
+		IDUsage:            "Default experience ID",
+		IDType:             "appClipDefaultExperiences",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppClipDefaultExperienceReleaseWithAppStoreVersionRelationship(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }

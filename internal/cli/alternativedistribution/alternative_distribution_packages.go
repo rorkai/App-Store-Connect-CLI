@@ -2,11 +2,9 @@ package alternativedistribution
 
 import (
 	"context"
-	"flag"
-	"fmt"
-	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -82,12 +80,7 @@ Examples:
 
 // newAlternativeDistributionPackagesAppStoreVersionCommand returns the app-store-version package subcommand.
 func newAlternativeDistributionPackagesAppStoreVersionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-store-version", flag.ExitOnError)
-
-	appStoreVersionID := shared.BindResourceIDFlag(fs, "app-store-version-id", "appStoreVersions", "App Store version ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "app-store-version",
 		ShortUsage: "asc alternative-distribution packages app-store-version --app-store-version-id \"APP_STORE_VERSION_ID\"",
 		ShortHelp:  "Get the package for an app store version.",
@@ -95,40 +88,20 @@ func newAlternativeDistributionPackagesAppStoreVersionCommand(d *shared.Deps) *f
 
 Examples:
   asc alternative-distribution packages app-store-version --app-store-version-id "APP_STORE_VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*appStoreVersionID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--app-store-version-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages app-store-version: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAppStoreVersionAlternativeDistributionPackage(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages app-store-version: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "app-store-version-id",
+		IDUsage:            "App Store version ID",
+		IDType:             "appStoreVersions",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAppStoreVersionAlternativeDistributionPackage(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newAlternativeDistributionPackageVariantsCommand returns the package variant get subcommand.
 func newAlternativeDistributionPackageVariantsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("variants", flag.ExitOnError)
-
-	variantID := shared.BindResourceIDFlag(fs, "variant-id", "alternativeDistributionPackageVariants", "Alternative distribution package variant ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "variants",
 		ShortUsage: "asc alternative-distribution packages variants --variant-id \"VARIANT_ID\"",
 		ShortHelp:  "Get an alternative distribution package variant.",
@@ -136,40 +109,20 @@ func newAlternativeDistributionPackageVariantsCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc alternative-distribution packages variants --variant-id "VARIANT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*variantID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--variant-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages variants: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAlternativeDistributionPackageVariant(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages variants: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "variant-id",
+		IDUsage:            "Alternative distribution package variant ID",
+		IDType:             "alternativeDistributionPackageVariants",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAlternativeDistributionPackageVariant(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
 
 // newAlternativeDistributionPackageDeltasCommand returns the package delta get subcommand.
 func newAlternativeDistributionPackageDeltasCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("deltas", flag.ExitOnError)
-
-	deltaID := shared.BindResourceIDFlag(fs, "delta-id", "alternativeDistributionPackageDeltas", "Alternative distribution package delta ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "deltas",
 		ShortUsage: "asc alternative-distribution packages deltas --delta-id \"DELTA_ID\"",
 		ShortHelp:  "Get an alternative distribution package delta.",
@@ -177,28 +130,13 @@ func newAlternativeDistributionPackageDeltasCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc alternative-distribution packages deltas --delta-id "DELTA_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			trimmedID := strings.TrimSpace(*deltaID)
-			if trimmedID == "" {
-				return d.RequiredFlag("--delta-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages deltas: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetAlternativeDistributionPackageDelta(requestCtx, trimmedID)
-			if err != nil {
-				return fmt.Errorf("alternative-distribution packages deltas: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		IDFlag:             "delta-id",
+		IDUsage:            "Alternative distribution package delta ID",
+		IDType:             "alternativeDistributionPackageDeltas",
+		RequiredDiagnostic: true,
+		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
+			return client.GetAlternativeDistributionPackageDelta(ctx, id)
 		},
-	}
+		Deps: d,
+	})
 }
