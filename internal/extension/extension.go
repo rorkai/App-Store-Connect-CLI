@@ -270,8 +270,8 @@ func validateMetadata(metadata Metadata) error {
 }
 
 // Run runs ext with args, env and the given streams, and returns its exit
-// code. While it runs, asc forwards SIGINT and SIGTERM to it on Unix; on
-// Windows the console already delivers Ctrl-C to it, so asc only waits.
+// code. While it runs, asc ignores interrupts, which the terminal already
+// delivers to the extension, and forwards SIGTERM and SIGHUP to it on Unix.
 func Run(ext Extension, args, env []string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 	cmd := exec.Command(ext.Path, args...)
 	cmd.Env = env
@@ -279,7 +279,7 @@ func Run(ext Extension, args, env []string, stdin io.Reader, stdout, stderr io.W
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
 		return 0, err
@@ -289,7 +289,7 @@ func Run(ext Extension, args, env []string, stdin io.Reader, stdout, stderr io.W
 		for {
 			select {
 			case sig := <-signals:
-				if runtime.GOOS != "windows" {
+				if sig != os.Interrupt && runtime.GOOS != "windows" {
 					_ = cmd.Process.Signal(sig)
 				}
 			case <-done:
