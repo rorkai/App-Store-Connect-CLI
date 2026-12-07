@@ -8,82 +8,6 @@ import (
 	"testing"
 )
 
-func TestGetPassTypeIDs_WithFieldsIncludeSort(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/passTypeIds" {
-			t.Fatalf("expected path /v1/passTypeIds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[id]") != "p1,p2" {
-			t.Fatalf("expected filter[id]=p1,p2, got %q", values.Get("filter[id]"))
-		}
-		if values.Get("sort") != "-name" {
-			t.Fatalf("expected sort -name, got %q", values.Get("sort"))
-		}
-		if values.Get("fields[passTypeIds]") != "name,identifier" {
-			t.Fatalf("expected fields[passTypeIds], got %q", values.Get("fields[passTypeIds]"))
-		}
-		if values.Get("fields[certificates]") != "serialNumber" {
-			t.Fatalf("expected fields[certificates], got %q", values.Get("fields[certificates]"))
-		}
-		if values.Get("include") != "certificates" {
-			t.Fatalf("expected include certificates, got %q", values.Get("include"))
-		}
-		if values.Get("limit[certificates]") != "10" {
-			t.Fatalf("expected limit[certificates]=10, got %q", values.Get("limit[certificates]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetPassTypeIDs(
-		context.Background(),
-		WithPassTypeIDsFilterIDs([]string{"p1", "p2"}),
-		WithPassTypeIDsSort("-name"),
-		WithPassTypeIDsFields([]string{"name", "identifier"}),
-		WithPassTypeIDsCertificateFields([]string{"serialNumber"}),
-		WithPassTypeIDsInclude([]string{"certificates"}),
-		WithPassTypeIDsCertificatesLimit(10),
-	)
-	if err != nil {
-		t.Fatalf("GetPassTypeIDs() error: %v", err)
-	}
-}
-
-func TestGetPassTypeID_WithFieldsIncludeLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/passTypeIds/p1" {
-			t.Fatalf("expected path /v1/passTypeIds/p1, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("fields[passTypeIds]") != "name,identifier" {
-			t.Fatalf("expected fields[passTypeIds], got %q", values.Get("fields[passTypeIds]"))
-		}
-		if values.Get("fields[certificates]") != "serialNumber" {
-			t.Fatalf("expected fields[certificates], got %q", values.Get("fields[certificates]"))
-		}
-		if values.Get("include") != "certificates" {
-			t.Fatalf("expected include certificates, got %q", values.Get("include"))
-		}
-		if values.Get("limit[certificates]") != "5" {
-			t.Fatalf("expected limit[certificates]=5, got %q", values.Get("limit[certificates]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetPassTypeID(
-		context.Background(), "p1",
-		WithPassTypeIDFields([]string{"name", "identifier"}),
-		WithPassTypeIDCertificateFields([]string{"serialNumber"}),
-		WithPassTypeIDInclude([]string{"certificates"}),
-		WithPassTypeIDCertificatesIncludeLimit(5),
-	)
-	if err != nil {
-		t.Fatalf("GetPassTypeID() error: %v", err)
-	}
-}
-
 func TestCreatePassTypeID_SendsRequest(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -158,53 +82,6 @@ func TestUpdatePassTypeID_SendsRequest(t *testing.T) {
 	attrs := PassTypeIDUpdateAttributes{Name: &NullableString{Value: &updated}}
 	if _, err := client.UpdatePassTypeID(context.Background(), "p1", attrs); err != nil {
 		t.Fatalf("UpdatePassTypeID() error: %v", err)
-	}
-}
-
-func TestGetPassTypeIDCertificates_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/passTypeIds/p1/certificates" {
-			t.Fatalf("expected path /v1/passTypeIds/p1/certificates, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[displayName]") != "Display" {
-			t.Fatalf("expected filter[displayName]=Display, got %q", values.Get("filter[displayName]"))
-		}
-		if values.Get("filter[certificateType]") != "PASS_TYPE_ID" {
-			t.Fatalf("expected filter[certificateType]=PASS_TYPE_ID, got %q", values.Get("filter[certificateType]"))
-		}
-		if values.Get("filter[serialNumber]") != "1234" {
-			t.Fatalf("expected filter[serialNumber]=1234, got %q", values.Get("filter[serialNumber]"))
-		}
-		if values.Get("filter[id]") != "c1,c2" {
-			t.Fatalf("expected filter[id]=c1,c2, got %q", values.Get("filter[id]"))
-		}
-		if values.Get("sort") != "-displayName" {
-			t.Fatalf("expected sort -displayName, got %q", values.Get("sort"))
-		}
-		if values.Get("fields[certificates]") != "serialNumber,certificateType" {
-			t.Fatalf("expected fields[certificates], got %q", values.Get("fields[certificates]"))
-		}
-		if values.Get("limit") != "25" {
-			t.Fatalf("expected limit=25, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetPassTypeIDCertificates(
-		context.Background(),
-		"p1",
-		WithPassTypeIDCertificatesFilterDisplayNames([]string{"Display"}),
-		WithPassTypeIDCertificatesFilterCertificateTypes([]string{"PASS_TYPE_ID"}),
-		WithPassTypeIDCertificatesFilterSerialNumbers([]string{"1234"}),
-		WithPassTypeIDCertificatesFilterIDs([]string{"c1", "c2"}),
-		WithPassTypeIDCertificatesSort("-displayName"),
-		WithPassTypeIDCertificatesFields([]string{"serialNumber", "certificateType"}),
-		Limit[PassTypeIDCertificatesOption](25),
-	)
-	if err != nil {
-		t.Fatalf("GetPassTypeIDCertificates() error: %v", err)
 	}
 }
 

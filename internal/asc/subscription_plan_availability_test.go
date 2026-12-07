@@ -205,34 +205,6 @@ func TestGetSubscriptionPlanAvailabilitiesForSubscriptionSupportsPaginationOptio
 	})
 }
 
-func TestGetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"territories","id":"NOR"},{"type":"territories","id":"DEU"}],"links":{"next":""}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories" {
-			t.Fatalf("unexpected path %s", req.URL.Path)
-		}
-		if got := req.URL.Query().Get("limit"); got != "200" {
-			t.Fatalf("expected limit 200, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	resp, err := client.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(
-		context.Background(),
-		"plan-1",
-		Limit[LinkagesOption](200),
-	)
-	if err != nil {
-		t.Fatalf("GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships() error: %v", err)
-	}
-	if len(resp.Data) != 2 || resp.Data[0].ID != "NOR" || resp.Data[1].ID != "DEU" {
-		t.Fatalf("expected NOR,DEU territory linkages, got %#v", resp.Data)
-	}
-}
-
 func TestAdjustFilteredPagingMetadata(t *testing.T) {
 	t.Parallel()
 
@@ -244,25 +216,6 @@ func TestAdjustFilteredPagingMetadata(t *testing.T) {
 	unchanged := adjustFilteredPagingMetadata(json.RawMessage(`{"paging":{"limit":50}}`), 1)
 	if got := ParsePagingTotal(unchanged); got != 0 {
 		t.Fatalf("expected unchanged metadata without total, got %d", got)
-	}
-}
-
-func TestGetSubscriptionPlanAvailabilitiesForSubscriptionIncludesAvailableTerritories(t *testing.T) {
-	client := newTestClient(t, func(req *http.Request) {
-		if got := req.URL.Query().Get("include"); got != "availableTerritories" {
-			t.Fatalf("expected include=availableTerritories, got %q", got)
-		}
-		if got := req.URL.Query().Get("limit[availableTerritories]"); got != "50" {
-			t.Fatalf("expected limit[availableTerritories]=50, got %q", got)
-		}
-	}, jsonResponse(http.StatusOK, `{"data":[],"included":[]}`))
-
-	if _, err := client.GetSubscriptionPlanAvailabilitiesForSubscription(
-		context.Background(),
-		"sub-1",
-		WithSubscriptionPlanAvailabilitiesIncludeAvailableTerritories(),
-	); err != nil {
-		t.Fatalf("GetSubscriptionPlanAvailabilitiesForSubscription() error: %v", err)
 	}
 }
 

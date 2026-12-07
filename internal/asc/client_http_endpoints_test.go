@@ -1076,6 +1076,838 @@ func TestListEndpoints_SendRequest(t *testing.T) {
 				))
 			},
 		},
+		{
+			name: "GetBetaLicenseAgreements_WithQueryOptions",
+			path: "/v1/betaLicenseAgreements",
+			query: map[string]string{
+				"filter[app]":                   "app-1,app-2",
+				"fields[betaLicenseAgreements]": "agreementText",
+				"fields[apps]":                  "name",
+				"include":                       "app",
+				"limit":                         "50",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBetaLicenseAgreements(
+					ctx,
+					WithBetaLicenseAgreementsAppIDs([]string{"app-1", "app-2"}),
+					WithBetaLicenseAgreementsFields([]string{"agreementText"}),
+					WithBetaLicenseAgreementsAppFields([]string{"name"}),
+					WithBetaLicenseAgreementsInclude([]string{"app"}),
+					Limit[BetaLicenseAgreementsOption](50),
+				))
+			},
+		},
+		{
+			name: "GetAppEvents_WithQueryOptions",
+			path: "/v1/apps/app-123/appEvents",
+			query: map[string]string{
+				"filter[eventState]":            "APPROVED,ARCHIVED",
+				"filter[id]":                    "event-1,event-2",
+				"fields[appEvents]":             "referenceName,eventState,localizations",
+				"fields[appEventLocalizations]": "locale,name",
+				"include":                       "localizations",
+				"limit[localizations]":          "10",
+				"limit":                         "25",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppEvents(
+					ctx,
+					"app-123",
+					WithAppEventsStates([]string{"APPROVED", "ARCHIVED"}),
+					WithAppEventsIDs([]string{"event-1", "event-2"}),
+					WithAppEventsFields([]string{"referenceName", "eventState", "localizations"}),
+					WithAppEventsLocalizationFields([]string{"locale", "name"}),
+					WithAppEventsInclude([]string{"localizations"}),
+					WithAppEventsLocalizationsLimit(10),
+					Limit[AppEventsOption](25),
+				))
+			},
+		},
+		{
+			name: "GetAppSearchKeywords_WithFilters",
+			path: "/v1/apps/app-1/searchKeywords",
+			query: map[string]string{
+				"filter[platform]": "IOS,MAC_OS",
+				"filter[locale]":   "en-US,ja",
+				"limit":            "5",
+			},
+			body: `{"data":[{"type":"appKeywords","id":"keyword-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppSearchKeywords(
+					ctx,
+					"app-1",
+					WithAppSearchKeywordsPlatforms([]string{"ios", "MAC_OS"}),
+					WithAppSearchKeywordsLocales([]string{"en-US", "ja"}),
+					Limit[AppSearchKeywordsOption](5),
+				))
+			},
+		},
+		{
+			name: "GetAppInfoTerritoryAgeRatings_WithQueryOptions",
+			path: "/v1/appInfos/info-1/territoryAgeRatings",
+			query: map[string]string{
+				"fields[territoryAgeRatings]": "appStoreAgeRating,territory",
+				"fields[territories]":         "currency",
+				"include":                     "territory",
+				"limit":                       "10",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppInfoTerritoryAgeRatings(
+					ctx, "info-1",
+					WithTerritoryAgeRatingsFields([]string{"appStoreAgeRating", "territory"}),
+					WithTerritoryAgeRatingsTerritoryFields([]string{"currency"}),
+					WithTerritoryAgeRatingsInclude([]string{"territory"}),
+					Limit[TerritoryAgeRatingsOption](10),
+				))
+			},
+		},
+		{
+			name: "GetBundleIDs_WithQuerySurface",
+			path: "/v1/bundleIds",
+			query: map[string]string{
+				"filter[name]":                 "Example,Other",
+				"filter[platform]":             "IOS,UNIVERSAL",
+				"filter[identifier]":           "com.example.app,com.example.other",
+				"filter[seedId]":               "seed-1,seed-2",
+				"filter[id]":                   "bundle-1,bundle-2",
+				"sort":                         "-identifier",
+				"fields[bundleIds]":            "name,identifier,app",
+				"fields[profiles]":             "name,expirationDate",
+				"fields[bundleIdCapabilities]": "capabilityType,settings",
+				"fields[apps]":                 "name,bundleId",
+				"include":                      "profiles,bundleIdCapabilities,app",
+				"limit[profiles]":              "7",
+				"limit[bundleIdCapabilities]":  "8",
+				"limit":                        "25",
+			},
+			body: `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"name":"Example","identifier":"com.example.app"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBundleIDs(
+					ctx,
+					WithBundleIDsFilterNames([]string{" Example ", "Other"}),
+					WithBundleIDsFilterPlatforms([]string{"ios", "universal"}),
+					WithBundleIDsFilterIdentifier("com.example.app, com.example.other"),
+					WithBundleIDsFilterSeedIDs([]string{"seed-1", " seed-2 "}),
+					WithBundleIDsFilterIDs([]string{"bundle-1", " bundle-2 "}),
+					WithBundleIDsSort("-identifier"),
+					WithBundleIDsFields([]string{"name", "identifier", "app"}),
+					WithBundleIDsProfilesFields([]string{"name", "expirationDate"}),
+					WithBundleIDsCapabilitiesFields([]string{"capabilityType", "settings"}),
+					WithBundleIDsAppFields([]string{"name", "bundleId"}),
+					WithBundleIDsInclude([]string{"profiles", "bundleIdCapabilities", "app"}),
+					WithBundleIDsProfilesLimit(7),
+					WithBundleIDsCapabilitiesLimit(8),
+					Limit[BundleIDsOption](25),
+				))
+			},
+		},
+		{
+			name: "GetGameCenterLeaderboardSetMemberLocalizations_WithFilters",
+			path: "/v1/gameCenterLeaderboardSetMemberLocalizations",
+			query: map[string]string{
+				"limit":                            "5",
+				"filter[gameCenterLeaderboardSet]": "set-1",
+				"filter[gameCenterLeaderboard]":    "lb-1,lb-2",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterLeaderboardSetMemberLocalizations(ctx,
+					Limit[GCLeaderboardSetMemberLocalizationsOption](5),
+					WithGCLeaderboardSetMemberLocalizationsLeaderboardSetIDs([]string{"set-1"}),
+					WithGCLeaderboardSetMemberLocalizationsLeaderboardIDs([]string{"lb-1", "lb-2"}),
+				))
+			},
+		},
+		{
+			name: "GetAppScreenshotSets",
+			path: "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets",
+			body: `{"data":[{"type":"appScreenshotSets","id":"SET_123","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppScreenshotSets(ctx, "LOC_123"))
+			},
+		},
+		{
+			name: "GetAppScreenshots",
+			path: "/v1/appScreenshotSets/SET_123/appScreenshots",
+			body: `{"data":[{"type":"appScreenshots","id":"SHOT_123","attributes":{"fileName":"shot.png","fileSize":1024}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppScreenshots(ctx, "SET_123"))
+			},
+		},
+		{
+			name: "GetAppPreviewSets",
+			path: "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets",
+			body: `{"data":[{"type":"appPreviewSets","id":"SET_123","attributes":{"previewType":"IPHONE_65"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPreviewSets(ctx, "LOC_123"))
+			},
+		},
+		{
+			name: "GetAppPreviews",
+			path: "/v1/appPreviewSets/SET_123/appPreviews",
+			body: `{"data":[{"type":"appPreviews","id":"PREVIEW_123","attributes":{"fileName":"preview.mov","fileSize":2048}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPreviews(ctx, "SET_123"))
+			},
+		},
+		{
+			name: "GetFeedback_BuildsQuery",
+			path: "/v1/apps/123/betaFeedbackScreenshotSubmissions",
+			query: map[string]string{
+				"filter[deviceModel]":             "iPhone15,3",
+				"filter[osVersion]":               "17.2",
+				"filter[appPlatform]":             "IOS,MAC_OS",
+				"filter[devicePlatform]":          "TV_OS",
+				"filter[build]":                   "build-1",
+				"filter[build.preReleaseVersion]": "pre-1",
+				"filter[tester]":                  "tester-1",
+				"sort":                            "-createdDate",
+				"limit":                           "10",
+			},
+			body: `{"data":[{"type":"betaFeedbackScreenshotSubmissions","id":"1","attributes":{"createdDate":"2026-01-20T00:00:00Z","comment":"Nice","email":"tester@example.com"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetFeedback(ctx, "123",
+					WithFeedbackDeviceModels([]string{"iPhone15,3"}),
+					WithFeedbackOSVersions([]string{"17.2"}),
+					WithFeedbackAppPlatforms([]string{"ios", "mac_os"}),
+					WithFeedbackDevicePlatforms([]string{"tv_os"}),
+					WithFeedbackBuildIDs([]string{"build-1"}),
+					WithFeedbackBuildPreReleaseVersionIDs([]string{"pre-1"}),
+					WithFeedbackTesterIDs([]string{"tester-1"}),
+					Limit[FeedbackOption](10),
+					WithFeedbackSort("-createdDate"),
+				))
+			},
+		},
+		{
+			name: "GetCrashes_BuildsQuery",
+			path: "/v1/apps/123/betaFeedbackCrashSubmissions",
+			query: map[string]string{
+				"filter[deviceModel]":             "iPhone16,1",
+				"filter[osVersion]":               "18.0",
+				"filter[appPlatform]":             "IOS",
+				"filter[devicePlatform]":          "MAC_OS",
+				"filter[build]":                   "build-2",
+				"filter[build.preReleaseVersion]": "pre-2",
+				"filter[tester]":                  "tester-2",
+				"sort":                            "createdDate",
+				"limit":                           "5",
+			},
+			body: `{"data":[{"type":"betaFeedbackCrashSubmissions","id":"1","attributes":{"createdDate":"2026-01-20T00:00:00Z","comment":"Crash","email":"tester@example.com","crashLog":"stack"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetCrashes(ctx, "123",
+					WithCrashDeviceModels([]string{"iPhone16,1"}),
+					WithCrashOSVersions([]string{"18.0"}),
+					WithCrashAppPlatforms([]string{"ios"}),
+					WithCrashDevicePlatforms([]string{"mac_os"}),
+					WithCrashBuildIDs([]string{"build-2"}),
+					WithCrashBuildPreReleaseVersionIDs([]string{"pre-2"}),
+					WithCrashTesterIDs([]string{"tester-2"}),
+					Limit[CrashOption](5),
+					WithCrashSort("createdDate"),
+				))
+			},
+		},
+		{
+			name: "GetReviews_BuildsQuery",
+			path: "/v1/apps/123/customerReviews",
+			query: map[string]string{
+				"filter[rating]":    "5",
+				"filter[territory]": "US",
+				"sort":              "-createdDate",
+				"limit":             "25",
+			},
+			body: `{"data":[{"type":"customerReviews","id":"1","attributes":{"rating":5,"title":"Great","body":"Nice","reviewerNickname":"Tester","createdDate":"2026-01-20T00:00:00Z","territory":"US"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetReviews(ctx, "123",
+					WithRatings([]int{5}),
+					WithTerritory("us"),
+					WithReviewSort("-createdDate"),
+					Limit[ReviewOption](25),
+				))
+			},
+		},
+		{
+			name: "GetBackgroundAssets_WithFilters",
+			path: "/v1/apps/app-1/backgroundAssets",
+			query: map[string]string{
+				"limit":                       "5",
+				"filter[archived]":            "true",
+				"filter[assetPackIdentifier]": "pack-1,pack-2",
+				"filter[versions.locale]":     "en-US,ja",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBackgroundAssets(
+					ctx,
+					"app-1",
+					Limit[BackgroundAssetsOption](5),
+					WithBackgroundAssetsFilterArchived([]string{"true"}),
+					WithBackgroundAssetsFilterAssetPackIdentifier([]string{"pack-1", "pack-2"}),
+					WithBackgroundAssetsFilterVersionsLocale([]string{"en-US", "ja"}),
+				))
+			},
+		},
+		{
+			name: "GetBackgroundAssetVersions_WithFilters",
+			path: "/v1/backgroundAssets/asset-1/versions",
+			query: map[string]string{
+				"limit":          "10",
+				"filter[locale]": "en-US",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBackgroundAssetVersions(ctx, "asset-1", Limit[BackgroundAssetVersionsOption](10), WithBackgroundAssetVersionsFilterLocale([]string{"en-US"})))
+			},
+		},
+		{
+			name: "GetBuilds_WithVersionFilter",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":     "123",
+				"filter[version]": "42",
+				"limit":           "1",
+			},
+			body: `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsVersion("42"), Limit[BuildsOption](1)))
+			},
+		},
+		{
+			name: "GetBuilds_WithProcessingStateFilter",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":             "123",
+				"filter[processingState]": "PROCESSING,FAILED",
+			},
+			body: `{"data":[{"type":"builds","id":"build-processing","attributes":{"version":"42","processingState":"PROCESSING","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsProcessingStates([]string{"processing", "FAILED"})))
+			},
+		},
+		{
+			name: "GetBuilds_WithBetaReviewStateFilter",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]": "123",
+				"filter[betaAppReviewSubmission.betaReviewState]": "WAITING_FOR_REVIEW,IN_REVIEW",
+			},
+			body: `{"data":[{"type":"builds","id":"build-review","attributes":{"version":"42"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsBetaReviewStates([]string{"waiting_for_review", "IN_REVIEW"})))
+			},
+		},
+		{
+			name: "GetBuilds_WithPreReleaseVersion",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":               "123",
+				"filter[preReleaseVersion]": "prv-456",
+				"sort":                      "-uploadedDate",
+				"limit":                     "1",
+			},
+			body: `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(
+					ctx, "123",
+					Limit[BuildsOption](1),
+					WithBuildsSort("-uploadedDate"),
+					WithBuildsPreReleaseVersion("prv-456"),
+				))
+			},
+		},
+		{
+			name: "GetBuilds_WithMultiplePreReleaseVersions",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":               "123",
+				"filter[preReleaseVersion]": "prv-1,prv-2",
+			},
+			body: `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"2.0","uploadedDate":"2026-01-21T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsPreReleaseVersions([]string{"prv-1", "prv-2"})))
+			},
+		},
+		{
+			name: "GetBuilds_WithPreReleasePlatforms",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":                        "123",
+				"filter[preReleaseVersion.platform]": "IOS,MAC_OS",
+			},
+			body: `{"data":[{"type":"builds","id":"build-ios"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsPreReleaseVersionPlatforms([]string{"ios", "MAC_OS"})))
+			},
+		},
+		{
+			name: "GetBuilds_WithExpiredFilter",
+			path: "/v1/builds",
+			query: map[string]string{
+				"filter[app]":     "123",
+				"filter[expired]": "false",
+			},
+			body: `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z","expired":false}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuilds(ctx, "123", WithBuildsExpired(false)))
+			},
+		},
+		{
+			name: "GetBuildBetaUsagesMetrics_WithLimit",
+			path: "/v1/builds/build-1/metrics/betaBuildUsages",
+			query: map[string]string{
+				"limit": "7",
+			},
+			body: `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuildBetaUsagesMetrics(ctx, "build-1", Limit[BetaBuildUsagesOption](7)))
+			},
+		},
+		{
+			name: "GetBetaTesterUsagesMetrics_WithFilters",
+			path: "/v1/betaTesters/tester-1/metrics/betaTesterUsages",
+			query: map[string]string{
+				"period":       "P30D",
+				"filter[apps]": "app-1",
+				"limit":        "20",
+			},
+			body: `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBetaTesterUsagesMetrics(
+					ctx, "tester-1",
+					WithBetaTesterUsagesPeriod("P30D"),
+					WithBetaTesterUsagesAppID("app-1"),
+					Limit[BetaTesterUsagesOption](20),
+				))
+			},
+		},
+		{
+			name: "GetAppBetaTesterUsagesMetrics_WithPeriodAndLimit",
+			path: "/v1/apps/app-1/metrics/betaTesterUsages",
+			query: map[string]string{
+				"period":       "P90D",
+				"limit":        "12",
+				"filter[apps]": "",
+			},
+			body: `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppBetaTesterUsagesMetrics(
+					ctx, "app-1",
+					WithBetaTesterUsagesPeriod("P90D"),
+					Limit[BetaTesterUsagesOption](12),
+				))
+			},
+		},
+		{
+			name: "GetAppBetaTesterUsagesMetrics_OmitsAppFilter",
+			path: "/v1/apps/app-1/metrics/betaTesterUsages",
+			query: map[string]string{
+				"period":       "P7D",
+				"limit":        "5",
+				"filter[apps]": "",
+			},
+			body: `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppBetaTesterUsagesMetrics(
+					ctx,
+					"app-1",
+					WithBetaTesterUsagesPeriod("P7D"),
+					Limit[BetaTesterUsagesOption](5),
+					WithBetaTesterUsagesAppID("ignored"),
+				))
+			},
+		},
+		{
+			name: "GetMarketplaceWebhooks_WithFields",
+			path: "/v1/marketplaceWebhooks",
+			query: map[string]string{
+				"fields[marketplaceWebhooks]": "endpointUrl",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetMarketplaceWebhooks(ctx, WithMarketplaceWebhooksFields([]string{"endpointUrl"})))
+			},
+		},
+		{
+			name: "GetEndUserLicenseAgreementTerritories_WithLimit",
+			path: "/v1/endUserLicenseAgreements/eula-1/territories",
+			query: map[string]string{
+				"limit": "5",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetEndUserLicenseAgreementTerritories(ctx, "eula-1", Limit[EndUserLicenseAgreementTerritoriesOption](5)))
+			},
+		},
+		{
+			name: "GetAppCustomProductPages_WithQuerySurface",
+			path: "/v1/apps/app-1/appCustomProductPages",
+			query: map[string]string{
+				"filter[visible]":                      "false,true",
+				"fields[appCustomProductPages]":        "name,visible,app,appCustomProductPageVersions",
+				"fields[apps]":                         "name,bundleId",
+				"fields[appCustomProductPageVersions]": "version,state",
+				"include":                              "app,appCustomProductPageVersions",
+				"limit[appCustomProductPageVersions]":  "25",
+				"limit":                                "10",
+			},
+			body: `{"data":[{"type":"appCustomProductPages","id":"page-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppCustomProductPages(
+					ctx,
+					"app-1",
+					WithAppCustomProductPagesVisible([]string{"false", "true"}),
+					WithAppCustomProductPagesFields([]string{"name", "visible", "app"}),
+					WithAppCustomProductPagesAppFields([]string{"name", "bundleId"}),
+					WithAppCustomProductPagesVersionFields([]string{"version", "state"}),
+					WithAppCustomProductPagesInclude([]string{"app", "appCustomProductPageVersions"}),
+					WithAppCustomProductPagesVersionsLimit(25),
+					Limit[AppCustomProductPagesOption](10),
+				))
+			},
+		},
+		{
+			name: "GetProfiles_WithQuerySurface",
+			path: "/v1/profiles",
+			query: map[string]string{
+				"filter[name]":         "Development,Store",
+				"filter[id]":           "profile-1,profile-2",
+				"filter[profileType]":  "IOS_APP_DEVELOPMENT,IOS_APP_STORE",
+				"filter[profileState]": "ACTIVE,INVALID",
+				"sort":                 "name,-id",
+				"fields[profiles]":     "name,expirationDate",
+				"fields[bundleIds]":    "identifier",
+				"fields[devices]":      "name,udid",
+				"fields[certificates]": "displayName,serialNumber",
+				"include":              "bundleId,devices,certificates",
+				"limit[devices]":       "7",
+				"limit[certificates]":  "9",
+				"limit":                "5",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetProfiles(
+					ctx,
+					WithProfilesFilterName(" Development, Store "),
+					WithProfilesFilterIDs([]string{" profile-1 ", "profile-2"}),
+					WithProfilesTypes([]string{"IOS_APP_DEVELOPMENT", "IOS_APP_STORE"}),
+					WithProfilesStates([]string{"ACTIVE", "INVALID"}),
+					WithProfilesSort("name,-id"),
+					WithProfilesFields([]string{"name", "expirationDate"}),
+					WithProfilesBundleIDFields([]string{"identifier"}),
+					WithProfilesDeviceFields([]string{"name", "udid"}),
+					WithProfilesCertificateFields([]string{"displayName", "serialNumber"}),
+					WithProfilesInclude([]string{"bundleId", "devices", "certificates"}),
+					WithProfilesDevicesLimit(7),
+					WithProfilesCertificatesLimit(9),
+					Limit[ProfilesOption](5),
+				))
+			},
+		},
+		{
+			name: "GetApps_WithVersionAndReviewSubmissionStateFilters",
+			path: "/v1/apps",
+			query: map[string]string{
+				"filter[appStoreVersions.appVersionState]": "IN_REVIEW,WAITING_FOR_REVIEW",
+				"filter[reviewSubmissions.state]":          "IN_REVIEW",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetApps(
+					ctx,
+					WithAppsVersionStates([]string{"in_review", " waiting_for_review "}),
+					WithAppsReviewSubmissionStates([]string{"in_review"}),
+				))
+			},
+		},
+		{
+			name: "GetCiProducts_WithQueryOptions",
+			path: "/v1/ciProducts",
+			query: map[string]string{
+				"filter[productType]":        "APP,FRAMEWORK",
+				"filter[app]":                "app-1",
+				"fields[ciProducts]":         "name,productType,app,bundleId,primaryRepositories",
+				"fields[apps]":               "name,bundleId",
+				"fields[bundleIds]":          "identifier,platform",
+				"fields[scmRepositories]":    "repositoryName,ownerName",
+				"include":                    "app,bundleId,primaryRepositories",
+				"limit[primaryRepositories]": "25",
+				"limit":                      "10",
+			},
+			body: `{"data":[{"type":"ciProducts","id":"product-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetCiProducts(
+					ctx,
+					WithCiProductsProductTypes([]string{"APP", "FRAMEWORK"}),
+					WithCiProductsAppID("app-1"),
+					WithCiProductsFields([]string{"name", "productType"}),
+					WithCiProductsAppFields([]string{"name", "bundleId"}),
+					WithCiProductsBundleIDFields([]string{"identifier", "platform"}),
+					WithCiProductsScmRepositoryFields([]string{"repositoryName", "ownerName"}),
+					WithCiProductsInclude([]string{"app", "bundleId", "primaryRepositories"}),
+					WithCiProductsPrimaryRepositoriesLimit(25),
+					Limit[CiProductsOption](10),
+				))
+			},
+		},
+		{
+			name: "GetCustomerReviewSummarizations_WithQueryOptions",
+			path: "/v1/apps/app-1/customerReviewSummarizations",
+			query: map[string]string{
+				"filter[platform]":                     "IOS",
+				"filter[territory]":                    "US",
+				"fields[customerReviewSummarizations]": "locale,text",
+				"fields[territories]":                  "currency",
+				"include":                              "territory",
+				"limit":                                "25",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetCustomerReviewSummarizations(
+					ctx, "app-1",
+					WithCustomerReviewSummarizationsPlatforms([]string{"IOS"}),
+					WithCustomerReviewSummarizationsTerritories([]string{"US"}),
+					WithCustomerReviewSummarizationsFields([]string{"locale", "text"}),
+					WithCustomerReviewSummarizationsTerritoryFields([]string{"currency"}),
+					WithCustomerReviewSummarizationsInclude([]string{"territory"}),
+					Limit[CustomerReviewSummarizationsOption](25),
+				))
+			},
+		},
+		{
+			name: "GetInAppPurchasesV2_WithStateTypeAndSortFilters",
+			path: "/v1/apps/123/inAppPurchasesV2",
+			query: map[string]string{
+				"filter[state]":             "READY_TO_SUBMIT,APPROVED",
+				"filter[inAppPurchaseType]": "CONSUMABLE,NON_CONSUMABLE",
+				"sort":                      "name,-inAppPurchaseType",
+			},
+			body: `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"name":"Pro","productId":"com.example.pro","inAppPurchaseType":"CONSUMABLE","state":"READY_TO_SUBMIT"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchasesV2(
+					ctx,
+					"123",
+					WithIAPStates([]string{"READY_TO_SUBMIT", "APPROVED"}),
+					WithIAPTypes([]string{"CONSUMABLE", "NON_CONSUMABLE"}),
+					WithIAPSort([]string{"name", "-inAppPurchaseType"}),
+				))
+			},
+		},
+		{
+			name: "GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships",
+			path: "/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories",
+			query: map[string]string{
+				"limit": "200",
+			},
+			body: `{"data":[{"type":"territories","id":"NOR"},{"type":"territories","id":"DEU"}],"links":{"next":""}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(
+					ctx,
+					"plan-1",
+					Limit[LinkagesOption](200),
+				))
+			},
+		},
+		{
+			name: "GetSubscriptionPlanAvailabilitiesForSubscription_IncludesAvailableTerritories",
+			path: "/v1/subscriptions/sub-1/planAvailabilities",
+			query: map[string]string{
+				"include":                     "availableTerritories",
+				"limit[availableTerritories]": "50",
+			},
+			body: `{"data":[],"included":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetSubscriptionPlanAvailabilitiesForSubscription(
+					ctx,
+					"sub-1",
+					WithSubscriptionPlanAvailabilitiesIncludeAvailableTerritories(),
+				))
+			},
+		},
+		{
+			name: "GetGameCenterDetailsClassicMatchmakingRequests_WithQuery",
+			path: "/v1/gameCenterDetails/detail-1/metrics/classicMatchmakingRequests",
+			query: map[string]string{
+				"granularity":    "P1D",
+				"groupBy":        "result",
+				"filter[result]": "MATCHED",
+				"sort":           "-count",
+				"limit":          "50",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterDetailsClassicMatchmakingRequests(ctx, "detail-1",
+					WithGCMatchmakingMetricsGranularity("P1D"),
+					WithGCMatchmakingMetricsGroupBy([]string{"result"}),
+					WithGCMatchmakingMetricsFilterResult("MATCHED"),
+					WithGCMatchmakingMetricsSort([]string{"-count"}),
+					Limit[GCMatchmakingMetricsOption](50),
+				))
+			},
+		},
+		{
+			name: "GetGameCenterMatchmakingQueueRequests_WithFilters",
+			path: "/v1/gameCenterMatchmakingQueues/queue-1/metrics/matchmakingRequests",
+			query: map[string]string{
+				"granularity":              "P1D",
+				"groupBy":                  "result",
+				"filter[result]":           "MATCHED",
+				"filter[gameCenterDetail]": "gc-1",
+				"sort":                     "-count",
+				"limit":                    "30",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterMatchmakingQueueRequests(ctx, "queue-1",
+					WithGCMatchmakingMetricsGranularity("P1D"),
+					WithGCMatchmakingMetricsGroupBy([]string{"result"}),
+					WithGCMatchmakingMetricsFilterResult("MATCHED"),
+					WithGCMatchmakingMetricsFilterGameCenterDetail("gc-1"),
+					WithGCMatchmakingMetricsSort([]string{"-count"}),
+					Limit[GCMatchmakingMetricsOption](30),
+				))
+			},
+		},
+		{
+			name: "GetPassTypeIDs_WithFieldsIncludeSort",
+			path: "/v1/passTypeIds",
+			query: map[string]string{
+				"filter[id]":           "p1,p2",
+				"sort":                 "-name",
+				"fields[passTypeIds]":  "name,identifier",
+				"fields[certificates]": "serialNumber",
+				"include":              "certificates",
+				"limit[certificates]":  "10",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeIDs(
+					ctx,
+					WithPassTypeIDsFilterIDs([]string{"p1", "p2"}),
+					WithPassTypeIDsSort("-name"),
+					WithPassTypeIDsFields([]string{"name", "identifier"}),
+					WithPassTypeIDsCertificateFields([]string{"serialNumber"}),
+					WithPassTypeIDsInclude([]string{"certificates"}),
+					WithPassTypeIDsCertificatesLimit(10),
+				))
+			},
+		},
+		{
+			name: "GetPassTypeIDCertificates_WithFilters",
+			path: "/v1/passTypeIds/p1/certificates",
+			query: map[string]string{
+				"filter[displayName]":     "Display",
+				"filter[certificateType]": "PASS_TYPE_ID",
+				"filter[serialNumber]":    "1234",
+				"filter[id]":              "c1,c2",
+				"sort":                    "-displayName",
+				"fields[certificates]":    "serialNumber,certificateType",
+				"limit":                   "25",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeIDCertificates(
+					ctx,
+					"p1",
+					WithPassTypeIDCertificatesFilterDisplayNames([]string{"Display"}),
+					WithPassTypeIDCertificatesFilterCertificateTypes([]string{"PASS_TYPE_ID"}),
+					WithPassTypeIDCertificatesFilterSerialNumbers([]string{"1234"}),
+					WithPassTypeIDCertificatesFilterIDs([]string{"c1", "c2"}),
+					WithPassTypeIDCertificatesSort("-displayName"),
+					WithPassTypeIDCertificatesFields([]string{"serialNumber", "certificateType"}),
+					Limit[PassTypeIDCertificatesOption](25),
+				))
+			},
+		},
+		{
+			name: "GetUsers_WithQueryParityOptions",
+			path: "/v1/users",
+			query: map[string]string{
+				"filter[visibleApps]": "app-1,app-2",
+				"sort":                "-lastName",
+				"fields[users]":       "username,lastName,visibleApps",
+				"fields[apps]":        "name,bundleId",
+				"include":             "visibleApps",
+				"limit[visibleApps]":  "25",
+			},
+			body: `{"data":[]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetUsers(
+					ctx,
+					WithUsersVisibleAppIDs([]string{"app-1", " app-2 "}),
+					WithUsersSort("-lastName"),
+					WithUsersFields([]string{"username", "lastName"}),
+					WithUsersAppFields([]string{"name", "bundleId"}),
+					WithUsersInclude([]string{"visibleApps"}),
+					WithUsersVisibleAppsLimit(25),
+				))
+			},
+		},
+		{
+			name: "GetAppPricePoints_WithTerritory",
+			path: "/v1/apps/app-1/appPricePoints",
+			query: map[string]string{
+				"filter[territory]": "USA",
+				"limit":             "10",
+			},
+			body: `{"data":[{"type":"appPricePoints","id":"pp-1","attributes":{"customerPrice":"0.99","proceeds":"0.70"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPricePoints(
+					ctx, "app-1",
+					WithPricePointsTerritory("usa"),
+					Limit[PricePointsOption](10),
+				))
+			},
+		},
+		{
+			name: "GetAppPriceScheduleManualPrices_WithQueryOptions",
+			path: "/v1/appPriceSchedules/schedule-1/manualPrices",
+			query: map[string]string{
+				"include":                "appPricePoint,territory",
+				"fields[appPrices]":      "manual,startDate,endDate,appPricePoint,territory",
+				"fields[appPricePoints]": "customerPrice,proceeds,territory",
+				"fields[territories]":    "currency",
+				"limit":                  "200",
+			},
+			body: `{"data":[{"type":"appPrices","id":"price-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPriceScheduleManualPrices(
+					ctx,
+					"schedule-1",
+					WithAppPriceSchedulePricesInclude([]string{"appPricePoint", "territory"}),
+					WithAppPriceSchedulePricesFields([]string{"manual", "startDate", "endDate", "appPricePoint", "territory"}),
+					WithAppPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
+					WithAppPriceSchedulePricesTerritoryFields([]string{"currency"}),
+					Limit[AppPriceSchedulePricesOption](200),
+				))
+			},
+		},
+		{
+			name: "GetAppPriceScheduleAutomaticPrices_WithOptions",
+			path: "/v1/appPriceSchedules/schedule-1/automaticPrices",
+			query: map[string]string{
+				"include":                "appPricePoint,territory",
+				"fields[appPrices]":      "manual,startDate,endDate,appPricePoint,territory",
+				"fields[appPricePoints]": "customerPrice,proceeds,territory",
+				"fields[territories]":    "currency",
+				"limit":                  "200",
+			},
+			body: `{"data":[{"type":"appPrices","id":"price-1"}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPriceScheduleAutomaticPrices(
+					ctx,
+					"schedule-1",
+					WithAppPriceSchedulePricesInclude([]string{"appPricePoint", "territory"}),
+					WithAppPriceSchedulePricesFields([]string{"manual", "startDate", "endDate", "appPricePoint", "territory"}),
+					WithAppPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
+					WithAppPriceSchedulePricesTerritoryFields([]string{"currency"}),
+					Limit[AppPriceSchedulePricesOption](200),
+				))
+			},
+		},
 	})
 }
 
@@ -1329,6 +2161,108 @@ func TestGetEndpoints_SendRequest(t *testing.T) {
 			path: "/v1/promotedPurchases/promo-1",
 			body: `{"data":{"type":"promotedPurchases","id":"promo-1","attributes":{"visibleForAllUsers":true,"enabled":false}}}`,
 			call: func(c *Client) error { return discardResult(c.GetPromotedPurchase(ctx, "promo-1")) },
+		},
+		{
+			name: "GetAppEventLocalization",
+			path: "/v1/appEventLocalizations/loc-1",
+			body: `{"data":{"type":"appEventLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppEventLocalization(ctx, "loc-1"))
+			},
+		},
+		{
+			name: "GetAppScreenshotSet",
+			path: "/v1/appScreenshotSets/SET_123",
+			body: `{"data":{"type":"appScreenshotSets","id":"SET_123","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppScreenshotSet(ctx, "SET_123"))
+			},
+		},
+		{
+			name: "GetAppScreenshot",
+			path: "/v1/appScreenshots/SHOT_123",
+			body: `{"data":{"type":"appScreenshots","id":"SHOT_123","attributes":{"fileName":"shot.png","fileSize":1024}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppScreenshot(ctx, "SHOT_123"))
+			},
+		},
+		{
+			name: "GetAppPreviewSet",
+			path: "/v1/appPreviewSets/SET_123",
+			body: `{"data":{"type":"appPreviewSets","id":"SET_123","attributes":{"previewType":"IPHONE_65"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPreviewSet(ctx, "SET_123"))
+			},
+		},
+		{
+			name: "GetAppPreview",
+			path: "/v1/appPreviews/PREVIEW_123",
+			body: `{"data":{"type":"appPreviews","id":"PREVIEW_123","attributes":{"fileName":"preview.mov","fileSize":2048}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetAppPreview(ctx, "PREVIEW_123"))
+			},
+		},
+		{
+			name: "GetBuildUpload",
+			path: "/v1/buildUploads/UPLOAD_123",
+			body: `{"data":{"type":"buildUploads","id":"UPLOAD_123","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"123","platform":"IOS"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetBuildUpload(ctx, "UPLOAD_123"))
+			},
+		},
+		{
+			name: "GetGameCenterDetailID",
+			path: "/v1/apps/app-1/gameCenterDetail",
+			body: `{"data":{"type":"gameCenterDetails","id":"gc-detail-1","attributes":{"achievementEnabled":true}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetGameCenterDetailID(ctx, "app-1"))
+			},
+		},
+		{
+			name: "GetInAppPurchaseAppStoreReviewScreenshot_WithFields",
+			path: "/v1/inAppPurchaseAppStoreReviewScreenshots/shot-1",
+			query: map[string]string{
+				"fields[inAppPurchaseAppStoreReviewScreenshots]": "fileSize,uploadOperations,assetDeliveryState,inAppPurchaseV2",
+			},
+			body: `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"shot-1"}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetInAppPurchaseAppStoreReviewScreenshot(
+					ctx,
+					"shot-1",
+					WithIAPReviewScreenshotFields([]string{"fileSize", "uploadOperations", "assetDeliveryState", "inAppPurchaseV2"}),
+				))
+			},
+		},
+		{
+			name: "GetPassTypeID_WithFieldsIncludeLimit",
+			path: "/v1/passTypeIds/p1",
+			query: map[string]string{
+				"fields[passTypeIds]":  "name,identifier",
+				"fields[certificates]": "serialNumber",
+				"include":              "certificates",
+				"limit[certificates]":  "5",
+			},
+			body: `{"data":{"type":"passTypeIds","id":"p1","attributes":{"name":"Wallet","identifier":"pass.com.example"}}}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetPassTypeID(
+					ctx, "p1",
+					WithPassTypeIDFields([]string{"name", "identifier"}),
+					WithPassTypeIDCertificateFields([]string{"serialNumber"}),
+					WithPassTypeIDInclude([]string{"certificates"}),
+					WithPassTypeIDCertificatesIncludeLimit(5),
+				))
+			},
+		},
+		{
+			name: "GetSandboxTester_ByID",
+			path: "/v2/sandboxTesters",
+			query: map[string]string{
+				"limit": "200",
+			},
+			body: `{"data":[{"type":"sandboxTesters","id":"tester-1","attributes":{"acAccountName":"tester@example.com","territory":"USA"}}]}`,
+			call: func(c *Client) error {
+				return discardResult(c.GetSandboxTester(ctx, "tester-1"))
+			},
 		},
 	})
 }

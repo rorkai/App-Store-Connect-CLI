@@ -59,47 +59,6 @@ func requireFloat(t *testing.T, value any, name string) float64 {
 	return number
 }
 
-func TestGetAppEvents_WithQueryOptions(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-123/appEvents" {
-			t.Fatalf("expected path /v1/apps/app-123/appEvents, got %s", req.URL.Path)
-		}
-		want := map[string]string{
-			"filter[eventState]":            "APPROVED,ARCHIVED",
-			"filter[id]":                    "event-1,event-2",
-			"fields[appEvents]":             "referenceName,eventState,localizations",
-			"fields[appEventLocalizations]": "locale,name",
-			"include":                       "localizations",
-			"limit[localizations]":          "10",
-			"limit":                         "25",
-		}
-		for key, expected := range want {
-			if got := req.URL.Query().Get(key); got != expected {
-				t.Errorf("query[%q] = %q, want %q", key, got, expected)
-			}
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppEvents(
-		context.Background(),
-		"app-123",
-		WithAppEventsStates([]string{"APPROVED", "ARCHIVED"}),
-		WithAppEventsIDs([]string{"event-1", "event-2"}),
-		WithAppEventsFields([]string{"referenceName", "eventState", "localizations"}),
-		WithAppEventsLocalizationFields([]string{"locale", "name"}),
-		WithAppEventsInclude([]string{"localizations"}),
-		WithAppEventsLocalizationsLimit(10),
-		Limit[AppEventsOption](25),
-	); err != nil {
-		t.Fatalf("GetAppEvents() error: %v", err)
-	}
-}
-
 func TestCreateAppEvent(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appEvents","id":"event-1","attributes":{"referenceName":"Launch"}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -133,23 +92,6 @@ func TestCreateAppEvent(t *testing.T) {
 	attrs := AppEventCreateAttributes{ReferenceName: "Launch"}
 	if _, err := client.CreateAppEvent(context.Background(), "app-123", attrs); err != nil {
 		t.Fatalf("CreateAppEvent() error: %v", err)
-	}
-}
-
-func TestGetAppEventLocalization(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appEventLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appEventLocalizations/loc-1" {
-			t.Fatalf("expected path /v1/appEventLocalizations/loc-1, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetAppEventLocalization(context.Background(), "loc-1"); err != nil {
-		t.Fatalf("GetAppEventLocalization() error: %v", err)
 	}
 }
 

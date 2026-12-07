@@ -519,60 +519,6 @@ func TestUpdateAgeRatingDeclaration(t *testing.T) {
 	}
 }
 
-func TestGetFeedback_BuildsQuery(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"betaFeedbackScreenshotSubmissions","id":"1","attributes":{"createdDate":"2026-01-20T00:00:00Z","comment":"Nice","email":"tester@example.com"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/apps/123/betaFeedbackScreenshotSubmissions" {
-			t.Fatalf("expected feedback path, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[deviceModel]") != "iPhone15,3" {
-			t.Fatalf("expected deviceModel filter, got %q", values.Get("filter[deviceModel]"))
-		}
-		if values.Get("filter[osVersion]") != "17.2" {
-			t.Fatalf("expected osVersion filter, got %q", values.Get("filter[osVersion]"))
-		}
-		if values.Get("filter[appPlatform]") != "IOS,MAC_OS" {
-			t.Fatalf("expected appPlatform filter, got %q", values.Get("filter[appPlatform]"))
-		}
-		if values.Get("filter[devicePlatform]") != "TV_OS" {
-			t.Fatalf("expected devicePlatform filter, got %q", values.Get("filter[devicePlatform]"))
-		}
-		if values.Get("filter[build]") != "build-1" {
-			t.Fatalf("expected build filter, got %q", values.Get("filter[build]"))
-		}
-		if values.Get("filter[build.preReleaseVersion]") != "pre-1" {
-			t.Fatalf("expected preRelease filter, got %q", values.Get("filter[build.preReleaseVersion]"))
-		}
-		if values.Get("filter[tester]") != "tester-1" {
-			t.Fatalf("expected tester filter, got %q", values.Get("filter[tester]"))
-		}
-		if values.Get("sort") != "-createdDate" {
-			t.Fatalf("expected sort=-createdDate, got %q", values.Get("sort"))
-		}
-		if values.Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	opts := []FeedbackOption{
-		WithFeedbackDeviceModels([]string{"iPhone15,3"}),
-		WithFeedbackOSVersions([]string{"17.2"}),
-		WithFeedbackAppPlatforms([]string{"ios", "mac_os"}),
-		WithFeedbackDevicePlatforms([]string{"tv_os"}),
-		WithFeedbackBuildIDs([]string{"build-1"}),
-		WithFeedbackBuildPreReleaseVersionIDs([]string{"pre-1"}),
-		WithFeedbackTesterIDs([]string{"tester-1"}),
-		Limit[FeedbackOption](10),
-		WithFeedbackSort("-createdDate"),
-	}
-
-	if _, err := client.GetFeedback(context.Background(), "123", opts...); err != nil {
-		t.Fatalf("GetFeedback() error: %v", err)
-	}
-}
-
 func TestGetFeedback_IncludesScreenshots(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":[{"type":"betaFeedbackScreenshotSubmissions","id":"1","attributes":{"createdDate":"2026-01-20T00:00:00Z","comment":"Nice","email":"tester@example.com","deviceModel":"iPhone17,1","osVersion":"18.0","locale":"en-US","timeZone":"America/Los_Angeles","architecture":"arm64","connectionType":"WIFI","pairedAppleWatch":"Watch7,1","appUptimeInMilliseconds":1234,"diskBytesAvailable":2000,"diskBytesTotal":4000,"batteryPercentage":85,"screenWidthInPoints":430,"screenHeightInPoints":932,"appPlatform":"IOS","devicePlatform":"IOS","deviceFamily":"IPHONE","buildBundleId":"com.example.app","screenshots":[{"url":"https://example.com/shot.png","width":320,"height":640,"expirationDate":"2026-01-21T00:00:00Z"}]},"relationships":{"build":{"data":{"type":"builds","id":"build-1"}},"tester":{"data":{"type":"betaTesters","id":"tester-1"}}}}]}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -626,136 +572,6 @@ func TestGetFeedback_IncludesScreenshots(t *testing.T) {
 	}
 	if relationships["build"].Data.ID != "build-1" || relationships["tester"].Data.ID != "tester-1" {
 		t.Fatalf("relationships were not preserved: %+v", relationships)
-	}
-}
-
-func TestGetCrashes_BuildsQuery(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"betaFeedbackCrashSubmissions","id":"1","attributes":{"createdDate":"2026-01-20T00:00:00Z","comment":"Crash","email":"tester@example.com","crashLog":"stack"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/apps/123/betaFeedbackCrashSubmissions" {
-			t.Fatalf("expected crashes path, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[deviceModel]") != "iPhone16,1" {
-			t.Fatalf("expected deviceModel filter, got %q", values.Get("filter[deviceModel]"))
-		}
-		if values.Get("filter[osVersion]") != "18.0" {
-			t.Fatalf("expected osVersion filter, got %q", values.Get("filter[osVersion]"))
-		}
-		if values.Get("filter[appPlatform]") != "IOS" {
-			t.Fatalf("expected appPlatform filter, got %q", values.Get("filter[appPlatform]"))
-		}
-		if values.Get("filter[devicePlatform]") != "MAC_OS" {
-			t.Fatalf("expected devicePlatform filter, got %q", values.Get("filter[devicePlatform]"))
-		}
-		if values.Get("filter[build]") != "build-2" {
-			t.Fatalf("expected build filter, got %q", values.Get("filter[build]"))
-		}
-		if values.Get("filter[build.preReleaseVersion]") != "pre-2" {
-			t.Fatalf("expected preRelease filter, got %q", values.Get("filter[build.preReleaseVersion]"))
-		}
-		if values.Get("filter[tester]") != "tester-2" {
-			t.Fatalf("expected tester filter, got %q", values.Get("filter[tester]"))
-		}
-		if values.Get("sort") != "createdDate" {
-			t.Fatalf("expected sort=createdDate, got %q", values.Get("sort"))
-		}
-		if values.Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	opts := []CrashOption{
-		WithCrashDeviceModels([]string{"iPhone16,1"}),
-		WithCrashOSVersions([]string{"18.0"}),
-		WithCrashAppPlatforms([]string{"ios"}),
-		WithCrashDevicePlatforms([]string{"mac_os"}),
-		WithCrashBuildIDs([]string{"build-2"}),
-		WithCrashBuildPreReleaseVersionIDs([]string{"pre-2"}),
-		WithCrashTesterIDs([]string{"tester-2"}),
-		Limit[CrashOption](5),
-		WithCrashSort("createdDate"),
-	}
-
-	if _, err := client.GetCrashes(context.Background(), "123", opts...); err != nil {
-		t.Fatalf("GetCrashes() error: %v", err)
-	}
-}
-
-func TestGetReviews_BuildsQuery(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"customerReviews","id":"1","attributes":{"rating":5,"title":"Great","body":"Nice","reviewerNickname":"Tester","createdDate":"2026-01-20T00:00:00Z","territory":"US"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.URL.Path != "/v1/apps/123/customerReviews" {
-			t.Fatalf("expected reviews path, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[rating]") != "5" {
-			t.Fatalf("expected rating filter, got %q", values.Get("filter[rating]"))
-		}
-		if values.Get("filter[territory]") != "US" {
-			t.Fatalf("expected territory filter, got %q", values.Get("filter[territory]"))
-		}
-		if values.Get("sort") != "-createdDate" {
-			t.Fatalf("expected sort=-createdDate, got %q", values.Get("sort"))
-		}
-		if values.Get("limit") != "25" {
-			t.Fatalf("expected limit=25, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	opts := []ReviewOption{
-		WithRatings([]int{5}),
-		WithTerritory("us"),
-		WithReviewSort("-createdDate"),
-		Limit[ReviewOption](25),
-	}
-
-	if _, err := client.GetReviews(context.Background(), "123", opts...); err != nil {
-		t.Fatalf("GetReviews() error: %v", err)
-	}
-}
-
-func TestGetAppScreenshotSets(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"SET_123","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets" {
-			t.Fatalf("expected path /v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppScreenshotSets(context.Background(), "LOC_123")
-	if err != nil {
-		t.Fatalf("GetAppScreenshotSets() error: %v", err)
-	}
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 set, got %d", len(result.Data))
-	}
-}
-
-func TestGetAppScreenshotSet(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appScreenshotSets","id":"SET_123","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appScreenshotSets/SET_123" {
-			t.Fatalf("expected path /v1/appScreenshotSets/SET_123, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppScreenshotSet(context.Background(), "SET_123")
-	if err != nil {
-		t.Fatalf("GetAppScreenshotSet() error: %v", err)
-	}
-	if result.Data.ID != "SET_123" {
-		t.Fatalf("expected set ID SET_123, got %s", result.Data.ID)
 	}
 }
 
@@ -895,48 +711,6 @@ func TestCreateAppScreenshotSetForExperimentTreatmentLocalization(t *testing.T) 
 	}
 }
 
-func TestGetAppScreenshots(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"SHOT_123","attributes":{"fileName":"shot.png","fileSize":1024}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appScreenshotSets/SET_123/appScreenshots" {
-			t.Fatalf("expected path /v1/appScreenshotSets/SET_123/appScreenshots, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppScreenshots(context.Background(), "SET_123")
-	if err != nil {
-		t.Fatalf("GetAppScreenshots() error: %v", err)
-	}
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 screenshot, got %d", len(result.Data))
-	}
-}
-
-func TestGetAppScreenshot(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"SHOT_123","attributes":{"fileName":"shot.png","fileSize":1024}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appScreenshots/SHOT_123" {
-			t.Fatalf("expected path /v1/appScreenshots/SHOT_123, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppScreenshot(context.Background(), "SHOT_123")
-	if err != nil {
-		t.Fatalf("GetAppScreenshot() error: %v", err)
-	}
-	if result.Data.ID != "SHOT_123" {
-		t.Fatalf("expected screenshot ID SHOT_123, got %s", result.Data.ID)
-	}
-}
-
 func TestCreateAppScreenshot(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"appScreenshots","id":"SHOT_123","attributes":{"fileName":"shot.png","fileSize":1024,"uploadOperations":[{"method":"PUT","url":"https://example.com/upload","length":1024,"offset":0}]}}}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -977,48 +751,6 @@ func TestUpdateAppScreenshot(t *testing.T) {
 	}
 	if result.Data.ID != "SHOT_123" {
 		t.Fatalf("expected screenshot ID SHOT_123, got %s", result.Data.ID)
-	}
-}
-
-func TestGetAppPreviewSets(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appPreviewSets","id":"SET_123","attributes":{"previewType":"IPHONE_65"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appStoreVersionLocalizations/LOC_123/appPreviewSets" {
-			t.Fatalf("expected path /v1/appStoreVersionLocalizations/LOC_123/appPreviewSets, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppPreviewSets(context.Background(), "LOC_123")
-	if err != nil {
-		t.Fatalf("GetAppPreviewSets() error: %v", err)
-	}
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 set, got %d", len(result.Data))
-	}
-}
-
-func TestGetAppPreviewSet(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appPreviewSets","id":"SET_123","attributes":{"previewType":"IPHONE_65"}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appPreviewSets/SET_123" {
-			t.Fatalf("expected path /v1/appPreviewSets/SET_123, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppPreviewSet(context.Background(), "SET_123")
-	if err != nil {
-		t.Fatalf("GetAppPreviewSet() error: %v", err)
-	}
-	if result.Data.ID != "SET_123" {
-		t.Fatalf("expected set ID SET_123, got %s", result.Data.ID)
 	}
 }
 
@@ -1099,27 +831,6 @@ func TestCreateAppPreviewSetForCustomProductPageLocalization(t *testing.T) {
 	}
 }
 
-func TestGetAppPreviews(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appPreviews","id":"PREVIEW_123","attributes":{"fileName":"preview.mov","fileSize":2048}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appPreviewSets/SET_123/appPreviews" {
-			t.Fatalf("expected path /v1/appPreviewSets/SET_123/appPreviews, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppPreviews(context.Background(), "SET_123")
-	if err != nil {
-		t.Fatalf("GetAppPreviews() error: %v", err)
-	}
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 preview, got %d", len(result.Data))
-	}
-}
-
 func TestGetAppPreviewsUsesNextURL(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appPreviews","id":"PREVIEW_456","attributes":{"fileName":"later.mov"}}]}`)
 	client := newTestClient(t, func(req *http.Request) {
@@ -1157,27 +868,6 @@ func TestGetAppPreviewsRejectsUntrustedNextURL(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(err.Error(), "untrusted host") {
 		t.Fatalf("GetAppPreviews() error = %v, want untrusted next URL rejection", err)
-	}
-}
-
-func TestGetAppPreview(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"appPreviews","id":"PREVIEW_123","attributes":{"fileName":"preview.mov","fileSize":2048}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appPreviews/PREVIEW_123" {
-			t.Fatalf("expected path /v1/appPreviews/PREVIEW_123, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	result, err := client.GetAppPreview(context.Background(), "PREVIEW_123")
-	if err != nil {
-		t.Fatalf("GetAppPreview() error: %v", err)
-	}
-	if result.Data.ID != "PREVIEW_123" {
-		t.Fatalf("expected preview ID PREVIEW_123, got %s", result.Data.ID)
 	}
 }
 

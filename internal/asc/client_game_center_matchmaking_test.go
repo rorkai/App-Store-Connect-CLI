@@ -144,44 +144,6 @@ func TestCreateGameCenterMatchmakingTeam(t *testing.T) {
 	}
 }
 
-func TestGetGameCenterMatchmakingQueueRequests_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		values := req.URL.Query()
-		if values.Get("granularity") != "P1D" {
-			t.Fatalf("expected granularity=P1D, got %q", values.Get("granularity"))
-		}
-		if values.Get("groupBy") != "result" {
-			t.Fatalf("expected groupBy=result, got %q", values.Get("groupBy"))
-		}
-		if values.Get("filter[result]") != "MATCHED" {
-			t.Fatalf("expected filter[result]=MATCHED, got %q", values.Get("filter[result]"))
-		}
-		if values.Get("filter[gameCenterDetail]") != "gc-1" {
-			t.Fatalf("expected filter[gameCenterDetail]=gc-1, got %q", values.Get("filter[gameCenterDetail]"))
-		}
-		if values.Get("sort") != "-count" {
-			t.Fatalf("expected sort=-count, got %q", values.Get("sort"))
-		}
-		if values.Get("limit") != "30" {
-			t.Fatalf("expected limit=30, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	opts := []GCMatchmakingMetricsOption{
-		WithGCMatchmakingMetricsGranularity("P1D"),
-		WithGCMatchmakingMetricsGroupBy([]string{"result"}),
-		WithGCMatchmakingMetricsFilterResult("MATCHED"),
-		WithGCMatchmakingMetricsFilterGameCenterDetail("gc-1"),
-		WithGCMatchmakingMetricsSort([]string{"-count"}),
-		Limit[GCMatchmakingMetricsOption](30),
-	}
-	if _, err := client.GetGameCenterMatchmakingQueueRequests(context.Background(), "queue-1", opts...); err != nil {
-		t.Fatalf("GetGameCenterMatchmakingQueueRequests() error: %v", err)
-	}
-}
-
 func TestCreateGameCenterMatchmakingRuleSetTest_EmptyPayload(t *testing.T) {
 	client := &Client{}
 	if _, err := client.CreateGameCenterMatchmakingRuleSetTest(context.Background(), nil); err == nil {
