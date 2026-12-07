@@ -1,12 +1,7 @@
 // Package itunes provides a client for the iTunes Lookup API.
 package itunes
 
-import (
-	"strings"
-
-	"golang.org/x/text/language"
-	"golang.org/x/text/language/display"
-)
+import "strings"
 
 // Storefronts maps every public App Store country code to its Apple storefront ID.
 // These IDs are required for X-Apple-Store-Front requests such as ratings
@@ -189,51 +184,70 @@ var Storefronts = map[string]string{
 	"zw": "143605", // Zimbabwe
 }
 
-// CountryNames maps country codes with custom display-name handling.
-// Public-only countries not listed here fall back to CLDR English names.
+// CountryNames maps every public App Store country code to its English name.
 var CountryNames = map[string]string{
 	"ae": "UAE",
+	"af": "Afghanistan",
+	"ag": "Antigua & Barbuda",
 	"ai": "Anguilla",
+	"al": "Albania",
 	"am": "Armenia",
 	"ao": "Angola",
 	"ar": "Argentina",
 	"at": "Austria",
 	"au": "Australia",
 	"az": "Azerbaijan",
+	"ba": "Bosnia & Herzegovina",
 	"bb": "Barbados",
 	"be": "Belgium",
+	"bf": "Burkina Faso",
 	"bg": "Bulgaria",
 	"bh": "Bahrain",
+	"bj": "Benin",
 	"bm": "Bermuda",
 	"bn": "Brunei",
 	"bo": "Bolivia",
 	"br": "Brazil",
+	"bs": "Bahamas",
+	"bt": "Bhutan",
 	"bw": "Botswana",
 	"by": "Belarus",
 	"bz": "Belize",
 	"ca": "Canada",
+	"cd": "Congo - Kinshasa",
+	"cg": "Congo - Brazzaville",
 	"ch": "Switzerland",
+	"ci": "Côte d’Ivoire",
 	"cl": "Chile",
+	"cm": "Cameroon",
 	"cn": "China",
 	"co": "Colombia",
 	"cr": "Costa Rica",
+	"cv": "Cape Verde",
 	"cy": "Cyprus",
 	"cz": "Czech Republic",
 	"de": "Germany",
 	"dk": "Denmark",
 	"dm": "Dominica",
+	"do": "Dominican Republic",
 	"dz": "Algeria",
 	"ec": "Ecuador",
 	"ee": "Estonia",
 	"eg": "Egypt",
 	"es": "Spain",
 	"fi": "Finland",
+	"fj": "Fiji",
+	"fm": "Micronesia",
 	"fr": "France",
+	"ga": "Gabon",
 	"gb": "United Kingdom",
 	"gd": "Grenada",
+	"ge": "Georgia",
 	"gh": "Ghana",
+	"gm": "Gambia",
 	"gr": "Greece",
 	"gt": "Guatemala",
+	"gw": "Guinea-Bissau",
 	"gy": "Guyana",
 	"hk": "Hong Kong",
 	"hn": "Honduras",
@@ -243,58 +257,93 @@ var CountryNames = map[string]string{
 	"ie": "Ireland",
 	"il": "Israel",
 	"in": "India",
+	"iq": "Iraq",
 	"is": "Iceland",
 	"it": "Italy",
 	"jm": "Jamaica",
 	"jo": "Jordan",
 	"jp": "Japan",
 	"ke": "Kenya",
+	"kg": "Kyrgyzstan",
+	"kh": "Cambodia",
+	"kn": "St. Kitts & Nevis",
 	"kr": "South Korea",
 	"kw": "Kuwait",
 	"ky": "Cayman Islands",
+	"kz": "Kazakhstan",
+	"la": "Laos",
 	"lb": "Lebanon",
+	"lc": "St. Lucia",
 	"lk": "Sri Lanka",
+	"lr": "Liberia",
 	"lt": "Lithuania",
 	"lu": "Luxembourg",
 	"lv": "Latvia",
+	"ly": "Libya",
+	"ma": "Morocco",
+	"md": "Moldova",
+	"me": "Montenegro",
 	"mg": "Madagascar",
 	"mk": "Macedonia",
 	"ml": "Mali",
+	"mm": "Myanmar (Burma)",
+	"mn": "Mongolia",
 	"mo": "Macao",
+	"mr": "Mauritania",
 	"ms": "Montserrat",
 	"mt": "Malta",
 	"mu": "Mauritius",
+	"mv": "Maldives",
+	"mw": "Malawi",
 	"mx": "Mexico",
 	"my": "Malaysia",
+	"mz": "Mozambique",
+	"na": "Namibia",
 	"ne": "Niger",
 	"ng": "Nigeria",
 	"ni": "Nicaragua",
 	"nl": "Netherlands",
 	"no": "Norway",
 	"np": "Nepal",
+	"nr": "Nauru",
 	"nz": "New Zealand",
 	"om": "Oman",
 	"pa": "Panama",
 	"pe": "Peru",
+	"pg": "Papua New Guinea",
 	"ph": "Philippines",
 	"pk": "Pakistan",
 	"pl": "Poland",
 	"pt": "Portugal",
+	"pw": "Palau",
 	"py": "Paraguay",
 	"qa": "Qatar",
 	"ro": "Romania",
+	"rs": "Serbia",
 	"ru": "Russia",
+	"rw": "Rwanda",
 	"sa": "Saudi Arabia",
+	"sb": "Solomon Islands",
+	"sc": "Seychelles",
 	"se": "Sweden",
 	"sg": "Singapore",
 	"si": "Slovenia",
 	"sk": "Slovakia",
+	"sl": "Sierra Leone",
 	"sn": "Senegal",
 	"sr": "Suriname",
+	"st": "São Tomé & Príncipe",
 	"sv": "El Salvador",
+	"sz": "Swaziland",
+	"tc": "Turks & Caicos Islands",
+	"td": "Chad",
 	"th": "Thailand",
+	"tj": "Tajikistan",
+	"tm": "Turkmenistan",
 	"tn": "Tunisia",
+	"to": "Tonga",
 	"tr": "Turkey",
+	"tt": "Trinidad & Tobago",
 	"tw": "Taiwan",
 	"tz": "Tanzania",
 	"ua": "Ukraine",
@@ -302,11 +351,16 @@ var CountryNames = map[string]string{
 	"us": "United States",
 	"uy": "Uruguay",
 	"uz": "Uzbekistan",
+	"vc": "St. Vincent & Grenadines",
 	"ve": "Venezuela",
 	"vg": "British Virgin Islands",
 	"vn": "Vietnam",
+	"vu": "Vanuatu",
+	"xk": "Kosovo",
 	"ye": "Yemen",
 	"za": "South Africa",
+	"zm": "Zambia",
+	"zw": "Zimbabwe",
 }
 
 // publicCountryCodes lists the public App Store country codes accepted by lookup/search.
@@ -334,25 +388,7 @@ var publicCountrySet = func() map[string]struct{} {
 }()
 
 func publicCountryName(country string) string {
-	country = strings.ToLower(strings.TrimSpace(country))
-	if name, ok := CountryNames[country]; ok {
-		return name
-	}
-
-	region, err := language.ParseRegion(strings.ToUpper(country))
-	if err != nil {
-		return ""
-	}
-	region = region.Canonicalize()
-	if !region.IsCountry() {
-		return ""
-	}
-
-	name := display.English.Regions().Name(region)
-	if name == "" || name == region.String() || name == "Unknown Region" {
-		return ""
-	}
-	return name
+	return CountryNames[strings.ToLower(strings.TrimSpace(country))]
 }
 
 // Storefront contains public storefront metadata for a single country.
