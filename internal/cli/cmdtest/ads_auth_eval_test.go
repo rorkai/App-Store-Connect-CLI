@@ -224,7 +224,7 @@ func TestAdsAuthStatusShowsActiveEnvironmentContext(t *testing.T) {
 		t.Fatalf("credentials = %+v, want no stored credentials", status.Credentials)
 	}
 
-	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status")
+	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status", "--output", "table")
 	if err != nil {
 		t.Fatalf("table status error: %v\nstderr: %s", err, stderr)
 	}
@@ -267,7 +267,7 @@ func TestAdsAuthStatusSurfacesMissingNamedProfile(t *testing.T) {
 		t.Fatalf("active.error = %q, want missing named profile", status.Active.Error)
 	}
 
-	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status")
+	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status", "--output", "table")
 	if err != nil {
 		t.Fatalf("table status error: %v\nstderr: %s", err, stderr)
 	}
@@ -351,7 +351,7 @@ func TestAdsAuthStatusKeepsAuthSourceWhenOptionalOrgConfigIsInvalid(t *testing.T
 		t.Fatalf("credentials_error = %q, want config parse error", status.CredentialsError)
 	}
 
-	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status")
+	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status", "--output", "table")
 	if err != nil {
 		t.Fatalf("table status error: %v\nstderr: %s", err, stderr)
 	}
@@ -418,7 +418,7 @@ func TestAdsAuthStatusKeepsResolvedOrgWhenAdAccountConfigIsInvalid(t *testing.T)
 		t.Fatalf("active context = %+v, want resolved org and separate ad-account error", status.Active)
 	}
 
-	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status")
+	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status", "--output", "table")
 	if err != nil {
 		t.Fatalf("table status error: %v\nstderr: %s", err, stderr)
 	}
@@ -490,5 +490,86 @@ func TestAdsAuthTokenEvalRequiresConfirm(t *testing.T) {
 	}
 	if parsed.AccessToken != "ACCESS" {
 		t.Fatalf("access_token = %q, want ACCESS", parsed.AccessToken)
+	}
+}
+
+func TestAdsAuthDefaultOutputHonorsNonTTYAndMarkdownFallback(t *testing.T) {
+	isolateAdsGuideEnv(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_ADS_ACCESS_TOKEN", "ACCESS")
+	t.Setenv("ASC_ADS_ORG_ID", "987654")
+	t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "111")
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "")
+	stdout, stderr, err := runRootWithDeps(t, nil, "ads", "auth", "status")
+	if err != nil {
+		t.Fatalf("ads auth status default error: %v\nstderr: %s", err, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+	var status struct {
+		Active struct {
+			Source string `json:"source"`
+		} `json:"active"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &status); err != nil {
+		t.Fatalf("expected JSON default for ads auth status when non-TTY: %v\nstdout: %s", err, stdout)
+	}
+	if status.Active.Source != "ASC_ADS_ACCESS_TOKEN" {
+		t.Fatalf("active.source = %q, want ASC_ADS_ACCESS_TOKEN", status.Active.Source)
+	}
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "markdown")
+	stdout, stderr, err = runRootWithDeps(t, nil, "ads", "auth", "status")
+	if err != nil {
+		t.Fatalf("ads auth status markdown fallback error: %v\nstderr: %s", err, stderr)
+	}
+	if !strings.Contains(stdout, "Active auth: ASC_ADS_ACCESS_TOKEN") {
+		t.Fatalf("expected table fallback for ASC_DEFAULT_OUTPUT=markdown, got %q", stdout)
+	}
+
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/me":
+			return adsJSONResponse(`{"result":{"userId":"user-1","name":"Ada Example"}}`), nil
+		case "/v1/acls":
+			return adsJSONResponse(`{"result":{"acls":[{"adAccount":{"id":111,"orgId":987654,"name":"Example Org"},"roles":["Admin"]}]}}`), nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "")
+	stdout, stderr, err = runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover")
+	if err != nil {
+		t.Fatalf("ads auth discover default error: %v\nstderr: %s", err, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("stderr = %q, want empty", stderr)
+	}
+	var discovered struct {
+		AuthSource string `json:"auth_source"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &discovered); err != nil {
+		t.Fatalf("expected JSON default for ads auth discover when non-TTY: %v\nstdout: %s", err, stdout)
+	}
+	if discovered.AuthSource != "ASC_ADS_ACCESS_TOKEN" {
+		t.Fatalf("auth_source = %q, want ASC_ADS_ACCESS_TOKEN", discovered.AuthSource)
+	}
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "markdown")
+	stdout, stderr, err = runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover")
+	if err != nil {
+		t.Fatalf("ads auth discover markdown fallback error: %v\nstderr: %s", err, stderr)
+	}
+	if !strings.Contains(stdout, "Auth source: ASC_ADS_ACCESS_TOKEN") {
+		t.Fatalf("expected table fallback for ASC_DEFAULT_OUTPUT=markdown, got %q", stdout)
 	}
 }

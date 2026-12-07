@@ -1522,6 +1522,62 @@ func TestAuthExportToConfigCommand(t *testing.T) {
 			t.Fatalf("unexpected migrated credentials payload: %+v", payload.Migrated)
 		}
 	})
+
+	t.Run("default output honors non-tty json and falls back to table for markdown", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "config.json")
+		restore := SetMigrateKeychainToConfig(func(opts authsvc.MigrateKeychainToConfigOptions) (authsvc.MigrateKeychainToConfigResult, error) {
+			return authsvc.MigrateKeychainToConfigResult{
+				ConfigPath: opts.ConfigPath,
+				Migrated: []authsvc.MigratedCredential{
+					{Name: "demo", KeyID: "KEY123", PrivateKeyPath: "/tmp/AuthKey.p8"},
+				},
+			}, nil
+		})
+		t.Cleanup(restore)
+
+		t.Cleanup(shared.ResetDefaultOutputFormat)
+		shared.ResetDefaultOutputFormat()
+		t.Setenv("ASC_DEFAULT_OUTPUT", "")
+		cmdJSON := newAuthExportToConfigCommand(d)
+		if err := cmdJSON.FlagSet.Parse([]string{"--confirm", "--config", configPath}); err != nil {
+			t.Fatalf("Parse() error: %v", err)
+		}
+		stdout, stderr := captureAuthOutput(t, d, func() {
+			if err := cmdJSON.Exec(context.Background(), []string{}); err != nil {
+				t.Fatalf("Exec() error: %v", err)
+			}
+		})
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		var payload struct {
+			ConfigPath string `json:"configPath"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+			t.Fatalf("expected JSON output by default when non-TTY: %v; stdout=%q", err, stdout)
+		}
+		if payload.ConfigPath != configPath {
+			t.Fatalf("configPath = %q, want %q", payload.ConfigPath, configPath)
+		}
+
+		shared.ResetDefaultOutputFormat()
+		t.Setenv("ASC_DEFAULT_OUTPUT", "markdown")
+		cmdFallback := newAuthExportToConfigCommand(d)
+		if err := cmdFallback.FlagSet.Parse([]string{"--confirm", "--config", configPath}); err != nil {
+			t.Fatalf("Parse() error: %v", err)
+		}
+		stdout, stderr = captureAuthOutput(t, d, func() {
+			if err := cmdFallback.Exec(context.Background(), []string{}); err != nil {
+				t.Fatalf("Exec() with ASC_DEFAULT_OUTPUT=markdown error: %v", err)
+			}
+		})
+		if stderr != "" {
+			t.Fatalf("expected empty stderr, got %q", stderr)
+		}
+		if !strings.Contains(stdout, "Migrated") || !strings.Contains(stdout, "KEY123") {
+			t.Fatalf("expected table fallback for ASC_DEFAULT_OUTPUT=markdown, got %q", stdout)
+		}
+	})
 }
 
 func TestAuthStatusCommand(t *testing.T) {

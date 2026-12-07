@@ -145,7 +145,7 @@ Examples:
 
 func newAuthStatusCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("ads auth status", flag.ExitOnError)
-	output := shared.BindOutputFlagsWithAllowed(fs, "output", "table", "Output format: table, json", "table", "json")
+	output := shared.BindOutputFlagsWithAllowed(fs, "output", defaultAdsTableOutputFormat(d), "Output format: table, json", "table", "json")
 	verbose := fs.Bool("verbose", false, "Show detailed storage information")
 	validate := fs.Bool("validate", false, "Validate stored credentials via network")
 
@@ -402,6 +402,13 @@ func storageDescription(rows []adsAuthStatusRow) string {
 	return "System Keychain"
 }
 
+func defaultAdsTableOutputFormat(d *shared.Deps) string {
+	if d.DefaultOutputFormat() == "json" {
+		return "json"
+	}
+	return "table"
+}
+
 func newAuthDiscoverCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("ads auth discover", flag.ExitOnError)
 	common := commonFlags{
@@ -409,7 +416,7 @@ func newAuthDiscoverCommand(d *shared.Deps) *ffcli.Command {
 		Org:        fs.String("org", "", "Apple Ads organization ID to mark active"),
 		AdAccount:  fs.String("ad-account", "", "Apple Ads ad account ID to mark active"),
 	}
-	output := shared.BindOutputFlagsWithAllowed(fs, "output", "table", "Output format: table, json", "table", "json")
+	output := shared.BindOutputFlagsWithAllowed(fs, "output", defaultAdsTableOutputFormat(d), "Output format: table, json", "table", "json")
 	return &ffcli.Command{
 		Name:       "discover",
 		ShortUsage: "asc ads auth discover [flags]",
