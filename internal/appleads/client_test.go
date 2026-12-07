@@ -483,6 +483,51 @@ func TestPlatformRetrySafeQueryPostRetriesRateLimit(t *testing.T) {
 	}
 }
 
+// A write whose 5xx response was lost may already have been applied, so Do
+// must send every non-read Platform spec exactly once. This catches a write
+// spec marked RetrySafe and a client that widens its retry predicate.
+func TestPlatformWriteSpecsAreNeverReplayed(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "3")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	writes := 0
+	for _, spec := range PlatformEndpointSpecs() {
+		if spec.ReadOnlyRequest() {
+			continue
+		}
+		writes++
+		t.Run(spec.Name, func(t *testing.T) {
+			requests := 0
+			client, err := NewClient(Credentials{AccessToken: "ACCESS", AdAccountID: "123"}, WithHTTPClient(&http.Client{
+				Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					requests++
+					return jsonResponse(http.StatusServiceUnavailable, `{"error":{"code":"UNAVAILABLE","message":"Try again"}}`), nil
+				}),
+			}))
+			if err != nil {
+				t.Fatalf("NewClient() error: %v", err)
+			}
+			pathParams := map[string]string{}
+			for _, param := range spec.PathParams {
+				pathParams[param.Name] = "1"
+			}
+
+			if _, err := client.Do(context.Background(), spec, pathParams, nil, json.RawMessage(`{}`)); err == nil {
+				t.Fatal("Do() error = nil, want 503")
+			}
+			if requests != 1 {
+				t.Fatalf("%s %s requests = %d, want exactly 1", spec.Method, spec.Path, requests)
+			}
+		})
+	}
+	if writes == 0 {
+		t.Fatal("PlatformEndpointSpecs() has no write specs")
+	}
+}
+
 func TestParsePlatformErrorAcceptsDirectEnvelopeAndStructuredInfo(t *testing.T) {
 	err := parseErrorForVersion(
 		[]byte(`{"code":"BAD_REQUEST","message":"Invalid request","details":[{"code":"BAD_FILTER","message":"Invalid filter","info":{"index":2,"values":["A","B"]}}]}`),
