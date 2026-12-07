@@ -351,6 +351,9 @@ same command with --confirm to apply it.`,
 				Prices:          priceEntries,
 			})
 			if err != nil {
+				if !hasTierOrPrice {
+					return fmt.Errorf("iap pricing schedules create: failed to create: %w", err)
+				}
 				return shared.ExplainPriceScheduleStartDateConflict(err, "iap pricing schedules create: failed to create", resolvedStartDate)
 			}
 

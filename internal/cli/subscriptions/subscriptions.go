@@ -1832,7 +1832,7 @@ func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscrip
 	if above != "" {
 		nearby = append(nearby, above)
 	}
-	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s", subscriptionID, territoryID)
+	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s --paginate", subscriptionID, territoryID)
 	if len(nearby) > 0 {
 		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
 	}

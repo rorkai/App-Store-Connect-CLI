@@ -35,7 +35,7 @@ func TestClosestSubscriptionPriceHint(t *testing.T) {
 		{Tier: 3, CustomerPrice: "9.99"},
 	}
 	hint := closestSubscriptionPriceHint(tiers, "5.50", "sub-1", "USA")
-	if !strings.Contains(hint, "4.99, 5.99") || !strings.Contains(hint, `asc subscriptions pricing price-points list --subscription-id "sub-1" --territory USA`) {
+	if !strings.Contains(hint, "4.99, 5.99") || !strings.Contains(hint, `asc subscriptions pricing price-points list --subscription-id "sub-1" --territory USA --paginate`) {
 		t.Fatalf("unexpected hint: %q", hint)
 	}
 }
