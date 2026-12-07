@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -272,10 +271,11 @@ func writeMetadataKeywordsApplyFailureArtifact(d *shared.Deps, result MetadataKe
 		scope,
 		fmt.Sprintf("failures-%d.json", d.Now().UTC().UnixNano()),
 	)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	workingDir, err := d.Abs(".")
+	if err != nil {
 		return "", err
 	}
-	if err := writeFileNoFollow(path, data); err != nil {
+	if err := writeFileInRoot(workingDir, path, data); err != nil {
 		return "", err
 	}
 	return path, nil

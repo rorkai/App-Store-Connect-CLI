@@ -98,7 +98,7 @@ Examples:
 					return err
 				}
 			}
-			if err := ApplyWritePlans(plans); err != nil {
+			if err := applyWritePlansInRoot(dirValue, plans); err != nil {
 				return fmt.Errorf("metadata init: %w", err)
 			}
 

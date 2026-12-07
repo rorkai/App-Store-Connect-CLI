@@ -153,7 +153,7 @@ func executeMetadataKeywordsLocalize(d *shared.Deps, opts metadataKeywordsLocali
 		return MetadataKeywordsLocalizeResult{}, err
 	}
 	if !opts.DryRun && len(issues) == 0 {
-		if err := ApplyWritePlans(plans); err != nil {
+		if err := applyWritePlansInRoot(dirValue, plans); err != nil {
 			return MetadataKeywordsLocalizeResult{}, err
 		}
 	}

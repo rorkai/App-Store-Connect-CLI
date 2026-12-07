@@ -12,6 +12,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
 const (
@@ -387,6 +388,61 @@ func ApplyWritePlans(plans []WritePlan) error {
 		}
 	}
 	return nil
+}
+
+func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
+	if len(plans) == 0 {
+		return nil
+	}
+	root, err := rootfs.New(rootDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+
+	sortedPlans := append([]WritePlan(nil), plans...)
+	sort.Slice(sortedPlans, func(i, j int) bool {
+		return sortedPlans[i].Path < sortedPlans[j].Path
+	})
+	for _, plan := range sortedPlans {
+		relPath, err := filepath.Rel(rootDir, plan.Path)
+		if err != nil {
+			return err
+		}
+		if err := root.WriteFile(relPath, plan.Contents, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeFileInRoot(rootDir, relPath string, data []byte) error {
+	root, err := rootfs.New(rootDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = root.Close()
+	}()
+	return root.WriteFile(relPath, data, 0o644)
+}
+
+func writePathAnchored(d *shared.Deps, rawPath string, data []byte) error {
+	absPath, err := d.Abs(rawPath)
+	if err != nil {
+		return err
+	}
+	absPath = filepath.Clean(absPath)
+	if workingDir, wdErr := d.Abs("."); wdErr == nil {
+		workingDir = filepath.Clean(workingDir)
+		if rel, relErr := filepath.Rel(workingDir, absPath); relErr == nil &&
+			rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return writeFileInRoot(workingDir, rel, data)
+		}
+	}
+	return writeFileInRoot(filepath.Dir(absPath), filepath.Base(absPath), data)
 }
 
 func decodeStrictJSON(data []byte, target any) error {

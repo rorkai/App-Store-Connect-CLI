@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestDecodeAppInfoLocalizationRejectsUnknownKeys(t *testing.T) {
@@ -238,5 +240,56 @@ func TestValidateLocaleRejectsUnsupportedLocale(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("expected error to contain %q, got %v", want, err)
 		}
+	}
+}
+
+func TestApplyWritePlansInRootRejectsSymlinkedSubdir(t *testing.T) {
+	rootDir := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(rootDir, appInfoDirName)); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	err := applyWritePlansInRoot(rootDir, []WritePlan{
+		{
+			Path:     filepath.Join(rootDir, appInfoDirName, "en-US.json"),
+			Contents: []byte(`{"name":"app"}`),
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("expected symlink error for symlinked app-info subdir, got %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(outsideDir, "en-US.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected no write outside rootDir, stat err = %v", statErr)
+	}
+}
+
+func TestWriteFailureArtifactRejectsSymlinkedAscDir(t *testing.T) {
+	workDir := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(workDir, ".asc")); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd() error: %v", err)
+	}
+	if err := os.Chdir(workDir); err != nil {
+		t.Fatalf("Chdir() error: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	d := shared.DefaultDeps()
+	_, pushErr := writeMetadataPushFailureArtifact(d, PushPlanResult{}, "push")
+	if pushErr == nil || !strings.Contains(pushErr.Error(), "symlink") {
+		t.Fatalf("expected symlink error for push failure artifact, got %v", pushErr)
+	}
+	_, kwErr := writeMetadataKeywordsApplyFailureArtifact(d, MetadataKeywordsPlanResult{}, "metadata-keywords-apply")
+	if kwErr == nil || !strings.Contains(kwErr.Error(), "symlink") {
+		t.Fatalf("expected symlink error for keywords failure artifact, got %v", kwErr)
+	}
+	if entries, readErr := os.ReadDir(outsideDir); readErr != nil || len(entries) != 0 {
+		t.Fatalf("expected no writes outside workDir, entries=%v err=%v", entries, readErr)
 	}
 }
