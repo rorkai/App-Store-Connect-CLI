@@ -14,25 +14,24 @@ import (
 
 // newSubscriptionsGroupsVersionLocalizationsCommand manages version-scoped v2 localizations.
 func newSubscriptionsGroupsVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups versions localizations", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "localizations", ShortUsage: "asc subscriptions groups versions localizations <subcommand> [flags]", ShortHelp: "Manage version-scoped subscription group localizations.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "groups versions localizations",
+		Name:        "localizations",
+		ShortUsage:  "asc subscriptions groups versions localizations <subcommand> [flags]",
+		ShortHelp:   "Manage version-scoped subscription group localizations.",
 		LongHelp: `Manage version-scoped subscription group localizations.
 
 These commands use the v2 localization API. The group-scoped
 asc subscriptions groups localizations commands were removed in 5.0.0; use
 these version-scoped commands instead.`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsGroupsVersionLocalizationsListCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsCreateCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsViewCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsImportCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSubscriptionsGroupsVersionLocalizationsListCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsCreateCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsViewCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsUpdateCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsImportCommand(d),
+	)
 }
 
 func subscriptionGroupVersionLocalizationOptions(includeValue, fieldsValue, versionFieldsValue string, limit int, next string) ([]asc.SubscriptionGroupVersionLocalizationsOption, error) {

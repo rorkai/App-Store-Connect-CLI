@@ -612,3 +612,44 @@ func bindBuilderIDFlag(fs *flag.FlagSet, name, resourceType, usage string) *stri
 	}
 	return BindResourceIDFlag(fs, name, resourceType, usage)
 }
+
+// GroupHelp describes a command group that only lists its subcommands.
+type GroupHelp struct {
+	// FlagSetName names the group's flag set. It defaults to Name.
+	FlagSetName string
+	Name        string
+	ShortUsage  string
+	ShortHelp   string
+	LongHelp    string
+}
+
+// NewGroupCommand returns a command group whose help lists every subcommand.
+// Running the group without a subcommand prints that help.
+func NewGroupCommand(d *Deps, help GroupHelp, subcommands ...*ffcli.Command) *ffcli.Command {
+	return newGroupCommand(d, help, d.DefaultUsageFunc, subcommands)
+}
+
+// NewVisibleGroupCommand is NewGroupCommand with help that omits deprecated
+// and removed subcommands.
+func NewVisibleGroupCommand(d *Deps, help GroupHelp, subcommands ...*ffcli.Command) *ffcli.Command {
+	return newGroupCommand(d, help, d.VisibleUsageFunc, subcommands)
+}
+
+// newGroupCommand stays out of line so the hundreds of group constructors
+// share one copy of its code.
+//
+//go:noinline
+func newGroupCommand(d *Deps, help GroupHelp, usage func(*ffcli.Command) string, subcommands []*ffcli.Command) *ffcli.Command {
+	return &ffcli.Command{
+		Name:        help.Name,
+		ShortUsage:  help.ShortUsage,
+		ShortHelp:   help.ShortHelp,
+		LongHelp:    help.LongHelp,
+		FlagSet:     d.NewFlagSet(builderDefault(help.FlagSetName, help.Name), flag.ExitOnError),
+		UsageFunc:   usage,
+		Subcommands: subcommands,
+		Exec:        execGroupHelp,
+	}
+}
+
+func execGroupHelp(context.Context, []string) error { return flag.ErrHelp }

@@ -35,12 +35,11 @@ var downloadAgreementFn = func(ctx context.Context, client *webcore.Client, agre
 
 // newWebAgreementsCommand returns the Apple Developer Program agreements group.
 func newWebAgreementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web agreements", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "agreements",
-		ShortUsage: "asc web agreements <subcommand> [flags]",
-		ShortHelp:  "Check, download, and accept Apple Developer Program agreements.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web agreements",
+		Name:        "agreements",
+		ShortUsage:  "asc web agreements <subcommand> [flags]",
+		ShortHelp:   "Check, download, and accept Apple Developer Program agreements.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Check, download, and accept Apple Developer Program agreements, such as the
@@ -54,17 +53,11 @@ Examples:
   asc web agreements accept --agreement-id "AGREEMENT_ID" --confirm
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAgreementsStatusCommand(d),
-			newWebAgreementsDownloadCommand(d),
-			newWebAgreementsAcceptCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAgreementsStatusCommand(d),
+		newWebAgreementsDownloadCommand(d),
+		newWebAgreementsAcceptCommand(d),
+	)
 }
 
 // newWebAgreementsStatusCommand reports pending and accepted program agreements.

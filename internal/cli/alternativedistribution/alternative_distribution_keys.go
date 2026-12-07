@@ -14,9 +14,7 @@ import (
 
 // newAlternativeDistributionKeysCommand returns the keys command group.
 func newAlternativeDistributionKeysCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("keys", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "keys",
 		ShortUsage: "asc alternative-distribution keys <subcommand> [flags]",
 		ShortHelp:  "Manage alternative distribution keys.",
@@ -28,19 +26,13 @@ Examples:
   asc alternative-distribution keys create --app "APP_ID" --public-key-path "./key.pem"
   asc alternative-distribution keys delete --key-id "KEY_ID" --confirm
   asc alternative-distribution keys app --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAlternativeDistributionKeysListCommand(d),
-			newAlternativeDistributionKeysGetCommand(d),
-			newAlternativeDistributionKeysCreateCommand(d),
-			newAlternativeDistributionKeysDeleteCommand(d),
-			newAlternativeDistributionKeysAppCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAlternativeDistributionKeysListCommand(d),
+		newAlternativeDistributionKeysGetCommand(d),
+		newAlternativeDistributionKeysCreateCommand(d),
+		newAlternativeDistributionKeysDeleteCommand(d),
+		newAlternativeDistributionKeysAppCommand(d),
+	)
 }
 
 // newAlternativeDistributionKeysListCommand returns the keys list subcommand.

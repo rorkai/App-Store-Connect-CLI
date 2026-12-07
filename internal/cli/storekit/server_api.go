@@ -392,16 +392,13 @@ Examples:
 }
 
 func groupCommand(d *shared.Deps, name, short, long string, subcommands ...*ffcli.Command) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit " + name,
 		Name:        name,
 		ShortUsage:  "asc storekit " + name + " <subcommand> [flags]",
 		ShortHelp:   short,
 		LongHelp:    long,
-		FlagSet:     d.NewFlagSet("storekit "+name, flag.ExitOnError),
-		Subcommands: subcommands,
-		UsageFunc:   d.DefaultUsageFunc,
-		Exec:        func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	}, subcommands...)
 }
 
 func documentedLeafCommand(d *shared.Deps, name, usage, short, long string, fs *flag.FlagSet, exec func(context.Context, []string) error) *ffcli.Command {

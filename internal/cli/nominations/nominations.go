@@ -15,9 +15,7 @@ import (
 
 // NewNominationsCommand returns the nominations command with subcommands.
 func NewNominationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("nominations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "nominations",
 		ShortUsage: "asc nominations <subcommand> [flags]",
 		ShortHelp:  "Manage featuring nominations.",
@@ -29,19 +27,13 @@ Examples:
   asc nominations create --app "APP_ID" --name "Launch" --type APP_LAUNCH --description "New launch" --submitted=false --publish-start-date "2026-02-01T08:00:00Z"
   asc nominations update --id "NOMINATION_ID" --submitted=false --notes "Updated notes"
   asc nominations delete --id "NOMINATION_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newNominationsListCommand(d),
-			newNominationsGetCommand(d),
-			newNominationsCreateCommand(d),
-			newNominationsUpdateCommand(d),
-			newNominationsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newNominationsListCommand(d),
+		newNominationsGetCommand(d),
+		newNominationsCreateCommand(d),
+		newNominationsUpdateCommand(d),
+		newNominationsDeleteCommand(d),
+	)
 }
 
 // newNominationsListCommand returns the nominations list subcommand.

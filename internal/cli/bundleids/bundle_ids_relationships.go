@@ -15,9 +15,7 @@ import (
 
 // newBundleIDsAppCommand returns the bundle ID app command group.
 func newBundleIDsAppCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app",
 		ShortUsage: "asc bundle-ids app <subcommand> [flags]",
 		ShortHelp:  "View the app linked to a bundle ID.",
@@ -25,15 +23,9 @@ func newBundleIDsAppCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids app view --id "BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBundleIDsAppGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBundleIDsAppGetCommand(d),
+	)
 }
 
 // newBundleIDsAppGetCommand returns the bundle ID app get subcommand.
@@ -58,9 +50,7 @@ Examples:
 
 // newBundleIDsProfilesCommand returns the bundle ID profiles command group.
 func newBundleIDsProfilesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("profiles", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "profiles",
 		ShortUsage: "asc bundle-ids profiles <subcommand> [flags]",
 		ShortHelp:  "List profiles linked to a bundle ID.",
@@ -68,15 +58,9 @@ func newBundleIDsProfilesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc bundle-ids profiles list --id "BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBundleIDsProfilesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBundleIDsProfilesListCommand(d),
+	)
 }
 
 // newBundleIDsProfilesListCommand returns the bundle ID profiles list subcommand.

@@ -16,12 +16,11 @@ import (
 // newWebAppsMotionCommand returns the command group for the App Motion
 // Information of a visionOS App Store version.
 func newWebAppsMotionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps motion", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "motion",
-		ShortUsage: "asc web apps motion <subcommand> [flags]",
-		ShortHelp:  "Read or answer the App Motion Information of a visionOS version.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps motion",
+		Name:        "motion",
+		ShortUsage:  "asc web apps motion <subcommand> [flags]",
+		ShortHelp:   "Read or answer the App Motion Information of a visionOS version.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read or answer the App Motion Information question of a visionOS App Store
@@ -36,16 +35,10 @@ visionOS app's versions with asc versions list --app "APP_ID" --platform VISION_
 Examples:
   asc web apps motion view --version-id "VERSION_ID"
   asc web apps motion set --version-id "VERSION_ID" --high-motion false --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsMotionViewCommand(d),
-			newWebAppsMotionSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsMotionViewCommand(d),
+		newWebAppsMotionSetCommand(d),
+	)
 }
 
 // newWebAppsMotionViewCommand reads the App Motion Information of one

@@ -14,9 +14,7 @@ import (
 
 // newAppClipReviewDetailsCommand returns the review-details command group.
 func newAppClipReviewDetailsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("review-details", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "review-details",
 		ShortUsage: "asc app-clips review-details <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip App Store review details.",
@@ -26,17 +24,11 @@ Examples:
   asc app-clips review-details view --id "DETAIL_ID"
   asc app-clips review-details create --experience-id "EXP_ID" --url "https://example.com/clip"
   asc app-clips review-details update --id "DETAIL_ID" --url "https://example.com/clip"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipReviewDetailsGetCommand(d),
-			newAppClipReviewDetailsCreateCommand(d),
-			newAppClipReviewDetailsUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipReviewDetailsGetCommand(d),
+		newAppClipReviewDetailsCreateCommand(d),
+		newAppClipReviewDetailsUpdateCommand(d),
+	)
 }
 
 // newAppClipReviewDetailsGetCommand gets review details by ID.

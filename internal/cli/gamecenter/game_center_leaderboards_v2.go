@@ -14,9 +14,7 @@ import (
 
 // newGameCenterLeaderboardsV2Command returns the leaderboards v2 command group.
 func newGameCenterLeaderboardsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "v2",
 		ShortUsage: "asc game-center leaderboards v2 <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboards v2 resources.",
@@ -27,19 +25,13 @@ Examples:
   asc game-center leaderboards v2 versions list --leaderboard-id "LB_ID"
   asc game-center leaderboards v2 localizations list --version-id "VER_ID"
   asc game-center leaderboards v2 images upload --localization-id "LOC_ID" --file path/to/image.png`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardsV2ListCommand(d),
-			newGameCenterScoreModerationsCommand(d),
-			newGameCenterLeaderboardVersionsV2Command(d),
-			newGameCenterLeaderboardLocalizationsV2Command(d),
-			newGameCenterLeaderboardImagesV2Command(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardsV2ListCommand(d),
+		newGameCenterScoreModerationsCommand(d),
+		newGameCenterLeaderboardVersionsV2Command(d),
+		newGameCenterLeaderboardLocalizationsV2Command(d),
+		newGameCenterLeaderboardImagesV2Command(d),
+	)
 }
 
 // newGameCenterLeaderboardsV2ListCommand returns the leaderboards v2 list subcommand.
@@ -134,9 +126,7 @@ Examples:
 
 // newGameCenterLeaderboardVersionsV2Command returns the leaderboard versions v2 command group.
 func newGameCenterLeaderboardVersionsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc game-center leaderboards v2 versions <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard versions (v2).",
@@ -146,17 +136,11 @@ Examples:
   asc game-center leaderboards v2 versions list --leaderboard-id "LB_ID"
   asc game-center leaderboards v2 versions view --id "VERSION_ID"
   asc game-center leaderboards v2 versions create --leaderboard-id "LB_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardVersionsV2ListCommand(d),
-			newGameCenterLeaderboardVersionsV2GetCommand(d),
-			newGameCenterLeaderboardVersionsV2CreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardVersionsV2ListCommand(d),
+		newGameCenterLeaderboardVersionsV2GetCommand(d),
+		newGameCenterLeaderboardVersionsV2CreateCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardVersionsV2ListCommand returns the leaderboard versions v2 list subcommand.
@@ -225,9 +209,7 @@ Examples:
 
 // newGameCenterLeaderboardLocalizationsV2Command returns the leaderboard localizations v2 command group.
 func newGameCenterLeaderboardLocalizationsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc game-center leaderboards v2 localizations <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard localizations (v2).",
@@ -236,19 +218,13 @@ func newGameCenterLeaderboardLocalizationsV2Command(d *shared.Deps) *ffcli.Comma
 Examples:
   asc game-center leaderboards v2 localizations list --version-id "VER_ID"
   asc game-center leaderboards v2 localizations create --version-id "VER_ID" --locale en-US --name "High Score"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardLocalizationsV2ListCommand(d),
-			newGameCenterLeaderboardLocalizationsV2GetCommand(d),
-			newGameCenterLeaderboardLocalizationsV2CreateCommand(d),
-			newGameCenterLeaderboardLocalizationsV2UpdateCommand(d),
-			newGameCenterLeaderboardLocalizationsV2DeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardLocalizationsV2ListCommand(d),
+		newGameCenterLeaderboardLocalizationsV2GetCommand(d),
+		newGameCenterLeaderboardLocalizationsV2CreateCommand(d),
+		newGameCenterLeaderboardLocalizationsV2UpdateCommand(d),
+		newGameCenterLeaderboardLocalizationsV2DeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardLocalizationsV2ListCommand returns the leaderboard localizations v2 list subcommand.
@@ -379,9 +355,7 @@ Examples:
 
 // newGameCenterLeaderboardImagesV2Command returns the leaderboard images v2 command group.
 func newGameCenterLeaderboardImagesV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc game-center leaderboards v2 images <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard images (v2).",
@@ -392,17 +366,11 @@ Examples:
   asc game-center leaderboards v2 images view --id "IMAGE_ID"
   asc game-center leaderboards v2 images view --localization-id "LOC_ID"
   asc game-center leaderboards v2 images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardImagesV2UploadCommand(d),
-			newGameCenterLeaderboardImagesV2GetCommand(d),
-			newGameCenterLeaderboardImagesV2DeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardImagesV2UploadCommand(d),
+		newGameCenterLeaderboardImagesV2GetCommand(d),
+		newGameCenterLeaderboardImagesV2DeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardImagesV2UploadCommand returns the leaderboard images v2 upload subcommand.

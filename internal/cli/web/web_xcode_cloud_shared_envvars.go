@@ -14,12 +14,11 @@ import (
 )
 
 func webXcodeCloudEnvVarsSharedCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud env-vars shared", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "shared",
-		ShortUsage: "asc web xcode-cloud env-vars shared <subcommand> [flags]",
-		ShortHelp:  "Manage shared (product-level) environment variables.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud env-vars shared",
+		Name:        "shared",
+		ShortUsage:  "asc web xcode-cloud env-vars shared <subcommand> [flags]",
+		ShortHelp:   "Manage shared (product-level) environment variables.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 List, set, and delete shared (product-level) environment variables for
@@ -34,17 +33,11 @@ Examples:
   asc web xcode-cloud env-vars shared set --product-id "UUID" --name MY_VAR --value hello --apple-id "user@example.com"
   asc web xcode-cloud env-vars shared set --product-id "UUID" --name MY_SECRET --value s3cret --secret --locked --apple-id "user@example.com"
   asc web xcode-cloud env-vars shared delete --product-id "UUID" --name MY_VAR --confirm --apple-id "user@example.com"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudEnvVarsSharedListCommand(d),
-			webXcodeCloudEnvVarsSharedSetCommand(d),
-			webXcodeCloudEnvVarsSharedDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		webXcodeCloudEnvVarsSharedListCommand(d),
+		webXcodeCloudEnvVarsSharedSetCommand(d),
+		webXcodeCloudEnvVarsSharedDeleteCommand(d),
+	)
 }
 
 // CISharedEnvVarsListResult is the output type for the env-vars shared list command.

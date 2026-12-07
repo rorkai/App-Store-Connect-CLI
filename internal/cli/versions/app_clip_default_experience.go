@@ -2,7 +2,6 @@ package versions
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -11,9 +10,7 @@ import (
 
 // newVersionsAppClipDefaultExperienceCommand returns the app clip default experience command group.
 func newVersionsAppClipDefaultExperienceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-clip-default-experience", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-clip-default-experience",
 		ShortUsage: "asc versions app-clip-default-experience <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip default experience for a version.",
@@ -21,15 +18,9 @@ func newVersionsAppClipDefaultExperienceCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc versions app-clip-default-experience view --version-id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newVersionsAppClipDefaultExperienceGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newVersionsAppClipDefaultExperienceGetCommand(d),
+	)
 }
 
 // newVersionsAppClipDefaultExperienceGetCommand gets the App Clip default experience for a version.

@@ -14,9 +14,7 @@ import (
 
 // newAppClipDomainStatusCommand returns the domain status command group.
 func newAppClipDomainStatusCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("domain-status", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "domain-status",
 		ShortUsage: "asc app-clips domain-status <subcommand> [flags]",
 		ShortHelp:  "Fetch App Clip domain status for a build bundle.",
@@ -25,16 +23,10 @@ func newAppClipDomainStatusCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips domain-status cache --build-bundle-id "BUILD_BUNDLE_ID"
   asc app-clips domain-status debug --build-bundle-id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipDomainStatusCacheCommand(d),
-			newAppClipDomainStatusDebugCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipDomainStatusCacheCommand(d),
+		newAppClipDomainStatusDebugCommand(d),
+	)
 }
 
 // newAppClipDomainStatusCacheCommand fetches domain cache status for a build bundle.

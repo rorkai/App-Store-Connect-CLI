@@ -15,47 +15,37 @@ import (
 )
 
 func webXcodeCloudScmCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud scm", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "scm",
-		ShortUsage: "asc web xcode-cloud scm <subcommand> [flags]",
-		ShortHelp:  "Inspect Xcode Cloud SCM connections.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud scm",
+		Name:        "scm",
+		ShortUsage:  "asc web xcode-cloud scm <subcommand> [flags]",
+		ShortHelp:   "Inspect Xcode Cloud SCM connections.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect SCM provider and connection metadata available to the authenticated
 Xcode Cloud web session. These commands only read provider state.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudScmProvidersCommand(d),
-			webXcodeCloudScmConnectionStatusCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		webXcodeCloudScmProvidersCommand(d),
+		webXcodeCloudScmConnectionStatusCommand(d),
+	)
 }
 
 func webXcodeCloudScmProvidersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud scm providers", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "providers",
-		ShortUsage: "asc web xcode-cloud scm providers <subcommand> [flags]",
-		ShortHelp:  "Inspect Xcode Cloud SCM providers.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud scm providers",
+		Name:        "providers",
+		ShortUsage:  "asc web xcode-cloud scm providers <subcommand> [flags]",
+		ShortHelp:   "Inspect Xcode Cloud SCM providers.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect SCM providers available to the authenticated Xcode Cloud web session.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudScmProvidersListCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		webXcodeCloudScmProvidersListCommand(d),
+	)
 }
 
 func webXcodeCloudScmProvidersListCommand(d *shared.Deps) *ffcli.Command {

@@ -14,9 +14,7 @@ import (
 
 // NewPassTypeIDsCommand returns the pass type IDs command with subcommands.
 func NewPassTypeIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pass-type-ids", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "pass-type-ids",
 		ShortUsage: "asc pass-type-ids <subcommand> [flags]",
 		ShortHelp:  "Manage pass type IDs.",
@@ -29,20 +27,14 @@ Examples:
   asc pass-type-ids update --pass-type-id "PASS_ID" --name "New Name"
   asc pass-type-ids delete --pass-type-id "PASS_ID" --confirm
   asc pass-type-ids certificates list --pass-type-id "PASS_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPassTypeIDsListCommand(d),
-			newPassTypeIDsGetCommand(d),
-			newPassTypeIDsCreateCommand(d),
-			newPassTypeIDsUpdateCommand(d),
-			newPassTypeIDsDeleteCommand(d),
-			newPassTypeIDCertificatesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPassTypeIDsListCommand(d),
+		newPassTypeIDsGetCommand(d),
+		newPassTypeIDsCreateCommand(d),
+		newPassTypeIDsUpdateCommand(d),
+		newPassTypeIDsDeleteCommand(d),
+		newPassTypeIDCertificatesCommand(d),
+	)
 }
 
 // newPassTypeIDsListCommand returns the pass type IDs list subcommand.

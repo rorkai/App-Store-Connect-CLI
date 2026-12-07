@@ -20,9 +20,7 @@ import (
 
 // newBundleIDsCapabilitiesCommand returns the bundle IDs capabilities command group.
 func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("capabilities", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "capabilities",
 		ShortUsage: "asc bundle-ids capabilities <subcommand> [flags]",
 		ShortHelp:  "Manage bundle ID capabilities.",
@@ -33,19 +31,13 @@ Examples:
   asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD
   asc bundle-ids capabilities update --id "CAPABILITY_ID" --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBundleIDsCapabilitiesListCommand(d),
-			newBundleIDsCapabilitiesAddCommand(d),
-			newBundleIDsCapabilitiesUpdateCommand(d),
-			newBundleIDsCapabilitiesRemoveCommand(d),
-			newBundleIDsCapabilitiesReconcileCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBundleIDsCapabilitiesListCommand(d),
+		newBundleIDsCapabilitiesAddCommand(d),
+		newBundleIDsCapabilitiesUpdateCommand(d),
+		newBundleIDsCapabilitiesRemoveCommand(d),
+		newBundleIDsCapabilitiesReconcileCommand(d),
+	)
 }
 
 // newBundleIDsCapabilitiesListCommand returns the bundle IDs capabilities list subcommand.

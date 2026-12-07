@@ -20,11 +20,11 @@ import (
 )
 
 func schemaCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit schema", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "schema",
-		ShortUsage: "asc cloudkit schema <subcommand> [flags]",
-		ShortHelp:  "Export, validate, import, diff, reset and deploy CloudKit schemas.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit schema",
+		Name:        "schema",
+		ShortUsage:  "asc cloudkit schema <subcommand> [flags]",
+		ShortHelp:   "Export, validate, import, diff, reset and deploy CloudKit schemas.",
 		LongHelp: `Export, validate, import, diff and reset CloudKit .ckdb schemas over
 Apple's CloudKit management API.
 
@@ -41,21 +41,15 @@ Examples:
   asc cloudkit schema import --container iCloud.com.example.app --file schema.ckdb
   asc cloudkit schema diff --container iCloud.com.example.app --from development --to production --fail-on-breaking
   asc cloudkit schema deploy --container iCloud.com.example.app --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			schemaExportCommand(d),
-			schemaValidateCommand(d),
-			schemaImportCommand(d),
-			schemaDiffCommand(d),
-			schemaResetCommand(d),
-			schemaDeployCommand(d),
-			schemaHistoryCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		schemaExportCommand(d),
+		schemaValidateCommand(d),
+		schemaImportCommand(d),
+		schemaDiffCommand(d),
+		schemaResetCommand(d),
+		schemaDeployCommand(d),
+		schemaHistoryCommand(d),
+	)
 }
 
 // schemaTarget holds the --team-id and --container flags every schema

@@ -19,9 +19,7 @@ type contentRightsResult struct {
 
 // newAppsContentRightsCommand returns the content-rights command group.
 func newAppsContentRightsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("content-rights", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "content-rights",
 		ShortUsage: "asc apps content-rights <subcommand> [flags]",
 		ShortHelp:  "Manage an app's content rights declaration.",
@@ -33,16 +31,10 @@ This is required for App Store submission.
 Examples:
   asc apps content-rights view --app "APP_ID"
   asc apps content-rights edit --app "APP_ID" --uses-third-party-content=false`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsContentRightsViewCommand(d),
-			newAppsContentRightsEditCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsContentRightsViewCommand(d),
+		newAppsContentRightsEditCommand(d),
+	)
 }
 
 // newAppsContentRightsViewCommand returns the content-rights view subcommand.

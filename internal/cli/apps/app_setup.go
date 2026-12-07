@@ -17,9 +17,7 @@ import (
 
 // NewAppSetupCommand returns the app-setup command group.
 func NewAppSetupCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-setup", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-setup",
 		ShortUsage: "asc app-setup <subcommand> [flags]",
 		ShortHelp:  "Post-create app setup automation.",
@@ -33,19 +31,13 @@ Examples:
   asc app-setup pricing set --app "APP_ID" --price-point "PRICE_POINT_ID" --base-territory "USA"
   asc app-setup pricing set --app "APP_ID" --free --start-date "YYYY-MM-DD"
   asc app-setup localizations upload --version "VERSION_ID" --path "./localizations"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppSetupInfoCommand(d),
-			newAppSetupCategoriesCommand(d),
-			newAppSetupAvailabilityCommand(d),
-			newAppSetupPricingCommand(d),
-			newAppSetupLocalizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppSetupInfoCommand(d),
+		newAppSetupCategoriesCommand(d),
+		newAppSetupAvailabilityCommand(d),
+		newAppSetupPricingCommand(d),
+		newAppSetupLocalizationsCommand(d),
+	)
 }
 
 // newAppSetupInfoCommand returns the info subcommand group.

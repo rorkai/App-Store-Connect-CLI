@@ -13,9 +13,7 @@ import (
 
 // newBetaNotificationsCommand returns the beta notifications command group.
 func newBetaNotificationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-notifications", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-notifications",
 		ShortUsage: "asc testflight beta-notifications <subcommand> [flags]",
 		ShortHelp:  "Send TestFlight beta build notifications.",
@@ -23,15 +21,9 @@ func newBetaNotificationsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-notifications create --build-id "BUILD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaNotificationsCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaNotificationsCreateCommand(d),
+	)
 }
 
 // newBetaNotificationsCreateCommand sends a beta notification for a build.

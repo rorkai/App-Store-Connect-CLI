@@ -24,11 +24,11 @@ Sign in once with asc cloudkit console login (or asc web auth login).`
 const consoleLoginHint = "Run `asc cloudkit console login`."
 
 func consoleCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit console", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "console",
-		ShortUsage: "asc cloudkit console <subcommand> [flags]",
-		ShortHelp:  "Sign in to CloudKit Console with your Apple Account.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit console",
+		Name:        "console",
+		ShortUsage:  "asc cloudkit console <subcommand> [flags]",
+		ShortHelp:   "Sign in to CloudKit Console with your Apple Account.",
 		LongHelp: `Sign in to CloudKit Console with your Apple Account.
 
 CloudKit Console's API reaches what management tokens cannot: production
@@ -40,16 +40,10 @@ when it expires.
 Examples:
   asc cloudkit console login --apple-id "user@example.com"
   asc cloudkit console status`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			consoleLoginCommand(d),
-			consoleStatusCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		consoleLoginCommand(d),
+		consoleStatusCommand(d),
+	)
 }
 
 // consoleStatus is the result of console login and status.

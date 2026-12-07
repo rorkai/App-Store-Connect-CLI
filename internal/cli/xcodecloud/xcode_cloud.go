@@ -25,9 +25,7 @@ func resolveXcodeCloudAppID(ctx context.Context, client *asc.Client, appSelector
 
 // NewXcodeCloudCommand returns the xcode-cloud command with subcommands.
 func NewXcodeCloudCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("xcode-cloud", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "xcode-cloud",
 		ShortUsage: "asc xcode-cloud <subcommand> [flags]",
 		ShortHelp:  "Trigger and monitor Xcode Cloud workflows.",
@@ -46,27 +44,21 @@ Examples:
   asc xcode-cloud status --run-id "BUILD_RUN_ID"
   asc xcode-cloud status --run-id "BUILD_RUN_ID" --wait
   asc xcode-cloud doctor --run-id "BUILD_RUN_ID" --wait`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudRunCommand(d),
-			newXcodeCloudStatusCommand(d),
-			newXcodeCloudDoctorCommand(d),
-			newXcodeCloudProductsCommand(d),
-			newXcodeCloudWorkflowsCommand(d),
-			newXcodeCloudScmCommand(d),
-			newXcodeCloudBuildRunsCommand(d),
-			newXcodeCloudActionsCommand(d),
-			newXcodeCloudArtifactsCommand(d),
-			newXcodeCloudTestResultsCommand(d),
-			newXcodeCloudIssuesCommand(d),
-			newXcodeCloudMacOSVersionsCommand(d),
-			newXcodeCloudXcodeVersionsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudRunCommand(d),
+		newXcodeCloudStatusCommand(d),
+		newXcodeCloudDoctorCommand(d),
+		newXcodeCloudProductsCommand(d),
+		newXcodeCloudWorkflowsCommand(d),
+		newXcodeCloudScmCommand(d),
+		newXcodeCloudBuildRunsCommand(d),
+		newXcodeCloudActionsCommand(d),
+		newXcodeCloudArtifactsCommand(d),
+		newXcodeCloudTestResultsCommand(d),
+		newXcodeCloudIssuesCommand(d),
+		newXcodeCloudMacOSVersionsCommand(d),
+		newXcodeCloudXcodeVersionsCommand(d),
+	)
 }
 
 // newXcodeCloudRunCommand returns the xcode-cloud run subcommand.

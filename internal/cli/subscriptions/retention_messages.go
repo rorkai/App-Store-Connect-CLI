@@ -210,16 +210,13 @@ func retentionReadCommand(d *shared.Deps, r retentionRead) *ffcli.Command {
 }
 
 func retentionGroupCommand(d *shared.Deps, path, help string, subcommands ...*ffcli.Command) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: path,
 		Name:        path[strings.LastIndex(path, " ")+1:],
 		ShortUsage:  "asc " + strings.TrimSpace(retentionMessagesCommandPrefix+" "+path) + " <subcommand> [flags]",
 		ShortHelp:   help,
 		LongHelp:    help,
-		FlagSet:     d.NewFlagSet(path, flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: subcommands,
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, subcommands...)
 }
 
 // retentionWriteCommand builds a mutation command; run validates flags and returns

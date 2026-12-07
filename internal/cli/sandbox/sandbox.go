@@ -1,9 +1,6 @@
 package sandbox
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -11,9 +8,7 @@ import (
 // NewSandboxCommand returns the sandbox testers command with subcommands,
 // built on d.
 func NewSandboxCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("sandbox", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "sandbox",
 		ShortUsage: "asc sandbox <subcommand> [flags]",
 		ShortHelp:  "Manage sandbox testers in App Store Connect.",
@@ -26,16 +21,10 @@ Examples:
   asc sandbox update --id "SANDBOX_TESTER_ID" --territory "US"
   asc sandbox clear-history --id "SANDBOX_TESTER_ID" --confirm
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSandboxListCommand(d),
-			newSandboxGetCommand(d),
-			newSandboxUpdateCommand(d),
-			newSandboxClearHistoryCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSandboxListCommand(d),
+		newSandboxGetCommand(d),
+		newSandboxUpdateCommand(d),
+		newSandboxClearHistoryCommand(d),
+	)
 }

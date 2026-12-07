@@ -14,9 +14,7 @@ import (
 
 // newIAPPricePointsCommand returns the canonical pricing price points command group.
 func newIAPPricePointsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("price-points", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "price-points",
 		ShortUsage: "asc iap pricing price-points <subcommand> [flags]",
 		ShortHelp:  "List in-app purchase price points.",
@@ -25,16 +23,10 @@ func newIAPPricePointsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap pricing price-points list --iap-id "IAP_ID"
   asc iap pricing price-points equalizations --id "PRICE_POINT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPPricePointsListCommand(d),
-			newIAPPricePointsEqualizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPPricePointsListCommand(d),
+		newIAPPricePointsEqualizationsCommand(d),
+	)
 }
 
 // newIAPPricePointsListCommand returns the price points list subcommand.

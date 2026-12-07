@@ -14,9 +14,7 @@ import (
 
 // newBetaLicenseAgreementsCommand returns the beta license agreements command group.
 func newBetaLicenseAgreementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-license-agreements", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-license-agreements",
 		ShortUsage: "asc testflight beta-license-agreements <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight beta license agreements.",
@@ -27,17 +25,11 @@ Examples:
   asc testflight beta-license-agreements view --id "AGREEMENT_ID"
   asc testflight beta-license-agreements view --app "APP_ID"
   asc testflight beta-license-agreements update --id "AGREEMENT_ID" --agreement-text "Updated terms"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaLicenseAgreementsListCommand(d),
-			newBetaLicenseAgreementsGetCommand(d),
-			newBetaLicenseAgreementsUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaLicenseAgreementsListCommand(d),
+		newBetaLicenseAgreementsGetCommand(d),
+		newBetaLicenseAgreementsUpdateCommand(d),
+	)
 }
 
 // newBetaLicenseAgreementsListCommand returns the beta license agreements list subcommand.

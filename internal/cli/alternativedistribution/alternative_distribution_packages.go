@@ -13,9 +13,7 @@ import (
 
 // newAlternativeDistributionPackagesCommand returns the packages command group.
 func newAlternativeDistributionPackagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("packages", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "packages",
 		ShortUsage: "asc alternative-distribution packages <subcommand> [flags]",
 		ShortHelp:  "Manage alternative distribution packages.",
@@ -31,20 +29,14 @@ Examples:
   asc alternative-distribution packages versions variants --version-id "VERSION_ID"
   asc alternative-distribution packages variants --variant-id "VARIANT_ID"
   asc alternative-distribution packages deltas --delta-id "DELTA_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAlternativeDistributionPackagesGetCommand(d),
-			newAlternativeDistributionPackagesCreateCommand(d),
-			newAlternativeDistributionPackagesAppStoreVersionCommand(d),
-			newAlternativeDistributionPackageVersionsCommand(d),
-			newAlternativeDistributionPackageVariantsCommand(d),
-			newAlternativeDistributionPackageDeltasCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAlternativeDistributionPackagesGetCommand(d),
+		newAlternativeDistributionPackagesCreateCommand(d),
+		newAlternativeDistributionPackagesAppStoreVersionCommand(d),
+		newAlternativeDistributionPackageVersionsCommand(d),
+		newAlternativeDistributionPackageVariantsCommand(d),
+		newAlternativeDistributionPackageDeltasCommand(d),
+	)
 }
 
 // newAlternativeDistributionPackagesGetCommand returns the packages get subcommand.

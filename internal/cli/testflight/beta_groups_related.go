@@ -12,9 +12,7 @@ import (
 
 // newBetaGroupsAppCommand returns the beta-groups app command group built on d.
 func newBetaGroupsAppCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app",
 		ShortUsage: "asc testflight beta-groups app <subcommand> [flags]",
 		ShortHelp:  "View the app related to a beta group.",
@@ -22,15 +20,9 @@ func newBetaGroupsAppCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-groups app view --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaGroupsAppGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaGroupsAppGetCommand(d),
+	)
 }
 
 // newBetaGroupsAppGetCommand returns the beta-groups app get subcommand built on d.
@@ -87,9 +79,7 @@ Examples:
 
 // newBetaGroupsRecruitmentCriteriaCommand returns the beta-groups beta-recruitment-criteria command group built on d.
 func newBetaGroupsRecruitmentCriteriaCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-recruitment-criteria", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-recruitment-criteria",
 		ShortUsage: "asc testflight beta-groups beta-recruitment-criteria <subcommand> [flags]",
 		ShortHelp:  "View beta recruitment criteria for a beta group.",
@@ -97,15 +87,9 @@ func newBetaGroupsRecruitmentCriteriaCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-groups beta-recruitment-criteria view --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaGroupsRecruitmentCriteriaGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaGroupsRecruitmentCriteriaGetCommand(d),
+	)
 }
 
 // newBetaGroupsRecruitmentCriteriaGetCommand returns the beta-recruitment-criteria get subcommand built on d.
@@ -162,9 +146,7 @@ Examples:
 
 // newBetaGroupsRecruitmentCriterionCompatibleBuildCheckCommand returns the compatible-build-check command group built on d.
 func newBetaGroupsRecruitmentCriterionCompatibleBuildCheckCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-recruitment-criterion-compatible-build-check", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-recruitment-criterion-compatible-build-check",
 		ShortUsage: "asc testflight beta-groups beta-recruitment-criterion-compatible-build-check <subcommand> [flags]",
 		ShortHelp:  "Check beta recruitment compatible build status for a group.",
@@ -172,15 +154,9 @@ func newBetaGroupsRecruitmentCriterionCompatibleBuildCheckCommand(d *shared.Deps
 
 Examples:
   asc testflight beta-groups beta-recruitment-criterion-compatible-build-check view --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaGroupsRecruitmentCriterionCompatibleBuildCheckGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaGroupsRecruitmentCriterionCompatibleBuildCheckGetCommand(d),
+	)
 }
 
 // newBetaGroupsRecruitmentCriterionCompatibleBuildCheckGetCommand returns the compatible-build-check get subcommand built on d.

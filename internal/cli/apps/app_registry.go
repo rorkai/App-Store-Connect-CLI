@@ -51,12 +51,11 @@ type appRegistryPullResult struct {
 
 // newAppsRegistryCommand returns the local app registry subtree.
 func newAppsRegistryCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps registry", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "registry",
-		ShortUsage: "asc apps registry <subcommand> [flags]",
-		ShortHelp:  "Manage a local app registry for automation.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps registry",
+		Name:        "registry",
+		ShortUsage:  "asc apps registry <subcommand> [flags]",
+		ShortHelp:   "Manage a local app registry for automation.",
 		LongHelp: `Manage a local app registry for automation.
 
 The registry mirrors App Store Connect app identity fields and preserves
@@ -68,15 +67,9 @@ Examples:
   asc apps registry pull --path ".asc/app-registry.json"
   asc apps registry pull --path "/Users/me/clawd/config/app_registry.json" --dry-run
   asc apps registry pull --prune-missing --dry-run`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsRegistryPullCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsRegistryPullCommand(d),
+	)
 }
 
 // newAppsRegistryPullCommand returns the app registry pull subcommand.

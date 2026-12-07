@@ -17,19 +17,13 @@ import (
 
 // newPlatformAPICommand returns the raw Apple Ads Platform API command group.
 func newPlatformAPICommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("ads api", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "ads api",
 		Name:        "api",
 		ShortUsage:  "asc ads api <subcommand> [flags]",
 		ShortHelp:   "Make raw Apple Ads Platform API v1 requests.",
 		LongHelp:    "Make raw Apple Ads Platform API v1 requests.",
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newPlatformAPIRequestCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	}, newPlatformAPIRequestCommand(d))
 }
 
 // newPlatformAPIRequestCommand returns the raw Apple Ads Platform API request command.

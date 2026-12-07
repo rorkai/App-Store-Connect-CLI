@@ -15,9 +15,7 @@ import (
 
 // newIAPPriceSchedulesCommand returns the canonical pricing schedules command group.
 func newIAPPriceSchedulesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("schedules", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "schedules",
 		ShortUsage: "asc iap pricing schedules <subcommand> [flags]",
 		ShortHelp:  "Manage in-app purchase price schedules.",
@@ -27,19 +25,13 @@ Examples:
   asc iap pricing schedules view --iap-id "IAP_ID"
   asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID:2024-03-01"
   asc iap pricing schedules manual-prices --schedule-id "SCHEDULE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPPriceSchedulesGetCommand(d),
-			newIAPPriceSchedulesBaseTerritoryCommand(d),
-			newIAPPriceSchedulesCreateCommand(d),
-			newIAPPriceSchedulesManualPricesCommand(d),
-			newIAPPriceSchedulesAutomaticPricesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPPriceSchedulesGetCommand(d),
+		newIAPPriceSchedulesBaseTerritoryCommand(d),
+		newIAPPriceSchedulesCreateCommand(d),
+		newIAPPriceSchedulesManualPricesCommand(d),
+		newIAPPriceSchedulesAutomaticPricesCommand(d),
+	)
 }
 
 // newIAPPriceSchedulesGetCommand returns the price schedules get subcommand.

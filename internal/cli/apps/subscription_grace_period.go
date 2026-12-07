@@ -2,7 +2,6 @@ package apps
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -11,9 +10,7 @@ import (
 
 // newAppsSubscriptionGracePeriodCommand returns the subscription grace period command group.
 func newAppsSubscriptionGracePeriodCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("subscription-grace-period", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "subscription-grace-period",
 		ShortUsage: "asc apps subscription-grace-period <subcommand> [flags]",
 		ShortHelp:  "Inspect an app's subscription grace period.",
@@ -21,15 +18,9 @@ func newAppsSubscriptionGracePeriodCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc apps subscription-grace-period view --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsSubscriptionGracePeriodGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsSubscriptionGracePeriodGetCommand(d),
+	)
 }
 
 // newAppsSubscriptionGracePeriodGetCommand returns the subscription grace period get subcommand.

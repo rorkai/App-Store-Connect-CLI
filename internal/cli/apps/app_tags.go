@@ -15,9 +15,7 @@ import (
 
 // NewAppTagsCommand returns the app-tags command with subcommands.
 func NewAppTagsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-tags", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "app-tags",
 		ShortUsage: "asc app-tags <subcommand> [flags]",
 		ShortHelp:  "Inspect Apple-generated App Store discoverability tags.",
@@ -40,20 +38,14 @@ Examples:
   asc app-tags territories --id "TAG_ID"
   asc app-tags territories-links --id "TAG_ID"
   asc app-tags links --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppTagsListCommand(d),
-			newAppTagsGetCommand(d),
-			newAppTagsUpdateCommand(d),
-			newAppTagsTerritoriesCommand(d),
-			newAppTagsTerritoriesRelationshipsCommand(d),
-			newAppTagsRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppTagsListCommand(d),
+		newAppTagsGetCommand(d),
+		newAppTagsUpdateCommand(d),
+		newAppTagsTerritoriesCommand(d),
+		newAppTagsTerritoriesRelationshipsCommand(d),
+		newAppTagsRelationshipsCommand(d),
+	)
 }
 
 // newAppTagsListCommand returns the list subcommand.

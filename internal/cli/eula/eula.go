@@ -15,9 +15,7 @@ import (
 // NewEULACommand returns the end user license agreements command with
 // subcommands, built on d.
 func NewEULACommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("eula", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "eula",
 		ShortUsage: "asc eula <subcommand> [flags]",
 		ShortHelp:  "Manage End User License Agreements (EULA).",
@@ -31,19 +29,13 @@ Examples:
   asc eula update --id "EULA_ID" --agreement-text "Updated terms"
   asc eula update --id "EULA_ID" --territory "US,Canada"
   asc eula delete --id "EULA_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newEULAGetCommand(d),
-			newEULAListCommand(d),
-			newEULACreateCommand(d),
-			newEULAUpdateCommand(d),
-			newEULADeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newEULAGetCommand(d),
+		newEULAListCommand(d),
+		newEULACreateCommand(d),
+		newEULAUpdateCommand(d),
+		newEULADeleteCommand(d),
+	)
 }
 
 // newEULAGetCommand returns the eula view subcommand built on d.

@@ -2,7 +2,6 @@ package xcodecloud
 
 import (
 	"context"
-	"flag"
 	"fmt"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -13,9 +12,7 @@ import (
 
 // newXcodeCloudScmCommand returns the SCM command group for Xcode Cloud.
 func newXcodeCloudScmCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("scm", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "scm",
 		ShortUsage: "asc xcode-cloud scm <subcommand> [flags]",
 		ShortHelp:  "Manage Xcode Cloud SCM providers and repositories.",
@@ -25,18 +22,12 @@ Examples:
   asc xcode-cloud scm providers list
   asc xcode-cloud scm repositories list
   asc xcode-cloud scm repositories git-references --repo-id "REPO_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudScmProvidersCommand(d),
-			newXcodeCloudScmRepositoriesCommand(d),
-			newXcodeCloudScmGitReferencesCommand(d),
-			newXcodeCloudScmPullRequestsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudScmProvidersCommand(d),
+		newXcodeCloudScmRepositoriesCommand(d),
+		newXcodeCloudScmGitReferencesCommand(d),
+		newXcodeCloudScmPullRequestsCommand(d),
+	)
 }
 
 // newXcodeCloudScmProvidersCommand returns the SCM providers command group.
@@ -304,9 +295,7 @@ Examples:
 }
 
 func newXcodeCloudScmRepositoriesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("links", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
 		ShortUsage: "asc xcode-cloud scm repositories links <git-references|pull-requests> [flags]",
 		ShortHelp:  "List SCM repository relationship linkages.",
@@ -315,16 +304,10 @@ func newXcodeCloudScmRepositoriesRelationshipsCommand(d *shared.Deps) *ffcli.Com
 Examples:
   asc xcode-cloud scm repositories links git-references --repo-id "REPO_ID"
   asc xcode-cloud scm repositories links pull-requests --repo-id "REPO_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudScmRepositoriesRelationshipsGitReferencesCommand(d),
-			newXcodeCloudScmRepositoriesRelationshipsPullRequestsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudScmRepositoriesRelationshipsGitReferencesCommand(d),
+		newXcodeCloudScmRepositoriesRelationshipsPullRequestsCommand(d),
+	)
 }
 
 func newXcodeCloudScmRepositoriesRelationshipsGitReferencesCommand(d *shared.Deps) *ffcli.Command {
@@ -395,9 +378,7 @@ Examples:
 
 // newXcodeCloudScmGitReferencesCommand returns the SCM git references command group.
 func newXcodeCloudScmGitReferencesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("git-references", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "git-references",
 		ShortUsage: "asc xcode-cloud scm git-references <subcommand> [flags]",
 		ShortHelp:  "Manage SCM git references.",
@@ -405,15 +386,9 @@ func newXcodeCloudScmGitReferencesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc xcode-cloud scm git-references view --id "REF_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudScmGitReferencesGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudScmGitReferencesGetCommand(d),
+	)
 }
 
 func newXcodeCloudScmGitReferencesGetCommand(d *shared.Deps) *ffcli.Command {
@@ -441,9 +416,7 @@ Examples:
 
 // newXcodeCloudScmPullRequestsCommand returns the SCM pull requests command group.
 func newXcodeCloudScmPullRequestsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pull-requests", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "pull-requests",
 		ShortUsage: "asc xcode-cloud scm pull-requests <subcommand> [flags]",
 		ShortHelp:  "Manage SCM pull requests.",
@@ -451,15 +424,9 @@ func newXcodeCloudScmPullRequestsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc xcode-cloud scm pull-requests view --id "PR_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudScmPullRequestsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudScmPullRequestsGetCommand(d),
+	)
 }
 
 func newXcodeCloudScmPullRequestsGetCommand(d *shared.Deps) *ffcli.Command {

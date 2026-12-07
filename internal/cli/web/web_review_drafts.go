@@ -55,12 +55,11 @@ func formatWebReviewCount(n int) string {
 // newWebReviewDraftsCommand groups the unsent Resolution Center
 // draft operations. The send path remains exclusively on web review reply.
 func newWebReviewDraftsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web review drafts", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "drafts",
-		ShortUsage: "asc web review drafts <subcommand> [flags]",
-		ShortHelp:  "Manage unsent Resolution Center drafts.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web review drafts",
+		Name:        "drafts",
+		ShortUsage:  "asc web review drafts <subcommand> [flags]",
+		ShortHelp:   "Manage unsent Resolution Center drafts.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Create, update, or delete the unsent draft that belongs to one App Store
@@ -74,17 +73,11 @@ Subcommands:
   delete  Delete one existing unsent draft
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebReviewDraftCreateCommand(d),
-			newWebReviewDraftUpdateCommand(d),
-			newWebReviewDraftDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebReviewDraftCreateCommand(d),
+		newWebReviewDraftUpdateCommand(d),
+		newWebReviewDraftDeleteCommand(d),
+	)
 }
 
 // newWebReviewDraftCreateCommand creates one unsent Resolution Center draft.

@@ -16,9 +16,7 @@ import (
 
 // newGameCenterMatchmakingCommand returns the matchmaking command group.
 func newGameCenterMatchmakingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("matchmaking", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "matchmaking",
 		ShortUsage: "asc game-center matchmaking <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center matchmaking resources.",
@@ -30,27 +28,19 @@ Examples:
   asc game-center matchmaking rules list --rule-set-id "RULE_SET_ID"
   asc game-center matchmaking teams list --rule-set-id "RULE_SET_ID"
   asc game-center matchmaking metrics queue-requests --queue-id "QUEUE_ID" --granularity P1D`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingQueuesCommand(d),
-			newGameCenterMatchmakingRuleSetsCommand(d),
-			newGameCenterMatchmakingRulesCommand(d),
-			newGameCenterMatchmakingTeamsCommand(d),
-			newGameCenterMatchmakingMetricsCommand(d),
-			newGameCenterMatchmakingRuleSetTestsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingQueuesCommand(d),
+		newGameCenterMatchmakingRuleSetsCommand(d),
+		newGameCenterMatchmakingRulesCommand(d),
+		newGameCenterMatchmakingTeamsCommand(d),
+		newGameCenterMatchmakingMetricsCommand(d),
+		newGameCenterMatchmakingRuleSetTestsCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingQueuesCommand returns the matchmaking queues command group.
 func newGameCenterMatchmakingQueuesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("queues", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "queues",
 		ShortUsage: "asc game-center matchmaking queues <subcommand> [flags]",
 		ShortHelp:  "Manage matchmaking queues.",
@@ -62,19 +52,13 @@ Examples:
   asc game-center matchmaking queues create --reference-name "Queue 1" --rule-set-id "RULE_SET_ID"
   asc game-center matchmaking queues update --id "QUEUE_ID" --classic-bundle-ids "com.example.app"
   asc game-center matchmaking queues delete --id "QUEUE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingQueuesListCommand(d),
-			newGameCenterMatchmakingQueuesGetCommand(d),
-			newGameCenterMatchmakingQueuesCreateCommand(d),
-			newGameCenterMatchmakingQueuesUpdateCommand(d),
-			newGameCenterMatchmakingQueuesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingQueuesListCommand(d),
+		newGameCenterMatchmakingQueuesGetCommand(d),
+		newGameCenterMatchmakingQueuesCreateCommand(d),
+		newGameCenterMatchmakingQueuesUpdateCommand(d),
+		newGameCenterMatchmakingQueuesDeleteCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingQueuesListCommand returns the matchmaking queues list subcommand.
@@ -255,9 +239,7 @@ Examples:
 
 // newGameCenterMatchmakingRuleSetsCommand returns the matchmaking rule sets command group.
 func newGameCenterMatchmakingRuleSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("rule-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "rule-sets",
 		ShortUsage: "asc game-center matchmaking rule-sets <subcommand> [flags]",
 		ShortHelp:  "Manage matchmaking rule sets.",
@@ -270,20 +252,14 @@ Examples:
   asc game-center matchmaking rule-sets update --id "RULE_SET_ID" --min-players 2
   asc game-center matchmaking rule-sets delete --id "RULE_SET_ID" --confirm
   asc game-center matchmaking rule-sets queues list --rule-set-id "RULE_SET_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingRuleSetsListCommand(d),
-			newGameCenterMatchmakingRuleSetsGetCommand(d),
-			newGameCenterMatchmakingRuleSetsCreateCommand(d),
-			newGameCenterMatchmakingRuleSetsUpdateCommand(d),
-			newGameCenterMatchmakingRuleSetsDeleteCommand(d),
-			newGameCenterMatchmakingRuleSetQueuesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingRuleSetsListCommand(d),
+		newGameCenterMatchmakingRuleSetsGetCommand(d),
+		newGameCenterMatchmakingRuleSetsCreateCommand(d),
+		newGameCenterMatchmakingRuleSetsUpdateCommand(d),
+		newGameCenterMatchmakingRuleSetsDeleteCommand(d),
+		newGameCenterMatchmakingRuleSetQueuesCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingRuleSetsListCommand returns the rule sets list subcommand.
@@ -474,9 +450,7 @@ Examples:
 
 // newGameCenterMatchmakingRuleSetQueuesCommand returns the rule set queues command group.
 func newGameCenterMatchmakingRuleSetQueuesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("queues", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "queues",
 		ShortUsage: "asc game-center matchmaking rule-sets queues list --rule-set-id \"RULE_SET_ID\"",
 		ShortHelp:  "List matchmaking queues for a rule set.",
@@ -484,15 +458,9 @@ func newGameCenterMatchmakingRuleSetQueuesCommand(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc game-center matchmaking rule-sets queues list --rule-set-id "RULE_SET_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingRuleSetQueuesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingRuleSetQueuesListCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingRuleSetQueuesListCommand returns the rule set queues list subcommand.
@@ -522,9 +490,7 @@ Examples:
 
 // newGameCenterMatchmakingRulesCommand returns the matchmaking rules command group.
 func newGameCenterMatchmakingRulesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("rules", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "rules",
 		ShortUsage: "asc game-center matchmaking rules <subcommand> [flags]",
 		ShortHelp:  "Manage matchmaking rules.",
@@ -535,18 +501,12 @@ Examples:
   asc game-center matchmaking rules create --rule-set-id "RULE_SET_ID" --reference-name "Rule" --description "Match" --type MATCH --expression "player.level > 1"
   asc game-center matchmaking rules update --id "RULE_ID" --description "New description"
   asc game-center matchmaking rules delete --id "RULE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingRulesListCommand(d),
-			newGameCenterMatchmakingRulesCreateCommand(d),
-			newGameCenterMatchmakingRulesUpdateCommand(d),
-			newGameCenterMatchmakingRulesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingRulesListCommand(d),
+		newGameCenterMatchmakingRulesCreateCommand(d),
+		newGameCenterMatchmakingRulesUpdateCommand(d),
+		newGameCenterMatchmakingRulesDeleteCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingRulesListCommand returns the rules list subcommand.
@@ -759,9 +719,7 @@ Examples:
 
 // newGameCenterMatchmakingTeamsCommand returns the matchmaking teams command group.
 func newGameCenterMatchmakingTeamsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("teams", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "teams",
 		ShortUsage: "asc game-center matchmaking teams <subcommand> [flags]",
 		ShortHelp:  "Manage matchmaking teams.",
@@ -772,18 +730,12 @@ Examples:
   asc game-center matchmaking teams create --rule-set-id "RULE_SET_ID" --reference-name "Team" --min-players 1 --max-players 4
   asc game-center matchmaking teams update --id "TEAM_ID" --min-players 1
   asc game-center matchmaking teams delete --id "TEAM_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingTeamsListCommand(d),
-			newGameCenterMatchmakingTeamsCreateCommand(d),
-			newGameCenterMatchmakingTeamsUpdateCommand(d),
-			newGameCenterMatchmakingTeamsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingTeamsListCommand(d),
+		newGameCenterMatchmakingTeamsCreateCommand(d),
+		newGameCenterMatchmakingTeamsUpdateCommand(d),
+		newGameCenterMatchmakingTeamsDeleteCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingTeamsListCommand returns the teams list subcommand.
@@ -955,9 +907,7 @@ Examples:
 
 // newGameCenterMatchmakingMetricsCommand returns the matchmaking metrics command group.
 func newGameCenterMatchmakingMetricsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metrics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metrics",
 		ShortUsage: "asc game-center matchmaking metrics <subcommand> [flags]",
 		ShortHelp:  "Fetch Game Center matchmaking metrics.",
@@ -967,22 +917,16 @@ Examples:
   asc game-center matchmaking metrics queue-sizes --queue-id "QUEUE_ID" --granularity P1D
   asc game-center matchmaking metrics queue-requests --queue-id "QUEUE_ID" --granularity P1D --group-by result
   asc game-center matchmaking metrics rule-errors --rule-id "RULE_ID" --granularity P1D`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingQueueSizesCommand(d),
-			newGameCenterMatchmakingQueueRequestsCommand(d),
-			newGameCenterMatchmakingQueueSessionsCommand(d),
-			newGameCenterMatchmakingQueueExperimentSizesCommand(d),
-			newGameCenterMatchmakingQueueExperimentRequestsCommand(d),
-			newGameCenterMatchmakingBooleanRuleResultsCommand(d),
-			newGameCenterMatchmakingNumberRuleResultsCommand(d),
-			newGameCenterMatchmakingRuleErrorsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingQueueSizesCommand(d),
+		newGameCenterMatchmakingQueueRequestsCommand(d),
+		newGameCenterMatchmakingQueueSessionsCommand(d),
+		newGameCenterMatchmakingQueueExperimentSizesCommand(d),
+		newGameCenterMatchmakingQueueExperimentRequestsCommand(d),
+		newGameCenterMatchmakingBooleanRuleResultsCommand(d),
+		newGameCenterMatchmakingNumberRuleResultsCommand(d),
+		newGameCenterMatchmakingRuleErrorsCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingQueueSizesCommand returns the queue sizes metrics subcommand.
@@ -1377,9 +1321,7 @@ func runMetricsRule(ctx context.Context, d *shared.Deps, name string, fs *flag.F
 
 // newGameCenterMatchmakingRuleSetTestsCommand returns the rule set tests command group.
 func newGameCenterMatchmakingRuleSetTestsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("rule-set-tests", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "rule-set-tests",
 		ShortUsage: "asc game-center matchmaking rule-set-tests create --file payload.json",
 		ShortHelp:  "Run matchmaking rule set tests.",
@@ -1387,15 +1329,9 @@ func newGameCenterMatchmakingRuleSetTestsCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center matchmaking rule-set-tests create --file payload.json`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterMatchmakingRuleSetTestsCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterMatchmakingRuleSetTestsCreateCommand(d),
+	)
 }
 
 // newGameCenterMatchmakingRuleSetTestsCreateCommand returns the rule set tests create subcommand.

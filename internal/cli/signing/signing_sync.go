@@ -47,9 +47,7 @@ type decryptedSigningFile struct {
 }
 
 func newSigningSyncCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("sync", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "sync",
 		ShortUsage: "asc signing sync <subcommand> [flags]",
 		ShortHelp:  "Sync signing assets with an encrypted git repo.",
@@ -115,19 +113,13 @@ Examples:
 
   asc signing sync nuke --profile-type IOS_APP_DEVELOPMENT --repo git@github.com:team/certs.git \
     --password-file ~/.config/asc/signing-sync-password --dry-run`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			syncPushCommand(d),
-			syncPullCommand(d),
-			syncRotatePasswordCommand(d),
-			syncNukeCommand(d),
-			syncImportCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		syncPushCommand(d),
+		syncPullCommand(d),
+		syncRotatePasswordCommand(d),
+		syncNukeCommand(d),
+		syncImportCommand(d),
+	)
 }
 
 func resolveSyncPassword(d *shared.Deps, passwordFile string) (string, error) {

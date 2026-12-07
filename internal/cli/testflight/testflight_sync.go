@@ -87,9 +87,7 @@ type testFlightSyncClient interface {
 
 // newTestFlightSyncCommand returns the testflight sync command group.
 func newTestFlightSyncCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("sync", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "sync",
 		ShortUsage: "asc testflight sync <subcommand> [flags]",
 		ShortHelp:  "Sync TestFlight configuration.",
@@ -97,15 +95,9 @@ func newTestFlightSyncCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight sync pull --app "APP_ID" --output "./testflight.yaml"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightSyncPullCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightSyncPullCommand(d),
+	)
 }
 
 // newTestFlightSyncPullCommand exports TestFlight config to YAML.

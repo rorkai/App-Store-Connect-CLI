@@ -1,9 +1,6 @@
 package storekit
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -11,8 +8,7 @@ import (
 
 // NewCommand returns the StoreKit API command group.
 func NewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "storekit",
 		ShortUsage: "asc storekit <subcommand> [flags]",
 		ShortHelp:  "Manage StoreKit server APIs with In-App Purchase API keys.",
@@ -29,23 +25,17 @@ Examples:
   asc storekit retention-messaging endpoint set --url https://example.com/retention --environment production
   asc storekit advanced-commerce bundle-items --transaction-id 2000000000000001 --environment production
   asc storekit external-purchase send-report --file ./report.json --environment production --confirm`,
-		FlagSet: fs,
-		Subcommands: []*ffcli.Command{
-			authCommand(d),
-			transactionsCommand(d),
-			appTransactionsCommand(d),
-			subscriptionsCommand(d),
-			refundsCommand(d),
-			ordersCommand(d),
-			notificationsCommand(d),
-			groupsCommand(d),
-			retentionMessagingCommand(d),
-			advancedCommerceCommand(d),
-			externalPurchaseCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		authCommand(d),
+		transactionsCommand(d),
+		appTransactionsCommand(d),
+		subscriptionsCommand(d),
+		refundsCommand(d),
+		ordersCommand(d),
+		notificationsCommand(d),
+		groupsCommand(d),
+		retentionMessagingCommand(d),
+		advancedCommerceCommand(d),
+		externalPurchaseCommand(d),
+	)
 }

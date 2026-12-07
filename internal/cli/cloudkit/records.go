@@ -52,11 +52,11 @@ const (
 )
 
 func recordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit records", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "records",
-		ShortUsage: "asc cloudkit records <subcommand> [flags]",
-		ShortHelp:  "Query, view, upsert and delete CloudKit records.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit records",
+		Name:        "records",
+		ShortUsage:  "asc cloudkit records <subcommand> [flags]",
+		ShortHelp:   "Query, view, upsert and delete CloudKit records.",
 		LongHelp: `Query, view, upsert and delete CloudKit records.
 
 ` + recordsCredentialsHelp + `
@@ -64,19 +64,13 @@ func recordsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc cloudkit records query --container iCloud.com.example.app --environment development --type Article
   asc cloudkit records upsert --container iCloud.com.example.app --environment production --file records.json --dry-run`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			recordsQueryCommand(d),
-			recordsViewCommand(d),
-			recordsUpsertCommand(d),
-			recordsDeleteCommand(d),
-			recordsChangesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		recordsQueryCommand(d),
+		recordsViewCommand(d),
+		recordsUpsertCommand(d),
+		recordsDeleteCommand(d),
+		recordsChangesCommand(d),
+	)
 }
 
 // scopeFlags are the --container, --environment, --database and --zone flags

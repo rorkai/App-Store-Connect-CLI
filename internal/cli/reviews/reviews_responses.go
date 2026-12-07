@@ -61,9 +61,7 @@ Examples:
 }
 
 func newReviewsResponseCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("response", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "response",
 		ShortUsage: "asc reviews response <subcommand> [flags]",
 		ShortHelp:  "Manage customer review responses.",
@@ -73,17 +71,11 @@ Examples:
   asc reviews response view --id "RESPONSE_ID"
   asc reviews response delete --id "RESPONSE_ID" --confirm
   asc reviews response for-review --review-id "REVIEW_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newReviewsResponseGetCommand(d),
-			newReviewsResponseDeleteCommand(d),
-			newReviewsResponseForReviewCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newReviewsResponseGetCommand(d),
+		newReviewsResponseDeleteCommand(d),
+		newReviewsResponseForReviewCommand(d),
+	)
 }
 
 func newReviewsResponseGetCommand(d *shared.Deps) *ffcli.Command {

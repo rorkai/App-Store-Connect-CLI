@@ -1920,32 +1920,25 @@ func callResolveSessionForProviderSelectionWith(ctx context.Context, d *shared.D
 
 // newWebAuthCommand returns the detached web auth command group.
 func newWebAuthCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web auth", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "auth",
-		ShortUsage: "asc web auth <subcommand> [flags]",
-		ShortHelp:  "Manage Apple web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web auth",
+		Name:        "auth",
+		ShortUsage:  "asc web auth <subcommand> [flags]",
+		ShortHelp:   "Manage Apple web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage Apple web-session authentication used by "asc web" commands.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAuthLoginCommand(d),
-			newWebAuthStatusCommand(d),
-			newWebAuthCapabilitiesCommand(d),
-			newWebAuthMessagesCodeCommand(d),
-			newWebAuthExportCommand(d),
-			newWebAuthImportCommand(d),
-			newWebAuthLogoutCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAuthLoginCommand(d),
+		newWebAuthStatusCommand(d),
+		newWebAuthCapabilitiesCommand(d),
+		newWebAuthMessagesCodeCommand(d),
+		newWebAuthExportCommand(d),
+		newWebAuthImportCommand(d),
+		newWebAuthLogoutCommand(d),
+	)
 }
 
 // newWebAuthLoginCommand creates or refreshes a web session.

@@ -76,9 +76,7 @@ var winBackOfferPromotionIntentMap = map[string]asc.WinBackOfferPromotionIntent{
 
 // NewWinBackOffersCommand returns the win-back offers command group built on d.
 func NewWinBackOffersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("win-back-offers", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "win-back-offers",
 		ShortUsage: "asc win-back-offers <subcommand> [flags]",
 		ShortHelp:  "Manage win-back offers for subscriptions.",
@@ -90,22 +88,16 @@ Examples:
   asc win-back-offers create --subscription-id "SUB_ID" --reference-name "spring-2026" --offer-id "OFFER-1" --duration ONE_MONTH --offer-mode PAY_AS_YOU_GO --period-count 1 --eligibility-paid-months 6 --eligibility-last-subscribed-min 3 --eligibility-last-subscribed-max 12 --start-date "2026-02-01" --priority HIGH --price "SUBSCRIPTION_PRICE_POINT_ID"
   asc win-back-offers update --id "OFFER_ID" --priority NORMAL
   asc win-back-offers prices --id "OFFER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWinBackOffersListCommand(d),
-			newWinBackOffersGetCommand(d),
-			newWinBackOffersCreateCommand(d),
-			newWinBackOffersUpdateCommand(d),
-			newWinBackOffersDeleteCommand(d),
-			newWinBackOffersPricesCommand(d),
-			newWinBackOffersPricesRelationshipsCommand(d),
-			newWinBackOffersRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWinBackOffersListCommand(d),
+		newWinBackOffersGetCommand(d),
+		newWinBackOffersCreateCommand(d),
+		newWinBackOffersUpdateCommand(d),
+		newWinBackOffersDeleteCommand(d),
+		newWinBackOffersPricesCommand(d),
+		newWinBackOffersPricesRelationshipsCommand(d),
+		newWinBackOffersRelationshipsCommand(d),
+	)
 }
 
 // newWinBackOffersListCommand returns the win-back offers list subcommand.

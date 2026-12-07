@@ -14,9 +14,7 @@ import (
 
 // NewFinanceCommand returns the finance command with subcommands.
 func NewFinanceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("finance", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "finance",
 		ShortUsage: "asc finance <subcommand> [flags]",
 		ShortHelp:  "Download payments and financial reports.",
@@ -28,16 +26,10 @@ Requires Account Holder, Admin, or Finance role.
 Examples:
   asc finance reports --vendor "12345678" --report-type FINANCIAL --region "US" --date "2025-12"
   asc finance regions --output table`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newFinanceReportsCommand(d),
-			newFinanceRegionsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newFinanceReportsCommand(d),
+		newFinanceRegionsCommand(d),
+	)
 }
 
 func newFinanceReportsCommand(d *shared.Deps) *ffcli.Command {

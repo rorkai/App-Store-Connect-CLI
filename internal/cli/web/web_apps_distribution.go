@@ -24,12 +24,11 @@ var setWebAppDistributionFn = func(ctx context.Context, client *webcore.Client, 
 
 // newWebAppsDistributionCommand returns the web app distribution method command group.
 func newWebAppsDistributionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps distribution", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "distribution",
-		ShortUsage: "asc web apps distribution <subcommand> [flags]",
-		ShortHelp:  "Inspect or update the app distribution method via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps distribution",
+		Name:        "distribution",
+		ShortUsage:  "asc web apps distribution <subcommand> [flags]",
+		ShortHelp:   "Inspect or update the app distribution method via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read the app-level distribution method that App Store Connect shows under
@@ -42,17 +41,11 @@ verifies the resulting Apple attributes. Unlisted/direct URL distribution is a
 separate Apple flow and is not inferred or changed by this command.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsDistributionViewCommand(d),
-			newWebAppsDistributionSetCommand(d),
-			newWebAppsDistributionUsersCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsDistributionViewCommand(d),
+		newWebAppsDistributionSetCommand(d),
+		newWebAppsDistributionUsersCommand(d),
+	)
 }
 
 // newWebAppsDistributionSetCommand updates the app-level distribution method.

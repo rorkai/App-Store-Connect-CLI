@@ -14,9 +14,7 @@ import (
 
 // newCustomPageLocalizationsSearchKeywordsCommand returns the search keywords command group.
 func newCustomPageLocalizationsSearchKeywordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("search-keywords", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "search-keywords",
 		ShortUsage: "asc product-pages custom-pages localizations search-keywords <subcommand> [flags]",
 		ShortHelp:  "Manage search keywords for a custom product page localization.",
@@ -26,17 +24,11 @@ Examples:
   asc product-pages custom-pages localizations search-keywords list --localization-id "LOCALIZATION_ID"
   asc product-pages custom-pages localizations search-keywords add --localization-id "LOCALIZATION_ID" --keywords "kw1,kw2"
   asc product-pages custom-pages localizations search-keywords delete --localization-id "LOCALIZATION_ID" --keywords "kw1,kw2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPageLocalizationsSearchKeywordsListCommand(d),
-			newCustomPageLocalizationsSearchKeywordsAddCommand(d),
-			newCustomPageLocalizationsSearchKeywordsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPageLocalizationsSearchKeywordsListCommand(d),
+		newCustomPageLocalizationsSearchKeywordsAddCommand(d),
+		newCustomPageLocalizationsSearchKeywordsDeleteCommand(d),
+	)
 }
 
 // newCustomPageLocalizationsSearchKeywordsListCommand returns the search keywords list subcommand.

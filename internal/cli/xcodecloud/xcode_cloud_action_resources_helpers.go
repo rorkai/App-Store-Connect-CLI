@@ -23,23 +23,15 @@ type xcodeCloudActionResourceGroupConfig struct {
 }
 
 func newXcodeCloudActionResourceGroupCommand(d *shared.Deps, config xcodeCloudActionResourceGroupConfig) *ffcli.Command {
-	fs := d.NewFlagSet(config.Name, flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       config.Name,
 		ShortUsage: config.ShortUsage,
 		ShortHelp:  config.ShortHelp,
 		LongHelp:   config.LongHelp,
-		FlagSet:    fs,
-		UsageFunc:  d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			config.List,
-			config.Get,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		config.List,
+		config.Get,
+	)
 }
 
 type xcodeCloudActionResourceListConfig struct {

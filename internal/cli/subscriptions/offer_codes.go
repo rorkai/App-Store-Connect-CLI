@@ -15,9 +15,7 @@ import (
 
 // newSubscriptionsOfferCodesCommand returns the offer codes command group.
 func newSubscriptionsOfferCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("offer-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "offer-codes",
 		ShortUsage: "asc subscriptions offer-codes <subcommand> [flags]",
 		ShortHelp:  "Manage subscription offer codes.",
@@ -32,23 +30,17 @@ Examples:
   asc subscriptions offers offer-codes one-time-codes list --offer-code-id "OFFER_CODE_ID"
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --redeem-url --app "APP_ID"
   asc subscriptions offers offer-codes values --batch-id "ONE_TIME_USE_CODE_ID" --output "./offer-codes.csv" --format csv`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsOfferCodesListCommand(d),
-			newSubscriptionsOfferCodesGetCommand(d),
-			newSubscriptionsOfferCodesCreateCommand(d),
-			newSubscriptionsOfferCodesUpdateCommand(d),
-			newSubscriptionsOfferCodesCustomCodesCommand(d),
-			newSubscriptionsOfferCodesOneTimeCodesCommand(d),
-			newSubscriptionsOfferCodesGenerateCommand(d),
-			newSubscriptionsOfferCodesValuesCommand(d),
-			newSubscriptionsOfferCodesPricesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsOfferCodesListCommand(d),
+		newSubscriptionsOfferCodesGetCommand(d),
+		newSubscriptionsOfferCodesCreateCommand(d),
+		newSubscriptionsOfferCodesUpdateCommand(d),
+		newSubscriptionsOfferCodesCustomCodesCommand(d),
+		newSubscriptionsOfferCodesOneTimeCodesCommand(d),
+		newSubscriptionsOfferCodesGenerateCommand(d),
+		newSubscriptionsOfferCodesValuesCommand(d),
+		newSubscriptionsOfferCodesPricesCommand(d),
+	)
 }
 
 // newSubscriptionsOfferCodesListCommand returns the offer codes list subcommand.
@@ -411,29 +403,22 @@ func newSubscriptionsOfferCodesCustomCodesCommand(d *shared.Deps) *ffcli.Command
 
 // newSubscriptionsOfferCodesOneTimeCodesCommand returns the offer code one-time use codes command group.
 func newSubscriptionsOfferCodesOneTimeCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("offer-codes one-time-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "one-time-codes",
-		ShortUsage: "asc subscriptions offer-codes one-time-codes <subcommand> [flags]",
-		ShortHelp:  "Manage one-time use code batches for an offer code.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "offer-codes one-time-codes",
+		Name:        "one-time-codes",
+		ShortUsage:  "asc subscriptions offer-codes one-time-codes <subcommand> [flags]",
+		ShortHelp:   "Manage one-time use code batches for an offer code.",
 		LongHelp: `Manage one-time use code batches for an offer code.
 
 Examples:
   asc subscriptions offer-codes one-time-codes list --offer-code-id "OFFER_CODE_ID"
   asc subscriptions offer-codes one-time-codes view --batch-id "ONE_TIME_USE_CODE_ID"
   asc subscriptions offer-codes one-time-codes update --batch-id "ONE_TIME_USE_CODE_ID" --active false --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsOfferCodesOneTimeCodesListCommand(d),
-			newSubscriptionsOfferCodesOneTimeCodesGetCommand(d),
-			newSubscriptionsOfferCodesOneTimeCodesUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsOfferCodesOneTimeCodesListCommand(d),
+		newSubscriptionsOfferCodesOneTimeCodesGetCommand(d),
+		newSubscriptionsOfferCodesOneTimeCodesUpdateCommand(d),
+	)
 }
 
 // newSubscriptionsOfferCodesOneTimeCodesListCommand returns the offer code one-time use codes list subcommand.

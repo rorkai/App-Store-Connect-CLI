@@ -16,9 +16,7 @@ import (
 
 // newSubscriptionsPricePointsCommand returns the subscription price points command group.
 func newSubscriptionsPricePointsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("price-points", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "price-points",
 		ShortUsage: "asc subscriptions price-points <subcommand> [flags]",
 		ShortHelp:  "Manage subscription price points.",
@@ -29,18 +27,12 @@ Examples:
   asc subscriptions price-points view --price-point-id "PRICE_POINT_ID"
   asc subscriptions price-points equalizations --price-point-id "PRICE_POINT_ID"
   asc subscriptions price-points adjusted-equalizations --price-point-id "PRICE_POINT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPricePointsListCommand(d),
-			newSubscriptionsPricePointsGetCommand(d),
-			newSubscriptionsPricePointsEqualizationsCommand(d),
-			newSubscriptionsPricePointsAdjustedEqualizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPricePointsListCommand(d),
+		newSubscriptionsPricePointsGetCommand(d),
+		newSubscriptionsPricePointsEqualizationsCommand(d),
+		newSubscriptionsPricePointsAdjustedEqualizationsCommand(d),
+	)
 }
 
 // newSubscriptionsPricePointsListCommand returns the price points list subcommand.

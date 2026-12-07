@@ -13,9 +13,7 @@ import (
 
 // newSubscriptionsAppStoreReviewScreenshotCommand returns the app store review screenshot command group.
 func newSubscriptionsAppStoreReviewScreenshotCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-store-review-screenshot", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-store-review-screenshot",
 		ShortUsage: "asc subscriptions app-store-review-screenshot <subcommand> [flags]",
 		ShortHelp:  "Inspect the App Store review screenshot for a subscription.",
@@ -23,15 +21,9 @@ func newSubscriptionsAppStoreReviewScreenshotCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc subscriptions app-store-review-screenshot view --subscription-id "SUBSCRIPTION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsAppStoreReviewScreenshotGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsAppStoreReviewScreenshotGetCommand(d),
+	)
 }
 
 // newSubscriptionsAppStoreReviewScreenshotGetCommand returns the get subcommand.

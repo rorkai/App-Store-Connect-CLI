@@ -21,11 +21,11 @@ import (
 )
 
 func retentionMessagingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "retention-messaging",
-		ShortUsage: "asc storekit retention-messaging <subcommand> [flags]",
-		ShortHelp:  "Manage subscription Retention Messaging resources.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging",
+		Name:        "retention-messaging",
+		ShortUsage:  "asc storekit retention-messaging <subcommand> [flags]",
+		ShortHelp:   "Manage subscription Retention Messaging resources.",
 		LongHelp: `Manage Apple's subscription Retention Messaging resources.
 
 Access requires Apple approval and a dedicated In-App Purchase API key.
@@ -35,32 +35,24 @@ Examples:
   asc storekit retention-messaging messages upload --message-id UUID --file message.json --environment sandbox
   asc storekit retention-messaging defaults set --product-id com.example.monthly --locale en-US --message-id UUID --environment production
   asc storekit retention-messaging endpoint set --url https://example.com/retention --environment production`,
-		FlagSet: fs,
-		Subcommands: []*ffcli.Command{
-			imagesCommand(d),
-			messagesCommand(d),
-			defaultsCommand(d),
-			endpointCommand(d),
-			performanceCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	},
+		imagesCommand(d),
+		messagesCommand(d),
+		defaultsCommand(d),
+		endpointCommand(d),
+		performanceCommand(d),
+	)
 }
 
 func imagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging images", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "images",
-		ShortUsage: "asc storekit retention-messaging images <subcommand> [flags]",
-		ShortHelp:  "Upload, list, and delete retention images.",
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			imagesListCommand(d), imagesUploadCommand(d), imagesDeleteCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging images",
+		Name:        "images",
+		ShortUsage:  "asc storekit retention-messaging images <subcommand> [flags]",
+		ShortHelp:   "Upload, list, and delete retention images.",
+	},
+		imagesListCommand(d), imagesUploadCommand(d), imagesDeleteCommand(d),
+	)
 }
 
 func imagesListCommand(d *shared.Deps) *ffcli.Command {
@@ -155,18 +147,14 @@ func imagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func messagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging messages", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "messages",
-		ShortUsage: "asc storekit retention-messaging messages <subcommand> [flags]",
-		ShortHelp:  "Upload, list, and delete retention messages.",
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			messagesListCommand(d), messagesUploadCommand(d), messagesDeleteCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging messages",
+		Name:        "messages",
+		ShortUsage:  "asc storekit retention-messaging messages <subcommand> [flags]",
+		ShortHelp:   "Upload, list, and delete retention messages.",
+	},
+		messagesListCommand(d), messagesUploadCommand(d), messagesDeleteCommand(d),
+	)
 }
 
 func messagesListCommand(d *shared.Deps) *ffcli.Command {
@@ -255,18 +243,14 @@ func messagesDeleteCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func defaultsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging defaults", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "defaults",
-		ShortUsage: "asc storekit retention-messaging defaults <subcommand> [flags]",
-		ShortHelp:  "View, set, and delete product-locale default messages.",
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			defaultViewCommand(d), defaultSetCommand(d), defaultDeleteCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging defaults",
+		Name:        "defaults",
+		ShortUsage:  "asc storekit retention-messaging defaults <subcommand> [flags]",
+		ShortHelp:   "View, set, and delete product-locale default messages.",
+	},
+		defaultViewCommand(d), defaultSetCommand(d), defaultDeleteCommand(d),
+	)
 }
 
 func bindDefaultFlags(fs *flag.FlagSet) (*string, *string) {
@@ -354,18 +338,14 @@ func defaultDeleteCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func endpointCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging endpoint", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "endpoint",
-		ShortUsage: "asc storekit retention-messaging endpoint <subcommand> [flags]",
-		ShortHelp:  "View, set, and delete the realtime endpoint URL.",
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			endpointViewCommand(d), endpointSetCommand(d), endpointDeleteCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging endpoint",
+		Name:        "endpoint",
+		ShortUsage:  "asc storekit retention-messaging endpoint <subcommand> [flags]",
+		ShortHelp:   "View, set, and delete the realtime endpoint URL.",
+	},
+		endpointViewCommand(d), endpointSetCommand(d), endpointDeleteCommand(d),
+	)
 }
 
 func endpointViewCommand(d *shared.Deps) *ffcli.Command {
@@ -436,21 +416,17 @@ func endpointDeleteCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func performanceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit retention-messaging performance", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "performance",
-		ShortUsage: "asc storekit retention-messaging performance <subcommand> [flags]",
-		ShortHelp:  "Start and inspect sandbox endpoint performance tests.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit retention-messaging performance",
+		Name:        "performance",
+		ShortUsage:  "asc storekit retention-messaging performance <subcommand> [flags]",
+		ShortHelp:   "Start and inspect sandbox endpoint performance tests.",
 		LongHelp: `Start and inspect Retention Messaging endpoint performance tests.
 
 Apple exposes these operations only in the sandbox environment.`,
-		FlagSet: fs,
-		Subcommands: []*ffcli.Command{
-			performanceStartCommand(d), performanceViewCommand(d), performanceWaitCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	},
+		performanceStartCommand(d), performanceViewCommand(d), performanceWaitCommand(d),
+	)
 }
 
 func performanceStartCommand(d *shared.Deps) *ffcli.Command {

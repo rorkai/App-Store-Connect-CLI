@@ -70,9 +70,7 @@ func (flags xcodeRemoteBuildNumberFlags) hasRemoteOnlyValues() bool {
 
 // newXcodeVersionCommand returns the xcode version command group.
 func newXcodeVersionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("version", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "version",
 		ShortUsage: "asc xcode version <subcommand> [flags]",
 		ShortHelp:  "Read and modify Xcode project version numbers.",
@@ -96,17 +94,11 @@ Examples:
   asc xcode version bump --type major
   asc xcode version bump --type build
   asc xcode version bump --type build --next-build-number --app "com.example.app"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			xcodeVersionViewCommand(d),
-			xcodeVersionEditCommand(d),
-			xcodeVersionBumpCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		xcodeVersionViewCommand(d),
+		xcodeVersionEditCommand(d),
+		xcodeVersionBumpCommand(d),
+	)
 }
 
 func selectedProjectInput(projectDir, project string) string {

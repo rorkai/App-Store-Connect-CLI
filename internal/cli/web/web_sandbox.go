@@ -39,12 +39,11 @@ type webSandboxCreateResult struct {
 }
 
 func newWebSandboxCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web sandbox", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "sandbox",
-		ShortUsage: "asc web sandbox <subcommand> [flags]",
-		ShortHelp:  "Manage sandbox testers via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web sandbox",
+		Name:        "sandbox",
+		ShortUsage:  "asc web sandbox <subcommand> [flags]",
+		ShortHelp:   "Manage sandbox testers via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Create and delete sandbox testers using App Store Connect's web session
@@ -52,16 +51,10 @@ endpoints. The public App Store Connect API does not expose these account
 management operations.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebSandboxCreateCommand(d),
-			newWebSandboxDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebSandboxCreateCommand(d),
+		newWebSandboxDeleteCommand(d),
+	)
 }
 
 // newWebSandboxDeleteCommand deletes sandbox testers through Apple's private

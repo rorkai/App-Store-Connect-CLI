@@ -14,9 +14,7 @@ import (
 
 // newAppClipInvocationsCommand returns the invocations command group.
 func newAppClipInvocationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("invocations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "invocations",
 		ShortUsage: "asc app-clips invocations <subcommand> [flags]",
 		ShortHelp:  "Manage beta App Clip invocations.",
@@ -25,20 +23,14 @@ func newAppClipInvocationsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips invocations list --build-bundle-id "BUILD_BUNDLE_ID"
   asc app-clips invocations create --build-bundle-id "BUILD_BUNDLE_ID" --url "https://example.com/clip" --locale "en-US" --title "Try it"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipInvocationsListCommand(d),
-			newAppClipInvocationsGetCommand(d),
-			newAppClipInvocationsCreateCommand(d),
-			newAppClipInvocationsUpdateCommand(d),
-			newAppClipInvocationsDeleteCommand(d),
-			newAppClipInvocationLocalizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipInvocationsListCommand(d),
+		newAppClipInvocationsGetCommand(d),
+		newAppClipInvocationsCreateCommand(d),
+		newAppClipInvocationsUpdateCommand(d),
+		newAppClipInvocationsDeleteCommand(d),
+		newAppClipInvocationLocalizationsCommand(d),
+	)
 }
 
 // newAppClipInvocationsListCommand lists beta App Clip invocations for a build bundle.

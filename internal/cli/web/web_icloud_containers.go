@@ -25,27 +25,21 @@ var createDeveloperICloudContainerFn = func(ctx context.Context, client *webcore
 // newWebICloudContainersCommand returns the Developer Portal iCloud container
 // command group.
 func newWebICloudContainersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web icloud-containers", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "icloud-containers",
-		ShortUsage: "asc web icloud-containers <subcommand> [flags]",
-		ShortHelp:  "List and create iCloud containers via a Developer Portal web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web icloud-containers",
+		Name:        "icloud-containers",
+		ShortUsage:  "asc web icloud-containers <subcommand> [flags]",
+		ShortHelp:   "List and create iCloud containers via a Developer Portal web session.",
 		LongHelp: `List and create iCloud containers for the selected Apple Developer team.
 
 list reads a bounded first page and does not expose --paginate. create
 registers a new container. iCloud containers can never be deleted, so create
 requires --confirm and cannot be undone.
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebICloudContainersListCommand(d),
-			newWebICloudContainersCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebICloudContainersListCommand(d),
+		newWebICloudContainersCreateCommand(d),
+	)
 }
 
 // newWebICloudContainersListCommand lists iCloud containers for the selected

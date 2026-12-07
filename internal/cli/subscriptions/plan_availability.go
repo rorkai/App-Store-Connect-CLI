@@ -16,12 +16,11 @@ import (
 
 // newSubscriptionsPricingPlanAvailabilityCommand returns the plan availability command group.
 func newSubscriptionsPricingPlanAvailabilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing plan-availability", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "plan-availability",
-		ShortUsage: "asc subscriptions pricing plan-availability <subcommand> [flags]",
-		ShortHelp:  "Show and set subscription plan territory availability.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "pricing plan-availability",
+		Name:        "plan-availability",
+		ShortUsage:  "asc subscriptions pricing plan-availability <subcommand> [flags]",
+		ShortHelp:   "Show and set subscription plan territory availability.",
 		LongHelp: `Show and set subscription plan availability.
 
 App Store Connect API 4.4 replaced the deprecated Subscription availability
@@ -32,17 +31,11 @@ Examples:
   asc subscriptions pricing plan-availability show --subscription-id "SUB_ID"
   asc subscriptions pricing plan-availability available-territories --plan-availability-id "PLAN_AVAILABILITY_ID" --paginate
   asc subscriptions pricing plan-availability set --subscription-id "SUB_ID" --plan-type UPFRONT --territories "United States,Canada" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPricingPlanAvailabilityShowCommand(d),
-			newSubscriptionsPricingPlanAvailabilityAvailableTerritoriesCommand(d),
-			newSubscriptionsPricingPlanAvailabilitySetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPricingPlanAvailabilityShowCommand(d),
+		newSubscriptionsPricingPlanAvailabilityAvailableTerritoriesCommand(d),
+		newSubscriptionsPricingPlanAvailabilitySetCommand(d),
+	)
 }
 
 // newSubscriptionsPricingPlanAvailabilityShowCommand reads plan availability for a subscription.

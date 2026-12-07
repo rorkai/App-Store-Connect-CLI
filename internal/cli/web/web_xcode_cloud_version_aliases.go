@@ -26,22 +26,18 @@ var newVersionAliasIDFn = newUUID
 const webVersionAliasMaxNameUTF16 = 40
 
 func webVersionAliasesGroup(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud settings version-aliases", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "version-aliases",
-		ShortUsage: "asc web xcode-cloud settings version-aliases <subcommand> [flags]",
-		ShortHelp:  "Manage Xcode Cloud custom version aliases.",
-		UsageFunc:  d.DefaultUsageFunc,
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			webVersionAliasesList(d),
-			webVersionAliasView(d),
-			webVersionAliasCreate(d),
-			webVersionAliasUpdate(d),
-			webVersionAliasDelete(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud settings version-aliases",
+		Name:        "version-aliases",
+		ShortUsage:  "asc web xcode-cloud settings version-aliases <subcommand> [flags]",
+		ShortHelp:   "Manage Xcode Cloud custom version aliases.",
+	},
+		webVersionAliasesList(d),
+		webVersionAliasView(d),
+		webVersionAliasCreate(d),
+		webVersionAliasUpdate(d),
+		webVersionAliasDelete(d),
+	)
 }
 
 func webVersionAliasesList(d *shared.Deps) *ffcli.Command {

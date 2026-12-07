@@ -14,9 +14,7 @@ import (
 
 // newAnalyticsReportsCommand returns the analytics reports command group.
 func newAnalyticsReportsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("reports", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "reports",
 		ShortUsage: "asc analytics reports <subcommand> [flags]",
 		ShortHelp:  "List and view analytics reports.",
@@ -27,17 +25,11 @@ Examples:
   asc analytics reports view --report-id "REPORT_ID"
   asc analytics reports links --report-id "REPORT_ID"
   asc analytics reports links --report-id "REPORT_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAnalyticsReportsListCommand(d),
-			newAnalyticsReportsGetCommand(d),
-			newAnalyticsReportsRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAnalyticsReportsListCommand(d),
+		newAnalyticsReportsGetCommand(d),
+		newAnalyticsReportsRelationshipsCommand(d),
+	)
 }
 
 // newAnalyticsReportsGetCommand retrieves a specific analytics report.

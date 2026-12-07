@@ -13,7 +13,11 @@ import (
 
 // newGameCenterBlockedPlayersCommand returns the blocked player management group.
 func newGameCenterBlockedPlayersCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{Name: "blocked-players", ShortUsage: "asc game-center details blocked-players <subcommand> [flags]", ShortHelp: "List blocked players and manage player blocking.", FlagSet: d.NewFlagSet("blocked-players", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc, Subcommands: []*ffcli.Command{gameCenterBlockedPlayersListCommand(d), gameCenterBlockedPlayersUpdateCommand(d)}, Exec: func(context.Context, []string) error { return flag.ErrHelp }}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "blocked-players",
+		ShortUsage: "asc game-center details blocked-players <subcommand> [flags]",
+		ShortHelp:  "List blocked players and manage player blocking.",
+	}, gameCenterBlockedPlayersListCommand(d), gameCenterBlockedPlayersUpdateCommand(d))
 }
 
 func gameCenterBlockedPlayersListCommand(d *shared.Deps) *ffcli.Command {

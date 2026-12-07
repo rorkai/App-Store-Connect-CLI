@@ -12,9 +12,7 @@ import (
 
 // newCustomPageLocalizationsCommand returns the custom page localizations command group.
 func newCustomPageLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc product-pages custom-pages localizations <subcommand> [flags]",
 		ShortHelp:  "Manage custom product page localizations.",
@@ -26,23 +24,17 @@ Examples:
   asc product-pages custom-pages localizations delete --localization-id "LOCALIZATION_ID" --confirm
   asc product-pages custom-pages localizations search-keywords list --localization-id "LOCALIZATION_ID"
   asc product-pages custom-pages localizations preview-sets list --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPageLocalizationsListCommand(d),
-			newCustomPageLocalizationsGetCommand(d),
-			newCustomPageLocalizationsCreateCommand(d),
-			newCustomPageLocalizationsUpdateCommand(d),
-			newCustomPageLocalizationsDeleteCommand(d),
-			newCustomPageLocalizationsSearchKeywordsCommand(d),
-			newCustomPageLocalizationsPreviewSetsCommand(d),
-			newCustomPageLocalizationsScreenshotSetsCommand(d),
-			d.CreativePlacementsCommand("appCustomProductPageLocalizations", "product-pages custom-pages localizations", "a custom product page localization"),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPageLocalizationsListCommand(d),
+		newCustomPageLocalizationsGetCommand(d),
+		newCustomPageLocalizationsCreateCommand(d),
+		newCustomPageLocalizationsUpdateCommand(d),
+		newCustomPageLocalizationsDeleteCommand(d),
+		newCustomPageLocalizationsSearchKeywordsCommand(d),
+		newCustomPageLocalizationsPreviewSetsCommand(d),
+		newCustomPageLocalizationsScreenshotSetsCommand(d),
+		d.CreativePlacementsCommand("appCustomProductPageLocalizations", "product-pages custom-pages localizations", "a custom product page localization"),
+	)
 }
 
 func customPageLocalizationIncludeList() []string {

@@ -25,9 +25,7 @@ func retentionOfferFieldsList() []string {
 
 // newSubscriptionsRetentionOffersCommand returns the retention offers command group.
 func newSubscriptionsRetentionOffersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("retention", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "retention",
 		ShortUsage: "asc subscriptions offers retention <subcommand> [flags]",
 		ShortHelp:  "Manage subscription retention offers.",
@@ -41,30 +39,22 @@ Examples:
   asc subscriptions offers retention list --subscription-id "SUB_ID"
   asc subscriptions offers retention create --subscription-id "SUB_ID" --reference-name "winter" --offer-id "winter_one_month" --duration ONE_MONTH --offer-mode PAY_UP_FRONT --period-count 1 --eligibility-paid-months 3 --price "SUBSCRIPTION_PRICE_POINT_ID"
   asc subscriptions offers retention presented add --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			retentionOffersListCommand(d, "list", "List retention offers for a subscription.", (*asc.Client).GetSubscriptionRetentionOffers),
-			retentionOffersLinksCommand(d, "links", "List retention offer relationships for a subscription.", (*asc.Client).GetSubscriptionRetentionOffersRelationships),
-			newSubscriptionsRetentionOffersViewCommand(d),
-			newSubscriptionsRetentionOffersCreateCommand(d),
-			newSubscriptionsRetentionOffersUpdateCommand(d),
-			newSubscriptionsRetentionOffersDeleteCommand(d),
-			newSubscriptionsRetentionOfferPricesCommand(d),
-			newSubscriptionsRetentionMessageOffersCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		retentionOffersListCommand(d, "list", "List retention offers for a subscription.", (*asc.Client).GetSubscriptionRetentionOffers),
+		retentionOffersLinksCommand(d, "links", "List retention offer relationships for a subscription.", (*asc.Client).GetSubscriptionRetentionOffersRelationships),
+		newSubscriptionsRetentionOffersViewCommand(d),
+		newSubscriptionsRetentionOffersCreateCommand(d),
+		newSubscriptionsRetentionOffersUpdateCommand(d),
+		newSubscriptionsRetentionOffersDeleteCommand(d),
+		newSubscriptionsRetentionOfferPricesCommand(d),
+		newSubscriptionsRetentionMessageOffersCommand(d),
+	)
 }
 
 // newSubscriptionsRetentionMessageOffersCommand returns the group for the offers
 // presented with a subscription's retention message.
 func newSubscriptionsRetentionMessageOffersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("presented", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "presented",
 		ShortUsage: "asc subscriptions offers retention presented <subcommand> [flags]",
 		ShortHelp:  "Manage the retention offers presented with a subscription's retention message.",
@@ -79,18 +69,12 @@ Examples:
   asc subscriptions offers retention presented list --subscription-id "SUB_ID"
   asc subscriptions offers retention presented add --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID,OFFER_ID_2"
   asc subscriptions offers retention presented remove --subscription-id "SUB_ID" --retention-offer-id "OFFER_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			retentionOffersListCommand(d, "presented list", "List the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffers),
-			retentionOffersLinksCommand(d, "presented links", "List the relationships of the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffersRelationships),
-			retentionMessageOffersChangeCommand(d, "add"),
-			retentionMessageOffersChangeCommand(d, "remove"),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		retentionOffersListCommand(d, "presented list", "List the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffers),
+		retentionOffersLinksCommand(d, "presented links", "List the relationships of the retention offers presented with a subscription's retention message.", (*asc.Client).GetSubscriptionRetentionMessageOffersRelationships),
+		retentionMessageOffersChangeCommand(d, "add"),
+		retentionMessageOffersChangeCommand(d, "remove"),
+	)
 }
 
 type retentionOffersFetch func(*asc.Client, context.Context, string, ...asc.RetentionOffersOption) (*asc.RetentionOffersResponse, error)
@@ -523,9 +507,7 @@ Examples:
 
 // newSubscriptionsRetentionOfferPricesCommand returns the retention offer prices group.
 func newSubscriptionsRetentionOfferPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("prices", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "prices",
 		ShortUsage: "asc subscriptions offers retention prices <subcommand> [flags]",
 		ShortHelp:  "List retention offer prices.",
@@ -534,34 +516,28 @@ func newSubscriptionsRetentionOfferPricesCommand(d *shared.Deps) *ffcli.Command 
 Examples:
   asc subscriptions offers retention prices list --id "OFFER_ID"
   asc subscriptions offers retention prices links --id "OFFER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsRetentionOfferPricesListCommand(d),
-			shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
-				Deps:        d,
-				FlagSetName: "prices links",
-				Name:        "links",
-				ShortUsage:  "asc subscriptions offers retention prices links --id OFFER_ID [flags]",
-				ShortHelp:   "List price relationships for a retention offer.",
-				LongHelp: `List price relationships for a retention offer.
+	},
+		newSubscriptionsRetentionOfferPricesListCommand(d),
+		shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+			Deps:        d,
+			FlagSetName: "prices links",
+			Name:        "links",
+			ShortUsage:  "asc subscriptions offers retention prices links --id OFFER_ID [flags]",
+			ShortHelp:   "List price relationships for a retention offer.",
+			LongHelp: `List price relationships for a retention offer.
 
 Examples:
   asc subscriptions offers retention prices links --id "OFFER_ID"
   asc subscriptions offers retention prices links --id "OFFER_ID" --paginate`,
-				ParentFlag:       "id",
-				ParentUsage:      "Retention offer ID",
-				ParentType:       "retentionOffers",
-				FetchErrorPrefix: "subscriptions offers retention prices links",
-				FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
-					return client.GetRetentionOfferPricesRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
-				},
-			}),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+			ParentFlag:       "id",
+			ParentUsage:      "Retention offer ID",
+			ParentType:       "retentionOffers",
+			FetchErrorPrefix: "subscriptions offers retention prices links",
+			FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+				return client.GetRetentionOfferPricesRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
+			},
+		}),
+	)
 }
 
 // newSubscriptionsRetentionOfferPricesListCommand returns the retention offer prices list subcommand.

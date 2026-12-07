@@ -14,9 +14,7 @@ import (
 
 // newAppClipDefaultExperienceLocalizationsCommand returns the localizations command group.
 func newAppClipDefaultExperienceLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc app-clips default-experiences localizations <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip default experience localizations.",
@@ -25,20 +23,14 @@ func newAppClipDefaultExperienceLocalizationsCommand(d *shared.Deps) *ffcli.Comm
 Examples:
   asc app-clips default-experiences localizations list --experience-id "EXP_ID"
   asc app-clips default-experiences localizations create --experience-id "EXP_ID" --locale "en-US" --subtitle "Try it"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipDefaultExperienceLocalizationsListCommand(d),
-			newAppClipDefaultExperienceLocalizationsGetCommand(d),
-			newAppClipDefaultExperienceLocalizationsCreateCommand(d),
-			newAppClipDefaultExperienceLocalizationsUpdateCommand(d),
-			newAppClipDefaultExperienceLocalizationsDeleteCommand(d),
-			newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipDefaultExperienceLocalizationsListCommand(d),
+		newAppClipDefaultExperienceLocalizationsGetCommand(d),
+		newAppClipDefaultExperienceLocalizationsCreateCommand(d),
+		newAppClipDefaultExperienceLocalizationsUpdateCommand(d),
+		newAppClipDefaultExperienceLocalizationsDeleteCommand(d),
+		newAppClipDefaultExperienceLocalizationHeaderImageRelationshipCommand(d),
+	)
 }
 
 // newAppClipDefaultExperienceLocalizationsListCommand lists localizations.

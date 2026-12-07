@@ -47,12 +47,11 @@ var removeWebAppBundleFromReviewFn = func(ctx context.Context, client *webcore.C
 
 // newWebAppBundlesCommand returns the app bundles command group.
 func newWebAppBundlesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web app-bundles", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "app-bundles",
-		ShortUsage: "asc web app-bundles <subcommand> [flags]",
-		ShortHelp:  "Inspect and edit App Store app bundles via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web app-bundles",
+		Name:        "app-bundles",
+		ShortUsage:  "asc web app-bundles <subcommand> [flags]",
+		ShortHelp:   "Inspect and edit App Store app bundles via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect and edit App Store app bundles, the sets of apps sold together. The
@@ -66,20 +65,14 @@ Examples:
   asc web app-bundles apps set --id "BUNDLE_ID" --apps "APP_ID_1,APP_ID_2" --confirm
   asc web app-bundles submit --id "BUNDLE_ID" --confirm
   asc web app-bundles remove-from-review --id "BUNDLE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppBundlesListCommand(d),
-			newWebAppBundlesViewCommand(d),
-			newWebAppBundlesCreateCommand(d),
-			newWebAppBundlesAppsCommand(d),
-			webAppBundleReviewCommand(d, "submit", "Submit an app bundle for App Review.", "Submit an app bundle for App Review. Apple must offer this: canSubmit in\nasc web app-bundles view has to be true. Reading the bundle back confirms the\nnew state.", submitWebAppBundleFn),
-			webAppBundleReviewCommand(d, "remove-from-review", "Remove an app bundle from App Review.", "Remove a submitted app bundle from App Review so it can be edited. Apple must\noffer this: canRemoveFromReview in asc web app-bundles view has to be true.\nReading the bundle back confirms the new state.", removeWebAppBundleFromReviewFn),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppBundlesListCommand(d),
+		newWebAppBundlesViewCommand(d),
+		newWebAppBundlesCreateCommand(d),
+		newWebAppBundlesAppsCommand(d),
+		webAppBundleReviewCommand(d, "submit", "Submit an app bundle for App Review.", "Submit an app bundle for App Review. Apple must offer this: canSubmit in\nasc web app-bundles view has to be true. Reading the bundle back confirms the\nnew state.", submitWebAppBundleFn),
+		webAppBundleReviewCommand(d, "remove-from-review", "Remove an app bundle from App Review.", "Remove a submitted app bundle from App Review so it can be edited. Apple must\noffer this: canRemoveFromReview in asc web app-bundles view has to be true.\nReading the bundle back confirms the new state.", removeWebAppBundleFromReviewFn),
+	)
 }
 
 // newWebAppBundlesListCommand lists app bundles using the internal web API.
@@ -242,27 +235,20 @@ Examples:
 
 // newWebAppBundlesAppsCommand returns the bundle membership command group.
 func newWebAppBundlesAppsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web app-bundles apps", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "apps",
-		ShortUsage: "asc web app-bundles apps <subcommand> [flags]",
-		ShortHelp:  "Add, remove, or reorder the apps in a bundle.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web app-bundles apps",
+		Name:        "apps",
+		ShortUsage:  "asc web app-bundles apps <subcommand> [flags]",
+		ShortHelp:   "Add, remove, or reorder the apps in a bundle.",
 		LongHelp: `Add, remove, or reorder the apps in a bundle.
 
 Examples:
   asc web app-bundles apps eligible
   asc web app-bundles apps set --id "BUNDLE_ID" --apps "APP_ID_1,APP_ID_2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppBundlesAppsEligibleCommand(d),
-			newWebAppBundlesAppsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppBundlesAppsEligibleCommand(d),
+		newWebAppBundlesAppsSetCommand(d),
+	)
 }
 
 // newWebAppBundlesAppsEligibleCommand lists apps Apple offers for bundles.

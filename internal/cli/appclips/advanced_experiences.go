@@ -74,9 +74,7 @@ func parseAppClipPlace(value string) (json.RawMessage, error) {
 
 // newAppClipAdvancedExperiencesCommand returns the advanced experiences command group.
 func newAppClipAdvancedExperiencesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("advanced-experiences", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "advanced-experiences",
 		ShortUsage: "asc app-clips advanced-experiences <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip advanced experiences.",
@@ -85,20 +83,14 @@ func newAppClipAdvancedExperiencesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips advanced-experiences list --app-clip-id "CLIP_ID"
   asc app-clips advanced-experiences create --app-clip-id "CLIP_ID" --link "https://example.com" --default-language EN --is-powered-by --header-image-id "IMAGE_ID" --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipAdvancedExperiencesListCommand(d),
-			newAppClipAdvancedExperiencesGetCommand(d),
-			newAppClipAdvancedExperiencesCreateCommand(d),
-			newAppClipAdvancedExperiencesUpdateCommand(d),
-			newAppClipAdvancedExperiencesDeleteCommand(d),
-			newAppClipAdvancedExperienceImagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipAdvancedExperiencesListCommand(d),
+		newAppClipAdvancedExperiencesGetCommand(d),
+		newAppClipAdvancedExperiencesCreateCommand(d),
+		newAppClipAdvancedExperiencesUpdateCommand(d),
+		newAppClipAdvancedExperiencesDeleteCommand(d),
+		newAppClipAdvancedExperienceImagesCommand(d),
+	)
 }
 
 // newAppClipAdvancedExperiencesListCommand lists advanced experiences.

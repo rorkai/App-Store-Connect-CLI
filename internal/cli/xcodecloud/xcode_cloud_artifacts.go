@@ -17,9 +17,7 @@ import (
 
 // newXcodeCloudArtifactsCommand returns the xcode-cloud artifacts command with subcommands.
 func newXcodeCloudArtifactsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("artifacts", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "artifacts",
 		ShortUsage: "asc xcode-cloud artifacts <subcommand> [flags]",
 		ShortHelp:  "Manage Xcode Cloud build artifacts.",
@@ -30,17 +28,11 @@ Examples:
   asc xcode-cloud artifacts list --run-id "BUILD_RUN_ID"
   asc xcode-cloud artifacts view --id "ARTIFACT_ID"
   asc xcode-cloud artifacts download --id "ARTIFACT_ID" --path ./artifact.zip`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeCloudArtifactsListCommand(d),
-			newXcodeCloudArtifactsGetCommand(d),
-			newXcodeCloudArtifactsDownloadCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeCloudArtifactsListCommand(d),
+		newXcodeCloudArtifactsGetCommand(d),
+		newXcodeCloudArtifactsDownloadCommand(d),
+	)
 }
 
 // newXcodeCloudArtifactsListCommand returns the xcode-cloud artifacts list subcommand.

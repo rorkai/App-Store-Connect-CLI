@@ -36,51 +36,37 @@ type webSubscriptionRemoveFromSaleResult struct {
 
 // newWebSubscriptionsCommand returns the web subscriptions command group.
 func newWebSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web subscriptions", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "subscriptions",
-		ShortUsage: "asc web subscriptions <subcommand> [flags]",
-		ShortHelp:  "Manage subscriptions via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web subscriptions",
+		Name:        "subscriptions",
+		ShortUsage:  "asc web subscriptions <subcommand> [flags]",
+		ShortHelp:   "Manage subscriptions via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage subscription workflows that App Store Connect exposes only through web-session endpoints.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebSubscriptionsAvailabilityCommand(d),
-			newWebSubscriptionsPricingCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebSubscriptionsAvailabilityCommand(d),
+		newWebSubscriptionsPricingCommand(d),
+	)
 }
 
 // newWebSubscriptionsAvailabilityCommand returns the web subscription availability command group.
 func newWebSubscriptionsAvailabilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web subscriptions availability", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "availability",
-		ShortUsage: "asc web subscriptions availability <subcommand> [flags]",
-		ShortHelp:  "Manage subscription sale availability via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web subscriptions availability",
+		Name:        "availability",
+		ShortUsage:  "asc web subscriptions availability <subcommand> [flags]",
+		ShortHelp:   "Manage subscription sale availability via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage subscription sale availability through Apple's internal web API.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebSubscriptionsAvailabilityRemoveFromSaleCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebSubscriptionsAvailabilityRemoveFromSaleCommand(d),
+	)
 }
 
 // newWebSubscriptionsAvailabilityRemoveFromSaleCommand removes an approved subscription from sale.

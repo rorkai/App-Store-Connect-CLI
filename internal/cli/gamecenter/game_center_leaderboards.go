@@ -16,9 +16,7 @@ import (
 
 // newGameCenterLeaderboardsCommand returns the leaderboards command group.
 func newGameCenterLeaderboardsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboards", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboards",
 		ShortUsage: "asc game-center leaderboards <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboards.",
@@ -37,32 +35,24 @@ Examples:
   asc game-center leaderboards releases list --leaderboard-id "LEADERBOARD_ID"
   asc game-center leaderboards releases create --app "APP_ID" --leaderboard-id "LEADERBOARD_ID"
   asc game-center leaderboards releases delete --id "RELEASE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardsListCommand(d),
-			newGameCenterLeaderboardsGetCommand(d),
-			newGameCenterLeaderboardsCreateCommand(d),
-			newGameCenterLeaderboardsUpdateCommand(d),
-			newGameCenterLeaderboardsDeleteCommand(d),
-			newGameCenterLeaderboardsSubmitCommand(d),
-			newGameCenterLeaderboardGroupLeaderboardCommand(d),
-			newGameCenterLeaderboardsV2Command(d),
-			newGameCenterLeaderboardLocalizationsCommand(d),
-			newGameCenterLeaderboardReleasesCommand(d),
-			newGameCenterLeaderboardImagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardsListCommand(d),
+		newGameCenterLeaderboardsGetCommand(d),
+		newGameCenterLeaderboardsCreateCommand(d),
+		newGameCenterLeaderboardsUpdateCommand(d),
+		newGameCenterLeaderboardsDeleteCommand(d),
+		newGameCenterLeaderboardsSubmitCommand(d),
+		newGameCenterLeaderboardGroupLeaderboardCommand(d),
+		newGameCenterLeaderboardsV2Command(d),
+		newGameCenterLeaderboardLocalizationsCommand(d),
+		newGameCenterLeaderboardReleasesCommand(d),
+		newGameCenterLeaderboardImagesCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardImagesCommand returns the leaderboard images command group.
 func newGameCenterLeaderboardImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc game-center leaderboards images <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard images.",
@@ -73,16 +63,10 @@ Images are attached to leaderboard localizations. Use the localization ID when u
 Examples:
   asc game-center leaderboards images upload --localization-id "LOC_ID" --file path/to/image.png
   asc game-center leaderboards images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardImagesUploadCommand(d),
-			newGameCenterLeaderboardImagesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardImagesUploadCommand(d),
+		newGameCenterLeaderboardImagesDeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardImagesUploadCommand returns the leaderboard images upload subcommand.
@@ -782,9 +766,7 @@ Examples:
 
 // newGameCenterLeaderboardGroupLeaderboardCommand returns the group leaderboard command group.
 func newGameCenterLeaderboardGroupLeaderboardCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("group-leaderboard", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "group-leaderboard",
 		ShortUsage: "asc game-center leaderboards group-leaderboard view --id \"LEADERBOARD_ID\"",
 		ShortHelp:  "View the group leaderboard for a leaderboard.",
@@ -792,15 +774,9 @@ func newGameCenterLeaderboardGroupLeaderboardCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc game-center leaderboards group-leaderboard view --id "LEADERBOARD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardGroupLeaderboardGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardGroupLeaderboardGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardGroupLeaderboardGetCommand returns the group leaderboard get subcommand.
@@ -825,9 +801,7 @@ Examples:
 
 // newGameCenterLeaderboardReleasesCommand returns the releases command group.
 func newGameCenterLeaderboardReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "releases",
 		ShortUsage: "asc game-center leaderboards releases <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard releases.",
@@ -837,17 +811,11 @@ Examples:
   asc game-center leaderboards releases list --leaderboard-id "LEADERBOARD_ID"
   asc game-center leaderboards releases create --app "APP_ID" --leaderboard-id "LEADERBOARD_ID"
   asc game-center leaderboards releases delete --id "RELEASE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardReleasesListCommand(d),
-			newGameCenterLeaderboardReleasesCreateCommand(d),
-			newGameCenterLeaderboardReleasesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardReleasesListCommand(d),
+		newGameCenterLeaderboardReleasesCreateCommand(d),
+		newGameCenterLeaderboardReleasesDeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardReleasesListCommand returns the releases list subcommand.

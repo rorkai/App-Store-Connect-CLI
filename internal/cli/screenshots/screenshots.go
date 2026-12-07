@@ -1,9 +1,6 @@
 package screenshots
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/assets"
@@ -13,9 +10,7 @@ import (
 
 // NewScreenshotsCommand returns the top-level screenshots command.
 func NewScreenshotsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("screenshots", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "screenshots",
 		ShortUsage: "asc screenshots <subcommand> [flags]",
 		ShortHelp:  "Upload and manage App Store screenshots, including local capture, framing, and matrices.",
@@ -55,31 +50,25 @@ App Store workflow:
 For most iOS submissions, one iPhone set (IPHONE_65) and one iPad set
 (IPAD_PRO_3GEN_129) are enough. "asc screenshots sizes" focuses on these by
 default; use --all only when you need the full matrix.`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			shots.NewShotsRunCommand(d),
-			shots.NewShotsValidatePlanCommand(d),
-			shots.NewShotsMatrixCommand(d),
-			shots.NewShotsCaptureCommand(d),
-			shots.NewShotsFrameCommand(d),
-			shots.NewShotsFramesListDevicesCommand(d),
-			shots.NewShotsReviewGenerateCommand(d),
-			shots.NewShotsReviewOpenCommand(d),
-			shots.NewShotsReviewApproveCommand(d),
-			assets.NewAssetsScreenshotsPlanCommand(d),
-			assets.NewAssetsScreenshotsApplyCommand(d),
-			assets.NewAssetsScreenshotsListCommand(d),
-			assets.NewAssetsScreenshotsSizesCommand(d),
-			assets.NewAssetsScreenshotsCoverageCommand(d),
-			assets.NewAssetsScreenshotsValidateCommand(d),
-			assets.NewAssetsScreenshotsUploadCommand(d),
-			assets.NewAssetsScreenshotsDownloadCommand(d),
-			assets.NewAssetsScreenshotsReorderCommand(d),
-			assets.NewAssetsScreenshotsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		shots.NewShotsRunCommand(d),
+		shots.NewShotsValidatePlanCommand(d),
+		shots.NewShotsMatrixCommand(d),
+		shots.NewShotsCaptureCommand(d),
+		shots.NewShotsFrameCommand(d),
+		shots.NewShotsFramesListDevicesCommand(d),
+		shots.NewShotsReviewGenerateCommand(d),
+		shots.NewShotsReviewOpenCommand(d),
+		shots.NewShotsReviewApproveCommand(d),
+		assets.NewAssetsScreenshotsPlanCommand(d),
+		assets.NewAssetsScreenshotsApplyCommand(d),
+		assets.NewAssetsScreenshotsListCommand(d),
+		assets.NewAssetsScreenshotsSizesCommand(d),
+		assets.NewAssetsScreenshotsCoverageCommand(d),
+		assets.NewAssetsScreenshotsValidateCommand(d),
+		assets.NewAssetsScreenshotsUploadCommand(d),
+		assets.NewAssetsScreenshotsDownloadCommand(d),
+		assets.NewAssetsScreenshotsReorderCommand(d),
+		assets.NewAssetsScreenshotsDeleteCommand(d),
+	)
 }

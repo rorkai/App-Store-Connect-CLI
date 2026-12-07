@@ -14,9 +14,7 @@ import (
 
 // newGameCenterAppVersionsCommand returns the app versions command group.
 func newGameCenterAppVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-versions",
 		ShortUsage: "asc game-center app-versions <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center app versions.",
@@ -29,20 +27,14 @@ Examples:
   asc game-center app-versions update --id "GC_APP_VERSION_ID" --enabled true
   asc game-center app-versions compatibility list --id "GC_APP_VERSION_ID"
   asc game-center app-versions app-store-version view --id "GC_APP_VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAppVersionsListCommand(d),
-			newGameCenterAppVersionsGetCommand(d),
-			newGameCenterAppVersionsCreateCommand(d),
-			newGameCenterAppVersionsUpdateCommand(d),
-			newGameCenterAppVersionCompatibilityCommand(d),
-			newGameCenterAppVersionAppStoreVersionCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAppVersionsListCommand(d),
+		newGameCenterAppVersionsGetCommand(d),
+		newGameCenterAppVersionsCreateCommand(d),
+		newGameCenterAppVersionsUpdateCommand(d),
+		newGameCenterAppVersionCompatibilityCommand(d),
+		newGameCenterAppVersionAppStoreVersionCommand(d),
+	)
 }
 
 // newGameCenterAppVersionsListCommand returns the app versions list subcommand.
@@ -174,9 +166,7 @@ Examples:
 
 // newGameCenterAppVersionCompatibilityCommand returns the compatibility command group.
 func newGameCenterAppVersionCompatibilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("compatibility", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "compatibility",
 		ShortUsage: "asc game-center app-versions compatibility list --id \"GC_APP_VERSION_ID\"",
 		ShortHelp:  "List compatible Game Center app versions.",
@@ -184,15 +174,9 @@ func newGameCenterAppVersionCompatibilityCommand(d *shared.Deps) *ffcli.Command 
 
 Examples:
   asc game-center app-versions compatibility list --id "GC_APP_VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAppVersionCompatibilityListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAppVersionCompatibilityListCommand(d),
+	)
 }
 
 // newGameCenterAppVersionCompatibilityListCommand returns the compatibility list subcommand.
@@ -222,9 +206,7 @@ Examples:
 
 // newGameCenterAppVersionAppStoreVersionCommand returns the app store version command group.
 func newGameCenterAppVersionAppStoreVersionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-store-version", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-store-version",
 		ShortUsage: "asc game-center app-versions app-store-version view --id \"GC_APP_VERSION_ID\"",
 		ShortHelp:  "View the App Store version for a Game Center app version.",
@@ -232,15 +214,9 @@ func newGameCenterAppVersionAppStoreVersionCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center app-versions app-store-version view --id "GC_APP_VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAppVersionAppStoreVersionGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAppVersionAppStoreVersionGetCommand(d),
+	)
 }
 
 // newGameCenterAppVersionAppStoreVersionGetCommand returns the app store version get subcommand.

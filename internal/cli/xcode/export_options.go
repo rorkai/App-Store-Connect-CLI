@@ -20,12 +20,11 @@ const (
 
 // newXcodeExportOptionsGroupCommand returns the export-options command group.
 func newXcodeExportOptionsGroupCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("xcode export-options", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "export-options",
-		ShortUsage: "asc xcode export-options <subcommand> [flags]",
-		ShortHelp:  "Generate Xcode ExportOptions.plist files.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "xcode export-options",
+		Name:        "export-options",
+		ShortUsage:  "asc xcode export-options <subcommand> [flags]",
+		ShortHelp:   "Generate Xcode ExportOptions.plist files.",
 		LongHelp: `Generate Xcode ExportOptions.plist files.
 
 Use generate to create app-store-connect, release-testing, debugging, or
@@ -41,15 +40,9 @@ Examples:
   asc xcode export-options generate --archive-path .asc/artifacts/App.xcarchive
   asc xcode export-options generate --archive-path .asc/artifacts/App.xcarchive --method release-testing
   asc xcode export-options generate --archive-path .asc/artifacts/App.xcarchive --destination upload --output-path .asc/UploadExportOptions.plist`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeExportOptionsCommand(d),
-		},
-		Exec: func(context.Context, []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeExportOptionsCommand(d),
+	)
 }
 
 // newXcodeExportOptionsCommand returns the export-options generate command.

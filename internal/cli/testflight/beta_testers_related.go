@@ -14,9 +14,7 @@ import (
 
 // newBetaTestersAppsCommand returns the beta-testers apps command group built on d.
 func newBetaTestersAppsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "apps",
 		ShortUsage: "asc testflight beta-testers apps <subcommand> [flags]",
 		ShortHelp:  "List apps for a beta tester.",
@@ -24,15 +22,9 @@ func newBetaTestersAppsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-testers apps list --tester-id "TESTER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaTestersAppsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaTestersAppsListCommand(d),
+	)
 }
 
 // newBetaTestersAppsListCommand returns the beta-testers apps list subcommand built on d.
@@ -122,9 +114,7 @@ Examples:
 
 // newBetaTestersBetaGroupsCommand returns the beta-testers beta-groups command group built on d.
 func newBetaTestersBetaGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-groups", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-groups",
 		ShortUsage: "asc testflight beta-testers beta-groups <subcommand> [flags]",
 		ShortHelp:  "List beta groups for a beta tester.",
@@ -132,15 +122,9 @@ func newBetaTestersBetaGroupsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-testers beta-groups list --tester-id "TESTER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaTestersBetaGroupsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaTestersBetaGroupsListCommand(d),
+	)
 }
 
 // newBetaTestersBetaGroupsListCommand returns the beta-testers beta-groups list subcommand built on d.
@@ -230,9 +214,7 @@ Examples:
 
 // newBetaTestersBuildsCommand returns the beta-testers builds command group built on d.
 func newBetaTestersBuildsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("builds", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "builds",
 		ShortUsage: "asc testflight beta-testers builds <subcommand> [flags]",
 		ShortHelp:  "List builds for a beta tester.",
@@ -240,15 +222,9 @@ func newBetaTestersBuildsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-testers builds list --tester-id "TESTER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaTestersBuildsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaTestersBuildsListCommand(d),
+	)
 }
 
 // newBetaTestersBuildsListCommand returns the beta-testers builds list subcommand built on d.

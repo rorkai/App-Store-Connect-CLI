@@ -18,9 +18,7 @@ import (
 
 // NewCertificatesCommand returns the certificates command with subcommands.
 func NewCertificatesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("certificates", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "certificates",
 		ShortUsage: "asc certificates <subcommand> [flags]",
 		ShortHelp:  "Manage signing certificates.",
@@ -38,23 +36,17 @@ Examples:
   asc certificates update --id "CERT_ID" --activated false
   asc certificates revoke --id "CERT_ID" --confirm
   asc certificates links pass-type-id --id "CERT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCertificatesListCommand(d),
-			newCertificatesGetCommand(d),
-			newCertificatesDeveloperIDCheckCommand(d),
-			newCertificatesCSRCommand(d),
-			newCertificatesExportCommand(d),
-			newCertificatesCreateCommand(d),
-			newCertificatesUpdateCommand(d),
-			newCertificatesRevokeCommand(d),
-			newCertificatesRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCertificatesListCommand(d),
+		newCertificatesGetCommand(d),
+		newCertificatesDeveloperIDCheckCommand(d),
+		newCertificatesCSRCommand(d),
+		newCertificatesExportCommand(d),
+		newCertificatesCreateCommand(d),
+		newCertificatesUpdateCommand(d),
+		newCertificatesRevokeCommand(d),
+		newCertificatesRelationshipsCommand(d),
+	)
 }
 
 // newCertificatesListCommand returns the certificates list subcommand.

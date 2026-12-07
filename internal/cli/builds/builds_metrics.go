@@ -14,9 +14,7 @@ import (
 
 // newBuildsMetricsCommand returns the builds metrics command group.
 func newBuildsMetricsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metrics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metrics",
 		ShortUsage: "asc builds metrics <subcommand> [flags]",
 		ShortHelp:  "Fetch build metrics.",
@@ -25,15 +23,9 @@ func newBuildsMetricsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds metrics beta-usages --build-id "BUILD_ID"
   asc builds metrics beta-usages --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsMetricsBetaUsagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsMetricsBetaUsagesCommand(d),
+	)
 }
 
 // newBuildsMetricsBetaUsagesCommand returns the beta usages metrics subcommand.

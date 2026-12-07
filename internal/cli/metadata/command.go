@@ -1,9 +1,6 @@
 package metadata
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -11,9 +8,7 @@ import (
 
 // NewMetadataCommand returns the metadata command group.
 func NewMetadataCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metadata", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metadata",
 		ShortUsage: "asc metadata <subcommand> [flags]",
 		ShortHelp:  "Manage app metadata with deterministic workflows and keyword tooling.",
@@ -49,21 +44,15 @@ Examples:
   asc metadata approve --review-dir ".asc/metadata/review" --all
   asc metadata apply --app "APP_ID" --version "1.2.3" --dir "./metadata" --review-dir ".asc/metadata/review" --confirm
   asc metadata keywords import --dir "./metadata" --version "1.2.3" --locale "en-US" --input "./keywords.csv"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMetadataInitCommand(d),
-			newMetadataPullCommand(d),
-			newMetadataPlanCommand(d),
-			newMetadataApproveCommand(d),
-			newMetadataApplyCommand(d),
-			newMetadataStatusCommand(d),
-			newMetadataKeywordsCommand(d),
-			newMetadataPushCommand(d),
-			newMetadataValidateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMetadataInitCommand(d),
+		newMetadataPullCommand(d),
+		newMetadataPlanCommand(d),
+		newMetadataApproveCommand(d),
+		newMetadataApplyCommand(d),
+		newMetadataStatusCommand(d),
+		newMetadataKeywordsCommand(d),
+		newMetadataPushCommand(d),
+		newMetadataValidateCommand(d),
+	)
 }

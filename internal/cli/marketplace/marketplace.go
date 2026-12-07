@@ -1,9 +1,6 @@
 package marketplace
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -11,9 +8,7 @@ import (
 // NewMarketplaceCommand returns the marketplace command with subcommands, built
 // on d.
 func NewMarketplaceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("marketplace", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "marketplace",
 		ShortUsage: "asc marketplace <subcommand> [flags]",
 		ShortHelp:  "Manage marketplace resources.",
@@ -22,14 +17,8 @@ func NewMarketplaceCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc marketplace search-details view --app "APP_ID"
   asc marketplace webhooks list`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMarketplaceSearchDetailsCommand(d),
-			newMarketplaceWebhooksCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMarketplaceSearchDetailsCommand(d),
+		newMarketplaceWebhooksCommand(d),
+	)
 }

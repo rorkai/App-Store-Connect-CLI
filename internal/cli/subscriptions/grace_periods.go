@@ -14,9 +14,7 @@ import (
 
 // newSubscriptionsGracePeriodsCommand returns the grace periods command group.
 func newSubscriptionsGracePeriodsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("grace-periods", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "grace-periods",
 		ShortUsage: "asc subscriptions grace-periods <subcommand> [flags]",
 		ShortHelp:  "Inspect subscription grace periods.",
@@ -25,16 +23,10 @@ func newSubscriptionsGracePeriodsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions grace-periods view --id "GRACE_PERIOD_ID"
   asc subscriptions grace-periods update --id "GRACE_PERIOD_ID" --duration SIXTEEN_DAYS --opt-in true`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsGracePeriodsGetCommand(d),
-			newSubscriptionsGracePeriodsUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsGracePeriodsGetCommand(d),
+		newSubscriptionsGracePeriodsUpdateCommand(d),
+	)
 }
 
 // newSubscriptionsGracePeriodsGetCommand returns the grace period get subcommand.

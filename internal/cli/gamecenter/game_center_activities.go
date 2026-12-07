@@ -14,9 +14,7 @@ import (
 
 // newGameCenterActivitiesCommand returns the activities command group.
 func newGameCenterActivitiesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("activities", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "activities",
 		ShortUsage: "asc game-center activities <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center activities.",
@@ -36,25 +34,19 @@ Examples:
   asc game-center activities versions default-image view --id "VERSION_ID"
   asc game-center activities images upload --localization-id "LOCALIZATION_ID" --file path/to/image.png
   asc game-center activities releases list --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivitiesListCommand(d),
-			newGameCenterActivitiesGetCommand(d),
-			newGameCenterActivitiesCreateCommand(d),
-			newGameCenterActivitiesUpdateCommand(d),
-			newGameCenterActivitiesDeleteCommand(d),
-			newGameCenterActivityAchievementsCommand(d),
-			newGameCenterActivityLeaderboardsCommand(d),
-			newGameCenterActivityVersionsCommand(d),
-			newGameCenterActivityLocalizationsCommand(d),
-			newGameCenterActivityImagesCommand(d),
-			newGameCenterActivityReleasesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivitiesListCommand(d),
+		newGameCenterActivitiesGetCommand(d),
+		newGameCenterActivitiesCreateCommand(d),
+		newGameCenterActivitiesUpdateCommand(d),
+		newGameCenterActivitiesDeleteCommand(d),
+		newGameCenterActivityAchievementsCommand(d),
+		newGameCenterActivityLeaderboardsCommand(d),
+		newGameCenterActivityVersionsCommand(d),
+		newGameCenterActivityLocalizationsCommand(d),
+		newGameCenterActivityImagesCommand(d),
+		newGameCenterActivityReleasesCommand(d),
+	)
 }
 
 // newGameCenterActivitiesListCommand returns the activities list subcommand.
@@ -371,9 +363,7 @@ Examples:
 
 // newGameCenterActivityAchievementsCommand returns the activity achievements command group.
 func newGameCenterActivityAchievementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("achievements", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "achievements",
 		ShortUsage: "asc game-center activities achievements set --activity-id \"ACTIVITY_ID\" --ids \"ACH_1,ACH_2\"",
 		ShortHelp:  "Manage activity achievements relationships.",
@@ -384,15 +374,9 @@ Use --remove to remove relationships instead of adding.
 Examples:
   asc game-center activities achievements set --activity-id "ACTIVITY_ID" --ids "ACH_1,ACH_2"
   asc game-center activities achievements set --activity-id "ACTIVITY_ID" --ids "ACH_1" --remove --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityAchievementsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityAchievementsSetCommand(d),
+	)
 }
 
 // newGameCenterActivityAchievementsSetCommand returns the activity achievements set subcommand.
@@ -466,9 +450,7 @@ Examples:
 
 // newGameCenterActivityLeaderboardsCommand returns the activity leaderboards command group.
 func newGameCenterActivityLeaderboardsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboards", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboards",
 		ShortUsage: "asc game-center activities leaderboards set --activity-id \"ACTIVITY_ID\" --ids \"LB_1,LB_2\"",
 		ShortHelp:  "Manage activity leaderboards relationships.",
@@ -479,15 +461,9 @@ Use --remove to remove relationships instead of adding.
 Examples:
   asc game-center activities leaderboards set --activity-id "ACTIVITY_ID" --ids "LB_1,LB_2"
   asc game-center activities leaderboards set --activity-id "ACTIVITY_ID" --ids "LB_1" --remove --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityLeaderboardsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityLeaderboardsSetCommand(d),
+	)
 }
 
 // newGameCenterActivityLeaderboardsSetCommand returns the activity leaderboards set subcommand.
@@ -561,9 +537,7 @@ Examples:
 
 // newGameCenterActivityVersionsCommand returns the activity versions command group.
 func newGameCenterActivityVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc game-center activities versions <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center activity versions.",
@@ -575,19 +549,13 @@ Examples:
   asc game-center activities versions create --activity-id "ACTIVITY_ID" --fallback-url "https://example.com"
   asc game-center activities versions update --id "VERSION_ID" --fallback-url "https://example.com"
   asc game-center activities versions default-image view --id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityVersionsListCommand(d),
-			newGameCenterActivityVersionsGetCommand(d),
-			newGameCenterActivityVersionsCreateCommand(d),
-			newGameCenterActivityVersionsUpdateCommand(d),
-			newGameCenterActivityVersionDefaultImageCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityVersionsListCommand(d),
+		newGameCenterActivityVersionsGetCommand(d),
+		newGameCenterActivityVersionsCreateCommand(d),
+		newGameCenterActivityVersionsUpdateCommand(d),
+		newGameCenterActivityVersionDefaultImageCommand(d),
+	)
 }
 
 // newGameCenterActivityVersionsListCommand returns the activity versions list subcommand.
@@ -689,9 +657,7 @@ Examples:
 
 // newGameCenterActivityLocalizationsCommand returns the activity localizations command group.
 func newGameCenterActivityLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc game-center activities localizations <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center activity localizations.",
@@ -703,20 +669,14 @@ Examples:
   asc game-center activities localizations update --id "LOC_ID" --name "New Name"
   asc game-center activities localizations delete --id "LOC_ID" --confirm
   asc game-center activities localizations image view --id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityLocalizationsListCommand(d),
-			newGameCenterActivityLocalizationsGetCommand(d),
-			newGameCenterActivityLocalizationsCreateCommand(d),
-			newGameCenterActivityLocalizationsUpdateCommand(d),
-			newGameCenterActivityLocalizationsDeleteCommand(d),
-			newGameCenterActivityLocalizationImageCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityLocalizationsListCommand(d),
+		newGameCenterActivityLocalizationsGetCommand(d),
+		newGameCenterActivityLocalizationsCreateCommand(d),
+		newGameCenterActivityLocalizationsUpdateCommand(d),
+		newGameCenterActivityLocalizationsDeleteCommand(d),
+		newGameCenterActivityLocalizationImageCommand(d),
+	)
 }
 
 // newGameCenterActivityLocalizationsListCommand returns the activity localizations list subcommand.
@@ -840,9 +800,7 @@ Examples:
 
 // newGameCenterActivityImagesCommand returns the activity images command group.
 func newGameCenterActivityImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc game-center activities images <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center activity images.",
@@ -853,17 +811,11 @@ Examples:
   asc game-center activities images upload --version-id "VERSION_ID" --file path/to/image.png
   asc game-center activities images view --id "IMAGE_ID"
   asc game-center activities images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityImagesUploadCommand(d),
-			newGameCenterActivityImagesGetCommand(d),
-			newGameCenterActivityImagesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityImagesUploadCommand(d),
+		newGameCenterActivityImagesGetCommand(d),
+		newGameCenterActivityImagesDeleteCommand(d),
+	)
 }
 
 // newGameCenterActivityImagesUploadCommand returns the activity images upload subcommand.
@@ -964,9 +916,7 @@ Examples:
 
 // newGameCenterActivityReleasesCommand returns the activity releases command group.
 func newGameCenterActivityReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "releases",
 		ShortUsage: "asc game-center activities releases <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center activity releases.",
@@ -976,17 +926,11 @@ Examples:
   asc game-center activities releases list --app "APP_ID"
   asc game-center activities releases create --version-id "VERSION_ID"
   asc game-center activities releases delete --id "RELEASE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityReleasesListCommand(d),
-			newGameCenterActivityReleasesCreateCommand(d),
-			newGameCenterActivityReleasesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityReleasesListCommand(d),
+		newGameCenterActivityReleasesCreateCommand(d),
+		newGameCenterActivityReleasesDeleteCommand(d),
+	)
 }
 
 // newGameCenterActivityReleasesListCommand returns the activity releases list subcommand.
@@ -1061,9 +1005,7 @@ Examples:
 
 // newGameCenterActivityLocalizationImageCommand returns the activity localization image command group.
 func newGameCenterActivityLocalizationImageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("image", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "image",
 		ShortUsage: "asc game-center activities localizations image view --id \"LOC_ID\"",
 		ShortHelp:  "Get the image for an activity localization.",
@@ -1071,15 +1013,9 @@ func newGameCenterActivityLocalizationImageCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc game-center activities localizations image view --id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityLocalizationImageGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityLocalizationImageGetCommand(d),
+	)
 }
 
 // newGameCenterActivityLocalizationImageGetCommand returns the activity localization image get subcommand.
@@ -1104,9 +1040,7 @@ Examples:
 
 // newGameCenterActivityVersionDefaultImageCommand returns the activity version default image command group.
 func newGameCenterActivityVersionDefaultImageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("default-image", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "default-image",
 		ShortUsage: "asc game-center activities versions default-image view --id \"VERSION_ID\"",
 		ShortHelp:  "Get the default image for an activity version.",
@@ -1114,15 +1048,9 @@ func newGameCenterActivityVersionDefaultImageCommand(d *shared.Deps) *ffcli.Comm
 
 Examples:
   asc game-center activities versions default-image view --id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterActivityVersionDefaultImageGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterActivityVersionDefaultImageGetCommand(d),
+	)
 }
 
 // newGameCenterActivityVersionDefaultImageGetCommand returns the activity version default image get subcommand.

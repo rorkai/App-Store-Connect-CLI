@@ -71,9 +71,7 @@ func slackFlags(fs *flag.FlagSet) (
 }
 
 func NewNotifyCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("notify", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "notify",
 		ShortUsage: "asc notify <subcommand> [flags]",
 		ShortHelp:  "Send notifications to external services.",
@@ -85,18 +83,12 @@ Examples:
   ASC_DISCORD_WEBHOOK=$WEBHOOK asc notify discord --message "Done"
   ASC_TEAMS_WEBHOOK=$WEBHOOK asc notify teams --message "Done"
   asc notify webhook --webhook "https://example.com/hooks/asc" --message "Done"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSlackCommand(d),
-			newDiscordCommand(d),
-			newTeamsCommand(d),
-			newWebhookCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSlackCommand(d),
+		newDiscordCommand(d),
+		newTeamsCommand(d),
+		newWebhookCommand(d),
+	)
 }
 
 func newSlackCommand(d *shared.Deps) *ffcli.Command {

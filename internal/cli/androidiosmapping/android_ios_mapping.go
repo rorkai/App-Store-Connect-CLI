@@ -15,9 +15,7 @@ import (
 // NewAndroidIosMappingCommand returns the android-to-iOS mapping command group
 // built on d.
 func NewAndroidIosMappingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("android-ios-mapping", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "android-ios-mapping",
 		ShortUsage: "asc android-ios-mapping <subcommand> [flags]",
 		ShortHelp:  "Manage Android-to-iOS app mapping details.",
@@ -29,19 +27,13 @@ Examples:
   asc android-ios-mapping create --app "APP_ID" --android-package-name "com.example.android" --fingerprints "SHA1,SHA2"
   asc android-ios-mapping update --mapping-id "MAPPING_ID" --android-package-name "com.example.android.new"
   asc android-ios-mapping delete --mapping-id "MAPPING_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAndroidIosMappingListCommand(d),
-			newAndroidIosMappingGetCommand(d),
-			newAndroidIosMappingCreateCommand(d),
-			newAndroidIosMappingUpdateCommand(d),
-			newAndroidIosMappingDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAndroidIosMappingListCommand(d),
+		newAndroidIosMappingGetCommand(d),
+		newAndroidIosMappingCreateCommand(d),
+		newAndroidIosMappingUpdateCommand(d),
+		newAndroidIosMappingDeleteCommand(d),
+	)
 }
 
 // newAndroidIosMappingListCommand returns the mapping list subcommand built on

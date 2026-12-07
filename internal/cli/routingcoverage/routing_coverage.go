@@ -15,9 +15,7 @@ import (
 // NewRoutingCoverageCommand returns the routing coverage command group, built
 // on d.
 func NewRoutingCoverageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("routing-coverage", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "routing-coverage",
 		ShortUsage: "asc routing-coverage <subcommand> [flags]",
 		ShortHelp:  "Manage routing app coverage files.",
@@ -28,18 +26,12 @@ Examples:
   asc routing-coverage info --id "COVERAGE_ID"
   asc routing-coverage create --version-id "VERSION_ID" --file ./coverage.geojson
   asc routing-coverage delete --id "COVERAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newRoutingCoverageGetCommand(d),
-			newRoutingCoverageInfoCommand(d),
-			newRoutingCoverageCreateCommand(d),
-			newRoutingCoverageDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newRoutingCoverageGetCommand(d),
+		newRoutingCoverageInfoCommand(d),
+		newRoutingCoverageCreateCommand(d),
+		newRoutingCoverageDeleteCommand(d),
+	)
 }
 
 func newRoutingCoverageGetCommand(d *shared.Deps) *ffcli.Command {

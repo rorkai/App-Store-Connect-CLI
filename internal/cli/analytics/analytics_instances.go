@@ -15,9 +15,7 @@ import (
 
 // newAnalyticsInstancesCommand returns the analytics instances command group.
 func newAnalyticsInstancesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("instances", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "instances",
 		ShortUsage: "asc analytics instances <subcommand> [flags]",
 		ShortHelp:  "List and view analytics report instances.",
@@ -28,17 +26,11 @@ Examples:
   asc analytics instances view --instance-id "INSTANCE_ID"
   asc analytics instances links --instance-id "INSTANCE_ID"
   asc analytics instances links --instance-id "INSTANCE_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAnalyticsInstancesListCommand(d),
-			newAnalyticsInstancesGetCommand(d),
-			newAnalyticsInstancesRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAnalyticsInstancesListCommand(d),
+		newAnalyticsInstancesGetCommand(d),
+		newAnalyticsInstancesRelationshipsCommand(d),
+	)
 }
 
 // newAnalyticsInstancesGetCommand retrieves a specific analytics report instance.

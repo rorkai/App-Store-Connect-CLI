@@ -14,9 +14,7 @@ import (
 
 // NewAppClipsCommand returns the app-clips command group.
 func NewAppClipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-clips", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "app-clips",
 		ShortUsage: "asc app-clips <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip experiences and invocations.",
@@ -28,24 +26,18 @@ Examples:
   asc app-clips default-experiences list --app-clip-id "CLIP_ID"
   asc app-clips advanced-experiences create --app "APP_ID" --bundle-id "com.example.clip" --link "https://example.com" --default-language EN --is-powered-by --header-image-id "IMAGE_ID" --localization-id "LOCALIZATION_ID"
   asc app-clips invocations list --build-bundle-id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipsListCommand(d),
-			newAppClipsGetCommand(d),
-			newAppClipDefaultExperiencesCommand(d),
-			newAppClipAdvancedExperiencesCommand(d),
-			newAppClipDefaultExperiencesRelationshipsCommand(d),
-			newAppClipAdvancedExperiencesRelationshipsCommand(d),
-			newAppClipHeaderImagesCommand(d),
-			newAppClipInvocationsCommand(d),
-			newAppClipDomainStatusCommand(d),
-			newAppClipReviewDetailsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipsListCommand(d),
+		newAppClipsGetCommand(d),
+		newAppClipDefaultExperiencesCommand(d),
+		newAppClipAdvancedExperiencesCommand(d),
+		newAppClipDefaultExperiencesRelationshipsCommand(d),
+		newAppClipAdvancedExperiencesRelationshipsCommand(d),
+		newAppClipHeaderImagesCommand(d),
+		newAppClipInvocationsCommand(d),
+		newAppClipDomainStatusCommand(d),
+		newAppClipReviewDetailsCommand(d),
+	)
 }
 
 // newAppClipsListCommand returns the app clips list subcommand.

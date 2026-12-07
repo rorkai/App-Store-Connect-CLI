@@ -20,12 +20,11 @@ import (
 // newWebReviewSandboxEntitlementsCommand returns the command group for the App
 // Sandbox Information section of a macOS version's App Review details.
 func newWebReviewSandboxEntitlementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web review sandbox-entitlements", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "sandbox-entitlements",
-		ShortUsage: "asc web review sandbox-entitlements <subcommand> [flags]",
-		ShortHelp:  "Manage macOS App Sandbox Information for App Review.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web review sandbox-entitlements",
+		Name:        "sandbox-entitlements",
+		ShortUsage:  "asc web review sandbox-entitlements <subcommand> [flags]",
+		ShortHelp:   "Manage macOS App Sandbox Information for App Review.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage the App Sandbox Information section of a macOS App Store version's App
@@ -42,19 +41,13 @@ Examples:
   asc web review sandbox-entitlements set --version-id "VERSION_ID" --entitlement "com.apple.security.network.server" --justification "Accepts connections from paired devices on the local network." --confirm
   asc web review sandbox-entitlements apply --version-id "VERSION_ID" --file "./sandbox-information.json" --confirm
   asc web review sandbox-entitlements delete --version-id "VERSION_ID" --entitlement "com.apple.security.network.server" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebReviewSandboxEntitlementsCatalogCommand(d),
-			newWebReviewSandboxEntitlementsListCommand(d),
-			newWebReviewSandboxEntitlementsSetCommand(d),
-			newWebReviewSandboxEntitlementsApplyCommand(d),
-			newWebReviewSandboxEntitlementsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebReviewSandboxEntitlementsCatalogCommand(d),
+		newWebReviewSandboxEntitlementsListCommand(d),
+		newWebReviewSandboxEntitlementsSetCommand(d),
+		newWebReviewSandboxEntitlementsApplyCommand(d),
+		newWebReviewSandboxEntitlementsDeleteCommand(d),
+	)
 }
 
 // newWebReviewSandboxEntitlementsCatalogCommand lists the entitlement keys App

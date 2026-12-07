@@ -14,9 +14,7 @@ import (
 
 // newGameCenterLeaderboardSetMembersCommand returns the leaderboard set members command group.
 func newGameCenterLeaderboardSetMembersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("members", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "members",
 		ShortUsage: "asc game-center leaderboard-sets members <subcommand> [flags]",
 		ShortHelp:  "Manage leaderboard set members.",
@@ -25,16 +23,10 @@ func newGameCenterLeaderboardSetMembersCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center leaderboard-sets members list --set-id "SET_ID"
   asc game-center leaderboard-sets members set --set-id "SET_ID" --leaderboard-ids "id1,id2,id3" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetMembersListCommand(d),
-			newGameCenterLeaderboardSetMembersSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetMembersListCommand(d),
+		newGameCenterLeaderboardSetMembersSetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetMembersListCommand returns the members list subcommand.

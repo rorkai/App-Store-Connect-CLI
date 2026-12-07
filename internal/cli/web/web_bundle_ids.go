@@ -39,28 +39,21 @@ var getDeveloperBundleIDFn = func(ctx context.Context, client *webcore.Client, b
 
 // newWebBundleIDsCommand returns the Bundle ID command group.
 func newWebBundleIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web bundle-ids", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "bundle-ids",
-		ShortUsage: "asc web bundle-ids <subcommand> [flags]",
-		ShortHelp:  "Manage Bundle IDs via web-session endpoints.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web bundle-ids",
+		Name:        "bundle-ids",
+		ShortUsage:  "asc web bundle-ids <subcommand> [flags]",
+		ShortHelp:   "Manage Bundle IDs via web-session endpoints.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage Bundle ID operations that are only available through Apple web-session endpoints.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebBundleIDsListCommand(d),
-			newWebBundleIDsViewCommand(d),
-			newWebBundleIDCapabilitiesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebBundleIDsListCommand(d),
+		newWebBundleIDsViewCommand(d),
+		newWebBundleIDCapabilitiesCommand(d),
+	)
 }
 
 // newWebBundleIDsListCommand lists Bundle IDs visible to the selected Developer
@@ -207,30 +200,23 @@ Examples:
 
 // newWebBundleIDCapabilitiesCommand returns the Bundle ID capabilities group.
 func newWebBundleIDCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web bundle-ids capabilities", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "capabilities",
-		ShortUsage: "asc web bundle-ids capabilities <subcommand> [flags]",
-		ShortHelp:  "Manage Bundle ID capabilities via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web bundle-ids capabilities",
+		Name:        "capabilities",
+		ShortUsage:  "asc web bundle-ids capabilities <subcommand> [flags]",
+		ShortHelp:   "Manage Bundle ID capabilities via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage Bundle ID capabilities through Apple's App Store Connect and Developer
 Portal web-session endpoints.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebBundleIDCapabilitiesListCommand(d),
-			newWebBundleIDCapabilitiesEnableCommand(d),
-			newWebBundleIDCapabilitiesDisableCommand(d),
-			newWebBundleIDCapabilitiesSyncAppClipCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebBundleIDCapabilitiesListCommand(d),
+		newWebBundleIDCapabilitiesEnableCommand(d),
+		newWebBundleIDCapabilitiesDisableCommand(d),
+		newWebBundleIDCapabilitiesSyncAppClipCommand(d),
+	)
 }
 
 // newWebBundleIDCapabilitiesDisableCommand disables a Developer Portal-only

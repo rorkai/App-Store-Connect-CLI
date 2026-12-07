@@ -50,8 +50,7 @@ func normalizeSigningExportMethod(value string) (string, error) {
 // plan/apply command group. It edits only project build settings; credentials,
 // profiles, and certificates remain owned by the asc signing commands.
 func newXcodeSigningCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("signing", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "signing",
 		ShortUsage: "asc xcode signing <subcommand> [flags]",
 		ShortHelp:  "Plan and apply deterministic Xcode signing settings.",
@@ -68,16 +67,10 @@ Examples:
   asc xcode signing plan --project ./App.xcodeproj --settings-file .asc/xcode-signing.json --state-dir .asc/xcode/signing --output json
   asc xcode signing apply --plan .asc/xcode/signing/plan.json --confirm
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			xcodeSigningPlanCommand(d),
-			xcodeSigningApplyCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		xcodeSigningPlanCommand(d),
+		xcodeSigningApplyCommand(d),
+	)
 }
 
 func xcodeSigningPlanCommand(d *shared.Deps) *ffcli.Command {

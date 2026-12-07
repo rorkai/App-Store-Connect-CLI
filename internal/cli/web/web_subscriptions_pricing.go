@@ -38,51 +38,37 @@ var (
 
 // newWebSubscriptionsPricingCommand returns the web subscription pricing command group.
 func newWebSubscriptionsPricingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web subscriptions pricing", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "pricing",
-		ShortUsage: "asc web subscriptions pricing <subcommand> [flags]",
-		ShortHelp:  "Manage subscription pricing via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web subscriptions pricing",
+		Name:        "pricing",
+		ShortUsage:  "asc web subscriptions pricing <subcommand> [flags]",
+		ShortHelp:   "Manage subscription pricing via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage subscription pricing through Apple's internal web API.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebSubscriptionsPricingAdjustedEqualizationsCommand(d),
-			newWebSubscriptionsPricingMonthlyCommitmentCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebSubscriptionsPricingAdjustedEqualizationsCommand(d),
+		newWebSubscriptionsPricingMonthlyCommitmentCommand(d),
+	)
 }
 
 // newWebSubscriptionsPricingMonthlyCommitmentCommand returns the monthly commitment group.
 func newWebSubscriptionsPricingMonthlyCommitmentCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web subscriptions pricing monthly-commitment", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "monthly-commitment",
-		ShortUsage: "asc web subscriptions pricing monthly-commitment <subcommand> [flags]",
-		ShortHelp:  "Bootstrap monthly-with-commitment pricing.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web subscriptions pricing monthly-commitment",
+		Name:        "monthly-commitment",
+		ShortUsage:  "asc web subscriptions pricing monthly-commitment <subcommand> [flags]",
+		ShortHelp:   "Bootstrap monthly-with-commitment pricing.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Bootstrap monthly-with-12-month-commitment pricing through Apple's internal web API.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebSubscriptionsPricingMonthlyCommitmentBootstrapCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebSubscriptionsPricingMonthlyCommitmentBootstrapCommand(d),
+	)
 }
 
 // newWebSubscriptionsPricingMonthlyCommitmentBootstrapCommand creates availability and prices.
@@ -249,14 +235,12 @@ resolution but does not mutate App Store Connect.
 
 // newWebSubscriptionsPricingAdjustedEqualizationsCommand returns the adjusted equalizations group.
 func newWebSubscriptionsPricingAdjustedEqualizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web subscriptions pricing adjusted-equalizations", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "adjusted-equalizations", ShortUsage: "asc web subscriptions pricing adjusted-equalizations view [flags]",
-		ShortHelp: "Inspect Apple's adjusted subscription price matrix.",
-		FlagSet:   fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebSubscriptionsPricingAdjustedEqualizationsViewCommand(d)},
-		Exec:        func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web subscriptions pricing adjusted-equalizations",
+		Name:        "adjusted-equalizations",
+		ShortUsage:  "asc web subscriptions pricing adjusted-equalizations view [flags]",
+		ShortHelp:   "Inspect Apple's adjusted subscription price matrix.",
+	}, newWebSubscriptionsPricingAdjustedEqualizationsViewCommand(d))
 }
 
 // newWebSubscriptionsPricingAdjustedEqualizationsViewCommand inspects one price point.

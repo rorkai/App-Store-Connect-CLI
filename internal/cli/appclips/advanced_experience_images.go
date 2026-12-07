@@ -14,9 +14,7 @@ import (
 
 // newAppClipAdvancedExperienceImagesCommand returns the images command group.
 func newAppClipAdvancedExperienceImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc app-clips advanced-experiences images <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip advanced experience images.",
@@ -26,16 +24,10 @@ Examples:
   asc app-clips advanced-experiences images view --id "IMAGE_ID"
   asc app-clips advanced-experiences images create --file path/to/image.png
   asc app-clips advanced-experiences images create --file path/to/image.png --experience-id "EXP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipAdvancedExperienceImagesGetCommand(d),
-			newAppClipAdvancedExperienceImagesCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipAdvancedExperienceImagesGetCommand(d),
+		newAppClipAdvancedExperienceImagesCreateCommand(d),
+	)
 }
 
 // newAppClipAdvancedExperienceImagesGetCommand retrieves an image by ID.

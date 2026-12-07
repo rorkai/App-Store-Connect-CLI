@@ -14,9 +14,7 @@ import (
 
 // newExperimentTreatmentsCommand returns the experiment treatments command group.
 func newExperimentTreatmentsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("treatments", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "treatments",
 		ShortUsage: "asc product-pages experiments treatments <subcommand> [flags]",
 		ShortHelp:  "Manage experiment treatments.",
@@ -26,20 +24,14 @@ Examples:
   asc product-pages experiments treatments list --experiment-id "EXPERIMENT_ID"
   asc product-pages experiments treatments create --experiment-id "EXPERIMENT_ID" --name "Variant A"
   asc product-pages experiments treatments delete --treatment-id "TREATMENT_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newExperimentTreatmentsListCommand(d),
-			newExperimentTreatmentsGetCommand(d),
-			newExperimentTreatmentsCreateCommand(d),
-			newExperimentTreatmentsUpdateCommand(d),
-			newExperimentTreatmentsDeleteCommand(d),
-			newExperimentTreatmentLocalizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newExperimentTreatmentsListCommand(d),
+		newExperimentTreatmentsGetCommand(d),
+		newExperimentTreatmentsCreateCommand(d),
+		newExperimentTreatmentsUpdateCommand(d),
+		newExperimentTreatmentsDeleteCommand(d),
+		newExperimentTreatmentLocalizationsCommand(d),
+	)
 }
 
 // newExperimentTreatmentsListCommand returns the treatments list subcommand.

@@ -15,9 +15,7 @@ import (
 // NewBuildBundlesCommand returns the build-bundles command with subcommands,
 // built on d.
 func NewBuildBundlesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("build-bundles", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "build-bundles",
 		ShortUsage: "asc build-bundles <subcommand> [flags]",
 		ShortHelp:  "Manage build bundles and App Clip data.",
@@ -29,17 +27,11 @@ Examples:
   asc build-bundles app-clip cache-status view --id "BUILD_BUNDLE_ID"
   asc build-bundles app-clip debug-status view --id "BUILD_BUNDLE_ID"
   asc build-bundles app-clip invocations list --id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundlesListCommand(d),
-			newBuildBundleFileSizesCommand(d),
-			newBuildBundlesAppClipCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundlesListCommand(d),
+		newBuildBundleFileSizesCommand(d),
+		newBuildBundlesAppClipCommand(d),
+	)
 }
 
 // newBuildBundlesListCommand returns the build bundles list subcommand built on d.
@@ -97,9 +89,7 @@ Examples:
 
 // newBuildBundleFileSizesCommand returns the build bundle file sizes command group built on d.
 func newBuildBundleFileSizesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("file-sizes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "file-sizes",
 		ShortUsage: "asc build-bundles file-sizes <subcommand> [flags]",
 		ShortHelp:  "Manage build bundle file size data.",
@@ -108,15 +98,9 @@ func newBuildBundleFileSizesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID"
   asc build-bundles file-sizes list --id "BUILD_BUNDLE_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundleFileSizesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundleFileSizesListCommand(d),
+	)
 }
 
 // newBuildBundleFileSizesListCommand returns the list subcommand built on d.
@@ -145,9 +129,7 @@ Examples:
 
 // newBuildBundlesAppClipCommand returns the app-clip command group built on d.
 func newBuildBundlesAppClipCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-clip", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-clip",
 		ShortUsage: "asc build-bundles app-clip <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip data for build bundles.",
@@ -157,24 +139,16 @@ Examples:
   asc build-bundles app-clip cache-status view --id "BUILD_BUNDLE_ID"
   asc build-bundles app-clip debug-status view --id "BUILD_BUNDLE_ID"
   asc build-bundles app-clip invocations list --id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundlesAppClipCacheStatusCommand(d),
-			newBuildBundlesAppClipDebugStatusCommand(d),
-			newBuildBundlesAppClipInvocationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundlesAppClipCacheStatusCommand(d),
+		newBuildBundlesAppClipDebugStatusCommand(d),
+		newBuildBundlesAppClipInvocationsCommand(d),
+	)
 }
 
 // newBuildBundlesAppClipCacheStatusCommand returns the cache-status command group built on d.
 func newBuildBundlesAppClipCacheStatusCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cache-status", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "cache-status",
 		ShortUsage: "asc build-bundles app-clip cache-status <subcommand> [flags]",
 		ShortHelp:  "Fetch App Clip domain cache status.",
@@ -182,15 +156,9 @@ func newBuildBundlesAppClipCacheStatusCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-bundles app-clip cache-status view --id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundlesAppClipCacheStatusGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundlesAppClipCacheStatusGetCommand(d),
+	)
 }
 
 // newBuildBundlesAppClipCacheStatusGetCommand returns the cache-status get subcommand built on d.
@@ -221,9 +189,7 @@ Examples:
 
 // newBuildBundlesAppClipDebugStatusCommand returns the debug-status command group built on d.
 func newBuildBundlesAppClipDebugStatusCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("debug-status", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "debug-status",
 		ShortUsage: "asc build-bundles app-clip debug-status <subcommand> [flags]",
 		ShortHelp:  "Fetch App Clip domain debug status.",
@@ -231,15 +197,9 @@ func newBuildBundlesAppClipDebugStatusCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc build-bundles app-clip debug-status view --id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundlesAppClipDebugStatusGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundlesAppClipDebugStatusGetCommand(d),
+	)
 }
 
 // newBuildBundlesAppClipDebugStatusGetCommand returns the debug-status get subcommand built on d.
@@ -270,9 +230,7 @@ Examples:
 
 // newBuildBundlesAppClipInvocationsCommand returns the invocations command group built on d.
 func newBuildBundlesAppClipInvocationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("invocations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "invocations",
 		ShortUsage: "asc build-bundles app-clip invocations <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip invocations.",
@@ -281,15 +239,9 @@ func newBuildBundlesAppClipInvocationsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc build-bundles app-clip invocations list --id "BUILD_BUNDLE_ID"
   asc build-bundles app-clip invocations list --id "BUILD_BUNDLE_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildBundlesAppClipInvocationsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildBundlesAppClipInvocationsListCommand(d),
+	)
 }
 
 // newBuildBundlesAppClipInvocationsListCommand returns the invocations list subcommand built on d.

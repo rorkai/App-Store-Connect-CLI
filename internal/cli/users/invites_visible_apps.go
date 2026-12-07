@@ -15,9 +15,7 @@ import (
 
 // newUsersInvitesVisibleAppsCommand returns the invites visible apps command group.
 func newUsersInvitesVisibleAppsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("visible-apps", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "visible-apps",
 		ShortUsage: "asc users invites visible-apps <subcommand> [flags]",
 		ShortHelp:  "List visible apps for a user invitation.",
@@ -25,15 +23,9 @@ func newUsersInvitesVisibleAppsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc users invites visible-apps list --id "INVITE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newUsersInvitesVisibleAppsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newUsersInvitesVisibleAppsListCommand(d),
+	)
 }
 
 // newUsersInvitesVisibleAppsListCommand returns the invites visible apps list subcommand.

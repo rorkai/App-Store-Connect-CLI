@@ -10,15 +10,12 @@ import (
 )
 
 func newWebBusinessDSACommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web business dsa",
 		Name:        "dsa",
 		ShortUsage:  "asc web business dsa <subcommand> [flags]",
 		ShortHelp:   "Inspect Digital Services Act trader status.",
-		FlagSet:     d.NewFlagSet("web business dsa", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebBusinessDSAStatusCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebBusinessDSAStatusCommand(d))
 }
 
 func newWebBusinessDSAStatusCommand(d *shared.Deps) *ffcli.Command {

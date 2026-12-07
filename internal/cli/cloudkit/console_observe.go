@@ -429,11 +429,11 @@ func fetchLogs(page func(cloudkitcore.LogsWindow) (json.RawMessage, error), from
 }
 
 func adminCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit admin", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "admin",
-		ShortUsage: "asc cloudkit admin <subcommand> [flags]",
-		ShortHelp:  "Read a container's record types, roles, members, settings and subscription types.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit admin",
+		Name:        "admin",
+		ShortUsage:  "asc cloudkit admin <subcommand> [flags]",
+		ShortHelp:   "Read a container's record types, roles, members, settings and subscription types.",
 		LongHelp: `Read a container's record types, security roles, team members,
 environment settings and subscription types, as CloudKit Console shows them.
 These commands only read.
@@ -444,125 +444,119 @@ Examples:
   asc cloudkit admin record-types --container iCloud.com.example.app --environment production
   asc cloudkit admin roles --container iCloud.com.example.app --environment development
   asc cloudkit admin team-members --container iCloud.com.example.app`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			adminReadCommand(d, adminRead{
-				name: "record-types", short: "List an environment's record types.", suffix: "/recordTypes",
-				headers: []string{"Record Type", "Fields", "Indexes", "Roles"},
-				rows: func(raw json.RawMessage) ([][]string, error) {
-					var body struct {
-						RecordTypes []struct {
-							Name    string            `json:"recordTypeName"`
-							Fields  []json.RawMessage `json:"fields"`
-							Indexes []json.RawMessage `json:"indexes"`
-							Roles   []json.RawMessage `json:"roles"`
-						} `json:"recordTypes"`
-					}
-					if err := json.Unmarshal(raw, &body); err != nil {
-						return nil, fmt.Errorf("decode CloudKit record types: %w", err)
-					}
-					rows := [][]string{}
-					for _, rt := range body.RecordTypes {
-						rows = append(rows, []string{rt.Name, strconv.Itoa(len(rt.Fields)), strconv.Itoa(len(rt.Indexes)), strconv.Itoa(len(rt.Roles))})
-					}
-					return rows, nil
-				},
-			}),
-			adminReadCommand(d, adminRead{
-				name: "roles", short: "List an environment's security roles.", suffix: "/roles",
-				headers: []string{"ID", "Role", "Type", "Record Type Permissions"},
-				rows: func(raw json.RawMessage) ([][]string, error) {
-					var body struct {
-						Roles []struct {
-							ID          json.RawMessage   `json:"id"`
-							Name        string            `json:"name"`
-							Type        string            `json:"type"`
-							Permissions []json.RawMessage `json:"recordTypePermissions"`
-						} `json:"roles"`
-					}
-					if err := json.Unmarshal(raw, &body); err != nil {
-						return nil, fmt.Errorf("decode CloudKit roles: %w", err)
-					}
-					rows := [][]string{}
-					for _, role := range body.Roles {
-						rows = append(rows, []string{string(role.ID), role.Name, role.Type, strconv.Itoa(len(role.Permissions))})
-					}
-					return rows, nil
-				},
-			}),
-			adminReadCommand(d, adminRead{
-				name: "team-members", short: "List the team members who can reach the container.", suffix: "/teamMembers", noEnvironment: true,
-				filter: dropMemberIDs, bodyNote: "JSON output is Apple's response body without each member's dsid and containerUserId.",
-				headers: []string{"Apple Account", "Name", "Permissions", "Program Admin"},
-				rows: func(raw json.RawMessage) ([][]string, error) {
-					var body struct {
-						Members []struct {
-							AppleID      string   `json:"appleId"`
-							FirstName    string   `json:"firstName"`
-							LastName     string   `json:"lastName"`
-							Permissions  []string `json:"permissions"`
-							ProgramAdmin bool     `json:"programAdmin"`
-						} `json:"members"`
-					}
-					if err := json.Unmarshal(raw, &body); err != nil {
-						return nil, fmt.Errorf("decode CloudKit team members: %w", err)
-					}
-					rows := [][]string{}
-					for _, m := range body.Members {
-						rows = append(rows, []string{m.AppleID, strings.TrimSpace(m.FirstName + " " + m.LastName), strings.Join(m.Permissions, ", "), strconv.FormatBool(m.ProgramAdmin)})
-					}
-					return rows, nil
-				},
-			}),
-			adminReadCommand(d, adminRead{
-				name: "settings", short: "Show an environment's settings.", suffix: "/settings",
-				headers: []string{"Setting", "Value"},
-				rows: func(raw json.RawMessage) ([][]string, error) {
-					var body struct {
-						Settings map[string]json.RawMessage `json:"settings"`
-					}
-					if err := json.Unmarshal(raw, &body); err != nil {
-						return nil, fmt.Errorf("decode CloudKit settings: %w", err)
-					}
-					keys := make([]string, 0, len(body.Settings))
-					for key := range body.Settings {
-						keys = append(keys, key)
-					}
-					slices.Sort(keys)
-					rows := [][]string{}
-					for _, key := range keys {
-						rows = append(rows, []string{key, string(body.Settings[key])})
-					}
-					return rows, nil
-				},
-			}),
-			adminReadCommand(d, adminRead{
-				name: "subscription-types", short: "List the record types the public database's subscriptions can watch.", suffix: "/databases/PUBLIC/subscriptionTypes",
-				headers: []string{"Record Type", "Mutations", "Filters"},
-				rows: func(raw json.RawMessage) ([][]string, error) {
-					var body struct {
-						SubscriptionTypes []struct {
-							RecordType string            `json:"recordType"`
-							Mutations  []string          `json:"mutations"`
-							Filters    []json.RawMessage `json:"filters"`
-						} `json:"subscriptionTypes"`
-					}
-					if err := json.Unmarshal(raw, &body); err != nil {
-						return nil, fmt.Errorf("decode CloudKit subscription types: %w", err)
-					}
-					rows := [][]string{}
-					for _, st := range body.SubscriptionTypes {
-						rows = append(rows, []string{st.RecordType, strings.Join(st.Mutations, ", "), strconv.Itoa(len(st.Filters))})
-					}
-					return rows, nil
-				},
-			}),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		adminReadCommand(d, adminRead{
+			name: "record-types", short: "List an environment's record types.", suffix: "/recordTypes",
+			headers: []string{"Record Type", "Fields", "Indexes", "Roles"},
+			rows: func(raw json.RawMessage) ([][]string, error) {
+				var body struct {
+					RecordTypes []struct {
+						Name    string            `json:"recordTypeName"`
+						Fields  []json.RawMessage `json:"fields"`
+						Indexes []json.RawMessage `json:"indexes"`
+						Roles   []json.RawMessage `json:"roles"`
+					} `json:"recordTypes"`
+				}
+				if err := json.Unmarshal(raw, &body); err != nil {
+					return nil, fmt.Errorf("decode CloudKit record types: %w", err)
+				}
+				rows := [][]string{}
+				for _, rt := range body.RecordTypes {
+					rows = append(rows, []string{rt.Name, strconv.Itoa(len(rt.Fields)), strconv.Itoa(len(rt.Indexes)), strconv.Itoa(len(rt.Roles))})
+				}
+				return rows, nil
+			},
+		}),
+		adminReadCommand(d, adminRead{
+			name: "roles", short: "List an environment's security roles.", suffix: "/roles",
+			headers: []string{"ID", "Role", "Type", "Record Type Permissions"},
+			rows: func(raw json.RawMessage) ([][]string, error) {
+				var body struct {
+					Roles []struct {
+						ID          json.RawMessage   `json:"id"`
+						Name        string            `json:"name"`
+						Type        string            `json:"type"`
+						Permissions []json.RawMessage `json:"recordTypePermissions"`
+					} `json:"roles"`
+				}
+				if err := json.Unmarshal(raw, &body); err != nil {
+					return nil, fmt.Errorf("decode CloudKit roles: %w", err)
+				}
+				rows := [][]string{}
+				for _, role := range body.Roles {
+					rows = append(rows, []string{string(role.ID), role.Name, role.Type, strconv.Itoa(len(role.Permissions))})
+				}
+				return rows, nil
+			},
+		}),
+		adminReadCommand(d, adminRead{
+			name: "team-members", short: "List the team members who can reach the container.", suffix: "/teamMembers", noEnvironment: true,
+			filter: dropMemberIDs, bodyNote: "JSON output is Apple's response body without each member's dsid and containerUserId.",
+			headers: []string{"Apple Account", "Name", "Permissions", "Program Admin"},
+			rows: func(raw json.RawMessage) ([][]string, error) {
+				var body struct {
+					Members []struct {
+						AppleID      string   `json:"appleId"`
+						FirstName    string   `json:"firstName"`
+						LastName     string   `json:"lastName"`
+						Permissions  []string `json:"permissions"`
+						ProgramAdmin bool     `json:"programAdmin"`
+					} `json:"members"`
+				}
+				if err := json.Unmarshal(raw, &body); err != nil {
+					return nil, fmt.Errorf("decode CloudKit team members: %w", err)
+				}
+				rows := [][]string{}
+				for _, m := range body.Members {
+					rows = append(rows, []string{m.AppleID, strings.TrimSpace(m.FirstName + " " + m.LastName), strings.Join(m.Permissions, ", "), strconv.FormatBool(m.ProgramAdmin)})
+				}
+				return rows, nil
+			},
+		}),
+		adminReadCommand(d, adminRead{
+			name: "settings", short: "Show an environment's settings.", suffix: "/settings",
+			headers: []string{"Setting", "Value"},
+			rows: func(raw json.RawMessage) ([][]string, error) {
+				var body struct {
+					Settings map[string]json.RawMessage `json:"settings"`
+				}
+				if err := json.Unmarshal(raw, &body); err != nil {
+					return nil, fmt.Errorf("decode CloudKit settings: %w", err)
+				}
+				keys := make([]string, 0, len(body.Settings))
+				for key := range body.Settings {
+					keys = append(keys, key)
+				}
+				slices.Sort(keys)
+				rows := [][]string{}
+				for _, key := range keys {
+					rows = append(rows, []string{key, string(body.Settings[key])})
+				}
+				return rows, nil
+			},
+		}),
+		adminReadCommand(d, adminRead{
+			name: "subscription-types", short: "List the record types the public database's subscriptions can watch.", suffix: "/databases/PUBLIC/subscriptionTypes",
+			headers: []string{"Record Type", "Mutations", "Filters"},
+			rows: func(raw json.RawMessage) ([][]string, error) {
+				var body struct {
+					SubscriptionTypes []struct {
+						RecordType string            `json:"recordType"`
+						Mutations  []string          `json:"mutations"`
+						Filters    []json.RawMessage `json:"filters"`
+					} `json:"subscriptionTypes"`
+				}
+				if err := json.Unmarshal(raw, &body); err != nil {
+					return nil, fmt.Errorf("decode CloudKit subscription types: %w", err)
+				}
+				rows := [][]string{}
+				for _, st := range body.SubscriptionTypes {
+					rows = append(rows, []string{st.RecordType, strings.Join(st.Mutations, ", "), strconv.Itoa(len(st.Filters))})
+				}
+				return rows, nil
+			},
+		}),
+	)
 }
 
 type adminRead struct {

@@ -41,11 +41,11 @@ var setDeveloperServiceIDDomainsFn = func(ctx context.Context, client *webcore.C
 // command group. Services IDs use Apple's private bundleIds endpoint with the
 // SERVICES platform and are distinct from public App Store Connect Bundle IDs.
 func newWebServiceIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web service-ids", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "service-ids",
-		ShortUsage: "asc web service-ids <subcommand> [flags]",
-		ShortHelp:  "Manage Services IDs via Developer Portal web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web service-ids",
+		Name:        "service-ids",
+		ShortUsage:  "asc web service-ids <subcommand> [flags]",
+		ShortHelp:   "Manage Services IDs via Developer Portal web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 List, inspect, register, rename, and delete Services IDs through Apple's
@@ -58,20 +58,14 @@ workflows. domains set replaces the domain and return URL lists of an already
 configured Sign in with Apple Services ID and verifies the saved values.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebServiceIDsListCommand(d),
-			newWebServiceIDsViewCommand(d),
-			newWebServiceIDsCreateCommand(d),
-			newWebServiceIDsRenameCommand(d),
-			newWebServiceIDsDeleteCommand(d),
-			newWebServiceIDsDomainsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebServiceIDsListCommand(d),
+		newWebServiceIDsViewCommand(d),
+		newWebServiceIDsCreateCommand(d),
+		newWebServiceIDsRenameCommand(d),
+		newWebServiceIDsDeleteCommand(d),
+		newWebServiceIDsDomainsCommand(d),
+	)
 }
 
 // newWebServiceIDsListCommand lists private Services IDs for the selected team.
@@ -480,25 +474,19 @@ func renderDeveloperServiceIDMutationMarkdown(d *shared.Deps, result *asc.WebSer
 
 // newWebServiceIDsDomainsCommand groups Sign in with Apple domain configuration.
 func newWebServiceIDsDomainsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web service-ids domains", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "domains",
-		ShortUsage: "asc web service-ids domains <subcommand> [flags]",
-		ShortHelp:  "Sign in with Apple domain configuration for a Services ID.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web service-ids domains",
+		Name:        "domains",
+		ShortUsage:  "asc web service-ids domains <subcommand> [flags]",
+		ShortHelp:   "Sign in with Apple domain configuration for a Services ID.",
 		LongHelp: `Sign in with Apple domain configuration for a Services ID.
 
 The set command replaces complete domain and return URL lists while preserving
 the existing primary App ID and Sign in with Apple enabled state.
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebServiceIDsDomainsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebServiceIDsDomainsSetCommand(d),
+	)
 }
 
 // newWebServiceIDsDomainsSetCommand updates and verifies configured Services ID domains.

@@ -58,12 +58,11 @@ type webAPIKeyCreateResult struct {
 
 // newWebAPIKeysCommand returns the web-session API keys command group.
 func newWebAPIKeysCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web api-keys", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "api-keys",
-		ShortUsage: "asc web api-keys <subcommand> [flags]",
-		ShortHelp:  "Manage App Store Connect API keys via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web api-keys",
+		Name:        "api-keys",
+		ShortUsage:  "asc web api-keys <subcommand> [flags]",
+		ShortHelp:   "Manage App Store Connect API keys via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage App Store Connect API keys using a cached Apple Account web session.
@@ -76,19 +75,13 @@ Examples:
   asc web api-keys revoke --key-id KEY_ID --type team --confirm
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAPIKeysListCommand(d),
-			newWebAPIKeysViewCommand(d),
-			newWebAPIKeysCreateCommand(d),
-			newWebAPIKeysCreateIndividualCommand(d),
-			newWebAPIKeysRevokeCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAPIKeysListCommand(d),
+		newWebAPIKeysViewCommand(d),
+		newWebAPIKeysCreateCommand(d),
+		newWebAPIKeysCreateIndividualCommand(d),
+		newWebAPIKeysRevokeCommand(d),
+	)
 }
 
 // newWebAPIKeysListCommand lists team and individual API keys visible to the web session.

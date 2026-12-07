@@ -18,9 +18,7 @@ import (
 
 // newBetaTestersCommand returns the beta testers command with subcommands built on d.
 func newBetaTestersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-testers", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-testers",
 		ShortUsage: "asc testflight beta-testers <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight beta testers.",
@@ -42,31 +40,25 @@ Examples:
   asc testflight beta-testers remove-apps --id "TESTER_ID" --app "APP_ID" --confirm
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com"
   asc testflight beta-testers invite --app "APP_ID" --email "tester@example.com" --group "Beta"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaTestersListCommand(d),
-			newBetaTestersGetCommand(d),
-			newBetaTestersAddCommand(d),
-			newBetaTestersExportCommand(d),
-			newBetaTestersImportCommand(d),
-			newBetaTestersRemoveCommand(d),
-			newBetaTestersAddGroupsCommand(d),
-			newBetaTestersRemoveGroupsCommand(d),
-			newBetaTestersAddBuildsCommand(d),
-			newBetaTestersRemoveBuildsCommand(d),
-			newBetaTestersRemoveAppsCommand(d),
-			newBetaTestersRelationshipsCommand(d),
-			newBetaTestersAppsCommand(d),
-			newBetaTestersBetaGroupsCommand(d),
-			newBetaTestersBuildsCommand(d),
-			newBetaTestersMetricsCommand(d),
-			newBetaTestersInviteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaTestersListCommand(d),
+		newBetaTestersGetCommand(d),
+		newBetaTestersAddCommand(d),
+		newBetaTestersExportCommand(d),
+		newBetaTestersImportCommand(d),
+		newBetaTestersRemoveCommand(d),
+		newBetaTestersAddGroupsCommand(d),
+		newBetaTestersRemoveGroupsCommand(d),
+		newBetaTestersAddBuildsCommand(d),
+		newBetaTestersRemoveBuildsCommand(d),
+		newBetaTestersRemoveAppsCommand(d),
+		newBetaTestersRelationshipsCommand(d),
+		newBetaTestersAppsCommand(d),
+		newBetaTestersBetaGroupsCommand(d),
+		newBetaTestersBuildsCommand(d),
+		newBetaTestersMetricsCommand(d),
+		newBetaTestersInviteCommand(d),
+	)
 }
 
 // betaTesterSortValues lists the sort expressions GET /v1/betaTesters accepts.

@@ -15,9 +15,7 @@ import (
 
 // newTestFlightReviewCommand returns the testflight review command with subcommands.
 func newTestFlightReviewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("review", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "review",
 		ShortUsage: "asc testflight review <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight beta app review details.",
@@ -30,19 +28,13 @@ Examples:
   asc testflight review app view --id "DETAIL_ID"
   asc testflight review submissions list --build-id "BUILD_ID"
   asc testflight review submissions view --id "SUBMISSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightReviewGetCommand(d),
-			newTestFlightReviewAppCommand(d),
-			newTestFlightReviewUpdateCommand(d),
-			newTestFlightReviewSubmitCommand(d),
-			newTestFlightReviewSubmissionsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightReviewGetCommand(d),
+		newTestFlightReviewAppCommand(d),
+		newTestFlightReviewUpdateCommand(d),
+		newTestFlightReviewSubmitCommand(d),
+		newTestFlightReviewSubmissionsCommand(d),
+	)
 }
 
 // newTestFlightReviewGetCommand retrieves beta app review details for an app.
@@ -258,9 +250,7 @@ Examples:
 
 // newTestFlightReviewAppCommand returns the review app command group.
 func newTestFlightReviewAppCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app",
 		ShortUsage: "asc testflight review app <subcommand> [flags]",
 		ShortHelp:  "View the app for a beta app review detail.",
@@ -268,15 +258,9 @@ func newTestFlightReviewAppCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight review app view --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightReviewAppGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightReviewAppGetCommand(d),
+	)
 }
 
 // newTestFlightReviewAppGetCommand retrieves the app for a beta app review detail.
@@ -302,9 +286,7 @@ Examples:
 
 // newTestFlightReviewSubmissionsCommand returns the review submissions command group.
 func newTestFlightReviewSubmissionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("submissions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "submissions",
 		ShortUsage: "asc testflight review submissions <subcommand> [flags]",
 		ShortHelp:  "View beta app review submissions.",
@@ -314,17 +296,11 @@ Examples:
   asc testflight review submissions view --id "SUBMISSION_ID"
   asc testflight review submissions build --id "SUBMISSION_ID"
   asc testflight review submissions list --build-id "BUILD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightReviewSubmissionsListCommand(d),
-			newTestFlightReviewSubmissionsGetCommand(d),
-			newTestFlightReviewSubmissionsBuildCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightReviewSubmissionsListCommand(d),
+		newTestFlightReviewSubmissionsGetCommand(d),
+		newTestFlightReviewSubmissionsBuildCommand(d),
+	)
 }
 
 // newTestFlightReviewSubmissionsListCommand lists beta app review submissions.
@@ -524,9 +500,7 @@ Examples:
 
 // newTestFlightBetaDetailsCommand returns the testflight beta-details command with subcommands.
 func newTestFlightBetaDetailsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-details", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-details",
 		ShortUsage: "asc testflight beta-details <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight build beta details.",
@@ -535,17 +509,11 @@ func newTestFlightBetaDetailsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc testflight beta-details view --build-id "BUILD_ID"
   asc testflight beta-details update --id "DETAIL_ID" --auto-notify`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightBetaDetailsGetCommand(d),
-			newTestFlightBetaDetailsBuildCommand(d),
-			newTestFlightBetaDetailsUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightBetaDetailsGetCommand(d),
+		newTestFlightBetaDetailsBuildCommand(d),
+		newTestFlightBetaDetailsUpdateCommand(d),
+	)
 }
 
 // newTestFlightBetaDetailsGetCommand retrieves build beta details for a build.
@@ -607,9 +575,7 @@ Examples:
 
 // newTestFlightBetaDetailsBuildCommand returns the beta-details build command group.
 func newTestFlightBetaDetailsBuildCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("build", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "build",
 		ShortUsage: "asc testflight beta-details build <subcommand> [flags]",
 		ShortHelp:  "View the build for a build beta detail.",
@@ -617,15 +583,9 @@ func newTestFlightBetaDetailsBuildCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc testflight beta-details build view --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightBetaDetailsBuildGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightBetaDetailsBuildGetCommand(d),
+	)
 }
 
 // newTestFlightBetaDetailsBuildGetCommand retrieves the build for a build beta detail.
@@ -712,9 +672,7 @@ External distribution is managed through group assignment:
 
 // newTestFlightRecruitmentCommand returns the testflight recruitment command with subcommands.
 func newTestFlightRecruitmentCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("recruitment", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "recruitment",
 		ShortUsage: "asc testflight recruitment <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight recruitment criteria.",
@@ -723,17 +681,11 @@ func newTestFlightRecruitmentCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc testflight recruitment options
   asc testflight recruitment set --group "GROUP_ID" --os-version-filter "IPHONE=26,IPAD=26"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightRecruitmentOptionsCommand(d),
-			newTestFlightRecruitmentSetCommand(d),
-			newTestFlightRecruitmentDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightRecruitmentOptionsCommand(d),
+		newTestFlightRecruitmentSetCommand(d),
+		newTestFlightRecruitmentDeleteCommand(d),
+	)
 }
 
 // newTestFlightRecruitmentDeleteCommand deletes recruitment criteria by ID.
@@ -991,9 +943,7 @@ func betaRecruitmentDeviceFamilyList() []string {
 
 // newTestFlightMetricsCommand returns the testflight metrics command with subcommands.
 func newTestFlightMetricsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metrics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metrics",
 		ShortUsage: "asc testflight metrics <subcommand> [flags]",
 		ShortHelp:  "Fetch TestFlight metrics.",
@@ -1003,17 +953,11 @@ Examples:
   asc testflight metrics public-link --group "GROUP_ID"
   asc testflight metrics testers --group "GROUP_ID"
   asc testflight metrics beta-tester-usages --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightMetricsPublicLinkCommand(d),
-			newTestFlightMetricsTestersCommand(d),
-			newTestFlightMetricsBetaTesterUsagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightMetricsPublicLinkCommand(d),
+		newTestFlightMetricsTestersCommand(d),
+		newTestFlightMetricsBetaTesterUsagesCommand(d),
+	)
 }
 
 // newTestFlightMetricsPublicLinkCommand fetches public link usage metrics.

@@ -18,9 +18,7 @@ const noGameCenterDetailWarning = `Warning: no Game Center detail exists for thi
 
 // NewGameCenterCommand returns the game-center command group.
 func NewGameCenterCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("game-center", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "game-center",
 		ShortUsage: "asc game-center <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center resources in App Store Connect.",
@@ -42,24 +40,18 @@ Examples:
   asc game-center details list --app "APP_ID"
   asc game-center details achievements-v2 list --id "DETAILS_ID"
   asc game-center matchmaking queues list`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAchievementsCommand(d),
-			newGameCenterLeaderboardsCommand(d),
-			newGameCenterLeaderboardSetsCommand(d),
-			newGameCenterChallengesCommand(d),
-			newGameCenterActivitiesCommand(d),
-			newGameCenterGroupsCommand(d),
-			newGameCenterAppVersionsCommand(d),
-			newGameCenterEnabledVersionsCommand(d),
-			newGameCenterDetailsCommand(d),
-			newGameCenterMatchmakingCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAchievementsCommand(d),
+		newGameCenterLeaderboardsCommand(d),
+		newGameCenterLeaderboardSetsCommand(d),
+		newGameCenterChallengesCommand(d),
+		newGameCenterActivitiesCommand(d),
+		newGameCenterGroupsCommand(d),
+		newGameCenterAppVersionsCommand(d),
+		newGameCenterEnabledVersionsCommand(d),
+		newGameCenterDetailsCommand(d),
+		newGameCenterMatchmakingCommand(d),
+	)
 }
 
 // isValidLeaderboardFormatter checks if the value is a valid leaderboard formatter.

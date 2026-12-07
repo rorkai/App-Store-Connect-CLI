@@ -14,9 +14,7 @@ import (
 
 // newGameCenterLeaderboardSetsCommand returns the leaderboard-sets command group.
 func newGameCenterLeaderboardSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-sets",
 		ShortUsage: "asc game-center leaderboard-sets <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard sets.",
@@ -40,33 +38,25 @@ Examples:
   asc game-center leaderboard-sets localizations image view --id "LOC_ID"
   asc game-center leaderboard-sets images upload --localization-id "LOC_ID" --file path/to/image.png
   asc game-center leaderboard-sets images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetsListCommand(d),
-			newGameCenterLeaderboardSetsGetCommand(d),
-			newGameCenterLeaderboardSetGroupLeaderboardSetCommand(d),
-			newGameCenterLeaderboardSetsCreateCommand(d),
-			newGameCenterLeaderboardSetsUpdateCommand(d),
-			newGameCenterLeaderboardSetsDeleteCommand(d),
-			newGameCenterLeaderboardSetsV2Command(d),
-			newGameCenterLeaderboardSetMembersCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsCommand(d),
-			newGameCenterLeaderboardSetReleasesCommand(d),
-			newGameCenterLeaderboardSetImagesCommand(d),
-			newGameCenterLeaderboardSetLocalizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetsListCommand(d),
+		newGameCenterLeaderboardSetsGetCommand(d),
+		newGameCenterLeaderboardSetGroupLeaderboardSetCommand(d),
+		newGameCenterLeaderboardSetsCreateCommand(d),
+		newGameCenterLeaderboardSetsUpdateCommand(d),
+		newGameCenterLeaderboardSetsDeleteCommand(d),
+		newGameCenterLeaderboardSetsV2Command(d),
+		newGameCenterLeaderboardSetMembersCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsCommand(d),
+		newGameCenterLeaderboardSetReleasesCommand(d),
+		newGameCenterLeaderboardSetImagesCommand(d),
+		newGameCenterLeaderboardSetLocalizationsCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetLocalizationsCommand returns the localizations command group.
 func newGameCenterLeaderboardSetLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc game-center leaderboard-sets localizations <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard set localizations.",
@@ -79,20 +69,14 @@ Examples:
   asc game-center leaderboard-sets localizations update --id "LOC_ID" --name "New Name"
   asc game-center leaderboard-sets localizations delete --id "LOC_ID" --confirm
   asc game-center leaderboard-sets localizations image view --id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetLocalizationsListCommand(d),
-			newGameCenterLeaderboardSetLocalizationsGetCommand(d),
-			newGameCenterLeaderboardSetLocalizationsCreateCommand(d),
-			newGameCenterLeaderboardSetLocalizationsUpdateCommand(d),
-			newGameCenterLeaderboardSetLocalizationsDeleteCommand(d),
-			newGameCenterLeaderboardSetLocalizationImageCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetLocalizationsListCommand(d),
+		newGameCenterLeaderboardSetLocalizationsGetCommand(d),
+		newGameCenterLeaderboardSetLocalizationsCreateCommand(d),
+		newGameCenterLeaderboardSetLocalizationsUpdateCommand(d),
+		newGameCenterLeaderboardSetLocalizationsDeleteCommand(d),
+		newGameCenterLeaderboardSetLocalizationImageCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetLocalizationsListCommand returns the localizations list subcommand.
@@ -396,9 +380,7 @@ Examples:
 
 // newGameCenterLeaderboardSetReleasesCommand returns the leaderboard-sets releases command group.
 func newGameCenterLeaderboardSetReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "releases",
 		ShortUsage: "asc game-center leaderboard-sets releases <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard set releases.",
@@ -410,17 +392,11 @@ Examples:
   asc game-center leaderboard-sets releases list --set-id "SET_ID"
   asc game-center leaderboard-sets releases create --app "APP_ID" --set-id "SET_ID"
   asc game-center leaderboard-sets releases delete --id "RELEASE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetReleasesListCommand(d),
-			newGameCenterLeaderboardSetReleasesCreateCommand(d),
-			newGameCenterLeaderboardSetReleasesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetReleasesListCommand(d),
+		newGameCenterLeaderboardSetReleasesCreateCommand(d),
+		newGameCenterLeaderboardSetReleasesDeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetReleasesListCommand returns the leaderboard-sets releases list subcommand.
@@ -530,9 +506,7 @@ Examples:
 
 // newGameCenterLeaderboardSetGroupLeaderboardSetCommand returns the group leaderboard set command group.
 func newGameCenterLeaderboardSetGroupLeaderboardSetCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("group-leaderboard-set", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "group-leaderboard-set",
 		ShortUsage: "asc game-center leaderboard-sets group-leaderboard-set view --id \"SET_ID\"",
 		ShortHelp:  "Get the group leaderboard set for a leaderboard set.",
@@ -540,15 +514,9 @@ func newGameCenterLeaderboardSetGroupLeaderboardSetCommand(d *shared.Deps) *ffcl
 
 Examples:
   asc game-center leaderboard-sets group-leaderboard-set view --id "SET_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetGroupLeaderboardSetGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetGroupLeaderboardSetGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetGroupLeaderboardSetGetCommand returns the group leaderboard set get subcommand.
@@ -573,9 +541,7 @@ Examples:
 
 // newGameCenterLeaderboardSetLocalizationImageCommand returns the localization image command group.
 func newGameCenterLeaderboardSetLocalizationImageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("image", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "image",
 		ShortUsage: "asc game-center leaderboard-sets localizations image view --id \"LOC_ID\"",
 		ShortHelp:  "Get the image for a leaderboard set localization.",
@@ -583,15 +549,9 @@ func newGameCenterLeaderboardSetLocalizationImageCommand(d *shared.Deps) *ffcli.
 
 Examples:
   asc game-center leaderboard-sets localizations image view --id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetLocalizationImageGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetLocalizationImageGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetLocalizationImageGetCommand returns the localization image get subcommand.
@@ -616,9 +576,7 @@ Examples:
 
 // newGameCenterLeaderboardSetMemberLocalizationsCommand returns the member localizations command group.
 func newGameCenterLeaderboardSetMemberLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("member-localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "member-localizations",
 		ShortUsage: "asc game-center leaderboard-sets member-localizations <subcommand> [flags]",
 		ShortHelp:  "Manage leaderboard set member localizations.",
@@ -632,21 +590,15 @@ Examples:
   asc game-center leaderboard-sets member-localizations delete --id "LOCALIZATION_ID" --confirm
   asc game-center leaderboard-sets member-localizations leaderboard view --id "LOCALIZATION_ID"
   asc game-center leaderboard-sets member-localizations leaderboard-set view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetMemberLocalizationsListCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsGetCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsCreateCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsUpdateCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsDeleteCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsLeaderboardCommand(d),
-			newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetMemberLocalizationsListCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsGetCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsCreateCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsUpdateCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsDeleteCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsLeaderboardCommand(d),
+		newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetMemberLocalizationsListCommand returns the member localizations list subcommand.
@@ -834,9 +786,7 @@ Examples:
 
 // newGameCenterLeaderboardSetMemberLocalizationsLeaderboardCommand returns the member localization leaderboard command group.
 func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard",
 		ShortUsage: "asc game-center leaderboard-sets member-localizations leaderboard view --id \"LOCALIZATION_ID\"",
 		ShortHelp:  "Get the leaderboard for a member localization.",
@@ -844,15 +794,9 @@ func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardCommand(d *shared.
 
 Examples:
   asc game-center leaderboard-sets member-localizations leaderboard view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetMemberLocalizationsLeaderboardGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetMemberLocalizationsLeaderboardGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetMemberLocalizationsLeaderboardGetCommand returns the member localization leaderboard get subcommand.
@@ -877,9 +821,7 @@ Examples:
 
 // newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetCommand returns the member localization leaderboard set command group.
 func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-set", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-set",
 		ShortUsage: "asc game-center leaderboard-sets member-localizations leaderboard-set view --id \"LOCALIZATION_ID\"",
 		ShortHelp:  "Get the leaderboard set for a member localization.",
@@ -887,15 +829,9 @@ func newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetCommand(d *shar
 
 Examples:
   asc game-center leaderboard-sets member-localizations leaderboard-set view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetMemberLocalizationsLeaderboardSetGetCommand returns the member localization leaderboard set get subcommand.

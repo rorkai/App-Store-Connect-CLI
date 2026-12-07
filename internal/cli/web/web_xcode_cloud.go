@@ -17,12 +17,11 @@ import (
 var newCIClientFn = webcore.NewCIClient
 
 func newWebXcodeCloudCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "xcode-cloud",
-		ShortUsage: "asc web xcode-cloud <subcommand> [flags]",
-		ShortHelp:  "Xcode Cloud usage and workflow management.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud",
+		Name:        "xcode-cloud",
+		ShortUsage:  "asc web xcode-cloud <subcommand> [flags]",
+		ShortHelp:   "Xcode Cloud usage and workflow management.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Query Xcode Cloud compute usage (plan quota, monthly/daily breakdowns, products)
@@ -52,47 +51,34 @@ Examples:
   asc web xcode-cloud settings version-aliases create --product-id "UUID" --type xcode_version --name "Stable" --build "latest:stable" --confirm --apple-id "user@example.com"
   asc web xcode-cloud settings version-aliases update --product-id "UUID" --id "ALIAS_UUID" --name "Stable" --confirm --apple-id "user@example.com"
   asc web xcode-cloud settings version-aliases delete --product-id "UUID" --id "ALIAS_UUID" --confirm --apple-id "user@example.com"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudUsageCommand(d),
-			webXcodeCloudProductsCommand(d),
-			webXcodeCloudWorkflowsCommand(d),
-			webXcodeCloudEnvVarsCommand(d),
-			webXcodeCloudNextBuildNumberCommand(d),
-			webXcodeCloudScmCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		webXcodeCloudUsageCommand(d),
+		webXcodeCloudProductsCommand(d),
+		webXcodeCloudWorkflowsCommand(d),
+		webXcodeCloudEnvVarsCommand(d),
+		webXcodeCloudNextBuildNumberCommand(d),
+		webXcodeCloudScmCommand(d),
+	)
 }
 
 func webXcodeCloudUsageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud usage", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "usage",
-		ShortUsage: "asc web xcode-cloud usage <subcommand> [flags]",
-		ShortHelp:  "Xcode Cloud usage queries.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud usage",
+		Name:        "usage",
+		ShortUsage:  "asc web xcode-cloud usage <subcommand> [flags]",
+		ShortHelp:   "Xcode Cloud usage queries.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Query Xcode Cloud compute usage: plan summary, monthly history, daily breakdown, per-workflow usage.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudUsageSummaryCommand(d),
-			webXcodeCloudUsageAlertCommand(d),
-			webXcodeCloudUsageMonthsCommand(d),
-			webXcodeCloudUsageDaysCommand(d),
-			webXcodeCloudUsageWorkflowsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		webXcodeCloudUsageSummaryCommand(d),
+		webXcodeCloudUsageAlertCommand(d),
+		webXcodeCloudUsageMonthsCommand(d),
+		webXcodeCloudUsageDaysCommand(d),
+		webXcodeCloudUsageWorkflowsCommand(d),
+	)
 }
 
 func webXcodeCloudUsageSummaryCommand(d *shared.Deps) *ffcli.Command {

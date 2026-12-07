@@ -15,9 +15,7 @@ import (
 // NewPromotedPurchasesCommand returns the promoted purchases command with
 // subcommands built on d.
 func NewPromotedPurchasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("promoted-purchases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "promoted-purchases",
 		ShortUsage: "asc promoted-purchases <subcommand> [flags]",
 		ShortHelp:  "Manage promoted purchases for subscriptions and in-app purchases.",
@@ -30,20 +28,14 @@ Examples:
   asc promoted-purchases update --promoted-purchase-id "PROMO_ID" --enabled false
   asc promoted-purchases delete --promoted-purchase-id "PROMO_ID" --confirm
   asc promoted-purchases link --app "APP_ID" --promoted-purchase-id "PROMO_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPromotedPurchasesListCommand(d),
-			newPromotedPurchasesGetCommand(d),
-			newPromotedPurchasesCreateCommand(d),
-			newPromotedPurchasesUpdateCommand(d),
-			newPromotedPurchasesDeleteCommand(d),
-			newPromotedPurchasesLinkCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPromotedPurchasesListCommand(d),
+		newPromotedPurchasesGetCommand(d),
+		newPromotedPurchasesCreateCommand(d),
+		newPromotedPurchasesUpdateCommand(d),
+		newPromotedPurchasesDeleteCommand(d),
+		newPromotedPurchasesLinkCommand(d),
+	)
 }
 
 // newPromotedPurchasesListCommand returns the promoted purchases list subcommand.

@@ -13,29 +13,23 @@ import (
 
 // newWebBusinessCommand returns App Store Connect Business web-session workflows.
 func newWebBusinessCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web business",
 		Name:        "business",
 		ShortUsage:  "asc web business <subcommand> [flags]",
 		ShortHelp:   "Manage App Store Connect Business agreements and trader status.",
-		FlagSet:     d.NewFlagSet("web business", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebBusinessAgreementsCommand(d), newWebBusinessDSACommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebBusinessAgreementsCommand(d), newWebBusinessDSACommand(d))
 }
 
 // newWebBusinessAgreementsCommand returns Business contract workflows, separate
 // from Apple Developer Program licenses under web agreements.
 func newWebBusinessAgreementsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web business agreements",
 		Name:        "agreements",
 		ShortUsage:  "asc web business agreements <subcommand> [flags]",
 		ShortHelp:   "Inspect and accept App Store Connect Business agreements.",
-		FlagSet:     d.NewFlagSet("web business agreements", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebBusinessAgreementsListCommand(d), newWebBusinessAgreementsAcceptCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebBusinessAgreementsListCommand(d), newWebBusinessAgreementsAcceptCommand(d))
 }
 
 // newWebBusinessAgreementsAcceptCommand accepts one explicitly selected update.

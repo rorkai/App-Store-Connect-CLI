@@ -2,7 +2,6 @@ package iap
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newIAPAvailabilitiesCommand returns the canonical pricing availabilities command group.
 func newIAPAvailabilitiesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("availabilities", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "availabilities",
 		ShortUsage: "asc iap pricing availabilities <subcommand> [flags]",
 		ShortHelp:  "Inspect in-app purchase availability records.",
@@ -23,16 +20,10 @@ func newIAPAvailabilitiesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap pricing availabilities view --id "AVAILABILITY_ID"
   asc iap pricing availabilities available-territories --id "AVAILABILITY_ID" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPAvailabilitiesGetCommand(d),
-			newIAPAvailabilitiesAvailableTerritoriesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPAvailabilitiesGetCommand(d),
+		newIAPAvailabilitiesAvailableTerritoriesCommand(d),
+	)
 }
 
 // newIAPAvailabilitiesGetCommand returns the availability get subcommand.

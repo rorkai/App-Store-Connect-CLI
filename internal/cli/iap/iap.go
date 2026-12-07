@@ -50,9 +50,7 @@ var iapListSortValues = []string{"name", "-name", "inAppPurchaseType", "-inAppPu
 
 // NewIAPCommand returns the in-app purchases command group.
 func NewIAPCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("iap", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "iap",
 		ShortUsage: "asc iap <subcommand> [flags]",
 		ShortHelp:  "Manage in-app purchases in App Store Connect.",
@@ -73,27 +71,21 @@ Examples:
   asc iap pricing availability set --iap-id "IAP_ID" --territories "US,Canada"
   asc iap offer-codes create --iap-id "IAP_ID" --name "SPRING" --prices "USA:PRICE_POINT_ID"
   asc iap promoted-purchases create --app "APP_ID" --product-id "IAP_ID" --visible-for-all-users true`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPListCommand(d),
-			newIAPVersionsCommand(d),
-			newIAPPricingCommand(d),
-			newIAPGetCommand(d),
-			newIAPCreateCommand(d),
-			newIAPImportCommand(d),
-			newIAPSetupCommand(d),
-			newIAPUpdateCommand(d),
-			newIAPDeleteCommand(d),
-			newIAPReviewScreenshotsCommand(d),
-			newIAPPromotedPurchasesCommand(d),
-			newIAPContentCommand(d),
-			newIAPOfferCodesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPListCommand(d),
+		newIAPVersionsCommand(d),
+		newIAPPricingCommand(d),
+		newIAPGetCommand(d),
+		newIAPCreateCommand(d),
+		newIAPImportCommand(d),
+		newIAPSetupCommand(d),
+		newIAPUpdateCommand(d),
+		newIAPDeleteCommand(d),
+		newIAPReviewScreenshotsCommand(d),
+		newIAPPromotedPurchasesCommand(d),
+		newIAPContentCommand(d),
+		newIAPOfferCodesCommand(d),
+	)
 }
 
 // newIAPListCommand returns the iap list subcommand.

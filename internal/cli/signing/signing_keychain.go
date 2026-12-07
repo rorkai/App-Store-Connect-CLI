@@ -54,27 +54,20 @@ var (
 )
 
 func newSigningKeychainCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("keychain", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "keychain",
 		ShortUsage: "asc signing keychain <subcommand> [flags]",
 		ShortHelp:  "Manage dedicated local signing keychains.",
 		LongHelp:   "Manage dedicated local signing keychains without changing the default keychain.",
-		FlagSet:    fs,
-		UsageFunc:  d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSigningKeychainListCommand(d),
-			newSigningKeychainInstallCommand(d),
-			newSigningKeychainUnlockCommand(d),
-			newSigningKeychainLockCommand(d),
-			newSigningKeychainSetTimeoutCommand(d),
-			newSigningKeychainSetPartitionListCommand(d),
-			newSigningKeychainDeleteCommand(d),
-		},
-		Exec: func(context.Context, []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSigningKeychainListCommand(d),
+		newSigningKeychainInstallCommand(d),
+		newSigningKeychainUnlockCommand(d),
+		newSigningKeychainLockCommand(d),
+		newSigningKeychainSetTimeoutCommand(d),
+		newSigningKeychainSetPartitionListCommand(d),
+		newSigningKeychainDeleteCommand(d),
+	)
 }
 
 func newSigningKeychainInstallCommand(d *shared.Deps) *ffcli.Command {

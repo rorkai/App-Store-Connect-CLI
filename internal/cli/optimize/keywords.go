@@ -3,7 +3,6 @@ package optimize
 import (
 	"context"
 	"errors"
-	"flag"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,8 +42,7 @@ func newKeywordsItunesClient(d *shared.Deps) *itunes.Client {
 
 // newKeywordsCommand returns the keyword evaluation group.
 func newKeywordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("keywords", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "keywords",
 		ShortUsage: "asc optimize keywords <subcommand> [flags]",
 		ShortHelp:  "Evaluate App Store keyword candidates.",
@@ -58,13 +56,7 @@ reported instead of replaced.
 
 Typical loop: discover official candidates, score them to decide which are
 worth pursuing, then rank the ones that were adopted.`,
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newKeywordsRankCommand(d), newKeywordsScoreCommand(d), newKeywordsDiscoverCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	}, newKeywordsRankCommand(d), newKeywordsScoreCommand(d), newKeywordsDiscoverCommand(d))
 }
 
 // normalizeKeywordList splits a comma-separated keyword flag into canonical

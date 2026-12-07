@@ -13,9 +13,7 @@ import (
 
 // NewCategoriesCommand returns the categories command with subcommands.
 func NewCategoriesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("categories", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "categories",
 		ShortUsage: "asc categories <subcommand> [flags]",
 		ShortHelp:  "Manage App Store categories.",
@@ -27,19 +25,13 @@ Examples:
   asc categories parent --category-id "GAMES"
   asc categories subcategories --category-id "GAMES"
   asc categories set --app APP_ID --primary GAMES`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCategoriesListCommand(d),
-			newCategoriesGetCommand(d),
-			newCategoriesParentCommand(d),
-			newCategoriesSubcategoriesCommand(d),
-			newCategoriesSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCategoriesListCommand(d),
+		newCategoriesGetCommand(d),
+		newCategoriesParentCommand(d),
+		newCategoriesSubcategoriesCommand(d),
+		newCategoriesSetCommand(d),
+	)
 }
 
 // newCategoriesListCommand returns the categories list subcommand.

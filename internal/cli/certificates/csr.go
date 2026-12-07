@@ -52,9 +52,7 @@ type csrGenerateOptions struct {
 
 // CertificatesCSRCommand returns the certificates csr command group.
 func newCertificatesCSRCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("csr", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "csr",
 		ShortUsage: "asc certificates csr <subcommand> [flags]",
 		ShortHelp:  "Generate certificate signing requests (CSR).",
@@ -63,15 +61,9 @@ func newCertificatesCSRCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc certificates csr generate --key-out "./signing/cert.key" --csr-out "./signing/cert.csr"
   asc certificates csr generate --common-name "ASC Signing" --key-out "./signing/cert.key" --csr-out "./signing/cert.csr"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCertificatesCSRGenerateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCertificatesCSRGenerateCommand(d),
+	)
 }
 
 // CertificatesCSRGenerateCommand returns the certificates csr generate subcommand.

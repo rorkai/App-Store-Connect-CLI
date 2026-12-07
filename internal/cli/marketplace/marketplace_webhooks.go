@@ -14,9 +14,7 @@ import (
 
 // newMarketplaceWebhooksCommand returns the marketplace webhooks command group.
 func newMarketplaceWebhooksCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("webhooks", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "webhooks",
 		ShortUsage: "asc marketplace webhooks <subcommand> [flags]",
 		ShortHelp:  "Manage marketplace webhooks.",
@@ -25,19 +23,13 @@ func newMarketplaceWebhooksCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc marketplace webhooks list
   asc marketplace webhooks view --webhook-id "WEBHOOK_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMarketplaceWebhooksListCommand(d),
-			newMarketplaceWebhooksGetCommand(d),
-			newMarketplaceWebhooksCreateCommand(d),
-			newMarketplaceWebhooksUpdateCommand(d),
-			newMarketplaceWebhooksDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMarketplaceWebhooksListCommand(d),
+		newMarketplaceWebhooksGetCommand(d),
+		newMarketplaceWebhooksCreateCommand(d),
+		newMarketplaceWebhooksUpdateCommand(d),
+		newMarketplaceWebhooksDeleteCommand(d),
+	)
 }
 
 // newMarketplaceWebhooksListCommand returns the webhooks list subcommand.

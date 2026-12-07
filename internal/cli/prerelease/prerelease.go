@@ -15,9 +15,7 @@ import (
 // NewPreReleaseVersionsCommand returns the pre-release-versions command built
 // on d.
 func NewPreReleaseVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pre-release-versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "pre-release-versions",
 		ShortUsage: "asc pre-release-versions <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight pre-release versions.",
@@ -26,19 +24,13 @@ func NewPreReleaseVersionsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pre-release-versions list --app "APP_ID"
   asc pre-release-versions relationships view --id "PR_ID" --type "app"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPreReleaseVersionsListCommand(d),
-			newPreReleaseVersionsGetCommand(d),
-			newPreReleaseVersionsAppCommand(d),
-			newPreReleaseVersionsBuildsCommand(d),
-			newPreReleaseVersionsRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPreReleaseVersionsListCommand(d),
+		newPreReleaseVersionsGetCommand(d),
+		newPreReleaseVersionsAppCommand(d),
+		newPreReleaseVersionsBuildsCommand(d),
+		newPreReleaseVersionsRelationshipsCommand(d),
+	)
 }
 
 // newPreReleaseVersionsListCommand returns the pre-release versions list subcommand built on d.

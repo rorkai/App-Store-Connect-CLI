@@ -14,9 +14,7 @@ import (
 
 // NewOfferCodeCustomCodesCommand returns the custom codes command group built on d.
 func NewOfferCodeCustomCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("custom-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "custom-codes",
 		ShortUsage: "asc offer-codes custom-codes <subcommand> [flags]",
 		ShortHelp:  "Manage custom offer codes.",
@@ -27,18 +25,12 @@ Examples:
   asc offer-codes custom-codes view --custom-code-id "CUSTOM_CODE_ID"
   asc offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --code "SPRING2026" --quantity 500
   asc offer-codes custom-codes update --custom-code-id "CUSTOM_CODE_ID" --active false`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newOfferCodeCustomCodesListCommand(d),
-			newOfferCodeCustomCodesGetCommand(d),
-			newOfferCodeCustomCodesCreateCommand(d),
-			newOfferCodeCustomCodesUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newOfferCodeCustomCodesListCommand(d),
+		newOfferCodeCustomCodesGetCommand(d),
+		newOfferCodeCustomCodesCreateCommand(d),
+		newOfferCodeCustomCodesUpdateCommand(d),
+	)
 }
 
 // newOfferCodeCustomCodesListCommand returns the custom codes list subcommand.

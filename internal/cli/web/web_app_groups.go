@@ -48,11 +48,11 @@ that contain that App ID. Regenerate affected profiles before the next signed bu
 
 // newWebAppGroupsCommand returns the Developer Portal App Groups command group.
 func newWebAppGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web app-groups", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "app-groups",
-		ShortUsage: "asc web app-groups <subcommand> [flags]",
-		ShortHelp:  "Manage App Groups via Developer Portal web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web app-groups",
+		Name:        "app-groups",
+		ShortUsage:  "asc web app-groups <subcommand> [flags]",
+		ShortHelp:   "Manage App Groups via Developer Portal web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 List, register, assign, unassign, reconcile, and delete App Groups through Apple
@@ -66,20 +66,14 @@ Examples:
   asc web app-groups unassign --group-id "GROUP_RESOURCE_ID" --bundle-id "BUNDLE_RESOURCE_ID" --confirm
   asc web app-groups set --bundle-id "BUNDLE_RESOURCE_ID" --group "GROUP_RESOURCE_ID" --group "OTHER_GROUP_ID" --confirm
   asc web app-groups delete --group-id "GROUP_RESOURCE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppGroupsListCommand(d),
-			newWebAppGroupsCreateCommand(d),
-			newWebAppGroupsAssignCommand(d),
-			newWebAppGroupsUnassignCommand(d),
-			newWebAppGroupsSetCommand(d),
-			newWebAppGroupsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppGroupsListCommand(d),
+		newWebAppGroupsCreateCommand(d),
+		newWebAppGroupsAssignCommand(d),
+		newWebAppGroupsUnassignCommand(d),
+		newWebAppGroupsSetCommand(d),
+		newWebAppGroupsDeleteCommand(d),
+	)
 }
 
 // newWebAppGroupsListCommand lists App Groups for the selected Developer Portal team.

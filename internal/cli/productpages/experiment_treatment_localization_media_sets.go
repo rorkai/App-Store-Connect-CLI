@@ -18,9 +18,7 @@ const treatmentScreenshotSetsListCommand = "asc product-pages experiments treatm
 
 // newExperimentTreatmentLocalizationPreviewSetsCommand returns the preview sets command group.
 func newExperimentTreatmentLocalizationPreviewSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("preview-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "preview-sets",
 		ShortUsage: "asc product-pages experiments treatments localizations preview-sets <subcommand> [flags]",
 		ShortHelp:  "Manage preview sets for a treatment localization.",
@@ -29,16 +27,10 @@ func newExperimentTreatmentLocalizationPreviewSetsCommand(d *shared.Deps) *ffcli
 Examples:
   asc product-pages experiments treatments localizations preview-sets list --localization-id "LOCALIZATION_ID"
   asc product-pages experiments treatments localizations preview-sets upload --localization-id "LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newExperimentTreatmentLocalizationPreviewSetsListCommand(d),
-			newExperimentTreatmentLocalizationPreviewSetsUploadCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newExperimentTreatmentLocalizationPreviewSetsListCommand(d),
+		newExperimentTreatmentLocalizationPreviewSetsUploadCommand(d),
+	)
 }
 
 // newExperimentTreatmentLocalizationPreviewSetsListCommand returns the preview sets list subcommand.
@@ -112,9 +104,7 @@ Examples:
 
 // newExperimentTreatmentLocalizationScreenshotSetsCommand returns the screenshot sets command group.
 func newExperimentTreatmentLocalizationScreenshotSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("screenshot-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "screenshot-sets",
 		ShortUsage: "asc product-pages experiments treatments localizations screenshot-sets <subcommand> [flags]",
 		ShortHelp:  "Manage screenshot sets for a treatment localization.",
@@ -124,17 +114,11 @@ Examples:
   asc product-pages experiments treatments localizations screenshot-sets list --localization-id "LOCALIZATION_ID"
   asc product-pages experiments treatments localizations screenshot-sets upload --localization-id "LOCALIZATION_ID" --path "./screenshots" --device-type "IPHONE_65"
   asc product-pages experiments treatments localizations screenshot-sets sync --localization-id "LOCALIZATION_ID" --path "./screenshots" --device-type "IPHONE_65" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newExperimentTreatmentLocalizationScreenshotSetsListCommand(d),
-			newExperimentTreatmentLocalizationScreenshotSetsUploadCommand(d),
-			newExperimentTreatmentLocalizationScreenshotSetsSyncCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newExperimentTreatmentLocalizationScreenshotSetsListCommand(d),
+		newExperimentTreatmentLocalizationScreenshotSetsUploadCommand(d),
+		newExperimentTreatmentLocalizationScreenshotSetsSyncCommand(d),
+	)
 }
 
 // newExperimentTreatmentLocalizationScreenshotSetsListCommand returns the screenshot sets list subcommand.

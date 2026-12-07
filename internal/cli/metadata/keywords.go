@@ -1,9 +1,7 @@
 package metadata
 
 import (
-	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,9 +53,7 @@ type metadataKeywordFieldDetails struct {
 
 // newMetadataKeywordsCommand returns the canonical metadata keywords subtree.
 func newMetadataKeywordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("keywords", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "keywords",
 		ShortUsage: "asc metadata keywords <subcommand> [flags]",
 		ShortHelp:  "Manage canonical version-localization keyword metadata.",
@@ -85,22 +81,16 @@ Examples:
   asc metadata keywords apply --app "APP_ID" --version "1.2.3" --dir "./metadata" --confirm
   asc metadata keywords push --version-id "VERSION_ID" --input "./keywords.json"
   asc metadata keywords sync --app "APP_ID" --version "1.2.3" --dir "./metadata" --input "./keywords.json" --format json --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMetadataKeywordsImportCommand(d),
-			newMetadataKeywordsAuditCommand(d),
-			newMetadataKeywordsPlanCommand(d),
-			newMetadataKeywordsDiffCommand(d),
-			newMetadataKeywordsLocalizeCommand(d),
-			newMetadataKeywordsApplyCommand(d),
-			newMetadataKeywordsPushCommand(d),
-			newMetadataKeywordsSyncCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMetadataKeywordsImportCommand(d),
+		newMetadataKeywordsAuditCommand(d),
+		newMetadataKeywordsPlanCommand(d),
+		newMetadataKeywordsDiffCommand(d),
+		newMetadataKeywordsLocalizeCommand(d),
+		newMetadataKeywordsApplyCommand(d),
+		newMetadataKeywordsPushCommand(d),
+		newMetadataKeywordsSyncCommand(d),
+	)
 }
 
 func validateMetadataKeywordDirVersion(d *shared.Deps, dir string, version string) (string, string, error) {

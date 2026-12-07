@@ -1,9 +1,6 @@
 package release
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -11,9 +8,7 @@ import (
 
 // NewReleaseCommand returns the top-level release command group.
 func NewReleaseCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("release", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "release",
 		ShortUsage: "asc release <subcommand> [flags]",
 		ShortHelp:  "Run high-level App Store release workflows.",
@@ -44,13 +39,7 @@ For lower-level submission lifecycle control, use:
 Examples:
   asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --dry-run
   asc release stage --app "APP_ID" --version "2.4.0" --build-id "BUILD_ID" --copy-metadata-from "2.3.2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newReleaseStageCommand(d),
-		},
-		Exec: func(context.Context, []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newReleaseStageCommand(d),
+	)
 }

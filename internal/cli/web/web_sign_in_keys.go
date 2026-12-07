@@ -21,10 +21,12 @@ import (
 )
 
 func newWebSignInKeysCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
-		Name: "sign-in-keys", ShortUsage: "asc web sign-in-keys <subcommand> [flags]", ShortHelp: "Create and download Sign in with Apple keys through Developer Portal.", FlagSet: d.NewFlagSet("web sign-in-keys", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebSignInKeysListCommand(d), newWebSignInKeysViewCommand(d), newWebSignInKeysCreateCommand(d), newWebSignInKeysDownloadCommand(d), webDeveloperKeyRevokeCommand(d, signInKeyKind)}, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web sign-in-keys",
+		Name:        "sign-in-keys",
+		ShortUsage:  "asc web sign-in-keys <subcommand> [flags]",
+		ShortHelp:   "Create and download Sign in with Apple keys through Developer Portal.",
+	}, newWebSignInKeysListCommand(d), newWebSignInKeysViewCommand(d), newWebSignInKeysCreateCommand(d), newWebSignInKeysDownloadCommand(d), webDeveloperKeyRevokeCommand(d, signInKeyKind))
 }
 
 func newWebSignInKeysListCommand(d *shared.Deps) *ffcli.Command {
@@ -167,10 +169,13 @@ func newWebSignInKeysDownloadCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func newWebPushKeysCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
-		Name: "push-keys", ShortUsage: "asc web push-keys <subcommand> [flags]", ShortHelp: "Create and download APNs keys through Developer Portal.", LongHelp: "Creates team-scoped APNs keys for sandbox and production. Inspect existing keys, including APNs keys, with asc web sign-in-keys list.", FlagSet: d.NewFlagSet("web push-keys", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{webDeveloperKeySaveCommand(d, pushKeyKind, true), webDeveloperKeySaveCommand(d, pushKeyKind, false), webDeveloperKeyRevokeCommand(d, pushKeyKind)}, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web push-keys",
+		Name:        "push-keys",
+		ShortUsage:  "asc web push-keys <subcommand> [flags]",
+		ShortHelp:   "Create and download APNs keys through Developer Portal.",
+		LongHelp:    "Creates team-scoped APNs keys for sandbox and production. Inspect existing keys, including APNs keys, with asc web sign-in-keys list.",
+	}, webDeveloperKeySaveCommand(d, pushKeyKind, true), webDeveloperKeySaveCommand(d, pushKeyKind, false), webDeveloperKeyRevokeCommand(d, pushKeyKind))
 }
 
 func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.Command {

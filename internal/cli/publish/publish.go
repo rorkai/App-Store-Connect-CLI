@@ -46,9 +46,7 @@ const (
 
 // NewPublishCommand returns the publish command with subcommands, built on d.
 func NewPublishCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("publish", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "publish",
 		ShortUsage: "asc publish <subcommand> [flags]",
 		ShortHelp:  "High-level publish workflows for TestFlight and App Store.",
@@ -62,16 +60,10 @@ Use:
 Examples:
   asc publish testflight --app APP_ID --ipa app.ipa --group GROUP_ID
   asc publish appstore --app APP_ID --ipa app.ipa --version 1.2.3 --submit --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPublishTestFlightCommand(d),
-			newPublishAppStoreCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPublishTestFlightCommand(d),
+		newPublishAppStoreCommand(d),
+	)
 }
 
 // newPublishTestFlightCommand uploads a build and optionally distributes it to TestFlight groups.

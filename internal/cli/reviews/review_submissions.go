@@ -15,26 +15,19 @@ import (
 )
 
 func newReviewSubmissionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("review submissions", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "submissions",
-		ShortUsage: "asc review submissions <subcommand> [flags]",
-		ShortHelp:  "Manage App Store review submissions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "review submissions",
+		Name:        "submissions",
+		ShortUsage:  "asc review submissions <subcommand> [flags]",
+		ShortHelp:   "Manage App Store review submissions.",
 		LongHelp: `Manage App Store review submissions.
 
 Examples:
   asc review submissions list --app "123456789"
   asc review submissions list --app "123456789" --platform IOS --state READY_FOR_REVIEW`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newReviewSubmissionsNestedListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newReviewSubmissionsNestedListCommand(d),
+	)
 }
 
 // newReviewSubmissionsNestedListCommand exposes the existing list implementation

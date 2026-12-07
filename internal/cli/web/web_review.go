@@ -985,12 +985,11 @@ func downloadAttachmentsForShow(
 
 // newWebReviewCommand returns the detached web review command group.
 func newWebReviewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web review", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "review",
-		ShortUsage: "asc web review <subcommand> [flags]",
-		ShortHelp:  "App-centric review and rejection inspection.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web review",
+		Name:        "review",
+		ShortUsage:  "asc web review <subcommand> [flags]",
+		ShortHelp:   "App-centric review and rejection inspection.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 App-centric review workflows over Apple web-session /iris endpoints.
@@ -1008,22 +1007,16 @@ Subcommands:
   sandbox-entitlements  Manage the App Sandbox Information of a macOS version
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebReviewListCommand(d),
-			newWebReviewShowCommand(d),
-			newWebReviewThreadsCommand(d),
-			newWebReviewReplyCommand(d),
-			newWebReviewDraftsCommand(d),
-			newWebReviewSubscriptionsCommand(d),
-			newWebReviewIAPsCommand(d),
-			newWebReviewSandboxEntitlementsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebReviewListCommand(d),
+		newWebReviewShowCommand(d),
+		newWebReviewThreadsCommand(d),
+		newWebReviewReplyCommand(d),
+		newWebReviewDraftsCommand(d),
+		newWebReviewSubscriptionsCommand(d),
+		newWebReviewIAPsCommand(d),
+		newWebReviewSandboxEntitlementsCommand(d),
+	)
 }
 
 // newWebReviewReplyCommand sends a Resolution Center reply through the

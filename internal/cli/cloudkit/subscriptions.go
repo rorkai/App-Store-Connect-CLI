@@ -26,11 +26,11 @@ is the backend's response body, and stderr names the backend: webServices or
 userToken.`
 
 func subscriptionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit subscriptions", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "subscriptions",
-		ShortUsage: "asc cloudkit subscriptions <subcommand> [flags]",
-		ShortHelp:  "List, view, create and delete CloudKit subscriptions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit subscriptions",
+		Name:        "subscriptions",
+		ShortUsage:  "asc cloudkit subscriptions <subcommand> [flags]",
+		ShortHelp:   "List, view, create and delete CloudKit subscriptions.",
 		LongHelp: `List, view, create and delete CloudKit subscriptions.
 
 A subscription asks CloudKit to send a push notification when records change.
@@ -43,18 +43,12 @@ an app on a device signed in to the Apple Account creates them.
 Examples:
   asc cloudkit subscriptions list --container iCloud.com.example.app --environment development
   asc cloudkit subscriptions create --container iCloud.com.example.app --environment development --type Article --fires-on create,update --alert-body "New article"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			subscriptionsListCommand(d),
-			subscriptionsViewCommand(d),
-			subscriptionsCreateCommand(d),
-			subscriptionsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		subscriptionsListCommand(d),
+		subscriptionsViewCommand(d),
+		subscriptionsCreateCommand(d),
+		subscriptionsDeleteCommand(d),
+	)
 }
 
 // subscriptionFlags are the scope and credential flags of subscription

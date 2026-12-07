@@ -28,12 +28,11 @@ var monthlyCommitmentExcludedTerritories = map[string]struct{}{
 
 // newSubscriptionsPricingMonthlyCommitmentCommand returns the monthly-commitment command group.
 func newSubscriptionsPricingMonthlyCommitmentCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing monthly-commitment", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "monthly-commitment",
-		ShortUsage: "asc subscriptions pricing monthly-commitment <subcommand> [flags]",
-		ShortHelp:  "Manage Monthly with 12-Month Commitment subscription availability.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "pricing monthly-commitment",
+		Name:        "monthly-commitment",
+		ShortUsage:  "asc subscriptions pricing monthly-commitment <subcommand> [flags]",
+		ShortHelp:   "Manage Monthly with 12-Month Commitment subscription availability.",
 		LongHelp: `Manage Monthly with 12-Month Commitment subscription availability.
 
 App Store Connect API 4.4 exposes subscriptionPlanAvailabilities for configuring
@@ -44,17 +43,11 @@ Examples:
   asc subscriptions pricing monthly-commitment enable --subscription-id "SUB_ID" --price "9.99" --price-territory "Norway" --territories "Norway,Germany,France" --confirm
   asc subscriptions pricing monthly-commitment disable --subscription-id "SUB_ID" --territories "Norway" --confirm
   asc subscriptions pricing monthly-commitment list --subscription-id "SUB_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPricingMonthlyCommitmentEnableCommand(d),
-			newSubscriptionsPricingMonthlyCommitmentDisableCommand(d),
-			newSubscriptionsPricingMonthlyCommitmentListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPricingMonthlyCommitmentEnableCommand(d),
+		newSubscriptionsPricingMonthlyCommitmentDisableCommand(d),
+		newSubscriptionsPricingMonthlyCommitmentListCommand(d),
+	)
 }
 
 // newSubscriptionsPricingMonthlyCommitmentEnableCommand enables monthly commitment billing.

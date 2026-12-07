@@ -64,12 +64,11 @@ type analyticsCohortsOutput struct {
 
 // newWebAnalyticsCommand returns the analytics command group under `asc web`.
 func newWebAnalyticsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web analytics", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "analytics",
-		ShortUsage: "asc web analytics <subcommand> [flags]",
-		ShortHelp:  "Recreate App Store Connect analytics web dashboards.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web analytics",
+		Name:        "analytics",
+		ShortUsage:  "asc web analytics <subcommand> [flags]",
+		ShortHelp:   "Recreate App Store Connect analytics web dashboards.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 	Query Apple's analytics web endpoints using a user-owned App Store Connect
@@ -86,27 +85,21 @@ Examples:
   asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures units,redownloads
   asc web analytics retention --app "123456789" --start 2026-02-22 --end 2026-03-23
   asc web analytics cohorts --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures cohort-download-to-paid-rate --periods d1,d7,d35`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAnalyticsOverviewCommand(d),
-			newWebAnalyticsSourcesCommand(d),
-			newWebAnalyticsProductPagesCommand(d),
-			newWebAnalyticsInAppEventsCommand(d),
-			newWebAnalyticsAppClipsCommand(d),
-			newWebAnalyticsCampaignsCommand(d),
-			newWebAnalyticsSalesCommand(d),
-			newWebAnalyticsSubscriptionsCommand(d),
-			newWebAnalyticsOffersCommand(d),
-			newWebAnalyticsBenchmarksCommand(d),
-			newWebAnalyticsMetricsCommand(d),
-			newWebAnalyticsRetentionCommand(d),
-			newWebAnalyticsCohortsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAnalyticsOverviewCommand(d),
+		newWebAnalyticsSourcesCommand(d),
+		newWebAnalyticsProductPagesCommand(d),
+		newWebAnalyticsInAppEventsCommand(d),
+		newWebAnalyticsAppClipsCommand(d),
+		newWebAnalyticsCampaignsCommand(d),
+		newWebAnalyticsSalesCommand(d),
+		newWebAnalyticsSubscriptionsCommand(d),
+		newWebAnalyticsOffersCommand(d),
+		newWebAnalyticsBenchmarksCommand(d),
+		newWebAnalyticsMetricsCommand(d),
+		newWebAnalyticsRetentionCommand(d),
+		newWebAnalyticsCohortsCommand(d),
+	)
 }
 
 // newWebAnalyticsOverviewCommand recreates the analytics overview dashboard.

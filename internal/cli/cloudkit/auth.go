@@ -25,11 +25,11 @@ import (
 const maxTokenBytes = 64 << 10
 
 func authCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit auth", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "auth",
-		ShortUsage: "asc cloudkit auth <subcommand> [flags]",
-		ShortHelp:  "Manage CloudKit management and user tokens.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit auth",
+		Name:        "auth",
+		ShortUsage:  "asc cloudkit auth <subcommand> [flags]",
+		ShortHelp:   "Manage CloudKit management and user tokens.",
 		LongHelp: `Manage CloudKit management and user tokens.
 
 Tokens resolve from CLOUDKIT_MANAGEMENT_TOKEN or CLOUDKIT_USER_TOKEN first,
@@ -41,17 +41,11 @@ Examples:
   pbpaste | asc cloudkit auth login --type management --token-stdin
   asc cloudkit auth status
   asc cloudkit auth logout --type management --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			authLoginCommand(d),
-			authStatusCommand(d),
-			authLogoutCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		authLoginCommand(d),
+		authStatusCommand(d),
+		authLogoutCommand(d),
+	)
 }
 
 func bindTokenTypeFlag(fs *flag.FlagSet) *string {

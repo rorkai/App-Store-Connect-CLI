@@ -18,11 +18,11 @@ const zonesTokenHelp = `Zones use the CloudKit user token from CLOUDKIT_USER_TOK
 asc cloudkit auth login --type user --token-stdin.`
 
 func zonesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit zones", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "zones",
-		ShortUsage: "asc cloudkit zones <subcommand> [flags]",
-		ShortHelp:  "List, delete and follow changes to CloudKit record zones.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit zones",
+		Name:        "zones",
+		ShortUsage:  "asc cloudkit zones <subcommand> [flags]",
+		ShortHelp:   "List, delete and follow changes to CloudKit record zones.",
 		LongHelp: `List and delete record zones in a CloudKit private or shared database,
 and list the zones changed since a sync token.
 asc's supported credentials can't create zones; an app on a device signed in
@@ -35,17 +35,11 @@ Examples:
   asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --dry-run
   asc cloudkit zones delete --container iCloud.com.example.app --environment development --name Notes --confirm
   asc cloudkit zones changes --container iCloud.com.example.app --environment development`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			zonesListCommand(d),
-			zonesDeleteCommand(d),
-			zonesChangesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		zonesListCommand(d),
+		zonesDeleteCommand(d),
+		zonesChangesCommand(d),
+	)
 }
 
 func zoneRows(raw json.RawMessage) ([][]string, error) {

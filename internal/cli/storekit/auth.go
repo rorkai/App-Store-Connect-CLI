@@ -17,11 +17,11 @@ import (
 )
 
 func authCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("storekit auth", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "auth",
-		ShortUsage: "asc storekit auth <subcommand> [flags]",
-		ShortHelp:  "Manage In-App Purchase API credentials for StoreKit.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "storekit auth",
+		Name:        "auth",
+		ShortUsage:  "asc storekit auth <subcommand> [flags]",
+		ShortHelp:   "Manage In-App Purchase API credentials for StoreKit.",
 		LongHelp: `Manage StoreKit In-App Purchase API credentials.
 
 These credentials are independent of asc auth and App Store Connect API keys.
@@ -30,17 +30,13 @@ Examples:
   asc storekit auth login --name Production --key-id KEY_ID --issuer-id ISSUER_ID --private-key ./SubscriptionKey.p8 --bundle-id com.example.app
   asc storekit auth status
   asc storekit auth doctor --environment sandbox --network`,
-		FlagSet: fs,
-		Subcommands: []*ffcli.Command{
-			authLoginCommand(d),
-			authStatusCommand(d),
-			authSwitchCommand(d),
-			authDoctorCommand(d),
-			authLogoutCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(ctx context.Context, args []string) error { return flag.ErrHelp },
-	}
+	},
+		authLoginCommand(d),
+		authStatusCommand(d),
+		authSwitchCommand(d),
+		authDoctorCommand(d),
+		authLogoutCommand(d),
+	)
 }
 
 func authLoginCommand(d *shared.Deps) *ffcli.Command {

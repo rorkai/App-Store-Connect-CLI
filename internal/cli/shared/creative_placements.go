@@ -28,7 +28,10 @@ func (d *Deps) CreativePlacementsCommand(resource, prefix, label string) *ffcli.
 		subcommands = append(subcommands, creativePlacementReorderCommand(d, parents, prefix, label))
 	}
 	subcommands = append(subcommands, creativePlacementSwapCommand(d, parents, prefix, label), creativePlacementDeleteCommand(d, prefix))
-	group := &ffcli.Command{Name: "placements", ShortHelp: "Manage localized asset library placements.", FlagSet: d.NewFlagSet("placements", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc, Subcommands: subcommands, Exec: func(context.Context, []string) error { return flag.ErrHelp }}
+	group := NewGroupCommand(d, GroupHelp{
+		Name:      "placements",
+		ShortHelp: "Manage localized asset library placements.",
+	}, subcommands...)
 	return d.deprecatePlacementsGroup(group, prefix, "--"+placementParentFor(resource).flag)
 }
 
