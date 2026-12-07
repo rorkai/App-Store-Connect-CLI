@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -710,11 +711,11 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 		result.Summary.Blocking++
 	}
 
-	slices.SortFunc(result.BlockingChecks, func(a, b validation.CheckResult) int {
-		return strings.Compare(a.ID, b.ID)
+	sort.Slice(result.BlockingChecks, func(i, j int) bool {
+		return result.BlockingChecks[i].ID < result.BlockingChecks[j].ID
 	})
-	slices.SortFunc(result.WarningChecks, func(a, b validation.CheckResult) int {
-		return strings.Compare(a.ID, b.ID)
+	sort.Slice(result.WarningChecks, func(i, j int) bool {
+		return result.WarningChecks[i].ID < result.WarningChecks[j].ID
 	})
 
 	switch {

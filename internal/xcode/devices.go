@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -100,6 +100,6 @@ func ListDevices(ctx context.Context, options DevicesOptions) (*asc.XcodeDevices
 		}
 		result.Devices = append(result.Devices, asc.XcodeDevice{DeviceID: device.Identifier, Name: name, Platform: device.Platform, PairingState: device.PairingState, ConnectionState: device.ConnectionState, Available: available})
 	}
-	slices.SortFunc(result.Devices, func(a, b asc.XcodeDevice) int { return strings.Compare(a.DeviceID, b.DeviceID) })
+	sort.Slice(result.Devices, func(i, j int) bool { return result.Devices[i].DeviceID < result.Devices[j].DeviceID })
 	return result, nil
 }

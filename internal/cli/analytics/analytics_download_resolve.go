@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -114,8 +115,9 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		hint := fmt.Sprintf("List the processing dates Apple has produced with asc analytics instances list --report-id %q --granularity %s --paginate.", selected.ID, granularity)
 		return analyticsHintedError(err, hint)
 	}
-	slices.SortFunc(instances, func(a, b asc.Resource[asc.AnalyticsReportInstanceAttributes]) int {
-		return cmp.Or(cmp.Compare(a.Attributes.ProcessingDate, b.Attributes.ProcessingDate), cmp.Compare(a.ID, b.ID))
+	sort.Slice(instances, func(i, j int) bool {
+		a, b := &instances[i], &instances[j]
+		return cmp.Or(cmp.Compare(a.Attributes.ProcessingDate, b.Attributes.ProcessingDate), cmp.Compare(a.ID, b.ID)) < 0
 	})
 
 	if err := parent.Mkdir(destination, 0o700); err != nil {

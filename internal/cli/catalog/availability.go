@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"strings"
+	"sort"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
@@ -83,7 +83,7 @@ func collect[T any](ctx context.Context, collection string, fetch func(context.C
 	rows := all.(*asc.Response[T]).Data
 	if ctx.Value(catalogEvidenceKey{}) != nil {
 		snapshot := slices.Clone(rows)
-		slices.SortFunc(snapshot, func(a, b asc.Resource[T]) int { return strings.Compare(a.ID, b.ID) })
+		sort.Slice(snapshot, func(i, j int) bool { return snapshot[i].ID < snapshot[j].ID })
 		for i := range snapshot {
 			snapshot[i].Links = nil
 		}

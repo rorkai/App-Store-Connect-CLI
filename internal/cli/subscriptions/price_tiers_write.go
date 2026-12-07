@@ -1,13 +1,13 @@
 package subscriptions
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -158,8 +158,8 @@ func subscriptionPriceTiersMatch(ctx context.Context, d *shared.Deps, client *as
 			SubscriptionPricePointID: strings.TrimSpace(relationships.SubscriptionPricePoint.Data.ID),
 		})
 	}
-	slices.SortFunc(actual, func(a, b asc.ProposedSubscriptionPriceTier) int {
-		return cmp.Compare(a.MinQuantity, b.MinQuantity)
+	sort.Slice(actual, func(i, j int) bool {
+		return actual[i].MinQuantity < actual[j].MinQuantity
 	})
 	if err := asc.ValidateProposedSubscriptionPriceTiers(actual); err != nil {
 		return false, fmt.Errorf("invalid price tier readback: %w", err)
