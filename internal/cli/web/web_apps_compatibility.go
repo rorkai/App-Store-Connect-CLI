@@ -62,20 +62,11 @@ func newWebAppsCompatibilityViewCommand(d *shared.Deps) *ffcli.Command {
 				return shared.MissingRequiredUsageError("--app")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result *webcore.AppCompatibility
-			err = withWebSpinnerWith(d, "Fetching App Store compatibility", func() error {
-				var err error
-				result, err = getWebAppCompatibilityFn(requestCtx, newWebClientFn(session), resolvedAppID)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching App Store compatibility", "web apps compatibility view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AppCompatibility, error) {
+				return getWebAppCompatibilityFn(requestCtx, newWebClientFn(session), resolvedAppID)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps compatibility view")
+				return err
 			}
 
 			return printWebAppCompatibility(d, result, *output.Output, *output.Pretty)
@@ -122,20 +113,11 @@ func newWebAppsCompatibilityEditCommand(d *shared.Deps) *ffcli.Command {
 				visionValue = &value
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result *webcore.AppCompatibility
-			err = withWebSpinnerWith(d, "Updating App Store compatibility", func() error {
-				var err error
-				result, err = updateWebAppCompatibilityFn(requestCtx, newWebClientFn(session), resolvedAppID, macValue, visionValue)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Updating App Store compatibility", "web apps compatibility edit", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AppCompatibility, error) {
+				return updateWebAppCompatibilityFn(requestCtx, newWebClientFn(session), resolvedAppID, macValue, visionValue)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web apps compatibility edit")
+				return err
 			}
 
 			return printWebAppCompatibility(d, result, *output.Output, *output.Pretty)

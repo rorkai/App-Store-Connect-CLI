@@ -85,19 +85,11 @@ tax picker. The opaque IDs returned here are accepted by ` + "`set`" + `.
 				return d.UsageError(err.Error())
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var catalog webcore.TaxCategoryCatalog
-			err = withWebSpinnerWith(d, "Fetching In-App Purchase tax category catalog", func() error {
-				catalog, err = newWebClientFn(session).ListIAPTaxCategories(requestCtx)
-				return err
+			catalog, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching In-App Purchase tax category catalog", "web iap tax-category list", func(requestCtx context.Context, session *webcore.AuthSession) (webcore.TaxCategoryCatalog, error) {
+				return newWebClientFn(session).ListIAPTaxCategories(requestCtx)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web iap tax-category list")
+				return err
 			}
 			return printWebAppTaxCategoryCatalog(d, catalog, *output.Output, *output.Pretty)
 		},
@@ -136,19 +128,11 @@ not add an inferred effective-category field.
 				return d.UsageError("--iap is required")
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var current *webcore.IAPTaxCategory
-			err = withWebSpinnerWith(d, "Fetching In-App Purchase tax category", func() error {
-				current, err = newWebClientFn(session).GetIAPTaxCategory(requestCtx, resolvedIAPID)
-				return err
+			current, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching In-App Purchase tax category", "web iap tax-category view", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.IAPTaxCategory, error) {
+				return newWebClientFn(session).GetIAPTaxCategory(requestCtx, resolvedIAPID)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "web iap tax-category view")
+				return err
 			}
 			if current == nil {
 				return fmt.Errorf("web iap tax-category view failed: missing current selection")

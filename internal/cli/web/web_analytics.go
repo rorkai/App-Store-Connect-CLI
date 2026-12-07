@@ -129,17 +129,12 @@ func newWebAnalyticsOverviewCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			result, err := withWebSpinnerValueWith(d, "Loading analytics overview", func() (*webcore.AnalyticsOverview, error) {
+			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics overview", "analytics overview", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsOverview, error) {
+				client := newAnalyticsClientFn(session)
 				return getAnalyticsOverviewFn(requestCtx, client, resolvedAppID, startDate, endDate)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics overview")
+				return err
 			}
 
 			return d.PrintOutputWithRenderers(
@@ -181,17 +176,12 @@ func newWebAnalyticsSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			result, err := withWebSpinnerValueWith(d, "Loading subscriptions analytics", func() (*webcore.AnalyticsSubscriptionsSummary, error) {
+			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading subscriptions analytics", "analytics subscriptions", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsSubscriptionsSummary, error) {
+				client := newAnalyticsClientFn(session)
 				return getAnalyticsSubscriptionsSummaryFn(requestCtx, client, resolvedAppID, startDate, endDate)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics subscriptions")
+				return err
 			}
 
 			return d.PrintOutputWithRenderers(
@@ -241,13 +231,8 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			result, err := withWebSpinnerValueWith(d, "Loading analytics measures", func() (*webcore.AnalyticsMeasuresResponse, error) {
+			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics measures", "analytics metrics", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsMeasuresResponse, error) {
+				client := newAnalyticsClientFn(session)
 				return getAnalyticsMeasuresFn(requestCtx, client, webcore.AnalyticsMeasuresRequest{
 					AppID:     resolvedAppID,
 					StartDate: startDate,
@@ -257,7 +242,7 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 				})
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics metrics")
+				return err
 			}
 
 			payload := analyticsMetricsOutput{
@@ -309,13 +294,8 @@ func newWebAnalyticsRetentionCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			result, err := withWebSpinnerValueWith(d, "Loading analytics retention", func() (*webcore.AnalyticsRetentionResponse, error) {
+			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics retention", "analytics retention", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsRetentionResponse, error) {
+				client := newAnalyticsClientFn(session)
 				return getAnalyticsRetentionFn(requestCtx, client, webcore.AnalyticsRetentionRequest{
 					AppID:     resolvedAppID,
 					StartDate: startDate,
@@ -324,7 +304,7 @@ func newWebAnalyticsRetentionCommand(d *shared.Deps) *ffcli.Command {
 				})
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics retention")
+				return err
 			}
 
 			payload := analyticsRetentionOutput{
@@ -387,13 +367,8 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 				return err
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			result, err := withWebSpinnerValueWith(d, "Loading analytics cohorts", func() (*webcore.AnalyticsCohortsResponse, error) {
+			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics cohorts", "analytics cohorts", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsCohortsResponse, error) {
+				client := newAnalyticsClientFn(session)
 				return getAnalyticsCohortsFn(requestCtx, client, webcore.AnalyticsCohortsRequest{
 					AppID:     resolvedAppID,
 					StartDate: startDate,
@@ -404,7 +379,7 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 				})
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics cohorts")
+				return err
 			}
 
 			payload := analyticsCohortsOutput{

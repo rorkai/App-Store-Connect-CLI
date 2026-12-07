@@ -160,17 +160,12 @@ The API returns the experiment's full range, without --start or --end filters.
 			if err != nil {
 				return d.UsageError("--baseline must be default or a treatment UUID")
 			}
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, sessionFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-			client := newAnalyticsClientFn(session)
-			payload, err := withWebSpinnerValueWith(d, "Loading product page experiment results", func() (json.RawMessage, error) {
+			payload, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading product page experiment results", "analytics product-pages experiments results", func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
+				client := newAnalyticsClientFn(session)
 				return client.GetAnalyticsExperimentResults(requestCtx, id, normalizedBaseline)
 			})
 			if err != nil {
-				return withWebAuthHint(err, "analytics product-pages experiments results")
+				return err
 			}
 			return printAnalyticsExperimentRows(d, payload, *output.Output, *output.Pretty, []string{"Treatment ID", "Name", "Unique Impressions", "Conversion Rate", "Improvement", "Confidence", "Outcome"}, analyticsExperimentResultRows)
 		},

@@ -60,20 +60,11 @@ func newWebAgeRatingsReadCommand(
 				return shared.MissingRequiredUsageError("--" + idFlag)
 			}
 
-			session, requestCtx, cancel, err := resolveWebSessionForCommandWith(ctx, d, authFlags)
-			defer cancel()
-			if err != nil {
-				return err
-			}
-
-			var result json.RawMessage
-			err = withWebSpinnerWith(d, "Fetching age ratings", func() error {
-				var err error
-				result, err = fetch(newWebClientFn(session), requestCtx, value)
-				return err
+			result, err := runWebSessionRequestWith(ctx, d, authFlags, "Fetching age ratings", command, func(requestCtx context.Context, session *webcore.AuthSession) (json.RawMessage, error) {
+				return fetch(newWebClientFn(session), requestCtx, value)
 			})
 			if err != nil {
-				return withWebAuthHint(err, command)
+				return err
 			}
 			return printWebAppAgeRatings(d, result, name == "territories", *output.Output, *output.Pretty)
 		},
