@@ -41,9 +41,10 @@ func useConfigForTest(t *testing.T, cfg *config.Config) {
 	t.Cleanup(resetConfigCacheForTest)
 }
 
-// TestResolveRetryOptionsPrecedenceModel checks every combination of
-// environment and config sources for the three retry settings against the
-// documented order: environment, then config file, then built-in default.
+// TestResolveRetryOptionsPrecedenceModel checks all 216 combinations of env
+// unset/empty/valid and config unset/valid for the three retry settings
+// against the documented order: environment, then config file, then built-in
+// default.
 func TestResolveRetryOptionsPrecedenceModel(t *testing.T) {
 	type setting struct {
 		env, envValue, configValue string
@@ -123,10 +124,35 @@ func TestResolveRetryOptionsPrecedenceModel(t *testing.T) {
 	}
 }
 
-// TestResolveLoggingTogglesPrecedenceModel checks the global flag override,
-// the environment, and the config file for --debug and --retry-log over every
-// combination: flag, then environment (a set variable decides even when
-// empty), then config file, then off.
+func TestResolveRetryOptionsEdgeValues(t *testing.T) {
+	tests := []struct {
+		name, env, value string
+		get              func(RetryOptions) any
+		want             any
+	}{
+		{"invalid env ignores config", "ASC_MAX_RETRIES", "abc", func(o RetryOptions) any { return o.MaxRetries }, DefaultMaxRetries},
+		{"negative retries", "ASC_MAX_RETRIES", "-1", func(o RetryOptions) any { return o.MaxRetries }, DefaultMaxRetries},
+		{"zero retries disables retry", "ASC_MAX_RETRIES", "0", func(o RetryOptions) any { return o.MaxRetries }, 0},
+		{"zero delay", "ASC_BASE_DELAY", "0s", func(o RetryOptions) any { return o.BaseDelay }, DefaultBaseDelay},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, name := range []string{"ASC_MAX_RETRIES", "ASC_BASE_DELAY", "ASC_MAX_DELAY"} {
+				applyEnvState(t, name, envState{})
+			}
+			t.Setenv(tt.env, tt.value)
+			useConfigForTest(t, &config.Config{MaxRetries: "7", BaseDelay: "3s"})
+			if got := tt.get(ResolveRetryOptions()); got != tt.want {
+				t.Fatalf("%s=%q resolved to %v, want %v", tt.env, tt.value, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestResolveLoggingTogglesPrecedenceModel checks ASC_DEBUG across the
+// SetDebugOverride value, the environment, and the config file: override,
+// then environment (a set variable decides even when empty), then config
+// file, then off. ASC_RETRY_LOG is covered by retry_log_test.go.
 func TestResolveLoggingTogglesPrecedenceModel(t *testing.T) {
 	type toggle struct {
 		env         string
@@ -140,12 +166,6 @@ func TestResolveLoggingTogglesPrecedenceModel(t *testing.T) {
 			setOverride: SetDebugOverride,
 			setConfig:   func(c *config.Config, v string) { c.Debug = v },
 			resolve:     ResolveDebugEnabled,
-		},
-		{
-			env:         "ASC_RETRY_LOG",
-			setOverride: SetRetryLogOverride,
-			setConfig:   func(c *config.Config, v string) { c.RetryLog = v },
-			resolve:     ResolveRetryLogEnabled,
 		},
 	}
 	on, off := true, false
