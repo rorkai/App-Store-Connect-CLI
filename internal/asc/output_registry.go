@@ -40,10 +40,6 @@ func typeForPtr[T any]() reflect.Type {
 	return reflect.TypeFor[*T]()
 }
 
-func typeFor[T any]() reflect.Type {
-	return reflect.TypeFor[T]()
-}
-
 func ptrOrZero[T any](v *T) *T {
 	if v != nil {
 		return v
@@ -248,8 +244,8 @@ func singleResponseAsList(singleType, listType reflect.Type, data any) any {
 // response struct into a corresponding list response struct using shared field
 // names. The source type must expose `Data` and may expose `Links`; the target
 // type must expose `Data` as a slice and may expose `Links`.
-func registerSingleToListRowsAdapter[T any, U any](rows func(*U) ([]string, [][]string)) {
-	registerRows(singleToListRowsAdapter[T, U](rows))
+func registerSingleToListRowsAdapter[S any, P any](rows func(P) ([]string, [][]string)) {
+	registerRows(singleToListRowsAdapter[S](rows))
 }
 
 type singleToListAdapterFields struct {
@@ -260,17 +256,20 @@ type singleToListAdapterFields struct {
 	copyLinks        bool
 }
 
-func singleToListRowsAdapter[T any, U any](rows func(*U) ([]string, [][]string)) func(*T) ([]string, [][]string) {
+// S and P are the single and list pointer types so every registration shares one GC shape.
+func singleToListRowsAdapter[S any, P any](rows func(P) ([]string, [][]string)) func(S) ([]string, [][]string) {
+	sourcePtrType := registryPtrType[S]()
+	targetPtrType := registryPtrType[P]()
 	if rows == nil {
-		panicNilHelperFunction("rows function", typeForPtr[U]())
+		panicNilHelperFunction("rows function", targetPtrType)
 	}
 
-	fields := validateSingleToListAdapterTypes[T, U]()
+	fields := validateSingleToListAdapterTypes(sourcePtrType.Elem(), targetPtrType.Elem())
 
-	return func(v *T) ([]string, [][]string) {
-		source := reflect.ValueOf(ptrOrZero(v)).Elem()
-		var target U
-		targetValue := reflect.ValueOf(&target).Elem()
+	return func(v S) ([]string, [][]string) {
+		source := reflect.ValueOf(nilToZeroPtr(sourcePtrType, v)).Elem()
+		target := reflect.New(targetPtrType.Elem())
+		targetValue := target.Elem()
 
 		sourceData := source.FieldByIndex(fields.sourceDataField.Index)
 		targetData := targetValue.FieldByIndex(fields.targetDataField.Index)
@@ -285,13 +284,11 @@ func singleToListRowsAdapter[T any, U any](rows func(*U) ([]string, [][]string))
 			targetLinks.Set(sourceLinks)
 		}
 
-		return rows(&target)
+		return rows(target.Interface().(P))
 	}
 }
 
-func validateSingleToListAdapterTypes[T any, U any]() singleToListAdapterFields {
-	sourceType := typeFor[T]()
-	targetType := typeFor[U]()
+func validateSingleToListAdapterTypes(sourceType, targetType reflect.Type) singleToListAdapterFields {
 	if sourceType.Kind() != reflect.Struct {
 		panicSingleListAdapterStructRequirement("source", sourceType)
 	}
@@ -329,27 +326,24 @@ func validateSingleToListAdapterTypes[T any, U any]() singleToListAdapterFields 
 
 // registerRowsWithSingleToListAdapter registers both list and single handlers
 // when list rendering expects a concrete list response type.
-func registerRowsWithSingleToListAdapter[T any, U any](rows func(*U) ([]string, [][]string)) {
-	listType := typeForPtr[U]()
-	singleType := typeForPtr[T]()
+func registerRowsWithSingleToListAdapter[S any, P any](rows func(P) ([]string, [][]string)) {
+	listType := registryPtrType[P]()
+	singleType := registryPtrType[S]()
 	if rows == nil {
 		panicNilHelperFunction("rows function", listType)
 	}
-	adapter := singleToListRowsAdapter[T, U](rows)
+	adapter := singleToListRowsAdapter[S](rows)
 	ensureRegistryTypesAvailable(listType, singleType)
-	// Normalize typed-nil list handler inputs while preserving rows semantics.
-	registerRows(func(v *U) ([]string, [][]string) {
-		return rows(ptrOrZero(v))
-	})
+	registerRows(rows)
 	registerRows(adapter)
 }
 
 // registerDirect registers a type that needs direct render control (multi-table output).
 // Typed-nil pointers are normalized to zero-value pointers before invocation.
-func registerDirect[T any](fn func(*T, func([]string, [][]string)) error) {
-	var direct func(io.Writer, *T, func([]string, [][]string)) error
+func registerDirect[P any](fn func(P, func([]string, [][]string)) error) {
+	var direct func(io.Writer, P, func([]string, [][]string)) error
 	if fn != nil {
-		direct = func(_ io.Writer, v *T, render func([]string, [][]string)) error {
+		direct = func(_ io.Writer, v P, render func([]string, [][]string)) error {
 			return fn(v, render)
 		}
 	}
