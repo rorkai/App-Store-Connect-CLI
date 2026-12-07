@@ -31,9 +31,7 @@ var (
 
 // NewDevicesCommand returns the devices command with subcommands built on d.
 func NewDevicesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("devices", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "devices",
 		ShortUsage: "asc devices <subcommand> [flags]",
 		ShortHelp:  "Manage devices in App Store Connect.",
@@ -46,20 +44,14 @@ Examples:
   asc devices register --name "iPhone 15" --udid "UDID" --platform IOS
   asc devices register-batch --file "./devices.txt" --confirm
   asc devices update --id "DEVICE_ID" --status DISABLED`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newDevicesListCommand(d),
-			newDevicesGetCommand(d),
-			newDevicesLocalUDIDCommand(d),
-			newDevicesRegisterCommand(d),
-			newDevicesRegisterBatchCommand(d),
-			newDevicesUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newDevicesListCommand(d),
+		newDevicesGetCommand(d),
+		newDevicesLocalUDIDCommand(d),
+		newDevicesRegisterCommand(d),
+		newDevicesRegisterBatchCommand(d),
+		newDevicesUpdateCommand(d),
+	)
 }
 
 // newDevicesListCommand returns the devices list subcommand.

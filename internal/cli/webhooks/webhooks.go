@@ -16,9 +16,7 @@ const webhooksMaxLimit = 200
 
 // NewWebhooksCommand returns the webhooks command group built on d.
 func NewWebhooksCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("webhooks", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "webhooks",
 		ShortUsage: "asc webhooks <subcommand> [flags]",
 		ShortHelp:  "Manage webhooks in App Store Connect.",
@@ -36,23 +34,17 @@ Examples:
   asc webhooks deliveries links --webhook-id "WEBHOOK_ID"
   asc webhooks deliveries redeliver --delivery-id "DELIVERY_ID"
   asc webhooks ping --webhook-id "WEBHOOK_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebhooksListCommand(d),
-			newWebhooksGetCommand(d),
-			newWebhooksCreateCommand(d),
-			newWebhooksUpdateCommand(d),
-			newWebhooksEnsureCommand(d),
-			newWebhooksDeleteCommand(d),
-			newWebhooksServeCommand(d),
-			newWebhookDeliveriesCommand(d),
-			newWebhookPingCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebhooksListCommand(d),
+		newWebhooksGetCommand(d),
+		newWebhooksCreateCommand(d),
+		newWebhooksUpdateCommand(d),
+		newWebhooksEnsureCommand(d),
+		newWebhooksDeleteCommand(d),
+		newWebhooksServeCommand(d),
+		newWebhookDeliveriesCommand(d),
+		newWebhookPingCommand(d),
+	)
 }
 
 // newWebhooksListCommand returns the webhooks list subcommand.

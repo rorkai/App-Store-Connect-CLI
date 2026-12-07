@@ -14,9 +14,7 @@ import (
 
 // NewBundleIDsCommand returns the bundle IDs command with subcommands.
 func NewBundleIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("bundle-ids", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "bundle-ids",
 		ShortUsage: "asc bundle-ids <subcommand> [flags]",
 		ShortHelp:  "Manage bundle IDs and capabilities.",
@@ -31,22 +29,16 @@ Examples:
   asc bundle-ids update --id "BUNDLE_ID" --name "New Name"
   asc bundle-ids delete --id "BUNDLE_ID" --confirm
   asc bundle-ids capabilities list --bundle "BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBundleIDsListCommand(d),
-			newBundleIDsGetCommand(d),
-			newBundleIDsAppCommand(d),
-			newBundleIDsProfilesCommand(d),
-			newBundleIDsCreateCommand(d),
-			newBundleIDsUpdateCommand(d),
-			newBundleIDsDeleteCommand(d),
-			newBundleIDsCapabilitiesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBundleIDsListCommand(d),
+		newBundleIDsGetCommand(d),
+		newBundleIDsAppCommand(d),
+		newBundleIDsProfilesCommand(d),
+		newBundleIDsCreateCommand(d),
+		newBundleIDsUpdateCommand(d),
+		newBundleIDsDeleteCommand(d),
+		newBundleIDsCapabilitiesCommand(d),
+	)
 }
 
 // newBundleIDsListCommand returns the bundle IDs list subcommand.

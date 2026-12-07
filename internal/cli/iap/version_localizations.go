@@ -14,11 +14,13 @@ import (
 )
 
 func newIAPVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions localizations", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "localizations", ShortUsage: "asc iap versions localizations <subcommand> [flags]", ShortHelp: "Manage version-scoped IAP localizations.", LongHelp: "Manage version-scoped IAP localizations.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newIAPVersionLocalizationsListCommand(d), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d)}, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "versions localizations",
+		Name:        "localizations",
+		ShortUsage:  "asc iap versions localizations <subcommand> [flags]",
+		ShortHelp:   "Manage version-scoped IAP localizations.",
+		LongHelp:    "Manage version-scoped IAP localizations.",
+	}, newIAPVersionLocalizationsListCommand(d), newIAPVersionLocalizationsCreateCommand(d), newIAPVersionLocalizationsViewCommand(d), newIAPVersionLocalizationsUpdateCommand(d), newIAPVersionLocalizationsDeleteCommand(d), newIAPVersionLocalizationsImportCommand(d))
 }
 
 func newIAPVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {

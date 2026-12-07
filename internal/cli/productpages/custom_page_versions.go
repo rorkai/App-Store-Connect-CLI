@@ -2,7 +2,6 @@ package productpages
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newCustomPageVersionsCommand returns the custom page versions command group.
 func newCustomPageVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc product-pages custom-pages versions <subcommand> [flags]",
 		ShortHelp:  "Manage custom product page versions.",
@@ -23,18 +20,12 @@ func newCustomPageVersionsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc product-pages custom-pages versions list --custom-page-id "PAGE_ID"
   asc product-pages custom-pages versions create --custom-page-id "PAGE_ID" --deep-link "https://example.com"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPageVersionsListCommand(d),
-			newCustomPageVersionsGetCommand(d),
-			newCustomPageVersionsCreateCommand(d),
-			newCustomPageVersionsUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPageVersionsListCommand(d),
+		newCustomPageVersionsGetCommand(d),
+		newCustomPageVersionsCreateCommand(d),
+		newCustomPageVersionsUpdateCommand(d),
+	)
 }
 
 // newCustomPageVersionsListCommand returns the custom page versions list subcommand.

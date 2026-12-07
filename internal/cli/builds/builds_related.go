@@ -15,10 +15,9 @@ import (
 
 // newBuildsAppCommand returns the builds app command group.
 func newBuildsAppCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app", flag.ExitOnError)
 	viewCmd := newBuildsAppViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "app",
 		ShortUsage: "asc builds app <subcommand> [flags]",
 		ShortHelp:  "View the app related to a build.",
@@ -27,15 +26,9 @@ func newBuildsAppCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds app view --build-id "BUILD_ID"
   asc builds app view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		viewCmd,
+	)
 }
 
 // newBuildsAppViewCommand returns the builds app view subcommand.
@@ -87,10 +80,9 @@ Examples:
 
 // newBuildsPreReleaseVersionCommand returns the pre-release-version command group.
 func newBuildsPreReleaseVersionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pre-release-version", flag.ExitOnError)
 	viewCmd := newBuildsPreReleaseVersionViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "pre-release-version",
 		ShortUsage: "asc builds pre-release-version <subcommand> [flags]",
 		ShortHelp:  "View the pre-release version related to a build.",
@@ -99,15 +91,9 @@ func newBuildsPreReleaseVersionCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds pre-release-version view --build-id "BUILD_ID"
   asc builds pre-release-version view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		viewCmd,
+	)
 }
 
 // newBuildsPreReleaseVersionViewCommand returns the pre-release-version view subcommand.
@@ -159,9 +145,7 @@ Examples:
 
 // newBuildsIconsCommand returns the builds icons command group.
 func newBuildsIconsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("icons", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "icons",
 		ShortUsage: "asc builds icons <subcommand> [flags]",
 		ShortHelp:  "List build icons for a build.",
@@ -170,15 +154,9 @@ func newBuildsIconsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds icons list --build-id "BUILD_ID"
   asc builds icons list --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsIconsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsIconsListCommand(d),
+	)
 }
 
 // newBuildsIconsListCommand returns the builds icons list subcommand.
@@ -228,10 +206,9 @@ Examples:
 
 // newBuildsBetaAppReviewSubmissionCommand returns the beta-app-review-submission command group.
 func newBuildsBetaAppReviewSubmissionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-app-review-submission", flag.ExitOnError)
 	viewCmd := newBuildsBetaAppReviewSubmissionViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-app-review-submission",
 		ShortUsage: "asc builds beta-app-review-submission <subcommand> [flags]",
 		ShortHelp:  "View beta app review submission for a build.",
@@ -240,15 +217,9 @@ func newBuildsBetaAppReviewSubmissionCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds beta-app-review-submission view --build-id "BUILD_ID"
   asc builds beta-app-review-submission view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		viewCmd,
+	)
 }
 
 // newBuildsBetaAppReviewSubmissionViewCommand returns the beta-app-review-submission view subcommand.
@@ -309,10 +280,9 @@ Examples:
 
 // newBuildsBuildBetaDetailCommand returns the build-beta-detail command group.
 func newBuildsBuildBetaDetailCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("build-beta-detail", flag.ExitOnError)
 	viewCmd := newBuildsBuildBetaDetailViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "build-beta-detail",
 		ShortUsage: "asc builds build-beta-detail <subcommand> [flags]",
 		ShortHelp:  "View build beta detail for a build.",
@@ -321,15 +291,9 @@ func newBuildsBuildBetaDetailCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds build-beta-detail view --build-id "BUILD_ID"
   asc builds build-beta-detail view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		viewCmd,
+	)
 }
 
 // newBuildsBuildBetaDetailViewCommand returns the build-beta-detail view subcommand.

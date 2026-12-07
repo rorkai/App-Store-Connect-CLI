@@ -18,15 +18,11 @@ import (
 
 // NewReviewDetailsCommand shares metadata's review-information file and reconciliation engine.
 func NewReviewDetailsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
-		Name:        "details",
-		ShortUsage:  "asc review details <subcommand> [flags]",
-		ShortHelp:   "Plan and set review details from a JSON file.",
-		FlagSet:     d.NewFlagSet("details", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newReviewDetailsFileCommand(d, false), newReviewDetailsFileCommand(d, true)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "details",
+		ShortUsage: "asc review details <subcommand> [flags]",
+		ShortHelp:  "Plan and set review details from a JSON file.",
+	}, newReviewDetailsFileCommand(d, false), newReviewDetailsFileCommand(d, true))
 }
 
 func newReviewDetailsFileCommand(d *shared.Deps, apply bool) *ffcli.Command {

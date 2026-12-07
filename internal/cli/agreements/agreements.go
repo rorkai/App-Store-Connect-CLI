@@ -15,9 +15,7 @@ import (
 
 // NewAgreementsCommand returns the agreements command group built on d.
 func NewAgreementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("agreements", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "agreements",
 		ShortUsage: "asc agreements <subcommand> [flags]",
 		ShortHelp:  "Manage agreements in App Store Connect.",
@@ -25,23 +23,15 @@ func NewAgreementsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc agreements territories list --id "EULA_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAgreementsTerritoriesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAgreementsTerritoriesCommand(d),
+	)
 }
 
 // newAgreementsTerritoriesCommand returns the agreements territories command
 // group built on d.
 func newAgreementsTerritoriesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("territories", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "territories",
 		ShortUsage: "asc agreements territories <subcommand> [flags]",
 		ShortHelp:  "List EULA territories.",
@@ -49,15 +39,9 @@ func newAgreementsTerritoriesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc agreements territories list --id "EULA_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAgreementsTerritoriesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAgreementsTerritoriesListCommand(d),
+	)
 }
 
 // newAgreementsTerritoriesListCommand returns the agreements territories list

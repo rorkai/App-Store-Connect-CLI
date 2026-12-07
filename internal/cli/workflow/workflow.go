@@ -20,9 +20,7 @@ import (
 
 // NewWorkflowCommand returns the top-level workflow command group.
 func NewWorkflowCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("workflow", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "workflow",
 		ShortUsage: "asc workflow <subcommand> [flags]",
 		ShortHelp:  "Run multi-step automation workflows.",
@@ -138,17 +136,11 @@ Examples:
   asc workflow run release VERSION:2.1.0
   asc workflow run --dry-run beta
   asc workflow run beta --resume beta-20260312T120000Z-deadbeef`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			workflowRunCommand(d),
-			workflowValidateCommand(d),
-			workflowListCommand(d),
-		},
-		Exec: func(_ context.Context, _ []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		workflowRunCommand(d),
+		workflowValidateCommand(d),
+		workflowListCommand(d),
+	)
 }
 
 func workflowRunCommand(d *shared.Deps) *ffcli.Command {

@@ -20,11 +20,11 @@ import (
 
 // newAuthCommand returns the Apple Ads auth command group.
 func newAuthCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("ads auth", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "auth",
-		ShortUsage: "asc ads auth <subcommand> [flags]",
-		ShortHelp:  "Manage Apple Ads API credentials.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "ads auth",
+		Name:        "auth",
+		ShortUsage:  "asc ads auth <subcommand> [flags]",
+		ShortHelp:   "Manage Apple Ads API credentials.",
 		LongHelp: `Manage Apple Ads API credentials.
 
 Apple Ads uses OAuth client credentials and separate Apple Ads API keys.
@@ -34,21 +34,15 @@ Examples:
   asc ads auth status
   asc ads auth discover --output json
   asc ads auth token --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAuthLoginCommand(d),
-			newAuthStatusCommand(d),
-			newAuthDiscoverCommand(d),
-			newAuthSwitchCommand(d),
-			newAuthTokenCommand(d),
-			newAuthDoctorCommand(d),
-			newAuthLogoutCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAuthLoginCommand(d),
+		newAuthStatusCommand(d),
+		newAuthDiscoverCommand(d),
+		newAuthSwitchCommand(d),
+		newAuthTokenCommand(d),
+		newAuthDoctorCommand(d),
+		newAuthLogoutCommand(d),
+	)
 }
 
 func newAuthLoginCommand(d *shared.Deps) *ffcli.Command {

@@ -14,15 +14,12 @@ import (
 )
 
 func newWebAppsChinaPublicationPermitCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps compliance china-publication-permit",
 		Name:        "china-publication-permit",
 		ShortUsage:  "asc web apps compliance china-publication-permit <subcommand> [flags]",
 		ShortHelp:   "Read the China mainland publication permit relationship.",
-		FlagSet:     d.NewFlagSet("web apps compliance china-publication-permit", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebAppsChinaPublicationPermitViewCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebAppsChinaPublicationPermitViewCommand(d))
 }
 
 func newWebAppsChinaPublicationPermitViewCommand(d *shared.Deps) *ffcli.Command {

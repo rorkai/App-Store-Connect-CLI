@@ -15,9 +15,7 @@ import (
 )
 
 func newBackgroundAssetsUploadFilesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("upload-files", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "upload-files",
 		ShortUsage: "asc background-assets upload-files <subcommand> [flags]",
 		ShortHelp:  "Manage background asset upload files.",
@@ -28,18 +26,12 @@ Examples:
   asc background-assets upload-files view --upload-file-id "UPLOAD_FILE_ID"
   asc background-assets upload-files create --version-id "VERSION_ID" --file "./asset.zip" --asset-type ASSET
   asc background-assets upload-files update --upload-file-id "UPLOAD_FILE_ID" --uploaded true --file "./asset.zip" --checksum`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsUploadFilesListCommand(d),
-			newBackgroundAssetsUploadFilesGetCommand(d),
-			newBackgroundAssetsUploadFilesCreateCommand(d),
-			newBackgroundAssetsUploadFilesUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsUploadFilesListCommand(d),
+		newBackgroundAssetsUploadFilesGetCommand(d),
+		newBackgroundAssetsUploadFilesCreateCommand(d),
+		newBackgroundAssetsUploadFilesUpdateCommand(d),
+	)
 }
 
 func newBackgroundAssetsUploadFilesListCommand(d *shared.Deps) *ffcli.Command {

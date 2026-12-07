@@ -13,9 +13,7 @@ import (
 
 // newIAPContentCommand returns the content command group.
 func newIAPContentCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("content", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "content",
 		ShortUsage: "asc iap content <subcommand> [flags]",
 		ShortHelp:  "Fetch in-app purchase content metadata.",
@@ -23,15 +21,9 @@ func newIAPContentCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc iap content view --iap-id "IAP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPContentGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPContentGetCommand(d),
+	)
 }
 
 // newIAPContentGetCommand returns the content get subcommand.

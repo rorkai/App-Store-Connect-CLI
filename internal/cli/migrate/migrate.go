@@ -23,9 +23,7 @@ import (
 
 // NewMigrateCommand returns the migrate command with subcommands.
 func NewMigrateCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("migrate", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "migrate",
 		ShortUsage: "asc migrate <subcommand> [flags]",
 		ShortHelp:  "Migrate metadata from/to fastlane format.",
@@ -39,18 +37,12 @@ Headers must be PNG at 1800 x 1200; previews are checked for size, dimensions, a
 Examples:
   asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir ./fastlane --confirm
   asc migrate export --app "APP_ID" --version-id "VERSION_ID" --output-dir ./fastlane`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMigrateImportCommand(d),
-			newMigrateExportCommand(d),
-			newMigrateValidateCommand(d),
-			newMigrateMetadataCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMigrateImportCommand(d),
+		newMigrateExportCommand(d),
+		newMigrateValidateCommand(d),
+		newMigrateMetadataCommand(d),
+	)
 }
 
 // newMigrateImportCommand returns the migrate import subcommand.

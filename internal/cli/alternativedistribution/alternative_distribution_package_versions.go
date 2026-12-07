@@ -2,7 +2,6 @@ package alternativedistribution
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newAlternativeDistributionPackageVersionsCommand returns the package versions command group.
 func newAlternativeDistributionPackageVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc alternative-distribution packages versions <subcommand> [flags]",
 		ShortHelp:  "Manage alternative distribution package versions.",
@@ -25,18 +22,12 @@ Examples:
   asc alternative-distribution packages versions view --version-id "VERSION_ID"
   asc alternative-distribution packages versions deltas --version-id "VERSION_ID"
   asc alternative-distribution packages versions variants --version-id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAlternativeDistributionPackageVersionsListCommand(d),
-			newAlternativeDistributionPackageVersionsGetCommand(d),
-			newAlternativeDistributionPackageVersionsDeltasCommand(d),
-			newAlternativeDistributionPackageVersionsVariantsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAlternativeDistributionPackageVersionsListCommand(d),
+		newAlternativeDistributionPackageVersionsGetCommand(d),
+		newAlternativeDistributionPackageVersionsDeltasCommand(d),
+		newAlternativeDistributionPackageVersionsVariantsCommand(d),
+	)
 }
 
 // newAlternativeDistributionPackageVersionsListCommand returns the package versions list subcommand.

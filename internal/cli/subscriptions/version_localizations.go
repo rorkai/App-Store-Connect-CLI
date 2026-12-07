@@ -22,27 +22,25 @@ func (v *optionalString) Set(value string) error { v.value, v.set = value, true;
 
 // newSubscriptionsVersionLocalizationsCommand returns version localization commands.
 func newSubscriptionsVersionLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions localizations", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "localizations", ShortUsage: "asc subscriptions versions localizations <subcommand> [flags]",
-		ShortHelp: "Manage version-scoped subscription localizations.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "versions localizations",
+		Name:        "localizations",
+		ShortUsage:  "asc subscriptions versions localizations <subcommand> [flags]",
+		ShortHelp:   "Manage version-scoped subscription localizations.",
 		LongHelp: `Manage version-scoped subscription localizations.
 
 Examples:
   asc subscriptions versions localizations list --version-id "VERSION_ID"
   asc subscriptions versions localizations create --version-id "VERSION_ID" --locale "en-US" --name "Premium"`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsVersionLocalizationsListCommand(d),
-			newSubscriptionsVersionLocalizationsLinksCommand(d),
-			newSubscriptionsVersionLocalizationsViewCommand(d),
-			newSubscriptionsVersionLocalizationsCreateCommand(d),
-			newSubscriptionsVersionLocalizationsUpdateCommand(d),
-			newSubscriptionsVersionLocalizationsDeleteCommand(d),
-			newSubscriptionsVersionLocalizationsImportCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSubscriptionsVersionLocalizationsListCommand(d),
+		newSubscriptionsVersionLocalizationsLinksCommand(d),
+		newSubscriptionsVersionLocalizationsViewCommand(d),
+		newSubscriptionsVersionLocalizationsCreateCommand(d),
+		newSubscriptionsVersionLocalizationsUpdateCommand(d),
+		newSubscriptionsVersionLocalizationsDeleteCommand(d),
+		newSubscriptionsVersionLocalizationsImportCommand(d),
+	)
 }
 
 // newSubscriptionsVersionLocalizationsListCommand lists related localizations.

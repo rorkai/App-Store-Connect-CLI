@@ -23,36 +23,22 @@ var (
 
 // NewOptimizeCommand returns the cross-API optimization group.
 func NewOptimizeCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("optimize", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:        "optimize",
-		ShortUsage:  "asc optimize <subcommand> [flags]",
-		ShortHelp:   "Build cross-API optimization plans.",
-		LongHelp:    "Build read-only cross-API optimization plans from official Apple APIs.",
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newSearchCommand(d), newKeywordsCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "optimize",
+		ShortUsage: "asc optimize <subcommand> [flags]",
+		ShortHelp:  "Build cross-API optimization plans.",
+		LongHelp:   "Build read-only cross-API optimization plans from official Apple APIs.",
+	}, newSearchCommand(d), newKeywordsCommand(d))
 }
 
 // newSearchCommand returns the search optimization group.
 func newSearchCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("search", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:        "search",
-		ShortUsage:  "asc optimize search <subcommand> [flags]",
-		ShortHelp:   "Build App Store search optimization plans.",
-		LongHelp:    "Build App Store search optimization plans from official Apple APIs.",
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newSearchPlanCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "search",
+		ShortUsage: "asc optimize search <subcommand> [flags]",
+		ShortHelp:  "Build App Store search optimization plans.",
+		LongHelp:   "Build App Store search optimization plans from official Apple APIs.",
+	}, newSearchPlanCommand(d))
 }
 
 // newSearchPlanCommand returns the official-only search optimization workflow.

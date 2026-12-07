@@ -15,9 +15,7 @@ import (
 
 // NewCommand returns the release-notes command group.
 func NewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("release-notes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "release-notes",
 		ShortUsage: "asc release-notes <subcommand> [flags]",
 		ShortHelp:  "Generate and manage App Store release notes.",
@@ -27,15 +25,9 @@ Examples:
   asc release-notes generate --since-tag "v1.2.2"
   asc release-notes generate --since-tag "v1.2.2" --until-ref "HEAD" --output markdown
   asc release-notes generate --since-ref "origin/main" --until-ref "HEAD" --max-chars 4000`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGenerateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGenerateCommand(d),
+	)
 }
 
 type releaseNotesGenerateResult struct {

@@ -23,12 +23,11 @@ var setWebMedicalDeviceDeclarationWithOptionsFn = func(ctx context.Context, clie
 
 // newWebAppsMedicalDeviceCommand returns the regulated medical device command group.
 func newWebAppsMedicalDeviceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps medical-device", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "medical-device",
-		ShortUsage: "asc web apps medical-device <subcommand> [flags]",
-		ShortHelp:  "Manage the regulated medical device declaration via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps medical-device",
+		Name:        "medical-device",
+		ShortUsage:  "asc web apps medical-device <subcommand> [flags]",
+		ShortHelp:   "Manage the regulated medical device declaration via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage the regulated medical device declaration exposed in App Store Connect
@@ -44,17 +43,11 @@ captured registration and localized support fields; contact information is
 read from the existing form, preserved, and never supplied by the CLI.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsMedicalDeviceViewCommand(d),
-			newWebAppsMedicalDeviceSetCommand(d),
-			newWebAppsMedicalDeviceRegionCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsMedicalDeviceViewCommand(d),
+		newWebAppsMedicalDeviceSetCommand(d),
+		newWebAppsMedicalDeviceRegionCommand(d),
+	)
 }
 
 // newWebAppsMedicalDeviceSetCommand sets the regulated medical device declaration.

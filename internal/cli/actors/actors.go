@@ -14,9 +14,7 @@ import (
 
 // NewActorsCommand returns the actors command with subcommands built on d.
 func NewActorsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("actors", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "actors",
 		ShortUsage: "asc actors <subcommand> [flags]",
 		ShortHelp:  "Lookup actors (users, API keys) by ID.",
@@ -25,16 +23,10 @@ func NewActorsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc actors list --id "ACTOR_ID"
   asc actors view --id "ACTOR_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newActorsListCommand(d),
-			newActorsViewCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newActorsListCommand(d),
+		newActorsViewCommand(d),
+	)
 }
 
 // newActorsListCommand returns the actors list subcommand built on d.

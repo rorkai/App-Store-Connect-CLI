@@ -15,9 +15,7 @@ import (
 
 // NewUsersCommand returns the users command with subcommands.
 func NewUsersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("users", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "users",
 		ShortUsage: "asc users <subcommand> [flags]",
 		ShortHelp:  "Manage users and invitations in App Store Connect.",
@@ -34,21 +32,15 @@ Examples:
   asc users invites visible-apps list --id "INVITE_ID"
   asc users visible-apps list --id "USER_ID"
   asc users visible-apps view --id "USER_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newUsersListCommand(d),
-			newUsersGetCommand(d),
-			newUsersUpdateCommand(d),
-			newUsersDeleteCommand(d),
-			newUsersInviteCommand(d),
-			newUsersInvitesCommand(d),
-			newUsersVisibleAppsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newUsersListCommand(d),
+		newUsersGetCommand(d),
+		newUsersUpdateCommand(d),
+		newUsersDeleteCommand(d),
+		newUsersInviteCommand(d),
+		newUsersInvitesCommand(d),
+		newUsersVisibleAppsCommand(d),
+	)
 }
 
 // newUsersListCommand returns the users list subcommand.
@@ -455,9 +447,7 @@ Examples:
 
 // newUsersInvitesCommand returns the users invites command with subcommands.
 func newUsersInvitesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("invites", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "invites",
 		ShortUsage: "asc users invites <subcommand> [flags]",
 		ShortHelp:  "Manage user invitations.",
@@ -468,18 +458,12 @@ Examples:
   asc users invites view --id "INVITE_ID"
   asc users invites revoke --id "INVITE_ID" --confirm
   asc users invites visible-apps list --id "INVITE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newUsersInvitesListCommand(d),
-			newUsersInvitesGetCommand(d),
-			newUsersInvitesRevokeCommand(d),
-			newUsersInvitesVisibleAppsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newUsersInvitesListCommand(d),
+		newUsersInvitesGetCommand(d),
+		newUsersInvitesRevokeCommand(d),
+		newUsersInvitesVisibleAppsCommand(d),
+	)
 }
 
 // newUsersInvitesListCommand returns the users invites list subcommand.

@@ -15,9 +15,7 @@ import (
 // NewBetaAppLocalizationsCommand returns the beta-app-localizations command
 // group built on d.
 func NewBetaAppLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-app-localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-app-localizations",
 		ShortUsage: "asc beta-app-localizations <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight beta app localizations.",
@@ -26,20 +24,14 @@ func NewBetaAppLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc beta-app-localizations list --app "APP_ID"
   asc beta-app-localizations create --app "APP_ID" --locale "en-US" --description "Welcome testers"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaAppLocalizationsListCommand(d),
-			newBetaAppLocalizationsGetCommand(d),
-			newBetaAppLocalizationsAppCommand(d),
-			newBetaAppLocalizationsCreateCommand(d),
-			newBetaAppLocalizationsUpdateCommand(d),
-			newBetaAppLocalizationsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaAppLocalizationsListCommand(d),
+		newBetaAppLocalizationsGetCommand(d),
+		newBetaAppLocalizationsAppCommand(d),
+		newBetaAppLocalizationsCreateCommand(d),
+		newBetaAppLocalizationsUpdateCommand(d),
+		newBetaAppLocalizationsDeleteCommand(d),
+	)
 }
 
 // newBetaAppLocalizationsListCommand returns the list subcommand built on d.

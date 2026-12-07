@@ -14,11 +14,13 @@ import (
 )
 
 func newIAPVersionImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions images", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "images", ShortUsage: "asc iap versions images <subcommand> [flags]", ShortHelp: "Manage version-scoped IAP review images.", LongHelp: "Manage version-scoped IAP review images.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newIAPVersionImagesListCommand(d), newIAPVersionImagesCreateCommand(d), newIAPVersionImagesViewCommand(d), newIAPVersionImagesUpdateCommand(d), newIAPVersionImagesDeleteCommand(d)}, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "versions images",
+		Name:        "images",
+		ShortUsage:  "asc iap versions images <subcommand> [flags]",
+		ShortHelp:   "Manage version-scoped IAP review images.",
+		LongHelp:    "Manage version-scoped IAP review images.",
+	}, newIAPVersionImagesListCommand(d), newIAPVersionImagesCreateCommand(d), newIAPVersionImagesViewCommand(d), newIAPVersionImagesUpdateCommand(d), newIAPVersionImagesDeleteCommand(d))
 }
 
 func newIAPVersionImagesListCommand(d *shared.Deps) *ffcli.Command {

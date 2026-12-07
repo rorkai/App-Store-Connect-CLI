@@ -1,18 +1,13 @@
 package analytics
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // NewAnalyticsCommand returns the analytics command with subcommands.
 func NewAnalyticsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("analytics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "analytics",
 		ShortUsage: "asc analytics <subcommand> [flags]",
 		ShortHelp:  "Request and download analytics and sales reports.",
@@ -28,21 +23,15 @@ Examples:
   asc analytics instances list --report-id "REPORT_ID"
   asc analytics segments list --instance-id "INSTANCE_ID"
   asc analytics download --request-id "REQUEST_ID" --instance-id "INSTANCE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAnalyticsSalesCommand(d),
-			newAnalyticsRequestCommand(d),
-			newAnalyticsRequestsCommand(d),
-			newAnalyticsViewCommand(d),
-			newAnalyticsReportsCommand(d),
-			newAnalyticsInstancesCommand(d),
-			newAnalyticsSegmentsCommand(d),
-			newAnalyticsDownloadCommand(d),
-			newAnalyticsCompareCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAnalyticsSalesCommand(d),
+		newAnalyticsRequestCommand(d),
+		newAnalyticsRequestsCommand(d),
+		newAnalyticsViewCommand(d),
+		newAnalyticsReportsCommand(d),
+		newAnalyticsInstancesCommand(d),
+		newAnalyticsSegmentsCommand(d),
+		newAnalyticsDownloadCommand(d),
+		newAnalyticsCompareCommand(d),
+	)
 }

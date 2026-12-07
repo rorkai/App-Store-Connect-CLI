@@ -20,9 +20,7 @@ var defaultOfferCodeEligibilities = []string{
 
 // newIAPOfferCodesCommand returns the offer codes command group.
 func newIAPOfferCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("offer-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "offer-codes",
 		ShortUsage: "asc iap offer-codes <subcommand> [flags]",
 		ShortHelp:  "Manage in-app purchase offer codes.",
@@ -33,21 +31,15 @@ Examples:
   asc iap offer-codes view --offer-code-id "CODE_ID"
   asc iap offer-codes create --iap-id "IAP_ID" --name "SPRING" --prices "USA:PRICE_POINT_ID"
   asc iap offer-codes update --offer-code-id "CODE_ID" --active true`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPOfferCodesListCommand(d),
-			newIAPOfferCodesGetCommand(d),
-			newIAPOfferCodesCreateCommand(d),
-			newIAPOfferCodesUpdateCommand(d),
-			newIAPOfferCodesCustomCodesCommand(d),
-			newIAPOfferCodesOneTimeCodesCommand(d),
-			newIAPOfferCodesPricesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPOfferCodesListCommand(d),
+		newIAPOfferCodesGetCommand(d),
+		newIAPOfferCodesCreateCommand(d),
+		newIAPOfferCodesUpdateCommand(d),
+		newIAPOfferCodesCustomCodesCommand(d),
+		newIAPOfferCodesOneTimeCodesCommand(d),
+		newIAPOfferCodesPricesCommand(d),
+	)
 }
 
 // newIAPOfferCodesListCommand returns the offer codes list subcommand.

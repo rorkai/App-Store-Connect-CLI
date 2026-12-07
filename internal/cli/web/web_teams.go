@@ -18,25 +18,19 @@ var listDeveloperTeamsFn = func(ctx context.Context, client *webcore.Client) (*a
 
 // newWebTeamsCommand returns the Developer Portal teams command group.
 func newWebTeamsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web teams", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "teams",
-		ShortUsage: "asc web teams <subcommand> [flags]",
-		ShortHelp:  "List Developer Portal teams via a web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web teams",
+		Name:        "teams",
+		ShortUsage:  "asc web teams <subcommand> [flags]",
+		ShortHelp:   "List Developer Portal teams via a web session.",
 		LongHelp: `List the Apple Developer teams that the web session's Apple Account belongs to.
 
 Examples:
   asc web teams list
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebTeamsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebTeamsListCommand(d),
+	)
 }
 
 // newWebTeamsListCommand lists every Developer Portal team on the web session.

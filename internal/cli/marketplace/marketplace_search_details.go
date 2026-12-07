@@ -14,9 +14,7 @@ import (
 
 // newMarketplaceSearchDetailsCommand returns the marketplace search details command group.
 func newMarketplaceSearchDetailsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("search-details", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "search-details",
 		ShortUsage: "asc marketplace search-details <subcommand> [flags]",
 		ShortHelp:  "Manage marketplace search details.",
@@ -27,18 +25,12 @@ Examples:
   asc marketplace search-details create --app "APP_ID" --catalog-url "https://example.com"
   asc marketplace search-details update --search-detail-id "DETAIL_ID" --catalog-url "https://example.com"
   asc marketplace search-details delete --search-detail-id "DETAIL_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMarketplaceSearchDetailsGetCommand(d),
-			newMarketplaceSearchDetailsCreateCommand(d),
-			newMarketplaceSearchDetailsUpdateCommand(d),
-			newMarketplaceSearchDetailsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMarketplaceSearchDetailsGetCommand(d),
+		newMarketplaceSearchDetailsCreateCommand(d),
+		newMarketplaceSearchDetailsUpdateCommand(d),
+		newMarketplaceSearchDetailsDeleteCommand(d),
+	)
 }
 
 // newMarketplaceSearchDetailsGetCommand returns the search details get subcommand.

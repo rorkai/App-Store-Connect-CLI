@@ -26,8 +26,7 @@ var subscriptionVersionStates = map[string]asc.SubscriptionVersionState{
 
 // newSubscriptionsVersionsCommand returns the version-scoped subscription command group.
 func newSubscriptionsVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc subscriptions versions <subcommand> [flags]",
 		ShortHelp:  "Manage version-scoped subscription metadata.",
@@ -42,18 +41,14 @@ Examples:
   asc subscriptions versions create --subscription-id "SUBSCRIPTION_ID"
   asc subscriptions versions localizations list --subscription-id "SUBSCRIPTION_ID"
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsVersionsCreateCommand(d),
-			newSubscriptionsVersionsListCommand(d),
-			newSubscriptionsVersionsViewCommand(d),
-			newSubscriptionsVersionsLinksCommand(d),
-			newSubscriptionsVersionLocalizationsCommand(d),
-			newSubscriptionsVersionImagesCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSubscriptionsVersionsCreateCommand(d),
+		newSubscriptionsVersionsListCommand(d),
+		newSubscriptionsVersionsViewCommand(d),
+		newSubscriptionsVersionsLinksCommand(d),
+		newSubscriptionsVersionLocalizationsCommand(d),
+		newSubscriptionsVersionImagesCommand(d),
+	)
 }
 
 // newSubscriptionsVersionsCreateCommand returns the versions create command.

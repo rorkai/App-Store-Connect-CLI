@@ -2,7 +2,6 @@ package alternativedistribution
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newAlternativeDistributionDomainsCommand returns the domains command group.
 func newAlternativeDistributionDomainsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("domains", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "domains",
 		ShortUsage: "asc alternative-distribution domains <subcommand> [flags]",
 		ShortHelp:  "Manage alternative distribution domains.",
@@ -25,18 +22,12 @@ Examples:
   asc alternative-distribution domains view --domain-id "DOMAIN_ID"
   asc alternative-distribution domains create --domain "example.com" --reference-name "Example"
   asc alternative-distribution domains delete --domain-id "DOMAIN_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAlternativeDistributionDomainsListCommand(d),
-			newAlternativeDistributionDomainsGetCommand(d),
-			newAlternativeDistributionDomainsCreateCommand(d),
-			newAlternativeDistributionDomainsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAlternativeDistributionDomainsListCommand(d),
+		newAlternativeDistributionDomainsGetCommand(d),
+		newAlternativeDistributionDomainsCreateCommand(d),
+		newAlternativeDistributionDomainsDeleteCommand(d),
+	)
 }
 
 // newAlternativeDistributionDomainsListCommand returns the domains list subcommand.

@@ -14,9 +14,7 @@ import (
 
 // NewAppEventsCommand returns the app events command group.
 func NewAppEventsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-events", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "app-events",
 		ShortUsage: "asc app-events <subcommand> [flags]",
 		ShortHelp:  "Manage App Store in-app events.",
@@ -29,24 +27,18 @@ Examples:
   asc app-events update --event-id "EVENT_ID" --priority HIGH
   asc app-events delete --event-id "EVENT_ID" --confirm
   asc app-events links --event-id "EVENT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventsListCommand(d),
-			newAppEventsGetCommand(d),
-			newAppEventsCreateCommand(d),
-			newAppEventsUpdateCommand(d),
-			newAppEventsDeleteCommand(d),
-			newAppEventLocalizationsCommand(d),
-			newAppEventsRelationshipsCommand(d),
-			newAppEventScreenshotsCommand(d),
-			newAppEventVideoClipsCommand(d),
-			newAppEventsSubmitCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventsListCommand(d),
+		newAppEventsGetCommand(d),
+		newAppEventsCreateCommand(d),
+		newAppEventsUpdateCommand(d),
+		newAppEventsDeleteCommand(d),
+		newAppEventLocalizationsCommand(d),
+		newAppEventsRelationshipsCommand(d),
+		newAppEventScreenshotsCommand(d),
+		newAppEventVideoClipsCommand(d),
+		newAppEventsSubmitCommand(d),
+	)
 }
 
 // newAppEventsListCommand returns the app events list subcommand.

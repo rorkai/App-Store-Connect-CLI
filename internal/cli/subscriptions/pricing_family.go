@@ -1,9 +1,6 @@
 package subscriptions
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -11,9 +8,7 @@ import (
 
 // newSubscriptionsPricingCommand returns the canonical pricing family.
 func newSubscriptionsPricingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "pricing",
 		ShortUsage: "asc subscriptions pricing <subcommand> [flags]",
 		ShortHelp:  "Manage subscription pricing.",
@@ -35,35 +30,28 @@ Examples:
   asc subscriptions pricing equalize --subscription-id "SUB_ID" --base-price "3.49" --dry-run
   asc subscriptions pricing derive --source-subscription-id "MONTHLY_ID" --target-subscription-id "YEARLY_ID" --multiplier "10" --dry-run
   asc subscriptions pricing ppp --subscription-id "SUB_ID" --base-price "9.99" --dry-run`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPricingSummaryCommand(d),
-			newSubscriptionsPricingPricesCommand(d),
-			newSubscriptionsPricingPricePointsCommand(d),
-			newSubscriptionsPricingPriceTiersCommand(d),
-			newSubscriptionsPriceChangePreviewCommand(d),
-			newSubscriptionsPricingAvailabilityCommand(d),
-			newSubscriptionsPricingPlanAvailabilityCommand(d),
-			newSubscriptionsPricingMonthlyCommitmentCommand(d),
-			newSubscriptionsPricingEqualizeCommand(d),
-			newSubscriptionsPricingDeriveCommand(d),
-			newSubscriptionsPricingPPPCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPricingSummaryCommand(d),
+		newSubscriptionsPricingPricesCommand(d),
+		newSubscriptionsPricingPricePointsCommand(d),
+		newSubscriptionsPricingPriceTiersCommand(d),
+		newSubscriptionsPriceChangePreviewCommand(d),
+		newSubscriptionsPricingAvailabilityCommand(d),
+		newSubscriptionsPricingPlanAvailabilityCommand(d),
+		newSubscriptionsPricingMonthlyCommitmentCommand(d),
+		newSubscriptionsPricingEqualizeCommand(d),
+		newSubscriptionsPricingDeriveCommand(d),
+		newSubscriptionsPricingPPPCommand(d),
+	)
 }
 
 // newSubscriptionsPricingPricesCommand returns the canonical prices subgroup.
 func newSubscriptionsPricingPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing prices", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "prices",
-		ShortUsage: "asc subscriptions pricing prices <subcommand> [flags]",
-		ShortHelp:  "Manage subscription price records.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "pricing prices",
+		Name:        "prices",
+		ShortUsage:  "asc subscriptions pricing prices <subcommand> [flags]",
+		ShortHelp:   "Manage subscription price records.",
 		LongHelp: `Manage subscription price records.
 
 Examples:
@@ -73,44 +61,38 @@ Examples:
   asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
   asc subscriptions pricing prices import --subscription-id "SUB_ID" --input "./prices.csv" --confirm
   asc subscriptions pricing prices delete --price-id "PRICE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPricesAdditionalPriceTiersCommand(d),
-			newSubscriptionsPricesAdditionalPriceTiersLinksCommand(d),
-			wrapSubscriptionsCommand(
-				newSubscriptionsPricesListCommand(d),
-				"asc subscriptions prices list",
-				"asc subscriptions pricing prices list",
-				"",
-				"",
-			),
-			wrapSubscriptionsCommand(
-				newSubscriptionsPricesAddCommand(d),
-				"asc subscriptions prices add",
-				"asc subscriptions pricing prices set",
-				"set",
-				"Set a subscription price.",
-			),
-			wrapSubscriptionsCommand(
-				newSubscriptionsPricesImportCommand(d),
-				"asc subscriptions prices import",
-				"asc subscriptions pricing prices import",
-				"",
-				"",
-			),
-			wrapSubscriptionsCommand(
-				newSubscriptionsPricesDeleteCommand(d),
-				"asc subscriptions prices delete",
-				"asc subscriptions pricing prices delete",
-				"",
-				"",
-			),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPricesAdditionalPriceTiersCommand(d),
+		newSubscriptionsPricesAdditionalPriceTiersLinksCommand(d),
+		wrapSubscriptionsCommand(
+			newSubscriptionsPricesListCommand(d),
+			"asc subscriptions prices list",
+			"asc subscriptions pricing prices list",
+			"",
+			"",
+		),
+		wrapSubscriptionsCommand(
+			newSubscriptionsPricesAddCommand(d),
+			"asc subscriptions prices add",
+			"asc subscriptions pricing prices set",
+			"set",
+			"Set a subscription price.",
+		),
+		wrapSubscriptionsCommand(
+			newSubscriptionsPricesImportCommand(d),
+			"asc subscriptions prices import",
+			"asc subscriptions pricing prices import",
+			"",
+			"",
+		),
+		wrapSubscriptionsCommand(
+			newSubscriptionsPricesDeleteCommand(d),
+			"asc subscriptions prices delete",
+			"asc subscriptions pricing prices delete",
+			"",
+			"",
+		),
+	)
 }
 
 // newSubscriptionsPricingPricePointsCommand returns the canonical price points subgroup.

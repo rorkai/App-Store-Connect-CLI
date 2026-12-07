@@ -13,16 +13,14 @@ import (
 
 // newWebAppsTransferCommand exposes read-only app-transfer information.
 func newWebAppsTransferCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps transfer", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "transfer", ShortUsage: "asc web apps transfer <subcommand> [flags]",
-		ShortHelp: "Read app-transfer status via a web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps transfer",
+		Name:        "transfer",
+		ShortUsage:  "asc web apps transfer <subcommand> [flags]",
+		ShortHelp:   "Read app-transfer status via a web session.",
 		LongHelp: `Read the transfer request attached to an app in App Store Connect.
 Initiate, accept, cancel, and decline remain manual Apple workflows.`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebAppsTransferStatusCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebAppsTransferStatusCommand(d))
 }
 
 // newWebAppsTransferStatusCommand reads Apple's appTransferRequest relationship.

@@ -23,11 +23,11 @@ import (
 const maxPublicKeyBytes = 64 << 10
 
 func keysCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit keys", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "keys",
-		ShortUsage: "asc cloudkit keys <subcommand> [flags]",
-		ShortHelp:  "Manage CloudKit server-to-server keys.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit keys",
+		Name:        "keys",
+		ShortUsage:  "asc cloudkit keys <subcommand> [flags]",
+		ShortHelp:   "Manage CloudKit server-to-server keys.",
 		LongHelp: `List, create and revoke the server-to-server keys of a container
 environment, as CloudKit Console's Tokens & Keys page does. A key signs
 CloudKit Web Services requests to the public database with --key-id and
@@ -39,17 +39,11 @@ Examples:
   asc cloudkit keys list --container iCloud.com.example.app --environment development
   asc cloudkit keys create --container iCloud.com.example.app --environment development --name CI --out ci-key.pem
   asc cloudkit keys revoke --container iCloud.com.example.app --environment development --key-id KEY_ID --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			keysListCommand(d),
-			keysCreateCommand(d),
-			keysRevokeCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		keysListCommand(d),
+		keysCreateCommand(d),
+		keysRevokeCommand(d),
+	)
 }
 
 var keyHeaders = []string{"Key ID", "Name", "Active"}

@@ -15,7 +15,11 @@ import (
 
 // newGameCenterScoreModerationsCommand returns the leaderboard score moderation group.
 func newGameCenterScoreModerationsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{Name: "score-moderations", ShortUsage: "asc game-center leaderboards v2 score-moderations <subcommand> [flags]", ShortHelp: "List submitted scores and manage their blocked status.", FlagSet: d.NewFlagSet("score-moderations", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc, Subcommands: []*ffcli.Command{gameCenterScoreModerationsListCommand(d), gameCenterScoreModerationsUpdateCommand(d)}, Exec: func(context.Context, []string) error { return flag.ErrHelp }}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "score-moderations",
+		ShortUsage: "asc game-center leaderboards v2 score-moderations <subcommand> [flags]",
+		ShortHelp:  "List submitted scores and manage their blocked status.",
+	}, gameCenterScoreModerationsListCommand(d), gameCenterScoreModerationsUpdateCommand(d))
 }
 
 func gameCenterScoreModerationsListCommand(d *shared.Deps) *ffcli.Command {

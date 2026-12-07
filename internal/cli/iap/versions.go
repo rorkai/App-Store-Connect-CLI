@@ -74,8 +74,7 @@ func normalizeIAPVersionFieldFlags(flags iapVersionFieldFlagValues) (iapVersionF
 
 // newIAPVersionsCommand returns the IAP versions command group.
 func newIAPVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc iap versions <subcommand> [flags]",
 		ShortHelp:  "Manage versioned in-app purchase review content.",
@@ -86,14 +85,11 @@ Examples:
   asc iap versions create --iap-id "IAP_ID"
   asc iap versions view --version-id "VERSION_ID"
   asc iap versions submit --version-id "VERSION_ID" --submission "SUBMISSION_ID" --confirm`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPVersionsCreateCommand(d), newIAPVersionsListCommand(d), newIAPVersionsViewCommand(d),
-			newIAPVersionImageCommand(d), newIAPVersionImagesCommand(d), newIAPVersionLocalizationsCommand(d),
-			newIAPVersionLinksCommand(d), newIAPVersionSubmitCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newIAPVersionsCreateCommand(d), newIAPVersionsListCommand(d), newIAPVersionsViewCommand(d),
+		newIAPVersionImageCommand(d), newIAPVersionImagesCommand(d), newIAPVersionLocalizationsCommand(d),
+		newIAPVersionLinksCommand(d), newIAPVersionSubmitCommand(d),
+	)
 }
 
 func newIAPVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
@@ -352,11 +348,13 @@ func newIAPVersionSubmitCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func newIAPVersionLinksCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions links", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "links", ShortUsage: "asc iap versions links <subcommand> [flags]", ShortHelp: "View raw IAP version relationship linkages.", LongHelp: "View raw IAP version relationship linkages.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{iapVersionLinkagesCommand(d, "versions", true), iapVersionImageLinkageCommand(d), iapVersionLinkagesCommand(d, "images", false), iapVersionLinkagesCommand(d, "localizations", false)}, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "versions links",
+		Name:        "links",
+		ShortUsage:  "asc iap versions links <subcommand> [flags]",
+		ShortHelp:   "View raw IAP version relationship linkages.",
+		LongHelp:    "View raw IAP version relationship linkages.",
+	}, iapVersionLinkagesCommand(d, "versions", true), iapVersionImageLinkageCommand(d), iapVersionLinkagesCommand(d, "images", false), iapVersionLinkagesCommand(d, "localizations", false))
 }
 
 func iapVersionImageLinkageCommand(d *shared.Deps) *ffcli.Command {

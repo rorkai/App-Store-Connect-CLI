@@ -43,11 +43,11 @@ var setWebMedicalDeviceRegionFn = func(ctx context.Context, client *webcore.Clie
 
 // newWebAppsMedicalDeviceRegionCommand returns the detailed regional command group.
 func newWebAppsMedicalDeviceRegionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps medical-device region", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "region",
-		ShortUsage: "asc web apps medical-device region <subcommand> [flags]",
-		ShortHelp:  "Manage one detailed medical-device region answer.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps medical-device region",
+		Name:        "region",
+		ShortUsage:  "asc web apps medical-device region <subcommand> [flags]",
+		ShortHelp:   "Manage one detailed medical-device region answer.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage one detailed region in Apple's regulated medical-device compliance form.
@@ -59,15 +59,9 @@ Use ` + "`set`" + ` with a rootfs-anchored JSON input file. Apple does not expos
 these fields on the public App Store Connect API.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsMedicalDeviceRegionSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsMedicalDeviceRegionSetCommand(d),
+	)
 }
 
 // newWebAppsMedicalDeviceRegionSetCommand sets one detailed regional answer.

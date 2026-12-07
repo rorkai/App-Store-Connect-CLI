@@ -23,19 +23,15 @@ import (
 var subscriptionPriceTierFields = []string{"minQuantity", "subscriptionPricePoint"}
 
 func newSubscriptionsPricingPriceTiersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing price-tiers", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "price-tiers",
-		ShortUsage: "asc subscriptions pricing price-tiers <subcommand> [flags]",
-		ShortHelp:  "List and equalize subscription quantity price tiers.",
-		FlagSet:    fs,
-		UsageFunc:  d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPriceTiersListCommand(d),
-			newSubscriptionsPriceTiersEqualizeCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "pricing price-tiers",
+		Name:        "price-tiers",
+		ShortUsage:  "asc subscriptions pricing price-tiers <subcommand> [flags]",
+		ShortHelp:   "List and equalize subscription quantity price tiers.",
+	},
+		newSubscriptionsPriceTiersListCommand(d),
+		newSubscriptionsPriceTiersEqualizeCommand(d),
+	)
 }
 
 func newSubscriptionsPriceTiersListCommand(d *shared.Deps) *ffcli.Command {

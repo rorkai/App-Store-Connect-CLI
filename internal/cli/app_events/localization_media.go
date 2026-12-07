@@ -2,7 +2,6 @@ package app_events
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,25 +11,18 @@ import (
 
 // newAppEventLocalizationScreenshotsCommand returns the app event localization screenshots group.
 func newAppEventLocalizationScreenshotsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations screenshots", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "screenshots",
-		ShortUsage: "asc app-events localizations screenshots <subcommand> [flags]",
-		ShortHelp:  "Manage localization screenshots for in-app events.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "localizations screenshots",
+		Name:        "screenshots",
+		ShortUsage:  "asc app-events localizations screenshots <subcommand> [flags]",
+		ShortHelp:   "Manage localization screenshots for in-app events.",
 		LongHelp: `Manage localization screenshots for in-app events.
 
 Examples:
   asc app-events localizations screenshots list --localization-id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventLocalizationScreenshotsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventLocalizationScreenshotsListCommand(d),
+	)
 }
 
 // newAppEventLocalizationScreenshotsListCommand returns the localization screenshots list subcommand.
@@ -63,25 +55,18 @@ Examples:
 
 // newAppEventLocalizationVideoClipsCommand returns the app event localization video clips group.
 func newAppEventLocalizationVideoClipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations video-clips", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "video-clips",
-		ShortUsage: "asc app-events localizations video-clips <subcommand> [flags]",
-		ShortHelp:  "Manage localization video clips for in-app events.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "localizations video-clips",
+		Name:        "video-clips",
+		ShortUsage:  "asc app-events localizations video-clips <subcommand> [flags]",
+		ShortHelp:   "Manage localization video clips for in-app events.",
 		LongHelp: `Manage localization video clips for in-app events.
 
 Examples:
   asc app-events localizations video-clips list --localization-id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventLocalizationVideoClipsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventLocalizationVideoClipsListCommand(d),
+	)
 }
 
 // newAppEventLocalizationVideoClipsListCommand returns the localization video clips list subcommand.

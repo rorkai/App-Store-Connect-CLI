@@ -12,9 +12,7 @@ import (
 
 // newAppClipDefaultExperienceRelationshipsCommand returns the default experience links command group.
 func newAppClipDefaultExperienceRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("links", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
 		ShortUsage: "asc app-clips default-experiences links <subcommand> [flags]",
 		ShortHelp:  "Manage default experience relationships.",
@@ -23,16 +21,10 @@ func newAppClipDefaultExperienceRelationshipsCommand(d *shared.Deps) *ffcli.Comm
 Examples:
   asc app-clips default-experiences links app-store-review-detail --experience-id "EXP_ID"
   asc app-clips default-experiences links release-with-app-store-version --experience-id "EXP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipDefaultExperienceReviewDetailRelationshipCommand(d),
-			newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipDefaultExperienceReviewDetailRelationshipCommand(d),
+		newAppClipDefaultExperienceReleaseWithAppStoreVersionRelationshipCommand(d),
+	)
 }
 
 // newAppClipDefaultExperienceReviewDetailRelationshipCommand fetches review detail relationship.

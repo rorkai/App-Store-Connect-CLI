@@ -26,27 +26,24 @@ var (
 
 // newSubscriptionsGroupsVersionsCommand returns the subscription group versions command group.
 func newSubscriptionsGroupsVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups versions", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "versions",
-		ShortUsage: "asc subscriptions groups versions <subcommand> [flags]",
-		ShortHelp:  "Manage subscription group review versions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "groups versions",
+		Name:        "versions",
+		ShortUsage:  "asc subscriptions groups versions <subcommand> [flags]",
+		ShortHelp:   "Manage subscription group review versions.",
 		LongHelp: `Manage subscription group review versions.
 
 Examples:
   asc subscriptions groups versions list --group-id "GROUP_ID"
   asc subscriptions groups versions create --group-id "GROUP_ID"
   asc subscriptions groups versions view --version-id "VERSION_ID"`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsGroupsVersionsCreateCommand(d),
-			newSubscriptionsGroupsVersionsListCommand(d),
-			newSubscriptionsGroupsVersionsViewCommand(d),
-			newSubscriptionsGroupsVersionLocalizationsCommand(d),
-			newSubscriptionsGroupsVersionLinksCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSubscriptionsGroupsVersionsCreateCommand(d),
+		newSubscriptionsGroupsVersionsListCommand(d),
+		newSubscriptionsGroupsVersionsViewCommand(d),
+		newSubscriptionsGroupsVersionLocalizationsCommand(d),
+		newSubscriptionsGroupsVersionLinksCommand(d),
+	)
 }
 
 // newSubscriptionsGroupsVersionsCreateCommand creates a discrete version for a group.
@@ -219,16 +216,16 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 
 // newSubscriptionsGroupsVersionLinksCommand groups raw relationship linkage reads.
 func newSubscriptionsGroupsVersionLinksCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups versions links", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "links", ShortUsage: "asc subscriptions groups versions links <subcommand> [flags]", ShortHelp: "View raw subscription group version linkages.", LongHelp: "View raw subscription group version linkages.",
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			subscriptionsGroupsVersionLinkagesCommand(d, "versions", true),
-			subscriptionsGroupsVersionLinkagesCommand(d, "localizations", false),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "groups versions links",
+		Name:        "links",
+		ShortUsage:  "asc subscriptions groups versions links <subcommand> [flags]",
+		ShortHelp:   "View raw subscription group version linkages.",
+		LongHelp:    "View raw subscription group version linkages.",
+	},
+		subscriptionsGroupsVersionLinkagesCommand(d, "versions", true),
+		subscriptionsGroupsVersionLinkagesCommand(d, "localizations", false),
+	)
 }
 
 func subscriptionsGroupsVersionLinkagesCommand(d *shared.Deps, name string, groupOwned bool) *ffcli.Command {

@@ -14,9 +14,7 @@ import (
 
 // newGameCenterDetailsCommand returns the details command group.
 func newGameCenterDetailsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("details", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "details",
 		ShortUsage: "asc game-center details <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center details and related resources.",
@@ -32,28 +30,22 @@ Examples:
   asc game-center details achievements-v2 list --id "DETAIL_ID"
   asc game-center details leaderboard-releases list --id "DETAIL_ID"
   asc game-center details metrics classic-matchmaking --id "DETAIL_ID" --granularity P1D`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsListCommand(d),
-			newGameCenterBlockedPlayersCommand(d),
-			newGameCenterDetailsGetCommand(d),
-			newGameCenterDetailsCreateCommand(d),
-			newGameCenterDetailsUpdateCommand(d),
-			newGameCenterDetailsAppVersionsCommand(d),
-			newGameCenterDetailsGroupCommand(d),
-			newGameCenterDetailsAchievementsV2Command(d),
-			newGameCenterDetailsLeaderboardsV2Command(d),
-			newGameCenterDetailsLeaderboardSetsV2Command(d),
-			newGameCenterDetailsAchievementReleasesCommand(d),
-			newGameCenterDetailsLeaderboardReleasesCommand(d),
-			newGameCenterDetailsLeaderboardSetReleasesCommand(d),
-			newGameCenterDetailsMetricsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsListCommand(d),
+		newGameCenterBlockedPlayersCommand(d),
+		newGameCenterDetailsGetCommand(d),
+		newGameCenterDetailsCreateCommand(d),
+		newGameCenterDetailsUpdateCommand(d),
+		newGameCenterDetailsAppVersionsCommand(d),
+		newGameCenterDetailsGroupCommand(d),
+		newGameCenterDetailsAchievementsV2Command(d),
+		newGameCenterDetailsLeaderboardsV2Command(d),
+		newGameCenterDetailsLeaderboardSetsV2Command(d),
+		newGameCenterDetailsAchievementReleasesCommand(d),
+		newGameCenterDetailsLeaderboardReleasesCommand(d),
+		newGameCenterDetailsLeaderboardSetReleasesCommand(d),
+		newGameCenterDetailsMetricsCommand(d),
+	)
 }
 
 // newGameCenterDetailsListCommand returns the details list subcommand.
@@ -283,9 +275,7 @@ Examples:
 
 // newGameCenterDetailsAppVersionsCommand returns the details app-versions command group.
 func newGameCenterDetailsAppVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-versions",
 		ShortUsage: "asc game-center details app-versions list --id \"DETAIL_ID\"",
 		ShortHelp:  "List Game Center app versions for a detail.",
@@ -293,15 +283,9 @@ func newGameCenterDetailsAppVersionsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details app-versions list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsAppVersionsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsAppVersionsListCommand(d),
+	)
 }
 
 // newGameCenterDetailsAppVersionsListCommand returns the details app-versions list subcommand.
@@ -331,9 +315,7 @@ Examples:
 
 // newGameCenterDetailsGroupCommand returns the details group command group.
 func newGameCenterDetailsGroupCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("group", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "group",
 		ShortUsage: "asc game-center details group view --id \"DETAIL_ID\"",
 		ShortHelp:  "View the Game Center group for a detail.",
@@ -341,15 +323,9 @@ func newGameCenterDetailsGroupCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details group view --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsGroupGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsGroupGetCommand(d),
+	)
 }
 
 // newGameCenterDetailsGroupGetCommand returns the details group get subcommand.
@@ -374,9 +350,7 @@ Examples:
 
 // newGameCenterDetailsAchievementsV2Command returns the achievements v2 command group.
 func newGameCenterDetailsAchievementsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("achievements-v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "achievements-v2",
 		ShortUsage: "asc game-center details achievements-v2 list --id \"DETAIL_ID\"",
 		ShortHelp:  "List v2 achievements for a Game Center detail.",
@@ -384,15 +358,9 @@ func newGameCenterDetailsAchievementsV2Command(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details achievements-v2 list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsAchievementsV2ListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsAchievementsV2ListCommand(d),
+	)
 }
 
 // newGameCenterDetailsAchievementsV2ListCommand returns the achievements v2 list subcommand.
@@ -422,9 +390,7 @@ Examples:
 
 // newGameCenterDetailsLeaderboardsV2Command returns the leaderboards v2 command group.
 func newGameCenterDetailsLeaderboardsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboards-v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboards-v2",
 		ShortUsage: "asc game-center details leaderboards-v2 list --id \"DETAIL_ID\"",
 		ShortHelp:  "List v2 leaderboards for a Game Center detail.",
@@ -432,15 +398,9 @@ func newGameCenterDetailsLeaderboardsV2Command(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center details leaderboards-v2 list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsLeaderboardsV2ListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsLeaderboardsV2ListCommand(d),
+	)
 }
 
 // newGameCenterDetailsLeaderboardsV2ListCommand returns the leaderboards v2 list subcommand.
@@ -470,9 +430,7 @@ Examples:
 
 // newGameCenterDetailsLeaderboardSetsV2Command returns the leaderboard sets v2 command group.
 func newGameCenterDetailsLeaderboardSetsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-sets-v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-sets-v2",
 		ShortUsage: "asc game-center details leaderboard-sets-v2 list --id \"DETAIL_ID\"",
 		ShortHelp:  "List v2 leaderboard sets for a Game Center detail.",
@@ -480,15 +438,9 @@ func newGameCenterDetailsLeaderboardSetsV2Command(d *shared.Deps) *ffcli.Command
 
 Examples:
   asc game-center details leaderboard-sets-v2 list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsLeaderboardSetsV2ListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsLeaderboardSetsV2ListCommand(d),
+	)
 }
 
 // newGameCenterDetailsLeaderboardSetsV2ListCommand returns the leaderboard sets v2 list subcommand.
@@ -518,9 +470,7 @@ Examples:
 
 // newGameCenterDetailsAchievementReleasesCommand returns the achievement releases command group.
 func newGameCenterDetailsAchievementReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("achievement-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "achievement-releases",
 		ShortUsage: "asc game-center details achievement-releases list --id \"DETAIL_ID\"",
 		ShortHelp:  "List achievement releases for a Game Center detail.",
@@ -528,15 +478,9 @@ func newGameCenterDetailsAchievementReleasesCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc game-center details achievement-releases list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsAchievementReleasesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsAchievementReleasesListCommand(d),
+	)
 }
 
 // newGameCenterDetailsAchievementReleasesListCommand returns the achievement releases list subcommand.
@@ -566,9 +510,7 @@ Examples:
 
 // newGameCenterDetailsLeaderboardReleasesCommand returns the leaderboard releases command group.
 func newGameCenterDetailsLeaderboardReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-releases",
 		ShortUsage: "asc game-center details leaderboard-releases list --id \"DETAIL_ID\"",
 		ShortHelp:  "List leaderboard releases for a Game Center detail.",
@@ -576,15 +518,9 @@ func newGameCenterDetailsLeaderboardReleasesCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc game-center details leaderboard-releases list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsLeaderboardReleasesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsLeaderboardReleasesListCommand(d),
+	)
 }
 
 // newGameCenterDetailsLeaderboardReleasesListCommand returns the leaderboard releases list subcommand.
@@ -614,9 +550,7 @@ Examples:
 
 // newGameCenterDetailsLeaderboardSetReleasesCommand returns the leaderboard set releases command group.
 func newGameCenterDetailsLeaderboardSetReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-set-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-set-releases",
 		ShortUsage: "asc game-center details leaderboard-set-releases list --id \"DETAIL_ID\"",
 		ShortHelp:  "List leaderboard set releases for a Game Center detail.",
@@ -624,15 +558,9 @@ func newGameCenterDetailsLeaderboardSetReleasesCommand(d *shared.Deps) *ffcli.Co
 
 Examples:
   asc game-center details leaderboard-set-releases list --id "DETAIL_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsLeaderboardSetReleasesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsLeaderboardSetReleasesListCommand(d),
+	)
 }
 
 // newGameCenterDetailsLeaderboardSetReleasesListCommand returns the leaderboard set releases list subcommand.
@@ -662,9 +590,7 @@ Examples:
 
 // newGameCenterDetailsMetricsCommand returns the details metrics command group.
 func newGameCenterDetailsMetricsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metrics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metrics",
 		ShortUsage: "asc game-center details metrics <subcommand> [flags]",
 		ShortHelp:  "Fetch Game Center details metrics.",
@@ -673,16 +599,10 @@ func newGameCenterDetailsMetricsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center details metrics classic-matchmaking --id "DETAIL_ID" --granularity P1D
   asc game-center details metrics rule-based-matchmaking --id "DETAIL_ID" --granularity P1D --group-by result`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterDetailsClassicMatchmakingCommand(d),
-			newGameCenterDetailsRuleBasedMatchmakingCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterDetailsClassicMatchmakingCommand(d),
+		newGameCenterDetailsRuleBasedMatchmakingCommand(d),
+	)
 }
 
 // newGameCenterDetailsClassicMatchmakingCommand returns the classic matchmaking metrics subcommand.

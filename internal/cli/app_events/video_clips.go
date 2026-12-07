@@ -15,9 +15,7 @@ import (
 
 // newAppEventVideoClipsCommand returns the app event video clips command group.
 func newAppEventVideoClipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("video-clips", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "video-clips",
 		ShortUsage: "asc app-events video-clips <subcommand> [flags]",
 		ShortHelp:  "Manage in-app event video clips.",
@@ -27,20 +25,14 @@ Examples:
   asc app-events video-clips list --event-id "EVENT_ID"
   asc app-events video-clips create --localization-id "LOC_ID" --path "./clip.mov" --asset-type EVENT_CARD
   asc app-events video-clips set-poster-frame --clip-id "CLIP_ID" --time-code "00:00:05:00"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventVideoClipsListCommand(d),
-			newAppEventVideoClipsRelationshipsCommand(d),
-			newAppEventVideoClipsGetCommand(d),
-			newAppEventVideoClipsCreateCommand(d),
-			newAppEventVideoClipsSetPosterFrameCommand(d),
-			newAppEventVideoClipsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventVideoClipsListCommand(d),
+		newAppEventVideoClipsRelationshipsCommand(d),
+		newAppEventVideoClipsGetCommand(d),
+		newAppEventVideoClipsCreateCommand(d),
+		newAppEventVideoClipsSetPosterFrameCommand(d),
+		newAppEventVideoClipsDeleteCommand(d),
+	)
 }
 
 // newAppEventVideoClipsRelationshipsCommand returns the app event video clips links subcommand.

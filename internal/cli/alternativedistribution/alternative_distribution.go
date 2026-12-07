@@ -1,9 +1,6 @@
 package alternativedistribution
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -11,9 +8,7 @@ import (
 // NewAlternativeDistributionCommand returns the alternative distribution command
 // group built on d.
 func NewAlternativeDistributionCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("alternative-distribution", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "alternative-distribution",
 		ShortUsage: "asc alternative-distribution <subcommand> [flags]",
 		ShortHelp:  "Manage alternative distribution resources.",
@@ -31,15 +26,9 @@ Examples:
   asc alternative-distribution keys list
   asc alternative-distribution keys create --app "APP_ID" --public-key-path "./key.pem"
   asc alternative-distribution packages view --package-id "PACKAGE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAlternativeDistributionDomainsCommand(d),
-			newAlternativeDistributionKeysCommand(d),
-			newAlternativeDistributionPackagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAlternativeDistributionDomainsCommand(d),
+		newAlternativeDistributionKeysCommand(d),
+		newAlternativeDistributionPackagesCommand(d),
+	)
 }

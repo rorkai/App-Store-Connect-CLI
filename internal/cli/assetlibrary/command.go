@@ -38,8 +38,9 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 }
 
 func group(d *shared.Deps, name, help string, children ...*ffcli.Command) *ffcli.Command {
-	return &ffcli.Command{
-		Name: name, ShortHelp: help,
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
+		Name:      name,
+		ShortHelp: help,
 		LongHelp: help + ` The public image and video list filters are documented in Apple's OpenAPI 4.5.1. Image and video upload is supported.
 
 Use asc review items add with --item-type appAssetLibraryImages or
@@ -64,9 +65,7 @@ Examples:
   asc asset-library videos list --library-id LIBRARY_ID
   asc asset-library specs
   asc asset-library specs --placement-type APP_SCREENSHOT --feature APP_STORE_VERSIONS`,
-		FlagSet: d.NewFlagSet(name, flag.ExitOnError), UsageFunc: d.VisibleUsageFunc,
-		Subcommands: children, Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, children...)
 }
 
 var resourceIDPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9_-]+$`}

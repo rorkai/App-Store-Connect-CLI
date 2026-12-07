@@ -2,7 +2,6 @@ package gamecenter
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newGameCenterLeaderboardLocalizationsCommand returns the leaderboard localizations command group.
 func newGameCenterLeaderboardLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc game-center leaderboards localizations <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard localizations.",
@@ -27,20 +24,14 @@ Examples:
   asc game-center leaderboards localizations update --id "LOCALIZATION_ID" --name "Top Score"
   asc game-center leaderboards localizations delete --id "LOCALIZATION_ID" --confirm
   asc game-center leaderboards localizations image view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardLocalizationsListCommand(d),
-			newGameCenterLeaderboardLocalizationsGetCommand(d),
-			newGameCenterLeaderboardLocalizationsCreateCommand(d),
-			newGameCenterLeaderboardLocalizationsUpdateCommand(d),
-			newGameCenterLeaderboardLocalizationsDeleteCommand(d),
-			newGameCenterLeaderboardLocalizationImageCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardLocalizationsListCommand(d),
+		newGameCenterLeaderboardLocalizationsGetCommand(d),
+		newGameCenterLeaderboardLocalizationsCreateCommand(d),
+		newGameCenterLeaderboardLocalizationsUpdateCommand(d),
+		newGameCenterLeaderboardLocalizationsDeleteCommand(d),
+		newGameCenterLeaderboardLocalizationImageCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardLocalizationsListCommand returns the leaderboard localizations list subcommand.
@@ -172,9 +163,7 @@ Examples:
 
 // newGameCenterLeaderboardLocalizationImageCommand returns the localization image command group.
 func newGameCenterLeaderboardLocalizationImageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("image", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "image",
 		ShortUsage: "asc game-center leaderboards localizations image view --id \"LOCALIZATION_ID\"",
 		ShortHelp:  "View the image for a leaderboard localization.",
@@ -182,15 +171,9 @@ func newGameCenterLeaderboardLocalizationImageCommand(d *shared.Deps) *ffcli.Com
 
 Examples:
   asc game-center leaderboards localizations image view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardLocalizationImageGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardLocalizationImageGetCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardLocalizationImageGetCommand returns the localization image get subcommand.

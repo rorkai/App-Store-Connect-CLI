@@ -14,9 +14,7 @@ import (
 
 // LocalizationsPreviewSetsCommand returns the preview sets command group.
 func newLocalizationsPreviewSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("preview-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "preview-sets",
 		ShortUsage: "asc localizations preview-sets <subcommand> [flags]",
 		ShortHelp:  "Manage preview sets for an App Store localization.",
@@ -26,17 +24,11 @@ Examples:
   asc localizations preview-sets list --localization-id "LOCALIZATION_ID"
   asc localizations preview-sets view --id "PREVIEW_SET_ID"
   asc localizations preview-sets links --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newLocalizationsPreviewSetsListCommand(d),
-			newLocalizationsPreviewSetsGetCommand(d),
-			newLocalizationsPreviewSetsRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newLocalizationsPreviewSetsListCommand(d),
+		newLocalizationsPreviewSetsGetCommand(d),
+		newLocalizationsPreviewSetsRelationshipsCommand(d),
+	)
 }
 
 // LocalizationsPreviewSetsListCommand returns the preview sets list subcommand.
@@ -125,9 +117,7 @@ Examples:
 
 // LocalizationsScreenshotSetsCommand returns the screenshot sets command group.
 func newLocalizationsScreenshotSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("screenshot-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "screenshot-sets",
 		ShortUsage: "asc localizations screenshot-sets <subcommand> [flags]",
 		ShortHelp:  "Manage screenshot sets for an App Store localization.",
@@ -138,18 +128,12 @@ Examples:
   asc localizations screenshot-sets view --id "SCREENSHOT_SET_ID"
   asc localizations screenshot-sets delete --id "SCREENSHOT_SET_ID" --confirm
   asc localizations screenshot-sets links --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newLocalizationsScreenshotSetsListCommand(d),
-			newLocalizationsScreenshotSetsGetCommand(d),
-			newLocalizationsScreenshotSetsDeleteCommand(d),
-			newLocalizationsScreenshotSetsRelationshipsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newLocalizationsScreenshotSetsListCommand(d),
+		newLocalizationsScreenshotSetsGetCommand(d),
+		newLocalizationsScreenshotSetsDeleteCommand(d),
+		newLocalizationsScreenshotSetsRelationshipsCommand(d),
+	)
 }
 
 // LocalizationsScreenshotSetsGetCommand returns the screenshot sets get subcommand.

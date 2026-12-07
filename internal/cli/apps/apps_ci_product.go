@@ -2,7 +2,6 @@ package apps
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -11,9 +10,7 @@ import (
 
 // newAppsCIProductCommand returns the ci-product command group.
 func newAppsCIProductCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("ci-product", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "ci-product",
 		ShortUsage: "asc apps ci-product <subcommand> [flags]",
 		ShortHelp:  "View the CI product for an app.",
@@ -21,15 +18,9 @@ func newAppsCIProductCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc apps ci-product view --id "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsCIProductGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsCIProductGetCommand(d),
+	)
 }
 
 // newAppsCIProductGetCommand returns the ci-product get subcommand.

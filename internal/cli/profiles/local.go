@@ -104,9 +104,7 @@ type localCleanResult struct {
 
 // newProfilesLocalCommand returns the profiles local command group.
 func newProfilesLocalCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("local", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "local",
 		ShortUsage: "asc profiles local <subcommand> [flags]",
 		ShortHelp:  "Manage locally installed provisioning profiles.",
@@ -125,17 +123,11 @@ Examples:
   asc profiles local list
   asc profiles local clean --expired --dry-run
   asc profiles local clean --expired --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newProfilesLocalInstallCommand(d),
-			newProfilesLocalListCommand(d),
-			newProfilesLocalCleanCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newProfilesLocalInstallCommand(d),
+		newProfilesLocalListCommand(d),
+		newProfilesLocalCleanCommand(d),
+	)
 }
 
 // newProfilesLocalInstallCommand returns the profiles local install subcommand.

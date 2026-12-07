@@ -14,69 +14,62 @@ import (
 
 // newAppsInfoRelationshipsCommand returns the apps info relationships command group.
 func newAppsInfoRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps info relationships", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "relationships",
-		ShortUsage: "asc apps info relationships <subcommand> [flags]",
-		ShortHelp:  "Get App Info category relationships.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps info relationships",
+		Name:        "relationships",
+		ShortUsage:  "asc apps info relationships <subcommand> [flags]",
+		ShortHelp:   "Get App Info category relationships.",
 		LongHelp: `Get App Info category relationships.
 
 Examples:
   asc apps info relationships view --app "APP_ID"
   asc apps info relationships primary-category --app "APP_ID"
   asc apps info relationships primary-category --info-id "APP_INFO_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			appsInfoRelationshipsViewCommand(d),
-			appsInfoCategoryRelationshipCommand(d,
-				"primary-category",
-				"Get the primary category for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoPrimaryCategory(ctx, id)
-				},
-			),
-			appsInfoCategoryRelationshipCommand(d,
-				"primary-subcategory-one",
-				"Get the primary subcategory one for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoPrimarySubcategoryOne(ctx, id)
-				},
-			),
-			appsInfoCategoryRelationshipCommand(d,
-				"primary-subcategory-two",
-				"Get the primary subcategory two for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoPrimarySubcategoryTwo(ctx, id)
-				},
-			),
-			appsInfoCategoryRelationshipCommand(d,
-				"secondary-category",
-				"Get the secondary category for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoSecondaryCategory(ctx, id)
-				},
-			),
-			appsInfoCategoryRelationshipCommand(d,
-				"secondary-subcategory-one",
-				"Get the secondary subcategory one for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoSecondarySubcategoryOne(ctx, id)
-				},
-			),
-			appsInfoCategoryRelationshipCommand(d,
-				"secondary-subcategory-two",
-				"Get the secondary subcategory two for an app info.",
-				func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
-					return client.GetAppInfoSecondarySubcategoryTwo(ctx, id)
-				},
-			),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		appsInfoRelationshipsViewCommand(d),
+		appsInfoCategoryRelationshipCommand(d,
+			"primary-category",
+			"Get the primary category for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoPrimaryCategory(ctx, id)
+			},
+		),
+		appsInfoCategoryRelationshipCommand(d,
+			"primary-subcategory-one",
+			"Get the primary subcategory one for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoPrimarySubcategoryOne(ctx, id)
+			},
+		),
+		appsInfoCategoryRelationshipCommand(d,
+			"primary-subcategory-two",
+			"Get the primary subcategory two for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoPrimarySubcategoryTwo(ctx, id)
+			},
+		),
+		appsInfoCategoryRelationshipCommand(d,
+			"secondary-category",
+			"Get the secondary category for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoSecondaryCategory(ctx, id)
+			},
+		),
+		appsInfoCategoryRelationshipCommand(d,
+			"secondary-subcategory-one",
+			"Get the secondary subcategory one for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoSecondarySubcategoryOne(ctx, id)
+			},
+		),
+		appsInfoCategoryRelationshipCommand(d,
+			"secondary-subcategory-two",
+			"Get the secondary subcategory two for an app info.",
+			func(ctx context.Context, client *asc.Client, id string) (*asc.AppCategoryResponse, error) {
+				return client.GetAppInfoSecondarySubcategoryTwo(ctx, id)
+			},
+		),
+	)
 }
 
 type appInfoCategoryFetcher func(ctx context.Context, client *asc.Client, appInfoID string) (*asc.AppCategoryResponse, error)

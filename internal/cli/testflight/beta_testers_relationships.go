@@ -24,9 +24,7 @@ var betaTesterRelationshipKinds = map[string]relationshipKind{
 
 // newBetaTestersRelationshipsCommand returns the beta-testers relationships command group built on d.
 func newBetaTestersRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("relationships", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "relationships",
 		ShortUsage: "asc testflight beta-testers relationships <subcommand> [flags]",
 		ShortHelp:  "View beta tester relationship linkages.",
@@ -35,15 +33,9 @@ func newBetaTestersRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc testflight beta-testers relationships view --tester-id "TESTER_ID" --type "apps"
   asc testflight beta-testers relationships view --tester-id "TESTER_ID" --type "betaGroups" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaTestersRelationshipsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaTestersRelationshipsGetCommand(d),
+	)
 }
 
 // newBetaTestersRelationshipsGetCommand returns the beta-testers relationships get subcommand built on d.

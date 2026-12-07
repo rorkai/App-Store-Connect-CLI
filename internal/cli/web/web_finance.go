@@ -32,12 +32,11 @@ const transactionTaxWorkflowTimeout = 11 * time.Minute
 // newWebFinanceCommand returns private finance workflows that require an
 // authenticated App Store Connect web session.
 func newWebFinanceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web finance", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "finance",
-		ShortUsage: "asc web finance <subcommand> [flags]",
-		ShortHelp:  "Download finance reports through an Apple web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web finance",
+		Name:        "finance",
+		ShortUsage:  "asc web finance <subcommand> [flags]",
+		ShortHelp:   "Download finance reports through an Apple web session.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Download finance reports that are available in the App Store Connect finance
@@ -47,40 +46,27 @@ Examples:
   asc web finance transaction-tax download --date 2026-07 --output-path ./transaction-tax-2026-07.zip
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebTransactionTaxCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebTransactionTaxCommand(d),
+	)
 }
 
 // newWebTransactionTaxCommand returns the Transaction Tax Report workflow.
 func newWebTransactionTaxCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web finance transaction-tax", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "transaction-tax",
-		ShortUsage: "asc web finance transaction-tax <subcommand> [flags]",
-		ShortHelp:  "Work with Transaction Tax Reports.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web finance transaction-tax",
+		Name:        "transaction-tax",
+		ShortUsage:  "asc web finance transaction-tax <subcommand> [flags]",
+		ShortHelp:   "Work with Transaction Tax Reports.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Generate and download a Transaction Tax Report for an eligible finance
 period.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebTransactionTaxDownloadCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebTransactionTaxDownloadCommand(d),
+	)
 }
 
 // newWebTransactionTaxDownloadCommand generates and saves one Transaction Tax

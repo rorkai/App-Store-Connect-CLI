@@ -56,9 +56,7 @@ func decodeBetaGroupRead[T any](raw []byte) (any, error) {
 }
 
 func betaGroupReadGroupCommand(d *shared.Deps, config betaGroupReadConfig) *ffcli.Command {
-	fs := d.NewFlagSet(config.resource, flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       config.resource,
 		ShortUsage: "asc testflight beta-groups " + config.resource + " <subcommand> [flags]",
 		ShortHelp:  "List " + config.resource + " in a beta group.",
@@ -66,15 +64,9 @@ func betaGroupReadGroupCommand(d *shared.Deps, config betaGroupReadConfig) *ffcl
 
 Examples:
   asc testflight beta-groups ` + config.resource + ` list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			betaGroupReadListCommand(d, config),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		betaGroupReadListCommand(d, config),
+	)
 }
 
 func betaGroupReadListCommand(d *shared.Deps, config betaGroupReadConfig) *ffcli.Command {

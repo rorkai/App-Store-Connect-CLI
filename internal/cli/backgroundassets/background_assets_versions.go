@@ -12,9 +12,7 @@ import (
 )
 
 func newBackgroundAssetsVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc background-assets versions <subcommand> [flags]",
 		ShortHelp:  "Manage background asset versions.",
@@ -24,17 +22,11 @@ Examples:
   asc background-assets versions list --background-asset-id "ASSET_ID"
   asc background-assets versions view --version-id "VERSION_ID"
   asc background-assets versions create --background-asset-id "ASSET_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsVersionsListCommand(d),
-			newBackgroundAssetsVersionsGetCommand(d),
-			newBackgroundAssetsVersionsCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsVersionsListCommand(d),
+		newBackgroundAssetsVersionsGetCommand(d),
+		newBackgroundAssetsVersionsCreateCommand(d),
+	)
 }
 
 func newBackgroundAssetsVersionsListCommand(d *shared.Deps) *ffcli.Command {

@@ -14,9 +14,7 @@ import (
 
 // LocalizationsSearchKeywordsCommand returns the search keywords command group.
 func newLocalizationsSearchKeywordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("search-keywords", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "search-keywords",
 		ShortUsage: "asc localizations search-keywords <subcommand> [flags]",
 		ShortHelp:  "Manage raw search-keyword relationships for an App Store localization.",
@@ -32,17 +30,11 @@ Examples:
   asc localizations search-keywords list --localization-id "LOCALIZATION_ID"
   asc localizations search-keywords add --localization-id "LOCALIZATION_ID" --keywords "kw1,kw2"
   asc localizations search-keywords delete --localization-id "LOCALIZATION_ID" --keywords "kw1,kw2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newLocalizationsSearchKeywordsListCommand(d),
-			newLocalizationsSearchKeywordsAddCommand(d),
-			newLocalizationsSearchKeywordsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newLocalizationsSearchKeywordsListCommand(d),
+		newLocalizationsSearchKeywordsAddCommand(d),
+		newLocalizationsSearchKeywordsDeleteCommand(d),
+	)
 }
 
 // LocalizationsSearchKeywordsListCommand returns the search keywords list subcommand.

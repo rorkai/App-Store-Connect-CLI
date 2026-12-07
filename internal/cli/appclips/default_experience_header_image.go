@@ -2,7 +2,6 @@ package appclips
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -11,9 +10,7 @@ import (
 
 // newAppClipDefaultExperienceHeaderImageCommand returns the default experience header image command group.
 func newAppClipDefaultExperienceHeaderImageCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("header-image", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "header-image",
 		ShortUsage: "asc app-clips default-experiences header-image <subcommand> [flags]",
 		ShortHelp:  "Manage default experience header images.",
@@ -21,15 +18,9 @@ func newAppClipDefaultExperienceHeaderImageCommand(d *shared.Deps) *ffcli.Comman
 
 Examples:
   asc app-clips default-experiences header-image view --localization-id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipDefaultExperienceHeaderImageGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipDefaultExperienceHeaderImageGetCommand(d),
+	)
 }
 
 // newAppClipDefaultExperienceHeaderImageGetCommand retrieves the header image for a localization.

@@ -44,10 +44,11 @@ type analyticsExperimentResultsView struct {
 }
 
 func newWebAnalyticsExperimentsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
-		Name:       "experiments",
-		ShortUsage: "asc web analytics product-pages experiments <subcommand> [flags]",
-		ShortHelp:  "Read product page optimization experiments and results.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web analytics product-pages experiments",
+		Name:        "experiments",
+		ShortUsage:  "asc web analytics product-pages experiments <subcommand> [flags]",
+		ShortHelp:   "Read product page optimization experiments and results.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read Product Page Optimization analytics using an authenticated Apple web session.
@@ -56,11 +57,7 @@ These analytics endpoints are separate from the public experiment management API
 Examples:
   asc web analytics product-pages experiments list --app "123456789"
   asc web analytics product-pages experiments results --experiment "EXPERIMENT_UUID" --output table`,
-		FlagSet:     d.NewFlagSet("web analytics product-pages experiments", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newWebAnalyticsExperimentsListCommand(d), newWebAnalyticsExperimentResultsCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newWebAnalyticsExperimentsListCommand(d), newWebAnalyticsExperimentResultsCommand(d))
 }
 
 func newWebAnalyticsExperimentsListCommand(d *shared.Deps) *ffcli.Command {

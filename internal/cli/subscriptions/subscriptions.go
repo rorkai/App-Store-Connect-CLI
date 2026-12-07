@@ -22,9 +22,7 @@ import (
 
 // NewSubscriptionsCommand returns the subscriptions command group built on d.
 func NewSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("subscriptions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "subscriptions",
 		ShortUsage: "asc subscriptions <subcommand> [flags]",
 		ShortHelp:  "Manage subscription groups and subscriptions.",
@@ -47,35 +45,27 @@ Examples:
   asc subscriptions retention-messages list --app "APP_ID"
   asc subscriptions review screenshots create --subscription-id "SUB_ID" --file "./review.png"
   asc subscriptions promoted-purchases create --app "APP_ID" --product-id "SUB_ID" --visible-for-all-users true`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsGroupsCommand(d),
-			newSubscriptionsListCommand(d),
-			newSubscriptionsCreateCommand(d),
-			newSubscriptionsSetupCommand(d),
-			newSubscriptionsGetCommand(d),
-			newSubscriptionsUpdateCommand(d),
-			newSubscriptionsDeleteCommand(d),
-			newSubscriptionsPricingCommand(d),
-			newSubscriptionsOffersCommand(d),
-			newSubscriptionsReviewCommand(d),
-			newSubscriptionsPromotedPurchasesCommand(d),
-			newSubscriptionsVersionsCommand(d),
-			newSubscriptionsGracePeriodsCommand(d),
-			newSubscriptionsRetentionMessagesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsGroupsCommand(d),
+		newSubscriptionsListCommand(d),
+		newSubscriptionsCreateCommand(d),
+		newSubscriptionsSetupCommand(d),
+		newSubscriptionsGetCommand(d),
+		newSubscriptionsUpdateCommand(d),
+		newSubscriptionsDeleteCommand(d),
+		newSubscriptionsPricingCommand(d),
+		newSubscriptionsOffersCommand(d),
+		newSubscriptionsReviewCommand(d),
+		newSubscriptionsPromotedPurchasesCommand(d),
+		newSubscriptionsVersionsCommand(d),
+		newSubscriptionsGracePeriodsCommand(d),
+		newSubscriptionsRetentionMessagesCommand(d),
+	)
 }
 
 // newSubscriptionsGroupsCommand returns the subscriptions groups command group.
 func newSubscriptionsGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "groups",
 		ShortUsage: "asc subscriptions groups <subcommand> [flags]",
 		ShortHelp:  "Manage subscription groups.",
@@ -86,20 +76,14 @@ Examples:
   asc subscriptions groups create --app "APP_ID" --reference-name "Premium"
   asc subscriptions groups view --id "GROUP_ID"
   asc subscriptions groups delete --id "GROUP_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsGroupsListCommand(d),
-			newSubscriptionsGroupsCreateCommand(d),
-			newSubscriptionsGroupsGetCommand(d),
-			newSubscriptionsGroupsUpdateCommand(d),
-			newSubscriptionsGroupsDeleteCommand(d),
-			newSubscriptionsGroupsVersionsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsGroupsListCommand(d),
+		newSubscriptionsGroupsCreateCommand(d),
+		newSubscriptionsGroupsGetCommand(d),
+		newSubscriptionsGroupsUpdateCommand(d),
+		newSubscriptionsGroupsDeleteCommand(d),
+		newSubscriptionsGroupsVersionsCommand(d),
+	)
 }
 
 // newSubscriptionsGroupsListCommand returns the groups list subcommand.
@@ -1790,9 +1774,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
 func NewSubscriptionsAvailabilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("availability", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "availability",
 		ShortUsage: "asc subscriptions pricing availability <subcommand> [flags]",
 		ShortHelp:  "Manage subscription availability (deprecated by Apple).",
@@ -1808,17 +1790,11 @@ Examples:
   asc subscriptions pricing availability view --availability-id "AVAILABILITY_ID"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
   asc subscriptions pricing availability available-territories --availability-id "AVAILABILITY_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsAvailabilityViewCommand(d),
-			newSubscriptionsAvailabilityAvailableTerritoriesCommand(d),
-			newSubscriptionsAvailabilityEditCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsAvailabilityViewCommand(d),
+		newSubscriptionsAvailabilityAvailableTerritoriesCommand(d),
+		newSubscriptionsAvailabilityEditCommand(d),
+	)
 }
 
 // newSubscriptionsAvailabilityViewCommand returns the availability view subcommand.

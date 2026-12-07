@@ -25,12 +25,11 @@ import (
 
 // newAppsInfoCommand returns the apps info command with subcommands.
 func newAppsInfoCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps info", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "info",
-		ShortUsage: "asc apps info <subcommand> [flags]",
-		ShortHelp:  "Manage App Store version metadata.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps info",
+		Name:        "info",
+		ShortUsage:  "asc apps info <subcommand> [flags]",
+		ShortHelp:   "Manage App Store version metadata.",
 		LongHelp: `Manage App Store version metadata like description, keywords, and what's new.
 
 Examples:
@@ -38,19 +37,13 @@ Examples:
   asc apps info view --app "APP_ID"
   asc apps info view --app "APP_ID" --version "1.2.3" --platform IOS
   asc apps info edit --app "APP_ID" --locale "en-US" --whats-new "Bug fixes"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsInfoListCommand(d),
-			newAppsInfoViewCommand(d),
-			newAppsInfoEditCommand(d),
-			newAppsInfoRelationshipsCommand(d),
-			newAppsInfoTerritoryAgeRatingsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsInfoListCommand(d),
+		newAppsInfoViewCommand(d),
+		newAppsInfoEditCommand(d),
+		newAppsInfoRelationshipsCommand(d),
+		newAppsInfoTerritoryAgeRatingsCommand(d),
+	)
 }
 
 // newAppsInfoViewCommand returns the view subcommand.

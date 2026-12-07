@@ -18,39 +18,32 @@ import (
 
 // newWebAppsCommand returns the detached web apps command group.
 func newWebAppsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "apps",
-		ShortUsage: "asc web apps <subcommand> [flags]",
-		ShortHelp:  "App management via web sessions; canonical path for app creation.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps",
+		Name:        "apps",
+		ShortUsage:  "asc web apps <subcommand> [flags]",
+		ShortHelp:   "App management via web sessions; canonical path for app creation.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage app operations using Apple web sessions and internal APIs.
 Use ` + "`asc web apps create`" + ` as the canonical app-creation command.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsCreateCommand(d),
-			newWebAppsDeleteCommand(d),
-			newWebAppsAvailabilityCommand(d),
-			newWebAppsAgeRatingsCommand(d),
-			newWebAppsCompatibilityCommand(d),
-			newWebAppsDistributionCommand(d),
-			newWebAppsHistoryCommand(d),
-			newWebAppsTransferCommand(d),
-			newWebAppsDeclarationsCommand(d),
-			newWebAppsComplianceCommand(d),
-			newWebAppsMedicalDeviceCommand(d),
-			newWebAppsTaxCategoryCommand(d),
-			newWebAppsMotionCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsCreateCommand(d),
+		newWebAppsDeleteCommand(d),
+		newWebAppsAvailabilityCommand(d),
+		newWebAppsAgeRatingsCommand(d),
+		newWebAppsCompatibilityCommand(d),
+		newWebAppsDistributionCommand(d),
+		newWebAppsHistoryCommand(d),
+		newWebAppsTransferCommand(d),
+		newWebAppsDeclarationsCommand(d),
+		newWebAppsComplianceCommand(d),
+		newWebAppsMedicalDeviceCommand(d),
+		newWebAppsTaxCategoryCommand(d),
+		newWebAppsMotionCommand(d),
+	)
 }
 
 const maxAppNameLen = 30

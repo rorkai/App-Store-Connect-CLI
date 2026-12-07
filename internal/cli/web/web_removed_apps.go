@@ -29,12 +29,11 @@ var setRemovedWebAppPermissionFn = func(ctx context.Context, client *webcore.Cli
 
 // newWebRemovedAppsCommand returns the removed apps command group.
 func newWebRemovedAppsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web removed-apps", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "removed-apps",
-		ShortUsage: "asc web removed-apps <subcommand> [flags]",
-		ShortHelp:  "Inspect removed apps via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web removed-apps",
+		Name:        "removed-apps",
+		ShortUsage:  "asc web removed-apps <subcommand> [flags]",
+		ShortHelp:   "Inspect removed apps via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect apps shown in App Store Connect's Removed Apps status view.
@@ -43,16 +42,10 @@ Examples:
   asc web removed-apps list
   asc web removed-apps list --paginate --output table
   asc web removed-apps list --apple-id "user@example.com" --output json`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebRemovedAppsListCommand(d),
-			newWebRemovedAppsRestoreCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebRemovedAppsListCommand(d),
+		newWebRemovedAppsRestoreCommand(d),
+	)
 }
 
 // newWebRemovedAppsListCommand lists removed apps using the internal web API.

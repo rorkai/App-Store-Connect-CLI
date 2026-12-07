@@ -14,28 +14,26 @@ import (
 
 // newSubscriptionsVersionImagesCommand returns version image commands.
 func newSubscriptionsVersionImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions images", flag.ExitOnError)
-	return &ffcli.Command{
-		Name: "images", ShortUsage: "asc subscriptions versions images <subcommand> [flags]",
-		ShortHelp: "Manage version-scoped subscription images.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "versions images",
+		Name:        "images",
+		ShortUsage:  "asc subscriptions versions images <subcommand> [flags]",
+		ShortHelp:   "Manage version-scoped subscription images.",
 		LongHelp: `Manage version-scoped subscription images.
 
 Examples:
   asc subscriptions versions images list --version-id "VERSION_ID"
   asc subscriptions versions images upload --version-id "VERSION_ID" --file "./image.png"`,
-		FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsVersionImagesListCommand(d),
-			newSubscriptionsVersionImagesPrimaryCommand(d),
-			newSubscriptionsVersionImagesLinksCommand(d),
-			newSubscriptionsVersionImagesPrimaryLinkCommand(d),
-			newSubscriptionsVersionImagesViewCommand(d),
-			newSubscriptionsVersionImagesUploadCommand(d),
-			newSubscriptionsVersionImagesUpdateCommand(d),
-			newSubscriptionsVersionImagesDeleteCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSubscriptionsVersionImagesListCommand(d),
+		newSubscriptionsVersionImagesPrimaryCommand(d),
+		newSubscriptionsVersionImagesLinksCommand(d),
+		newSubscriptionsVersionImagesPrimaryLinkCommand(d),
+		newSubscriptionsVersionImagesViewCommand(d),
+		newSubscriptionsVersionImagesUploadCommand(d),
+		newSubscriptionsVersionImagesUpdateCommand(d),
+		newSubscriptionsVersionImagesDeleteCommand(d),
+	)
 }
 
 // newSubscriptionsVersionImagesListCommand lists related version images.

@@ -19,12 +19,11 @@ func bindJSONOnlyOutputFlags(fs *flag.FlagSet) shared.OutputFlags {
 }
 
 func webXcodeCloudWorkflowOptionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud workflows options", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "options",
-		ShortUsage: "asc web xcode-cloud workflows options <subcommand> [flags]",
-		ShortHelp:  "Inspect workflow editor option endpoints.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud workflows options",
+		Name:        "options",
+		ShortUsage:  "asc web xcode-cloud workflows options <subcommand> [flags]",
+		ShortHelp:   "Inspect workflow editor option endpoints.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect Xcode Cloud workflow editor option endpoints from Apple's CI API.
@@ -40,21 +39,15 @@ Examples:
   asc web xcode-cloud workflows options schemes --product-id "UUID" --container-file-path "App.xcodeproj" --apple-id "user@example.com"
   asc web xcode-cloud workflows options test-destinations --xcode-version "latest:stable" --apple-id "user@example.com"
   asc web xcode-cloud workflows options slack-channels --apple-id "user@example.com"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudWorkflowOptionsTeamConfigCommand(d),
-			webXcodeCloudWorkflowOptionsBuildVersionsCommand(d),
-			webXcodeCloudWorkflowOptionsProductConfigCommand(d),
-			webXcodeCloudWorkflowOptionsSchemesCommand(d),
-			webXcodeCloudWorkflowOptionsTestDestinationsCommand(d),
-			webXcodeCloudWorkflowOptionsSlackProviderCommand(d),
-			webXcodeCloudWorkflowOptionsSlackChannelsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		webXcodeCloudWorkflowOptionsTeamConfigCommand(d),
+		webXcodeCloudWorkflowOptionsBuildVersionsCommand(d),
+		webXcodeCloudWorkflowOptionsProductConfigCommand(d),
+		webXcodeCloudWorkflowOptionsSchemesCommand(d),
+		webXcodeCloudWorkflowOptionsTestDestinationsCommand(d),
+		webXcodeCloudWorkflowOptionsSlackProviderCommand(d),
+		webXcodeCloudWorkflowOptionsSlackChannelsCommand(d),
+	)
 }
 
 func webXcodeCloudWorkflowOptionsTeamConfigCommand(d *shared.Deps) *ffcli.Command {

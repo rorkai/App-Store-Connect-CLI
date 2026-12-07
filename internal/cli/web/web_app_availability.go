@@ -31,27 +31,20 @@ type webAppAvailabilityCreateResult struct {
 
 // newWebAppsAvailabilityCommand returns the web app availability command group.
 func newWebAppsAvailabilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps availability", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "availability",
-		ShortUsage: "asc web apps availability <subcommand> [flags]",
-		ShortHelp:  "Bootstrap app availability via web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps availability",
+		Name:        "availability",
+		ShortUsage:  "asc web apps availability <subcommand> [flags]",
+		ShortHelp:   "Bootstrap app availability via web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Create the initial app availability record through Apple's internal web API.
 This path is intended only for apps that do not yet have an availability record.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsAvailabilityCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsAvailabilityCreateCommand(d),
+	)
 }
 
 // newWebAppsAvailabilityCreateCommand bootstraps missing app availability via the internal web API.

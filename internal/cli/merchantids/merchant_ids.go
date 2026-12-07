@@ -14,9 +14,7 @@ import (
 
 // NewMerchantIDsCommand returns the merchant IDs command with subcommands.
 func NewMerchantIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("merchant-ids", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "merchant-ids",
 		ShortUsage: "asc merchant-ids <subcommand> [flags]",
 		ShortHelp:  "Manage merchant IDs and certificates.",
@@ -29,20 +27,14 @@ Examples:
   asc merchant-ids update --merchant-id "MERCHANT_ID" --name "New Name"
   asc merchant-ids delete --merchant-id "MERCHANT_ID" --confirm
   asc merchant-ids certificates list --merchant-id "MERCHANT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMerchantIDsListCommand(d),
-			newMerchantIDsGetCommand(d),
-			newMerchantIDsCreateCommand(d),
-			newMerchantIDsUpdateCommand(d),
-			newMerchantIDsDeleteCommand(d),
-			newMerchantIDsCertificatesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMerchantIDsListCommand(d),
+		newMerchantIDsGetCommand(d),
+		newMerchantIDsCreateCommand(d),
+		newMerchantIDsUpdateCommand(d),
+		newMerchantIDsDeleteCommand(d),
+		newMerchantIDsCertificatesCommand(d),
+	)
 }
 
 // newMerchantIDsListCommand returns the merchant IDs list subcommand.

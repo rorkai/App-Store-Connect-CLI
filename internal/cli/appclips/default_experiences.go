@@ -14,9 +14,7 @@ import (
 
 // newAppClipDefaultExperiencesCommand returns the default experiences command group.
 func newAppClipDefaultExperiencesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("default-experiences", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "default-experiences",
 		ShortUsage: "asc app-clips default-experiences <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip default experiences.",
@@ -27,24 +25,18 @@ Examples:
   asc app-clips default-experiences create --app-clip-id "CLIP_ID" --action OPEN
   asc app-clips default-experiences update --experience-id "EXP_ID" --action VIEW
   asc app-clips default-experiences delete --experience-id "EXP_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipDefaultExperiencesListCommand(d),
-			newAppClipDefaultExperiencesGetCommand(d),
-			newAppClipDefaultExperienceReviewDetailCommand(d),
-			newAppClipDefaultExperienceReleaseWithAppStoreVersionCommand(d),
-			newAppClipDefaultExperienceRelationshipsCommand(d),
-			newAppClipDefaultExperienceHeaderImageCommand(d),
-			newAppClipDefaultExperiencesCreateCommand(d),
-			newAppClipDefaultExperiencesUpdateCommand(d),
-			newAppClipDefaultExperiencesDeleteCommand(d),
-			newAppClipDefaultExperienceLocalizationsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipDefaultExperiencesListCommand(d),
+		newAppClipDefaultExperiencesGetCommand(d),
+		newAppClipDefaultExperienceReviewDetailCommand(d),
+		newAppClipDefaultExperienceReleaseWithAppStoreVersionCommand(d),
+		newAppClipDefaultExperienceRelationshipsCommand(d),
+		newAppClipDefaultExperienceHeaderImageCommand(d),
+		newAppClipDefaultExperiencesCreateCommand(d),
+		newAppClipDefaultExperiencesUpdateCommand(d),
+		newAppClipDefaultExperiencesDeleteCommand(d),
+		newAppClipDefaultExperienceLocalizationsCommand(d),
+	)
 }
 
 // newAppClipDefaultExperiencesListCommand lists default experiences.

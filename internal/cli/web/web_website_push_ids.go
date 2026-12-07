@@ -32,12 +32,11 @@ var deleteDeveloperWebsitePushIDFn = func(ctx context.Context, client *webcore.C
 
 // newWebWebsitePushIDsCommand returns the Website Push ID command group.
 func newWebWebsitePushIDsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web website-push-ids", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "website-push-ids",
-		ShortUsage: "asc web website-push-ids <subcommand> [flags]",
-		ShortHelp:  "Manage Website Push IDs via Developer Portal web sessions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web website-push-ids",
+		Name:        "website-push-ids",
+		ShortUsage:  "asc web website-push-ids <subcommand> [flags]",
+		ShortHelp:   "Manage Website Push IDs via Developer Portal web sessions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read and manage Website Push IDs through Apple's Developer Portal web-session
@@ -46,18 +45,12 @@ they fail closed when the capability graph is not empty and do not expose
 rename because the current UI has no captured rename control.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebWebsitePushIDsListCommand(d),
-			newWebWebsitePushIDsViewCommand(d),
-			newWebWebsitePushIDsCreateCommand(d),
-			newWebWebsitePushIDsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebWebsitePushIDsListCommand(d),
+		newWebWebsitePushIDsViewCommand(d),
+		newWebWebsitePushIDsCreateCommand(d),
+		newWebWebsitePushIDsDeleteCommand(d),
+	)
 }
 
 // newWebWebsitePushIDsViewCommand reads one opaque modern Website Push ID

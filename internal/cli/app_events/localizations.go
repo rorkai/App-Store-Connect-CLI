@@ -12,9 +12,7 @@ import (
 
 // newAppEventLocalizationsCommand returns the app event localizations command group.
 func newAppEventLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc app-events localizations <subcommand> [flags]",
 		ShortHelp:  "Manage in-app event localizations.",
@@ -24,24 +22,18 @@ Examples:
   asc app-events localizations list --event-id "EVENT_ID"
   asc app-events localizations view --localization-id "LOC_ID"
   asc app-events localizations screenshots list --localization-id "LOC_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventLocalizationsListCommand(d),
-			newAppEventLocalizationsGetCommand(d),
-			newAppEventLocalizationScreenshotsCommand(d),
-			newAppEventLocalizationVideoClipsCommand(d),
-			newAppEventLocalizationScreenshotsRelationshipsCommand(d),
-			newAppEventLocalizationVideoClipsRelationshipsCommand(d),
-			newAppEventLocalizationsCreateCommand(d),
-			newAppEventLocalizationsUpdateCommand(d),
-			newAppEventLocalizationsDeleteCommand(d),
-			d.CreativePlacementsCommand("appEventLocalizations", "app-events localizations", "an in-app event localization"),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventLocalizationsListCommand(d),
+		newAppEventLocalizationsGetCommand(d),
+		newAppEventLocalizationScreenshotsCommand(d),
+		newAppEventLocalizationVideoClipsCommand(d),
+		newAppEventLocalizationScreenshotsRelationshipsCommand(d),
+		newAppEventLocalizationVideoClipsRelationshipsCommand(d),
+		newAppEventLocalizationsCreateCommand(d),
+		newAppEventLocalizationsUpdateCommand(d),
+		newAppEventLocalizationsDeleteCommand(d),
+		d.CreativePlacementsCommand("appEventLocalizations", "app-events localizations", "an in-app event localization"),
+	)
 }
 
 // newAppEventLocalizationsListCommand returns the app event localizations list subcommand.

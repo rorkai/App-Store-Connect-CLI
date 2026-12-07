@@ -1,9 +1,6 @@
 package cloudkit
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -11,8 +8,7 @@ import (
 
 // NewCommand returns the CloudKit command group on d.
 func NewCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "cloudkit",
 		ShortUsage: "asc cloudkit <subcommand> [flags]",
 		ShortHelp:  "Manage CloudKit schemas, records, subscriptions, deploys, telemetry and logs.",
@@ -36,25 +32,19 @@ Examples:
   asc cloudkit subscriptions list --container iCloud.com.example.app --environment development
   asc cloudkit console login --apple-id "user@example.com"
   asc cloudkit schema deploy --container iCloud.com.example.app --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			authCommand(d),
-			teamsCommand(d),
-			containersCommand(d),
-			schemaCommand(d),
-			recordsCommand(d),
-			zonesCommand(d),
-			keysCommand(d),
-			tokensCommand(d),
-			subscriptionsCommand(d),
-			consoleCommand(d),
-			telemetryCommand(d),
-			logsCommand(d),
-			adminCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		authCommand(d),
+		teamsCommand(d),
+		containersCommand(d),
+		schemaCommand(d),
+		recordsCommand(d),
+		zonesCommand(d),
+		keysCommand(d),
+		tokensCommand(d),
+		subscriptionsCommand(d),
+		consoleCommand(d),
+		telemetryCommand(d),
+		logsCommand(d),
+		adminCommand(d),
+	)
 }

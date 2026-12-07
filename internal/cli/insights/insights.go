@@ -38,9 +38,7 @@ var analyticsInstanceGranularities = []string{"DAILY", "WEEKLY", "MONTHLY"}
 
 // NewInsightsCommand returns the insights command group built on d.
 func NewInsightsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("insights", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "insights",
 		ShortUsage: "asc insights <subcommand> [flags]",
 		ShortHelp:  "Generate weekly and daily insights from App Store data sources.",
@@ -50,16 +48,10 @@ Examples:
   asc insights weekly --app "123456789" --source analytics --week "2026-02-16"
   asc insights weekly --app "123456789" --source sales --week "2026-02-16" --vendor "12345678"
   asc insights daily --app "123456789" --vendor "12345678" --date "2026-02-20"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newInsightsWeeklyCommand(d),
-			newInsightsDailyCommand(d),
-		},
-		Exec: func(_ context.Context, _ []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newInsightsWeeklyCommand(d),
+		newInsightsDailyCommand(d),
+	)
 }
 
 func newInsightsWeeklyCommand(d *shared.Deps) *ffcli.Command {

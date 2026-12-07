@@ -21,8 +21,7 @@ import (
 // NewDistributeCommand returns the local distribution command group, built
 // on d.
 func NewDistributeCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("distribute", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "distribute",
 		ShortUsage: "asc distribute <subcommand> [flags]",
 		ShortHelp:  "Plan, execute, inspect, and publish iOS distribution artifacts.",
@@ -38,20 +37,16 @@ Examples:
   asc distribute prepare --ipa "./App.ipa" --channel "pull-request-42"
   asc distribute plan --archive-path "./App.xcarchive" --config ".asc/distribution.json" --plan ".asc/distribution/plan.json"
   asc distribute publish --help`,
-		FlagSet: fs,
-		Subcommands: []*ffcli.Command{
-			inspectCommand(d),
-			prepareCommand(d),
-			newPublishCommand(d),
-			distributionPlanCommand(d),
-			distributionApplyCommand(d),
-			distributionResumeCommand(d),
-			distributionStatusCommand(d),
-			distributionVerifyCommand(d),
-		},
-		UsageFunc: d.DefaultUsageFunc,
-		Exec:      func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		inspectCommand(d),
+		prepareCommand(d),
+		newPublishCommand(d),
+		distributionPlanCommand(d),
+		distributionApplyCommand(d),
+		distributionResumeCommand(d),
+		distributionStatusCommand(d),
+		distributionVerifyCommand(d),
+	)
 }
 
 func inspectCommand(d *shared.Deps) *ffcli.Command {

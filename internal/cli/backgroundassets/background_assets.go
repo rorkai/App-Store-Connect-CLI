@@ -16,9 +16,7 @@ import (
 // NewBackgroundAssetsCommand returns the background assets command group,
 // built on d.
 func NewBackgroundAssetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("background-assets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "background-assets",
 		ShortUsage: "asc background-assets <subcommand> [flags]",
 		ShortHelp:  "Manage background assets.",
@@ -33,24 +31,18 @@ Examples:
   asc background-assets app-store-releases view --id "RELEASE_ID"
   asc background-assets upload-files create --version-id "VERSION_ID" --file "./asset.zip" --asset-type ASSET
   asc background-assets submit --app "APP_ID" --background-asset-id "ASSET_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsListCommand(d),
-			newBackgroundAssetsGetCommand(d),
-			newBackgroundAssetsCreateCommand(d),
-			newBackgroundAssetsUpdateCommand(d),
-			newBackgroundAssetsVersionsCommand(d),
-			newBackgroundAssetsAppStoreReleasesCommand(d),
-			newBackgroundAssetsExternalBetaReleasesCommand(d),
-			newBackgroundAssetsInternalBetaReleasesCommand(d),
-			newBackgroundAssetsUploadFilesCommand(d),
-			newBackgroundAssetsSubmitCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsListCommand(d),
+		newBackgroundAssetsGetCommand(d),
+		newBackgroundAssetsCreateCommand(d),
+		newBackgroundAssetsUpdateCommand(d),
+		newBackgroundAssetsVersionsCommand(d),
+		newBackgroundAssetsAppStoreReleasesCommand(d),
+		newBackgroundAssetsExternalBetaReleasesCommand(d),
+		newBackgroundAssetsInternalBetaReleasesCommand(d),
+		newBackgroundAssetsUploadFilesCommand(d),
+		newBackgroundAssetsSubmitCommand(d),
+	)
 }
 
 func newBackgroundAssetsListCommand(d *shared.Deps) *ffcli.Command {

@@ -14,9 +14,7 @@ import (
 
 // newSubscriptionsPromotionalOffersCommand returns the promotional offers command group.
 func newSubscriptionsPromotionalOffersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("promotional-offers", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "promotional-offers",
 		ShortUsage: "asc subscriptions promotional-offers <subcommand> [flags]",
 		ShortHelp:  "Manage subscription promotional offers.",
@@ -25,20 +23,14 @@ func newSubscriptionsPromotionalOffersCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc subscriptions promotional-offers list --subscription-id "SUB_ID"
   asc subscriptions promotional-offers create --subscription-id "SUB_ID" --offer-code "SPRING" --name "Spring" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1 --prices "US"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsPromotionalOffersListCommand(d),
-			newSubscriptionsPromotionalOffersGetCommand(d),
-			newSubscriptionsPromotionalOffersCreateCommand(d),
-			newSubscriptionsPromotionalOffersUpdateCommand(d),
-			newSubscriptionsPromotionalOffersDeleteCommand(d),
-			newSubscriptionsPromotionalOfferPricesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsPromotionalOffersListCommand(d),
+		newSubscriptionsPromotionalOffersGetCommand(d),
+		newSubscriptionsPromotionalOffersCreateCommand(d),
+		newSubscriptionsPromotionalOffersUpdateCommand(d),
+		newSubscriptionsPromotionalOffersDeleteCommand(d),
+		newSubscriptionsPromotionalOfferPricesCommand(d),
+	)
 }
 
 // newSubscriptionsPromotionalOffersListCommand returns the promotional offers list subcommand.

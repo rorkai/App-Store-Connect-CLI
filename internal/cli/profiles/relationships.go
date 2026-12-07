@@ -15,9 +15,7 @@ import (
 
 // newProfilesRelationshipsCommand returns the profiles links command group.
 func newProfilesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("links", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
 		ShortUsage: "asc profiles links <bundle-id|certificates|devices> [flags]",
 		ShortHelp:  "View profile relationship linkages.",
@@ -27,17 +25,11 @@ Examples:
   asc profiles links bundle-id --id "PROFILE_ID"
   asc profiles links certificates --id "PROFILE_ID"
   asc profiles links devices --id "PROFILE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newProfilesRelationshipsBundleIDCommand(d),
-			newProfilesRelationshipsCertificatesCommand(d),
-			newProfilesRelationshipsDevicesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newProfilesRelationshipsBundleIDCommand(d),
+		newProfilesRelationshipsCertificatesCommand(d),
+		newProfilesRelationshipsDevicesCommand(d),
+	)
 }
 
 // newProfilesRelationshipsBundleIDCommand returns the bundle-id links command.

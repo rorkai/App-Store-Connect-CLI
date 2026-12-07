@@ -38,22 +38,15 @@ optional uncollected rows do not.
 
 // newWebAppsDeclarationsCommand returns the app declarations command group.
 func newWebAppsDeclarationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps declarations", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "declarations",
-		ShortUsage: "asc web apps declarations <subcommand> [flags]",
-		ShortHelp:  "Read App Store Regulations & Permits declarations via web sessions.",
-		LongHelp:   declarationsLongHelp,
-		FlagSet:    fs,
-		UsageFunc:  d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsDeclarationsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps declarations",
+		Name:        "declarations",
+		ShortUsage:  "asc web apps declarations <subcommand> [flags]",
+		ShortHelp:   "Read App Store Regulations & Permits declarations via web sessions.",
+		LongHelp:    declarationsLongHelp,
+	},
+		newWebAppsDeclarationsListCommand(d),
+	)
 }
 
 // newWebAppsDeclarationsListCommand lists the compliance declarations for an app.

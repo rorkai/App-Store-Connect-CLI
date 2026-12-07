@@ -13,9 +13,7 @@ import (
 
 // newVersionsCustomerReviewsCommand returns the customer reviews command group.
 func newVersionsCustomerReviewsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("customer-reviews", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "customer-reviews",
 		ShortUsage: "asc versions customer-reviews <subcommand> [flags]",
 		ShortHelp:  "Manage App Store version customer reviews.",
@@ -23,15 +21,9 @@ func newVersionsCustomerReviewsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc versions customer-reviews list --version-id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newVersionsCustomerReviewsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newVersionsCustomerReviewsListCommand(d),
+	)
 }
 
 // newVersionsCustomerReviewsListCommand lists customer reviews for a version.

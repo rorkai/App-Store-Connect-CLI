@@ -18,22 +18,16 @@ const managementTokenHelp = `Uses the CloudKit management token from CLOUDKIT_MA
 saved with asc cloudkit auth login --type management --token-stdin.`
 
 func teamsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit teams", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "teams",
-		ShortUsage: "asc cloudkit teams <subcommand> [flags]",
-		ShortHelp:  "List teams the CloudKit management token can access.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit teams",
+		Name:        "teams",
+		ShortUsage:  "asc cloudkit teams <subcommand> [flags]",
+		ShortHelp:   "List teams the CloudKit management token can access.",
 		LongHelp: `List teams the CloudKit management token can access.
 
 Examples:
   asc cloudkit teams list`,
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{teamsListCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	}, teamsListCommand(d))
 }
 
 func teamsListCommand(d *shared.Deps) *ffcli.Command {
@@ -86,22 +80,16 @@ Examples:
 }
 
 func containersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit containers", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "containers",
-		ShortUsage: "asc cloudkit containers <subcommand> [flags]",
-		ShortHelp:  "List a team's iCloud containers.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit containers",
+		Name:        "containers",
+		ShortUsage:  "asc cloudkit containers <subcommand> [flags]",
+		ShortHelp:   "List a team's iCloud containers.",
 		LongHelp: `List a team's iCloud containers.
 
 Examples:
   asc cloudkit containers list`,
-		FlagSet:     fs,
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{containersListCommand(d)},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	}, containersListCommand(d))
 }
 
 func containersListCommand(d *shared.Deps) *ffcli.Command {

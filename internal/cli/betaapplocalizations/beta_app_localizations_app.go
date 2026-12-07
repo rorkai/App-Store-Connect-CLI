@@ -2,7 +2,6 @@ package betaapplocalizations
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -11,9 +10,7 @@ import (
 
 // newBetaAppLocalizationsAppCommand returns the app command group built on d.
 func newBetaAppLocalizationsAppCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app",
 		ShortUsage: "asc beta-app-localizations app <subcommand> [flags]",
 		ShortHelp:  "View the app for a beta app localization.",
@@ -21,15 +18,9 @@ func newBetaAppLocalizationsAppCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc beta-app-localizations app view --id "LOCALIZATION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaAppLocalizationsAppGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaAppLocalizationsAppGetCommand(d),
+	)
 }
 
 // newBetaAppLocalizationsAppGetCommand returns the app get subcommand built on d.

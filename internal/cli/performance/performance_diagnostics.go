@@ -15,9 +15,7 @@ import (
 )
 
 func newPerformanceDiagnosticsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("diagnostics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "diagnostics",
 		ShortUsage: "asc performance diagnostics <subcommand> [flags]",
 		ShortHelp:  "Work with diagnostic signatures and logs.",
@@ -26,16 +24,10 @@ func newPerformanceDiagnosticsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc performance diagnostics list --build-id "BUILD_ID"
   asc performance diagnostics view --id "SIGNATURE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPerformanceDiagnosticsListCommand(d),
-			newPerformanceDiagnosticsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPerformanceDiagnosticsListCommand(d),
+		newPerformanceDiagnosticsGetCommand(d),
+	)
 }
 
 func newPerformanceDiagnosticsListCommand(d *shared.Deps) *ffcli.Command {

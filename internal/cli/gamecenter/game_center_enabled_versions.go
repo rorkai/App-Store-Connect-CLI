@@ -2,7 +2,6 @@ package gamecenter
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newGameCenterEnabledVersionsCommand returns the enabled versions command group.
 func newGameCenterEnabledVersionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("enabled-versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "enabled-versions",
 		ShortUsage: "asc game-center enabled-versions <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center enabled versions.",
@@ -23,16 +20,10 @@ func newGameCenterEnabledVersionsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center enabled-versions list --app "APP_ID"
   asc game-center enabled-versions compatible-versions --id "ENABLED_VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterEnabledVersionsListCommand(d),
-			newGameCenterEnabledVersionsCompatibleVersionsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterEnabledVersionsListCommand(d),
+		newGameCenterEnabledVersionsCompatibleVersionsCommand(d),
+	)
 }
 
 // newGameCenterEnabledVersionsListCommand returns the enabled versions list subcommand.

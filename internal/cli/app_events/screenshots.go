@@ -14,9 +14,7 @@ import (
 
 // newAppEventScreenshotsCommand returns the app event screenshots command group.
 func newAppEventScreenshotsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("screenshots", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "screenshots",
 		ShortUsage: "asc app-events screenshots <subcommand> [flags]",
 		ShortHelp:  "Manage in-app event screenshots.",
@@ -25,19 +23,13 @@ func newAppEventScreenshotsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-events screenshots list --event-id "EVENT_ID"
   asc app-events screenshots create --localization-id "LOC_ID" --path "./event.png" --asset-type EVENT_CARD`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppEventScreenshotsListCommand(d),
-			newAppEventScreenshotsRelationshipsCommand(d),
-			newAppEventScreenshotsGetCommand(d),
-			newAppEventScreenshotsCreateCommand(d),
-			newAppEventScreenshotsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppEventScreenshotsListCommand(d),
+		newAppEventScreenshotsRelationshipsCommand(d),
+		newAppEventScreenshotsGetCommand(d),
+		newAppEventScreenshotsCreateCommand(d),
+		newAppEventScreenshotsDeleteCommand(d),
+	)
 }
 
 // newAppEventScreenshotsRelationshipsCommand returns the app event screenshots links subcommand.

@@ -31,12 +31,11 @@ var (
 // newWebAppsTaxCategoryCommand returns the App Information tax-category command
 // group. The underlying endpoints are Apple's internal web-session API.
 func newWebAppsTaxCategoryCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps tax-category", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "tax-category",
-		ShortUsage: "asc web apps tax-category <subcommand> [flags]",
-		ShortHelp:  "Read or set an app's App Store tax category via a web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps tax-category",
+		Name:        "tax-category",
+		ShortUsage:  "asc web apps tax-category <subcommand> [flags]",
+		ShortHelp:   "Read or set an app's App Store tax category via a web session.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read and set the App Information tax category through Apple's internal
@@ -50,17 +49,11 @@ as Apple's App Store Software default. Omit ` + "`--condition`" + ` on ` + "`set
 send an explicit empty condition relationship and clear stale conditions.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsTaxCategoryListCommand(d),
-			newWebAppsTaxCategoryViewCommand(d),
-			newWebAppsTaxCategorySetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsTaxCategoryListCommand(d),
+		newWebAppsTaxCategoryViewCommand(d),
+		newWebAppsTaxCategorySetCommand(d),
+	)
 }
 
 // newWebAppsTaxCategoryListCommand lists the captured application tax catalog.

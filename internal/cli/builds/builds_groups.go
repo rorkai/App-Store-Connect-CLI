@@ -1,9 +1,6 @@
 package builds
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -12,9 +9,7 @@ import (
 
 // newBuildsGroupsCommand returns the build beta-groups command group.
 func newBuildsGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "groups",
 		ShortUsage: "asc builds groups <subcommand> [flags]",
 		ShortHelp:  "View TestFlight beta groups for builds.",
@@ -22,13 +17,11 @@ func newBuildsGroupsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc builds groups list --build-id "BUILD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			testflight.BuildGroupsListCommandWith(d, testflight.BuildGroupsListCommandConfig{
-				ShortUsage: "asc builds groups list --build-id \"BUILD_ID\" [flags]",
-				ShortHelp:  "List TestFlight beta groups that contain a build.",
-				LongHelp: `List TestFlight beta groups that contain a build.
+	},
+		testflight.BuildGroupsListCommandWith(d, testflight.BuildGroupsListCommandConfig{
+			ShortUsage: "asc builds groups list --build-id \"BUILD_ID\" [flags]",
+			ShortHelp:  "List TestFlight beta groups that contain a build.",
+			LongHelp: `List TestFlight beta groups that contain a build.
 
 The membership lookup resolves the build's app and
 automatically fetches all required pages. The lookup uses the documented
@@ -39,11 +32,7 @@ asc testflight groups list --build-id.
 Examples:
   asc builds groups list --build-id "BUILD_ID"
   asc builds groups list --build-id "BUILD_ID" --output table`,
-				ErrorPrefix: "builds groups list",
-			}),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+			ErrorPrefix: "builds groups list",
+		}),
+	)
 }

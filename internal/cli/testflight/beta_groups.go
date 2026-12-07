@@ -147,9 +147,7 @@ func joinDashedFlagNames(names []string) string {
 
 // newBetaGroupsCommand returns the beta groups command with subcommands built on d.
 func newBetaGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("beta-groups", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "beta-groups",
 		ShortUsage: "asc testflight beta-groups <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight beta groups.",
@@ -167,27 +165,21 @@ Examples:
   asc testflight beta-groups testers list --group-id "GROUP_ID"
   asc testflight beta-groups beta-recruitment-criteria view --group-id "GROUP_ID"
   asc testflight beta-groups beta-recruitment-criterion-compatible-build-check view --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBetaGroupsListCommand(d),
-			newBetaGroupsCreateCommand(d),
-			newBetaGroupsGetCommand(d),
-			newBetaGroupsAppCommand(d),
-			newBetaGroupsRecruitmentCriteriaCommand(d),
-			newBetaGroupsRecruitmentCriterionCompatibleBuildCheckCommand(d),
-			newBetaGroupsUpdateCommand(d),
-			newBetaGroupsAddTestersCommand(d),
-			newBetaGroupsRemoveTestersCommand(d),
-			newBetaGroupsBuildsCommand(d),
-			newBetaGroupsTestersCommand(d),
-			newBetaGroupsRelationshipsCommand(d),
-			newBetaGroupsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBetaGroupsListCommand(d),
+		newBetaGroupsCreateCommand(d),
+		newBetaGroupsGetCommand(d),
+		newBetaGroupsAppCommand(d),
+		newBetaGroupsRecruitmentCriteriaCommand(d),
+		newBetaGroupsRecruitmentCriterionCompatibleBuildCheckCommand(d),
+		newBetaGroupsUpdateCommand(d),
+		newBetaGroupsAddTestersCommand(d),
+		newBetaGroupsRemoveTestersCommand(d),
+		newBetaGroupsBuildsCommand(d),
+		newBetaGroupsTestersCommand(d),
+		newBetaGroupsRelationshipsCommand(d),
+		newBetaGroupsDeleteCommand(d),
+	)
 }
 
 // newBetaGroupsListCommand returns the beta groups list subcommand built on d.

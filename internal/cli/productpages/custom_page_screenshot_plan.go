@@ -15,15 +15,12 @@ import (
 )
 
 func newCustomPageScreenshotsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "custom-page screenshots",
 		Name:        "screenshots",
 		ShortUsage:  "asc product-pages custom-pages screenshots <subcommand>",
 		ShortHelp:   "Plan screenshot targets for a custom product page.",
-		FlagSet:     d.NewFlagSet("custom-page screenshots", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newCustomPageScreenshotsPlanCommand(d)},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, newCustomPageScreenshotsPlanCommand(d))
 }
 
 func newCustomPageScreenshotsPlanCommand(d *shared.Deps) *ffcli.Command {

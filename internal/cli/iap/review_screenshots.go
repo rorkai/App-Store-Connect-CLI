@@ -20,9 +20,7 @@ const iapReviewScreenshotPollInterval = 2 * time.Second
 
 // newIAPReviewScreenshotsCommand returns the review screenshots command group.
 func newIAPReviewScreenshotsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("review-screenshots", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "review-screenshots",
 		ShortUsage: "asc iap review-screenshots <subcommand> [flags]",
 		ShortHelp:  "Manage in-app purchase review screenshots.",
@@ -34,18 +32,12 @@ Examples:
   asc iap review-screenshots update --screenshot-id "SHOT_ID" --file "./review.png"
   asc iap review-screenshots update --screenshot-id "SHOT_ID" --uploaded true --checksum "HASH"
   asc iap review-screenshots delete --screenshot-id "SHOT_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPReviewScreenshotsGetCommand(d),
-			newIAPReviewScreenshotsCreateCommand(d),
-			newIAPReviewScreenshotsUpdateCommand(d),
-			newIAPReviewScreenshotsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPReviewScreenshotsGetCommand(d),
+		newIAPReviewScreenshotsCreateCommand(d),
+		newIAPReviewScreenshotsUpdateCommand(d),
+		newIAPReviewScreenshotsDeleteCommand(d),
+	)
 }
 
 // newIAPReviewScreenshotsGetCommand returns the review screenshots get subcommand.

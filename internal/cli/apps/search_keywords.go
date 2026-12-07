@@ -14,9 +14,7 @@ import (
 
 // newAppsSearchKeywordsCommand returns the search keywords command group.
 func newAppsSearchKeywordsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("search-keywords", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "search-keywords",
 		ShortUsage: "asc apps search-keywords <subcommand> [flags]",
 		ShortHelp:  "Read app keywords and update version-localized keyword text.",
@@ -30,16 +28,10 @@ Examples:
   asc apps search-keywords list --app "APP_ID"
   asc apps search-keywords list --app "APP_ID" --platform IOS --locale "en-US"
   asc apps search-keywords set --app "APP_ID" --version "1.2.3" --locale "en-US" --platform IOS --keywords "kw1,kw2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsSearchKeywordsListCommand(d),
-			newAppsSearchKeywordsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsSearchKeywordsListCommand(d),
+		newAppsSearchKeywordsSetCommand(d),
+	)
 }
 
 // newAppsSearchKeywordsSetCommand returns the search keywords set subcommand.

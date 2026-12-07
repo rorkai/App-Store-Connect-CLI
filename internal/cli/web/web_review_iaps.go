@@ -160,26 +160,20 @@ func verifyReviewIAPBelongsToApp(ctx context.Context, client reviewIAPFinder, ap
 
 // newWebReviewIAPsCommand groups web operations for staging non-renewing IAPs for review.
 func newWebReviewIAPsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web review iaps", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "iaps",
-		ShortUsage: "asc web review iaps <subcommand> [flags]",
-		ShortHelp:  "Add non-renewing IAP versions to a review draft.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web review iaps",
+		Name:        "iaps",
+		ShortUsage:  "asc web review iaps <subcommand> [flags]",
+		ShortHelp:   "Add non-renewing IAP versions to a review draft.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Add a non-renewing in-app purchase version to an existing App Review draft.
 This stages the IAP for review; it does not submit the draft to Apple.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebReviewIAPsAttachCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebReviewIAPsAttachCommand(d),
+	)
 }
 
 // newWebReviewIAPsAttachCommand adds an IAP version to an existing review draft.

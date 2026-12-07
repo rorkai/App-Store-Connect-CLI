@@ -31,9 +31,7 @@ var preReleaseRelationshipKinds = map[string]relationshipKind{
 
 // newPreReleaseVersionsRelationshipsCommand returns the relationships command group built on d.
 func newPreReleaseVersionsRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("relationships", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "relationships",
 		ShortUsage: "asc pre-release-versions relationships <subcommand> [flags]",
 		ShortHelp:  "View pre-release version relationship linkages.",
@@ -42,15 +40,9 @@ func newPreReleaseVersionsRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pre-release-versions relationships view --id "PR_ID" --type "app"
   asc pre-release-versions relationships view --id "PR_ID" --type "builds" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPreReleaseVersionsRelationshipsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPreReleaseVersionsRelationshipsGetCommand(d),
+	)
 }
 
 // newPreReleaseVersionsRelationshipsGetCommand returns the relationships get subcommand built on d.

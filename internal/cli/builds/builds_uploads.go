@@ -14,10 +14,9 @@ import (
 
 // newBuildsUploadsCommand returns the builds uploads command group.
 func newBuildsUploadsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("uploads", flag.ExitOnError)
 	viewCmd := newBuildsUploadsViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "uploads",
 		ShortUsage: "asc builds uploads <subcommand> [flags]",
 		ShortHelp:  "Manage build uploads.",
@@ -28,18 +27,12 @@ Examples:
   asc builds uploads view --id "UPLOAD_ID"
   asc builds uploads delete --id "UPLOAD_ID" --confirm
   asc builds uploads files list --upload "UPLOAD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsUploadsListCommand(d),
-			viewCmd,
-			newBuildsUploadsDeleteCommand(d),
-			newBuildsUploadFilesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsUploadsListCommand(d),
+		viewCmd,
+		newBuildsUploadsDeleteCommand(d),
+		newBuildsUploadFilesCommand(d),
+	)
 }
 
 // newBuildsUploadsListCommand returns the builds uploads list subcommand.
@@ -186,10 +179,9 @@ Examples:
 
 // newBuildsUploadFilesCommand returns the builds upload files command group.
 func newBuildsUploadFilesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("files", flag.ExitOnError)
 	viewCmd := newBuildsUploadFilesViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "files",
 		ShortUsage: "asc builds uploads files <subcommand> [flags]",
 		ShortHelp:  "Manage build upload files.",
@@ -198,16 +190,10 @@ func newBuildsUploadFilesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds uploads files list --upload "UPLOAD_ID"
   asc builds uploads files view --id "FILE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsUploadFilesListCommand(d),
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsUploadFilesListCommand(d),
+		viewCmd,
+	)
 }
 
 // newBuildsUploadFilesListCommand returns the build upload files list subcommand.

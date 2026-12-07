@@ -45,9 +45,7 @@ const (
 
 // NewXcodeCommand returns the local Xcode command group on d.
 func NewXcodeCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("xcode", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "xcode",
 		ShortUsage: "asc xcode <subcommand> [flags]",
 		ShortHelp:  "Local Xcode build/archive/export and signing-settings helpers.",
@@ -80,28 +78,22 @@ Examples:
   asc xcode version bump --type patch
   asc xcode version edit --version "1.3.0" --build-number "42"
   asc xcode signing plan --project ./App.xcodeproj --profile ./signing/App.mobileprovision --configuration Release`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newXcodeInjectCommand(d),
-			newXcodeBuildCommand(d),
-			newXcodeTestCommand(d),
-			newXcodeTestDestinationsCommand(d),
-			newXcodeArchiveCommand(d),
-			newXcodeExportCommand(d),
-			newXcodeDevicesCommand(d),
-			newXcodeInstallCommand(d),
-			newXcodeInstallSimulatorCommand(d),
-			newXcodeExportOptionsGroupCommand(d),
-			newXcodeDoctorCommand(d),
-			newXcodeValidateCommand(d),
-			newXcodeVersionCommand(d),
-			newXcodeSigningCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newXcodeInjectCommand(d),
+		newXcodeBuildCommand(d),
+		newXcodeTestCommand(d),
+		newXcodeTestDestinationsCommand(d),
+		newXcodeArchiveCommand(d),
+		newXcodeExportCommand(d),
+		newXcodeDevicesCommand(d),
+		newXcodeInstallCommand(d),
+		newXcodeInstallSimulatorCommand(d),
+		newXcodeExportOptionsGroupCommand(d),
+		newXcodeDoctorCommand(d),
+		newXcodeValidateCommand(d),
+		newXcodeVersionCommand(d),
+		newXcodeSigningCommand(d),
+	)
 }
 
 // newXcodeArchiveCommand returns the local archive command.

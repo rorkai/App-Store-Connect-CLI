@@ -15,9 +15,7 @@ import (
 )
 
 func newTestFlightFeedbackCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("feedback", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "feedback",
 		ShortUsage: "asc testflight feedback <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight feedback.",
@@ -27,17 +25,11 @@ Examples:
   asc testflight feedback list --app "APP_ID"
   asc testflight feedback view --submission-id "SUBMISSION_ID"
   asc testflight feedback delete --submission-id "SUBMISSION_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightFeedbackListCommand(d),
-			newTestFlightFeedbackViewCommand(d),
-			newTestFlightFeedbackDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightFeedbackListCommand(d),
+		newTestFlightFeedbackViewCommand(d),
+		newTestFlightFeedbackDeleteCommand(d),
+	)
 }
 
 func newTestFlightFeedbackListCommand(d *shared.Deps) *ffcli.Command {
@@ -101,9 +93,7 @@ Examples:
 }
 
 func newTestFlightCrashesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("crashes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "crashes",
 		ShortUsage: "asc testflight crashes <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight crash submissions.",
@@ -115,18 +105,12 @@ Examples:
   asc testflight crashes delete --submission-id "SUBMISSION_ID" --confirm
   asc testflight crashes log --submission-id "SUBMISSION_ID"
   asc testflight crashes log --crash-log-id "CRASH_LOG_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightCrashesListCommand(d),
-			newTestFlightCrashesViewCommand(d),
-			newTestFlightCrashesDeleteCommand(d),
-			newTestFlightCrashesLogCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightCrashesListCommand(d),
+		newTestFlightCrashesViewCommand(d),
+		newTestFlightCrashesDeleteCommand(d),
+		newTestFlightCrashesLogCommand(d),
+	)
 }
 
 func newTestFlightCrashesListCommand(d *shared.Deps) *ffcli.Command {

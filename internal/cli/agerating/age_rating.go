@@ -59,9 +59,7 @@ var kidsAgeBandValues = []string{
 // NewAgeRatingCommand returns the age rating command with subcommands, built
 // on d.
 func NewAgeRatingCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("age-rating", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "age-rating",
 		ShortUsage: "asc age-rating <subcommand> [flags]",
 		ShortHelp:  "Manage App Store age rating declarations.",
@@ -71,17 +69,11 @@ Examples:
   asc age-rating view --app APP_ID
   asc age-rating view --app-info-id APP_INFO_ID
   asc age-rating edit --app APP_ID --kids-age-band FIVE_AND_UNDER --gambling false`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAgeRatingViewCommand(d),
-			newAgeRatingEditCommand(d),
-			newAgeRatingAuditCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAgeRatingViewCommand(d),
+		newAgeRatingEditCommand(d),
+		newAgeRatingAuditCommand(d),
+	)
 }
 
 // newAgeRatingViewCommand returns the age-rating view subcommand built on d.

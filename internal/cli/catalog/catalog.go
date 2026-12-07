@@ -49,12 +49,11 @@ type operation struct {
 }
 
 func NewCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
-		Name: "catalog", ShortUsage: "asc catalog <subcommand> [flags]", ShortHelp: "Plan and reconcile a product catalog from a JSON file.",
-		FlagSet: d.NewFlagSet("catalog", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{newCommand(d, "plan"), newCommand(d, "apply")},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		Name:       "catalog",
+		ShortUsage: "asc catalog <subcommand> [flags]",
+		ShortHelp:  "Plan and reconcile a product catalog from a JSON file.",
+	}, newCommand(d, "plan"), newCommand(d, "apply"))
 }
 
 const catalogPlanRefreshHint = "Verify the intended app and manifest. Generate a new file with asc catalog plan --app APP_ID --file MANIFEST --out NEW_PLAN and review it before applying."

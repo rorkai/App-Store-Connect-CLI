@@ -206,9 +206,10 @@ func (d *Deps) AssetLibraryPlacementsCommand() *ffcli.Command {
 	// Official ordering requests accept version, CPP, and PPO parents only.
 	orderParents := []placementParent{versionLocalizationParent, customPageLocalizationParent, treatmentLocalizationParent}
 	listParents := append(append([]placementParent{}, createParents...), imageParent, videoParent)
-	return &ffcli.Command{
-		Name: "placements", ShortHelp: "List, create, swap, order, and remove asset placements.",
+	return NewGroupCommand(d, GroupHelp{
+		Name:       "placements",
 		ShortUsage: "asc asset-library placements <subcommand> [flags]",
+		ShortHelp:  "List, create, swap, order, and remove asset placements.",
 		LongHelp: `Place Asset Library images and videos on App Store version, custom product page, in-app event, and product page optimization treatment localizations, and on retention message versions. Each command takes exactly one parent flag.
 
 Examples:
@@ -218,17 +219,14 @@ Examples:
   asc asset-library placements swap --custom-page-localization-id LOCALIZATION_ID --image-id IMAGE_ID --placement-type PRODUCT_PAGE_HEADER_ASSET --placement-id OLD_PLACEMENT_ID --confirm
   asc asset-library placements reorder --version-localization-id LOCALIZATION_ID --placement-group IPHONE_DUO_PROFILE --placement-ids FIRST_ID,SECOND_ID
   asc asset-library placements delete --id PLACEMENT_ID --confirm`,
-		FlagSet: d.NewFlagSet("placements", flag.ExitOnError), UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			creativePlacementsListCommand(d, listParents, prefix, "a localization, retention message version, or asset"),
-			creativePlacementViewCommand(d, prefix),
-			creativePlacementCreateCommand(d, createParents, prefix, "a localization or retention message version"),
-			creativePlacementReorderCommand(d, orderParents, prefix, "a version, custom product page, or treatment localization"),
-			creativePlacementSwapCommand(d, writeParents, prefix, "a localization"),
-			creativePlacementDeleteCommand(d, prefix),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		creativePlacementsListCommand(d, listParents, prefix, "a localization, retention message version, or asset"),
+		creativePlacementViewCommand(d, prefix),
+		creativePlacementCreateCommand(d, createParents, prefix, "a localization or retention message version"),
+		creativePlacementReorderCommand(d, orderParents, prefix, "a version, custom product page, or treatment localization"),
+		creativePlacementSwapCommand(d, writeParents, prefix, "a localization"),
+		creativePlacementDeleteCommand(d, prefix),
+	)
 }
 
 // deprecatePlacementsGroup marks an old placements group deprecated. Each

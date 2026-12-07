@@ -11,10 +11,9 @@ import (
 
 // newBuildsAppEncryptionDeclarationCommand returns the builds app-encryption-declaration command group.
 func newBuildsAppEncryptionDeclarationCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-encryption-declaration", flag.ExitOnError)
 	viewCmd := newBuildsAppEncryptionDeclarationViewCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "app-encryption-declaration",
 		ShortUsage: "asc builds app-encryption-declaration <subcommand> [flags]",
 		ShortHelp:  "Get the app encryption declaration for a build.",
@@ -23,15 +22,9 @@ func newBuildsAppEncryptionDeclarationCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc builds app-encryption-declaration view --build-id "BUILD_ID"
   asc builds app-encryption-declaration view --app "123456789" --latest`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			viewCmd,
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		viewCmd,
+	)
 }
 
 // newBuildsAppEncryptionDeclarationViewCommand returns the view subcommand.

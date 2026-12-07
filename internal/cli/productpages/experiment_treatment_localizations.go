@@ -12,9 +12,7 @@ import (
 
 // newExperimentTreatmentLocalizationsCommand returns the treatment localizations command group.
 func newExperimentTreatmentLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc product-pages experiments treatments localizations <subcommand> [flags]",
 		ShortHelp:  "Manage treatment localizations.",
@@ -24,21 +22,15 @@ Examples:
   asc product-pages experiments treatments localizations list --treatment-id "TREATMENT_ID"
   asc product-pages experiments treatments localizations create --treatment-id "TREATMENT_ID" --locale "en-US"
   asc product-pages experiments treatments localizations delete --localization-id "LOCALIZATION_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newExperimentTreatmentLocalizationsListCommand(d),
-			newExperimentTreatmentLocalizationsGetCommand(d),
-			newExperimentTreatmentLocalizationsCreateCommand(d),
-			newExperimentTreatmentLocalizationsDeleteCommand(d),
-			newExperimentTreatmentLocalizationPreviewSetsCommand(d),
-			newExperimentTreatmentLocalizationScreenshotSetsCommand(d),
-			d.CreativePlacementsCommand("appStoreVersionExperimentTreatmentLocalizations", "product-pages experiments treatments localizations", "a product page optimization treatment localization"),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newExperimentTreatmentLocalizationsListCommand(d),
+		newExperimentTreatmentLocalizationsGetCommand(d),
+		newExperimentTreatmentLocalizationsCreateCommand(d),
+		newExperimentTreatmentLocalizationsDeleteCommand(d),
+		newExperimentTreatmentLocalizationPreviewSetsCommand(d),
+		newExperimentTreatmentLocalizationScreenshotSetsCommand(d),
+		d.CreativePlacementsCommand("appStoreVersionExperimentTreatmentLocalizations", "product-pages experiments treatments localizations", "a product page optimization treatment localization"),
+	)
 }
 
 func treatmentLocalizationIncludeList() []string {

@@ -14,9 +14,7 @@ import (
 
 // newBuildsIndividualTestersCommand returns the individual-testers command group.
 func newBuildsIndividualTestersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("individual-testers", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "individual-testers",
 		ShortUsage: "asc builds individual-testers <subcommand> [flags]",
 		ShortHelp:  "Manage individual testers for a build.",
@@ -28,17 +26,11 @@ Examples:
   asc builds individual-testers add --build-id "BUILD_ID" --tester "TESTER_ID"
   asc builds individual-testers add --app "123456789" --latest --tester "TESTER_ID"
   asc builds individual-testers remove --build-id "BUILD_ID" --tester "TESTER_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsIndividualTestersListCommand(d),
-			newBuildsIndividualTestersAddCommand(d),
-			newBuildsIndividualTestersRemoveCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsIndividualTestersListCommand(d),
+		newBuildsIndividualTestersAddCommand(d),
+		newBuildsIndividualTestersRemoveCommand(d),
+	)
 }
 
 // newBuildsIndividualTestersListCommand returns the individual-testers list subcommand.

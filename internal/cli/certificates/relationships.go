@@ -12,9 +12,7 @@ import (
 
 // newCertificatesRelationshipsCommand returns the links command group.
 func newCertificatesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("links", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
 		ShortUsage: "asc certificates links <subcommand> [flags]",
 		ShortHelp:  "View certificate relationship linkages.",
@@ -22,15 +20,9 @@ func newCertificatesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc certificates links pass-type-id --id "CERT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCertificatesRelationshipsPassTypeIDCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCertificatesRelationshipsPassTypeIDCommand(d),
+	)
 }
 
 // newCertificatesRelationshipsPassTypeIDCommand returns the pass-type-id links command.

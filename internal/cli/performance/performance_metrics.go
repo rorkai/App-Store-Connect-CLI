@@ -13,9 +13,7 @@ import (
 )
 
 func newPerformanceMetricsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("metrics", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "metrics",
 		ShortUsage: "asc performance metrics <subcommand> [flags]",
 		ShortHelp:  "Work with performance/power metrics.",
@@ -24,16 +22,10 @@ func newPerformanceMetricsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc performance metrics list --app "APP_ID"
   asc performance metrics view --build-id "BUILD_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPerformanceMetricsListCommand(d),
-			newPerformanceMetricsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPerformanceMetricsListCommand(d),
+		newPerformanceMetricsGetCommand(d),
+	)
 }
 
 func newPerformanceMetricsListCommand(d *shared.Deps) *ffcli.Command {

@@ -23,8 +23,7 @@ type desiredEntitlement struct {
 }
 
 func newBundleIDsCapabilitiesReconcileCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("reconcile", flag.ExitOnError)
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "reconcile",
 		ShortUsage: "asc bundle-ids capabilities reconcile <plan|apply> [flags]",
 		ShortHelp:  "Reconcile bundle ID capabilities from an entitlements file.",
@@ -47,14 +46,10 @@ any capability write. The debugging entitlement must be removed before distribut
 Examples:
   asc bundle-ids capabilities reconcile plan --bundle "BUNDLE_ID" --entitlements ./App/App.entitlements
   asc bundle-ids capabilities reconcile apply --bundle "BUNDLE_ID" --entitlements ./App/App.entitlements --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			capabilityReconcileCommand(d, "plan", false),
-			capabilityReconcileCommand(d, "apply", true),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		capabilityReconcileCommand(d, "plan", false),
+		capabilityReconcileCommand(d, "apply", true),
+	)
 }
 
 func capabilityReconcileCommand(d *shared.Deps, name string, apply bool) *ffcli.Command {

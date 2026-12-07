@@ -16,9 +16,7 @@ import (
 
 // LocalizationsCommand returns the localizations command with subcommands.
 func NewLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc localizations <subcommand> [flags]",
 		ShortHelp:  "Manage App Store localization metadata.",
@@ -35,25 +33,19 @@ Examples:
   asc localizations screenshot-sets view --id "SCREENSHOT_SET_ID"
   asc localizations download --version "VERSION_ID" --path "./localizations"
   asc localizations upload --version "VERSION_ID" --path "./localizations"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newLocalizationsListCommand(d),
-			newLocalizationsViewCommand(d),
-			newLocalizationsCreateCommand(d),
-			newLocalizationsUpdateCommand(d),
-			newLocalizationsSupportedLocalesCommand(d),
-			newLocalizationsSearchKeywordsCommand(d),
-			newLocalizationsPlacementsCommand(d),
-			newLocalizationsPreviewSetsCommand(d),
-			newLocalizationsScreenshotSetsCommand(d),
-			newLocalizationsDownloadCommand(d),
-			newLocalizationsUploadCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newLocalizationsListCommand(d),
+		newLocalizationsViewCommand(d),
+		newLocalizationsCreateCommand(d),
+		newLocalizationsUpdateCommand(d),
+		newLocalizationsSupportedLocalesCommand(d),
+		newLocalizationsSearchKeywordsCommand(d),
+		newLocalizationsPlacementsCommand(d),
+		newLocalizationsPreviewSetsCommand(d),
+		newLocalizationsScreenshotSetsCommand(d),
+		newLocalizationsDownloadCommand(d),
+		newLocalizationsUploadCommand(d),
+	)
 }
 
 // LocalizationsListCommand returns the list localizations subcommand.

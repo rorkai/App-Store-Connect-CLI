@@ -191,11 +191,11 @@ type signingReconcilePlanOptions struct {
 }
 
 func newSigningReconcileCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("signing reconcile", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "reconcile",
-		ShortUsage: "asc signing reconcile <subcommand> [flags]",
-		ShortHelp:  "Plan and apply additive ad hoc signing changes.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "signing reconcile",
+		Name:        "reconcile",
+		ShortUsage:  "asc signing reconcile <subcommand> [flags]",
+		ShortHelp:   "Plan and apply additive ad hoc signing changes.",
 		LongHelp: `Plan and apply deterministic, additive signing changes for an Xcode archive.
 
 Planning never mutates App Store Connect. Apply requires --confirm and only
@@ -206,14 +206,10 @@ creates certificates.
 Examples:
   asc signing reconcile plan --archive-path .asc/artifacts/App.xcarchive --devices-file .asc/distribution/devices.json
   asc signing reconcile apply --plan .asc/distribution/signing/plan.json --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSigningReconcilePlanCommand(d),
-			newSigningReconcileApplyCommand(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	},
+		newSigningReconcilePlanCommand(d),
+		newSigningReconcileApplyCommand(d),
+	)
 }
 
 func newSigningReconcilePlanCommand(d *shared.Deps) *ffcli.Command {

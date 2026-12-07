@@ -13,9 +13,7 @@ import (
 
 // newAnalyticsSegmentsCommand returns the analytics segments command group.
 func newAnalyticsSegmentsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("segments", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "segments",
 		ShortUsage: "asc analytics segments <subcommand> [flags]",
 		ShortHelp:  "List and view analytics report segments.",
@@ -24,16 +22,10 @@ func newAnalyticsSegmentsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc analytics segments list --instance-id "INSTANCE_ID"
   asc analytics segments view --segment-id "SEGMENT_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAnalyticsSegmentsListCommand(d),
-			newAnalyticsSegmentsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAnalyticsSegmentsListCommand(d),
+		newAnalyticsSegmentsGetCommand(d),
+	)
 }
 
 // newAnalyticsSegmentsGetCommand retrieves a specific analytics report segment.

@@ -26,9 +26,7 @@ For help:
 
 // newSubscriptionsIntroductoryOffersCommand returns the introductory offers command group.
 func newSubscriptionsIntroductoryOffersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("introductory-offers", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "introductory-offers",
 		ShortUsage: "asc subscriptions introductory-offers <subcommand> [flags]",
 		ShortHelp:  "Manage subscription introductory offers.",
@@ -38,20 +36,14 @@ Examples:
   asc subscriptions offers introductory list --subscription-id "SUB_ID"
   asc subscriptions offers introductory create --subscription-id "SUB_ID" --territory "USA" --offer-duration ONE_MONTH --offer-mode FREE_TRIAL --number-of-periods 1
   asc subscriptions offers introductory import --subscription-id "SUB_ID" --input "./offers.csv" --offer-duration ONE_WEEK --offer-mode FREE_TRIAL --number-of-periods 1 --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSubscriptionsIntroductoryOffersListCommand(d),
-			newSubscriptionsIntroductoryOffersGetCommand(d),
-			newSubscriptionsIntroductoryOffersCreateCommand(d),
-			newSubscriptionsIntroductoryOffersImportCommand(d),
-			newSubscriptionsIntroductoryOffersUpdateCommand(d),
-			newSubscriptionsIntroductoryOffersDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSubscriptionsIntroductoryOffersListCommand(d),
+		newSubscriptionsIntroductoryOffersGetCommand(d),
+		newSubscriptionsIntroductoryOffersCreateCommand(d),
+		newSubscriptionsIntroductoryOffersImportCommand(d),
+		newSubscriptionsIntroductoryOffersUpdateCommand(d),
+		newSubscriptionsIntroductoryOffersDeleteCommand(d),
+	)
 }
 
 // newSubscriptionsIntroductoryOffersListCommand returns the introductory offers list subcommand.

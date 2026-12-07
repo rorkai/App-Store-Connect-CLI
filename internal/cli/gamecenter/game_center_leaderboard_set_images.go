@@ -14,9 +14,7 @@ import (
 
 // newGameCenterLeaderboardSetImagesCommand returns the images command group for leaderboard sets.
 func newGameCenterLeaderboardSetImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc game-center leaderboard-sets images <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center leaderboard set images.",
@@ -25,16 +23,10 @@ func newGameCenterLeaderboardSetImagesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center leaderboard-sets images upload --localization-id "LOC_ID" --file path/to/image.png
   asc game-center leaderboard-sets images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterLeaderboardSetImagesUploadCommand(d),
-			newGameCenterLeaderboardSetImagesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterLeaderboardSetImagesUploadCommand(d),
+		newGameCenterLeaderboardSetImagesDeleteCommand(d),
+	)
 }
 
 // newGameCenterLeaderboardSetImagesUploadCommand returns the images upload subcommand.

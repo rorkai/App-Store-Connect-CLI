@@ -23,9 +23,7 @@ import (
 
 // NewProfilesCommand returns the profiles command group built on d.
 func NewProfilesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("profiles", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "profiles",
 		ShortUsage: "asc profiles <subcommand> [flags]",
 		ShortHelp:  "Manage provisioning profiles.",
@@ -43,22 +41,16 @@ Examples:
   asc profiles links bundle-id --id "PROFILE_ID"
   asc profiles links certificates --id "PROFILE_ID"
   asc profiles links devices --id "PROFILE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newProfilesListCommand(d),
-			newProfilesGetCommand(d),
-			newProfilesRelationshipsCommand(d),
-			newProfilesCreateCommand(d),
-			newProfilesDeleteCommand(d),
-			newProfilesDownloadCommand(d),
-			newProfilesInspectCommand(d),
-			newProfilesLocalCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newProfilesListCommand(d),
+		newProfilesGetCommand(d),
+		newProfilesRelationshipsCommand(d),
+		newProfilesCreateCommand(d),
+		newProfilesDeleteCommand(d),
+		newProfilesDownloadCommand(d),
+		newProfilesInspectCommand(d),
+		newProfilesLocalCommand(d),
+	)
 }
 
 // newProfilesListCommand returns the profiles list subcommand.

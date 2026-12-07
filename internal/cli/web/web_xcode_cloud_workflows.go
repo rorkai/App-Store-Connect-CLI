@@ -17,12 +17,11 @@ import (
 )
 
 func webXcodeCloudWorkflowsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud workflows", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "workflows",
-		ShortUsage: "asc web xcode-cloud workflows <subcommand> [flags]",
-		ShortHelp:  "List, describe, create, and edit Xcode Cloud workflows.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud workflows",
+		Name:        "workflows",
+		ShortUsage:  "asc web xcode-cloud workflows <subcommand> [flags]",
+		ShortHelp:   "List, describe, create, and edit Xcode Cloud workflows.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Describe and manage workflow state for Xcode Cloud workflows
@@ -45,21 +44,15 @@ Examples:
   asc web xcode-cloud workflows edit --product-id "UUID" --workflow-id "WF-UUID" --patch-file ./workflow.patch.json --apple-id "user@example.com"
   asc web xcode-cloud workflows enable --product-id "UUID" --workflow-id "WF-UUID" --apple-id "user@example.com"
   asc web xcode-cloud workflows disable --product-id "UUID" --workflow-id "WF-UUID" --confirm --apple-id "user@example.com"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			webXcodeCloudWorkflowListCommand(d),
-			webXcodeCloudWorkflowDescribeCommand(d),
-			webXcodeCloudWorkflowCreateCommand(d),
-			webXcodeCloudWorkflowOptionsCommand(d),
-			webXcodeCloudWorkflowEditCommand(d),
-			webXcodeCloudWorkflowEnableCommand(d),
-			webXcodeCloudWorkflowDisableCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		webXcodeCloudWorkflowListCommand(d),
+		webXcodeCloudWorkflowDescribeCommand(d),
+		webXcodeCloudWorkflowCreateCommand(d),
+		webXcodeCloudWorkflowOptionsCommand(d),
+		webXcodeCloudWorkflowEditCommand(d),
+		webXcodeCloudWorkflowEnableCommand(d),
+		webXcodeCloudWorkflowDisableCommand(d),
+	)
 }
 
 // CIWorkflowDescribeResult is the output type for workflows describe.

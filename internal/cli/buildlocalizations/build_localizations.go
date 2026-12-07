@@ -16,9 +16,7 @@ import (
 // NewBuildLocalizationsCommand returns the build-localizations command group
 // built on d.
 func NewBuildLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("build-localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "build-localizations",
 		ShortUsage: "asc build-localizations <subcommand> [flags]",
 		ShortHelp:  "Manage build release notes localizations.",
@@ -35,19 +33,13 @@ Examples:
   asc build-localizations create --build-id "BUILD_ID" --locale "en-US" --whats-new "Bug fixes"
   asc build-localizations update --id "LOCALIZATION_ID" --whats-new "New features"
   asc build-localizations delete --id "LOCALIZATION_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildLocalizationsListCommand(d),
-			newBuildLocalizationsGetCommand(d),
-			newBuildLocalizationsCreateCommand(d),
-			newBuildLocalizationsUpdateCommand(d),
-			newBuildLocalizationsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildLocalizationsListCommand(d),
+		newBuildLocalizationsGetCommand(d),
+		newBuildLocalizationsCreateCommand(d),
+		newBuildLocalizationsUpdateCommand(d),
+		newBuildLocalizationsDeleteCommand(d),
+	)
 }
 
 // newBuildLocalizationsListCommand returns the list subcommand built on d.

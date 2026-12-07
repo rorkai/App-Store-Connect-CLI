@@ -2,7 +2,6 @@ package backgroundassets
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -10,9 +9,7 @@ import (
 )
 
 func newBackgroundAssetsAppStoreReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("app-store-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "app-store-releases",
 		ShortUsage: "asc background-assets app-store-releases <subcommand> [flags]",
 		ShortHelp:  "Get App Store releases for background assets.",
@@ -20,15 +17,9 @@ func newBackgroundAssetsAppStoreReleasesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc background-assets app-store-releases view --id "RELEASE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsAppStoreReleasesGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsAppStoreReleasesGetCommand(d),
+	)
 }
 
 func newBackgroundAssetsAppStoreReleasesGetCommand(d *shared.Deps) *ffcli.Command {
@@ -51,9 +42,7 @@ Examples:
 }
 
 func newBackgroundAssetsExternalBetaReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("external-beta-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "external-beta-releases",
 		ShortUsage: "asc background-assets external-beta-releases <subcommand> [flags]",
 		ShortHelp:  "Get external beta releases for background assets.",
@@ -61,15 +50,9 @@ func newBackgroundAssetsExternalBetaReleasesCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc background-assets external-beta-releases view --id "RELEASE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsExternalBetaReleasesGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsExternalBetaReleasesGetCommand(d),
+	)
 }
 
 func newBackgroundAssetsExternalBetaReleasesGetCommand(d *shared.Deps) *ffcli.Command {
@@ -92,9 +75,7 @@ Examples:
 }
 
 func newBackgroundAssetsInternalBetaReleasesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("internal-beta-releases", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "internal-beta-releases",
 		ShortUsage: "asc background-assets internal-beta-releases <subcommand> [flags]",
 		ShortHelp:  "Get internal beta releases for background assets.",
@@ -102,15 +83,9 @@ func newBackgroundAssetsInternalBetaReleasesCommand(d *shared.Deps) *ffcli.Comma
 
 Examples:
   asc background-assets internal-beta-releases view --id "RELEASE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBackgroundAssetsInternalBetaReleasesGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBackgroundAssetsInternalBetaReleasesGetCommand(d),
+	)
 }
 
 func newBackgroundAssetsInternalBetaReleasesGetCommand(d *shared.Deps) *ffcli.Command {

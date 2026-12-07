@@ -14,9 +14,7 @@ import (
 
 // newCustomPagesCommand returns the custom pages command group.
 func newCustomPagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("custom-pages", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "custom-pages",
 		ShortUsage: "asc product-pages custom-pages <subcommand> [flags]",
 		ShortHelp:  "Manage custom product pages.",
@@ -28,22 +26,16 @@ Examples:
   asc product-pages custom-pages create --app "APP_ID" --name "Summer Campaign"
   asc product-pages custom-pages update --custom-page-id "PAGE_ID" --name "Updated"
   asc product-pages custom-pages delete --custom-page-id "PAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPagesListCommand(d),
-			newCustomPagesGetCommand(d),
-			newCustomPagesCreateCommand(d),
-			newCustomPagesUpdateCommand(d),
-			newCustomPagesDeleteCommand(d),
-			newCustomPageVersionsCommand(d),
-			newCustomPageLocalizationsCommand(d),
-			newCustomPageScreenshotsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPagesListCommand(d),
+		newCustomPagesGetCommand(d),
+		newCustomPagesCreateCommand(d),
+		newCustomPagesUpdateCommand(d),
+		newCustomPagesDeleteCommand(d),
+		newCustomPageVersionsCommand(d),
+		newCustomPageLocalizationsCommand(d),
+		newCustomPageScreenshotsCommand(d),
+	)
 }
 
 // newCustomPagesListCommand returns the custom pages list subcommand.

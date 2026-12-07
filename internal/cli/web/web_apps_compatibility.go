@@ -24,28 +24,21 @@ var (
 
 // newWebAppsCompatibilityCommand returns the web app compatibility command group.
 func newWebAppsCompatibilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps compatibility", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "compatibility",
-		ShortUsage: "asc web apps compatibility <subcommand> [flags]",
-		ShortHelp:  "Manage App Store Mac and Vision Pro opt-in settings.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps compatibility",
+		Name:        "compatibility",
+		ShortUsage:  "asc web apps compatibility <subcommand> [flags]",
+		ShortHelp:   "Manage App Store Mac and Vision Pro opt-in settings.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Manage App Store compatibility opt-in settings for iPhone and iPad apps on
 Apple silicon Mac and Apple Vision Pro using Apple's internal web API.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsCompatibilityViewCommand(d),
-			newWebAppsCompatibilityEditCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsCompatibilityViewCommand(d),
+		newWebAppsCompatibilityEditCommand(d),
+	)
 }
 
 // newWebAppsCompatibilityViewCommand returns the compatibility view command.

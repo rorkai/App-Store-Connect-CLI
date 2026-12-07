@@ -15,9 +15,7 @@ import (
 
 // newMerchantIDsCertificatesCommand returns the merchant ID certificates command with subcommands.
 func newMerchantIDsCertificatesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("certificates", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "certificates",
 		ShortUsage: "asc merchant-ids certificates <subcommand> [flags]",
 		ShortHelp:  "Manage merchant ID certificates.",
@@ -27,17 +25,11 @@ Examples:
   asc merchant-ids certificates list --merchant-id "MERCHANT_ID"
   asc merchant-ids certificates view --merchant-id "MERCHANT_ID"
   asc merchant-ids certificates create --merchant-id "MERCHANT_ID" --certificate-type APPLE_PAY_MERCHANT_IDENTITY --csr "./merchant.csr"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newMerchantIDsCertificatesListCommand(d),
-			newMerchantIDsCertificatesGetCommand(d),
-			newMerchantIDsCertificatesCreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newMerchantIDsCertificatesListCommand(d),
+		newMerchantIDsCertificatesGetCommand(d),
+		newMerchantIDsCertificatesCreateCommand(d),
+	)
 }
 
 // newMerchantIDsCertificatesListCommand returns the certificates list subcommand.

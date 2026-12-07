@@ -16,9 +16,7 @@ import (
 // NewAccessibilityCommand returns the accessibility declarations command built
 // on d.
 func NewAccessibilityCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("accessibility", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "accessibility",
 		ShortUsage: "asc accessibility <subcommand> [flags]",
 		ShortHelp:  "Manage accessibility declarations.",
@@ -30,19 +28,13 @@ Examples:
   asc accessibility create --app "APP_ID" --device-family IPHONE --supports-voiceover true
   asc accessibility update --id "DECLARATION_ID" --publish true
   asc accessibility delete --id "DECLARATION_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAccessibilityListCommand(d),
-			newAccessibilityGetCommand(d),
-			newAccessibilityCreateCommand(d),
-			newAccessibilityUpdateCommand(d),
-			newAccessibilityDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAccessibilityListCommand(d),
+		newAccessibilityGetCommand(d),
+		newAccessibilityCreateCommand(d),
+		newAccessibilityUpdateCommand(d),
+		newAccessibilityDeleteCommand(d),
+	)
 }
 
 // newAccessibilityListCommand returns the accessibility list subcommand.

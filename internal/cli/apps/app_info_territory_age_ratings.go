@@ -16,26 +16,19 @@ import (
 
 // newAppsInfoTerritoryAgeRatingsCommand returns the apps info territory-age-ratings command group.
 func newAppsInfoTerritoryAgeRatingsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps info territory-age-ratings", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "territory-age-ratings",
-		ShortUsage: "asc apps info territory-age-ratings <subcommand> [flags]",
-		ShortHelp:  "List territory age ratings for an app info.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps info territory-age-ratings",
+		Name:        "territory-age-ratings",
+		ShortUsage:  "asc apps info territory-age-ratings <subcommand> [flags]",
+		ShortHelp:   "List territory age ratings for an app info.",
 		LongHelp: `List territory age ratings for an app info.
 
 Examples:
   asc apps info territory-age-ratings list --app "APP_ID"
   asc apps info territory-age-ratings list --info-id "APP_INFO_ID" --include territory --territory-fields currency`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsInfoTerritoryAgeRatingsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsInfoTerritoryAgeRatingsListCommand(d),
+	)
 }
 
 // newAppsInfoTerritoryAgeRatingsListCommand returns the list subcommand for territory age ratings.

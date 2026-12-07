@@ -1698,12 +1698,11 @@ func renderPrivacyCatalogMarkdown(d *shared.Deps, payload privacyCatalogOutput) 
 
 // newWebPrivacyCommand returns the detached web privacy command group.
 func newWebPrivacyCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web privacy", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "privacy",
-		ShortUsage: "asc web privacy <subcommand> [flags]",
-		ShortHelp:  "App privacy declaration workflows.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web privacy",
+		Name:        "privacy",
+		ShortUsage:  "asc web privacy <subcommand> [flags]",
+		ShortHelp:   "App privacy declaration workflows.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Agent-friendly app privacy declaration workflows over Apple web-session /iris endpoints.
@@ -1718,19 +1717,13 @@ Subcommands:
   publish  Explicitly publish app data usage declarations
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebPrivacyCatalogCommand(d),
-			newWebPrivacyPullCommand(d),
-			newWebPrivacyPlanCommand(d),
-			newWebPrivacyApplyCommand(d),
-			newWebPrivacyPublishCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebPrivacyCatalogCommand(d),
+		newWebPrivacyPullCommand(d),
+		newWebPrivacyPlanCommand(d),
+		newWebPrivacyApplyCommand(d),
+		newWebPrivacyPublishCommand(d),
+	)
 }
 
 // newWebPrivacyCatalogCommand lists available privacy declaration catalog values.

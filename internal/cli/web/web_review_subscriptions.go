@@ -513,12 +513,11 @@ func loadReviewSubscriptionsWithLabelWith(ctx context.Context, d *shared.Deps, c
 
 // newWebReviewSubscriptionsCommand returns the app-version subscription attach helpers.
 func newWebReviewSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web review subscriptions", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "subscriptions",
-		ShortUsage: "asc web review subscriptions <subcommand> [flags]",
-		ShortHelp:  "Inspect and mutate review-attached subscriptions.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web review subscriptions",
+		Name:        "subscriptions",
+		ShortUsage:  "asc web review subscriptions <subcommand> [flags]",
+		ShortHelp:   "Inspect and mutate review-attached subscriptions.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect and mutate subscription selection for the next app version review.
@@ -531,19 +530,13 @@ Subcommands:
   remove-group  Remove all attached subscriptions in one group
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebReviewSubscriptionsListCommand(d),
-			newWebReviewSubscriptionsAttachCommand(d),
-			newWebReviewSubscriptionsAttachGroupCommand(d),
-			newWebReviewSubscriptionsRemoveCommand(d),
-			newWebReviewSubscriptionsRemoveGroupCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebReviewSubscriptionsListCommand(d),
+		newWebReviewSubscriptionsAttachCommand(d),
+		newWebReviewSubscriptionsAttachGroupCommand(d),
+		newWebReviewSubscriptionsRemoveCommand(d),
+		newWebReviewSubscriptionsRemoveGroupCommand(d),
+	)
 }
 
 // newWebReviewSubscriptionsListCommand lists review-scoped subscriptions for an app.

@@ -467,12 +467,10 @@ Examples:
 
 // NewBuildsCommand returns the builds command with subcommands
 func NewBuildsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("builds", flag.ExitOnError)
-
 	// Parent command has no flags - subcommands define their own
 	listCmd := newBuildsListCommand(d)
 
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "builds",
 		ShortUsage: "asc builds <subcommand> [flags]",
 		ShortHelp:  "Manage builds in App Store Connect.",
@@ -516,40 +514,34 @@ Examples:
   asc builds dsyms --app "123456789" --version live --wait
   asc builds compile --package-path ./AppPackage --product App --app-path ./artifacts/App.app --platform device
   asc builds package --app-path ./artifacts/App.app --ipa-path ./artifacts/App.ipa --ad-hoc`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			listCmd,
-			newBuildsCountCommand(d),
-			newBuildsNextBuildNumberCommand(d),
-			newBuildsWaitCommand(d),
-			newBuildsInfoCommand(d),
-			newBuildsExpireCommand(d),
-			newBuildsExpireAllCommand(d),
-			newBuildsUploadCommand(d),
-			newBuildsUploadsCommand(d),
-			newBuildsTestNotesCommand(d),
-			newBuildsAppEncryptionDeclarationCommand(d),
-			newBuildsGroupsCommand(d),
-			newBuildsUpdateCommand(d),
-			newBuildsAddGroupsCommand(d),
-			newBuildsRemoveGroupsCommand(d),
-			newBuildsIndividualTestersCommand(d),
-			newBuildsAppCommand(d),
-			newBuildsPreReleaseVersionCommand(d),
-			newBuildsIconsCommand(d),
-			newBuildsBetaAppReviewSubmissionCommand(d),
-			newBuildsBuildBetaDetailCommand(d),
-			newBuildsRelationshipsCommand(d),
-			newBuildsMetricsCommand(d),
-			newBuildsDsymsCommand(d),
-			newBuildsCompileCommand(d),
-			newBuildsPackageCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		listCmd,
+		newBuildsCountCommand(d),
+		newBuildsNextBuildNumberCommand(d),
+		newBuildsWaitCommand(d),
+		newBuildsInfoCommand(d),
+		newBuildsExpireCommand(d),
+		newBuildsExpireAllCommand(d),
+		newBuildsUploadCommand(d),
+		newBuildsUploadsCommand(d),
+		newBuildsTestNotesCommand(d),
+		newBuildsAppEncryptionDeclarationCommand(d),
+		newBuildsGroupsCommand(d),
+		newBuildsUpdateCommand(d),
+		newBuildsAddGroupsCommand(d),
+		newBuildsRemoveGroupsCommand(d),
+		newBuildsIndividualTestersCommand(d),
+		newBuildsAppCommand(d),
+		newBuildsPreReleaseVersionCommand(d),
+		newBuildsIconsCommand(d),
+		newBuildsBetaAppReviewSubmissionCommand(d),
+		newBuildsBuildBetaDetailCommand(d),
+		newBuildsRelationshipsCommand(d),
+		newBuildsMetricsCommand(d),
+		newBuildsDsymsCommand(d),
+		newBuildsCompileCommand(d),
+		newBuildsPackageCommand(d),
+	)
 }
 
 // buildsListSortValues lists the sort keys accepted by GET /v1/builds.

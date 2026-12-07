@@ -73,13 +73,10 @@ func newWebAppsVietnamLicenseCommand(d *shared.Deps) *ffcli.Command {
 			return d.PrintOutputRows(result, *output.Output, *output.Pretty, []string{"id", "license", "license_url"}, [][]string{row})
 		},
 	}
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps compliance vietnam-license",
 		Name:        "vietnam-license",
 		ShortUsage:  "asc web apps compliance vietnam-license <subcommand> [flags]",
 		ShortHelp:   "Read Vietnam game license information via a web session.",
-		FlagSet:     d.NewFlagSet("web apps compliance vietnam-license", flag.ExitOnError),
-		UsageFunc:   d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{view},
-		Exec:        func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	}, view)
 }

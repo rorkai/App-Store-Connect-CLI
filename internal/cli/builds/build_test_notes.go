@@ -18,9 +18,7 @@ type testNotesBuildSelectorFlags struct {
 
 // newBuildsTestNotesCommand returns the builds test-notes command group.
 func newBuildsTestNotesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("test-notes", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
 		Name:       "test-notes",
 		ShortUsage: "asc builds test-notes <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight What to Test notes.",
@@ -37,19 +35,13 @@ Examples:
   asc builds test-notes create --app "123456789" --build-number "42" --platform IOS --version "1.2.3" --locale "en-US" --whats-new "Test instructions"
   asc builds test-notes update --build-id "BUILD_ID" --locale "en-US" --whats-new "Updated instructions"
   asc builds test-notes delete --build-id "BUILD_ID" --locale "en-US" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.VisibleUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsTestNotesListCommand(d),
-			newBuildsTestNotesViewCommand(d),
-			newBuildsTestNotesCreateCommand(d),
-			newBuildsTestNotesUpdateCommand(d),
-			newBuildsTestNotesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsTestNotesListCommand(d),
+		newBuildsTestNotesViewCommand(d),
+		newBuildsTestNotesCreateCommand(d),
+		newBuildsTestNotesUpdateCommand(d),
+		newBuildsTestNotesDeleteCommand(d),
+	)
 }
 
 // newBuildsTestNotesListCommand returns the list subcommand.

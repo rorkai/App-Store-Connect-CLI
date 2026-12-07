@@ -14,9 +14,7 @@ import (
 
 // newAppClipInvocationLocalizationsCommand returns the invocations localizations command group.
 func newAppClipInvocationLocalizationsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc app-clips invocations localizations <subcommand> [flags]",
 		ShortHelp:  "Manage beta App Clip invocation localizations.",
@@ -25,18 +23,12 @@ func newAppClipInvocationLocalizationsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips invocations localizations list --invocation-id "INVOCATION_ID"
   asc app-clips invocations localizations create --invocation-id "INVOCATION_ID" --locale "en-US" --title "Try it"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipInvocationLocalizationsListCommand(d),
-			newAppClipInvocationLocalizationsCreateCommand(d),
-			newAppClipInvocationLocalizationsUpdateCommand(d),
-			newAppClipInvocationLocalizationsDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipInvocationLocalizationsListCommand(d),
+		newAppClipInvocationLocalizationsCreateCommand(d),
+		newAppClipInvocationLocalizationsUpdateCommand(d),
+		newAppClipInvocationLocalizationsDeleteCommand(d),
+	)
 }
 
 // newAppClipInvocationLocalizationsListCommand lists localizations for an invocation.

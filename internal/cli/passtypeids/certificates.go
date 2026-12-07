@@ -15,9 +15,7 @@ import (
 
 // newPassTypeIDCertificatesCommand returns the certificates subcommand group.
 func newPassTypeIDCertificatesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("certificates", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "certificates",
 		ShortUsage: "asc pass-type-ids certificates <subcommand> [flags]",
 		ShortHelp:  "List pass type ID certificates.",
@@ -26,16 +24,10 @@ func newPassTypeIDCertificatesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc pass-type-ids certificates list --pass-type-id "PASS_ID"
   asc pass-type-ids certificates view --pass-type-id "PASS_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newPassTypeIDCertificatesListCommand(d),
-			newPassTypeIDCertificatesGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newPassTypeIDCertificatesListCommand(d),
+		newPassTypeIDCertificatesGetCommand(d),
+	)
 }
 
 // newPassTypeIDCertificatesListCommand returns the certificates list subcommand.

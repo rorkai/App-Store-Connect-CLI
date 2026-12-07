@@ -1,9 +1,6 @@
 package testflight
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -12,9 +9,7 @@ import (
 // NewTestFlightCommand returns the testflight command with subcommands built
 // on d.
 func NewTestFlightCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("testflight", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "testflight",
 		ShortUsage: "asc testflight <subcommand> [flags]",
 		ShortHelp:  "Manage TestFlight workflows.",
@@ -35,25 +30,19 @@ Examples:
   asc testflight config export --app "APP_ID" --output "./testflight.yaml"
   asc testflight app-localizations list --app "APP_ID"
   asc testflight pre-release list --app "APP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newTestFlightGroupsCommand(d),
-			newTestFlightTestersCommand(d),
-			newTestFlightFeedbackCommand(d),
-			newTestFlightCrashesCommand(d),
-			newTestFlightAgreementsCommand(d),
-			newTestFlightNotificationsCommand(d),
-			newTestFlightReviewSurfaceCommand(d),
-			newTestFlightDistributionCommand(d),
-			newTestFlightRecruitmentCommand(d),
-			newTestFlightMetricsSurfaceCommand(d),
-			newTestFlightConfigCommand(d),
-			newTestFlightAppLocalizationsCommand(d),
-			newTestFlightPreReleaseCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newTestFlightGroupsCommand(d),
+		newTestFlightTestersCommand(d),
+		newTestFlightFeedbackCommand(d),
+		newTestFlightCrashesCommand(d),
+		newTestFlightAgreementsCommand(d),
+		newTestFlightNotificationsCommand(d),
+		newTestFlightReviewSurfaceCommand(d),
+		newTestFlightDistributionCommand(d),
+		newTestFlightRecruitmentCommand(d),
+		newTestFlightMetricsSurfaceCommand(d),
+		newTestFlightConfigCommand(d),
+		newTestFlightAppLocalizationsCommand(d),
+		newTestFlightPreReleaseCommand(d),
+	)
 }

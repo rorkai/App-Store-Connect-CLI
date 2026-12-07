@@ -48,9 +48,7 @@ var buildRelationshipResourceTypes = map[string][]string{
 
 // newBuildsRelationshipsCommand returns the builds links command group.
 func newBuildsRelationshipsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("links", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "links",
 		ShortUsage: "asc builds links <subcommand> [flags]",
 		ShortHelp:  "View build relationship linkages.",
@@ -60,15 +58,9 @@ Examples:
   asc builds links view --build-id "BUILD_ID" --type "app"
   asc builds links view --app "123456789" --latest --type "app"
   asc builds links view --app "123456789" --latest --type "betaBuildLocalizations" --paginate`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newBuildsRelationshipsGetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newBuildsRelationshipsGetCommand(d),
+	)
 }
 
 // newBuildsRelationshipsGetCommand returns the builds links view subcommand.

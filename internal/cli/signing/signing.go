@@ -1,18 +1,13 @@
 package signing
 
 import (
-	"context"
-	"flag"
-
 	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // NewSigningCommand returns the signing command with subcommands.
 func NewSigningCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("signing", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "signing",
 		ShortUsage: "asc signing <subcommand> [flags]",
 		ShortHelp:  "Manage signing certificates and profiles.",
@@ -26,18 +21,12 @@ Examples:
   asc signing run --identity ./signing/App.p12 --profile ./signing/App.mobileprovision -- xcodebuild -exportArchive
   asc signing sync push --bundle-id com.example.app --profile-type IOS_APP_STORE --repo git@github.com:team/certs.git
   asc signing sync pull --repo git@github.com:team/certs.git --output-dir ./signing`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newSigningFetchCommand(d),
-			newSigningKeychainCommand(d),
-			newSigningReconcileCommand(d),
-			newSigningResignCommand(d),
-			newSigningRunCommand(d),
-			newSigningSyncCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newSigningFetchCommand(d),
+		newSigningKeychainCommand(d),
+		newSigningReconcileCommand(d),
+		newSigningResignCommand(d),
+		newSigningRunCommand(d),
+		newSigningSyncCommand(d),
+	)
 }

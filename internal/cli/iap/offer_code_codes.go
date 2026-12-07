@@ -15,12 +15,11 @@ import (
 
 // newIAPOfferCodesCustomCodesCommand returns the custom codes command group.
 func newIAPOfferCodesCustomCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("offer-codes custom-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "custom-codes",
-		ShortUsage: "asc iap offer-codes custom-codes <subcommand> [flags]",
-		ShortHelp:  "Manage custom codes for in-app purchase offer codes.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "offer-codes custom-codes",
+		Name:        "custom-codes",
+		ShortUsage:  "asc iap offer-codes custom-codes <subcommand> [flags]",
+		ShortHelp:   "Manage custom codes for in-app purchase offer codes.",
 		LongHelp: `Manage custom codes for in-app purchase offer codes.
 
 Examples:
@@ -28,18 +27,12 @@ Examples:
   asc iap offer-codes custom-codes view --custom-code-id "CUSTOM_CODE_ID"
   asc iap offer-codes custom-codes create --offer-code-id "OFFER_CODE_ID" --custom-code "SUMMER26" --quantity 100
   asc iap offer-codes custom-codes update --custom-code-id "CUSTOM_CODE_ID" --active false`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPOfferCodesCustomCodesListCommand(d),
-			newIAPOfferCodesCustomCodesGetCommand(d),
-			newIAPOfferCodesCustomCodesCreateCommand(d),
-			newIAPOfferCodesCustomCodesUpdateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPOfferCodesCustomCodesListCommand(d),
+		newIAPOfferCodesCustomCodesGetCommand(d),
+		newIAPOfferCodesCustomCodesCreateCommand(d),
+		newIAPOfferCodesCustomCodesUpdateCommand(d),
+	)
 }
 
 // newIAPOfferCodesCustomCodesListCommand returns the custom codes list subcommand.
@@ -200,12 +193,11 @@ Examples:
 
 // newIAPOfferCodesOneTimeCodesCommand returns the one-time codes command group.
 func newIAPOfferCodesOneTimeCodesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("offer-codes one-time-codes", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "one-time-codes",
-		ShortUsage: "asc iap offer-codes one-time-codes <subcommand> [flags]",
-		ShortHelp:  "Manage one-time use codes for in-app purchase offer codes.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "offer-codes one-time-codes",
+		Name:        "one-time-codes",
+		ShortUsage:  "asc iap offer-codes one-time-codes <subcommand> [flags]",
+		ShortHelp:   "Manage one-time use codes for in-app purchase offer codes.",
 		LongHelp: `Manage one-time use codes for in-app purchase offer codes.
 
 Examples:
@@ -214,19 +206,13 @@ Examples:
   asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 100 --expiration-date "2026-12-31"
   asc iap offer-codes one-time-codes update --one-time-code-id "ONE_TIME_USE_CODE_ID" --active false --confirm
   asc iap offer-codes one-time-codes values --one-time-code-id "ONE_TIME_USE_CODE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newIAPOfferCodesOneTimeCodesListCommand(d),
-			newIAPOfferCodesOneTimeCodesGetCommand(d),
-			newIAPOfferCodesOneTimeCodesCreateCommand(d),
-			newIAPOfferCodesOneTimeCodesUpdateCommand(d),
-			newIAPOfferCodesOneTimeCodesValuesCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newIAPOfferCodesOneTimeCodesListCommand(d),
+		newIAPOfferCodesOneTimeCodesGetCommand(d),
+		newIAPOfferCodesOneTimeCodesCreateCommand(d),
+		newIAPOfferCodesOneTimeCodesUpdateCommand(d),
+		newIAPOfferCodesOneTimeCodesValuesCommand(d),
+	)
 }
 
 // newIAPOfferCodesOneTimeCodesListCommand returns the one-time codes list subcommand.

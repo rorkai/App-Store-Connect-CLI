@@ -45,12 +45,11 @@ type publicSearchOutput struct {
 
 // newAppsPublicCommand returns the public App Store subtree.
 func newAppsPublicCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps public", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "public",
-		ShortUsage: "asc apps public <subcommand> [flags]",
-		ShortHelp:  "Inspect public App Store storefront data.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps public",
+		Name:        "public",
+		ShortUsage:  "asc apps public <subcommand> [flags]",
+		ShortHelp:   "Inspect public App Store storefront data.",
 		LongHelp: `Inspect public App Store storefront data.
 
 No authentication is required.
@@ -62,20 +61,14 @@ Examples:
   asc apps public prices --app "1479784361"
   asc apps public descriptions --app "1479784361"
   asc apps public storefronts list`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsPublicViewCommand(d),
-			newAppsPublicSearchCommand(d),
-			newAppsPublicRankCommand(d),
-			newAppsPublicPricesCommand(d),
-			newAppsPublicDescriptionsCommand(d),
-			newAppsPublicStorefrontsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsPublicViewCommand(d),
+		newAppsPublicSearchCommand(d),
+		newAppsPublicRankCommand(d),
+		newAppsPublicPricesCommand(d),
+		newAppsPublicDescriptionsCommand(d),
+		newAppsPublicStorefrontsCommand(d),
+	)
 }
 
 // newAppsPublicViewCommand returns the public metadata view command.
@@ -332,12 +325,11 @@ Examples:
 
 // newAppsPublicStorefrontsCommand returns the storefronts command group.
 func newAppsPublicStorefrontsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("apps public storefronts", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "storefronts",
-		ShortUsage: "asc apps public storefronts <subcommand> [flags]",
-		ShortHelp:  "Inspect App Store storefront metadata.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "apps public storefronts",
+		Name:        "storefronts",
+		ShortUsage:  "asc apps public storefronts <subcommand> [flags]",
+		ShortHelp:   "Inspect App Store storefront metadata.",
 		LongHelp: `Inspect public App Store storefront metadata.
 
 No authentication is required.
@@ -345,15 +337,9 @@ No authentication is required.
 Examples:
   asc apps public storefronts list
   asc apps public storefronts list --output markdown`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppsPublicStorefrontsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppsPublicStorefrontsListCommand(d),
+	)
 }
 
 // newAppsPublicStorefrontsListCommand returns the storefront list command.

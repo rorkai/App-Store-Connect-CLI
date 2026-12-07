@@ -14,9 +14,7 @@ import (
 
 // newGameCenterAchievementsV2Command returns the achievements v2 command group.
 func newGameCenterAchievementsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "v2",
 		ShortUsage: "asc game-center achievements v2 <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center achievements v2 resources.",
@@ -27,18 +25,12 @@ Examples:
   asc game-center achievements v2 versions list --achievement-id "ACH_ID"
   asc game-center achievements v2 localizations list --version-id "VER_ID"
   asc game-center achievements v2 images upload --localization-id "LOC_ID" --file "path/to/image.png"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAchievementsV2ListCommand(d),
-			newGameCenterAchievementVersionsV2Command(d),
-			newGameCenterAchievementLocalizationsV2Command(d),
-			newGameCenterAchievementImagesV2Command(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAchievementsV2ListCommand(d),
+		newGameCenterAchievementVersionsV2Command(d),
+		newGameCenterAchievementLocalizationsV2Command(d),
+		newGameCenterAchievementImagesV2Command(d),
+	)
 }
 
 // newGameCenterAchievementsV2ListCommand returns the achievements v2 list subcommand.
@@ -133,9 +125,7 @@ Examples:
 
 // newGameCenterAchievementVersionsV2Command returns the achievement versions v2 command group.
 func newGameCenterAchievementVersionsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("versions", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "versions",
 		ShortUsage: "asc game-center achievements v2 versions <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center achievement versions (v2).",
@@ -145,17 +135,11 @@ Examples:
   asc game-center achievements v2 versions list --achievement-id "ACH_ID"
   asc game-center achievements v2 versions view --id "VERSION_ID"
   asc game-center achievements v2 versions create --achievement-id "ACH_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAchievementVersionsV2ListCommand(d),
-			newGameCenterAchievementVersionsV2GetCommand(d),
-			newGameCenterAchievementVersionsV2CreateCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAchievementVersionsV2ListCommand(d),
+		newGameCenterAchievementVersionsV2GetCommand(d),
+		newGameCenterAchievementVersionsV2CreateCommand(d),
+	)
 }
 
 // newGameCenterAchievementVersionsV2ListCommand returns the achievement versions v2 list subcommand.
@@ -224,9 +208,7 @@ Examples:
 
 // newGameCenterAchievementLocalizationsV2Command returns the achievement localizations v2 command group.
 func newGameCenterAchievementLocalizationsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("localizations", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "localizations",
 		ShortUsage: "asc game-center achievements v2 localizations <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center achievement localizations (v2).",
@@ -235,19 +217,13 @@ func newGameCenterAchievementLocalizationsV2Command(d *shared.Deps) *ffcli.Comma
 Examples:
   asc game-center achievements v2 localizations list --version-id "VER_ID"
   asc game-center achievements v2 localizations create --version-id "VER_ID" --locale en-US --name "First Win" --before-earned-description "Before" --after-earned-description "After"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAchievementLocalizationsV2ListCommand(d),
-			newGameCenterAchievementLocalizationsV2GetCommand(d),
-			newGameCenterAchievementLocalizationsV2CreateCommand(d),
-			newGameCenterAchievementLocalizationsV2UpdateCommand(d),
-			newGameCenterAchievementLocalizationsV2DeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAchievementLocalizationsV2ListCommand(d),
+		newGameCenterAchievementLocalizationsV2GetCommand(d),
+		newGameCenterAchievementLocalizationsV2CreateCommand(d),
+		newGameCenterAchievementLocalizationsV2UpdateCommand(d),
+		newGameCenterAchievementLocalizationsV2DeleteCommand(d),
+	)
 }
 
 // newGameCenterAchievementLocalizationsV2ListCommand returns the achievement localizations v2 list subcommand.
@@ -372,9 +348,7 @@ Examples:
 
 // newGameCenterAchievementImagesV2Command returns the achievement images v2 command group.
 func newGameCenterAchievementImagesV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "images",
 		ShortUsage: "asc game-center achievements v2 images <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center achievement images (v2).",
@@ -385,17 +359,11 @@ Examples:
   asc game-center achievements v2 images view --id "IMAGE_ID"
   asc game-center achievements v2 images view --localization-id "LOC_ID"
   asc game-center achievements v2 images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterAchievementImagesV2UploadCommand(d),
-			newGameCenterAchievementImagesV2GetCommand(d),
-			newGameCenterAchievementImagesV2DeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterAchievementImagesV2UploadCommand(d),
+		newGameCenterAchievementImagesV2GetCommand(d),
+		newGameCenterAchievementImagesV2DeleteCommand(d),
+	)
 }
 
 // newGameCenterAchievementImagesV2UploadCommand returns the achievement images v2 upload subcommand.

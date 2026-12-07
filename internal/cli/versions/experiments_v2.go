@@ -2,7 +2,6 @@ package versions
 
 import (
 	"context"
-	"flag"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,9 +11,7 @@ import (
 
 // newVersionsExperimentsV2Command returns the experiments v2 command group.
 func newVersionsExperimentsV2Command(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("experiments-v2", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "experiments-v2",
 		ShortUsage: "asc versions experiments-v2 <subcommand> [flags]",
 		ShortHelp:  "Manage App Store version experiments (v2).",
@@ -22,15 +19,9 @@ func newVersionsExperimentsV2Command(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc versions experiments-v2 list --version-id "VERSION_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newVersionsExperimentsV2ListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newVersionsExperimentsV2ListCommand(d),
+	)
 }
 
 // newVersionsExperimentsV2ListCommand lists v2 experiments for a version.

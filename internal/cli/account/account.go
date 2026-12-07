@@ -19,9 +19,7 @@ import (
 
 // NewAccountCommand returns the account command group built on d.
 func NewAccountCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("account", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "account",
 		ShortUsage: "asc account <subcommand> [flags]",
 		ShortHelp:  "Inspect account-level health and access signals.",
@@ -31,15 +29,9 @@ Examples:
   asc account status
   asc account status --app "123456789"
   asc account status --output table`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			accountStatusCommand(d),
-		},
-		Exec: func(_ context.Context, _ []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		accountStatusCommand(d),
+	)
 }
 
 func accountStatusCommand(d *shared.Deps) *ffcli.Command {

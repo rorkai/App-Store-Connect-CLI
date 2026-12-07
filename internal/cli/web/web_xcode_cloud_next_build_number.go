@@ -18,35 +18,27 @@ import (
 )
 
 func webXcodeCloudNextBuildNumberCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud settings", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "settings",
-		ShortUsage: "asc web xcode-cloud settings <subcommand> [flags]",
-		ShortHelp:  "Manage Xcode Cloud product settings.",
-		UsageFunc:  d.DefaultUsageFunc,
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			webNextBuildNumberGroup(d),
-			webVersionAliasesGroup(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud settings",
+		Name:        "settings",
+		ShortUsage:  "asc web xcode-cloud settings <subcommand> [flags]",
+		ShortHelp:   "Manage Xcode Cloud product settings.",
+	},
+		webNextBuildNumberGroup(d),
+		webVersionAliasesGroup(d),
+	)
 }
 
 func webNextBuildNumberGroup(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web xcode-cloud settings next-build-number", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "next-build-number",
-		ShortUsage: "asc web xcode-cloud settings next-build-number <subcommand> [flags]",
-		ShortHelp:  "Manage the next Xcode Cloud build number.",
-		UsageFunc:  d.DefaultUsageFunc,
-		FlagSet:    fs,
-		Subcommands: []*ffcli.Command{
-			webNextBuildNumberShow(d),
-			webNextBuildNumberSet(d),
-		},
-		Exec: func(context.Context, []string) error { return flag.ErrHelp },
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web xcode-cloud settings next-build-number",
+		Name:        "next-build-number",
+		ShortUsage:  "asc web xcode-cloud settings next-build-number <subcommand> [flags]",
+		ShortHelp:   "Manage the next Xcode Cloud build number.",
+	},
+		webNextBuildNumberShow(d),
+		webNextBuildNumberSet(d),
+	)
 }
 
 func webNextBuildNumberShow(d *shared.Deps) *ffcli.Command {

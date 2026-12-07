@@ -14,9 +14,7 @@ import (
 
 // newAppClipHeaderImagesCommand returns the header images command group.
 func newAppClipHeaderImagesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("header-images", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "header-images",
 		ShortUsage: "asc app-clips header-images <subcommand> [flags]",
 		ShortHelp:  "Manage App Clip header images.",
@@ -26,17 +24,11 @@ Examples:
   asc app-clips header-images view --id "IMAGE_ID"
   asc app-clips header-images create --localization-id "LOC_ID" --file path/to/image.png
   asc app-clips header-images delete --id "IMAGE_ID" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newAppClipHeaderImagesGetCommand(d),
-			newAppClipHeaderImagesCreateCommand(d),
-			newAppClipHeaderImagesDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newAppClipHeaderImagesGetCommand(d),
+		newAppClipHeaderImagesCreateCommand(d),
+		newAppClipHeaderImagesDeleteCommand(d),
+	)
 }
 
 // newAppClipHeaderImagesGetCommand retrieves a header image by ID.

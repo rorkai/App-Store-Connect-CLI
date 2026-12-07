@@ -17,12 +17,11 @@ import (
 // newWebAppsDistributionUsersCommand returns the app-scoped custom-distribution
 // Apple Account recipient command group.
 func newWebAppsDistributionUsersCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps distribution users", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "users",
-		ShortUsage: "asc web apps distribution users <subcommand> [flags]",
-		ShortHelp:  "Manage Apple Account recipients for custom distribution.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps distribution users",
+		Name:        "users",
+		ShortUsage:  "asc web apps distribution users <subcommand> [flags]",
+		ShortHelp:   "Manage Apple Account recipients for custom distribution.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 List and manage the Apple Account recipients attached to one app's custom
@@ -34,17 +33,11 @@ Create and delete require a validated CUSTOM app and --confirm. They do not
 change the app's distribution method and never retry an ambiguous write.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsDistributionUsersListCommand(d),
-			newWebAppsDistributionUsersCreateCommand(d),
-			newWebAppsDistributionUsersDeleteCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebAppsDistributionUsersListCommand(d),
+		newWebAppsDistributionUsersCreateCommand(d),
+		newWebAppsDistributionUsersDeleteCommand(d),
+	)
 }
 
 // newWebAppsDistributionUsersListCommand lists the selected app's complete

@@ -18,11 +18,11 @@ import (
 // their value, which is a secret, and they take origins and a sign-in
 // callback instead of a public key.
 func tokensCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cloudkit tokens", flag.ExitOnError)
-	return &ffcli.Command{
-		Name:       "tokens",
-		ShortUsage: "asc cloudkit tokens <subcommand> [flags]",
-		ShortHelp:  "Manage CloudKit JS API tokens.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "cloudkit tokens",
+		Name:        "tokens",
+		ShortUsage:  "asc cloudkit tokens <subcommand> [flags]",
+		ShortHelp:   "Manage CloudKit JS API tokens.",
 		LongHelp: `List, create and revoke the CloudKit JS API tokens of a container
 environment, as CloudKit Console's Tokens & Keys page does. A web app
 passes the token to CloudKit JS.
@@ -33,17 +33,11 @@ Examples:
   asc cloudkit tokens list --container iCloud.com.example.app --environment development
   asc cloudkit tokens create --container iCloud.com.example.app --environment development --name Web --allowed-origin https://example.com
   asc cloudkit tokens revoke --container iCloud.com.example.app --environment development --token-id TOKEN_ID --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			tokensListCommand(d),
-			tokensCreateCommand(d),
-			tokensRevokeCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		tokensListCommand(d),
+		tokensCreateCommand(d),
+		tokensRevokeCommand(d),
+	)
 }
 
 type tokensListResult struct {

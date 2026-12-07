@@ -14,9 +14,7 @@ import (
 
 // newCustomPageLocalizationsPreviewSetsCommand returns the preview sets command group.
 func newCustomPageLocalizationsPreviewSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("preview-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "preview-sets",
 		ShortUsage: "asc product-pages custom-pages localizations preview-sets <subcommand> [flags]",
 		ShortHelp:  "Manage preview sets for a custom product page localization.",
@@ -26,17 +24,11 @@ Examples:
   asc product-pages custom-pages localizations preview-sets list --localization-id "LOCALIZATION_ID"
   asc product-pages custom-pages localizations preview-sets upload --localization-id "LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65"
   asc product-pages custom-pages localizations preview-sets sync --localization-id "LOCALIZATION_ID" --path "./previews" --device-type "IPHONE_65" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPageLocalizationsPreviewSetsListCommand(d),
-			newCustomPageLocalizationsPreviewSetsUploadCommand(d),
-			newCustomPageLocalizationsPreviewSetsSyncCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPageLocalizationsPreviewSetsListCommand(d),
+		newCustomPageLocalizationsPreviewSetsUploadCommand(d),
+		newCustomPageLocalizationsPreviewSetsSyncCommand(d),
+	)
 }
 
 // newCustomPageLocalizationsPreviewSetsListCommand returns the preview sets list subcommand.
@@ -70,9 +62,7 @@ Examples:
 
 // newCustomPageLocalizationsScreenshotSetsCommand returns the screenshot sets command group.
 func newCustomPageLocalizationsScreenshotSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("screenshot-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "screenshot-sets",
 		ShortUsage: "asc product-pages custom-pages localizations screenshot-sets <subcommand> [flags]",
 		ShortHelp:  "Manage screenshot sets for a custom product page localization.",
@@ -82,17 +72,11 @@ Examples:
   asc product-pages custom-pages localizations screenshot-sets list --localization-id "LOCALIZATION_ID"
   asc product-pages custom-pages localizations screenshot-sets upload --localization-id "LOCALIZATION_ID" --path "./screenshots" --device-type "IPHONE_65"
   asc product-pages custom-pages localizations screenshot-sets sync --localization-id "LOCALIZATION_ID" --path "./screenshots" --device-type "IPHONE_65" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newCustomPageLocalizationsScreenshotSetsListCommand(d),
-			newCustomPageLocalizationsScreenshotSetsUploadCommand(d),
-			newCustomPageLocalizationsScreenshotSetsSyncCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newCustomPageLocalizationsScreenshotSetsListCommand(d),
+		newCustomPageLocalizationsScreenshotSetsUploadCommand(d),
+		newCustomPageLocalizationsScreenshotSetsSyncCommand(d),
+	)
 }
 
 // newCustomPageLocalizationsScreenshotSetsListCommand returns the screenshot sets list subcommand.

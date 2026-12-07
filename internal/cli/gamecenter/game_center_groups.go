@@ -14,9 +14,7 @@ import (
 
 // newGameCenterGroupsCommand returns the groups command group.
 func newGameCenterGroupsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("groups", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "groups",
 		ShortUsage: "asc game-center groups <subcommand> [flags]",
 		ShortHelp:  "Manage Game Center groups.",
@@ -35,25 +33,19 @@ Examples:
   asc game-center groups leaderboard-sets list --group-id "GROUP_ID"
   asc game-center groups activities list --group-id "GROUP_ID"
   asc game-center groups challenges list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupsListCommand(d),
-			newGameCenterGroupsGetCommand(d),
-			newGameCenterGroupsCreateCommand(d),
-			newGameCenterGroupsUpdateCommand(d),
-			newGameCenterGroupsDeleteCommand(d),
-			newGameCenterGroupAchievementsCommand(d),
-			newGameCenterGroupLeaderboardsCommand(d),
-			newGameCenterGroupLeaderboardSetsCommand(d),
-			newGameCenterGroupActivitiesCommand(d),
-			newGameCenterGroupChallengesCommand(d),
-			newGameCenterGroupDetailsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupsListCommand(d),
+		newGameCenterGroupsGetCommand(d),
+		newGameCenterGroupsCreateCommand(d),
+		newGameCenterGroupsUpdateCommand(d),
+		newGameCenterGroupsDeleteCommand(d),
+		newGameCenterGroupAchievementsCommand(d),
+		newGameCenterGroupLeaderboardsCommand(d),
+		newGameCenterGroupLeaderboardSetsCommand(d),
+		newGameCenterGroupActivitiesCommand(d),
+		newGameCenterGroupChallengesCommand(d),
+		newGameCenterGroupDetailsCommand(d),
+	)
 }
 
 // newGameCenterGroupsListCommand returns the groups list subcommand.
@@ -180,9 +172,7 @@ Examples:
 
 // newGameCenterGroupAchievementsCommand returns the group achievements command group.
 func newGameCenterGroupAchievementsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("achievements", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "achievements",
 		ShortUsage: "asc game-center groups achievements set --group-id \"GROUP_ID\" --ids \"ACH_1,ACH_2\" --confirm",
 		ShortHelp:  "Manage group achievements relationships.",
@@ -191,16 +181,10 @@ func newGameCenterGroupAchievementsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center groups achievements list --group-id "GROUP_ID"
   asc game-center groups achievements set --group-id "GROUP_ID" --ids "ACH_1,ACH_2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupAchievementsListCommand(d),
-			newGameCenterGroupAchievementsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupAchievementsListCommand(d),
+		newGameCenterGroupAchievementsSetCommand(d),
+	)
 }
 
 // newGameCenterGroupAchievementsListCommand returns the group achievements list subcommand.
@@ -300,9 +284,7 @@ Examples:
 
 // newGameCenterGroupLeaderboardsCommand returns the group leaderboards command group.
 func newGameCenterGroupLeaderboardsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboards", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboards",
 		ShortUsage: "asc game-center groups leaderboards set --group-id \"GROUP_ID\" --ids \"LB_1,LB_2\" --confirm",
 		ShortHelp:  "Manage group leaderboards relationships.",
@@ -311,16 +293,10 @@ func newGameCenterGroupLeaderboardsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc game-center groups leaderboards list --group-id "GROUP_ID"
   asc game-center groups leaderboards set --group-id "GROUP_ID" --ids "LB_1,LB_2" --confirm`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupLeaderboardsListCommand(d),
-			newGameCenterGroupLeaderboardsSetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupLeaderboardsListCommand(d),
+		newGameCenterGroupLeaderboardsSetCommand(d),
+	)
 }
 
 // newGameCenterGroupLeaderboardsListCommand returns the group leaderboards list subcommand.
@@ -420,9 +396,7 @@ Examples:
 
 // newGameCenterGroupLeaderboardSetsCommand returns the group leaderboard sets command group.
 func newGameCenterGroupLeaderboardSetsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("leaderboard-sets", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "leaderboard-sets",
 		ShortUsage: "asc game-center groups leaderboard-sets list --group-id \"GROUP_ID\"",
 		ShortHelp:  "Manage group leaderboard sets relationships.",
@@ -430,15 +404,9 @@ func newGameCenterGroupLeaderboardSetsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center groups leaderboard-sets list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupLeaderboardSetsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupLeaderboardSetsListCommand(d),
+	)
 }
 
 // newGameCenterGroupLeaderboardSetsListCommand returns the group leaderboard sets list subcommand.
@@ -478,9 +446,7 @@ Examples:
 
 // newGameCenterGroupActivitiesCommand returns the group activities command group.
 func newGameCenterGroupActivitiesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("activities", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "activities",
 		ShortUsage: "asc game-center groups activities list --group-id \"GROUP_ID\"",
 		ShortHelp:  "Manage group activities relationships.",
@@ -488,15 +454,9 @@ func newGameCenterGroupActivitiesCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center groups activities list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupActivitiesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupActivitiesListCommand(d),
+	)
 }
 
 // newGameCenterGroupActivitiesListCommand returns the group activities list subcommand.
@@ -526,9 +486,7 @@ Examples:
 
 // newGameCenterGroupChallengesCommand returns the group challenges command group.
 func newGameCenterGroupChallengesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("challenges", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "challenges",
 		ShortUsage: "asc game-center groups challenges list --group-id \"GROUP_ID\"",
 		ShortHelp:  "List group challenges relationships.",
@@ -540,15 +498,9 @@ a challenge to a group, create it with:
 
 Examples:
   asc game-center groups challenges list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupChallengesListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupChallengesListCommand(d),
+	)
 }
 
 // newGameCenterGroupChallengesListCommand returns the group challenges list subcommand.
@@ -578,9 +530,7 @@ Examples:
 
 // newGameCenterGroupDetailsCommand returns the group details command group.
 func newGameCenterGroupDetailsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("details", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "details",
 		ShortUsage: "asc game-center groups details list --group-id \"GROUP_ID\"",
 		ShortHelp:  "List Game Center details for a group.",
@@ -588,15 +538,9 @@ func newGameCenterGroupDetailsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc game-center groups details list --group-id "GROUP_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newGameCenterGroupDetailsListCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newGameCenterGroupDetailsListCommand(d),
+	)
 }
 
 // newGameCenterGroupDetailsListCommand returns the group details list subcommand.

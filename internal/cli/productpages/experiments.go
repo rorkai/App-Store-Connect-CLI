@@ -15,9 +15,7 @@ import (
 
 // newExperimentsCommand returns the experiments command group.
 func newExperimentsCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("experiments", flag.ExitOnError)
-
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "experiments",
 		ShortUsage: "asc product-pages experiments <subcommand> [flags]",
 		ShortHelp:  "Manage product page optimization experiments.",
@@ -28,20 +26,14 @@ Examples:
   asc product-pages experiments list --v2 --app "APP_ID"
   asc product-pages experiments create --version-id "VERSION_ID" --name "Icon Test" --traffic-proportion 25
   asc product-pages experiments create --v2 --app "APP_ID" --platform IOS --name "Icon Test" --traffic-proportion 25`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newExperimentsListCommand(d),
-			newExperimentsGetCommand(d),
-			newExperimentsCreateCommand(d),
-			newExperimentsUpdateCommand(d),
-			newExperimentsDeleteCommand(d),
-			newExperimentTreatmentsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newExperimentsListCommand(d),
+		newExperimentsGetCommand(d),
+		newExperimentsCreateCommand(d),
+		newExperimentsUpdateCommand(d),
+		newExperimentsDeleteCommand(d),
+		newExperimentTreatmentsCommand(d),
+	)
 }
 
 // newExperimentsListCommand returns the experiments list subcommand.

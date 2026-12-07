@@ -57,25 +57,18 @@ with ` + "`asc web apps declarations list`" + `.
 
 // newWebAppsComplianceCommand returns the App Compliance command group.
 func newWebAppsComplianceCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web apps compliance", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "compliance",
-		ShortUsage: "asc web apps compliance <subcommand> [flags]",
-		ShortHelp:  "Read and answer App Compliance requirements via web sessions.",
-		LongHelp:   complianceLongHelp,
-		FlagSet:    fs,
-		UsageFunc:  d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebAppsChinaPublicationPermitCommand(d),
-			newWebAppsComplianceListCommand(d),
-			newWebAppsComplianceSetCommand(d),
-			newWebAppsVietnamLicenseCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web apps compliance",
+		Name:        "compliance",
+		ShortUsage:  "asc web apps compliance <subcommand> [flags]",
+		ShortHelp:   "Read and answer App Compliance requirements via web sessions.",
+		LongHelp:    complianceLongHelp,
+	},
+		newWebAppsChinaPublicationPermitCommand(d),
+		newWebAppsComplianceListCommand(d),
+		newWebAppsComplianceSetCommand(d),
+		newWebAppsVietnamLicenseCommand(d),
+	)
 }
 
 // newWebAppsComplianceListCommand lists the App Compliance requirements for an app.

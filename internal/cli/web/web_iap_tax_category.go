@@ -18,12 +18,11 @@ const iapTaxCategoryInheritedLabel = "Inherited from parent app"
 // newWebIAPCommand returns the In-App Purchase web-session command
 // group.
 func newWebIAPCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web iap", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "iap",
-		ShortUsage: "asc web iap <subcommand> [flags]",
-		ShortHelp:  "Manage In-App Purchase tax categories via a web session.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web iap",
+		Name:        "iap",
+		ShortUsage:  "asc web iap <subcommand> [flags]",
+		ShortHelp:   "Manage In-App Purchase tax categories via a web session.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Read and change an In-App Purchase tax category through Apple's internal
@@ -33,26 +32,19 @@ app's tax category; the CLI reports that state without guessing the inherited
 category value.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebIAPTaxCategoryCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebIAPTaxCategoryCommand(d),
+	)
 }
 
 // newWebIAPTaxCategoryCommand returns the IAP tax-category command
 // group.
 func newWebIAPTaxCategoryCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("web iap tax-category", flag.ExitOnError)
-
-	return &ffcli.Command{
-		Name:       "tax-category",
-		ShortUsage: "asc web iap tax-category <subcommand> [flags]",
-		ShortHelp:  "Read or set an In-App Purchase tax category.",
+	return shared.NewGroupCommand(d, shared.GroupHelp{
+		FlagSetName: "web iap tax-category",
+		Name:        "tax-category",
+		ShortUsage:  "asc web iap tax-category <subcommand> [flags]",
+		ShortHelp:   "Read or set an In-App Purchase tax category.",
 		LongHelp: `WEB SESSION WORKFLOWS
 
 Inspect or change the tax category and compatible conditions assigned to one
@@ -62,18 +54,12 @@ and condition set, and ` + "`reset`" + ` removes the explicit selection so the
 purchase inherits its parent app's tax category.
 
 `,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newWebIAPTaxCategoryListCommand(d),
-			newWebIAPTaxCategoryViewCommand(d),
-			newWebIAPTaxCategorySetCommand(d),
-			newWebIAPTaxCategoryResetCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newWebIAPTaxCategoryListCommand(d),
+		newWebIAPTaxCategoryViewCommand(d),
+		newWebIAPTaxCategorySetCommand(d),
+		newWebIAPTaxCategoryResetCommand(d),
+	)
 }
 
 // newWebIAPTaxCategoryListCommand lists the ADDON tax-category catalog.

@@ -20,7 +20,7 @@ import (
 
 // NewEncryptionCommand returns the encryption command group, built on d.
 func NewEncryptionCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "encryption",
 		ShortUsage: "asc encryption <subcommand> [flags]",
 		ShortHelp:  "Manage app encryption declarations and documents.",
@@ -34,20 +34,14 @@ Examples:
   asc encryption declarations assign-builds --id "DECL_ID" --build-id "BUILD_ID"
   asc encryption documents view --id "DOC_ID"
   asc encryption documents upload --declaration "DECL_ID" --file ./export.pdf`,
-		FlagSet:   d.NewFlagSet("encryption", flag.ExitOnError),
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newEncryptionDeclarationsCommand(d),
-			newEncryptionDocumentsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newEncryptionDeclarationsCommand(d),
+		newEncryptionDocumentsCommand(d),
+	)
 }
 
 func newEncryptionDeclarationsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "declarations",
 		ShortUsage: "asc encryption declarations <subcommand> [flags]",
 		ShortHelp:  "Manage app encryption declarations.",
@@ -59,21 +53,15 @@ Examples:
   asc encryption declarations create --app "APP_ID" --app-description "Uses TLS" --contains-proprietary-cryptography=false --contains-third-party-cryptography=true --available-on-french-store=true
   asc encryption declarations exempt-declare --plist ./Info.plist
   asc encryption declarations assign-builds --id "DECL_ID" --build-id "BUILD_ID"`,
-		FlagSet:   d.NewFlagSet("declarations", flag.ExitOnError),
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newEncryptionDeclarationsListCommand(d),
-			newEncryptionDeclarationsGetCommand(d),
-			newEncryptionDeclarationsAppCommand(d),
-			newEncryptionDeclarationsDeclarationDocumentCommand(d),
-			newEncryptionDeclarationsCreateCommand(d),
-			newEncryptionDeclarationsExemptDeclareCommand(d),
-			newEncryptionDeclarationsAssignBuildsCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newEncryptionDeclarationsListCommand(d),
+		newEncryptionDeclarationsGetCommand(d),
+		newEncryptionDeclarationsAppCommand(d),
+		newEncryptionDeclarationsDeclarationDocumentCommand(d),
+		newEncryptionDeclarationsCreateCommand(d),
+		newEncryptionDeclarationsExemptDeclareCommand(d),
+		newEncryptionDeclarationsAssignBuildsCommand(d),
+	)
 }
 
 func newEncryptionDeclarationsListCommand(d *shared.Deps) *ffcli.Command {
@@ -560,7 +548,7 @@ Examples:
 }
 
 func newEncryptionDocumentsCommand(d *shared.Deps) *ffcli.Command {
-	return &ffcli.Command{
+	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "documents",
 		ShortUsage: "asc encryption documents <subcommand> [flags]",
 		ShortHelp:  "Manage encryption declaration documents.",
@@ -569,16 +557,10 @@ func newEncryptionDocumentsCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc encryption documents view --id "DOC_ID"
   asc encryption documents upload --declaration "DECL_ID" --file ./export.pdf`,
-		FlagSet:   d.NewFlagSet("documents", flag.ExitOnError),
-		UsageFunc: d.DefaultUsageFunc,
-		Subcommands: []*ffcli.Command{
-			newEncryptionDocumentsGetCommand(d),
-			newEncryptionDocumentsUploadCommand(d),
-		},
-		Exec: func(ctx context.Context, args []string) error {
-			return flag.ErrHelp
-		},
-	}
+	},
+		newEncryptionDocumentsGetCommand(d),
+		newEncryptionDocumentsUploadCommand(d),
+	)
 }
 
 func newEncryptionDocumentsGetCommand(d *shared.Deps) *ffcli.Command {
