@@ -31,8 +31,10 @@ Examples:
 	)
 }
 
+// newAppClipDefaultExperienceLocalizationsListCommand lists localizations.
 func newAppClipDefaultExperienceLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	var locale *string
+	var userNext *flag.Flag
 
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
@@ -43,15 +45,17 @@ func newAppClipDefaultExperienceLocalizationsListCommand(d *shared.Deps) *ffcli.
 Examples:
   asc app-clips default-experiences localizations list --experience-id "EXP_ID"
   asc app-clips default-experiences localizations list --experience-id "EXP_ID" --locale "en-US"`,
-		ParentFlag:         "experience-id",
-		ParentUsage:        "Default experience ID",
-		ParentType:         "appClipDefaultExperiences",
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		NextConflicts:      []string{"locale"},
-		Deps:               d,
+		ParentFlag:           "experience-id",
+		ParentUsage:          "Default experience ID",
+		ParentType:           "appClipDefaultExperiences",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		NextConflicts:        []string{"locale"},
+		Deps:                 d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			locale = fs.String("locale", "", "Filter by locale(s), comma-separated")
+			userNext = fs.Lookup("next")
 			return nil
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, experienceID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -60,7 +64,7 @@ Examples:
 				asc.NextURL[asc.AppClipDefaultExperienceLocalizationsOption](next),
 				asc.WithAppClipDefaultExperienceLocalizationsLocales(shared.SplitCSV(*locale)),
 			)
-			if err != nil && asc.IsNotFound(err) {
+			if isFirstPageNotFound(err, next, userNext) {
 				return &asc.AppClipDefaultExperienceLocalizationsResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}}, nil
 			}
 			return resp, err

@@ -9,6 +9,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// newAppClipDomainStatusCommand returns the domain status command group.
 func newAppClipDomainStatusCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "domain-status",
@@ -25,6 +26,7 @@ Examples:
 	)
 }
 
+// newAppClipDomainStatusCacheCommand fetches domain cache status for a build bundle.
 func newAppClipDomainStatusCacheCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "cache",
@@ -51,6 +53,7 @@ Examples:
 	})
 }
 
+// newAppClipDomainStatusDebugCommand fetches domain debug status for a build bundle.
 func newAppClipDomainStatusDebugCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "debug",

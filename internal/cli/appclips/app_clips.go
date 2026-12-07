@@ -38,8 +38,10 @@ Examples:
 	)
 }
 
+// newAppClipsListCommand returns the app clips list subcommand.
 func newAppClipsListCommand(d *shared.Deps) *ffcli.Command {
 	var bundleID *string
+	var userNext *flag.Flag
 
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
@@ -52,15 +54,17 @@ Examples:
   asc app-clips list --app "APP_ID" --bundle-id "com.example.clip"
   asc app-clips list --app "APP_ID" --limit 50
   asc app-clips list --app "APP_ID" --paginate`,
-		ParentFlag:         "app",
-		ParentUsage:        "App Store Connect app ID (or ASC_APP_ID env)",
-		ResolveApp:         true,
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		NextConflicts:      []string{"bundle-id"},
-		Deps:               d,
+		ParentFlag:           "app",
+		ParentUsage:          "App Store Connect app ID (or ASC_APP_ID env)",
+		ResolveApp:           true,
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		NextConflicts:        []string{"bundle-id"},
+		Deps:                 d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			bundleID = fs.String("bundle-id", "", "Filter by bundle ID(s), comma-separated")
+			userNext = fs.Lookup("next")
 			return nil
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, appID string, limit int, next string) (asc.PaginatedResponse, error) {
@@ -69,7 +73,7 @@ Examples:
 				asc.NextURL[asc.AppClipsOption](next),
 				asc.WithAppClipsBundleIDs(shared.SplitCSV(*bundleID)),
 			)
-			if err != nil && asc.IsNotFound(err) {
+			if isFirstPageNotFound(err, next, userNext) {
 				return &asc.AppClipsResponse{Data: []asc.Resource[asc.AppClipAttributes]{}}, nil
 			}
 			return resp, err
@@ -95,4 +99,10 @@ Examples:
 			return client.GetAppClip(ctx, id)
 		},
 	})
+}
+
+// isFirstPageNotFound reports a 404 on the page the command started from, so
+// a missing parent lists as empty while a 404 on a later page stays an error.
+func isFirstPageNotFound(err error, next string, userNext *flag.Flag) bool {
+	return asc.IsNotFound(err) && (next == "" || next == userNext.Value.String())
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+// newAppClipDefaultExperiencesRelationshipsCommand returns the default experiences links subcommand.
 func newAppClipDefaultExperiencesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "default-experiences-links",
@@ -19,12 +20,14 @@ func newAppClipDefaultExperiencesRelationshipsCommand(d *shared.Deps) *ffcli.Com
 Examples:
   asc app-clips default-experiences-links --app-clip-id "CLIP_ID"
   asc app-clips default-experiences-links --app-clip-id "CLIP_ID" --paginate`,
-		ParentFlag:         "app-clip-id",
-		ParentUsage:        "App Clip ID",
-		ParentType:         "appClips",
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		Deps:               d,
+		ParentFlag:           "app-clip-id",
+		ParentUsage:          "App Clip ID",
+		ParentType:           "appClips",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		FetchErrorPrefix:     "app-clips default-experiences-links",
+		Deps:                 d,
 		FetchPage: func(ctx context.Context, client *asc.Client, appClipID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAppClipDefaultExperiencesRelationships(ctx, appClipID,
 				asc.Limit[asc.LinkagesOption](limit),
@@ -34,6 +37,7 @@ Examples:
 	})
 }
 
+// newAppClipAdvancedExperiencesRelationshipsCommand returns the advanced experiences links subcommand.
 func newAppClipAdvancedExperiencesRelationshipsCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "advanced-experiences-links",
@@ -44,12 +48,14 @@ func newAppClipAdvancedExperiencesRelationshipsCommand(d *shared.Deps) *ffcli.Co
 Examples:
   asc app-clips advanced-experiences-links --app-clip-id "CLIP_ID"
   asc app-clips advanced-experiences-links --app-clip-id "CLIP_ID" --paginate`,
-		ParentFlag:         "app-clip-id",
-		ParentUsage:        "App Clip ID",
-		ParentType:         "appClips",
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		Deps:               d,
+		ParentFlag:           "app-clip-id",
+		ParentUsage:          "App Clip ID",
+		ParentType:           "appClips",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		FetchErrorPrefix:     "app-clips advanced-experiences-links",
+		Deps:                 d,
 		FetchPage: func(ctx context.Context, client *asc.Client, appClipID string, limit int, next string) (asc.PaginatedResponse, error) {
 			return client.GetAppClipAdvancedExperiencesRelationships(ctx, appClipID,
 				asc.Limit[asc.LinkagesOption](limit),

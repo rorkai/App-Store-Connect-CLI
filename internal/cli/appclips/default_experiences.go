@@ -39,7 +39,10 @@ Examples:
 	)
 }
 
+// newAppClipDefaultExperiencesListCommand lists default experiences.
 func newAppClipDefaultExperiencesListCommand(d *shared.Deps) *ffcli.Command {
+	var userNext *flag.Flag
+
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
 		ShortUsage: "asc app-clips default-experiences list --app-clip-id \"CLIP_ID\" [flags]",
@@ -49,18 +52,23 @@ func newAppClipDefaultExperiencesListCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips default-experiences list --app-clip-id "CLIP_ID"
   asc app-clips default-experiences list --app-clip-id "CLIP_ID" --paginate`,
-		ParentFlag:         "app-clip-id",
-		ParentUsage:        "App Clip ID",
-		ParentType:         "appClips",
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		Deps:               d,
+		ParentFlag:           "app-clip-id",
+		ParentUsage:          "App Clip ID",
+		ParentType:           "appClips",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		Deps:                 d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			userNext = fs.Lookup("next")
+			return nil
+		},
 		FetchPage: func(ctx context.Context, client *asc.Client, appClipID string, limit int, next string) (asc.PaginatedResponse, error) {
 			resp, err := client.GetAppClipDefaultExperiences(ctx, appClipID,
 				asc.Limit[asc.AppClipDefaultExperiencesOption](limit),
 				asc.NextURL[asc.AppClipDefaultExperiencesOption](next),
 			)
-			if err != nil && asc.IsNotFound(err) {
+			if isFirstPageNotFound(err, next, userNext) {
 				return &asc.AppClipDefaultExperiencesResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceAttributes]{}}, nil
 			}
 			return resp, err

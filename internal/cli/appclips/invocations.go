@@ -33,7 +33,10 @@ Examples:
 	)
 }
 
+// newAppClipInvocationsListCommand lists beta App Clip invocations for a build bundle.
 func newAppClipInvocationsListCommand(d *shared.Deps) *ffcli.Command {
+	var userNext *flag.Flag
+
 	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
 		ShortUsage: "asc app-clips invocations list --build-bundle-id \"BUILD_BUNDLE_ID\" [flags]",
@@ -43,17 +46,22 @@ func newAppClipInvocationsListCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc app-clips invocations list --build-bundle-id "BUILD_BUNDLE_ID"
   asc app-clips invocations list --build-bundle-id "BUILD_BUNDLE_ID" --paginate`,
-		ParentFlag:         "build-bundle-id",
-		ParentUsage:        "Build bundle ID",
-		RequiredDiagnostic: true,
-		NoSpinner:          true,
-		Deps:               d,
+		ParentFlag:           "build-bundle-id",
+		ParentUsage:          "Build bundle ID",
+		RequiredDiagnostic:   true,
+		NoSpinner:            true,
+		PaginateIgnoresLimit: true,
+		Deps:                 d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			userNext = fs.Lookup("next")
+			return nil
+		},
 		FetchPage: func(ctx context.Context, client *asc.Client, buildBundleID string, limit int, next string) (asc.PaginatedResponse, error) {
 			resp, err := client.GetBuildBundleBetaAppClipInvocations(ctx, buildBundleID,
 				asc.Limit[asc.BetaAppClipInvocationsOption](limit),
 				asc.NextURL[asc.BetaAppClipInvocationsOption](next),
 			)
-			if err != nil && asc.IsNotFound(err) {
+			if isFirstPageNotFound(err, next, userNext) {
 				fmt.Fprintln(d.IO.ErrOut, "No invocations found.")
 				return &asc.BetaAppClipInvocationsResponse{Data: []asc.Resource[asc.BetaAppClipInvocationAttributes]{}}, nil
 			}
