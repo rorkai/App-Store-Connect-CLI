@@ -19,7 +19,7 @@ var placeholderSegment = regexp.MustCompile(`\{[^/}]+\}`)
 // and every named command a leaf of the real command tree that defines each
 // flag it passes, so the hint cannot rot into an unknown command or flag.
 func TestFirstClassCommandsResolve(t *testing.T) {
-	root := &ffcli.Command{Subcommands: registry.Subcommands("test")}
+	root := &ffcli.Command{Subcommands: registry.NewCatalog("test").All()}
 	for key, command := range api.FirstClassCommands {
 		method, template, ok := strings.Cut(key, " ")
 		if !ok {

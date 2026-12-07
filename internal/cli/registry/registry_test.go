@@ -23,7 +23,7 @@ func TestVersionCommand(t *testing.T) {
 }
 
 func TestSubcommandsIncludesCoreEntries(t *testing.T) {
-	subs := Subcommands("dev")
+	subs := NewCatalog("dev").All()
 	if len(subs) == 0 {
 		t.Fatal("expected non-empty root subcommands")
 	}

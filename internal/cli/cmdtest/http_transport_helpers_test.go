@@ -27,13 +27,6 @@ func (c *lockedCounter) Inc() int {
 	return c.n
 }
 
-func (c *lockedCounter) Load() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.n
-}
-
 type requestLog struct {
 	mu      sync.Mutex
 	entries []string

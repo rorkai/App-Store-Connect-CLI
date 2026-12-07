@@ -45,12 +45,7 @@ func RenderTableTo(w io.Writer, headers []string, rows [][]string) {
 	_ = WriteTableTo(w, headers, rows)
 }
 
-// WriteTable is RenderTable that reports stdout write failures.
-func WriteTable(headers []string, rows [][]string) error {
-	return WriteTableTo(os.Stdout, headers, rows)
-}
-
-// WriteTableTo is WriteTable writing to w.
+// WriteTableTo is RenderTableTo that reports write failures.
 func WriteTableTo(w io.Writer, headers []string, rows [][]string) error {
 	return renderTable(w, headers, rows)
 }
@@ -71,12 +66,7 @@ func RenderMarkdownTo(w io.Writer, headers []string, rows [][]string) {
 	_ = WriteMarkdownTo(w, headers, rows)
 }
 
-// WriteMarkdown is RenderMarkdown that reports stdout write failures.
-func WriteMarkdown(headers []string, rows [][]string) error {
-	return WriteMarkdownTo(os.Stdout, headers, rows)
-}
-
-// WriteMarkdownTo is WriteMarkdown writing to w.
+// WriteMarkdownTo is RenderMarkdownTo that reports write failures.
 func WriteMarkdownTo(w io.Writer, headers []string, rows [][]string) error {
 	return renderMarkdown(w, headers, rows)
 }

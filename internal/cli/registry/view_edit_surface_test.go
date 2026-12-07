@@ -8,7 +8,7 @@ import (
 )
 
 func TestVisibleLeafCommandsPreferViewOverGet(t *testing.T) {
-	paths := visibleLeafPaths(Subcommands("dev"))
+	paths := visibleLeafPaths(NewCatalog("dev").All())
 
 	for _, path := range paths {
 		if strings.HasSuffix(path, " get") {
@@ -42,7 +42,7 @@ func TestVisibleLeafCommandsPreferViewOverGet(t *testing.T) {
 }
 
 func TestLegacyVerbPathsAreRemoved(t *testing.T) {
-	subs := Subcommands("dev")
+	subs := NewCatalog("dev").All()
 
 	legacyPaths := []string{
 		"asc apps get",
@@ -59,7 +59,7 @@ func TestLegacyVerbPathsAreRemoved(t *testing.T) {
 }
 
 func TestHelpHidesDeprecatedLegacyVerbs(t *testing.T) {
-	subs := Subcommands("dev")
+	subs := NewCatalog("dev").All()
 
 	tests := []struct {
 		path           string
@@ -112,7 +112,7 @@ func TestHelpHidesDeprecatedLegacyVerbs(t *testing.T) {
 }
 
 func TestHelpRetainsCanonicalCommandsThatMentionLegacyAliases(t *testing.T) {
-	subs := Subcommands("dev")
+	subs := NewCatalog("dev").All()
 
 	tests := []struct {
 		path        string

@@ -97,12 +97,6 @@ func (c *Client) validateRequestHost(target string) error {
 	return nil
 }
 
-// generateJWT generates a JWT for the client's API
-func (c *Client) generateJWT(ctx context.Context) (string, error) {
-	token, _, err := c.requestAuth(ctx)
-	return token, err
-}
-
 // requestAuth returns the bearer token and active key ID for a single request.
 func (c *Client) requestAuth(ctx context.Context) (string, string, error) {
 	now := time.Now()

@@ -63,7 +63,7 @@ func TestCommandTreeEnforcesUsageAndFlagContracts(t *testing.T) {
 		}
 	}
 
-	for _, cmd := range Subcommands("test") {
+	for _, cmd := range NewCatalog("test").All() {
 		walk(cmd, "asc")
 	}
 

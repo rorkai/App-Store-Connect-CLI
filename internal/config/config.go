@@ -423,15 +423,6 @@ func Load() (*Config, error) {
 	return LoadAt(path)
 }
 
-// Save saves the configuration to the config file
-func Save(cfg *Config) error {
-	path, err := Path()
-	if err != nil {
-		return err
-	}
-	return SaveAt(path, cfg)
-}
-
 // LoadAt loads the configuration from the provided path.
 func LoadAt(path string) (*Config, error) {
 	if strings.TrimSpace(path) == "" {

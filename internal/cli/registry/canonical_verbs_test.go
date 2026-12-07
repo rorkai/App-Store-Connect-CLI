@@ -48,7 +48,7 @@ func TestSubcommandsDefineCanonicalViewEditLeaves(t *testing.T) {
 		}
 	}
 
-	for _, cmd := range Subcommands("test") {
+	for _, cmd := range NewCatalog("test").All() {
 		walk(cmd, "asc")
 	}
 	if len(legacyPaths) != 0 {

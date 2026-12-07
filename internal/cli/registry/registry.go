@@ -429,8 +429,3 @@ func materialize(factory factory) *ffcli.Command {
 	}
 	return factory.newCommand()
 }
-
-// Subcommands returns all root subcommands in display order.
-func Subcommands(version string) []*ffcli.Command {
-	return NewCatalog(version).All()
-}

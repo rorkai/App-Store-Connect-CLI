@@ -42,8 +42,8 @@ func TestConfigSaveLoadRemove(t *testing.T) {
 		RetryLog:              "1",
 	}
 
-	if err := Save(cfg); err != nil {
-		t.Fatalf("Save() error: %v", err)
+	if err := SaveAt(configPath, cfg); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
 	}
 
 	loaded, err := Load()
