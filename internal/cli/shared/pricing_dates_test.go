@@ -73,3 +73,23 @@ func TestPriceActiveOnTreatsEndDateAsExclusive(t *testing.T) {
 		})
 	}
 }
+
+// The embedded zone is the only one Windows and minimal containers have.
+func TestEmbeddedPricingTimeZoneHasPacificOffsets(t *testing.T) {
+	location, err := time.LoadLocationFromTZData(pricingTimeZone, americaLosAngeles)
+	if err != nil {
+		t.Fatalf("load embedded %s: %v", pricingTimeZone, err)
+	}
+	for _, test := range []struct {
+		at         time.Time
+		wantOffset int
+	}{
+		{at: time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC), wantOffset: -7 * 60 * 60},
+		{at: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), wantOffset: -8 * 60 * 60},
+		{at: time.Date(2040, 7, 1, 12, 0, 0, 0, time.UTC), wantOffset: -7 * 60 * 60},
+	} {
+		if _, offset := test.at.In(location).Zone(); offset != test.wantOffset {
+			t.Errorf("offset at %s = %d, want %d", test.at, offset, test.wantOffset)
+		}
+	}
+}
