@@ -96,8 +96,8 @@ if [ "${OS}" = "macOS" ] && [ "${MACOS_MAJOR}" -lt 13 ]; then
 fi
 
 ASSET="${BIN_NAME}_${VERSION}_${OS}_${ARCH}"
+ARCHIVE="${ASSET}.tar.gz"
 BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
-BIN_URL="${BASE_URL}/${ASSET}"
 CHECKSUMS_ASSET="${BIN_NAME}_${VERSION}_checksums.txt"
 CHECKSUMS_URL="${BASE_URL}/${CHECKSUMS_ASSET}"
 
@@ -120,31 +120,55 @@ verification_unavailable() {
   exit 1
 }
 
-echo "Downloading ${ASSET}..."
-curl_with_retry "${BIN_URL}" -o "${TMP_DIR}/${ASSET}"
+checksum_for() {
+  awk -v asset="$1" '$2 == asset || $2 == "*" asset { print $1 }' "${TMP_DIR}/checksums.txt"
+}
 
-if ! curl_with_retry "${CHECKSUMS_URL}" -o "${TMP_DIR}/checksums.txt"; then
+CHECKSUMS_AVAILABLE=0
+if curl_with_retry "${CHECKSUMS_URL}" -o "${TMP_DIR}/checksums.txt"; then
+  CHECKSUMS_AVAILABLE=1
+fi
+
+# Releases list a compressed archive next to the raw binary. Older releases
+# ship only the raw binary, so fall back to it when the archive is not listed.
+DOWNLOAD="${ASSET}"
+if [ "${CHECKSUMS_AVAILABLE}" = "1" ] && [ -n "$(checksum_for "${ARCHIVE}")" ] &&
+  command -v tar >/dev/null 2>&1 && command -v gzip >/dev/null 2>&1; then
+  DOWNLOAD="${ARCHIVE}"
+fi
+
+echo "Downloading ${DOWNLOAD}..."
+curl_with_retry "${BASE_URL}/${DOWNLOAD}" -o "${TMP_DIR}/${DOWNLOAD}"
+
+if [ "${CHECKSUMS_AVAILABLE}" != "1" ]; then
   verification_unavailable "Could not download ${CHECKSUMS_ASSET} from ${CHECKSUMS_URL}."
 elif ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
   verification_unavailable "No checksum tool (shasum/sha256sum) available."
 else
-  EXPECTED="$(awk -v asset="${ASSET}" '$2 == asset || $2 == "*" asset { print $1 }' "${TMP_DIR}/checksums.txt")"
+  EXPECTED="$(checksum_for "${DOWNLOAD}")"
   if [ -z "${EXPECTED}" ]; then
-    verification_unavailable "Asset ${ASSET} not found in ${CHECKSUMS_ASSET}."
+    verification_unavailable "Asset ${DOWNLOAD} not found in ${CHECKSUMS_ASSET}."
   else
     if command -v shasum >/dev/null 2>&1; then
-      ACTUAL="$(shasum -a 256 "${TMP_DIR}/${ASSET}" | awk '{print $1}')"
+      ACTUAL="$(shasum -a 256 "${TMP_DIR}/${DOWNLOAD}" | awk '{print $1}')"
     else
-      ACTUAL="$(sha256sum "${TMP_DIR}/${ASSET}" | awk '{print $1}')"
+      ACTUAL="$(sha256sum "${TMP_DIR}/${DOWNLOAD}" | awk '{print $1}')"
     fi
     if [ "${EXPECTED}" != "${ACTUAL}" ]; then
-      echo "Error: Checksum verification failed for ${ASSET}." >&2
+      echo "Error: Checksum verification failed for ${DOWNLOAD}." >&2
       echo "Expected: ${EXPECTED}" >&2
       echo "Actual:   ${ACTUAL}" >&2
       exit 1
     fi
     echo "Checksum verified."
   fi
+fi
+
+BINARY="${TMP_DIR}/${ASSET}"
+if [ "${DOWNLOAD}" = "${ARCHIVE}" ]; then
+  mkdir "${TMP_DIR}/archive"
+  tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}/archive" "${BIN_NAME}"
+  BINARY="${TMP_DIR}/archive/${BIN_NAME}"
 fi
 
 if ! mkdir -p "${INSTALL_DIR}" 2>/dev/null; then
@@ -157,10 +181,10 @@ if ! mkdir -p "${INSTALL_DIR}" 2>/dev/null; then
 fi
 
 if [ -w "${INSTALL_DIR}" ]; then
-  install -m 755 "${TMP_DIR}/${ASSET}" "${INSTALL_DIR}/${BIN_NAME}"
+  install -m 755 "${BINARY}" "${INSTALL_DIR}/${BIN_NAME}"
 else
   if command -v sudo >/dev/null 2>&1; then
-    sudo install -m 755 "${TMP_DIR}/${ASSET}" "${INSTALL_DIR}/${BIN_NAME}"
+    sudo install -m 755 "${BINARY}" "${INSTALL_DIR}/${BIN_NAME}"
   else
     echo "Cannot write to ${INSTALL_DIR}; try running with sudo or set INSTALL_DIR."
     exit 1

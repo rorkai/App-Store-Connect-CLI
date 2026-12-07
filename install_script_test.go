@@ -1,7 +1,9 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -43,9 +45,32 @@ func installScriptAsset(t *testing.T, version, goos string) string {
 	return fmt.Sprintf("asc_%s_%s_%s", version, osLabel, archLabel)
 }
 
+// installStubArchive returns a release archive holding installStubBinaryContents
+// as asc.
+func installStubArchive(t *testing.T) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	compressed := gzip.NewWriter(&buffer)
+	archive := tar.NewWriter(compressed)
+	if err := archive.WriteHeader(&tar.Header{Name: "asc", Mode: 0o755, Size: int64(len(installStubBinaryContents))}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := archive.Write([]byte(installStubBinaryContents)); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := compressed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
 // runInstallScript executes install.sh with a stubbed curl so no network
 // access happens. checksumsMode controls what the stub serves for
-// checksums.txt: valid, wrong, unlisted, or missing.
+// checksums.txt: valid (archive and raw binary), legacy (raw binary only),
+// wrong, unlisted, or missing.
 func runInstallScript(t *testing.T, checksumsMode string, extraEnv ...string) (output, installedBinary string, err error) {
 	t.Helper()
 	output, installedBinary, _, err = runInstallScriptPlatform(t, checksumsMode, runtime.GOOS, "13.0", "go 1.27.1", extraEnv...)
@@ -64,12 +89,18 @@ func runInstallScriptPlatform(t *testing.T, checksumsMode, goos, macOSVersion, g
 	asset := installScriptAsset(t, version, goos)
 	sum := sha256.Sum256([]byte(installStubBinaryContents))
 	checksum := hex.EncodeToString(sum[:])
+	archive := installStubArchive(t)
+	archiveSum := sha256.Sum256(archive)
 
 	workDir := t.TempDir()
 	stubDir := filepath.Join(workDir, "stub-bin")
 	installDir := filepath.Join(workDir, "install-bin")
 	if mkErr := os.MkdirAll(stubDir, 0o755); mkErr != nil {
 		t.Fatalf("mkdir stub dir: %v", mkErr)
+	}
+	archivePath := filepath.Join(workDir, "fixture.tar.gz")
+	if writeErr := os.WriteFile(archivePath, archive, 0o644); writeErr != nil {
+		t.Fatalf("write archive fixture: %v", writeErr)
 	}
 
 	curlStub := `#!/usr/bin/env bash
@@ -112,11 +143,15 @@ case "${url}" in
   *_checksums.txt)
     case "${STUB_CHECKSUMS_MODE}" in
       missing) exit 22 ;;
-      valid) printf '%s  %s\n' "${STUB_SHA256}" "${STUB_ASSET}" > "${out}" ;;
+      valid) printf '%s  %s\n%s  %s\n' "${STUB_SHA256}" "${STUB_ASSET}" "${STUB_ARCHIVE_SHA256}" "${STUB_ASSET}.tar.gz" > "${out}" ;;
+      legacy) printf '%s  %s\n' "${STUB_SHA256}" "${STUB_ASSET}" > "${out}" ;;
       unlisted) printf '%s  %s\n' "${STUB_SHA256}" "${STUB_ASSET//./x}" > "${out}" ;;
-      wrong) printf '%s  %s\n' "0000000000000000000000000000000000000000000000000000000000000000" "${STUB_ASSET}" > "${out}" ;;
+      wrong) printf '%s  %s\n%s  %s\n' "0000000000000000000000000000000000000000000000000000000000000000" "${STUB_ASSET}" "0000000000000000000000000000000000000000000000000000000000000000" "${STUB_ASSET}.tar.gz" > "${out}" ;;
       *) echo "unknown STUB_CHECKSUMS_MODE" >&2; exit 1 ;;
     esac
+    ;;
+  *.tar.gz)
+    cp "${STUB_ARCHIVE}" "${out}"
     ;;
   *)
     printf 'fake-binary\n' > "${out}"
@@ -152,6 +187,8 @@ esac
 		"STUB_VERSION="+version,
 		"STUB_ASSET="+asset,
 		"STUB_SHA256="+checksum,
+		"STUB_ARCHIVE="+archivePath,
+		"STUB_ARCHIVE_SHA256="+hex.EncodeToString(archiveSum[:]),
 		"STUB_CHECKSUMS_MODE="+checksumsMode,
 		"STUB_STATE_DIR="+workDir,
 		"STUB_MACOS_VERSION="+macOSVersion,
@@ -175,7 +212,8 @@ func TestInstallScriptChecksumVerification(t *testing.T) {
 		wantFailure   bool
 		wantOutput    []string
 	}{
-		{name: "valid checksum", checksumsMode: "valid", wantOutput: []string{"Checksum verified."}},
+		{name: "valid checksum", checksumsMode: "valid", wantOutput: []string{"Downloading asc_0.0.1_", ".tar.gz...", "Checksum verified."}},
+		{name: "release without archive", checksumsMode: "legacy", wantOutput: []string{"Checksum verified."}},
 		{name: "transient binary download failure", checksumsMode: "valid", env: []string{"STUB_FAIL_ONCE=binary"}, wantOutput: []string{"Download failed; retrying (2/3)"}},
 		{name: "transient checksum download failure", checksumsMode: "valid", env: []string{"STUB_FAIL_ONCE=checksums"}, wantOutput: []string{"Download failed; retrying (2/3)"}},
 		{name: "missing checksums", checksumsMode: "missing", wantFailure: true, wantOutput: []string{"Refusing to install without SHA-256 checksum verification.", "ASC_INSTALL_INSECURE=1"}},
@@ -203,6 +241,13 @@ func TestInstallScriptChecksumVerification(t *testing.T) {
 			}
 			if readErr != nil || string(contents) != installStubBinaryContents {
 				t.Fatalf("expected installed binary, contents=%q err=%v\n%s", contents, readErr, output)
+			}
+			requests, readErr := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(installedBinary)), "curl-requests"))
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if got, want := strings.Contains(string(requests), ".tar.gz"), tt.checksumsMode == "valid"; got != want {
+				t.Fatalf("downloaded archive=%v, want %v: %s", got, want, requests)
 			}
 		})
 	}
