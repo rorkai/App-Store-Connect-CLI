@@ -695,7 +695,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			Message: "created iap readback returned empty id",
 		}, fmt.Errorf("created iap readback returned empty id")
 	}
-	if iapResp.Data.Attributes.Name != opts.ReferenceName {
+	if strings.TrimSpace(iapResp.Data.Attributes.Name) != opts.ReferenceName {
 		verification.Status = "failed"
 		return verification, iapSetupStepResult{
 			Name:    iapSetupStepVerifyState,
@@ -703,7 +703,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			Message: fmt.Sprintf("reference name mismatch: got %q", iapResp.Data.Attributes.Name),
 		}, fmt.Errorf("reference name mismatch: got %q want %q", iapResp.Data.Attributes.Name, opts.ReferenceName)
 	}
-	if iapResp.Data.Attributes.ProductID != opts.ProductID {
+	if strings.TrimSpace(iapResp.Data.Attributes.ProductID) != opts.ProductID {
 		verification.Status = "failed"
 		return verification, iapSetupStepResult{
 			Name:    iapSetupStepVerifyState,
@@ -724,7 +724,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 	unconfirmedAttribute := ""
 	if opts.FamilySharable && !iapResp.Data.Attributes.FamilySharable {
 		unconfirmedAttribute = "Family Sharing"
-	} else if opts.ReviewNote != "" && iapResp.Data.Attributes.ReviewNote != opts.ReviewNote {
+	} else if opts.ReviewNote != "" && strings.TrimSpace(iapResp.Data.Attributes.ReviewNote) != opts.ReviewNote {
 		unconfirmedAttribute = "review note"
 	}
 	if unconfirmedAttribute != "" {
@@ -756,7 +756,7 @@ func verifyIAPSetupState(ctx context.Context, d *shared.Deps, client *asc.Client
 			if strings.TrimSpace(item.ID) != result.LocalizationID {
 				continue
 			}
-			if item.Attributes.Locale == opts.Locale && item.Attributes.Name == opts.DisplayName && item.Attributes.Description == opts.Description {
+			if strings.EqualFold(strings.TrimSpace(item.Attributes.Locale), opts.Locale) && strings.TrimSpace(item.Attributes.Name) == opts.DisplayName && strings.TrimSpace(item.Attributes.Description) == opts.Description {
 				found = true
 				break
 			}
@@ -1349,7 +1349,7 @@ func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, v
 				return fmt.Errorf("unexpected in-app purchase localizations pagination type %T", page)
 			}
 			for _, item := range resp.Data {
-				if strings.TrimSpace(item.Attributes.Locale) == locale {
+				if strings.EqualFold(strings.TrimSpace(item.Attributes.Locale), locale) {
 					found = item
 					return errIAPSetupExistingResourceFound
 				}
