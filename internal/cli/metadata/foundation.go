@@ -393,12 +393,19 @@ func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
 	sort.Slice(sortedPlans, func(i, j int) bool {
 		return sortedPlans[i].Path < sortedPlans[j].Path
 	})
-	for _, plan := range sortedPlans {
+	relPaths := make([]string, len(sortedPlans))
+	for i, plan := range sortedPlans {
 		relPath, err := filepath.Rel(rootDir, plan.Path)
 		if err != nil {
 			return err
 		}
-		if err := root.WriteFile(relPath, plan.Contents, 0o644); err != nil {
+		if err := root.CheckWriteFile(relPath); err != nil {
+			return fmt.Errorf("write %s: %w", plan.Path, err)
+		}
+		relPaths[i] = relPath
+	}
+	for i, plan := range sortedPlans {
+		if err := root.WriteFile(relPaths[i], plan.Contents, 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", plan.Path, err)
 		}
 	}

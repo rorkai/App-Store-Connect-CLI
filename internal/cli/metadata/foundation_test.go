@@ -244,7 +244,7 @@ func TestValidateLocaleRejectsUnsupportedLocale(t *testing.T) {
 func TestApplyWritePlansInRootRejectsSymlinkedSubdir(t *testing.T) {
 	rootDir := t.TempDir()
 	outsideDir := t.TempDir()
-	if err := os.Symlink(outsideDir, filepath.Join(rootDir, appInfoDirName)); err != nil {
+	if err := os.Symlink(outsideDir, filepath.Join(rootDir, versionDirName)); err != nil {
 		t.Skipf("symlink not supported: %v", err)
 	}
 
@@ -253,12 +253,19 @@ func TestApplyWritePlansInRootRejectsSymlinkedSubdir(t *testing.T) {
 			Path:     filepath.Join(rootDir, appInfoDirName, "en-US.json"),
 			Contents: []byte(`{"name":"app"}`),
 		},
+		{
+			Path:     filepath.Join(rootDir, versionDirName, "1.0", "en-US.json"),
+			Contents: []byte(`{"description":"app"}`),
+		},
 	})
 	if err == nil || !strings.Contains(err.Error(), "symlink") {
-		t.Fatalf("expected symlink error for symlinked app-info subdir, got %v", err)
+		t.Fatalf("expected symlink error for symlinked version subdir, got %v", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(outsideDir, "en-US.json")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(outsideDir, "1.0", "en-US.json")); !os.IsNotExist(statErr) {
 		t.Fatalf("expected no write outside rootDir, stat err = %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(rootDir, appInfoDirName, "en-US.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected no partial write before the refusal, stat err = %v", statErr)
 	}
 }
 
