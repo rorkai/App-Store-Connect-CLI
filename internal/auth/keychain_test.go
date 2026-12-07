@@ -1718,6 +1718,36 @@ func TestStoreCredentialsNamesApprovalCommandWhenPromptsAreOff(t *testing.T) {
 	}
 }
 
+func TestGetCredentialsWithSourceUsesConfigWhenKeychainNeedsApprovalWithPromptsOff(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	cfg := &config.Config{
+		DefaultKeyName: "agent",
+		Keys:           []config.Credential{{Name: "agent", KeyID: "CFGKEY", IssuerID: "CFGISSUER", PrivateKeyPath: "/tmp/AuthKey.p8"}},
+	}
+	if err := config.SaveAt(configPath, cfg); err != nil {
+		t.Fatalf("SaveAt() error: %v", err)
+	}
+	previousKeyringOpener := keyringOpener
+	previousLegacyKeyringOpener := legacyKeyringOpener
+	t.Cleanup(func() {
+		keyringOpener = previousKeyringOpener
+		legacyKeyringOpener = previousLegacyKeyringOpener
+	})
+	keyringOpener = func() (keyring.Keyring, error) {
+		return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("agent")}}, nil
+	}
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+
+	for _, profile := range []string{"", "agent"} {
+		got, source, err := GetCredentialsWithSource(profile)
+		if err != nil || source != "config" || got.KeyID != "CFGKEY" {
+			t.Fatalf("GetCredentialsWithSource(%q) = %+v, %q, %v; want config credentials", profile, got, source, err)
+		}
+	}
+}
+
 func TestStoreCredentials_TrimsKeychainProfileNameBeforeSelectingDefault(t *testing.T) {
 	newKr, _ := withSeparateKeyrings(t)
 	storeCredentialInKeyring(t, newKr, "  spaced  ", "OLDKEY", "OLDISSUER", "/tmp/OldAuthKey.p8")
