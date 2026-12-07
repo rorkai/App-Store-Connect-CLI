@@ -145,14 +145,14 @@ Examples:
 			if *legacy && strings.TrimSpace(*fields) != "" {
 				return d.UsageError("iap list: --fields requires the v2 endpoint")
 			}
-			if *legacy && flagSet(fs, "include") {
+			if *legacy && shared.FlagProvided(fs, "include") {
 				return d.UsageError("iap list: --include requires the v2 endpoint")
 			}
 			if *legacy && (*includeVersions || *versionsLimit != 0 || strings.TrimSpace(*versionFields) != "") {
 				return d.UsageError("iap list: --include-versions, --versions-limit, and --version-fields require the v2 endpoint")
 			}
 			for _, name := range []string{"product-id", "name", "state", "type", "sort"} {
-				if *legacy && flagSet(fs, name) {
+				if *legacy && shared.FlagProvided(fs, name) {
 					return d.UsageErrorf("iap list: --%s requires the v2 endpoint", name)
 				}
 			}
@@ -166,7 +166,7 @@ Examples:
 				{"type", *iapType},
 				{"sort", *sort},
 			} {
-				if flagSet(fs, selector.name) && strings.TrimSpace(selector.value) == "" {
+				if shared.FlagProvided(fs, selector.name) && strings.TrimSpace(selector.value) == "" {
 					return d.UsageErrorf("iap list: --%s must not be empty", selector.name)
 				}
 			}
@@ -328,7 +328,7 @@ Examples:
 				if *legacy && strings.TrimSpace(*fields) != "" {
 					return d.UsageError("iap view: --fields requires the v2 endpoint")
 				}
-				if *legacy && flagSet(fs, "include") {
+				if *legacy && shared.FlagProvided(fs, "include") {
 					return d.UsageError("iap view: --include requires the v2 endpoint")
 				}
 				if *legacy && (*includeVersions || *versionsLimit != 0 || strings.TrimSpace(*versionFields) != "") {
@@ -420,7 +420,7 @@ Examples:
 			}
 
 			note := strings.TrimSpace(*reviewNote)
-			if flagSet(fs, "review-note") && note == "" {
+			if shared.FlagProvided(fs, "review-note") && note == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
 			}
@@ -483,7 +483,7 @@ Examples:
 
 			name := strings.TrimSpace(*refName)
 			note := strings.TrimSpace(*reviewNote)
-			if flagSet(fs, "review-note") && note == "" {
+			if shared.FlagProvided(fs, "review-note") && note == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --review-note cannot be empty")
 				return flag.ErrHelp
 			}

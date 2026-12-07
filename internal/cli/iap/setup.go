@@ -231,7 +231,7 @@ Examples:
 				return d.UsageError(err.Error())
 			}
 			baseTerritoryValue := strings.TrimSpace(*baseTerritory)
-			if flagSet(fs, "base-territory") && baseTerritoryValue == "" {
+			if shared.FlagProvided(fs, "base-territory") && baseTerritoryValue == "" {
 				return d.UsageError("--base-territory cannot be empty")
 			}
 			if baseTerritoryValue != "" {
@@ -245,7 +245,7 @@ Examples:
 			if err != nil {
 				return d.UsageError(err.Error())
 			}
-			if flagSet(fs, "territories") && len(territoryValues) == 0 {
+			if shared.FlagProvided(fs, "territories") && len(territoryValues) == 0 {
 				return d.UsageError("--territories cannot be empty")
 			}
 			if *availableInNewTerritories && len(territoryValues) == 0 {
@@ -288,12 +288,12 @@ Examples:
 			if opts.ProductID == "" {
 				return d.UsageError("--product-id is required")
 			}
-			if flagSet(fs, "review-note") && opts.ReviewNote == "" {
+			if shared.FlagProvided(fs, "review-note") && opts.ReviewNote == "" {
 				return d.UsageError("--review-note cannot be empty")
 			}
 
 			hasLocalization := opts.Locale != "" || opts.DisplayName != "" || opts.Description != "" ||
-				flagSet(fs, "locale") || flagSet(fs, "display-name") || flagSet(fs, "name")
+				shared.FlagProvided(fs, "locale") || shared.FlagProvided(fs, "display-name") || shared.FlagProvided(fs, "name")
 			if hasLocalization {
 				if opts.Locale == "" {
 					return d.UsageError("--locale is required when localization flags are provided")
@@ -303,16 +303,16 @@ Examples:
 				}
 			}
 
-			if flagSet(fs, "price-point-id") && opts.PricePointID == "" {
+			if shared.FlagProvided(fs, "price-point-id") && opts.PricePointID == "" {
 				return d.UsageError("--price-point-id cannot be empty")
 			}
-			if flagSet(fs, "price") && opts.Price == "" {
+			if shared.FlagProvided(fs, "price") && opts.Price == "" {
 				return d.UsageError("--price cannot be empty")
 			}
 			if err := shared.ValidateFinitePriceFlag("--price", opts.Price); err != nil {
 				return d.UsageError(err.Error())
 			}
-			if flagSet(fs, "tier") && opts.Tier <= 0 {
+			if shared.FlagProvided(fs, "tier") && opts.Tier <= 0 {
 				return d.UsageError("--tier must be a positive integer")
 			}
 
@@ -348,7 +348,7 @@ Examples:
 			}
 
 			reviewScreenshotPath := strings.TrimSpace(*reviewScreenshot)
-			if flagSet(fs, "review-screenshot") && reviewScreenshotPath == "" {
+			if shared.FlagProvided(fs, "review-screenshot") && reviewScreenshotPath == "" {
 				return d.UsageError("--review-screenshot cannot be empty")
 			}
 			if reviewScreenshotPath != "" {

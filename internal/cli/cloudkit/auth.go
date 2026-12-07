@@ -245,7 +245,7 @@ Examples:
 				if _, err := cloudkitcore.ParseEnvironment(userScope.Environment); err != nil {
 					return d.UsageError(err.Error())
 				}
-			} else if wasFlagSet(fs, "environment") {
+			} else if shared.FlagProvided(fs, "environment") {
 				return d.UsageError("--environment needs --container")
 			}
 			result := authStatusOutput{}
