@@ -24,7 +24,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
 		{"task fallback", "unknown_command", []string{"builds", "buils"}, []string{"asc builds list --app APP_ID"}},
 		{"app ID operand", "unknown_command", []string{"versions", "123456789"}, []string{"asc versions list --app APP_ID"}},
-		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3"}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER"}},
+		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3", "--sort", private}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER", "--sort SORT"}},
 		{"flag spelling", "invalid_flag", []string{"versions", "list", "--vers-ion", private}, []string{"--version", "asc versions list --help"}},
 		{"legacy command", "unknown_command", []string{"reviewsubmissions", "list", "--app", private}, []string{"asc review submissions list --help"}},
 		{"analytics date", "invalid_flag", []string{"analytics", "download", "--date", "2030-12-31"}, []string{"asc analytics view --request-id REQUEST_ID --processing-date YYYY-MM-DD", "--instance-id INSTANCE_ID", "--all-segments --output-dir OUTPUT_DIR"}},
