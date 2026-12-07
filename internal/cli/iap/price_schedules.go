@@ -226,14 +226,18 @@ func newIAPPriceSchedulesCreateCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "create",
-		ShortUsage: "asc iap pricing schedules create --iap-id \"IAP_ID\" --base-territory \"USA\" --prices \"PRICE_POINT_ID:2024-03-01\"",
+		ShortUsage: "asc iap pricing schedules create --iap-id \"IAP_ID\" --base-territory \"USA\" --price \"4.99\"",
 		ShortHelp:  "Create an in-app purchase price schedule.",
 		LongHelp: `Create an in-app purchase price schedule.
 
+Omit --start-date for immediate pricing. When setting --start-date on a
+single-price schedule, use today's date in US Pacific time (UTC dates after
+midnight are rejected as in the future).
+
 Examples:
-  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID:2024-03-01"
-  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --tier 5 --start-date "2024-03-01"
-  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --price "4.99" --start-date "2024-03-01"
+  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --price "4.99"
+  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --tier 5
+  asc iap pricing schedules create --iap-id "IAP_ID" --base-territory "USA" --prices "PRICE_POINT_ID"
 
 To set purchasing-power-parity prices in every priced territory from one base
 price, use asc iap pricing ppp: review the plan with --dry-run, then rerun the
@@ -347,7 +351,7 @@ same command with --confirm to apply it.`,
 				Prices:          priceEntries,
 			})
 			if err != nil {
-				return fmt.Errorf("iap pricing schedules create: failed to create: %w", err)
+				return shared.ExplainPriceScheduleStartDateConflict(err, "iap pricing schedules create: failed to create", resolvedStartDate)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)

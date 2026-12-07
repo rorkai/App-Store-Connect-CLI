@@ -1585,6 +1585,12 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 			if *force && planTypeValue == asc.SubscriptionPlanTypeMonthly {
 				return d.UsageError("--force only repairs UPFRONT prices")
 			}
+			trimmedStartDate := strings.TrimSpace(*startDate)
+			if trimmedStartDate != "" {
+				if _, err := time.Parse("2006-01-02", trimmedStartDate); err != nil {
+					return shared.WithDiagnostic(d.UsageErrorf("--start-date must be in YYYY-MM-DD format"), shared.DiagnosticInvalidInput, "--start-date")
+				}
+			}
 
 			var tiers []asc.ProposedSubscriptionPriceTier
 			if flagWasProvided(fs, "additional-price-tiers") {
@@ -1630,6 +1636,11 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 					pricePoint, err = shared.ResolvePricePointByTier(tiers, tierValue)
 				} else {
 					pricePoint, err = shared.ResolvePricePointByPrice(tiers, priceValue)
+					if err != nil {
+						if hint := closestSubscriptionPriceHint(tiers, priceValue, id, territoryID); hint != "" {
+							err = &shared.HintedError{Err: err, Hint: hint}
+						}
+					}
 				}
 				if err != nil {
 					return fmt.Errorf("subscriptions prices add: %w", err)
@@ -1739,7 +1750,7 @@ combined with --force or USA, and it needs MONTHLY plan availability.`,
 					return client.SetSubscriptionPriceMatrix(requestCtx, id, matrix)
 				})
 				if matrixErr != nil {
-					return fmt.Errorf("subscriptions prices add: failed to re-save price matrix: %w", matrixErr)
+					return wrapSubscriptionPriceWriteError("subscriptions prices add: failed to re-save price matrix", attrs.StartDate, matrixErr)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
@@ -1790,6 +1801,42 @@ func isApprovedInitialPriceConflict(err error) bool {
 		return false
 	}
 	return strings.Contains(strings.ToLower(apiErr.Detail+" "+apiErr.Title+" "+err.Error()), "initial price")
+}
+
+func closestSubscriptionPriceHint(tiers []shared.TierEntry, priceValue, subscriptionID, territoryID string) string {
+	target, err := strconv.ParseFloat(strings.TrimSpace(priceValue), 64)
+	if err != nil || len(tiers) == 0 {
+		return ""
+	}
+	var below, above string
+	bestBelow, bestAbove := -1.0, -1.0
+	for _, tier := range tiers {
+		cp, parseErr := strconv.ParseFloat(strings.TrimSpace(tier.CustomerPrice), 64)
+		if parseErr != nil {
+			continue
+		}
+		if cp < target {
+			if diff := target - cp; bestBelow < 0 || diff < bestBelow {
+				bestBelow, below = diff, strings.TrimSpace(tier.CustomerPrice)
+			}
+		} else if cp > target {
+			if diff := cp - target; bestAbove < 0 || diff < bestAbove {
+				bestAbove, above = diff, strings.TrimSpace(tier.CustomerPrice)
+			}
+		}
+	}
+	var nearby []string
+	if below != "" {
+		nearby = append(nearby, below)
+	}
+	if above != "" {
+		nearby = append(nearby, above)
+	}
+	listCmd := fmt.Sprintf("asc subscriptions pricing price-points list --subscription-id %q --territory %s", subscriptionID, territoryID)
+	if len(nearby) > 0 {
+		return fmt.Sprintf("Closest available prices in %s: %s. List all with `%s`.", territoryID, strings.Join(nearby, ", "), listCmd)
+	}
+	return fmt.Sprintf("List available prices with `%s`.", listCmd)
 }
 
 // NewSubscriptionsAvailabilityCommand returns the subscriptions pricing availability command group.
