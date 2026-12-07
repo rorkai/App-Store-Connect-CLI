@@ -417,6 +417,37 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 				"asc web business dsa status --output json",
 			},
 		},
+		{
+			args:  []string{"review-details", "plan"},
+			group: "asc",
+			want: []string{
+				"asc review details-get --app APP_ID",
+				"asc review details-update --version-id VERSION_ID --notes NOTES",
+			},
+		},
+		{
+			args:  []string{"iaps", "list"},
+			group: "asc",
+			want:  []string{"asc iap list --app APP_ID"},
+		},
+		{
+			args:  []string{"screenshots", "check"},
+			group: "asc screenshots",
+			want: []string{
+				"asc screenshots list --app APP_ID --version VERSION",
+				"asc screenshots validate --path PATH --device-type IPHONE_65",
+			},
+		},
+		{
+			args:  []string{"builds", "get-encryption-declaration"},
+			group: "asc builds",
+			want:  []string{"asc encryption declarations list --app APP_ID --build-id BUILD_ID"},
+		},
+		{
+			args:  []string{"pricing", "schedule", "list"},
+			group: "asc pricing schedule",
+			want:  []string{"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
+		},
 	}
 
 	for _, test := range tests {
@@ -450,6 +481,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc agreements",
 		"asc apps",
 		"asc apps info",
+		"asc apps info relationships",
 		"asc asset-library",
 		"asc auth",
 		"asc builds",
@@ -460,8 +492,10 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc metadata",
 		"asc pricing",
 		"asc pricing availability",
+		"asc pricing schedule",
 		"asc review",
 		"asc review submissions",
+		"asc sandbox",
 		"asc screenshots",
 		"asc subscriptions",
 		"asc subscriptions groups",
@@ -469,6 +503,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions review screenshots",
 		"asc testflight",
 		"asc testflight groups",
+		"asc testflight testers",
 		"asc versions",
 		"asc web business",
 	}

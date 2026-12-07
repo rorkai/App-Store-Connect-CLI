@@ -1503,6 +1503,56 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args:    []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
 			without: sparseQuery,
 		},
+		{
+			name: "versions list fields",
+			args: []string{"versions", "list", "--app", "123456789", "--fields", "DO_NOT_PRINT"},
+			want: []string{"Omit --fields", "asc api GET /v1/apps/APP_ID/appStoreVersions"},
+		},
+		{
+			name: "metadata validate include",
+			args: []string{"metadata", "validate", "--dir", dir, "--include", "DO_NOT_PRINT"},
+			want: []string{"asc metadata plan --app APP_ID --version VERSION --dir DIR --include SCOPES"},
+		},
+		{
+			name: "metadata push check urls",
+			args: []string{"metadata", "push", "--dir", dir, "--check-urls"},
+			want: []string{"asc metadata validate --dir DIR --check-urls"},
+		},
+		{
+			name: "screenshots validate app",
+			args: []string{"screenshots", "validate", "--app", "DO_NOT_PRINT"},
+			want: []string{"Omit --app", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots list device type",
+			args: []string{"screenshots", "list", "--app", "123456789", "--version", "1.0", "--device-type", "DO_NOT_PRINT"},
+			want: []string{"Omit --device-type", "screenshotDisplayType"},
+		},
+		{
+			name: "subscription review screenshot delete app",
+			args: []string{"subscriptions", "review", "screenshots", "delete", "--app", "DO_NOT_PRINT"},
+			want: []string{"Omit --app", "--screenshot-id SCREENSHOT_ID --confirm"},
+		},
+		{
+			name: "testflight group testers app",
+			args: []string{"testflight", "groups", "add-testers", "--app", "DO_NOT_PRINT"},
+			want: []string{"--group GROUP_ID", "asc testflight groups list --app APP_ID"},
+		},
+		{
+			name: "app info copyright",
+			args: []string{"apps", "info", "edit", "--copyright", "DO_NOT_PRINT"},
+			want: []string{"asc versions update --version-id VERSION_ID --copyright TEXT"},
+		},
+		{
+			name: "version content rights",
+			args: []string{"versions", "update", "--content-rights", "DO_NOT_PRINT"},
+			want: []string{"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+		},
+		{
+			name: "app setup support url",
+			args: []string{"app-setup", "info", "set", "--support-url", "DO_NOT_PRINT"},
+			want: []string{"asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

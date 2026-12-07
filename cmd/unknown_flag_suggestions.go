@@ -34,8 +34,11 @@ var flagSynonyms = map[string][]string{
 	"id":         {"app"},
 	"notes":      {"whats-new"},
 	"path":       {"file", "dir", "ipa"},
+	"submission": {"id"},
 	"version":    {"version-id", "app-store-version-id"},
 	"version-id": {"version", "app-store-version-id", "id"},
+
+	"in-app-purchase-id": {"iap-id"},
 }
 
 // conditionalSynonym is a synonym target that is only right when the target's
@@ -497,6 +500,9 @@ func filterKeyFlag(flags *flag.FlagSet, key string) (string, bool) {
 	if !filterKeyPattern.MatchString(key) {
 		return "", false
 	}
+	if flagName, ok := filterKeyAliases[strings.ToLower(key)]; ok {
+		key = flagName
+	}
 	spelling := func(name string) string { return strings.ToLower(strings.ReplaceAll(name, "-", "")) }
 	for _, candidate := range suggestibleFlags(flags) {
 		if spelling(candidate.Name) != spelling(key) || isBoolFlag(candidate) {
@@ -507,6 +513,14 @@ func filterKeyFlag(flags *flag.FlagSet, key string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// filterKeyAliases maps the Apple filter keys whose attribute name differs from
+// the asc flag that filters by it, such as filter[versionString] on
+// /v1/apps/{id}/appStoreVersions, which `asc versions list` takes as --version.
+var filterKeyAliases = map[string]string{
+	"versionstring": "version",
+	"appstorestate": "state",
 }
 
 // isExactFilterValue reports whether a value was read whole: present, and not
