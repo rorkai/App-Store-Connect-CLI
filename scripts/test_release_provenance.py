@@ -43,7 +43,7 @@ class ReleaseProvenanceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.release = self.root / 'release'
         self.release.mkdir()
-        self.names = [f'asc_{VERSION}_{platform}' for platform in ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe')]
+        self.names = [f'asc_{VERSION}_{platform}' for platform in ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe', 'linux_amd64.tar.gz', 'linux_arm64.tar.gz', 'macOS_amd64.tar.gz', 'macOS_arm64.tar.gz', 'windows_amd64.zip')]
         for name in self.names:
             (self.release / name).write_bytes(('final bytes ' + name).encode())
         self.checksums()

@@ -101,7 +101,7 @@ jobs:
           mkdir -p existing-release
           gh release download "${VERSION}" --dir existing-release
           python3 workflow-source/scripts/verify_release_assets.py --release-dir existing-release --version "${VERSION}"
-          for binary in existing-release/asc_*_macOS_*; do
+          for binary in "existing-release/asc_${VERSION}_macOS_"{amd64,arm64}; do
             test -f "$binary"
             codesign --verify --deep --strict --verbose=2 "$binary"
             authority=$(codesign -dv --verbose=4 "$binary" 2>&1 | sed -n 's/^Authority=//p' | head -n 1)
@@ -118,7 +118,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
         run: |
-          for binary in existing-release/asc_*_macOS_*; do
+          for binary in "existing-release/asc_${VERSION}_macOS_"{amd64,arm64}; do
             archive="${RUNNER_TEMP}/$(basename "$binary").zip"
             output="${RUNNER_TEMP}/$(basename "$binary").notarization.json"
             errors="${RUNNER_TEMP}/$(basename "$binary").notarization.stderr"
@@ -908,6 +908,25 @@ jobs:
             --mode candidate --version "$VERSION" --source-sha "$RELEASE_SHA" \
             --commit-file "workflow-artifact/candidate-release-${VERSION}.commit"
           mv "$candidate_dir/verified/release" release
+
+      - name: Verify archives carry the signed release binaries
+        if: steps.published_artifact.outputs.reused != 'true' && needs.prepare.outputs.published != 'true'
+        run: |
+          extracted=$(mktemp -d "${RUNNER_TEMP}/release-archives.XXXXXX")
+          for platform in macOS_amd64 macOS_arm64 linux_amd64 linux_arm64; do
+            mkdir "$extracted/$platform"
+            tar -xzf "release/asc_${VERSION}_${platform}.tar.gz" -C "$extracted/$platform"
+            test "$(ls -A "$extracted/$platform")" = asc
+            cmp "release/asc_${VERSION}_${platform}" "$extracted/$platform/asc"
+          done
+          mkdir "$extracted/windows_amd64"
+          unzip -q "release/asc_${VERSION}_windows_amd64.zip" -d "$extracted/windows_amd64"
+          test "$(ls -A "$extracted/windows_amd64")" = asc.exe
+          cmp "release/asc_${VERSION}_windows_amd64.exe" "$extracted/windows_amd64/asc.exe"
+          for arch in amd64 arm64; do
+            codesign --verify --strict --verbose=2 "$extracted/macOS_${arch}/asc"
+            codesign -vvvv -R="notarized" --check-notarization "$extracted/macOS_${arch}/asc"
+          done
 
       - name: Recover and verify existing published release
         if: steps.published_artifact.outputs.reused != 'true' && needs.prepare.outputs.published == 'true'

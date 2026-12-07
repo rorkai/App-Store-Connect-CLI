@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """Join exact-source, platform-specific intermediates into qualified release assets."""
 import argparse
+import gzip
 import hashlib
+import io
 from pathlib import Path
 import re
+import stat
 import tarfile
+import zipfile
+
+# 1980-01-01T00:00:00Z, the earliest timestamp ZIP can store.
+ARCHIVE_MTIME = 315532800
 
 
-def expected_artifact_names(version: str) -> tuple[str, ...]:
+def expected_binary_names(version: str) -> tuple[str, ...]:
     return (
         f"asc_{version}_macOS_amd64",
         f"asc_{version}_macOS_arm64",
@@ -15,6 +22,38 @@ def expected_artifact_names(version: str) -> tuple[str, ...]:
         f"asc_{version}_linux_arm64",
         f"asc_{version}_windows_amd64.exe",
     )
+
+
+def archive_name(binary_name: str) -> str:
+    if binary_name.endswith('.exe'):
+        return binary_name.removesuffix('.exe') + '.zip'
+    return binary_name + '.tar.gz'
+
+
+def expected_artifact_names(version: str) -> tuple[str, ...]:
+    binaries = expected_binary_names(version)
+    return binaries + tuple(archive_name(name) for name in binaries)
+
+
+def archive_bytes(binary_name, data):
+    """Wrap one binary in a reproducible archive: fixed mtime, root owner, one member."""
+    buffer = io.BytesIO()
+    if binary_name.endswith('.exe'):
+        info = zipfile.ZipInfo('asc.exe', date_time=(1980, 1, 1, 0, 0, 0))
+        info.create_system = 3
+        info.external_attr = (stat.S_IFREG | 0o755) << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr(info, data, compresslevel=9)
+    else:
+        info = tarfile.TarInfo('asc')
+        info.size = len(data)
+        info.mode = 0o755
+        info.mtime = ARCHIVE_MTIME
+        with gzip.GzipFile(filename='', mode='wb', fileobj=buffer, compresslevel=9, mtime=ARCHIVE_MTIME) as compressed:
+            with tarfile.open(fileobj=compressed, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+                archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 def read_lane(path, expected_names, expected_sha):
@@ -66,6 +105,13 @@ def assemble(macos, portable, output, version, expected_sha):
         target.write_bytes(data)
         target.chmod(mode)
         lines.append(f'{hashlib.sha256(data).hexdigest()}  {name}')
+    # Archive lines follow the raw lines so existing consumers see an unchanged prefix.
+    for name in sorted(assets):
+        data = archive_bytes(name, assets[name][0])
+        target = release / archive_name(name)
+        target.write_bytes(data)
+        target.chmod(0o644)
+        lines.append(f'{hashlib.sha256(data).hexdigest()}  {target.name}')
     (release / f'asc_{version}_checksums.txt').write_text('\n'.join(lines) + '\n')
     (output / 'commit').write_text(expected_sha + '\n')
 

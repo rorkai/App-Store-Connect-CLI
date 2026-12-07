@@ -27,7 +27,9 @@ class ReleaseArchiveTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.assets = {f'asc_{VERSION}_{platform}': platform.encode() for platform in
-                       ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe')}
+                       ('linux_amd64', 'linux_arm64', 'macOS_amd64', 'macOS_arm64', 'windows_amd64.exe',
+                        'linux_amd64.tar.gz', 'linux_arm64.tar.gz', 'macOS_amd64.tar.gz', 'macOS_arm64.tar.gz',
+                        'windows_amd64.zip')}
         self.assets[f'asc_{VERSION}_checksums.txt'] = ''.join(
             f'{hashlib.sha256(data).hexdigest()}  {name}\n' for name, data in sorted(self.assets.items())).encode()
 
@@ -48,7 +50,7 @@ class ReleaseArchiveTests(unittest.TestCase):
             for name, data in entries:
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
-                info.mode = 0o644 if downloaded or name.endswith('.txt') else 0o755
+                info.mode = 0o644 if downloaded or name.endswith(('.txt', '.tar.gz', '.zip')) else 0o755
                 if name == entries[0][0]:
                     if mistake == 'directory':
                         info.type = tarfile.DIRTYPE
@@ -88,7 +90,7 @@ class ReleaseArchiveTests(unittest.TestCase):
                 unpacker.unpack(path, output, VERSION, mode, SOURCE, marker)
                 self.assertEqual({entry.name: entry.read_bytes() for entry in (output / 'release').iterdir()}, self.assets)
                 for entry in (output / 'release').iterdir():
-                    self.assertEqual(entry.stat().st_mode & 0o777, 0o644 if mode == 'published' or entry.name.endswith('.txt') else 0o755)
+                    self.assertEqual(entry.stat().st_mode & 0o777, 0o644 if mode == 'published' or entry.name.endswith(('.txt', '.tar.gz', '.zip')) else 0o755)
                 if mode == 'candidate-zip':
                     self.assertEqual((output / f'candidate-release-{VERSION}.commit').read_text(), SOURCE + '\n')
 

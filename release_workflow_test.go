@@ -478,6 +478,11 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 		"asc_1.2.3_linux_amd64",
 		"asc_1.2.3_linux_arm64",
 		"asc_1.2.3_windows_amd64.exe",
+		"asc_1.2.3_macOS_amd64.tar.gz",
+		"asc_1.2.3_macOS_arm64.tar.gz",
+		"asc_1.2.3_linux_amd64.tar.gz",
+		"asc_1.2.3_linux_arm64.tar.gz",
+		"asc_1.2.3_windows_amd64.zip",
 	}
 
 	tests := []struct {
@@ -491,6 +496,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 	}{
 		{name: "complete", wantSucceeded: true},
 		{name: "missing canonical asset", omitCanonical: "asc_1.2.3_windows_amd64.exe"},
+		{name: "missing archive", omitCanonical: "asc_1.2.3_linux_amd64.tar.gz"},
 		{name: "unlisted asset", addUnlistedAsset: true},
 		{name: "empty canonical asset", emptyAsset: "asc_1.2.3_macOS_arm64"},
 		{name: "wrong digest", wrongDigest: true},
@@ -894,7 +900,7 @@ func TestReleaseWorkflowMacOSArchivesOmitAppleDouble(t *testing.T) {
 		platforms                     []string
 	}{
 		{"macos", "Pack macos intermediate", "release", "macos.tar", []string{"macOS_amd64", "macOS_arm64"}},
-		{"publish", "Pack immutable published artifact", "published-release", "published-release-1.2.3.tar", []string{"macOS_amd64", "macOS_arm64", "linux_amd64", "linux_arm64", "windows_amd64.exe"}},
+		{"publish", "Pack immutable published artifact", "published-release", "published-release-1.2.3.tar", []string{"macOS_amd64", "macOS_arm64", "linux_amd64", "linux_arm64", "windows_amd64.exe", "macOS_amd64.tar.gz", "macOS_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip"}},
 	} {
 		t.Run(fixture.job, func(t *testing.T) {
 			script := releaseWorkflowStepRun(t, fixture.job, fixture.step)
@@ -1074,7 +1080,7 @@ func TestReleaseWorkflowSameRunCandidateProvenance(t *testing.T) {
 					}
 				}
 				var manifest strings.Builder
-				for index, platform := range []string{"linux_amd64", "linux_arm64", "macOS_amd64", "macOS_arm64", "windows_amd64.exe"} {
+				for index, platform := range []string{"linux_amd64", "linux_arm64", "macOS_amd64", "macOS_arm64", "windows_amd64.exe", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "macOS_amd64.tar.gz", "macOS_arm64.tar.gz", "windows_amd64.zip"} {
 					name := "asc_1.2.3_" + platform
 					data := []byte("retained candidate " + platform)
 					writeAsset(name, data, 0o755)

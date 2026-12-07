@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from assemble_release_candidate import expected_artifact_names
+from assemble_release_candidate import expected_artifact_names, expected_binary_names
 
 MAX_ASSET_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
@@ -60,6 +60,7 @@ def release_tar(path, stage, version, require_executable):
     bounded_file(path, MAX_ARCHIVE_BYTES)
     checksum_name = f'asc_{version}_checksums.txt'
     names = {'release/' + name for name in [*expected_artifact_names(version), checksum_name]}
+    binaries = {'release/' + name for name in expected_binary_names(version)}
     with tarfile.open(path, 'r:') as archive:
         members = {}
         total = 0
@@ -70,11 +71,11 @@ def release_tar(path, stage, version, require_executable):
                 if not item.isdir() or item.size != 0:
                     raise ValueError('invalid release directory member')
             else:
-                binary = item.name != 'release/' + checksum_name
-                limit = MAX_ASSET_BYTES if binary else MAX_MANIFEST_BYTES
+                asset = item.name != 'release/' + checksum_name
+                limit = MAX_ASSET_BYTES if asset else MAX_MANIFEST_BYTES
                 if (item.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or item.issparse()
                         or not 0 < item.size <= limit or item.mode & ~0o777
-                        or (require_executable and binary and not item.mode & 0o111)):
+                        or (require_executable and item.name in binaries and not item.mode & 0o111)):
                     raise ValueError(f'invalid release archive member: {item.name}')
                 total += item.size
                 if total > MAX_TOTAL_BYTES:

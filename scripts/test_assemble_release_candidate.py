@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Exercise the intermediate-to-qualified release boundary with real tar files."""
+import hashlib
 import importlib.util
 import io
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+import zipfile
 
 SPEC = importlib.util.spec_from_file_location('assembler', Path(__file__).with_name('assemble_release_candidate.py'))
 assembler = importlib.util.module_from_spec(SPEC)
@@ -14,6 +16,7 @@ SHA = 'a' * 40
 VERSION = '1.2.3'
 MAC = [f'asc_{VERSION}_macOS_{arch}' for arch in ('amd64', 'arm64')]
 PORTABLE = [f'asc_{VERSION}_linux_{arch}' for arch in ('amd64', 'arm64')] + [f'asc_{VERSION}_windows_amd64.exe']
+ARCHIVES = [f'asc_{VERSION}_{platform}.tar.gz' for platform in ('macOS_amd64', 'macOS_arm64', 'linux_amd64', 'linux_arm64')] + [f'asc_{VERSION}_windows_amd64.zip']
 
 class AssembleTests(unittest.TestCase):
     def setUp(self):
@@ -41,11 +44,32 @@ class AssembleTests(unittest.TestCase):
         self.assemble(self.archive('mac', MAC), self.archive('portable', PORTABLE))
         output = self.root / 'output'
         self.assertEqual((output / 'commit').read_text().strip(), SHA)
-        self.assertEqual(sorted(p.name for p in (output / 'release').iterdir()), sorted(MAC + PORTABLE + [f'asc_{VERSION}_checksums.txt']))
+        self.assertEqual(sorted(p.name for p in (output / 'release').iterdir()), sorted(MAC + PORTABLE + ARCHIVES + [f'asc_{VERSION}_checksums.txt']))
         for name in MAC + PORTABLE:
             asset = output / 'release' / name
             self.assertEqual(asset.read_bytes(), name.encode())
             self.assertEqual(asset.stat().st_mode & 0o777, 0o755)
+
+    def test_archives_wrap_identical_bytes_reproducibly_after_unchanged_raw_checksums(self):
+        release = self.root / 'output' / 'release'
+        self.assemble(self.archive('mac', MAC), self.archive('portable', PORTABLE))
+        lines = (release / f'asc_{VERSION}_checksums.txt').read_text().splitlines()
+        raw = sorted(MAC + PORTABLE)
+        self.assertEqual(lines[:len(raw)], [f'{hashlib.sha256(name.encode()).hexdigest()}  {name}' for name in raw])
+        self.assertEqual(lines[len(raw):], [f'{hashlib.sha256((release / name).read_bytes()).hexdigest()}  {name}' for name in sorted(ARCHIVES)])
+        for name in MAC + PORTABLE[:2]:
+            with tarfile.open(release / f'{name}.tar.gz', 'r:gz') as archive:
+                [member] = archive.getmembers()
+                self.assertEqual((member.name, member.mode, member.uid, member.gid, member.uname, member.gname),
+                                 ('asc', 0o755, 0, 0, '', ''))
+                self.assertEqual(archive.extractfile(member).read(), name.encode())
+        with zipfile.ZipFile(release / f'asc_{VERSION}_windows_amd64.zip') as archive:
+            self.assertEqual(archive.namelist(), ['asc.exe'])
+            self.assertEqual(archive.read('asc.exe'), PORTABLE[2].encode())
+        first = {name: (release / name).read_bytes() for name in ARCHIVES}
+        (self.root / 'output').rename(self.root / 'first')
+        self.assemble(self.archive('mac', MAC), self.archive('portable', PORTABLE))
+        self.assertEqual({name: (release / name).read_bytes() for name in ARCHIVES}, first)
 
     def test_rejects_missing_mixed_sha_extra_and_wrong_lane(self):
         cases = [('missing', MAC[:1], PORTABLE, SHA), ('mixed', MAC, PORTABLE, 'b' * 40), ('extra', MAC + ['unexpected'], PORTABLE, SHA), ('wrong-lane', MAC + PORTABLE[:1], PORTABLE[1:], SHA)]
