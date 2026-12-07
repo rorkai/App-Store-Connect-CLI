@@ -504,7 +504,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 				Data []string
 			}
 
-			registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+			registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 				if len(v.Data) == 0 {
 					return []string{"value"}, nil
 				}
@@ -536,7 +536,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 				Data []string
 			}
 
-			registerRowsWithSingleToListAdapter[single, list](func(v *list) ([]string, [][]string) {
+			registerRowsWithSingleToListAdapter[*single](func(v *list) ([]string, [][]string) {
 				if len(v.Data) == 0 {
 					return []string{"value"}, nil
 				}
@@ -576,7 +576,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 			cleanupRegistryTypes(t, singleKey, listKey)
 
 			expectPanicContainsAll(t, func() {
-				registerRowsWithSingleToListAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerRowsWithSingleToListAdapter[*single](func(v *list) ([]string, [][]string) {
 					return []string{"value"}, nil
 				})
 			}, "requires Data field")
@@ -595,7 +595,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 				Links Links
 			}
 
-			registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+			registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 				if len(v.Data) == 0 {
 					return []string{"id", "self"}, nil
 				}
@@ -627,7 +627,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 				Links Links
 			}
 
-			registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+			registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 				if len(v.Data) == 0 {
 					return []string{"value", "self"}, nil
 				}
@@ -661,7 +661,7 @@ func runOutputRegistryHelperRegistrations(t *testing.T) {
 				Links targetLinks
 			}
 
-			fields := validateSingleToListAdapterTypes[single, list]()
+			fields := validateSingleToListAdapterTypes(reflect.TypeFor[single](), reflect.TypeFor[list]())
 			if fields.copyLinks {
 				t.Fatal("expected copyLinks=false when source and target Links types are not assignable")
 			}
@@ -732,7 +732,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			}
 
 			expectPanicContainsAll(t, func() {
-				registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 					return []string{"value"}, [][]string{{v.Data[0]}}
 				})
 			}, "requires Data field")
@@ -745,10 +745,10 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			}
 
 			expectPanicContainsAll(t, func() {
-				registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 					return nil, nil
 				})
-			}, "source type must be a struct", typeFor[single]().String())
+			}, "source type must be a struct", reflect.TypeFor[single]().String())
 		})
 
 		t.Run("target not struct", func(t *testing.T) {
@@ -758,10 +758,10 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			type list []string
 
 			expectPanicContainsAll(t, func() {
-				registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 					return nil, nil
 				})
-			}, "target type must be a struct", typeFor[list]().String())
+			}, "target type must be a struct", reflect.TypeFor[list]().String())
 		})
 
 		t.Run("target data not slice", func(t *testing.T) {
@@ -773,7 +773,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			}
 
 			expectPanicContainsAll(t, func() {
-				registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 					return []string{"value"}, [][]string{{v.Data}}
 				})
 			}, "target Data field must be a slice")
@@ -788,7 +788,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			}
 
 			expectPanicContainsAll(t, func() {
-				registerSingleToListRowsAdapter[single, list](func(v *list) ([]string, [][]string) {
+				registerSingleToListRowsAdapter[*single](func(v *list) ([]string, [][]string) {
 					return []string{"value"}, nil
 				})
 			}, "Data type mismatch source=int target=string")
@@ -806,7 +806,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			cleanupRegistryTypes(t, singleKey)
 
 			expectNilRowsFunctionPanic(t, func() {
-				registerSingleToListRowsAdapter[single, list](nil)
+				registerSingleToListRowsAdapter[*single, *list](nil)
 			})
 
 			assertRegistryTypeAbsent(t, singleKey)
@@ -834,7 +834,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			cleanupRegistryTypes(t, key)
 
 			expectNilRowsFunctionPanic(t, func() {
-				registerRows[nilRows](nil)
+				registerRows[*nilRows](nil)
 			})
 
 			assertRegistryTypeAbsent(t, key)
@@ -863,7 +863,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			key := typeKey[nilRowsErr]()
 			cleanupRegistryTypes(t, key)
 			expectNilRowsFunctionPanic(t, func() {
-				registerRowsErr[nilRowsErr](nil)
+				registerRowsErr[*nilRowsErr](nil)
 			})
 			assertRegistryTypeAbsent(t, key)
 		})
@@ -891,7 +891,7 @@ func runOutputRegistryPanicScenarios(t *testing.T) {
 			key := typeKey[nilDirect]()
 			cleanupRegistryTypes(t, key)
 			expectNilDirectRenderFunctionPanic(t, func() {
-				registerDirect[nilDirect](nil)
+				registerDirect[*nilDirect](nil)
 			})
 			assertRegistryTypeAbsent(t, key)
 		})
