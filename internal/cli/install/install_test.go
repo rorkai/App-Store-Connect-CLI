@@ -1,12 +1,14 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -48,7 +50,7 @@ func installFixture(t *testing.T, checkout func(gitIsolationPaths) error) string
 		}
 		return "/test/bin/git", nil
 	}
-	checkoutSkillsSource = func(_ context.Context, gitPath string, paths gitIsolationPaths) error {
+	checkoutSkillsSource = func(_ context.Context, gitPath string, paths gitIsolationPaths, _, _ io.Writer) error {
 		if gitPath != "/test/bin/git" {
 			t.Fatalf("git path = %q", gitPath)
 		}
@@ -584,7 +586,7 @@ func TestInstallSkillsAppliesASCTimeoutToGit(t *testing.T) {
 	home := t.TempDir()
 	userHomeDirectory = func() (string, error) { return home, nil }
 	lookupExecutable = func(string) (string, error) { return "/test/bin/git", nil }
-	checkoutSkillsSource = func(ctx context.Context, _ string, paths gitIsolationPaths) error {
+	checkoutSkillsSource = func(ctx context.Context, _ string, paths gitIsolationPaths, _, _ io.Writer) error {
 		deadline, ok := ctx.Deadline()
 		if !ok {
 			t.Fatal("expected install context to have a deadline")
@@ -654,12 +656,16 @@ func TestCheckoutPinnedSkillsUsesOnlyExactSourceAndIsolatedGitState(t *testing.T
 		args []string
 	}
 	var calls []call
-	runGitCommand = func(_ context.Context, dir string, env []string, name string, args ...string) error {
+	var stdoutBuf, stderrBuf bytes.Buffer
+	runGitCommand = func(_ context.Context, dir string, env []string, stdout, stderr io.Writer, name string, args ...string) error {
+		if stdout != &stdoutBuf || stderr != &stderrBuf {
+			t.Fatalf("runGitCommand received unexpected IO writers")
+		}
 		calls = append(calls, call{dir: dir, env: append([]string(nil), env...), name: name, args: append([]string(nil), args...)})
 		return nil
 	}
 
-	if err := checkoutPinnedSkills(context.Background(), "/test/bin/git", paths); err != nil {
+	if err := checkoutPinnedSkills(context.Background(), "/test/bin/git", paths, &stdoutBuf, &stderrBuf); err != nil {
 		t.Fatalf("checkout: %v", err)
 	}
 	if len(calls) != 3 {
@@ -849,5 +855,30 @@ func assertPinnedLock(t *testing.T, path string, preservedInstalledAt string) {
 	}
 	if raw, ok := document["futureTopLevel"]; ok && !strings.Contains(string(raw), `"keep": 1`) && !strings.Contains(string(raw), `"keep":1`) {
 		t.Fatalf("future top-level metadata changed: %s", raw)
+	}
+}
+
+func TestDefaultRunGitCommandRoutesInjectedIO(t *testing.T) {
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Skipf("git not available: %v", err)
+	}
+
+	env := []string{"PATH=" + os.Getenv("PATH")}
+	var stdout, stderr bytes.Buffer
+	if err := defaultRunGitCommand(context.Background(), t.TempDir(), env, &stdout, &stderr, gitPath, "--version"); err != nil {
+		t.Fatalf("git --version error: %v (stderr=%q)", err, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "git version") {
+		t.Fatalf("expected git version on injected stdout, got %q", stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if err := defaultRunGitCommand(context.Background(), t.TempDir(), env, &stdout, &stderr, gitPath, "rev-parse", "--git-dir"); err == nil {
+		t.Fatal("expected git rev-parse outside repository to fail")
+	}
+	if strings.TrimSpace(stderr.String()) == "" {
+		t.Fatal("expected git failure diagnostics on injected stderr")
 	}
 }

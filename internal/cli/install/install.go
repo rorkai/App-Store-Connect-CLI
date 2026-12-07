@@ -223,7 +223,7 @@ func installSkills(ctx context.Context, d *shared.Deps) (resultErr error) {
 		sourceDir:  sourceDir,
 		workingDir: workspaceDir,
 	}
-	if err := checkoutSkillsSource(ctx, gitPath, gitIsolation); err != nil {
+	if err := checkoutSkillsSource(ctx, gitPath, gitIsolation, d.IO.Out, d.IO.ErrOut); err != nil {
 		return err
 	}
 
@@ -560,7 +560,7 @@ type gitIsolationPaths struct {
 // directory. Git configuration, hooks, credential helpers, filters, alternate
 // object stores, and askpass helpers are isolated so caller- or
 // repository-controlled configuration cannot execute code during checkout.
-func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolationPaths) error {
+func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolationPaths, stdout, stderr io.Writer) error {
 	common := []string{
 		"-c", "credential.helper=",
 		"-c", "core.hooksPath=" + paths.hooks,
@@ -581,7 +581,7 @@ func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolatio
 	env := isolatedGitEnvironment(os.Environ(), paths)
 
 	for _, args := range steps {
-		if err := runGitCommand(ctx, paths.workingDir, env, gitPath, args...); err != nil {
+		if err := runGitCommand(ctx, paths.workingDir, env, stdout, stderr, gitPath, args...); err != nil {
 			return fmt.Errorf("failed to check out pinned skills commit %s from %s: %w", skillsSourceCommit, skillsSourceRepositoryURL, err)
 		}
 	}
@@ -632,12 +632,18 @@ func isolatedGitEnvironment(base []string, paths gitIsolationPaths) []string {
 	return env
 }
 
-func defaultRunGitCommand(ctx context.Context, dir string, env []string, name string, args ...string) error {
+func defaultRunGitCommand(ctx context.Context, dir string, env []string, stdout, stderr io.Writer, name string, args ...string) error {
+	if stdout == nil {
+		stdout = os.Stdout
+	}
+	if stderr == nil {
+		stderr = os.Stderr
+	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = env
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	cmd.Stdin = nil
 	return cmd.Run()
 }
