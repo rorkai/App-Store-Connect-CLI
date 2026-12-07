@@ -190,6 +190,25 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:    []string{"group-id", "groups"},
 		},
 		{
+			name: "in-app-purchase-id is the IAP selector",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("iap-id", "", "In-app purchase ID, product ID, or exact current name")
+				fs.String("file", "", "Path to screenshot file")
+			},
+			unknown: "--in-app-purchase-id",
+			want:    []string{"iap-id"},
+		},
+		{
+			name: "submission is the submission ID beside other required flags",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("id", "", "Review submission ID (required)")
+				fs.Bool("confirm", false, "Confirm cancellation (required)")
+			},
+			unknown:  "--submission",
+			fallback: true,
+			want:     []string{"id"},
+		},
+		{
 			name: "typo resolves to the nearest name",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("app", "", "App Store Connect app ID")
@@ -428,6 +447,8 @@ func TestRun_FilterExpressionNamesTheMappedFlags(t *testing.T) {
 		{args: []string{"builds", "list", "--filter", "processingState:VALID"}, command: "asc builds list", flag: "--filter", wantTry: "asc builds list --processing-state VALID"},
 		{args: []string{"versions", "list", "--filter", "app=1234567890,version=1.0"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --version 1.0"},
 		{args: []string{"versions", "list", "--filter", "app=1234567890,platform=IOS"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --app 1234567890 --platform IOS"},
+		{args: []string{"versions", "list", "--app", "1234567890", "--filter", "versionString=8.0.18"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --version 8.0.18"},
+		{args: []string{"versions", "list", "--filter", "appStoreState=READY_FOR_SALE"}, command: "asc versions list", flag: "--filter", wantTry: "asc versions list --state READY_FOR_SALE"},
 		// A key with no exact flag, a piece without a key, a repeated key, a
 		// value holding another expression, or a missing value: no value is
 		// guessed, so the mapped flags are named with placeholders.

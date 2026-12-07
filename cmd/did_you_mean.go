@@ -77,6 +77,16 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"pre-release-version":  {"asc testflight pre-release list --app APP_ID", "asc builds list --app APP_ID"},
 		"beta-reviews":         {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
 		"beta-review":          {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
+
+		"beta-app-review-submissions": {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
+		"review-details":              {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"review-information":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"content-rights":              {"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
+		"iaps":                        {"asc iap list --app APP_ID"},
+		"products":                    {"asc iap list --app APP_ID", "asc subscriptions list --app APP_ID --paginate"},
+		"prices":                      {"asc pricing current --app APP_ID", "asc iap pricing summary --app APP_ID"},
+		"territories":                 {"asc pricing territories list"},
+		"testers":                     {"asc testflight testers list --app APP_ID"},
 	},
 	"asc age-rating": {
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
@@ -102,6 +112,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"localizations": {"asc localizations list --app APP_ID --type app-info"},
 		"categories":    {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
 		"category":      {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+	},
+	"asc apps info relationships": {
+		"set": {"asc categories set --app APP_ID --primary CATEGORY_ID"},
 	},
 	"asc asset-library": {
 		"upload": {"asc asset-library images upload --app APP_ID --file FILE_PATH", "asc asset-library videos upload --app APP_ID --file FILE_PATH"},
@@ -146,6 +159,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta-build-localizations": {"asc builds links view --build-id BUILD_ID --type betaBuildLocalizations"},
 		"beta-details":             {"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc testflight review view --app APP_ID"},
 		"beta-detail":              {"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc testflight review view --app APP_ID"},
+
+		"get-encryption-declaration": {"asc encryption declarations list --app APP_ID --build-id BUILD_ID"},
 	},
 	"asc builds test-notes": {
 		"set": {
@@ -155,6 +170,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
+		"localization": {
+			"asc iap versions list --iap-id IAP_ID",
+			"asc iap versions localizations list --version-id VERSION_ID",
+			"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
+		},
 		"localizations": {
 			"asc iap versions list --iap-id IAP_ID",
 			"asc iap versions localizations list --version-id VERSION_ID",
@@ -183,13 +203,19 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"set":      {"asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm", "asc metadata validate --dir ./metadata"},
 		"update":   {"asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm", "asc metadata validate --dir ./metadata"},
 		"upload":   {"asc metadata push --app APP_ID --version VERSION --dir ./metadata --confirm", "asc metadata validate --dir ./metadata"},
+
+		"localizations-for-version": {"asc localizations list --version VERSION_ID"},
 	},
 	"asc pricing": {
 		"view": {"asc pricing current --app APP_ID", "asc pricing availability view --app APP_ID"},
+		"list": {"asc pricing current --app APP_ID", "asc pricing schedule view --app APP_ID"},
 		"set": {
 			"asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory TERRITORY",
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 		},
+	},
+	"asc pricing schedule": {
+		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 	},
 	"asc pricing availability": {
 		"territories": {
@@ -216,6 +242,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"get":  {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
 		"show": {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
 		"view": {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
+
+		"check": {"asc screenshots list --app APP_ID --version VERSION", "asc screenshots validate --path PATH --device-type IPHONE_65"},
+		"sets":  {"asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
+	},
+	"asc sandbox": {
+		"delete": {"asc web sandbox delete --id SANDBOX_ACCOUNT_ID --confirm"},
 	},
 	"asc subscriptions": {
 		"add": {
@@ -261,6 +293,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME",
 			"asc testflight groups add-testers --group GROUP_ID --email EMAIL",
 		},
+	},
+	"asc testflight testers": {
+		"create": {"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME"},
 	},
 	"asc testflight groups": {
 		"add":          {"asc testflight groups create --app APP_ID --name NAME", "asc testflight groups add-testers --group GROUP_ID --email EMAIL"},

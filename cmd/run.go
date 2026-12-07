@@ -255,6 +255,36 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc testflight pre-release builds list" && flagName == "app":
 				diagnosticHint = "For builds in an app, run asc builds list --app APP_ID. To list by pre-release version ID, find it with asc testflight pre-release list --app APP_ID, then pass it to this command as --id."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc versions list" && flagName == "fields":
+				diagnosticHint = `Omit --fields to list full versions. To request sparse fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc metadata validate" && flagName == "include":
+				diagnosticHint = "asc metadata validate checks localization files and has no --include. To check categories, age-rating, or review-information files, run asc metadata plan --app APP_ID --version VERSION --dir DIR --include SCOPES."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc metadata push" && flagName == "check-urls":
+				diagnosticHint = "URL checks run before the push: asc metadata validate --dir DIR --check-urls."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc screenshots validate" && flagName == "app":
+				diagnosticHint = "Omit --app: this checks local files, asc screenshots validate --path PATH --device-type DEVICE_TYPE. To see what a version already has, run asc screenshots list --app APP_ID --version VERSION."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc screenshots list" && flagName == "device-type":
+				diagnosticHint = "Omit --device-type: asc screenshots list returns every screenshot set of the localization, each with its screenshotDisplayType."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc subscriptions review screenshots delete" && flagName == "app":
+				diagnosticHint = "Omit --app: the screenshot ID selects it, asc subscriptions review screenshots delete --screenshot-id SCREENSHOT_ID --confirm."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "app" && (commandName == "asc testflight groups add-testers" || commandName == "asc testflight groups remove-testers"):
+				diagnosticHint = "Select the group with --group GROUP_ID. To find it, run asc testflight groups list --app APP_ID."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "copyright" && (commandName == "asc apps info edit" || commandName == "asc apps update"):
+				diagnosticHint = "Copyright belongs to the App Store version: asc versions update --version-id VERSION_ID --copyright TEXT."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc versions update" && flagName == "content-rights":
+				diagnosticHint = "Content rights belong to the app: asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc app-setup info set" && flagName == "support-url":
+				diagnosticHint = "The support URL belongs to the version localization: asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
