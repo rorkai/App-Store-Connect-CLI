@@ -1,0 +1,426 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
+	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
+)
+
+func installWebOutcomeSession(t *testing.T, handler http.HandlerFunc) {
+	t.Helper()
+	resetReportFlags(t)
+	tempDir := t.TempDir()
+	t.Setenv("HOME", filepath.Join(tempDir, "home"))
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	t.Cleanup(webcmd.SetResolveWebSession(func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{
+			ProviderID:       123,
+			PublicProviderID: "provider-public",
+			Client: &http.Client{
+				Transport: metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					rec := httptest.NewRecorder()
+					handler.ServeHTTP(rec, req)
+					return rec.Result(), nil
+				}),
+			},
+		}, "cache", nil
+	}))
+}
+
+func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          []string
+		handler       http.HandlerFunc
+		wantExit      int
+		wantOutcome   telemetry.OutcomeKind
+		wantParam     string
+		wantStderrSub string
+	}{
+		{
+			name: "builds test-notes update missing locale",
+			args: []string{"builds", "test-notes", "update", "--build-id", "build-1", "--locale", "fr-FR", "--whats-new", "Updated"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.URL.Path {
+				case "/v1/builds/build-1":
+					fmt.Fprint(w, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`)
+				case "/v1/betaBuildLocalizations":
+					fmt.Fprint(w, `{"data":[],"links":{}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantParam:     "--locale",
+			wantStderrSub: `asc builds test-notes create --build-id "build-1" --locale "fr-FR"`,
+		},
+		{
+			name: "testflight testers add missing group",
+			args: []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "Missing"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if req.URL.Path == "/v1/apps/app-1/betaGroups" {
+					fmt.Fprint(w, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External"}}],"links":{}}`)
+					return
+				}
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeExpectedNegative,
+			wantParam:     "--group",
+			wantStderrSub: `group "Missing" not found`,
+		},
+		{
+			name: "submit status submission 404",
+			args: []string{"submit", "status", "--id", "missing-sub"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"missing reviewSubmissions"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "--id",
+			wantStderrSub: `no review submission found for ID "missing-sub"`,
+		},
+		{
+			name: "submit status version 404",
+			args: []string{"submit", "status", "--version-id", "missing-ver"},
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"missing appStoreVersions"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "--version-id",
+			wantStderrSub: `no version found for ID "missing-ver"`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			server := httptest.NewServer(test.handler)
+			defer server.Close()
+			useOutcomeTestClient(t, server.URL)
+			gotExit, gotContext := captureOutcomeTelemetry(t)
+
+			var code int
+			stdout, stderr := captureCommandOutput(t, func() {
+				code = Run(test.args, "7.14.0")
+			})
+			if code != test.wantExit {
+				t.Fatalf("exit code = %d, want %d; stderr=%q", code, test.wantExit, stderr)
+			}
+			if stdout != "" || !strings.Contains(stderr, test.wantStderrSub) {
+				t.Fatalf("stdout=%q stderr=%q, want stderr containing %q", stdout, stderr, test.wantStderrSub)
+			}
+			assertOutcome(t, *gotExit, *gotContext, test.wantExit, test.wantOutcome, shared.DiagnosticResourceNotFound, test.wantParam)
+		})
+	}
+}
+
+func TestRunTelemetryClassificationScreenshotsInputs(t *testing.T) {
+	resetReportFlags(t)
+	tempDir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+
+	missingPath := filepath.Join(tempDir, "does-not-exist")
+	enRoot := filepath.Join(tempDir, "iphone")
+	enDir := filepath.Join(enRoot, "en")
+	if err := os.MkdirAll(enDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error: %v", err)
+	}
+	file := writeOutcomeReviewScreenshotPNG(t)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("ReadFile() error: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(enDir, "01-home.png"), data, 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	t.Run("screenshots validate missing path", func(t *testing.T) {
+		resetReportFlags(t)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"screenshots", "validate", "--path", missingPath, "--device-type", "IPHONE_67"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "screenshots validate:") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticFileNotFound, "--path")
+	})
+
+	t.Run("screenshots upload fanout invalid locale directory en", func(t *testing.T) {
+		resetReportFlags(t)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"screenshots", "upload", "--app", "123456789", "--version", "1.2.3", "--path", enRoot, "--device-type", "IPHONE_67"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, `invalid locale directory "en"`) || !strings.Contains(stderr, "add --locale LOCALE") {
+			t.Fatalf("stdout=%q stderr=%q, want --locale guidance for invalid locale directory en", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--path")
+	})
+}
+
+func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {
+	t.Run("iap pricing ppp without current prices", func(t *testing.T) {
+		resetReportFlags(t)
+		t.Setenv("ASC_APP_ID", "")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/v2/inAppPurchases/9000000001/iapPriceSchedule":
+				fmt.Fprint(w, `{"data":{"type":"inAppPurchasePriceSchedules","id":"sched-1"}}`)
+			case "/v1/inAppPurchasePriceSchedules/sched-1/manualPrices", "/v1/inAppPurchasePriceSchedules/sched-1/automaticPrices":
+				fmt.Fprint(w, `{"data":[],"links":{}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		useOutcomeTestClient(t, server.URL)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"iap", "pricing", "ppp", "--iap-id", "9000000001", "--base-price", "4.99", "--dry-run"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "no current prices; set a price schedule first") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")
+	})
+
+	t.Run("catalog plan deferred saved plan avoids group-id false parameter", func(t *testing.T) {
+		resetReportFlags(t)
+		tempDir := t.TempDir()
+		t.Setenv("ASC_APP_ID", "")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+		manifestPath := filepath.Join(tempDir, "catalog.json")
+		if err := os.WriteFile(manifestPath, []byte(`{"groups":[{"referenceName":"Pro","localizations":[{"locale":"en-US","name":"Pro"}]}]}`), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/v1/apps/123456789/subscriptionGroups", "/v1/apps/123456789/inAppPurchasesV2", "/v1/apps/123456789/appPriceSchedule":
+				fmt.Fprint(w, `{"data":[],"links":{}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		useOutcomeTestClient(t, server.URL)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+
+		var code int
+		stdout, stderr := captureCommandOutput(t, func() {
+			code = Run([]string{"catalog", "plan", "--app", "123456789", "--file", manifestPath, "--out", filepath.Join(tempDir, "plan.json")}, "7.14.0")
+		})
+		if code != ExitUsage {
+			t.Fatalf("exit code = %d, want %d; stderr=%q", code, ExitUsage, stderr)
+		}
+		if stdout != "" || !strings.Contains(stderr, "saved plans require resolved targets") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitUsage, telemetry.OutcomeUsageError, shared.DiagnosticStateNotReady, "")
+	})
+
+	t.Run("catalog plan preflight immutable type error is expected negative", func(t *testing.T) {
+		resetReportFlags(t)
+		tempDir := t.TempDir()
+		t.Setenv("ASC_APP_ID", "")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+		manifestPath := filepath.Join(tempDir, "catalog.json")
+		if err := os.WriteFile(manifestPath, []byte(`{"inAppPurchases":[{"productId":"com.example.pack","name":"Pack","type":"CONSUMABLE"}]}`), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/v1/apps/123456789/inAppPurchasesV2":
+				fmt.Fprint(w, `{"data":[{"type":"inAppPurchases","id":"iap-1","attributes":{"productId":"com.example.pack","name":"Pack","inAppPurchaseType":"NON_CONSUMABLE"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/inAppPurchasesV2"}}`)
+			case "/v1/apps/123456789/subscriptionGroups":
+				fmt.Fprint(w, `{"data":[],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps/123456789/subscriptionGroups"}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		useOutcomeTestClient(t, server.URL)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"catalog", "plan", "--app", "123456789", "--file", manifestPath}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "immutable type") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceConflict, "")
+	})
+
+	t.Run("metadata pull overwrite refusal clears false force parameter", func(t *testing.T) {
+		resetReportFlags(t)
+		tempDir := t.TempDir()
+		t.Setenv("ASC_APP_ID", "")
+		t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+		metaDir := filepath.Join(tempDir, "metadata")
+		if err := os.MkdirAll(filepath.Join(metaDir, "app-info"), 0o755); err != nil {
+			t.Fatalf("MkdirAll() error: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(metaDir, "app-info", "en-US.json"), []byte(`{"name":"Local edit"}`), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/v1/apps/123456789/appStoreVersions":
+				fmt.Fprint(w, `{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{}}`)
+			case "/v1/apps/123456789/appInfos":
+				fmt.Fprint(w, `{"data":[{"type":"appInfos","id":"ai-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`)
+			case "/v1/appInfos/ai-1/appInfoLocalizations":
+				fmt.Fprint(w, `{"data":[{"type":"appInfoLocalizations","id":"ail-1","attributes":{"locale":"en-US","name":"Remote Name"}}],"links":{}}`)
+			case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+				fmt.Fprint(w, `{"data":[{"type":"appStoreVersionLocalizations","id":"vl-1","attributes":{"locale":"en-US","description":"Desc"}}],"links":{}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		useOutcomeTestClient(t, server.URL)
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", metaDir}, "7.14.0"); code != ExitUsage {
+				t.Fatalf("exit code = %d, want %d", code, ExitUsage)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "refusing to overwrite") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitUsage, telemetry.OutcomeUsageError, shared.DiagnosticStateNotReady, "")
+	})
+}
+
+func TestRunTelemetryClassificationWebFailures(t *testing.T) {
+	t.Run("web apps availability create conflict", func(t *testing.T) {
+		installWebOutcomeSession(t, func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/iris/v1/apps/app-1/appAvailabilityV2":
+				fmt.Fprint(w, `{"data":{"type":"appAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":false}}}`)
+			case "/iris/v2/appAvailabilities/avail-1/territoryAvailabilities":
+				fmt.Fprint(w, `{"data":[{"type":"territoryAvailabilities","id":"ta-1","attributes":{"available":true},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{"self":"https://appstoreconnect.apple.com/iris/v2/appAvailabilities/avail-1/territoryAvailabilities"}}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"web", "apps", "availability", "create", "--app", "app-1", "--territory", "USA", "--available-in-new-territories", "false"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "app availability already exists") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceConflict, "")
+	})
+
+	t.Run("web review drafts delete without draft", func(t *testing.T) {
+		installWebOutcomeSession(t, func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch req.URL.Path {
+			case "/iris/v1/apps/app-1/resolutionCenterThreads":
+				fmt.Fprint(w, `{"data":[{"id":"thread-1","type":"resolutionCenterThreads","attributes":{"canDeveloperAddNote":false}}]}`)
+			case "/iris/v1/resolutionCenterThreads/thread-1/resolutionCenterDraftMessage":
+				fmt.Fprint(w, `{"data":null}`)
+			default:
+				t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"web", "review", "drafts", "delete", "--app", "app-1", "--thread-id", "thread-1", "--confirm"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "has no unsent draft") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")
+	})
+
+	t.Run("web business agreements accept missing legal entity", func(t *testing.T) {
+		installWebOutcomeSession(t, func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":{"agreements":[{"contractId":"","contractDisplayName":"Paid Applications","configId":"config-old","configIsLatestVersion":false,"availableNewContractConfigId":"config-new","isInEffect":true,"applicableActions":{"view":["ITC.ATB.Agmnt.Action.view.AgreeToTerms"]}}]}}`)
+		})
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"web", "business", "agreements", "accept", "--contract-config-id", "config-new", "--confirm"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "has no assigned legal entity") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")
+	})
+
+	t.Run("web business agreements accept non-outstanding config id", func(t *testing.T) {
+		installWebOutcomeSession(t, func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"data":{"agreements":[{"contractId":"contract-1","contractDisplayName":"Paid Applications","configId":"config-old","configIsLatestVersion":false,"availableNewContractConfigId":"other-config","isInEffect":true}]}}`)
+		})
+		gotExit, gotContext := captureOutcomeTelemetry(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"web", "business", "agreements", "accept", "--contract-config-id", "config-new", "--confirm"}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if stdout != "" || !strings.Contains(stderr, "not an outstanding configuration") {
+			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--contract-config-id")
+	})
+}

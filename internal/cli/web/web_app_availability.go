@@ -116,7 +116,11 @@ Examples:
 				return withWebAuthHint(err, "web apps availability create")
 			}
 			if existing != nil {
-				return fmt.Errorf("web apps availability create failed: app availability already exists for app %q", resolvedAppID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web apps availability create failed: app availability already exists for app %q", resolvedAppID)),
+					shared.DiagnosticResourceConflict,
+					"",
+				)
 			}
 
 			createAttrs := webcore.AppAvailabilityCreateAttributes{

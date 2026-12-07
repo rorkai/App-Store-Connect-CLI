@@ -100,7 +100,7 @@ Examples:
 
 			result, err := validateScreenshotAssets(d, pathValue, displayType)
 			if err != nil {
-				return fmt.Errorf("screenshots validate: %w", err)
+				return fmt.Errorf("screenshots validate: %w", ClassifyMediaInputError(err, "--path"))
 			}
 
 			if err := d.PrintOutputWithRenderers(

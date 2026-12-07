@@ -141,7 +141,7 @@ func planLocalizations(ctx context.Context, c *asc.Client, kind, key string, id 
 				fallthrough
 			case "PREPARE_FOR_SUBMISSION", "REJECTED", "DEVELOPER_REJECTED":
 				if versionID != "" {
-					return nil, fmt.Errorf("%s %s has multiple active versions", kind, key)
+					return nil, catalogDomainError(shared.DiagnosticStateNotReady, "%s %s has multiple active versions", kind, key)
 				}
 				versionID = v.ID
 			case "APPROVED":
@@ -152,7 +152,7 @@ func planLocalizations(ctx context.Context, c *asc.Client, kind, key string, id 
 			case "REPLACED_WITH_NEW_VERSION":
 				continue
 			default:
-				return nil, fmt.Errorf("%s %s version %s is %s; wait for an editable version", kind, key, v.ID, v.Attributes.State)
+				return nil, catalogDomainError(shared.DiagnosticStateNotReady, "%s %s version %s is %s; wait for an editable version", kind, key, v.ID, v.Attributes.State)
 			}
 		}
 		readID := versionID
@@ -233,7 +233,7 @@ func planLocalizations(ctx context.Context, c *asc.Client, kind, key string, id 
 			}
 		}
 		if pendingState != "" && op.item.Action != "noop" {
-			return nil, fmt.Errorf("%s %s version %s is %s; wait for an editable version", kind, key, versionID, pendingState)
+			return nil, catalogDomainError(shared.DiagnosticStateNotReady, "%s %s version %s is %s; wait for an editable version", kind, key, versionID, pendingState)
 		}
 		op.write = func(ctx context.Context) (string, error) {
 			localID := old.ID

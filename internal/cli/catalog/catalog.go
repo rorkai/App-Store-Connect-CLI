@@ -207,7 +207,11 @@ No product or group is deleted.`,
 			if useSavedPlan {
 				canonical, err := buildSavedCatalogPlan(appID, manifestHash, remote, ops)
 				if err != nil {
-					return d.UsageError("catalog: " + err.Error())
+					usageErr := d.UsageError("catalog: " + err.Error())
+					if diagnostic, ok := shared.DiagnosticFromError(err); ok {
+						return shared.WithDiagnostic(usageErr, diagnostic.Code, diagnostic.Parameter)
+					}
+					return usageErr
 				}
 				if mode == "apply" {
 					if !bytes.Equal(canonical, approved) {
@@ -376,17 +380,17 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 			var matches []asc.Resource[asc.SubscriptionGroupAttributes]
 			for _, r := range remoteGroups {
 				if g.ID != "" && r.ID != g.ID && r.Attributes.ReferenceName == g.ReferenceName {
-					return nil, fmt.Errorf("group name %q already belongs to %s", g.ReferenceName, r.ID)
+					return nil, catalogDomainError(shared.DiagnosticResourceConflict, "group name %q already belongs to %s", g.ReferenceName, r.ID)
 				}
 				if (g.ID != "" && r.ID == g.ID) || (g.ID == "" && r.Attributes.ReferenceName == g.ReferenceName) {
 					matches = append(matches, r)
 				}
 			}
 			if len(matches) > 1 {
-				return nil, fmt.Errorf("ambiguous group %q; specify id", g.ReferenceName)
+				return nil, catalogDomainError(shared.DiagnosticResourceConflict, "ambiguous group %q; specify id", g.ReferenceName)
 			}
 			if g.ID != "" && len(matches) == 0 {
-				return nil, fmt.Errorf("group %s does not belong to app %s", g.ID, appID)
+				return nil, catalogDomainError(shared.DiagnosticInvalidInput, "group %s does not belong to app %s", g.ID, appID)
 			}
 			id := new(string)
 			groupRefs[g.ReferenceName] = id
@@ -402,7 +406,7 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 			if len(matches) == 1 {
 				r := matches[0]
 				if resolvedGroups[r.ID] {
-					return nil, fmt.Errorf("group %s is targeted more than once", r.ID)
+					return nil, catalogDomainError(shared.DiagnosticConflictingInput, "group %s is targeted more than once", r.ID)
 				}
 				resolvedGroups[r.ID] = true
 				*id = r.ID
@@ -436,7 +440,7 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 			}
 			for _, s := range m.Subscriptions {
 				if r.Attributes.ProductID == s.ProductID {
-					return nil, fmt.Errorf("productId %q already belongs to an in-app purchase", s.ProductID)
+					return nil, catalogDomainError(shared.DiagnosticResourceConflict, "productId %q already belongs to an in-app purchase", s.ProductID)
 				}
 			}
 		}
@@ -448,7 +452,7 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 				}
 			}
 			if len(matches) > 1 {
-				return nil, fmt.Errorf("ambiguous productId %q", p.ProductID)
+				return nil, catalogDomainError(shared.DiagnosticResourceConflict, "ambiguous productId %q", p.ProductID)
 			}
 			id := new(string)
 			productRefs[p.ProductID] = id
@@ -470,7 +474,7 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 				r := matches[0]
 				*id = r.ID
 				if r.Attributes.InAppPurchaseType != p.Type {
-					return nil, fmt.Errorf("productId %q has immutable type %s, requested %s", p.ProductID, r.Attributes.InAppPurchaseType, p.Type)
+					return nil, catalogDomainError(shared.DiagnosticResourceConflict, "productId %q has immutable type %s, requested %s", p.ProductID, r.Attributes.InAppPurchaseType, p.Type)
 				}
 				op.item.ID = r.ID
 				op.item.Action = "update"
@@ -526,6 +530,10 @@ func plan(ctx context.Context, c *asc.Client, appID string, m manifest, today st
 	}
 	ops = append(ops, availabilityOps...)
 	return ops, nil
+}
+
+func catalogDomainError(code shared.DiagnosticCode, format string, args ...any) error {
+	return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf(format, args...)), code, "")
 }
 
 func validateJSON(d *json.Decoder, typ reflect.Type) error {

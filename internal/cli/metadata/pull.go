@@ -409,7 +409,11 @@ func ensureNoExistingPullTargets(d *shared.Deps, plans []WritePlan, differingAss
 		noun, strings.Join(differing, ", "),
 	)
 	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
-	return shared.NewReportedUsageError(shared.UsageErrorOther, message)
+	return shared.WithDiagnostic(
+		shared.NewReportedUsageError(shared.UsageErrorOther, message),
+		shared.DiagnosticStateNotReady,
+		"",
+	)
 }
 
 // sameJSONValues reports whether a and b decode to the same JSON value,

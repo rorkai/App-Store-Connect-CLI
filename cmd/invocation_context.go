@@ -916,10 +916,36 @@ func failureParameterFromError(err error) string {
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
 		return diagnostic.Parameter
 	}
-	for _, field := range strings.Fields(err.Error()) {
-		candidate := strings.Trim(field, "`'\"(),:;.")
-		if strings.HasPrefix(candidate, "--") {
-			return candidate
+	primary, _, _ := strings.Cut(err.Error(), "\n")
+	if beforeHint, _, hasHint := strings.Cut(primary, "Hint:"); hasHint {
+		primary = beforeHint
+	}
+	for _, clause := range strings.Split(primary, ";") {
+		fields := strings.Fields(clause)
+		inBackticks := false
+		for i, field := range fields {
+			if inBackticks {
+				if strings.Contains(field, "`") {
+					inBackticks = false
+				}
+				continue
+			}
+			if strings.HasPrefix(field, "`") && strings.Count(field, "`")%2 == 1 {
+				inBackticks = true
+				continue
+			}
+			// Flags following an `asc <subcommand>` example belong to the suggested command, not the failing invocation.
+			if strings.Trim(field, "`'\"(),:;") == "asc" && i+1 < len(fields) && !strings.HasPrefix(fields[i+1], "-") {
+				break
+			}
+			// Flags after "rerun with" suggest how to recover rather than naming the failing parameter.
+			if strings.EqualFold(strings.Trim(field, "`'\"(),:;."), "rerun") && i+1 < len(fields) && strings.EqualFold(fields[i+1], "with") {
+				break
+			}
+			candidate := strings.Trim(field, "`'\"(),:;.")
+			if strings.HasPrefix(candidate, "--") {
+				return candidate
+			}
 		}
 	}
 	return ""

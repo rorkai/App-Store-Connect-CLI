@@ -279,7 +279,7 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 		return priceSchedulePPPOutcome{}, fmt.Errorf("fetch current prices: %w", err)
 	}
 	if len(current) == 0 {
-		return priceSchedulePPPOutcome{}, fmt.Errorf("no current prices; set a price schedule first")
+		return priceSchedulePPPOutcome{}, WithDiagnostic(NewValidationError(fmt.Errorf("no current prices; set a price schedule first")), DiagnosticStateNotReady, "")
 	}
 	currentByTerritory := make(map[string]ResolvedPriceRow, len(current)+1)
 	for _, row := range current {
@@ -287,7 +287,7 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 			if effective, ok := pppPriceAt(snapshot.Prices, row.Territory, run.effectiveAt); ok {
 				row = effective
 			} else {
-				return priceSchedulePPPOutcome{}, fmt.Errorf("no effective price for %s at requested date", row.Territory)
+				return priceSchedulePPPOutcome{}, WithDiagnostic(NewValidationError(fmt.Errorf("no effective price for %s at requested date", row.Territory)), DiagnosticStateNotReady, "")
 			}
 		}
 		currentByTerritory[strings.ToUpper(strings.TrimSpace(row.Territory))] = row
@@ -318,7 +318,7 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 	}
 	baseResolution, err := ResolvePriceLadderPoint(ladders[run.baseTerritory], run.basePrice, PriceRoundingExact)
 	if err != nil {
-		return priceSchedulePPPOutcome{}, fmt.Errorf("--base-price %s in %s: %w", FormatExactPriceDecimal(run.basePrice), run.baseTerritory, err)
+		return priceSchedulePPPOutcome{}, WithDiagnostic(NewValidationError(fmt.Errorf("--base-price %s in %s: %w", FormatExactPriceDecimal(run.basePrice), run.baseTerritory, err)), DiagnosticInvalidInput, "--base-price")
 	}
 
 	fmt.Fprintln(stderr, "Fetching equalized prices for all territories...")
@@ -403,7 +403,7 @@ func runPriceSchedulePPP(ctx context.Context, stderr io.Writer, surface PriceSch
 			return priceSchedulePPPOutcome{}, fmt.Errorf("pre-write schedule read: %w", err)
 		}
 		if !samePPPSnapshot(snapshot, fresh, key, run.now) {
-			return priceSchedulePPPOutcome{}, fmt.Errorf("price schedule changed during planning; no changes were applied")
+			return priceSchedulePPPOutcome{}, WithDiagnostic(NewValidationError(fmt.Errorf("price schedule changed during planning; no changes were applied")), DiagnosticResourceConflict, "")
 		}
 	}
 	fmt.Fprintf(stderr, "Replacing the price schedule with %d manual prices...\n", len(prices))

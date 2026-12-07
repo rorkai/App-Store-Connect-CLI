@@ -887,3 +887,39 @@ func TestRuntimeFailureContextNamesAppStoreConnectRequestThatGotNoAnswer(t *test
 		})
 	}
 }
+
+func TestFailureParameterFromErrorIgnoresHintCommandFlags(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "retains direct flag failure",
+			err:  shared.NewReportedUsageError(shared.UsageErrorInvalidValue, "invalid value for --territory"),
+			want: "--territory",
+		},
+		{
+			name: "ignores backticked command flag",
+			err:  fmt.Errorf("refusing to overwrite target: Push local edits first with `asc metadata push`, or rerun with --force to replace"),
+			want: "",
+		},
+		{
+			name: "ignores command example after create with",
+			err:  fmt.Errorf("saved plans require resolved targets; create an editable version with asc subscriptions groups versions create --group-id GROUP_ID"),
+			want: "",
+		},
+		{
+			name: "keeps explicit parameter from diagnostic",
+			err:  shared.WithDiagnostic(fmt.Errorf("failed after Hint: rerun with --force"), shared.DiagnosticInvalidInput, "--base-price"),
+			want: "--base-price",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := failureParameterFromError(test.err); got != test.want {
+				t.Fatalf("failureParameterFromError() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
