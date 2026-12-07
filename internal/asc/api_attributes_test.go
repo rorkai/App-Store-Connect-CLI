@@ -3,10 +3,12 @@ package asc
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -191,5 +193,149 @@ func TestWriteRequestsDoNotEchoAppleResponseAttributes(t *testing.T) {
 				t.Fatalf("request error: %v", err)
 			}
 		})
+	}
+}
+
+func TestAPIAttributesEscapedKeysAndMutations(t *testing.T) {
+	t.Run("escaped unmodeled secret key is redacted", func(t *testing.T) {
+		const sentinel = "asc-red-sentinel-escaped-secret-9a3f"
+		var attrs BuildAttributes
+		apple := `{"version":"42","access\u0054oken":"` + sentinel + `"}`
+		if err := json.Unmarshal([]byte(apple), &attrs); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		output, err := json.Marshal(attrs)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if strings.Contains(string(output), sentinel) {
+			t.Fatalf("escaped unmodeled secret leaked: %s", output)
+		}
+		if !strings.Contains(string(output), `"accessToken":"`+RedactedValuePlaceholder+`"`) {
+			t.Fatalf("expected redacted accessToken, got %s", output)
+		}
+	})
+
+	t.Run("escaped folded key is dropped on redaction", func(t *testing.T) {
+		const sentinel = "asc-red-sentinel-escaped-folded-4b2c"
+		var resp AppStoreReviewDetailResponse
+		body := `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountName":null,"Demo\u0041ccountPassword":"` + sentinel + `"}}}`
+		if err := json.Unmarshal([]byte(body), &resp); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		output, err := json.Marshal(RedactAppStoreReviewDetailResponse(&resp))
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if strings.Contains(string(output), sentinel) || strings.Contains(string(output), "DemoAccountPassword") {
+			t.Fatalf("escaped folded password leaked: %s", output)
+		}
+		if !strings.Contains(string(output), `"demoAccountPassword":"`+RedactedValuePlaceholder+`"`) {
+			t.Fatalf("expected redacted demoAccountPassword, got %s", output)
+		}
+	})
+
+	t.Run("unicode EqualFold key is dropped on redaction", func(t *testing.T) {
+		const sentinel = "asc-red-sentinel-unicode-fold-8d1e"
+		var resp AppStoreReviewDetailResponse
+		body := `{"data":{"type":"appStoreReviewDetails","id":"detail-1","attributes":{"demoAccountName":null,"demoAccountPa\u017f\u017fword":"` + sentinel + `"}}}`
+		if err := json.Unmarshal([]byte(body), &resp); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		output, err := json.Marshal(RedactAppStoreReviewDetailResponse(&resp))
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if strings.Contains(string(output), sentinel) || strings.Contains(string(output), "\u017f") {
+			t.Fatalf("unicode folded password leaked: %s", output)
+		}
+		if !strings.Contains(string(output), `"demoAccountPassword":"`+RedactedValuePlaceholder+`"`) {
+			t.Fatalf("expected redacted demoAccountPassword, got %s", output)
+		}
+	})
+
+	t.Run("clearing a modeled field omits it on marshal", func(t *testing.T) {
+		var attrs AppStoreVersionLocalizationAttributes
+		apple := `{"locale":"en-US","whatsNew":"Old notes","marketingUrl":null,"unmodeled":1}`
+		if err := json.Unmarshal([]byte(apple), &attrs); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		attrs.WhatsNew = ""
+		output, err := json.Marshal(attrs)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(output, &got); err != nil {
+			t.Fatalf("unmarshal output: %v", err)
+		}
+		if _, present := got["whatsNew"]; present {
+			t.Fatalf("expected cleared whatsNew to be omitted, got %s", output)
+		}
+		if got["unmodeled"] != float64(1) {
+			t.Fatalf("expected unmodeled field preserved, got %s", output)
+		}
+	})
+
+	t.Run("concurrent marshal is race-free", func(t *testing.T) {
+		var attrs BuildAttributes
+		apple := `{"version":"42","uploadedDate":"2026-10-01T00:00:00Z","expired":false,"unmodeled":1}`
+		if err := json.Unmarshal([]byte(apple), &attrs); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				for range 25 {
+					if _, err := json.Marshal(attrs); err != nil {
+						t.Errorf("marshal: %v", err)
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
+	})
+}
+
+func makeBuildsResponseJSON200() []byte {
+	var b strings.Builder
+	b.WriteString(`{"data":[`)
+	for i := range 200 {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"type":"builds","id":"build-%d","attributes":{"version":"%d","uploadedDate":"2026-10-01T00:00:00Z","expirationDate":"2027-01-01T00:00:00Z","processingState":"VALID","minOsVersion":"17.0","expired":false,"usesNonExemptEncryption":null}}`, i, i+1)
+	}
+	b.WriteString(`],"links":{"self":"https://api.appstoreconnect.apple.com/v1/builds"}}`)
+	return []byte(b.String())
+}
+
+func BenchmarkAPIAttributesDecode200(b *testing.B) {
+	payload := makeBuildsResponseJSON200()
+	b.ReportAllocs()
+	b.SetBytes(int64(len(payload)))
+	b.ResetTimer()
+	for b.Loop() {
+		var resp BuildsResponse
+		if err := json.Unmarshal(payload, &resp); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkAPIAttributesMarshal200(b *testing.B) {
+	payload := makeBuildsResponseJSON200()
+	var resp BuildsResponse
+	if err := json.Unmarshal(payload, &resp); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.SetBytes(int64(len(payload)))
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := json.Marshal(&resp); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
