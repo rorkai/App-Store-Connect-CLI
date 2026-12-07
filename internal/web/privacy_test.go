@@ -462,3 +462,76 @@ func TestCreateAppDataUsageRejectsMissingDataProtection(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestNormalizeNextPath(t *testing.T) {
+	const baseURL = "https://appstoreconnect.apple.com/iris/v1"
+
+	tests := []struct {
+		name     string
+		nextLink string
+		want     string
+		wantErr  string
+	}{
+		{
+			name:     "valid absolute same-origin with base path",
+			nextLink: "https://appstoreconnect.apple.com/iris/v1/apps?cursor=2",
+			want:     "/apps?cursor=2",
+		},
+		{
+			name:     "valid relative path",
+			nextLink: "/apps?cursor=2",
+			want:     "/apps?cursor=2",
+		},
+		{
+			name:     "preserves sibling prefix path outside base path segment",
+			nextLink: "/iris/v1-other/apps?cursor=2",
+			want:     "/iris/v1-other/apps?cursor=2",
+		},
+		{
+			name:     "rejects protocol-relative host",
+			nextLink: "//evil.example/iris/v1/apps",
+			wantErr:  "next link must not specify a host without a scheme",
+		},
+		{
+			name:     "rejects cross-origin absolute url",
+			nextLink: "https://evil.example/iris/v1/apps",
+			wantErr:  "does not match client host",
+		},
+		{
+			name:     "rejects userinfo",
+			nextLink: "https://user:pass@appstoreconnect.apple.com/iris/v1/apps",
+			wantErr:  "next link must not contain userinfo",
+		},
+		{
+			name:     "rejects fragment",
+			nextLink: "https://appstoreconnect.apple.com/iris/v1/apps#frag",
+			wantErr:  "next link must not contain a fragment",
+		},
+		{
+			name:     "rejects empty trailing fragment",
+			nextLink: "/apps#",
+			wantErr:  "next link must not contain a fragment",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := normalizeNextPath(tc.nextLink, baseURL)
+			if tc.wantErr != "" {
+				if err == nil {
+					t.Fatalf("normalizeNextPath(%q) = %q, want error containing %q", tc.nextLink, got, tc.wantErr)
+				}
+				if !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("normalizeNextPath(%q) error = %q, want substring %q", tc.nextLink, err.Error(), tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("normalizeNextPath(%q) unexpected error: %v", tc.nextLink, err)
+			}
+			if got != tc.want {
+				t.Fatalf("normalizeNextPath(%q) = %q, want %q", tc.nextLink, got, tc.want)
+			}
+		})
+	}
+}

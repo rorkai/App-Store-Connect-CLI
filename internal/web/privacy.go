@@ -164,6 +164,12 @@ func normalizeNextPath(nextLink, baseURL string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("invalid next link: %w", err)
 	}
+	if strings.Contains(nextLink, "#") {
+		return "", fmt.Errorf("next link must not contain a fragment")
+	}
+	if nextURL.User != nil {
+		return "", fmt.Errorf("next link must not contain userinfo")
+	}
 
 	var nextPath string
 	if nextURL.IsAbs() {
@@ -172,6 +178,9 @@ func normalizeNextPath(nextLink, baseURL string) (string, error) {
 		}
 		nextPath = nextURL.EscapedPath()
 	} else {
+		if nextURL.Host != "" {
+			return "", fmt.Errorf("next link must not specify a host without a scheme")
+		}
 		nextPath = nextURL.EscapedPath()
 		if nextPath == "" {
 			nextPath = "/"
@@ -179,7 +188,7 @@ func normalizeNextPath(nextLink, baseURL string) (string, error) {
 	}
 
 	basePath := strings.TrimSuffix(baseURLParsed.EscapedPath(), "/")
-	if basePath != "" && strings.HasPrefix(nextPath, basePath) {
+	if basePath != "" && (nextPath == basePath || strings.HasPrefix(nextPath, basePath+"/")) {
 		nextPath = strings.TrimPrefix(nextPath, basePath)
 	}
 	if nextPath == "" {
