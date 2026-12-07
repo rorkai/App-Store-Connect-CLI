@@ -425,7 +425,7 @@ func writeCallerFlags(suggestion, safeSuggestion *strings.Builder, flags *flag.F
 			value = args[start+1]
 		}
 		quoted, ok := shared.ShellQuote(value)
-		if !ok || value == "" {
+		if !ok || value == "" || isSecretFlagName(name) {
 			quoted = filterFlagPlaceholder(name)
 		}
 		suggestion.WriteString(" --" + name + " " + quoted)
@@ -574,6 +574,17 @@ func isExactFilterValue(value string) bool {
 }
 
 // filterFlagPlaceholder names the value a flag takes, as in `--app APP_ID`.
+// isSecretFlagName reports a flag whose value must not be echoed back in a
+// suggestion, which agents and CI logs keep.
+func isSecretFlagName(name string) bool {
+	for _, part := range []string{"password", "secret", "token", "private-key", "api-key", "key-json"} {
+		if strings.Contains(name, part) {
+			return true
+		}
+	}
+	return false
+}
+
 func filterFlagPlaceholder(name string) string {
 	if name == "app" {
 		return "APP_ID"
