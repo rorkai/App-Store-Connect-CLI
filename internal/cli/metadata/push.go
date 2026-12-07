@@ -1900,11 +1900,10 @@ func writeMetadataPushFailureArtifact(d *shared.Deps, result PushPlanResult, com
 		"metadata-"+command,
 		fmt.Sprintf("failures-%d.json", d.Now().UTC().UnixNano()),
 	)
-	workingDir, err := d.Abs(".")
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	if err := writeFileInRoot(workingDir, path, data); err != nil {
+	if err := writeFileNoFollow(path, data); err != nil {
 		return "", err
 	}
 	return path, nil

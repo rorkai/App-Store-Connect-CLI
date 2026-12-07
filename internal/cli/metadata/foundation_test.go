@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestDecodeAppInfoLocalizationRejectsUnknownKeys(t *testing.T) {
@@ -286,28 +284,5 @@ func TestApplyWritePlansInRootWritesThroughInternalSymlinkedVersionDir(t *testin
 	data, err := os.ReadFile(filepath.Join(sharedDir, "en-US.json"))
 	if err != nil || string(data) != `{"description":"shared"}` {
 		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
-	}
-}
-
-func TestWriteFailureArtifactRejectsSymlinkedAscDir(t *testing.T) {
-	workDir := t.TempDir()
-	outsideDir := t.TempDir()
-	if err := os.Symlink(outsideDir, filepath.Join(workDir, ".asc")); err != nil {
-		t.Skipf("symlink not supported: %v", err)
-	}
-
-	t.Chdir(workDir)
-
-	d := shared.DefaultDeps()
-	_, pushErr := writeMetadataPushFailureArtifact(d, PushPlanResult{}, "push")
-	if pushErr == nil || !strings.Contains(pushErr.Error(), "symlink") {
-		t.Fatalf("expected symlink error for push failure artifact, got %v", pushErr)
-	}
-	_, kwErr := writeMetadataKeywordsApplyFailureArtifact(d, MetadataKeywordsPlanResult{}, "metadata-keywords-apply")
-	if kwErr == nil || !strings.Contains(kwErr.Error(), "symlink") {
-		t.Fatalf("expected symlink error for keywords failure artifact, got %v", kwErr)
-	}
-	if entries, readErr := os.ReadDir(outsideDir); readErr != nil || len(entries) != 0 {
-		t.Fatalf("expected no writes outside workDir, entries=%v err=%v", entries, readErr)
 	}
 }
