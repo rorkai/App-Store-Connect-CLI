@@ -336,7 +336,7 @@ Examples:
 			if scope.Zone == cloudkitcore.DefaultZone {
 				return d.UsageError("--zone must name a custom zone: Apple keeps no change history for _defaultZone")
 			}
-			if wasFlagSet(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
+			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
 				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
@@ -754,7 +754,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if backend.Name() != asc.CloudKitBackendWebServices && wasFlagSet(fs, "batch-size") {
+			if backend.Name() != asc.CloudKitBackendWebServices && shared.FlagProvided(fs, "batch-size") {
 				return d.UsageError("--batch-size applies only to Web Services with a server-to-server key; a user token writes one record per request")
 			}
 			result, upsertErr := backend.UpsertRecords(ctx, scope, cloudkitcore.UpsertRequest{
@@ -890,12 +890,6 @@ Examples:
 			return confirmRequired(d, plan, *dryRun, "delete records")
 		},
 	}
-}
-
-func wasFlagSet(fs *flag.FlagSet, name string) bool {
-	set := false
-	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
-	return set
 }
 
 // readRecordsFile reads a records file through rootfs, refusing symlinks,

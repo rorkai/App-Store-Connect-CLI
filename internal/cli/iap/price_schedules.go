@@ -258,7 +258,7 @@ same command with --confirm to apply it.`,
 			priceValue := strings.TrimSpace(*price)
 			pricesValue := strings.TrimSpace(*prices)
 
-			if flagSet(fs, "tier") && tierValue <= 0 {
+			if shared.FlagProvided(fs, "tier") && tierValue <= 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --tier must be a positive integer")
 				return flag.ErrHelp
 			}

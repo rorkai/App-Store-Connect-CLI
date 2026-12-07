@@ -330,22 +330,9 @@ func bindOwnerIDFlagIfMissing(fs *flag.FlagSet, name, resourceType, usage string
 	shared.BindResourceIDFlag(fs, name, strings.TrimSpace(resourceType), usage)
 }
 
-func flagWasSet(fs *flag.FlagSet, name string) bool {
-	if fs == nil || strings.TrimSpace(name) == "" {
-		return false
-	}
-	found := false
-	fs.Visit(func(parsed *flag.Flag) {
-		if parsed.Name == name {
-			found = true
-		}
-	})
-	return found
-}
-
 func validateExplicitPromotedPurchaseFields(fs *flag.FlagSet) error {
 	for _, name := range []string{"iap-fields", "subscription-fields"} {
-		if flagWasSet(fs, name) && strings.TrimSpace(stringFlagValue(fs, name)) == "" {
+		if shared.FlagProvided(fs, name) && strings.TrimSpace(stringFlagValue(fs, name)) == "" {
 			return fmt.Errorf("--%s must not be empty", name)
 		}
 	}

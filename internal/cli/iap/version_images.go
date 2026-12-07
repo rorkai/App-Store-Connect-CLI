@@ -169,7 +169,7 @@ func newIAPVersionImagesUpdateCommand(d *shared.Deps) *ffcli.Command {
 			if value == "" {
 				return d.RequiredFlag("--image-id")
 			}
-			if !flagSet(fs, "uploaded") {
+			if !shared.FlagProvided(fs, "uploaded") {
 				return d.RequiredFlag("--uploaded")
 			}
 			uploadedValue, err := strconv.ParseBool(strings.TrimSpace(*uploaded))

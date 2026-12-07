@@ -203,16 +203,6 @@ func newIAPVersionLocalizationsViewCommand(d *shared.Deps) *ffcli.Command {
 	})
 }
 
-func flagSet(fs *flag.FlagSet, name string) bool {
-	found := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			found = true
-		}
-	})
-	return found
-}
-
 func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("versions localizations update", flag.ExitOnError)
 	id := shared.BindResourceIDFlag(fs, "localization-id", "inAppPurchaseLocalizations", "Localization ID")
@@ -229,7 +219,7 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 			if value == "" {
 				return d.RequiredFlag("--localization-id")
 			}
-			nameSet, descriptionSet := flagSet(fs, "name"), flagSet(fs, "description")
+			nameSet, descriptionSet := shared.FlagProvided(fs, "name"), shared.FlagProvided(fs, "description")
 			if nameSet && *clearName {
 				return d.UsageError("iap versions localizations update: --name and --clear-name are mutually exclusive")
 			}

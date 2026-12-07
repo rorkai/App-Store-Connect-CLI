@@ -53,7 +53,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if wasFlagSet(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
+			if shared.FlagProvided(fs, "limit") && (*limit < 1 || *limit > cloudkitcore.MaxBatchSize) {
 				return d.UsageErrorf("--limit must be between 1 and %d", cloudkitcore.MaxBatchSize)
 			}
 			client, err := userTokenClient(d)
