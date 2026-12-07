@@ -23,7 +23,25 @@ func TestGameCenterPublicCreateContracts(t *testing.T) {
 		resourceType string
 		wantBody     string
 		wantRequests int
+		wantStderr   string
 	}{
+		{
+			name:         "group without reference name warns",
+			args:         []string{"game-center", "groups", "create"},
+			postPath:     "/v1/gameCenterGroups",
+			resourceType: "gameCenterGroups",
+			wantBody:     `{"data":{"type":"gameCenterGroups"}}`,
+			wantRequests: 1,
+			wantStderr:   "Warning: creating a Game Center group without --reference-name is deprecated; --reference-name will be required in a future release.\n",
+		},
+		{
+			name:         "group with reference name",
+			args:         []string{"game-center", "groups", "create", "--reference-name", "Group 1"},
+			postPath:     "/v1/gameCenterGroups",
+			resourceType: "gameCenterGroups",
+			wantBody:     `{"data":{"type":"gameCenterGroups","attributes":{"referenceName":"Group 1"}}}`,
+			wantRequests: 1,
+		},
 		{
 			name:         "achievement v1",
 			args:         []string{"game-center", "achievements", "create", "--app", "APP_ID", "--reference-name", "First Win", "--vendor-id", "com.example.firstwin", "--points", "10"},
@@ -185,8 +203,8 @@ func TestGameCenterPublicCreateContracts(t *testing.T) {
 				t.Fatalf("run error: %v", err)
 			}
 
-			if stderr != "" {
-				t.Fatalf("expected empty stderr, got %q", stderr)
+			if stderr != test.wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantStderr)
 			}
 			var output struct {
 				Data struct {
