@@ -68,10 +68,25 @@ func TestAppInfoSetBatchValidationErrors(t *testing.T) {
 			},
 			wantErr: "--from-dir cannot be used with inline update flags",
 		},
+		{
+			name: "empty promotional text points to clear command",
+			args: []string{
+				"apps", "info", "edit",
+				"--app", "APP_ID",
+				"--locale", "en-US",
+				"--promotional-text", "",
+			},
+			wantErr: "--promotional-text is empty; to remove the promotional text, run: asc localizations update --version VERSION_ID --locale LOCALE --clear-promotional-text --confirm",
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			clientCalls := 0
+			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) {
+				clientCalls++
+				return nil, errors.New("client should not be created")
+			}))
 			root := RootCommand("1.2.3")
 			root.FlagSet.SetOutput(io.Discard)
 
@@ -90,6 +105,9 @@ func TestAppInfoSetBatchValidationErrors(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantErr) {
 				t.Fatalf("expected error %q, got %q", test.wantErr, stderr)
+			}
+			if clientCalls != 0 {
+				t.Fatalf("expected no client creation, got %d", clientCalls)
 			}
 		})
 	}
