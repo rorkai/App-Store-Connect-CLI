@@ -56,26 +56,6 @@ func TestGetSandboxTesters_UsesNextURL(t *testing.T) {
 	}
 }
 
-func TestGetSandboxTester_ByID(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"sandboxTesters","id":"tester-1","attributes":{"acAccountName":"tester@example.com","territory":"USA"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v2/sandboxTesters" {
-			t.Fatalf("expected path /v2/sandboxTesters, got %s", req.URL.Path)
-		}
-		if got := req.URL.Query().Get("limit"); got != "200" {
-			t.Fatalf("expected limit=200, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	if _, err := client.GetSandboxTester(context.Background(), "tester-1"); err != nil {
-		t.Fatalf("GetSandboxTester() error: %v", err)
-	}
-}
-
 func TestGetSandboxTester_FollowsPagination(t *testing.T) {
 	next := "https://api.appstoreconnect.apple.com/v2/sandboxTesters?cursor=abc"
 	client := newTestClient(

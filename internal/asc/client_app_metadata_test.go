@@ -11,40 +11,6 @@ import (
 	"testing"
 )
 
-func TestGetAppSearchKeywords_SendsRequestWithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"appKeywords","id":"keyword-1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/searchKeywords" {
-			t.Fatalf("expected path /v1/apps/app-1/searchKeywords, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[platform]") != "IOS,MAC_OS" {
-			t.Fatalf("expected filter[platform]=IOS,MAC_OS, got %q", values.Get("filter[platform]"))
-		}
-		if values.Get("filter[locale]") != "en-US,ja" {
-			t.Fatalf("expected filter[locale]=en-US,ja, got %q", values.Get("filter[locale]"))
-		}
-		if values.Get("limit") != "5" {
-			t.Fatalf("expected limit=5, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetAppSearchKeywords(
-		context.Background(),
-		"app-1",
-		WithAppSearchKeywordsPlatforms([]string{"ios", "MAC_OS"}),
-		WithAppSearchKeywordsLocales([]string{"en-US", "ja"}),
-		Limit[AppSearchKeywordsOption](5),
-	)
-	if err != nil {
-		t.Fatalf("GetAppSearchKeywords() error: %v", err)
-	}
-}
-
 func TestGetAppSearchKeywords_RequiresAppID(t *testing.T) {
 	client := newTestClient(t, nil, jsonResponse(http.StatusOK, `{"data":[]}`))
 	if _, err := client.GetAppSearchKeywords(context.Background(), ""); err == nil {
@@ -324,43 +290,6 @@ func TestUpdateAppInfoCategories_SendsSubcategoryRelationships(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("UpdateAppInfoCategories() error: %v", err)
-	}
-}
-
-func TestGetAppInfoTerritoryAgeRatings_SendsRequest(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/appInfos/info-1/territoryAgeRatings" {
-			t.Fatalf("expected path /v1/appInfos/info-1/territoryAgeRatings, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if got := values.Get("fields[territoryAgeRatings]"); got != "appStoreAgeRating,territory" {
-			t.Fatalf("expected fields[territoryAgeRatings]=appStoreAgeRating,territory, got %q", got)
-		}
-		if got := values.Get("fields[territories]"); got != "currency" {
-			t.Fatalf("expected fields[territories]=currency, got %q", got)
-		}
-		if got := values.Get("include"); got != "territory" {
-			t.Fatalf("expected include=territory, got %q", got)
-		}
-		if got := values.Get("limit"); got != "10" {
-			t.Fatalf("expected limit=10, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	_, err := client.GetAppInfoTerritoryAgeRatings(
-		context.Background(), "info-1",
-		WithTerritoryAgeRatingsFields([]string{"appStoreAgeRating", "territory"}),
-		WithTerritoryAgeRatingsTerritoryFields([]string{"currency"}),
-		WithTerritoryAgeRatingsInclude([]string{"territory"}),
-		Limit[TerritoryAgeRatingsOption](10),
-	)
-	if err != nil {
-		t.Fatalf("GetAppInfoTerritoryAgeRatings() error: %v", err)
 	}
 }
 

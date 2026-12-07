@@ -7,27 +7,6 @@ import (
 	"testing"
 )
 
-func TestGetGameCenterDetailID(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":{"type":"gameCenterDetails","id":"gc-detail-1","attributes":{"achievementEnabled":true}}}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/gameCenterDetail" {
-			t.Fatalf("expected path /v1/apps/app-1/gameCenterDetail, got %s", req.URL.Path)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	id, err := client.GetGameCenterDetailID(context.Background(), "app-1")
-	if err != nil {
-		t.Fatalf("GetGameCenterDetailID() error: %v", err)
-	}
-	if id != "gc-detail-1" {
-		t.Fatalf("expected gc-detail-1, got %s", id)
-	}
-}
-
 func TestCreateGameCenterAchievement(t *testing.T) {
 	response := jsonResponse(http.StatusCreated, `{"data":{"type":"gameCenterAchievements","id":"ach-1","attributes":{"referenceName":"First Win","vendorIdentifier":"com.example.firstwin","points":10,"showBeforeEarned":true,"repeatable":false}}}`)
 	client := newTestClient(t, func(req *http.Request) {

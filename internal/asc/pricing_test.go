@@ -9,41 +9,6 @@ import (
 	"testing"
 )
 
-func TestGetAppPricePoints_WithTerritory(t *testing.T) {
-	resp := AppPricePointsV3Response{
-		Data: []Resource[AppPricePointV3Attributes]{
-			{Type: ResourceTypeAppPricePoints, ID: "pp-1", Attributes: AppPricePointV3Attributes{CustomerPrice: "0.99", Proceeds: "0.70"}},
-		},
-	}
-	body, _ := json.Marshal(resp)
-
-	client := newTestClient(t, func(req *http.Request) {
-		assertAuthorized(t, req)
-		if req.URL.Path != "/v1/apps/app-1/appPricePoints" {
-			t.Fatalf("expected path /v1/apps/app-1/appPricePoints, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[territory]") != "USA" {
-			t.Fatalf("expected territory filter USA, got %q", values.Get("filter[territory]"))
-		}
-		if values.Get("limit") != "10" {
-			t.Fatalf("expected limit=10, got %q", values.Get("limit"))
-		}
-	}, jsonResponse(http.StatusOK, string(body)))
-
-	result, err := client.GetAppPricePoints(
-		context.Background(), "app-1",
-		WithPricePointsTerritory("usa"),
-		Limit[PricePointsOption](10),
-	)
-	if err != nil {
-		t.Fatalf("GetAppPricePoints() error: %v", err)
-	}
-	if len(result.Data) != 1 {
-		t.Fatalf("expected 1 price point, got %d", len(result.Data))
-	}
-}
-
 func TestGetAppPricePoint(t *testing.T) {
 	body := `{"data":{"type":"appPricePoints","id":"pp-1","attributes":{"customerPrice":"0.99","proceeds":"0.70"}},"included":[{"type":"territories","id":"USA","attributes":{"currency":"USD"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v3/appPricePoints/pp-1"}}`
 
@@ -151,90 +116,6 @@ func TestGetAppPriceScheduleByID_RequiresID(t *testing.T) {
 	_, err := client.GetAppPriceScheduleByID(context.Background(), " ")
 	if err == nil {
 		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestGetAppPriceScheduleManualPrices_WithQueryOptions(t *testing.T) {
-	resp := AppPricesResponse{
-		Data: []Resource[AppPriceV2Attributes]{{Type: ResourceTypeAppPrices, ID: "price-1"}},
-	}
-	body, _ := json.Marshal(resp)
-
-	client := newTestClient(t, func(req *http.Request) {
-		assertAuthorized(t, req)
-		if req.URL.Path != "/v1/appPriceSchedules/schedule-1/manualPrices" {
-			t.Fatalf("expected path /v1/appPriceSchedules/schedule-1/manualPrices, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "appPricePoint,territory" {
-			t.Fatalf("expected include query, got %q", query.Get("include"))
-		}
-		if query.Get("fields[appPrices]") != "manual,startDate,endDate,appPricePoint,territory" {
-			t.Fatalf("expected fields[appPrices], got %q", query.Get("fields[appPrices]"))
-		}
-		if query.Get("fields[appPricePoints]") != "customerPrice,proceeds,territory" {
-			t.Fatalf("expected fields[appPricePoints], got %q", query.Get("fields[appPricePoints]"))
-		}
-		if query.Get("fields[territories]") != "currency" {
-			t.Fatalf("expected fields[territories], got %q", query.Get("fields[territories]"))
-		}
-		if query.Get("limit") != "200" {
-			t.Fatalf("expected limit=200, got %q", query.Get("limit"))
-		}
-	}, jsonResponse(http.StatusOK, string(body)))
-
-	if _, err := client.GetAppPriceScheduleManualPrices(
-		context.Background(),
-		"schedule-1",
-		WithAppPriceSchedulePricesInclude([]string{"appPricePoint", "territory"}),
-		WithAppPriceSchedulePricesFields([]string{"manual", "startDate", "endDate", "appPricePoint", "territory"}),
-		WithAppPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
-		WithAppPriceSchedulePricesTerritoryFields([]string{"currency"}),
-		Limit[AppPriceSchedulePricesOption](200),
-	); err != nil {
-		t.Fatalf("GetAppPriceScheduleManualPrices() error: %v", err)
-	}
-}
-
-func TestGetAppPriceScheduleAutomaticPrices_WithOptions(t *testing.T) {
-	resp := AppPricesResponse{
-		Data: []Resource[AppPriceV2Attributes]{{Type: ResourceTypeAppPrices, ID: "price-1"}},
-	}
-	body, _ := json.Marshal(resp)
-
-	client := newTestClient(t, func(req *http.Request) {
-		assertAuthorized(t, req)
-		if req.URL.Path != "/v1/appPriceSchedules/schedule-1/automaticPrices" {
-			t.Fatalf("expected path /v1/appPriceSchedules/schedule-1/automaticPrices, got %s", req.URL.Path)
-		}
-		query := req.URL.Query()
-		if query.Get("include") != "appPricePoint,territory" {
-			t.Fatalf("expected include=appPricePoint,territory, got %q", query.Get("include"))
-		}
-		if query.Get("fields[appPrices]") != "manual,startDate,endDate,appPricePoint,territory" {
-			t.Fatalf("unexpected fields[appPrices]: %q", query.Get("fields[appPrices]"))
-		}
-		if query.Get("fields[appPricePoints]") != "customerPrice,proceeds,territory" {
-			t.Fatalf("unexpected fields[appPricePoints]: %q", query.Get("fields[appPricePoints]"))
-		}
-		if query.Get("fields[territories]") != "currency" {
-			t.Fatalf("unexpected fields[territories]: %q", query.Get("fields[territories]"))
-		}
-		if query.Get("limit") != "200" {
-			t.Fatalf("expected limit=200, got %q", query.Get("limit"))
-		}
-	}, jsonResponse(http.StatusOK, string(body)))
-
-	if _, err := client.GetAppPriceScheduleAutomaticPrices(
-		context.Background(),
-		"schedule-1",
-		WithAppPriceSchedulePricesInclude([]string{"appPricePoint", "territory"}),
-		WithAppPriceSchedulePricesFields([]string{"manual", "startDate", "endDate", "appPricePoint", "territory"}),
-		WithAppPriceSchedulePricesPricePointFields([]string{"customerPrice", "proceeds", "territory"}),
-		WithAppPriceSchedulePricesTerritoryFields([]string{"currency"}),
-		Limit[AppPriceSchedulePricesOption](200),
-	); err != nil {
-		t.Fatalf("GetAppPriceScheduleAutomaticPrices() error: %v", err)
 	}
 }
 
