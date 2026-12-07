@@ -45,7 +45,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "id with parent selector",
 			args:          []string{"--id", "loc-1", "--version", "ver-1", "--description", "Text"},
-			wantStderr:    "Error: --id cannot be combined with --version, --app, --app-info, --locale, or --platform",
+			wantStderr:    "Error: --id cannot be combined with --version, --app-info, --locale, or --platform",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      conflicting,
 			wantParameter: "--version",

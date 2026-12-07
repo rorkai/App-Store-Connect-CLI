@@ -379,8 +379,9 @@ Update localization metadata.
 </ParamField>
 
 <ParamField path="--app" type="string">
-  App Store Connect app ID (or `ASC_APP_ID`). With a version ID, the app selected by
-  `--app`, `ASC_APP_ID`, or the CLI config must own that version before updating.
+  App Store Connect app ID (or `ASC_APP_ID`). With a version ID or `--id`, the app selected by
+  `--app`, `ASC_APP_ID`, or the CLI config must own the record before updating; pass `--app` to
+  override `ASC_APP_ID`.
 </ParamField>
 
 <ParamField path="--platform" type="string">
