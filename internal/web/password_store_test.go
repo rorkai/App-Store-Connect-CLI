@@ -2,8 +2,12 @@ package web
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/99designs/keyring"
 
@@ -189,5 +193,130 @@ func TestStoredWebPasswordWrapsInteractionNotAllowed(t *testing.T) {
 	err = StorePassword("user@example.com", "secret")
 	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
 		t.Fatalf("StorePassword() error = %v, want ErrKeychainInteractionNotAllowed", err)
+	}
+}
+
+type blockingPasswordKeyring struct {
+	keyring.Keyring
+	onGet func()
+}
+
+func (kr *blockingPasswordKeyring) Get(key string) (keyring.Item, error) {
+	if kr.onGet != nil {
+		kr.onGet()
+	}
+	return kr.Keyring.Get(key)
+}
+
+func TestPasswordStoreSerializesConcurrentKeyringOperations(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	lockRoot := t.TempDir()
+	origLockRoot := sessionSharedLockRoot
+	sessionSharedLockRoot = func() string { return lockRoot }
+	t.Cleanup(func() { sessionSharedLockRoot = origLockRoot })
+
+	underlying := keyring.NewArrayKeyring([]keyring.Item{
+		{Key: webPasswordKeyPrefix + "user@example.com", Data: []byte("secret")},
+	})
+
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	recordEnter := func() {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+		active.Add(-1)
+	}
+
+	origOpen := passwordKeyringOpen
+	passwordKeyringOpen = func() (keyring.Keyring, error) {
+		return &blockingPasswordKeyring{
+			Keyring: underlying,
+			onGet:   recordEnter,
+		}, nil
+	}
+	t.Cleanup(func() { passwordKeyringOpen = origOpen })
+
+	const workers = 4
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			password, ok, err := LoadPassword("user@example.com")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !ok || password != "secret" {
+				errs <- errors.New("unexpected password load result")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent LoadPassword() error = %v", err)
+	}
+	if got := maxActive.Load(); got != 1 {
+		t.Fatalf("max concurrent keyring operations = %d, want 1", got)
+	}
+}
+
+func TestPasswordStoreFailsClosedWhenLockUnavailable(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	origOpen := passwordKeyringOpen
+	passwordKeyringOpen = func() (keyring.Keyring, error) {
+		t.Fatal("passwordKeyringOpen must not run when password-store lock is unavailable")
+		return nil, nil
+	}
+	t.Cleanup(func() { passwordKeyringOpen = origOpen })
+
+	origRoot := sessionSharedLockRoot
+	sessionSharedLockRoot = func() string { return "" }
+	t.Cleanup(func() { sessionSharedLockRoot = origRoot })
+
+	if _, _, err := LoadPassword("user@example.com"); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("LoadPassword() with empty lock root = %v, want errPasswordStoreLockUnavailable", err)
+	}
+	if _, err := PasswordStored("user@example.com"); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("PasswordStored() with empty lock root = %v, want errPasswordStoreLockUnavailable", err)
+	}
+	if err := StorePassword("user@example.com", "secret"); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("StorePassword() with empty lock root = %v, want errPasswordStoreLockUnavailable", err)
+	}
+	if err := DeletePassword("user@example.com"); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("DeletePassword() with empty lock root = %v, want errPasswordStoreLockUnavailable", err)
+	}
+	if err := DeleteAllPasswords(); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("DeleteAllPasswords() with empty lock root = %v, want errPasswordStoreLockUnavailable", err)
+	}
+
+	lockRoot := t.TempDir()
+	sessionSharedLockRoot = func() string { return lockRoot }
+	lockPath := filepath.Join(lockRoot, sessionSharedLockDirName(), "password-store.lock")
+	release, ok := acquireSharedSessionLockFile(lockPath)
+	if !ok {
+		t.Fatal("expected external lock acquisition to succeed")
+	}
+	defer release()
+
+	origWait := sessionLockWaitTimeout
+	origPoll := sessionLockPollInterval
+	sessionLockWaitTimeout = 25 * time.Millisecond
+	sessionLockPollInterval = 5 * time.Millisecond
+	t.Cleanup(func() {
+		sessionLockWaitTimeout = origWait
+		sessionLockPollInterval = origPoll
+	})
+
+	if err := StorePassword("user@example.com", "secret"); !errors.Is(err, errPasswordStoreLockUnavailable) {
+		t.Fatalf("StorePassword() while lock held = %v, want errPasswordStoreLockUnavailable", err)
 	}
 }

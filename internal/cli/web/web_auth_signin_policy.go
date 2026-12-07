@@ -87,8 +87,10 @@ func addAutoSignInStatus(ctx context.Context, d *shared.Deps, status *webAuthSta
 			appleID = strings.TrimSpace(defaultAppleID)
 		}
 	}
-	passwordStored := status.PasswordStored
-	if appleID != strings.TrimSpace(status.AppleID) {
+	passwordStored := false
+	if status.PasswordStored != nil && appleID == strings.TrimSpace(status.AppleID) {
+		passwordStored = *status.PasswordStored
+	} else if appleID != "" {
 		passwordStored = storedWebPasswordStatus(d, appleID)
 	}
 	command := strings.TrimSpace(os.Getenv(webTwoFactorCodeCommandEnv))

@@ -676,6 +676,54 @@ func TestWebAuthStatusReportsStoredPasswordForExpiredSession(t *testing.T) {
 	}
 }
 
+func TestWebAuthStatusSkipsPasswordStoreLookupForValidCachedSession(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		format string
+		want   string
+	}{
+		{name: "json", format: "json", want: `"passwordStored":null`},
+		{name: "table", format: "table", want: "unknown"},
+		{name: "markdown", format: "markdown", want: "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			preserveWebPasswordHooks(t)
+			preserveWebLoginHooks(t)
+			t.Setenv(webDontStorePasswordEnv, "")
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+
+			tryResumeSessionFn = func(context.Context, string) (*webcore.AuthSession, bool, error) {
+				return &webcore.AuthSession{
+					UserEmail:        "user@example.com",
+					TeamID:           "T1",
+					ProviderID:       42,
+					PublicProviderID: "PUB42",
+				}, true, nil
+			}
+			storedWebPasswordExistsFn = func(string) (bool, error) {
+				t.Fatal("storedWebPasswordExistsFn must not be called when a valid cached session exists")
+				return false, nil
+			}
+
+			d, depsStdout, depsStderr := newWebTestDeps()
+			cmd := newWebAuthStatusCommand(d)
+			if err := cmd.FlagSet.Parse([]string{"--apple-id", "user@example.com", "--output", tc.format}); err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			var runErr error
+			stdout, _ := runWithWebTestDeps(depsStdout, depsStderr, func() {
+				runErr = cmd.Exec(context.Background(), nil)
+			})
+			if runErr != nil {
+				t.Fatalf("status Exec() error = %v", runErr)
+			}
+			if !strings.Contains(stdout, tc.want) {
+				t.Fatalf("status %s output = %q, want %q", tc.format, stdout, tc.want)
+			}
+		})
+	}
+}
+
 func TestWebAuthStatusReportsWhetherCommandsSignInAutomatically(t *testing.T) {
 	now := time.Date(2026, 11, 26, 3, 0, 0, 0, time.UTC)
 	pausedUntil := now.Add(10 * time.Minute)
