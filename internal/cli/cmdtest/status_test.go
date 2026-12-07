@@ -3,11 +3,16 @@ package cmdtest
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -1401,4 +1406,73 @@ func TestStatusTestFlightReadsStatesFromIncludedBuildBetaDetail(t *testing.T) {
 
 func statusJSONResponse(body string) *http.Response {
 	return insightsJSONResponse(body)
+}
+
+func TestStatusAppFetchErrorCancelsSectionRequests(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_MAX_RETRIES", "0")
+
+	gate := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(gate) }) }
+	defer release()
+
+	var sectionResponses atomic.Int32
+	client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/v1/apps/123456789" {
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"missing app"}]}`)),
+			}, nil
+		}
+		select {
+		case <-gate:
+			sectionResponses.Add(1)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[],"links":{"next":""}}`)),
+			}, nil
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}))
+
+	type result struct {
+		stdout, stderr string
+		err            error
+	}
+	done := make(chan result, 1)
+	go func() {
+		stdout, stderr, err := runRootWithDeps(t, client, "status", "--app", "123456789", "--output", "json")
+		done <- result{stdout, stderr, err}
+	}()
+
+	var res result
+	select {
+	case res = <-done:
+	case <-time.After(5 * time.Second):
+		release()
+		res = <-done
+		t.Error("status waited for the blocked section requests after the app fetch failed")
+	}
+
+	if got := sectionResponses.Load(); got != 0 {
+		t.Errorf("expected no section request to complete after the app fetch failed, got %d", got)
+	}
+	if res.err == nil {
+		t.Fatal("expected app fetch error, got nil")
+	}
+	if got, want := res.err.Error(), "status: Not Found: missing app"; got != want {
+		t.Errorf("error = %q, want %q", got, want)
+	}
+	if code := rootcmd.ExitCodeFromError(res.err); code != rootcmd.ExitNotFound {
+		t.Errorf("exit code = %d, want %d", code, rootcmd.ExitNotFound)
+	}
+	if res.stdout != "" || res.stderr != "" {
+		t.Errorf("expected no output, got stdout=%q stderr=%q", res.stdout, res.stderr)
+	}
 }

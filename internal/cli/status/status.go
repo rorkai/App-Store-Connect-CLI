@@ -534,6 +534,9 @@ func parseInclude(value string) (includeSet, error) {
 }
 
 func collectDashboard(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, watchMode bool) (*dashboardResponse, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	resp := &dashboardResponse{}
 	var appResp *asc.AppResponse
 	var appErr error
@@ -542,6 +545,9 @@ func collectDashboard(ctx context.Context, client *asc.Client, appID string, pla
 		go func() {
 			defer close(appDone)
 			appResp, appErr = client.GetApp(ctx, appID)
+			if appErr != nil {
+				cancel()
+			}
 		}()
 	} else {
 		close(appDone)
