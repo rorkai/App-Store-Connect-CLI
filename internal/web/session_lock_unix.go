@@ -12,15 +12,15 @@ import (
 )
 
 func acquireSharedSessionLockFile(path string) (func(), bool) {
-	release, err := acquireSharedLockFileWithin(path, sessionLockWaitTimeout)
+	release, err := acquireSharedLockFileWithin(path, sessionLockWaitTimeout, sessionLockPollInterval)
 	return release, err == nil
 }
 
-func acquireSharedLockFileWithin(path string, wait time.Duration) (func(), error) {
+func acquireSharedLockFileWithin(path string, wait, poll time.Duration) (func(), error) {
 	if !prepareSharedSessionLockDir(filepath.Dir(path)) {
 		return nil, errLockFileUnusable
 	}
-	return acquirePreparedLockFileWithin(path, openSharedSessionLockFile, wait)
+	return acquirePreparedLockFileWithin(path, openSharedSessionLockFile, wait, poll)
 }
 
 func prepareSharedSessionLockDir(dir string) bool {

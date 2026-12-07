@@ -13,11 +13,11 @@ import (
 
 func acquireSharedSessionLockFile(path string) (func(), bool) { return acquireLockFile(path) }
 
-func acquireSharedLockFileWithin(path string, wait time.Duration) (func(), error) {
+func acquireSharedLockFileWithin(path string, wait, poll time.Duration) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, errLockFileUnusable
 	}
-	return acquirePreparedLockFileWithin(path, openLockFile, wait)
+	return acquirePreparedLockFileWithin(path, openLockFile, wait, poll)
 }
 
 func lockSessionFile(file *os.File) error {

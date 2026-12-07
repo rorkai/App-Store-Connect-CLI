@@ -273,37 +273,31 @@ func TestPasswordStoreSerializesConcurrentKeyringOperations(t *testing.T) {
 	}
 }
 
-func TestPasswordStoreReadsWithoutLockButWritesFailClosed(t *testing.T) {
+func TestPasswordStoreWorksWithoutUsableLock(t *testing.T) {
 	kr := useTestPasswordKeyring(t)
-	if err := kr.Set(keyring.Item{Key: webPasswordKeyPrefix + "user@example.com", Data: []byte("secret")}); err != nil {
-		t.Fatalf("seed keyring: %v", err)
-	}
 	sessionSharedLockRoot = func() string { return "" }
 
+	if err := StorePassword("user@example.com", "secret"); err != nil {
+		t.Fatalf("StorePassword() without lock = %v", err)
+	}
 	if password, ok, err := LoadPassword("user@example.com"); err != nil || !ok || password != "secret" {
 		t.Fatalf("LoadPassword() without lock = %q, %v, %v; want secret, true, nil", password, ok, err)
 	}
 	if stored, err := PasswordStored("user@example.com"); err != nil || !stored {
 		t.Fatalf("PasswordStored() without lock = %v, %v; want true, nil", stored, err)
 	}
-	if err := StorePassword("user@example.com", "other"); !errors.Is(err, errPasswordStoreLockUnavailable) {
-		t.Fatalf("StorePassword() without lock = %v, want errPasswordStoreLockUnavailable", err)
+	if err := DeletePassword("user@example.com"); err != nil {
+		t.Fatalf("DeletePassword() without lock = %v", err)
 	}
-	if err := DeletePassword("user@example.com"); !errors.Is(err, errPasswordStoreLockUnavailable) {
-		t.Fatalf("DeletePassword() without lock = %v, want errPasswordStoreLockUnavailable", err)
-	}
-	if err := DeleteAllPasswords(); !errors.Is(err, errPasswordStoreLockUnavailable) {
-		t.Fatalf("DeleteAllPasswords() without lock = %v, want errPasswordStoreLockUnavailable", err)
-	}
-	if item, err := kr.Get(webPasswordKeyPrefix + "user@example.com"); err != nil || string(item.Data) != "secret" {
-		t.Fatalf("keyring item after refused writes = %q, %v; want secret", item.Data, err)
+	if _, err := kr.Get(webPasswordKeyPrefix + "user@example.com"); !errors.Is(err, keyring.ErrKeyNotFound) {
+		t.Fatalf("keyring item after DeletePassword() = %v, want ErrKeyNotFound", err)
 	}
 }
 
 func TestPasswordStoreReportsKeychainPromptWhenLockHeld(t *testing.T) {
 	useTestPasswordKeyring(t)
 	lockRoot := sessionSharedLockRoot()
-	release, err := acquireSharedLockFileWithin(filepath.Join(lockRoot, sessionSharedLockDirName(), "password-store.lock"), time.Second)
+	release, err := acquireSharedLockFileWithin(filepath.Join(lockRoot, sessionSharedLockDirName(), "password-store.lock"), time.Second, time.Millisecond)
 	if err != nil {
 		t.Fatalf("hold password-store lock: %v", err)
 	}
@@ -318,6 +312,9 @@ func TestPasswordStoreReportsKeychainPromptWhenLockHeld(t *testing.T) {
 	}
 	if err := StorePassword("user@example.com", "secret"); !errors.Is(err, errPasswordStoreLockTimedOut) {
 		t.Fatalf("StorePassword() while lock held = %v, want errPasswordStoreLockTimedOut", err)
+	}
+	if _, err := PasswordStored("user@example.com"); err != nil {
+		t.Fatalf("PasswordStored() while lock held = %v, want no wait on the lock", err)
 	}
 	if !strings.Contains(errPasswordStoreLockTimedOut.Error(), "Keychain prompt") {
 		t.Fatalf("timeout error %q does not name the Keychain prompt", errPasswordStoreLockTimedOut)

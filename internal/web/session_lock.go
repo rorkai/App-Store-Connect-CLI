@@ -213,11 +213,11 @@ var (
 )
 
 func acquirePreparedLockFile(path string, openFile func(string) (*os.File, error)) (func(), bool) {
-	release, err := acquirePreparedLockFileWithin(path, openFile, sessionLockWaitTimeout)
+	release, err := acquirePreparedLockFileWithin(path, openFile, sessionLockWaitTimeout, sessionLockPollInterval)
 	return release, err == nil
 }
 
-func acquirePreparedLockFileWithin(path string, openFile func(string) (*os.File, error), wait time.Duration) (func(), error) {
+func acquirePreparedLockFileWithin(path string, openFile func(string) (*os.File, error), wait, poll time.Duration) (func(), error) {
 	deadline := time.Now().Add(wait)
 	for {
 		file, err := openFile(path)
@@ -235,7 +235,7 @@ func acquirePreparedLockFileWithin(path string, openFile func(string) (*os.File,
 			if !time.Now().Before(deadline) {
 				return nil, errLockFileTimedOut
 			}
-			time.Sleep(sessionLockPollInterval)
+			time.Sleep(poll)
 			continue
 		}
 		if !isRetryableSessionLockOpenError(err) {
@@ -245,7 +245,7 @@ func acquirePreparedLockFileWithin(path string, openFile func(string) (*os.File,
 		if !time.Now().Before(deadline) {
 			return nil, errLockFileTimedOut
 		}
-		time.Sleep(sessionLockPollInterval)
+		time.Sleep(poll)
 	}
 }
 
