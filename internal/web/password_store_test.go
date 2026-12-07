@@ -2,8 +2,12 @@ package web
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/99designs/keyring"
 
@@ -32,6 +36,10 @@ func useTestPasswordKeyring(t *testing.T) keyring.Keyring {
 	t.Helper()
 
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	lockRoot := t.TempDir()
+	originalLockRoot := sessionSharedLockRoot
+	sessionSharedLockRoot = func() string { return lockRoot }
+	t.Cleanup(func() { sessionSharedLockRoot = originalLockRoot })
 	kr := keyring.NewArrayKeyring(nil)
 	originalOpen := passwordKeyringOpen
 	passwordKeyringOpen = func() (keyring.Keyring, error) {
@@ -189,5 +197,126 @@ func TestStoredWebPasswordWrapsInteractionNotAllowed(t *testing.T) {
 	err = StorePassword("user@example.com", "secret")
 	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
 		t.Fatalf("StorePassword() error = %v, want ErrKeychainInteractionNotAllowed", err)
+	}
+}
+
+type blockingPasswordKeyring struct {
+	keyring.Keyring
+	onGet func()
+}
+
+func (kr *blockingPasswordKeyring) Get(key string) (keyring.Item, error) {
+	if kr.onGet != nil {
+		kr.onGet()
+	}
+	return kr.Keyring.Get(key)
+}
+
+func TestPasswordStoreSerializesConcurrentKeyringOperations(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	lockRoot := t.TempDir()
+	origLockRoot := sessionSharedLockRoot
+	sessionSharedLockRoot = func() string { return lockRoot }
+	t.Cleanup(func() { sessionSharedLockRoot = origLockRoot })
+
+	underlying := keyring.NewArrayKeyring([]keyring.Item{
+		{Key: webPasswordKeyPrefix + "user@example.com", Data: []byte("secret")},
+	})
+
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	recordEnter := func() {
+		cur := active.Add(1)
+		for {
+			prev := maxActive.Load()
+			if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+		active.Add(-1)
+	}
+
+	origOpen := passwordKeyringOpen
+	passwordKeyringOpen = func() (keyring.Keyring, error) {
+		return &blockingPasswordKeyring{
+			Keyring: underlying,
+			onGet:   recordEnter,
+		}, nil
+	}
+	t.Cleanup(func() { passwordKeyringOpen = origOpen })
+
+	const workers = 4
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			password, ok, err := LoadPassword("user@example.com")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !ok || password != "secret" {
+				errs <- errors.New("unexpected password load result")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent LoadPassword() error = %v", err)
+	}
+	if got := maxActive.Load(); got != 1 {
+		t.Fatalf("max concurrent keyring operations = %d, want 1", got)
+	}
+}
+
+func TestPasswordStoreWorksWithoutUsableLock(t *testing.T) {
+	kr := useTestPasswordKeyring(t)
+	sessionSharedLockRoot = func() string { return "" }
+
+	if err := StorePassword("user@example.com", "secret"); err != nil {
+		t.Fatalf("StorePassword() without lock = %v", err)
+	}
+	if password, ok, err := LoadPassword("user@example.com"); err != nil || !ok || password != "secret" {
+		t.Fatalf("LoadPassword() without lock = %q, %v, %v; want secret, true, nil", password, ok, err)
+	}
+	if stored, err := PasswordStored("user@example.com"); err != nil || !stored {
+		t.Fatalf("PasswordStored() without lock = %v, %v; want true, nil", stored, err)
+	}
+	if err := DeletePassword("user@example.com"); err != nil {
+		t.Fatalf("DeletePassword() without lock = %v", err)
+	}
+	if _, err := kr.Get(webPasswordKeyPrefix + "user@example.com"); !errors.Is(err, keyring.ErrKeyNotFound) {
+		t.Fatalf("keyring item after DeletePassword() = %v, want ErrKeyNotFound", err)
+	}
+}
+
+func TestPasswordStoreReportsKeychainPromptWhenLockHeld(t *testing.T) {
+	useTestPasswordKeyring(t)
+	lockRoot := sessionSharedLockRoot()
+	release, err := acquireSharedLockFileWithin(filepath.Join(lockRoot, sessionSharedLockDirName(), "password-store.lock"), time.Second, time.Millisecond)
+	if err != nil {
+		t.Fatalf("hold password-store lock: %v", err)
+	}
+	defer release()
+
+	originalWait := passwordStoreLockWaitTimeout
+	passwordStoreLockWaitTimeout = 25 * time.Millisecond
+	t.Cleanup(func() { passwordStoreLockWaitTimeout = originalWait })
+
+	if _, _, err := LoadPassword("user@example.com"); !errors.Is(err, errPasswordStoreLockTimedOut) {
+		t.Fatalf("LoadPassword() while lock held = %v, want errPasswordStoreLockTimedOut", err)
+	}
+	if err := StorePassword("user@example.com", "secret"); !errors.Is(err, errPasswordStoreLockTimedOut) {
+		t.Fatalf("StorePassword() while lock held = %v, want errPasswordStoreLockTimedOut", err)
+	}
+	if _, err := PasswordStored("user@example.com"); err != nil {
+		t.Fatalf("PasswordStored() while lock held = %v, want no wait on the lock", err)
+	}
+	if !strings.Contains(errPasswordStoreLockTimedOut.Error(), "Keychain prompt") {
+		t.Fatalf("timeout error %q does not name the Keychain prompt", errPasswordStoreLockTimedOut)
 	}
 }

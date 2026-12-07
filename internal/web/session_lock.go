@@ -200,13 +200,25 @@ func acquireLockFile(path string) (func(), bool) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, false
 	}
-	return acquirePreparedLockFile(path, func(path string) (*os.File, error) {
-		return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	})
+	return acquirePreparedLockFile(path, openLockFile)
 }
 
+func openLockFile(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+}
+
+var (
+	errLockFileUnusable = errors.New("lock file unusable")
+	errLockFileTimedOut = errors.New("lock file held past wait")
+)
+
 func acquirePreparedLockFile(path string, openFile func(string) (*os.File, error)) (func(), bool) {
-	deadline := time.Now().Add(sessionLockWaitTimeout)
+	release, err := acquirePreparedLockFileWithin(path, openFile, sessionLockWaitTimeout, sessionLockPollInterval)
+	return release, err == nil
+}
+
+func acquirePreparedLockFileWithin(path string, openFile func(string) (*os.File, error), wait, poll time.Duration) (func(), error) {
+	deadline := time.Now().Add(wait)
 	for {
 		file, err := openFile(path)
 		if err == nil {
@@ -214,26 +226,26 @@ func acquirePreparedLockFile(path string, openFile func(string) (*os.File, error
 				return func() {
 					_ = unlockSessionFile(file)
 					_ = file.Close()
-				}, true
+				}, nil
 			} else if !isSessionLockHeld(err) {
 				_ = file.Close()
-				return nil, false
+				return nil, errLockFileUnusable
 			}
 			_ = file.Close()
 			if !time.Now().Before(deadline) {
-				return nil, false
+				return nil, errLockFileTimedOut
 			}
-			time.Sleep(sessionLockPollInterval)
+			time.Sleep(poll)
 			continue
 		}
 		if !isRetryableSessionLockOpenError(err) {
 			// A read-only or otherwise unusable directory cannot be locked.
-			return nil, false
+			return nil, errLockFileUnusable
 		}
 		if !time.Now().Before(deadline) {
-			return nil, false
+			return nil, errLockFileTimedOut
 		}
-		time.Sleep(sessionLockPollInterval)
+		time.Sleep(poll)
 	}
 }
 

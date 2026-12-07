@@ -40,6 +40,38 @@ If you intentionally use config storage, set `ASC_BYPASS_KEYCHAIN=1`. In bypass 
 
 Builds that are not signed with the release Developer ID (for example a local `go build`) are identified by the hash of the binary, so each rebuild prompts again. Use `ASC_BYPASS_KEYCHAIN=1` with config-file credentials for those builds.
 
+### ASC Apple Account Password Prompts in Agents
+
+**Problem**: Background jobs or coding agents repeatedly trigger macOS keychain prompts for `ASC Apple Account Password`, even after exporting API keys with `asc auth export-to-config`.
+
+**Cause**: `ASC API Key` (App Store Connect REST API credentials) and `ASC Apple Account Password` (saved by `asc web auth login` for `asc web` commands) are separate keychain items:
+
+* `asc auth export-to-config` and JSON config files only apply to `ASC API Key` credentials. Apple Account web passwords are never written to plain config files.
+* Running `asc web` in a non-interactive agent or GUI-isolated launchd session where macOS cannot display a keychain dialog fails or prompts repeatedly if the binary does not have **Always Allow** access in Terminal.
+
+**Solution**:
+
+For an interactive macOS setup where you want stored credentials:
+
+1. Run `asc web auth login --apple-id "you@example.com"` once in Terminal and choose **Always Allow** on the `ASC Apple Account Password` prompt.
+2. When several `asc` processes need the saved password at once, they take turns, so only one Keychain prompt appears at a time. A run with no terminal attached never opens the prompt; it reports that Keychain access needs approval instead.
+3. Signed release builds use the shared `com.rorkai.asc` identifier so **Always Allow** carries across upgrades. Local `go build` binaries are identified by binary hash and re-prompt after each rebuild.
+
+For headless agents, CI runners, or when you never want `asc` to touch or prompt for a saved Apple Account password:
+
+```bash
+# Disable saved Apple Account password reads/writes (reuse cached web sessions only)
+export ASC_WEB_DONT_STORE_PASSWORD=1
+
+# Prevent commands other than `asc web auth login` from signing in automatically
+export ASC_WEB_NO_AUTO_LOGIN=1
+
+# Or bypass all native keychain access across both API keys and web passwords
+export ASC_BYPASS_KEYCHAIN=1
+```
+
+If an automated workflow must sign in non-interactively without saving a password to the keychain, combine `ASC_WEB_DONT_STORE_PASSWORD=1` with `ASC_WEB_APPLE_ID`, `ASC_WEB_PASSWORD`, and `ASC_WEB_2FA_CODE_COMMAND`. To delete a previously saved Apple Account password from the keychain, run `asc web auth logout --apple-id "you@example.com" --forget-password --confirm`.
+
 ### Multiple Credential Sources Conflict
 
 **Problem**: Error message about credentials resolving from multiple sources.
