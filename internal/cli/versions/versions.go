@@ -508,7 +508,7 @@ func newVersionsCreateCommand(d *shared.Deps) *ffcli.Command {
 	earliestReleaseDate := fs.String("earliest-release-date", "", "Earliest release date (ISO 8601, e.g., 2026-02-01T08:00:00+00:00); applies only to SCHEDULED releases and sets --release-type SCHEDULED when omitted")
 	reviewType := fs.String("review-type", "", "Review type: APP_STORE, NOTARIZATION")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Build ID to attach to the version")
-	copyMetadataFrom := fs.String("copy-metadata-from", "", "Copy localization metadata from this source version string")
+	copyMetadataFrom := fs.String("copy-metadata-from", "", "Copy localization metadata from this source version string or version ID")
 	copyFields := shared.BindOnceCSVFlag(fs, "copy-fields", "Comma-separated metadata fields to copy: description, keywords, marketingUrl, promotionalText, supportUrl, whatsNew")
 	excludeFields := shared.BindOnceCSVFlag(fs, "exclude-fields", "Comma-separated metadata fields to exclude from copy")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
