@@ -11,9 +11,9 @@ func TestGenerateJWT_UsesCachedTokenWhenStillValid(t *testing.T) {
 	client.cachedJWT = "cached-token"
 	client.cachedJWTExpiresAt = time.Now().Add(2 * time.Minute)
 
-	token, err := client.generateJWT(context.Background())
+	token, _, err := client.requestAuth(context.Background())
 	if err != nil {
-		t.Fatalf("generateJWT() error: %v", err)
+		t.Fatalf("requestAuth() error: %v", err)
 	}
 	if token != "cached-token" {
 		t.Fatalf("expected cached token, got %q", token)
@@ -25,9 +25,9 @@ func TestGenerateJWT_RefreshesExpiredOrNearExpiryToken(t *testing.T) {
 	client.cachedJWT = "stale-token"
 	client.cachedJWTExpiresAt = time.Now().Add(5 * time.Second)
 
-	token, err := client.generateJWT(context.Background())
+	token, _, err := client.requestAuth(context.Background())
 	if err != nil {
-		t.Fatalf("generateJWT() error: %v", err)
+		t.Fatalf("requestAuth() error: %v", err)
 	}
 	if token == "stale-token" {
 		t.Fatal("expected stale token to be refreshed")

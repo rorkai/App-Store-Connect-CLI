@@ -885,8 +885,8 @@ func TestDepsOutputHelpersMatchProcessVariantsOnDepsStdout(t *testing.T) {
 			formats: all,
 			process: func(format string, pretty bool) error {
 				return DefaultDeps().PrintOutputWithRenderers(&page, format, pretty,
-					func() error { return asc.WriteTable(headers, rows) },
-					func() error { return asc.WriteMarkdown(headers, rows) })
+					func() error { return asc.WriteTableTo(os.Stdout, headers, rows) },
+					func() error { return asc.WriteMarkdownTo(os.Stdout, headers, rows) })
 			},
 			deps: func(d *Deps, format string, pretty bool) error {
 				return d.PrintOutputWithRenderers(&page, format, pretty,
