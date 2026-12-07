@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
 // newWebBusinessCommand returns App Store Connect Business web-session workflows.
@@ -88,7 +90,15 @@ Example:
 			}
 			result, err := newWebClientFn(session).AcceptBusinessAgreement(requestCtx, id)
 			if err != nil {
-				return withWebAuthHint(err, "web business agreements accept")
+				hinted := withWebAuthHint(err, "web business agreements accept")
+				switch {
+				case errors.Is(err, webcore.ErrBusinessAgreementConfigInvalid):
+					return shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticInvalidInput, "--contract-config-id")
+				case errors.Is(err, webcore.ErrBusinessAgreementStateNotReady):
+					return shared.WithDiagnostic(shared.NewValidationError(hinted), shared.DiagnosticStateNotReady, "")
+				default:
+					return hinted
+				}
 			}
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},

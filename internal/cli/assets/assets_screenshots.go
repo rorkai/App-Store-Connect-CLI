@@ -1231,11 +1231,11 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	} else {
 		localeAssets, err = collectLocaleAssetFilesWithLimit(d.OSPath(pathValue), apiDisplayType, opts.MaxScreenshots)
 		if err != nil {
-			return nil, shared.NewValidationError(err)
+			return nil, mediaPathValidationError(err)
 		}
 		localeAssets, err = limitScreenshotFanoutUploadFiles(localeAssets, opts.MaxScreenshots)
 		if err != nil {
-			return nil, shared.NewValidationError(err)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--max-screenshots")
 		}
 	}
 	if err := validateScreenshotFanoutAssets(localeAssets, apiDisplayType); err != nil {

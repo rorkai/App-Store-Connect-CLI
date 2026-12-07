@@ -2,6 +2,7 @@ package builds
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -193,7 +194,7 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			resp, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
+			resp, _, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
 			if err != nil {
 				return fmt.Errorf("builds test-notes view: %w", err)
 			}
@@ -322,8 +323,18 @@ Examples:
 			}
 
 			if id == "" {
-				localization, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
+				localization, resolvedBuildID, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
 				if err != nil {
+					if errors.Is(err, asc.ErrNotFound) && resolvedBuildID != "" {
+						return &shared.HintedError{
+							Err: fmt.Errorf("builds test-notes update: %w", err),
+							Hint: fmt.Sprintf(
+								"Create the localization with: asc builds test-notes create --build-id %q --locale %q --whats-new NOTES",
+								resolvedBuildID,
+								localeValue,
+							),
+						}
+					}
 					return fmt.Errorf("builds test-notes update: %w", err)
 				}
 				id = strings.TrimSpace(localization.Data.ID)
@@ -392,7 +403,7 @@ Examples:
 			}
 
 			if id == "" {
-				localization, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
+				localization, _, err := resolveTestNotesLocalization(ctx, client, selectors, localeValue)
 				if err != nil {
 					return fmt.Errorf("builds test-notes delete: %w", err)
 				}
@@ -469,10 +480,10 @@ func validateTestNotesLocalizationTarget(command, localizationID, locale string,
 	return validateResolveBuildOptions(selectors.d, selectors.resolveOptions())
 }
 
-func resolveTestNotesLocalization(ctx context.Context, client *asc.Client, selectors testNotesBuildSelectorFlags, locale string) (*asc.BetaBuildLocalizationResponse, error) {
+func resolveTestNotesLocalization(ctx context.Context, client *asc.Client, selectors testNotesBuildSelectorFlags, locale string) (*asc.BetaBuildLocalizationResponse, string, error) {
 	buildResp, err := selectors.resolveBuild(ctx, client)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	requestCtx, cancel := selectors.d.Timeout(ctx)
@@ -485,14 +496,24 @@ func resolveTestNotesLocalization(ctx context.Context, client *asc.Client, selec
 		asc.Limit[asc.BetaBuildLocalizationsOption](200),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve localization: %w", err)
+		return nil, "", fmt.Errorf("failed to resolve localization: %w", err)
 	}
 	if localizations == nil {
-		return nil, fmt.Errorf("empty localization response")
+		return nil, "", fmt.Errorf("empty localization response")
 	}
 	pageHasNext := strings.TrimSpace(localizations.Links.Next) != ""
 	if len(localizations.Data) == 0 && !pageHasNext {
-		return nil, fmt.Errorf("no localization found for build %q and locale %q", buildResp.Data.ID, locale)
+		notFoundErr := shared.WithDiagnostic(
+			shared.NewValidationError(
+				shared.NewErrorWithCause(
+					fmt.Errorf("no localization found for build %q and locale %q", buildResp.Data.ID, locale),
+					asc.ErrNotFound,
+				),
+			),
+			shared.DiagnosticResourceNotFound,
+			"--locale",
+		)
+		return nil, buildResp.Data.ID, notFoundErr
 	}
 	if len(localizations.Data) > 1 || pageHasNext {
 		ambiguous := &shared.AmbiguousSelectionError{
@@ -505,18 +526,18 @@ func resolveTestNotesLocalization(ctx context.Context, client *asc.Client, selec
 			Hint: "Use --localization-id instead of the build and locale selectors.",
 		}
 		if pageHasNext {
-			return nil, shared.MarkAmbiguousSelectionSample(ambiguous)
+			return nil, "", shared.MarkAmbiguousSelectionSample(ambiguous)
 		}
-		return nil, ambiguous
+		return nil, "", ambiguous
 	}
 
 	match := localizations.Data[0]
 	if strings.TrimSpace(match.ID) == "" {
-		return nil, fmt.Errorf("resolved localization has empty ID")
+		return nil, "", fmt.Errorf("resolved localization has empty ID")
 	}
 
 	return &asc.BetaBuildLocalizationResponse{
 		Data:  match,
 		Links: localizations.Links,
-	}, nil
+	}, buildResp.Data.ID, nil
 }

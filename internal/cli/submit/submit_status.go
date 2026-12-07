@@ -88,9 +88,16 @@ Examples:
 				reviewSubmission, reviewErr := client.GetReviewSubmission(requestCtx, resolvedSubmissionID, submissionOpts...)
 				if reviewErr != nil {
 					if asc.IsNotFound(reviewErr) {
-						return fmt.Errorf(
-							"submit status: no review submission found for ID %q; retry with --version-id to inspect the App Store version state",
-							resolvedSubmissionID,
+						return shared.WithDiagnostic(
+							shared.NewErrorWithCause(
+								fmt.Errorf(
+									"submit status: no review submission found for ID %q; retry with --version-id to inspect the App Store version state",
+									resolvedSubmissionID,
+								),
+								reviewErr,
+							),
+							shared.DiagnosticResourceNotFound,
+							"--id",
 						)
 					}
 					return fmt.Errorf("submit status: failed to fetch review submission %q: %w", resolvedSubmissionID, reviewErr)
@@ -113,7 +120,14 @@ Examples:
 				versionResp, versionErr := client.GetAppStoreVersion(requestCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 				if versionErr != nil {
 					if asc.IsNotFound(versionErr) {
-						return fmt.Errorf("submit status: no version found for ID %q", resolvedVersionID)
+						return shared.WithDiagnostic(
+							shared.NewErrorWithCause(
+								fmt.Errorf("submit status: no version found for ID %q", resolvedVersionID),
+								versionErr,
+							),
+							shared.DiagnosticResourceNotFound,
+							"--version-id",
+						)
 					}
 					return fmt.Errorf("submit status: %w", versionErr)
 				}

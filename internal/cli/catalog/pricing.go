@@ -119,7 +119,7 @@ func resolvePrice(ctx context.Context, c *asc.Client, kind, id, territory, price
 		}
 	}
 	if len(matches) != 1 {
-		return "", fmt.Errorf("customer price %s in %s resolved to %d price points; an exact unambiguous price is required", price, territory, len(matches))
+		return "", catalogDomainError(shared.DiagnosticInvalidInput, "customer price %s in %s resolved to %d price points; an exact unambiguous price is required", price, territory, len(matches))
 	}
 	return matches[0], nil
 }
@@ -153,7 +153,7 @@ func resolvePrices(ctx context.Context, c *asc.Client, kind, id string, p *prici
 				return nil, err
 			}
 			if old, ok := points[territory]; ok && old != point.ID {
-				return nil, fmt.Errorf("ambiguous equalization for %s", territory)
+				return nil, catalogDomainError(shared.DiagnosticResourceConflict, "ambiguous equalization for %s", territory)
 			}
 			points[territory] = point.ID
 		}
@@ -186,7 +186,7 @@ func planPricing(ctx context.Context, c *asc.Client, kind, key string, id *strin
 			op.item.Action = "update"
 		}
 		if !comparison.matches && comparison.replacementBlocked != "" {
-			return op, fmt.Errorf("cannot replace %s pricing for %s: %s", kind, key, comparison.replacementBlocked)
+			return op, catalogDomainError(shared.DiagnosticStateNotReady, "cannot replace %s pricing for %s: %s", kind, key, comparison.replacementBlocked)
 		}
 	}
 	evidence := ctx.Value(catalogEvidenceKey{})
@@ -210,7 +210,7 @@ func planPricing(ctx context.Context, c *asc.Client, kind, key string, id *strin
 			return *id, nil
 		}
 		if comparison.replacementBlocked != "" {
-			return "", fmt.Errorf("cannot replace %s pricing for %s: %s", kind, key, comparison.replacementBlocked)
+			return "", catalogDomainError(shared.DiagnosticStateNotReady, "cannot replace %s pricing for %s: %s", kind, key, comparison.replacementBlocked)
 		}
 		territories := make([]string, 0, len(points))
 		for t := range points {

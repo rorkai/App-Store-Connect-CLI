@@ -122,7 +122,13 @@ func matchBetaGroupID(groups *asc.BetaGroupsResponse, group string) (string, err
 
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("beta group %q %w", group, errBetaGroupNotFound)
+		return "", shared.WithDiagnostic(
+			shared.NewValidationError(
+				shared.NewErrorWithCause(fmt.Errorf("beta group %q %w", group, errBetaGroupNotFound), asc.ErrNotFound),
+			),
+			shared.DiagnosticResourceNotFound,
+			"--group",
+		)
 	case 1:
 		return matches[0].ID, nil
 	default:

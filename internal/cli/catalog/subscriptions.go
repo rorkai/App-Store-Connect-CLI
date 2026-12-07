@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type subscription struct {
@@ -84,14 +85,14 @@ func planSubscriptions(ctx context.Context, c *asc.Client, m manifest, groups ma
 				return nil, fmt.Errorf("subscription response is missing identity")
 			}
 			if _, ok := byProduct[r.Attributes.ProductID]; ok {
-				return nil, fmt.Errorf("ambiguous productId %q", r.Attributes.ProductID)
+				return nil, catalogDomainError(shared.DiagnosticResourceConflict, "ambiguous productId %q", r.Attributes.ProductID)
 			}
 			byProduct[r.Attributes.ProductID] = existing{r, g.ID}
 		}
 	}
 	for _, p := range m.InAppPurchases {
 		if _, ok := byProduct[p.ProductID]; ok {
-			return nil, fmt.Errorf("productId %q already belongs to a subscription", p.ProductID)
+			return nil, catalogDomainError(shared.DiagnosticResourceConflict, "productId %q already belongs to a subscription", p.ProductID)
 		}
 	}
 	ops := []operation{}
@@ -121,7 +122,7 @@ func planSubscriptions(ctx context.Context, c *asc.Client, m manifest, groups ma
 		}
 		if old, ok := byProduct[s.ProductID]; ok {
 			if old.groupID != *groupID {
-				return nil, fmt.Errorf("productId %q already belongs to group %s; moving groups is unsupported", s.ProductID, old.groupID)
+				return nil, catalogDomainError(shared.DiagnosticResourceConflict, "productId %q already belongs to group %s; moving groups is unsupported", s.ProductID, old.groupID)
 			}
 			r := old.resource
 			*id = r.ID

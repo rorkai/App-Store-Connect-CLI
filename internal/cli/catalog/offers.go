@@ -151,7 +151,7 @@ func matchingOffer(existing []existingOffer, want introductoryOffer, today strin
 		}
 		a := old.attributes
 		if a.StartDate > today && start > today && a.StartDate != start {
-			return nil, fmt.Errorf("another future introductory offer %s already exists in %s", old.id, want.Territory)
+			return nil, catalogDomainError(shared.DiagnosticResourceConflict, "another future introductory offer %s already exists in %s", old.id, want.Territory)
 		}
 		startMatches := a.StartDate == want.StartDate || (want.StartDate == "" && a.StartDate <= today && (a.EndDate == "" || a.EndDate >= today))
 		overlaps := (a.EndDate == "" || a.EndDate >= start) && (want.EndDate == "" || a.StartDate == "" || want.EndDate >= a.StartDate)
@@ -159,13 +159,13 @@ func matchingOffer(existing []existingOffer, want introductoryOffer, today strin
 			continue
 		}
 		if a.TargetSubscriptionPlanType != "" && a.TargetSubscriptionPlanType != asc.SubscriptionPlanTypeUpfront {
-			return nil, fmt.Errorf("introductory offer %s has an unsupported plan scope", old.id)
+			return nil, catalogDomainError(shared.DiagnosticStateNotReady, "introductory offer %s has an unsupported plan scope", old.id)
 		}
 		if !startMatches {
-			return nil, fmt.Errorf("introductory offer overlaps existing offer %s in %s", old.id, want.Territory)
+			return nil, catalogDomainError(shared.DiagnosticResourceConflict, "introductory offer overlaps existing offer %s in %s", old.id, want.Territory)
 		}
 		if matched != nil {
-			return nil, fmt.Errorf("ambiguous introductory offers in %s", want.Territory)
+			return nil, catalogDomainError(shared.DiagnosticResourceConflict, "ambiguous introductory offers in %s", want.Territory)
 		}
 		matched = &old
 	}
@@ -202,11 +202,11 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 					continue
 				}
 				if current != planned {
-					return "", fmt.Errorf("introductory offer %s changed after planning; rerun to review its scope", planned.id)
+					return "", catalogDomainError(shared.DiagnosticResourceConflict, "introductory offer %s changed after planning; rerun to review its scope", planned.id)
 				}
 				return planned.id, c.DeleteSubscriptionIntroductoryOffer(ctx, planned.id)
 			}
-			return "", fmt.Errorf("introductory offer %s no longer belongs to subscription %s; rerun to reconcile", planned.id, *id)
+			return "", catalogDomainError(shared.DiagnosticResourceNotFound, "introductory offer %s no longer belongs to subscription %s; rerun to reconcile", planned.id, *id)
 		}}
 	}
 	if len(s.IntroductoryOffers) == 0 {
@@ -239,14 +239,14 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 			continue
 		}
 		if want.EndDate != "" && want.EndDate < today {
-			return nil, fmt.Errorf("cannot create an introductory offer for %s in %s with expired endDate %s", s.ProductID, want.Territory, want.EndDate)
+			return nil, catalogDomainError(shared.DiagnosticInvalidInput, "cannot create an introductory offer for %s in %s with expired endDate %s", s.ProductID, want.Territory, want.EndDate)
 		}
 		if err := validateOfferTerms(want, s.SubscriptionPeriod); err != nil {
 			return nil, err
 		}
 		if old != nil {
 			if old.attributes.TargetSubscriptionPlanType != "" {
-				return nil, fmt.Errorf("cannot replace explicitly scoped %s introductory offer %s", old.attributes.TargetSubscriptionPlanType, old.id)
+				return nil, catalogDomainError(shared.DiagnosticStateNotReady, "cannot replace explicitly scoped %s introductory offer %s", old.attributes.TargetSubscriptionPlanType, old.id)
 			}
 			ops = append(ops, remove(*old, &want))
 		}
@@ -270,7 +270,7 @@ func planOffers(ctx context.Context, c *asc.Client, s subscription, id *string, 
 				if offerMatches(*current, want, point) {
 					return current.id, nil
 				}
-				return "", fmt.Errorf("introductory offer changed after planning; rerun to review its scope")
+				return "", catalogDomainError(shared.DiagnosticResourceConflict, "introductory offer changed after planning; rerun to review its scope")
 			}
 			r, err := c.CreateSubscriptionIntroductoryOffer(ctx, *id, asc.SubscriptionIntroductoryOfferCreateAttributes{StartDate: want.StartDate, EndDate: want.EndDate, Duration: want.Duration, OfferMode: want.OfferMode, NumberOfPeriods: want.NumberOfPeriods}, want.Territory, point)
 			if err != nil {

@@ -298,20 +298,20 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 		if strings.TrimSpace(inspectCommand) == "" {
 			inspectCommand = screenshotInspectionCommand("")
 		}
-		return shared.WithJSONRecoveryHint(fmt.Errorf(
+		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf(
 			"local screenshot %q shares a filename with failed remote screenshot %q, but the remote checksum is unavailable; this may be a filename collision. Inspect it with %s before deleting any asset. If it is the failed asset for this file, delete it with asc screenshots delete --id %q --confirm, then retry --skip-existing",
 			filepath.Base(filePath),
 			assetLabel,
 			inspectCommand,
 			deleteID,
-		), recovery)
+		)), recovery), shared.DiagnosticStateNotReady, "")
 	}
-	return shared.WithJSONRecoveryHint(fmt.Errorf(
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewValidationError(fmt.Errorf(
 		"local screenshot %q matches failed remote screenshot %q; no remote assets were changed for this screenshot set. Delete the failed asset with asc screenshots delete --id %q --confirm, then retry --skip-existing",
 		filepath.Base(filePath),
 		assetLabel,
 		deleteID,
-	), recovery)
+	)), recovery), shared.DiagnosticStateNotReady, "")
 }
 
 func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {

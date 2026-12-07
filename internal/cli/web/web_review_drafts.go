@@ -430,25 +430,49 @@ func preflightWebReviewDraftMutation(ctx context.Context, client *webcore.Client
 		if existing != nil {
 			draftID := strings.TrimSpace(existing.ID)
 			if draftID == "" {
-				return fmt.Errorf("web review drafts create refused: thread %q already has a draft with no resource id", mutation.ThreadID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web review drafts create refused: thread %q already has a draft with no resource id", mutation.ThreadID)),
+					shared.DiagnosticResourceConflict,
+					"",
+				)
 			}
-			return fmt.Errorf("web review drafts create refused: thread %q already has draft %q", mutation.ThreadID, draftID)
+			return shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("web review drafts create refused: thread %q already has draft %q", mutation.ThreadID, draftID)),
+				shared.DiagnosticResourceConflict,
+				"",
+			)
 		}
 	case "updated", "deleted":
 		if existing == nil || strings.TrimSpace(existing.ID) == "" {
 			if mutation.DraftID == "" && mutation.Action == "updated" {
-				return fmt.Errorf("web review drafts update refused: thread %q has no unsent draft; create one with `asc web review drafts create --app %q --thread-id %q --message MESSAGE --confirm`", mutation.ThreadID, mutation.AppID, mutation.ThreadID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web review drafts update refused: thread %q has no unsent draft; create one with `asc web review drafts create --app %q --thread-id %q --message MESSAGE --confirm`", mutation.ThreadID, mutation.AppID, mutation.ThreadID)),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
 			if mutation.DraftID == "" {
-				return fmt.Errorf("web review drafts delete refused: thread %q has no unsent draft", mutation.ThreadID)
+				return shared.WithDiagnostic(
+					shared.NewValidationError(fmt.Errorf("web review drafts delete refused: thread %q has no unsent draft", mutation.ThreadID)),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
-			return fmt.Errorf("web review drafts %s refused: thread %q has no draft %q", mutation.Action, mutation.ThreadID, mutation.DraftID)
+			return shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("web review drafts %s refused: thread %q has no draft %q", mutation.Action, mutation.ThreadID, mutation.DraftID)),
+				shared.DiagnosticResourceNotFound,
+				"--draft-id",
+			)
 		}
 		if mutation.DraftID == "" {
 			mutation.DraftID = strings.TrimSpace(existing.ID)
 		}
 		if strings.TrimSpace(existing.ID) != mutation.DraftID {
-			return fmt.Errorf("web review drafts %s refused: thread %q has draft %q, not requested draft %q", mutation.Action, mutation.ThreadID, strings.TrimSpace(existing.ID), mutation.DraftID)
+			return shared.WithDiagnostic(
+				shared.NewValidationError(fmt.Errorf("web review drafts %s refused: thread %q has draft %q, not requested draft %q", mutation.Action, mutation.ThreadID, strings.TrimSpace(existing.ID), mutation.DraftID)),
+				shared.DiagnosticResourceConflict,
+				"--draft-id",
+			)
 		}
 	}
 	return nil

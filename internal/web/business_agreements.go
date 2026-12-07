@@ -14,6 +14,23 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
+var (
+	// ErrBusinessAgreementConfigInvalid marks a selected contract configuration ID that is missing or matches multiple agreements.
+	ErrBusinessAgreementConfigInvalid = errors.New("invalid business agreement configuration")
+	// ErrBusinessAgreementStateNotReady marks a business agreement whose remote state precludes acceptance.
+	ErrBusinessAgreementStateNotReady = errors.New("business agreement state not ready")
+)
+
+type businessAgreementWrappedError struct {
+	err   error
+	cause error
+}
+
+func (e businessAgreementWrappedError) Error() string { return e.err.Error() }
+func (e businessAgreementWrappedError) Unwrap() []error {
+	return []error{e.err, e.cause}
+}
+
 // BusinessAgreement identifies an App Store Connect Business contract and its
 // available replacement configuration, which is distinct from the current one.
 type BusinessAgreement struct {
@@ -97,21 +114,21 @@ func (c *Client) AcceptBusinessAgreement(ctx context.Context, configID string) (
 			continue
 		}
 		if target != nil {
-			return nil, errors.New("contract configuration matches multiple agreements; review in App Store Connect Business")
+			return nil, businessAgreementWrappedError{err: errors.New("contract configuration matches multiple agreements; review in App Store Connect Business"), cause: ErrBusinessAgreementConfigInvalid}
 		}
 		target = &response.Agreements[i]
 	}
 	if target == nil {
-		return nil, errors.New("contract configuration is not an outstanding configuration")
+		return nil, businessAgreementWrappedError{err: errors.New("contract configuration is not an outstanding configuration"), cause: ErrBusinessAgreementConfigInvalid}
 	}
 	if target.LegalEntity == nil || strings.TrimSpace(target.LegalEntity.LegalEntityID) == "" || target.ContractID == "" {
-		return nil, errors.New("agreement has no assigned legal entity or existing contract")
+		return nil, businessAgreementWrappedError{err: errors.New("agreement has no assigned legal entity or existing contract"), cause: ErrBusinessAgreementStateNotReady}
 	}
 	if !target.LegalEntity.ReadyForSignAgreement || target.ConfigIsLatestVersion == nil || *target.ConfigIsLatestVersion || target.ConfigID == "" || target.ConfigID == configID {
-		return nil, errors.New("agreement is not ready for acceptance")
+		return nil, businessAgreementWrappedError{err: errors.New("agreement is not ready for acceptance"), cause: ErrBusinessAgreementStateNotReady}
 	}
 	if !slices.Contains(target.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.AgreeToTerms") && !slices.Contains(target.ApplicableActions.View, "ITC.ATB.Agmnt.Action.view.RenewAgreement") {
-		return nil, errors.New("agreement does not offer acceptance")
+		return nil, businessAgreementWrappedError{err: errors.New("agreement does not offer acceptance"), cause: ErrBusinessAgreementStateNotReady}
 	}
 	locale := "en-US"
 	if len(target.AvailableNewConfigLocales) > 0 && target.AvailableNewConfigLocales[0] != "" {

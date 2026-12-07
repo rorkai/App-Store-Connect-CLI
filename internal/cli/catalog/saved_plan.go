@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -107,9 +108,17 @@ func buildSavedCatalogPlan(appID, manifestHash string, remote catalogEvidence, o
 				versionCommand = "asc iap versions create --iap-id IAP_ID"
 			}
 			if versionCommand != "" {
-				return nil, fmt.Errorf("saved plans require resolved targets; create the parent product or group first if needed, then create an editable version with %s; after creation, rerun catalog plan --out FILE with the original manifest", versionCommand)
+				return nil, shared.WithDiagnostic(
+					fmt.Errorf("saved plans require resolved targets; create the parent product or group first if needed, then create an editable version with %s; after creation, rerun catalog plan --out FILE with the original manifest", versionCommand),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
-			return nil, fmt.Errorf("saved plans require resolved targets; create the parent product in a separate catalog plan without pricing, offers, or localizations, apply it, then generate a new plan")
+			return nil, shared.WithDiagnostic(
+				fmt.Errorf("saved plans require resolved targets; create the parent product in a separate catalog plan without pricing, offers, or localizations, apply it, then generate a new plan"),
+				shared.DiagnosticStateNotReady,
+				"",
+			)
 		}
 		result.Operations = append(result.Operations, savedCatalogOperation{Item: op.item, RequiresConfirm: op.destructive})
 	}

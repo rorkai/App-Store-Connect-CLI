@@ -306,13 +306,13 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
-		return nil, err
+		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("refusing to read symlink %q", rootPath)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("refusing to read symlink %q", rootPath)), shared.DiagnosticInvalidInput, "--path")
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
 	}
 
 	entries, err := os.ReadDir(rootPath)
@@ -348,7 +348,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			if !hasMatchingFiles {
 				continue
 			}
-			return nil, fmt.Errorf("invalid locale directory %q: %w", entry.Name(), err)
+			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath)), shared.DiagnosticInvalidInput, "--path")
 		}
 		if !isKnownAppStoreLocalizationLocale(locale) {
 			hasMatchingFiles, matchErr := directoryContainsMatchingScreenshotFiles(entryPath, displayType)
@@ -364,7 +364,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			return nil, fmt.Errorf("locale %s: %w", locale, err)
 		}
 		if err := registerUniqueCanonicalFanoutLocale(locale, entry.Name(), "fan-out path", "dirs", seenLocales); err != nil {
-			return nil, err
+			return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path")
 		}
 		results = append(results, screenshotLocaleAssetFiles{
 			Locale: locale,
@@ -373,7 +373,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 	}
 
 	if len(results) == 0 {
-		return nil, fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath)
+		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
 	}
 
 	sort.Slice(results, func(i, j int) bool {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 type availability struct {
@@ -225,7 +226,7 @@ func planAvailability(ctx context.Context, c *asc.Client, kind, key string, id *
 			return actual.id, nil
 		}
 		if actual.id != planned.id || actual.future != planned.future || !slices.Equal(actual.territories, planned.territories) {
-			return "", fmt.Errorf("availability changed after planning; rerun to review the current scope")
+			return "", catalogDomainError(shared.DiagnosticResourceConflict, "availability changed after planning; rerun to review the current scope")
 		}
 		if kind == "subscription" {
 			r, err := c.CreateSubscriptionAvailability(ctx, *id, a.Territories, asc.SubscriptionAvailabilityAttributes{AvailableInNewTerritories: a.AvailableInNewTerritories})
