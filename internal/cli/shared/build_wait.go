@@ -8,12 +8,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
 )
 
@@ -448,7 +448,7 @@ func buildStateFailure(err error) error {
 	return WithDiagnostic(NewValidationError(err), DiagnosticStateNotReady, "")
 }
 
-var usageDescriptionKeyPattern = regexp.MustCompile(`\b[A-Za-z0-9_]+UsageDescription\b`)
+var usageDescriptionKeyPattern = &lazyregexp.Regexp{Expr: `\b[A-Za-z0-9_]+UsageDescription\b`}
 
 func buildUploadRecoveryGuidance(details []asc.StateDetail) string {
 	if recovery, ok := buildUploadVersionRecoveryGuidance(details); ok {

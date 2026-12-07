@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var appStoreVersionStringPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
+var appStoreVersionStringPattern = &lazyregexp.Regexp{Expr: `^[0-9]+(\.[0-9]+)*$`}
 
 // IsAppStoreVersionString reports whether a selector is a numeric dotted version string.
 func IsAppStoreVersionString(value string) bool {

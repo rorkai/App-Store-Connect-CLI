@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"math/big"
 	"reflect"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // CloudKit databases.
@@ -203,8 +203,8 @@ func parseFilterValue(raw string) (any, error) {
 }
 
 var (
-	jsonNumberPattern = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
-	integerPattern    = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
+	jsonNumberPattern = &lazyregexp.Regexp{Expr: `^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`}
+	integerPattern    = &lazyregexp.Regexp{Expr: `^-?(0|[1-9][0-9]*)$`}
 )
 
 func boolAsInt64(b bool) json.Number {

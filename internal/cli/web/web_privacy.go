@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
@@ -33,7 +33,7 @@ const (
 )
 
 var (
-	privacyTokenPattern  = regexp.MustCompile(`^[A-Z0-9_]+$`)
+	privacyTokenPattern  = &lazyregexp.Regexp{Expr: `^[A-Z0-9_]+$`}
 	knownDataProtections = map[string]struct{}{
 		dataProtectionNotCollected: {},
 		dataProtectionLinked:       {},

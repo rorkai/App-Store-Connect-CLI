@@ -4,12 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // maxUnknownFlagSuggestions caps the `Try:` block. Three lines stay scannable
@@ -52,15 +52,15 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 	"dir":  {{target: "output", when: isPathValuedUsage}},
 	"file": {{target: "output", when: isPathValuedUsage}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
-	"ipa": {{target: "path", when: regexp.MustCompile(`(?i)\bipa\b`).MatchString}},
-	"pkg": {{target: "path", when: regexp.MustCompile(`(?i)\bpkg\b`).MatchString}},
+	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
+	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},
 }
 
 // pathValuedUsagePattern matches help text that describes a filesystem
 // destination, such as "Output CSV file path", "Path for the newly re-signed
 // IPA", or "Output directory for signing files", and not a format selector such
 // as "Output format: json, table, markdown".
-var pathValuedUsagePattern = regexp.MustCompile(`(?i)\b(paths?|directory|directories|folder|destination)\b`)
+var pathValuedUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(paths?|directory|directories|folder|destination)\b`}
 
 // isPathValuedUsage reports whether a flag's help text describes a filesystem
 // destination rather than a value such as an output format.
@@ -85,11 +85,11 @@ var identifierFlagNouns = map[string]struct{}{
 // flags are the selectors a caller was reaching for when they invented an
 // identifier flag. Underscored and angle-bracketed spellings are excluded so a
 // filename template such as "AuthKey_<KEY_ID>.p8" does not read as a selector.
-var identifierUsagePattern = regexp.MustCompile(`(^|[^A-Za-z_<])IDs?([^A-Za-z_>]|$)`)
+var identifierUsagePattern = &lazyregexp.Regexp{Expr: `(^|[^A-Za-z_<])IDs?([^A-Za-z_>]|$)`}
 
 // guidanceFlagPattern extracts the long-form flags a removed-alias message
 // already names, so the `Try:` block never repeats them.
-var guidanceFlagPattern = regexp.MustCompile(`--([a-z][a-z0-9-]*)`)
+var guidanceFlagPattern = &lazyregexp.Regexp{Expr: `--([a-z][a-z0-9-]*)`}
 
 type unknownFlagSuggestionOptions struct {
 	// allowSelectorFallback permits the identifier-selector tier. It stays off
@@ -485,7 +485,7 @@ func filterBracketKey(name string) (string, bool) {
 // filterKeyPattern matches a filter key that can name a flag: a camelCase or
 // kebab-case word, never a dotted relationship path such as
 // `preReleaseVersion.version`.
-var filterKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
+var filterKeyPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z][A-Za-z0-9-]*$`}
 
 // filterKeyFlag names the flag a filter key maps to exactly on a command: the
 // flag spelled like the key, whatever its case and with or without hyphens

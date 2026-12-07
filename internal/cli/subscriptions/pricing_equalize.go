@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ascterritory"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -455,7 +455,7 @@ func verifyEqualizedPrices(ctx context.Context, d *shared.Deps, client *asc.Clie
 	return succeeded, failures, nil
 }
 
-var appleEarliestStartDatePattern = regexp.MustCompile(`(?i)startDate\b.*\bmust be on or after (\d{4}-\d{2}-\d{2})`)
+var appleEarliestStartDatePattern = &lazyregexp.Regexp{Expr: `(?i)startDate\b.*\bmust be on or after (\d{4}-\d{2}-\d{2})`}
 
 // appleEarliestSubscriptionPriceStartDate returns the earliest start date App
 // Store Connect names when it rejects a subscription price start date as too

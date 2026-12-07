@@ -3,12 +3,12 @@ package cloudkit
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // Schema change kinds.
@@ -137,7 +137,7 @@ func parseSchema(content string) schemaModel {
 	return m
 }
 
-var createRole = regexp.MustCompile(`(?im)^[ \t]*CREATE[ \t]+ROLE[ \t]+("[^"]+"|[^\s;]+)[ \t]*;`)
+var createRole = &lazyregexp.Regexp{Expr: `(?im)^[ \t]*CREATE[ \t]+ROLE[ \t]+("[^"]+"|[^\s;]+)[ \t]*;`}
 
 // canonicalLines renders m with one field or grant per line in sorted order.
 func (m schemaModel) canonicalLines() []string {
@@ -291,7 +291,7 @@ var systemFieldTypes = map[string]string{
 	"___recordID":   "REFERENCE",
 }
 
-var listTypeSpacing = regexp.MustCompile(`\s*([<>])\s*`)
+var listTypeSpacing = &lazyregexp.Regexp{Expr: `\s*([<>])\s*`}
 
 type schemaField struct {
 	name    string
@@ -402,7 +402,7 @@ func normalizeSchemaLines(content string) []string {
 	return strings.Split(normalized, "\n")
 }
 
-var recordTypeHeader = regexp.MustCompile(`^(?i:RECORD\s+TYPE)\s+("(?:[^"\\]|\\.)*"|[^\s(]+)`)
+var recordTypeHeader = &lazyregexp.Regexp{Expr: `^(?i:RECORD\s+TYPE)\s+("(?:[^"\\]|\\.)*"|[^\s(]+)`}
 
 // parseRecordTypeBlocks maps each RECORD TYPE name to its definition with
 // whitespace collapsed. Comments (//, --, /* */) are dropped, and parentheses

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
@@ -179,8 +180,8 @@ func fastlaneFileNames() []string {
 }
 
 var (
-	appfileIdentifierRegex = regexp.MustCompile(`^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`)
-	marketingVersionRegex  = regexp.MustCompile(`\bMARKETING_VERSION\s*=\s*([^;]+);`)
+	appfileIdentifierRegex = &lazyregexp.Regexp{Expr: `^\s*app_identifier\s*(?:\(\s*)?["']([^"']+)["']`}
+	marketingVersionRegex  = &lazyregexp.Regexp{Expr: `\bMARKETING_VERSION\s*=\s*([^;]+);`}
 )
 
 func extractAppfileSignal(path string) appfileSignal {

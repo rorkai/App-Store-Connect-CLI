@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -20,21 +21,21 @@ const (
 	DefaultLocale = "default"
 )
 
-var localePattern = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`)
+var localePattern = &lazyregexp.Regexp{Expr: `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$`}
 
-var supportedMetadataLocales = append([]string(nil), shared.SupportedMetadataLocales()...)
+var supportedMetadataLocales = sync.OnceValue(shared.SupportedMetadataLocales)
 
-var supportedMetadataLocaleByFold = func() map[string]string {
-	result := make(map[string]string, len(supportedMetadataLocales))
-	for _, locale := range supportedMetadataLocales {
+var supportedMetadataLocaleByFold = sync.OnceValue(func() map[string]string {
+	result := make(map[string]string, len(supportedMetadataLocales()))
+	for _, locale := range supportedMetadataLocales() {
 		result[strings.ToLower(locale)] = locale
 	}
 	return result
-}()
+})
 
-var metadataLocaleCandidatesByRoot = func() map[string][]string {
+var metadataLocaleCandidatesByRoot = sync.OnceValue(func() map[string][]string {
 	result := make(map[string][]string)
-	for _, locale := range supportedMetadataLocales {
+	for _, locale := range supportedMetadataLocales() {
 		root := shared.LocaleRoot(locale)
 		result[root] = append(result[root], locale)
 	}
@@ -42,7 +43,7 @@ var metadataLocaleCandidatesByRoot = func() map[string][]string {
 		sort.Strings(result[root])
 	}
 	return result
-}()
+})
 
 var metadataLocaleCandidatesByLanguageName = map[string][]string{
 	"arabic":     {"ar-SA"},
@@ -90,13 +91,13 @@ var metadataLocaleCandidatesByLanguageName = map[string][]string{
 	"vietnamese": {"vi"},
 }
 
-var metadataLocaleAliases = func() map[string]string {
+var metadataLocaleAliases = sync.OnceValue(func() map[string]string {
 	result := make(map[string]string)
 	add := func(alias string, canonical string) {
 		result[normalizeMetadataLocaleAliasKey(alias)] = canonical
 	}
 
-	for _, locale := range supportedMetadataLocales {
+	for _, locale := range supportedMetadataLocales() {
 		add(locale, locale)
 		add(strings.ReplaceAll(locale, "-", "_"), locale)
 	}
@@ -157,7 +158,7 @@ var metadataLocaleAliases = func() map[string]string {
 	add("chinese-traditional-tw", "zh-Hant")
 
 	return result
-}()
+})
 
 // AppInfoLocalization is the canonical app-info localization schema.
 type AppInfoLocalization struct {
@@ -448,12 +449,12 @@ func validateLocale(locale string) (string, error) {
 	}
 
 	normalizedCode := shared.NormalizeLocaleCode(resolved)
-	if canonical, ok := supportedMetadataLocaleByFold[strings.ToLower(normalizedCode)]; ok {
+	if canonical, ok := supportedMetadataLocaleByFold()[strings.ToLower(normalizedCode)]; ok {
 		return canonical, nil
 	}
 
 	aliasKey := normalizeMetadataLocaleAliasKey(resolved)
-	if canonical, ok := metadataLocaleAliases[aliasKey]; ok {
+	if canonical, ok := metadataLocaleAliases()[aliasKey]; ok {
 		return canonical, nil
 	}
 
@@ -465,7 +466,7 @@ func validateLocale(locale string) (string, error) {
 	}
 
 	root := shared.LocaleRoot(normalizedCode)
-	if candidates, ok := metadataLocaleCandidatesByRoot[root]; ok && root != "" {
+	if candidates, ok := metadataLocaleCandidatesByRoot()[root]; ok && root != "" {
 		if strings.EqualFold(normalizedCode, root) {
 			if len(candidates) == 1 {
 				return candidates[0], nil
@@ -478,13 +479,13 @@ func validateLocale(locale string) (string, error) {
 	}
 
 	if len(normalizedCode) > 20 || !localePattern.MatchString(normalizedCode) {
-		if suggestions := shared.SuggestCanonicalLocaleCodes(aliasKey, supportedMetadataLocales, supportedMetadataLocaleByFold); len(suggestions) > 0 {
+		if suggestions := shared.SuggestCanonicalLocaleCodes(aliasKey, supportedMetadataLocales(), supportedMetadataLocaleByFold()); len(suggestions) > 0 {
 			return "", fmt.Errorf("invalid locale %q; did you mean: %s", resolved, strings.Join(suggestions, ", "))
 		}
 		return "", fmt.Errorf("invalid locale %q", resolved)
 	}
 
-	if suggestions := shared.SuggestCanonicalLocaleCodes(normalizedCode, supportedMetadataLocales, supportedMetadataLocaleByFold); len(suggestions) > 0 {
+	if suggestions := shared.SuggestCanonicalLocaleCodes(normalizedCode, supportedMetadataLocales(), supportedMetadataLocaleByFold()); len(suggestions) > 0 {
 		return "", fmt.Errorf("unsupported locale %q; did you mean: %s", resolved, strings.Join(suggestions, ", "))
 	}
 	return "", fmt.Errorf("unsupported locale %q", resolved)

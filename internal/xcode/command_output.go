@@ -8,10 +8,11 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 func truncateUTF8Prefix(value string, limit int) string {
@@ -157,9 +158,7 @@ const (
 	xcodeDiagnosticPrefixLimit = 16 * 1024
 )
 
-var sourceLocationXcodeErrorPattern = regexp.MustCompile(
-	`^.+:[0-9]+(:[0-9]+)?:[[:space:]]+(fatal[[:space:]]+)?error:[[:space:]]+[^[:space:]]`,
-)
+var sourceLocationXcodeErrorPattern = &lazyregexp.Regexp{Expr: `^.+:[0-9]+(:[0-9]+)?:[[:space:]]+(fatal[[:space:]]+)?error:[[:space:]]+[^[:space:]]`}
 
 var xcodeErrorToolPrefixes = map[string]struct{}{
 	"actool":     {},

@@ -1,18 +1,18 @@
 package shared
 
 import (
-	"regexp"
 	"runtime"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // shellSafeWordPattern matches values that are a single literal argument in
 // every shell asc supports. Every metacharacter is excluded, including ones
 // only one dialect treats specially, such as PowerShell's leading @ splat.
-var shellSafeWordPattern = regexp.MustCompile(`^[A-Za-z0-9._/:=+-]+$`)
+var shellSafeWordPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9._/:=+-]+$`}
 
 // windowsUnneutralCharacters are the characters that at least one Windows shell
 // reads differently inside a double-quoted argument: $ and ` expand in

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -9,6 +8,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // maxUnknownChildSuggestions caps the selected `Try:` tier for an unknown
@@ -320,7 +320,7 @@ var appIDOperandLeaf = map[string]string{
 // appIDOperandPattern matches an App Store Connect app ID. App IDs have at
 // least nine digits, so a short number, which could be a version or build
 // number, never matches.
-var appIDOperandPattern = regexp.MustCompile(`^[1-9][0-9]{8,19}$`)
+var appIDOperandPattern = &lazyregexp.Regexp{Expr: `^[1-9][0-9]{8,19}$`}
 
 func appIDOperandCommand(commandName, token string) (string, bool) {
 	leaf, ok := appIDOperandLeaf[commandName]

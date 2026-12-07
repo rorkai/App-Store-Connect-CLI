@@ -4,7 +4,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -12,9 +11,10 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/ads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
-var searchPlanGenrePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+var searchPlanGenrePattern = &lazyregexp.Regexp{Expr: `^[A-Z][A-Z0-9_]*$`}
 
 var (
 	resolveSearchMetadataForPlan = resolveSearchMetadata

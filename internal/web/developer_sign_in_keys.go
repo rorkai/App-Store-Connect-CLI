@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -15,7 +16,7 @@ const (
 	pushKeyService   = "U27F4V844T"
 )
 
-var developerKeyIDPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
+var developerKeyIDPattern = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9]{1,32}$`}
 
 type DeveloperSignInKey struct {
 	Raw         json.RawMessage `json:"-"`

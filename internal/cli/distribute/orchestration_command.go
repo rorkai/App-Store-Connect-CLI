@@ -4,20 +4,20 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 var (
-	planHashPattern          = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	distributionRunIDPattern = regexp.MustCompile(`^drun_[0-9a-f]{32}$`)
+	planHashPattern          = &lazyregexp.Regexp{Expr: `^[0-9a-f]{64}$`}
+	distributionRunIDPattern = &lazyregexp.Regexp{Expr: `^drun_[0-9a-f]{32}$`}
 )
 
 func distributionPlanCommand(d *shared.Deps) *ffcli.Command {

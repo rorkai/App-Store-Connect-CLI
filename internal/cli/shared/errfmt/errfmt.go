@@ -7,13 +7,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -180,8 +180,8 @@ func IsNetworkFailure(err error) bool {
 // commands put --app straight into /v1/apps/{id}, so a bundle ID there ends
 // in this error instead of a lookup.
 var (
-	appNotFoundIDPattern = regexp.MustCompile(`no resource of type 'apps' with id '([^']*)'`)
-	bundleIDPattern      = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+	appNotFoundIDPattern = &lazyregexp.Regexp{Expr: `no resource of type 'apps' with id '([^']*)'`}
+	bundleIDPattern      = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`}
 )
 
 func appNotFoundBundleID(apiErr *asc.APIError) string {

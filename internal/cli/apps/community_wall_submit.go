@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
@@ -54,9 +54,9 @@ var (
 
 var (
 	errCommunityWallUsage               = errors.New("community wall usage")
-	communityWallAppStoreIDPattern      = regexp.MustCompile(`/id(\d+)`)
-	communityWallAppStoreCountryPattern = regexp.MustCompile(`^https?://apps\.apple\.com/([a-zA-Z]{2})/app(?:/|$)`)
-	communityWallNumericIDPattern       = regexp.MustCompile(`^\d+$`)
+	communityWallAppStoreIDPattern      = &lazyregexp.Regexp{Expr: `/id(\d+)`}
+	communityWallAppStoreCountryPattern = &lazyregexp.Regexp{Expr: `^https?://apps\.apple\.com/([a-zA-Z]{2})/app(?:/|$)`}
+	communityWallNumericIDPattern       = &lazyregexp.Regexp{Expr: `^\d+$`}
 )
 
 type communityWallSubmitInput struct {

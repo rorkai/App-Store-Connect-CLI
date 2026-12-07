@@ -4,13 +4,14 @@ import (
 	"flag"
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // placementStateToken stays structural because Apple returns states such as ACTIVE that the OpenAPI enum omits.
-var placementStateToken = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+var placementStateToken = &lazyregexp.Regexp{Expr: `^[A-Z][A-Z0-9_]*$`}
 
 // assetPlacementTypes is the OpenAPI enum for the image and video placement reads.
 var assetPlacementTypes = []string{

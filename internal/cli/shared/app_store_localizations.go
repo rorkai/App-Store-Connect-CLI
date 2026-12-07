@@ -2,12 +2,13 @@ package shared
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // AppStoreLocalizationLocale describes one known App Store localization locale.
@@ -17,7 +18,7 @@ type AppStoreLocalizationLocale struct {
 	SupportsMetadata bool   `json:"supportsMetadata"`
 }
 
-var appStoreLocalizationLocalePattern = regexp.MustCompile(`^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`)
+var appStoreLocalizationLocalePattern = &lazyregexp.Regexp{Expr: `^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$`}
 
 // Source notes:
 //   - The metadata-capable locales come from Apple's App Store localization help.
@@ -76,23 +77,23 @@ var appStoreLocalizationCatalog = []AppStoreLocalizationLocale{
 	{Code: "zh-Hant", Name: "Chinese (Traditional)", SupportsMetadata: true},
 }
 
-var appStoreLocalizationByFold = func() map[string]AppStoreLocalizationLocale {
+var appStoreLocalizationByFold = sync.OnceValue(func() map[string]AppStoreLocalizationLocale {
 	result := make(map[string]AppStoreLocalizationLocale, len(appStoreLocalizationCatalog))
 	for _, locale := range appStoreLocalizationCatalog {
 		result[strings.ToLower(locale.Code)] = locale
 	}
 	return result
-}()
+})
 
-var supportedAppStoreLocalizationLocales = func() []string {
+var supportedAppStoreLocalizationLocales = sync.OnceValue(func() []string {
 	result := make([]string, 0, len(appStoreLocalizationCatalog))
 	for _, locale := range appStoreLocalizationCatalog {
 		result = append(result, locale.Code)
 	}
 	return result
-}()
+})
 
-var supportedMetadataLocales = func() []string {
+var supportedMetadataLocales = sync.OnceValue(func() []string {
 	result := make([]string, 0, len(appStoreLocalizationCatalog))
 	for _, locale := range appStoreLocalizationCatalog {
 		if locale.SupportsMetadata {
@@ -100,11 +101,11 @@ var supportedMetadataLocales = func() []string {
 		}
 	}
 	return result
-}()
+})
 
-var appStoreLocalizationCandidatesByRoot = func() map[string][]string {
+var appStoreLocalizationCandidatesByRoot = sync.OnceValue(func() map[string][]string {
 	result := make(map[string][]string)
-	for _, locale := range supportedAppStoreLocalizationLocales {
+	for _, locale := range supportedAppStoreLocalizationLocales() {
 		root := LocaleRoot(locale)
 		result[root] = append(result[root], locale)
 	}
@@ -112,7 +113,7 @@ var appStoreLocalizationCandidatesByRoot = func() map[string][]string {
 		sort.Strings(result[root])
 	}
 	return result
-}()
+})
 
 // AppStoreLocalizationCatalog returns the known App Store localization catalog.
 func AppStoreLocalizationCatalog() []AppStoreLocalizationLocale {
@@ -121,7 +122,7 @@ func AppStoreLocalizationCatalog() []AppStoreLocalizationLocale {
 
 // SupportedMetadataLocales returns the metadata-compatible subset of the shared App Store localization catalog.
 func SupportedMetadataLocales() []string {
-	return slices.Clone(supportedMetadataLocales)
+	return slices.Clone(supportedMetadataLocales())
 }
 
 // NormalizeAppStoreLocalizationLocale validates locale syntax and canonicalizes known codes.
@@ -136,7 +137,7 @@ func resolveAppStoreLocalizationLocale(value string) (string, bool, error) {
 	if normalized == "" || !appStoreLocalizationLocalePattern.MatchString(normalized) {
 		return "", false, fmt.Errorf("invalid locale %q: must match pattern like en or en-US", value)
 	}
-	if locale, ok := appStoreLocalizationByFold[strings.ToLower(normalized)]; ok {
+	if locale, ok := appStoreLocalizationByFold()[strings.ToLower(normalized)]; ok {
 		return locale.Code, true, nil
 	}
 	return normalized, false, nil
@@ -155,7 +156,7 @@ func CanonicalizeAppStoreLocalizationLocale(value string) (string, error) {
 		return normalized, nil
 	}
 
-	rootCandidates := appStoreLocalizationCandidatesByRoot[LocaleRoot(normalized)]
+	rootCandidates := appStoreLocalizationCandidatesByRoot()[LocaleRoot(normalized)]
 	if !strings.EqualFold(normalized, LocaleRoot(normalized)) || len(rootCandidates) == 0 {
 		return normalized, nil
 	}

@@ -8,8 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -84,8 +85,8 @@ type ToolchainReport struct {
 }
 
 var (
-	xcodeVersionLinePattern = regexp.MustCompile(`(?m)^\s*Xcode[\t ]+(.+?)\s*$`)
-	xcodeBuildLinePattern   = regexp.MustCompile(`(?m)^\s*Build[\t ]+version[\t ]+(.+?)\s*$`)
+	xcodeVersionLinePattern = &lazyregexp.Regexp{Expr: `(?m)^\s*Xcode[\t ]+(.+?)\s*$`}
+	xcodeBuildLinePattern   = &lazyregexp.Regexp{Expr: `(?m)^\s*Build[\t ]+version[\t ]+(.+?)\s*$`}
 )
 
 // InspectToolchain resolves and verifies a local Xcode developer directory.

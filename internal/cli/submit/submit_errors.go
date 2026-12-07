@@ -4,23 +4,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 // alreadyAddedPattern matches Apple's error message when a version is already
 // in another review submission. The capture group extracts the submission ID.
 // Uses \S+ rather than a strict UUID pattern because the API spec defines
 // ReviewSubmission.id as a generic string.
-var alreadyAddedPattern = regexp.MustCompile(
-	`(?i)already added to another reviewSubmission with id\s+(\S+)`,
-)
+var alreadyAddedPattern = &lazyregexp.Regexp{Expr: `(?i)already added to another reviewSubmission with id\s+(\S+)`}
 
-var stillInProgressPattern = regexp.MustCompile(
-	`(?i)reviewSubmission[s]?\s+with id\s+(\S+)\s+still in progress`,
-)
+var stillInProgressPattern = &lazyregexp.Regexp{Expr: `(?i)reviewSubmission[s]?\s+with id\s+(\S+)\s+still in progress`}
 
 type submissionConflictKind string
 

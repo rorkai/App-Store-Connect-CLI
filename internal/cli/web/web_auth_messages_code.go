@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -24,6 +23,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
 const (
@@ -51,9 +51,9 @@ var (
 	messagesCodeQueryFn                    = runMessagesSQLiteQuery
 	messagesCodePollInterval time.Duration = 2 * time.Second
 
-	appleDomainBoundCodePattern   = regexp.MustCompile(`(?i)@apple\.com\s+#(\d{6})\b`)
-	appleVerificationCodePattern  = regexp.MustCompile(`(?i)\bapple\s+(?:account|id)\s+code\s+is:?\s*(\d{6})\b`)
-	foreignDomainBoundCodePattern = regexp.MustCompile(`@[A-Za-z0-9.-]+\s+#\d{6}\b`)
+	appleDomainBoundCodePattern   = &lazyregexp.Regexp{Expr: `(?i)@apple\.com\s+#(\d{6})\b`}
+	appleVerificationCodePattern  = &lazyregexp.Regexp{Expr: `(?i)\bapple\s+(?:account|id)\s+code\s+is:?\s*(\d{6})\b`}
+	foreignDomainBoundCodePattern = &lazyregexp.Regexp{Expr: `@[A-Za-z0-9.-]+\s+#\d{6}\b`}
 	typedstreamNSStringMarker     = []byte("NSString")
 )
 
