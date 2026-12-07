@@ -17,7 +17,7 @@ func appStoreReviewAttachmentsRows(resp *AppStoreReviewAttachmentsResponse) ([]s
 			SanitizeTerminalText(fallbackValue(attrs.FileName)),
 			formatAttachmentFileSize(attrs.FileSize),
 			SanitizeTerminalText(fallbackValue(attrs.SourceFileChecksum)),
-			SanitizeTerminalText(formatAssetDeliveryState(attrs.AssetDeliveryState)),
+			SanitizeTerminalText(formatAppMediaAssetState(attrs.AssetDeliveryState)),
 		})
 	}
 	return headers, rows
@@ -44,15 +44,8 @@ func appStoreReviewAttachmentFields(resp *AppStoreReviewAttachmentResponse) []ap
 		{Name: "File Name", Value: fallbackValue(attrs.FileName)},
 		{Name: "File Size", Value: formatAttachmentFileSize(attrs.FileSize)},
 		{Name: "Source File Checksum", Value: fallbackValue(attrs.SourceFileChecksum)},
-		{Name: "Delivery State", Value: formatAssetDeliveryState(attrs.AssetDeliveryState)},
+		{Name: "Delivery State", Value: formatAppMediaAssetState(attrs.AssetDeliveryState)},
 	}
-}
-
-func formatAssetDeliveryState(state *AppMediaAssetState) string {
-	if state == nil || state.State == nil {
-		return ""
-	}
-	return *state.State
 }
 
 func formatAttachmentFileSize(size int64) string {

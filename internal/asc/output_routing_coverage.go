@@ -26,6 +26,6 @@ func routingAppCoverageFields(resp *RoutingAppCoverageResponse) []routingAppCove
 		{Name: "File Name", Value: fallbackValue(attrs.FileName)},
 		{Name: "File Size", Value: formatAttachmentFileSize(attrs.FileSize)},
 		{Name: "Source File Checksum", Value: fallbackValue(attrs.SourceFileChecksum)},
-		{Name: "Delivery State", Value: formatAssetDeliveryState(attrs.AssetDeliveryState)},
+		{Name: "Delivery State", Value: formatAppMediaAssetState(attrs.AssetDeliveryState)},
 	}
 }

@@ -5,19 +5,23 @@ import (
 	"strings"
 )
 
+func offerCodeOneTimeUseCodeRow(id string, numberOfCodes int, expirationDate, createdDate string, active bool, environment string) []string {
+	return []string{
+		SanitizeTerminalText(id),
+		fmt.Sprintf("%d", numberOfCodes),
+		SanitizeTerminalText(expirationDate),
+		SanitizeTerminalText(createdDate),
+		fmt.Sprintf("%t", active),
+		SanitizeTerminalText(environment),
+	}
+}
+
 func offerCodesRows(resp *SubscriptionOfferCodeOneTimeUseCodesResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Codes", "Expires", "Created", "Active", "Environment"}
 	rows := make([][]string, 0, len(resp.Data))
 	for _, item := range resp.Data {
 		attrs := item.Attributes
-		rows = append(rows, []string{
-			SanitizeTerminalText(item.ID),
-			fmt.Sprintf("%d", attrs.NumberOfCodes),
-			SanitizeTerminalText(attrs.ExpirationDate),
-			SanitizeTerminalText(attrs.CreatedDate),
-			fmt.Sprintf("%t", attrs.Active),
-			SanitizeTerminalText(attrs.Environment),
-		})
+		rows = append(rows, offerCodeOneTimeUseCodeRow(item.ID, attrs.NumberOfCodes, attrs.ExpirationDate, attrs.CreatedDate, attrs.Active, attrs.Environment))
 	}
 	return headers, rows
 }

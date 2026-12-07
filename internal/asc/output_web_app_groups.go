@@ -43,7 +43,7 @@ func webAppGroupDeleteRows(result *WebAppGroupDeleteResult) ([]string, [][]strin
 	if result == nil {
 		return headers, nil
 	}
-	return headers, [][]string{{result.GroupID, webAppGroupText(result.Name), webAppGroupText(result.Identifier), fmt.Sprintf("%t", result.Deleted), result.Status}}
+	return headers, [][]string{{result.GroupID, fallbackValue(result.Name), fallbackValue(result.Identifier), fmt.Sprintf("%t", result.Deleted), result.Status}}
 }
 
 func webAppGroupUnassignRows(result *WebAppGroupUnassignResult) ([]string, [][]string) {
@@ -60,13 +60,6 @@ func webAppGroupSetRows(result *WebAppGroupSetResult) ([]string, [][]string) {
 		return headers, nil
 	}
 	return headers, [][]string{{result.BundleID, joinWebAppGroupIDs(result.GroupIDs), joinWebAppGroupIDs(result.Added), joinWebAppGroupIDs(result.Removed), fmt.Sprintf("%t", result.Changed), result.Status}}
-}
-
-func webAppGroupText(value string) string {
-	if strings.TrimSpace(value) == "" {
-		return "-"
-	}
-	return value
 }
 
 func joinWebAppGroupIDs(ids []string) string {
