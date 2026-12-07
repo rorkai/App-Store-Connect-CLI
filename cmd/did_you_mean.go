@@ -203,7 +203,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"state":             {"asc review status --app APP_ID", "asc review doctor --app APP_ID"},
 		"check":             {"asc review status --app APP_ID", "asc review doctor --app APP_ID"},
 		"list":              {"asc review history --app APP_ID", "asc review submissions list --app APP_ID"},
-		"attachments":       {"asc review attachments-list --review-detail DETAIL_ID"},
+		"attachments":       {"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID"},
 		"details-show":      {"asc review details-get --app APP_ID"},
 	},
 	"asc review submissions": {

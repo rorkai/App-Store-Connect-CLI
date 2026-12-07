@@ -407,7 +407,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"review", "attachments"},
 			group: "asc review",
-			want:  []string{"asc review attachments-list --review-detail DETAIL_ID"},
+			want:  []string{"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID"},
 		},
 		{
 			args:  []string{"web", "business", "status"},

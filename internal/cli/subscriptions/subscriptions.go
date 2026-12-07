@@ -1778,7 +1778,7 @@ func wrapSubscriptionPriceWriteError(operation, startDate string, err error) err
 	if strings.TrimSpace(startDate) == "" && isApprovedInitialPriceConflict(err) {
 		return &shared.HintedError{
 			Err:  shared.WithDiagnostic(wrapped, shared.DiagnosticRequiredInputMissing, "--start-date"),
-			Hint: "This subscription is already approved; pass a future --start-date YYYY-MM-DD (or run `asc subscriptions pricing equalize --subscription-id SUB_ID --base-territory USA --auto-start-date --confirm`).",
+			Hint: "This subscription is already approved; pass a future --start-date YYYY-MM-DD (or, to price all storefronts together, run `asc subscriptions pricing equalize --subscription-id SUB_ID --base-price PRICE --base-territory USA --auto-start-date --confirm`).",
 		}
 	}
 	return wrapped
