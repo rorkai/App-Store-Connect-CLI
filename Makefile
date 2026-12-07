@@ -132,7 +132,7 @@ test:
 	@echo "$(BLUE)Running tests...$(NC)"
 	$(call run_isolated_tests,-count=1 -v,$(LOCAL_TEST))
 
-# Run the short test suite (used by the pre-commit hook)
+# Run the short test suite
 .PHONY: test-short
 test-short:
 	@echo "$(BLUE)Running short tests...$(NC)"

@@ -17,15 +17,12 @@ This file covers patterns for AI agents working on the codebase.
 
 ## Validation
 
-For substantive behavior changes, satisfy the following local checks under `AGENTS.md`. Format before committing, count successful hook results toward matching checks, and run only missing or invalidated checks afterwards. The hook's affected short suite does not replace the full test suite.
+For substantive behavior changes, run these locally; build, lint, and tests run in CI (see `AGENTS.md`).
 
 ```bash
-make build      # Build the CLI
-make format     # Format code
-make lint       # Check for issues
+make format      # Format code
 make check-docs  # Verify repo docs, website docs, and command docs stay in sync
-ASC_BYPASS_KEYCHAIN=1 make test  # Run all tests without keychain prompts
-git diff        # Review changes before staging
+git diff         # Review changes before staging
 ```
 
 For changes limited to `AGENTS.md` and skill Markdown or `agents/openai.yaml` under `.agents/skills`, use `make check-repo-docs` and `make check-agent-skills`; successful hook results satisfy both. For other narrowly scoped documentation changes, run `make check-docs`. Use broader checks when the changed surface requires them.

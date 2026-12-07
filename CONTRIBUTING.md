@@ -82,7 +82,7 @@ Do not commit secrets.
 
 ## Local Validation
 
-Run this checklist before opening a PR that changes CLI behavior, shared code, or release surfaces:
+Human contributors can run this checklist before opening a PR that changes CLI behavior, shared code, or release surfaces. AI agents follow `AGENTS.md` instead and leave lint, tests, and builds to CI:
 
 ```bash
 make tools               # Install gofumpt + golangci-lint
