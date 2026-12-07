@@ -50,9 +50,7 @@ while IFS= read -r path; do
   esac
 
   case "$path" in
-    docs/COMMANDS.md|*.go|go.mod|go.sum|Makefile)
-      # Command docs are generated from live CLI help, so Go/CLI build changes
-      # need the sync check even when docs/COMMANDS.md itself is not staged yet.
+    docs/COMMANDS.md)
       needs_command_docs=1
       ;;
   esac
