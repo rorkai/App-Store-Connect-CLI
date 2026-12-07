@@ -10,239 +10,86 @@ import (
 	"testing"
 )
 
-func TestGetBuilds_WithVersionFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","uploadedDate":"2026-01-20T00:00:00Z"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
+func TestGetBuilds_Filters(t *testing.T) {
+	assertSingleBuild := func(wantID string) func(*Client, ...BuildsOption) error {
+		return func(client *Client, opts ...BuildsOption) error {
+			builds, err := client.GetBuilds(context.Background(), "123", opts...)
+			if err != nil {
+				return err
+			}
+			if len(builds.Data) != 1 {
+				t.Fatalf("expected 1 build, got %d", len(builds.Data))
+			}
+			if builds.Data[0].ID != wantID {
+				t.Fatalf("expected build ID %s, got %s", wantID, builds.Data[0].ID)
+			}
+			return nil
 		}
-		// Version filtering requires /v1/builds endpoint.
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[version]") != "42" {
-			t.Fatalf("expected filter[version]=42, got %q", values.Get("filter[version]"))
-		}
-		if values.Get("limit") != "1" {
-			t.Fatalf("expected limit=1, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
+	}
 
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsVersion("42"), Limit[BuildsOption](1))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-42" {
-		t.Fatalf("expected build ID build-42, got %s", builds.Data[0].ID)
-	}
-}
-
-func TestGetBuilds_WithProcessingStateFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-processing","attributes":{"version":"42","processingState":"PROCESSING","uploadedDate":"2026-01-20T00:00:00Z"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		// Processing-state filtering requires /v1/builds endpoint.
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[processingState]") != "PROCESSING,FAILED" {
-			t.Fatalf("expected filter[processingState]=PROCESSING,FAILED, got %q", values.Get("filter[processingState]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsProcessingStates([]string{"processing", "FAILED"}))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-processing" {
-		t.Fatalf("expected build ID build-processing, got %s", builds.Data[0].ID)
-	}
-}
-
-func TestGetBuilds_WithBetaReviewStateFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-review","attributes":{"version":"42"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if got := values.Get("filter[betaAppReviewSubmission.betaReviewState]"); got != "WAITING_FOR_REVIEW,IN_REVIEW" {
-			t.Fatalf("expected active beta review states, got %q", got)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsBetaReviewStates([]string{"waiting_for_review", "IN_REVIEW"}))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 || builds.Data[0].ID != "build-review" {
-		t.Fatalf("expected active review build, got %+v", builds.Data)
-	}
-}
-
-func TestGetBuilds_WithPreReleaseVersion(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		// When filtering by preReleaseVersion, we use /v1/builds endpoint
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[preReleaseVersion]") != "prv-456" {
-			t.Fatalf("expected filter[preReleaseVersion]=prv-456, got %q", values.Get("filter[preReleaseVersion]"))
-		}
-		if values.Get("sort") != "-uploadedDate" {
-			t.Fatalf("expected sort=-uploadedDate, got %q", values.Get("sort"))
-		}
-		if values.Get("limit") != "1" {
-			t.Fatalf("expected limit=1, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(
-		context.Background(), "123",
-		Limit[BuildsOption](1),
-		WithBuildsSort("-uploadedDate"),
-		WithBuildsPreReleaseVersion("prv-456"),
-	)
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-1" {
-		t.Fatalf("expected build ID build-1, got %s", builds.Data[0].ID)
-	}
-}
-
-func TestGetBuilds_WithMultiplePreReleaseVersions(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"2.0","uploadedDate":"2026-01-21T00:00:00Z"}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[preReleaseVersion]") != "prv-1,prv-2" {
-			t.Fatalf("expected filter[preReleaseVersion]=prv-1,prv-2, got %q", values.Get("filter[preReleaseVersion]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsPreReleaseVersions([]string{"prv-1", "prv-2"}))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-2" {
-		t.Fatalf("expected build ID build-2, got %s", builds.Data[0].ID)
-	}
-}
-
-func TestGetBuilds_WithPreReleasePlatforms(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-ios"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[preReleaseVersion.platform]") != "IOS,MAC_OS" {
-			t.Fatalf(
-				"expected filter[preReleaseVersion.platform]=IOS,MAC_OS, got %q",
-				values.Get("filter[preReleaseVersion.platform]"),
-			)
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsPreReleaseVersionPlatforms([]string{"ios", "MAC_OS"}))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-ios" {
-		t.Fatalf("expected build ID build-ios, got %s", builds.Data[0].ID)
-	}
-}
-
-func TestGetBuilds_WithExpiredFilter(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z","expired":false}}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		// Expired filtering requires /v1/builds endpoint.
-		if req.URL.Path != "/v1/builds" {
-			t.Fatalf("expected path /v1/builds, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("filter[app]") != "123" {
-			t.Fatalf("expected filter[app]=123, got %q", values.Get("filter[app]"))
-		}
-		if values.Get("filter[expired]") != "false" {
-			t.Fatalf("expected filter[expired]=false, got %q", values.Get("filter[expired]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	builds, err := client.GetBuilds(context.Background(), "123", WithBuildsExpired(false))
-	if err != nil {
-		t.Fatalf("GetBuilds() error: %v", err)
-	}
-	if len(builds.Data) != 1 {
-		t.Fatalf("expected 1 build, got %d", len(builds.Data))
-	}
-	if builds.Data[0].ID != "build-1" {
-		t.Fatalf("expected build ID build-1, got %s", builds.Data[0].ID)
-	}
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name:  "version filter",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[version]": "42", "limit": "1"},
+			body:  `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-42")(c, WithBuildsVersion("42"), Limit[BuildsOption](1))
+			},
+		},
+		{
+			name:  "processing state filter",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[processingState]": "PROCESSING,FAILED"},
+			body:  `{"data":[{"type":"builds","id":"build-processing","attributes":{"version":"42","processingState":"PROCESSING","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-processing")(c, WithBuildsProcessingStates([]string{"processing", "FAILED"}))
+			},
+		},
+		{
+			name:  "beta review state filter",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[betaAppReviewSubmission.betaReviewState]": "WAITING_FOR_REVIEW,IN_REVIEW"},
+			body:  `{"data":[{"type":"builds","id":"build-review","attributes":{"version":"42"}}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-review")(c, WithBuildsBetaReviewStates([]string{"waiting_for_review", "IN_REVIEW"}))
+			},
+		},
+		{
+			name:  "pre-release version",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[preReleaseVersion]": "prv-456", "sort": "-uploadedDate", "limit": "1"},
+			body:  `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-1")(c, Limit[BuildsOption](1), WithBuildsSort("-uploadedDate"), WithBuildsPreReleaseVersion("prv-456"))
+			},
+		},
+		{
+			name:  "multiple pre-release versions",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[preReleaseVersion]": "prv-1,prv-2"},
+			body:  `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"2.0","uploadedDate":"2026-01-21T00:00:00Z"}}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-2")(c, WithBuildsPreReleaseVersions([]string{"prv-1", "prv-2"}))
+			},
+		},
+		{
+			name:  "pre-release platforms",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[preReleaseVersion.platform]": "IOS,MAC_OS"},
+			body:  `{"data":[{"type":"builds","id":"build-ios"}]}`,
+			call: func(c *Client) error {
+				return assertSingleBuild("build-ios")(c, WithBuildsPreReleaseVersionPlatforms([]string{"ios", "MAC_OS"}))
+			},
+		},
+		{
+			name:  "expired filter",
+			path:  "/v1/builds",
+			query: map[string]string{"filter[app]": "123", "filter[expired]": "false"},
+			body:  `{"data":[{"type":"builds","id":"build-1","attributes":{"version":"1.0","uploadedDate":"2026-01-20T00:00:00Z","expired":false}}]}`,
+			call:  func(c *Client) error { return assertSingleBuild("build-1")(c, WithBuildsExpired(false)) },
+		},
+	})
 }
 
 func TestGetAppStoreVersionsDecodesDownloadable(t *testing.T) {
@@ -1908,99 +1755,57 @@ func TestRemoveIndividualTestersFromBuild(t *testing.T) {
 	}
 }
 
-func TestGetBuildBetaUsagesMetrics_WithLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"value":"1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/builds/build-1/metrics/betaBuildUsages" {
-			t.Fatalf("expected path /v1/builds/build-1/metrics/betaBuildUsages, got %s", req.URL.Path)
-		}
-		if req.URL.Query().Get("limit") != "7" {
-			t.Fatalf("expected limit=7, got %q", req.URL.Query().Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	resp, err := client.GetBuildBetaUsagesMetrics(context.Background(), "build-1", Limit[BetaBuildUsagesOption](7))
-	if err != nil {
-		t.Fatalf("GetBuildBetaUsagesMetrics() error: %v", err)
-	}
-	if len(resp.Data) == 0 {
-		t.Fatalf("expected response data")
-	}
-}
-
-func TestGetBetaTesterUsagesMetrics_WithFilters(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"value":"1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/betaTesters/tester-1/metrics/betaTesterUsages" {
-			t.Fatalf("expected path /v1/betaTesters/tester-1/metrics/betaTesterUsages, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("period") != "P30D" {
-			t.Fatalf("expected period=P30D, got %q", values.Get("period"))
-		}
-		if values.Get("filter[apps]") != "app-1" {
-			t.Fatalf("expected filter[apps]=app-1, got %q", values.Get("filter[apps]"))
-		}
-		if values.Get("limit") != "20" {
-			t.Fatalf("expected limit=20, got %q", values.Get("limit"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	resp, err := client.GetBetaTesterUsagesMetrics(
-		context.Background(), "tester-1",
-		WithBetaTesterUsagesPeriod("P30D"),
-		WithBetaTesterUsagesAppID("app-1"),
-		Limit[BetaTesterUsagesOption](20),
-	)
-	if err != nil {
-		t.Fatalf("GetBetaTesterUsagesMetrics() error: %v", err)
-	}
-	if len(resp.Data) == 0 {
-		t.Fatalf("expected response data")
-	}
-}
-
-func TestGetAppBetaTesterUsagesMetrics_WithPeriodAndLimit(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{"data":[{"value":"1"}]}`)
-	client := newTestClient(t, func(req *http.Request) {
-		if req.Method != http.MethodGet {
-			t.Fatalf("expected GET, got %s", req.Method)
-		}
-		if req.URL.Path != "/v1/apps/app-1/metrics/betaTesterUsages" {
-			t.Fatalf("expected path /v1/apps/app-1/metrics/betaTesterUsages, got %s", req.URL.Path)
-		}
-		values := req.URL.Query()
-		if values.Get("period") != "P90D" {
-			t.Fatalf("expected period=P90D, got %q", values.Get("period"))
-		}
-		if values.Get("limit") != "12" {
-			t.Fatalf("expected limit=12, got %q", values.Get("limit"))
-		}
-		if values.Get("filter[apps]") != "" {
-			t.Fatalf("expected filter[apps] to be empty, got %q", values.Get("filter[apps]"))
-		}
-		assertAuthorized(t, req)
-	}, response)
-
-	resp, err := client.GetAppBetaTesterUsagesMetrics(
-		context.Background(), "app-1",
-		WithBetaTesterUsagesPeriod("P90D"),
-		Limit[BetaTesterUsagesOption](12),
-	)
-	if err != nil {
-		t.Fatalf("GetAppBetaTesterUsagesMetrics() error: %v", err)
-	}
-	if len(resp.Data) == 0 {
-		t.Fatalf("expected response data")
-	}
+func TestGetBetaUsagesMetrics_Requests(t *testing.T) {
+	runEndpointRequestCases(t, http.MethodGet, http.StatusOK, []endpointRequestCase{
+		{
+			name:  "build beta usages with limit",
+			path:  "/v1/builds/build-1/metrics/betaBuildUsages",
+			query: map[string]string{"limit": "7"},
+			body:  `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				resp, err := c.GetBuildBetaUsagesMetrics(context.Background(), "build-1", Limit[BetaBuildUsagesOption](7))
+				if err == nil && len(resp.Data) == 0 {
+					t.Fatalf("expected response data")
+				}
+				return err
+			},
+		},
+		{
+			name:  "beta tester usages with filters",
+			path:  "/v1/betaTesters/tester-1/metrics/betaTesterUsages",
+			query: map[string]string{"period": "P30D", "filter[apps]": "app-1", "limit": "20"},
+			body:  `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				resp, err := c.GetBetaTesterUsagesMetrics(
+					context.Background(), "tester-1",
+					WithBetaTesterUsagesPeriod("P30D"),
+					WithBetaTesterUsagesAppID("app-1"),
+					Limit[BetaTesterUsagesOption](20),
+				)
+				if err == nil && len(resp.Data) == 0 {
+					t.Fatalf("expected response data")
+				}
+				return err
+			},
+		},
+		{
+			name:  "app beta tester usages with period and limit",
+			path:  "/v1/apps/app-1/metrics/betaTesterUsages",
+			query: map[string]string{"period": "P90D", "limit": "12", "filter[apps]": ""},
+			body:  `{"data":[{"value":"1"}]}`,
+			call: func(c *Client) error {
+				resp, err := c.GetAppBetaTesterUsagesMetrics(
+					context.Background(), "app-1",
+					WithBetaTesterUsagesPeriod("P90D"),
+					Limit[BetaTesterUsagesOption](12),
+				)
+				if err == nil && len(resp.Data) == 0 {
+					t.Fatalf("expected response data")
+				}
+				return err
+			},
+		},
+	})
 }
 
 func TestBuildUploadMethods_ErrorResponse(t *testing.T) {
