@@ -605,7 +605,7 @@ Examples:
 				}
 			}
 
-			if summary.Failed > 0 {
+			if summary.Failed > 0 && !*dryRun {
 				artifactPath, artifactErr := writeSubscriptionPriceImportFailureArtifact(d, summary)
 				if artifactErr != nil {
 					summary.FailureArtifactError = artifactErr.Error()
