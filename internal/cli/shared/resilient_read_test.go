@@ -122,3 +122,25 @@ func TestRetryReadWithFreshTimeoutDoesNotRetryBoundedRetryAfterError(t *testing.
 		t.Fatalf("expected bounded retry-after error not to masquerade as a deadline, got %v", err)
 	}
 }
+
+// A long ASC_MAX_RETRIES budget must keep waiting at MaxDelay. Before the fix,
+// retries past 31 fell back to BaseDelay and a huge BaseDelay could wrap.
+func TestRetryBackoffStaysAtMaxDelayForLongBudgets(t *testing.T) {
+	for _, tc := range []struct {
+		opts  asc.RetryOptions
+		retry int
+		want  time.Duration
+	}{
+		{asc.RetryOptions{BaseDelay: time.Second, MaxDelay: 30 * time.Second}, 3, 8 * time.Second},
+		{asc.RetryOptions{BaseDelay: time.Second, MaxDelay: 30 * time.Second}, 31, 30 * time.Second},
+		{asc.RetryOptions{BaseDelay: time.Second, MaxDelay: 30 * time.Second}, 32, 30 * time.Second},
+		{asc.RetryOptions{BaseDelay: 1<<34 + 1, MaxDelay: 1000 * time.Hour}, 30, 1000 * time.Hour},
+	} {
+		if got := readRetryDelay(tc.opts, tc.retry); got != tc.want {
+			t.Errorf("readRetryDelay(%+v, %d) = %s, want %s", tc.opts, tc.retry, got, tc.want)
+		}
+		if got := mutationRetryDelay(tc.opts, tc.retry, errors.New("transient")); got != tc.want {
+			t.Errorf("mutationRetryDelay(%+v, %d) = %s, want %s", tc.opts, tc.retry, got, tc.want)
+		}
+	}
+}

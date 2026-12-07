@@ -179,14 +179,7 @@ func mutationRetryDelay(opts asc.RetryOptions, retry int, err error) time.Durati
 	if delay := asc.GetRetryAfter(err); delay > 0 {
 		return delay
 	}
-	delay := opts.BaseDelay
-	if retry > 0 && retry < 31 {
-		delay *= time.Duration(1 << retry)
-	}
-	if opts.MaxDelay > 0 && (delay > opts.MaxDelay || delay <= 0) {
-		return opts.MaxDelay
-	}
-	return delay
+	return asc.BackoffDelay(opts.BaseDelay, opts.MaxDelay, retry)
 }
 
 func mutationReadbackDelay(opts asc.RetryOptions, retry int, err error) time.Duration {
