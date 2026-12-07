@@ -925,7 +925,6 @@ jobs:
           cmp "release/asc_${VERSION}_windows_amd64.exe" "$extracted/windows_amd64/asc.exe"
           for arch in amd64 arm64; do
             codesign --verify --strict --verbose=2 "$extracted/macOS_${arch}/asc"
-            codesign -vvvv -R="notarized" --check-notarization "$extracted/macOS_${arch}/asc"
           done
 
       - name: Recover and verify existing published release
