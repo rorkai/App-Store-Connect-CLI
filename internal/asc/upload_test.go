@@ -871,3 +871,107 @@ func TestVerifySourceFileChecksumsSameAlgorithmComposite(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifySourceFileChecksumsDualAlgorithmAndPrecedence(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "checksum.txt")
+	if err := os.WriteFile(filePath, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+	const (
+		helloMD5    = "5d41402abc4b2a76b9719d911017c592"
+		helloSHA256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+	)
+
+	t.Run("dual algorithm match preserves file offset", func(t *testing.T) {
+		f, err := os.Open(filePath)
+		if err != nil {
+			t.Fatalf("open file: %v", err)
+		}
+		defer f.Close()
+		if _, err := f.Seek(3, io.SeekStart); err != nil {
+			t.Fatalf("seek: %v", err)
+		}
+		computed, err := VerifySourceFileChecksumsFromFile(f, &Checksums{
+			File:      &Checksum{Hash: helloMD5, Algorithm: ChecksumAlgorithmMD5},
+			Composite: &Checksum{Hash: helloSHA256, Algorithm: ChecksumAlgorithmSHA256},
+		})
+		if err != nil {
+			t.Fatalf("VerifySourceFileChecksumsFromFile() error: %v", err)
+		}
+		if computed.File == nil || computed.File.Hash != helloMD5 {
+			t.Fatalf("file checksum = %#v, want %s", computed.File, helloMD5)
+		}
+		if computed.Composite == nil || computed.Composite.Hash != helloSHA256 {
+			t.Fatalf("composite checksum = %#v, want %s", computed.Composite, helloSHA256)
+		}
+		pos, err := f.Seek(0, io.SeekCurrent)
+		if err != nil || pos != 3 {
+			t.Fatalf("file offset = (%d, %v), want (3, nil)", pos, err)
+		}
+	})
+
+	t.Run("file mismatch precedes composite errors", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			composite *Checksum
+		}{
+			{name: "empty composite hash", composite: &Checksum{Hash: "", Algorithm: ChecksumAlgorithmSHA256}},
+			{name: "unsupported composite algorithm", composite: &Checksum{Hash: helloSHA256, Algorithm: "SHA_1"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := VerifySourceFileChecksums(filePath, &Checksums{
+					File:      &Checksum{Hash: "00000000000000000000000000000000", Algorithm: ChecksumAlgorithmMD5},
+					Composite: tc.composite,
+				})
+				if err == nil || !strings.Contains(err.Error(), "file checksum mismatch") {
+					t.Fatalf("error = %v, want file checksum mismatch", err)
+				}
+			})
+		}
+	})
+
+	t.Run("composite mismatch after matching file", func(t *testing.T) {
+		_, err := VerifySourceFileChecksums(filePath, &Checksums{
+			File:      &Checksum{Hash: helloMD5, Algorithm: ChecksumAlgorithmMD5},
+			Composite: &Checksum{Hash: "0000000000000000000000000000000000000000000000000000000000000000", Algorithm: ChecksumAlgorithmSHA256},
+		})
+		if err == nil || !strings.Contains(err.Error(), "composite checksum mismatch") {
+			t.Fatalf("error = %v, want composite checksum mismatch", err)
+		}
+	})
+}
+
+func BenchmarkVerifySourceFileChecksumsDualAlgo32MB(b *testing.B) {
+	filePath := filepath.Join(b.TempDir(), "payload.ipa")
+	payload := make([]byte, 32*1024*1024)
+	for i := range payload {
+		payload[i] = byte(i*31 + 17)
+	}
+	if err := os.WriteFile(filePath, payload, 0o600); err != nil {
+		b.Fatalf("write payload: %v", err)
+	}
+	f, err := os.Open(filePath)
+	if err != nil {
+		b.Fatalf("open payload: %v", err)
+	}
+	defer f.Close()
+
+	md5Sum, err := ComputeFileChecksumFromFile(f, ChecksumAlgorithmMD5)
+	if err != nil {
+		b.Fatalf("md5: %v", err)
+	}
+	shaSum, err := ComputeFileChecksumFromFile(f, ChecksumAlgorithmSHA256)
+	if err != nil {
+		b.Fatalf("sha256: %v", err)
+	}
+	expected := &Checksums{File: md5Sum, Composite: shaSum}
+
+	b.ReportAllocs()
+	b.SetBytes(int64(len(payload)))
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := VerifySourceFileChecksumsFromFile(f, expected); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -363,25 +363,108 @@ func VerifySourceFileChecksums(filePath string, expected *Checksums) (*Checksums
 	return VerifySourceFileChecksumsFromFile(file, expected)
 }
 
+const checksumCopyBufferSize = 256 * 1024
+
+var checksumCopyBufferPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, checksumCopyBufferSize)
+		return &buf
+	},
+}
+
+func newChecksumHash(algorithm ChecksumAlgorithm) (hash.Hash, error) {
+	switch algorithm {
+	case ChecksumAlgorithmMD5:
+		return md5.New(), nil
+	case ChecksumAlgorithmSHA256:
+		return sha256.New(), nil
+	default:
+		return nil, fmt.Errorf("unsupported checksum algorithm: %s", algorithm)
+	}
+}
+
+func computeFileChecksumsFromFile(file *os.File, algorithms ...ChecksumAlgorithm) ([]*Checksum, error) {
+	if file == nil {
+		return nil, errors.New("checksum source file is required")
+	}
+	hashes := make([]hash.Hash, len(algorithms))
+	writers := make([]io.Writer, len(algorithms))
+	for i, alg := range algorithms {
+		h, err := newChecksumHash(alg)
+		if err != nil {
+			return nil, err
+		}
+		hashes[i] = h
+		writers[i] = h
+	}
+
+	fileInfo, err := file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat file for checksum: %w", err)
+	}
+	reader := io.NewSectionReader(file, 0, fileInfo.Size())
+	var dst io.Writer
+	if len(writers) == 1 {
+		dst = writers[0]
+	} else {
+		dst = io.MultiWriter(writers...)
+	}
+	bufPtr := checksumCopyBufferPool.Get().(*[]byte)
+	defer checksumCopyBufferPool.Put(bufPtr)
+	if _, err := io.CopyBuffer(dst, reader, *bufPtr); err != nil {
+		return nil, fmt.Errorf("compute checksum: %w", err)
+	}
+
+	results := make([]*Checksum, len(algorithms))
+	for i, h := range hashes {
+		results[i] = &Checksum{
+			Hash:      hex.EncodeToString(h.Sum(nil)),
+			Algorithm: algorithms[i],
+		}
+	}
+	return results, nil
+}
+
 // VerifySourceFileChecksumsFromFile computes and compares API-provided
 // checksums against an already-opened source file.
 func VerifySourceFileChecksumsFromFile(file *os.File, expected *Checksums) (*Checksums, error) {
 	if expected == nil {
 		return nil, nil
 	}
+	if expected.File == nil && expected.Composite == nil {
+		return nil, errors.New("no checksum algorithms provided")
+	}
 
 	computed := &Checksums{}
 	if expected.File != nil {
-		expectedHash := strings.TrimSpace(expected.File.Hash)
-		if expectedHash == "" {
+		expectedFileHash := strings.TrimSpace(expected.File.Hash)
+		if expectedFileHash == "" {
 			return nil, errors.New("file checksum hash is missing")
+		}
+		if expected.Composite != nil && expected.Composite.Algorithm != expected.File.Algorithm {
+			expectedCompositeHash := strings.TrimSpace(expected.Composite.Hash)
+			if expectedCompositeHash != "" {
+				if _, err := newChecksumHash(expected.Composite.Algorithm); err == nil {
+					sums, err := computeFileChecksumsFromFile(file, expected.File.Algorithm, expected.Composite.Algorithm)
+					if err != nil {
+						return nil, err
+					}
+					if !strings.EqualFold(expectedFileHash, sums[0].Hash) {
+						return nil, fmt.Errorf("file checksum mismatch (expected %s, got %s)", expectedFileHash, sums[0].Hash)
+					}
+					if !strings.EqualFold(expectedCompositeHash, sums[1].Hash) {
+						return nil, fmt.Errorf("composite checksum mismatch (expected %s, got %s)", expectedCompositeHash, sums[1].Hash)
+					}
+					return &Checksums{File: sums[0], Composite: sums[1]}, nil
+				}
+			}
 		}
 		sum, err := ComputeFileChecksumFromFile(file, expected.File.Algorithm)
 		if err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(expectedHash, sum.Hash) {
-			return nil, fmt.Errorf("file checksum mismatch (expected %s, got %s)", expectedHash, sum.Hash)
+		if !strings.EqualFold(expectedFileHash, sum.Hash) {
+			return nil, fmt.Errorf("file checksum mismatch (expected %s, got %s)", expectedFileHash, sum.Hash)
 		}
 		computed.File = sum
 	}
@@ -403,9 +486,6 @@ func VerifySourceFileChecksumsFromFile(file *os.File, expected *Checksums) (*Che
 		}
 		computed.Composite = sum
 	}
-	if computed.File == nil && computed.Composite == nil {
-		return nil, errors.New("no checksum algorithms provided")
-	}
 
 	return computed, nil
 }
@@ -423,30 +503,9 @@ func ComputeFileChecksum(filePath string, algorithm ChecksumAlgorithm) (*Checksu
 // ComputeFileChecksumFromFile computes a checksum from an already-opened file
 // without changing its current offset.
 func ComputeFileChecksumFromFile(file *os.File, algorithm ChecksumAlgorithm) (*Checksum, error) {
-	if file == nil {
-		return nil, errors.New("checksum source file is required")
-	}
-	var hash hash.Hash
-	switch algorithm {
-	case ChecksumAlgorithmMD5:
-		hash = md5.New()
-	case ChecksumAlgorithmSHA256:
-		hash = sha256.New()
-	default:
-		return nil, fmt.Errorf("unsupported checksum algorithm: %s", algorithm)
-	}
-
-	fileInfo, err := file.Stat()
+	sums, err := computeFileChecksumsFromFile(file, algorithm)
 	if err != nil {
-		return nil, fmt.Errorf("stat file for checksum: %w", err)
+		return nil, err
 	}
-	reader := io.NewSectionReader(file, 0, fileInfo.Size())
-	if _, err := io.Copy(hash, reader); err != nil {
-		return nil, fmt.Errorf("compute checksum: %w", err)
-	}
-
-	return &Checksum{
-		Hash:      hex.EncodeToString(hash.Sum(nil)),
-		Algorithm: algorithm,
-	}, nil
+	return sums[0], nil
 }
