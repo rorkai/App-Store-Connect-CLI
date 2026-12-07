@@ -2,9 +2,6 @@ package appclips
 
 import (
 	"context"
-	"flag"
-	"fmt"
-	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,7 +9,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-// newAppClipDomainStatusCommand returns the domain status command group.
 func newAppClipDomainStatusCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "domain-status",
@@ -29,14 +25,8 @@ Examples:
 	)
 }
 
-// newAppClipDomainStatusCacheCommand fetches domain cache status for a build bundle.
 func newAppClipDomainStatusCacheCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("cache", flag.ExitOnError)
-
-	buildBundleID := fs.String("build-bundle-id", "", "Build bundle ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "cache",
 		ShortUsage: "asc app-clips domain-status cache --build-bundle-id \"BUILD_BUNDLE_ID\"",
 		ShortHelp:  "Get App Clip domain cache status for a build bundle.",
@@ -44,45 +34,25 @@ func newAppClipDomainStatusCacheCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips domain-status cache --build-bundle-id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			buildBundleValue := strings.TrimSpace(*buildBundleID)
-			if buildBundleValue == "" {
-				return d.RequiredFlag("--build-bundle-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips domain-status cache: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(requestCtx, buildBundleValue)
+		IDFlag:             "build-bundle-id",
+		IDUsage:            "Build bundle ID",
+		RequiredDiagnostic: true,
+		Deps:               d,
+		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
+			resp, err := client.GetBuildBundleAppClipDomainCacheStatus(ctx, buildBundleID)
 			if err != nil {
 				if asc.IsNotFound(err) {
-					result := asc.NewAppClipDomainStatusResult(buildBundleValue, nil)
-					return d.PrintOutput(result, *output.Output, *output.Pretty)
+					return asc.NewAppClipDomainStatusResult(buildBundleID, nil), nil
 				}
-				return fmt.Errorf("app-clips domain-status cache: failed to fetch: %w", err)
+				return nil, err
 			}
-
-			result := asc.NewAppClipDomainStatusResult(buildBundleValue, resp)
-			return d.PrintOutput(result, *output.Output, *output.Pretty)
+			return asc.NewAppClipDomainStatusResult(buildBundleID, resp), nil
 		},
-	}
+	})
 }
 
-// newAppClipDomainStatusDebugCommand fetches domain debug status for a build bundle.
 func newAppClipDomainStatusDebugCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("debug", flag.ExitOnError)
-
-	buildBundleID := fs.String("build-bundle-id", "", "Build bundle ID")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "debug",
 		ShortUsage: "asc app-clips domain-status debug --build-bundle-id \"BUILD_BUNDLE_ID\"",
 		ShortHelp:  "Get App Clip domain debug status for a build bundle.",
@@ -90,33 +60,19 @@ func newAppClipDomainStatusDebugCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc app-clips domain-status debug --build-bundle-id "BUILD_BUNDLE_ID"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			buildBundleValue := strings.TrimSpace(*buildBundleID)
-			if buildBundleValue == "" {
-				return d.RequiredFlag("--build-bundle-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips domain-status debug: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(requestCtx, buildBundleValue)
+		IDFlag:             "build-bundle-id",
+		IDUsage:            "Build bundle ID",
+		RequiredDiagnostic: true,
+		Deps:               d,
+		Fetch: func(ctx context.Context, client *asc.Client, buildBundleID string) (any, error) {
+			resp, err := client.GetBuildBundleAppClipDomainDebugStatus(ctx, buildBundleID)
 			if err != nil {
 				if asc.IsNotFound(err) {
-					result := asc.NewAppClipDomainStatusResult(buildBundleValue, nil)
-					return d.PrintOutput(result, *output.Output, *output.Pretty)
+					return asc.NewAppClipDomainStatusResult(buildBundleID, nil), nil
 				}
-				return fmt.Errorf("app-clips domain-status debug: failed to fetch: %w", err)
+				return nil, err
 			}
-
-			result := asc.NewAppClipDomainStatusResult(buildBundleValue, resp)
-			return d.PrintOutput(result, *output.Output, *output.Pretty)
+			return asc.NewAppClipDomainStatusResult(buildBundleID, resp), nil
 		},
-	}
+	})
 }

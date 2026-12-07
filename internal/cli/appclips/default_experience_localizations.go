@@ -33,18 +33,10 @@ Examples:
 	)
 }
 
-// newAppClipDefaultExperienceLocalizationsListCommand lists localizations.
 func newAppClipDefaultExperienceLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("list", flag.ExitOnError)
+	var locale *string
 
-	experienceID := shared.BindResourceIDFlag(fs, "experience-id", "appClipDefaultExperiences", "Default experience ID")
-	locale := fs.String("locale", "", "Filter by locale(s), comma-separated")
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next := fs.String("next", "", shared.NextFlagUsage)
-	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
+	return shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
 		Name:       "list",
 		ShortUsage: "asc app-clips default-experiences localizations list --experience-id \"EXP_ID\" [flags]",
 		ShortHelp:  "List localizations for a default experience.",
@@ -53,65 +45,29 @@ func newAppClipDefaultExperienceLocalizationsListCommand(d *shared.Deps) *ffcli.
 Examples:
   asc app-clips default-experiences localizations list --experience-id "EXP_ID"
   asc app-clips default-experiences localizations list --experience-id "EXP_ID" --locale "en-US"`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "app-clips default-experiences localizations list", 200, "locale"); err != nil {
-				return err
-			}
-
-			experienceValue := strings.TrimSpace(*experienceID)
-			if experienceValue == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--experience-id")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("app-clips default-experiences localizations list: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			opts := []asc.AppClipDefaultExperienceLocalizationsOption{
-				asc.Limit[asc.AppClipDefaultExperienceLocalizationsOption](*limit),
-				asc.NextURL[asc.AppClipDefaultExperienceLocalizationsOption](*next),
-				asc.WithAppClipDefaultExperienceLocalizationsLocales(shared.SplitCSV(*locale)),
-			}
-
-			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppClipDefaultExperienceLocalizationsOption](200))
-				firstPage, err := client.GetAppClipDefaultExperienceLocalizations(requestCtx, experienceValue, paginateOpts...)
-				if err != nil {
-					if asc.IsNotFound(err) {
-						empty := &asc.AppClipDefaultExperienceLocalizationsResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}}
-						return d.PrintOutput(empty, *output.Output, *output.Pretty)
-					}
-					return fmt.Errorf("app-clips default-experiences localizations list: failed to fetch: %w", err)
-				}
-
-				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetAppClipDefaultExperienceLocalizations(ctx, experienceValue, asc.NextURL[asc.AppClipDefaultExperienceLocalizationsOption](nextURL))
-				})
-				if err != nil {
-					return fmt.Errorf("app-clips default-experiences localizations list: %w", err)
-				}
-
-				return d.PrintOutput(resp, *output.Output, *output.Pretty)
-			}
-
-			resp, err := client.GetAppClipDefaultExperienceLocalizations(requestCtx, experienceValue, opts...)
-			if err != nil {
-				if asc.IsNotFound(err) {
-					empty := &asc.AppClipDefaultExperienceLocalizationsResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}}
-					return d.PrintOutput(empty, *output.Output, *output.Pretty)
-				}
-				return fmt.Errorf("app-clips default-experiences localizations list: failed to fetch: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
+		ParentFlag:         "experience-id",
+		ParentUsage:        "Default experience ID",
+		ParentType:         "appClipDefaultExperiences",
+		RequiredDiagnostic: true,
+		NoSpinner:          true,
+		NextConflicts:      []string{"locale"},
+		Deps:               d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			locale = fs.String("locale", "", "Filter by locale(s), comma-separated")
+			return nil
 		},
-	}
+		FetchPage: func(ctx context.Context, client *asc.Client, experienceID string, limit int, next string) (asc.PaginatedResponse, error) {
+			resp, err := client.GetAppClipDefaultExperienceLocalizations(ctx, experienceID,
+				asc.Limit[asc.AppClipDefaultExperienceLocalizationsOption](limit),
+				asc.NextURL[asc.AppClipDefaultExperienceLocalizationsOption](next),
+				asc.WithAppClipDefaultExperienceLocalizationsLocales(shared.SplitCSV(*locale)),
+			)
+			if err != nil && asc.IsNotFound(err) {
+				return &asc.AppClipDefaultExperienceLocalizationsResponse{Data: []asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}}, nil
+			}
+			return resp, err
+		},
+	})
 }
 
 // newAppClipDefaultExperienceLocalizationsGetCommand gets a localization by ID.
