@@ -607,6 +607,73 @@ func TestAppsRegistryPullTableOutput(t *testing.T) {
 	}
 }
 
+func TestAppsRegistryPullRejectsSymlinkedRegistryAndParentDir(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	t.Run("symlinked registry file rejected before API call", func(t *testing.T) {
+		dir := t.TempDir()
+		target := filepath.Join(t.TempDir(), "outside.json")
+		if err := os.WriteFile(target, []byte(`{"apps":[]}`), 0o600); err != nil {
+			t.Fatalf("WriteFile() error: %v", err)
+		}
+		link := filepath.Join(dir, "app_registry.json")
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("symlink creation not permitted: %v", err)
+		}
+
+		asctest.NewRegistry(t).Install()
+		root := RootCommand("1.2.3")
+		root.FlagSet.SetOutput(io.Discard)
+
+		var runErr error
+		_, _ = captureOutput(t, func() {
+			if err := root.Parse([]string{"apps", "registry", "pull", "--path", link, "--dry-run", "--output", "json"}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			runErr = root.Run(context.Background())
+		})
+		if runErr == nil || !strings.Contains(runErr.Error(), "symlink") {
+			t.Fatalf("expected symlink error before API call, got %v", runErr)
+		}
+	})
+
+	t.Run("symlinked .asc parent directory rejected", func(t *testing.T) {
+		workDir := t.TempDir()
+		outsideDir := t.TempDir()
+		if err := os.Symlink(outsideDir, filepath.Join(workDir, ".asc")); err != nil {
+			t.Skipf("symlink creation not permitted: %v", err)
+		}
+
+		origWD, err := os.Getwd()
+		if err != nil {
+			t.Fatalf("Getwd() error: %v", err)
+		}
+		if err := os.Chdir(workDir); err != nil {
+			t.Fatalf("Chdir() error: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+		asctest.NewRegistry(t).Install()
+		root := RootCommand("1.2.3")
+		root.FlagSet.SetOutput(io.Discard)
+
+		var runErr error
+		_, _ = captureOutput(t, func() {
+			if err := root.Parse([]string{"apps", "registry", "pull", "--output", "json"}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+			runErr = root.Run(context.Background())
+		})
+		if runErr == nil || !strings.Contains(runErr.Error(), "symlink") {
+			t.Fatalf("expected symlink error for .asc parent directory, got %v", runErr)
+		}
+		if _, statErr := os.Stat(filepath.Join(outsideDir, "app-registry.json")); !os.IsNotExist(statErr) {
+			t.Fatalf("expected no write outside working directory, stat err = %v", statErr)
+		}
+	})
+}
+
 func registryAppsByID(t *testing.T, apps []map[string]any) map[string]map[string]any {
 	t.Helper()
 
