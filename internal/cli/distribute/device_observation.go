@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/signing"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -118,8 +119,8 @@ func (processDeviceObservationRunner) ResolveDevicectl(ctx context.Context, envi
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/xcrun", "--find", "devicectl")
 	cmd.Env = environment
-	stdout := &limitedDeviceObservationBuffer{limit: deviceObservationDiagnosticLimit}
-	stderr := &limitedDeviceObservationBuffer{limit: deviceObservationDiagnosticLimit}
+	stdout := boundedio.NewBuffer(deviceObservationDiagnosticLimit)
+	stderr := boundedio.NewBuffer(deviceObservationDiagnosticLimit)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
@@ -146,35 +147,14 @@ func (processDeviceObservationRunner) Run(ctx context.Context, path string, args
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = environment
 	cmd.Stdin = nil
-	cmd.Stdout = &limitedDeviceObservationBuffer{limit: deviceObservationDiagnosticLimit}
-	cmd.Stderr = &limitedDeviceObservationBuffer{limit: deviceObservationDiagnosticLimit}
+	cmd.Stdout = boundedio.NewBuffer(deviceObservationDiagnosticLimit)
+	cmd.Stderr = boundedio.NewBuffer(deviceObservationDiagnosticLimit)
 	return cmd.Run()
-}
-
-type limitedDeviceObservationBuffer struct {
-	buffer bytes.Buffer
-	limit  int
 }
 
 // deviceObservationAfterLstatForTest makes final-component replacement tests
 // deterministic. It is nil in production.
 var deviceObservationAfterLstatForTest func()
-
-func (b *limitedDeviceObservationBuffer) Write(p []byte) (int, error) {
-	written := len(p)
-	remaining := b.limit - b.buffer.Len()
-	if remaining > 0 {
-		if len(p) > remaining {
-			p = p[:remaining]
-		}
-		_, _ = b.buffer.Write(p)
-	}
-	return written, nil
-}
-
-func (b *limitedDeviceObservationBuffer) String() string {
-	return b.buffer.String()
-}
 
 func observeInstalledAppOnDevice(ctx context.Context, request deviceObservationRequest) (deviceObservation, error) {
 	return observeInstalledAppOnDeviceWithRunner(ctx, runtime.GOOS, request, processDeviceObservationRunner{})

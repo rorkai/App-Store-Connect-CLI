@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 )
 
 // keychainSecurityOutputLimit bounds security output. A login keychain dump of
@@ -26,13 +28,13 @@ func runKeychainUtility(ctx context.Context, utility string, stdin []byte, limit
 	cmd.Stdin = bytes.NewReader(stdin)
 	// security prompts on a controlling terminal and ignores stdin if it has one.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	stdout := &boundedOutputBuffer{limit: limit}
-	stderr := &boundedOutputBuffer{limit: signingRunDiagnosticLimit}
+	stdout := boundedio.NewBuffer(limit)
+	stderr := boundedio.NewBuffer(signingRunDiagnosticLimit)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := cmd.Run()
-	if err == nil && stdout.overflow {
+	if err == nil && stdout.Truncated() {
 		err = fmt.Errorf("output exceeded the %d-byte limit", limit)
 	}
-	return stdout.data, stderr.data, err
+	return stdout.Bytes(), stderr.Bytes(), err
 }

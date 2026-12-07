@@ -40,6 +40,21 @@ func ValidateStructure(data []byte) error {
 	return validateOpenStepStructure(trimmed)
 }
 
+// ExtractXMLDocument returns the trimmed XML plist embedded in data, such as
+// codesign output, or nil when data contains no complete plist document.
+func ExtractXMLDocument(data []byte) []byte {
+	start := bytes.Index(data, []byte("<?xml"))
+	if start < 0 {
+		start = bytes.Index(data, []byte("<plist"))
+	}
+	endMarker := []byte("</plist>")
+	end := bytes.LastIndex(data, endMarker)
+	if start < 0 || end < start {
+		return nil
+	}
+	return bytes.TrimSpace(data[start : end+len(endMarker)])
+}
+
 func validateXMLStructure(data []byte) error {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	depth := 0

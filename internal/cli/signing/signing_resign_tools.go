@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 	"howett.net/plist"
 )
@@ -40,8 +41,8 @@ func runSigningResignToolWithFallback(ctx context.Context, fallbackTimeout time.
 	defer cancel()
 	command := exec.CommandContext(toolContext, executable, args...)
 	command.Env = SanitizedChildEnvironment(os.Environ())
-	stdout := &boundedOutputBuffer{limit: signingResignToolOutputLimit}
-	stderr := &boundedOutputBuffer{limit: signingResignToolOutputLimit}
+	stdout := boundedio.NewBuffer(signingResignToolOutputLimit)
+	stderr := boundedio.NewBuffer(signingResignToolOutputLimit)
 	command.Stdout = stdout
 	command.Stderr = stderr
 	err := command.Run()
@@ -77,35 +78,6 @@ func signingResignToolContext(ctx context.Context, fallbackTimeout time.Duration
 
 const signingResignToolOutputLimit = infoplist.MaxBytes + 64*1024
 
-type boundedOutputBuffer struct {
-	data     []byte
-	overflow bool
-	limit    int
-}
-
-func (buffer *boundedOutputBuffer) Write(data []byte) (int, error) {
-	if len(buffer.data) >= buffer.limit {
-		buffer.overflow = true
-		return len(data), nil
-	}
-	remaining := buffer.limit - len(buffer.data)
-	if len(data) > remaining {
-		buffer.data = append(buffer.data, data[:remaining]...)
-		buffer.overflow = true
-		return len(data), nil
-	}
-	buffer.data = append(buffer.data, data...)
-	return len(data), nil
-}
-
-func (buffer *boundedOutputBuffer) Bytes() []byte {
-	return append([]byte(nil), buffer.data...)
-}
-
-func (buffer *boundedOutputBuffer) Truncated() bool {
-	return buffer.overflow
-}
-
 func readSigningResignEntitlements(ctx context.Context, executablePath string) (map[string]any, error) {
 	if strings.TrimSpace(executablePath) == "" {
 		return nil, fmt.Errorf("signed executable path is missing")
@@ -130,7 +102,7 @@ func readSigningResignEntitlements(ctx context.Context, executablePath string) (
 	}
 	data := bytes.TrimSpace(result.Stdout)
 	if len(data) == 0 {
-		data = extractPlistDocument(result.Stderr)
+		data = infoplist.ExtractXMLDocument(result.Stderr)
 	}
 	if len(data) == 0 {
 		return map[string]any{}, nil

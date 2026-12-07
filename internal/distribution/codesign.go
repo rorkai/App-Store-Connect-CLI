@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 	"howett.net/plist"
@@ -672,7 +673,7 @@ func copyZipMemberToNewFileContext(ctx context.Context, root *os.Root, name stri
 	if err != nil {
 		return err
 	}
-	written, copyErr := copyWithContext(ctx, file, io.LimitReader(reader, limit+1), duringMaterializedCopyForTest)
+	written, copyErr := boundedio.CopyContext(ctx, file, io.LimitReader(reader, limit+1), duringMaterializedCopyForTest)
 	closeErr := file.Close()
 	if copyErr != nil {
 		return copyErr
@@ -714,7 +715,7 @@ func runBoundedTool(ctx context.Context, name string, args ...string) ([]byte, e
 		return nil, fmt.Errorf("%w: start tool: %w", errCodeVerificationInfrastructure, err)
 	}
 	var outputBuffer bytes.Buffer
-	_, readErr := copyWithContext(toolCtx, &outputBuffer, io.LimitReader(pipe, maxToolOutputBytes+1), nil)
+	_, readErr := boundedio.CopyContext(toolCtx, &outputBuffer, io.LimitReader(pipe, maxToolOutputBytes+1), nil)
 	if outputBuffer.Len() > maxToolOutputBytes {
 		_ = pipe.Close()
 		cancelTool()

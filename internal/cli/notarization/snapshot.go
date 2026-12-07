@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -92,7 +93,7 @@ func snapshotNotarizationArtifact(ctx context.Context, source *os.File, size int
 	}
 
 	hash := sha256.New()
-	written, err := copySnapshotWithContext(
+	written, err := boundedio.CopyContext(
 		ctx,
 		io.MultiWriter(snapshot, hash),
 		io.NewSectionReader(source, 0, size),
@@ -170,38 +171,4 @@ func snapshotNotarizationArtifact(ctx context.Context, source *os.File, size int
 		cleanupDirectory()
 	}
 	return snapshot, size, hex.EncodeToString(hash.Sum(nil)), cleanup, nil
-}
-
-func copySnapshotWithContext(ctx context.Context, destination io.Writer, source io.Reader, hook func()) (int64, error) {
-	buffer := make([]byte, 64<<10)
-	var written int64
-	for {
-		if hook != nil {
-			hook()
-		}
-		if err := ctx.Err(); err != nil {
-			return written, err
-		}
-
-		read, readErr := source.Read(buffer)
-		if read > 0 {
-			if err := ctx.Err(); err != nil {
-				return written, err
-			}
-			count, writeErr := destination.Write(buffer[:read])
-			written += int64(count)
-			if writeErr != nil {
-				return written, writeErr
-			}
-			if count != read {
-				return written, io.ErrShortWrite
-			}
-		}
-		if readErr != nil {
-			if readErr == io.EOF {
-				return written, nil
-			}
-			return written, readErr
-		}
-	}
 }

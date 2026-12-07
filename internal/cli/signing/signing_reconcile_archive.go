@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/infoplist"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"howett.net/plist"
@@ -299,19 +300,19 @@ func readCodesignEntitlements(executable *os.File) (map[string]any, error) {
 	}
 
 	cmd := exec.Command("/usr/bin/codesign", "-d", "--entitlements", ":-", temporaryPath)
-	stdout := &boundedCapture{limit: infoplist.MaxBytes + 1}
-	stderr := &boundedCapture{limit: infoplist.MaxBytes + 64*1024}
+	stdout := boundedio.NewBuffer(infoplist.MaxBytes + 1)
+	stderr := boundedio.NewBuffer(infoplist.MaxBytes + 64*1024)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("read signed entitlements with codesign: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	if stdout.overflow || stderr.overflow {
+	if stdout.Truncated() || stderr.Truncated() {
 		return nil, fmt.Errorf("codesign output exceeded the bounded entitlement limit")
 	}
 	data := bytes.TrimSpace(stdout.Bytes())
 	if len(data) == 0 {
-		data = extractPlistDocument(stderr.Bytes())
+		data = infoplist.ExtractXMLDocument(stderr.Bytes())
 	}
 	if len(data) == 0 {
 		return map[string]any{}, nil
@@ -330,40 +331,6 @@ func readCodesignEntitlements(executable *os.File) (map[string]any, error) {
 		entitlements = map[string]any{}
 	}
 	return entitlements, nil
-}
-
-type boundedCapture struct {
-	bytes.Buffer
-	limit    int
-	overflow bool
-}
-
-func (capture *boundedCapture) Write(data []byte) (int, error) {
-	original := len(data)
-	remaining := capture.limit - capture.Len()
-	if remaining <= 0 {
-		capture.overflow = true
-		return original, nil
-	}
-	if len(data) > remaining {
-		data = data[:remaining]
-		capture.overflow = true
-	}
-	_, _ = capture.Buffer.Write(data)
-	return original, nil
-}
-
-func extractPlistDocument(data []byte) []byte {
-	start := bytes.Index(data, []byte("<?xml"))
-	if start < 0 {
-		start = bytes.Index(data, []byte("<plist"))
-	}
-	endMarker := []byte("</plist>")
-	end := bytes.LastIndex(data, endMarker)
-	if start < 0 || end < start {
-		return nil
-	}
-	return bytes.TrimSpace(data[start : end+len(endMarker)])
 }
 
 func readSigningPlist(root rootfs.Root, path string) (map[string]any, error) {

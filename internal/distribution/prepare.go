@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"unicode"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
@@ -588,7 +589,7 @@ func copySectionToNewFileContext(ctx context.Context, root *os.Root, name string
 		return err
 	}
 	hash := sha256.New()
-	written, err := copyWithContext(ctx, io.MultiWriter(destination, hash), io.NewSectionReader(source, 0, size), duringPublicationCopyForTest)
+	written, err := boundedio.CopyContext(ctx, io.MultiWriter(destination, hash), io.NewSectionReader(source, 0, size), duringPublicationCopyForTest)
 	if err != nil {
 		_ = destination.Close()
 		return err
@@ -685,7 +686,7 @@ func exactBundleExistsContext(ctx context.Context, parent *os.Root, name string,
 		return false, true, nil
 	}
 	var gotDescriptor bytes.Buffer
-	_, readErr := copyWithContext(ctx, &gotDescriptor, io.LimitReader(descriptor, int64(len(wantDescriptor))+1), nil)
+	_, readErr := boundedio.CopyContext(ctx, &gotDescriptor, io.LimitReader(descriptor, int64(len(wantDescriptor))+1), nil)
 	descriptorAfterRead, statErr := descriptor.Stat()
 	if readErr != nil {
 		return false, true, readErr
@@ -712,7 +713,7 @@ func exactBundleExistsContext(ctx context.Context, parent *os.Root, name string,
 		return false, true, nil
 	}
 	hash := sha256.New()
-	_, hashErr := copyWithContext(ctx, hash, ipa, nil)
+	_, hashErr := boundedio.CopyContext(ctx, hash, ipa, nil)
 	ipaAfterHash, statErr := ipa.Stat()
 	if hashErr != nil {
 		return false, true, hashErr

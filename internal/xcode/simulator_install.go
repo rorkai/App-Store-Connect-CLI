@@ -15,6 +15,7 @@ import (
 	"howett.net/plist"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/boundedio"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -219,7 +220,7 @@ type simulatorExecutableReader interface {
 func simulatorExecutableDigest(ctx context.Context, file simulatorExecutableReader, info os.FileInfo) ([sha256.Size]byte, error) {
 	var digest [sha256.Size]byte
 	hash := sha256.New()
-	written, err := copyValidationSnapshotWithContext(ctx, hash, io.LimitReader(file, info.Size()))
+	written, err := boundedio.CopyContext(ctx, hash, io.LimitReader(file, info.Size()), nil)
 	if err != nil {
 		return digest, err
 	}
