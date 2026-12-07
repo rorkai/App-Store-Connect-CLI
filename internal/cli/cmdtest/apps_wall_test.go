@@ -218,3 +218,60 @@ func TestAppsWallCommunityMissingSourceError(t *testing.T) {
 		t.Fatalf("expected empty stderr, got %q", stderr)
 	}
 }
+
+func TestAppsWallDefaultOutputHonorsNonTTYAndEnv(t *testing.T) {
+	sourcePath := filepath.Join(t.TempDir(), "wall.json")
+	sourceJSON := `[{"app":"Alpha App","link":"https://example.com/alpha"}]`
+	if err := os.WriteFile(sourcePath, []byte(sourceJSON), 0o600); err != nil {
+		t.Fatalf("write source file: %v", err)
+	}
+	t.Setenv("ASC_WALL_SOURCE", sourcePath)
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "")
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	stdout, stderr := captureOutput(t, func() {
+		if err := root.Parse([]string{"apps", "wall"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := root.Run(context.Background()); err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	})
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	var out struct {
+		Data []struct {
+			Name string `json:"name"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("expected JSON default output when non-TTY: %v; stdout=%q", err, stdout)
+	}
+	if len(out.Data) != 1 || out.Data[0].Name != "Alpha App" {
+		t.Fatalf("unexpected wall payload: %+v", out.Data)
+	}
+
+	resetDefaultOutput(t)
+	t.Setenv("ASC_DEFAULT_OUTPUT", "markdown")
+	rootMD := RootCommand("1.2.3")
+	rootMD.FlagSet.SetOutput(io.Discard)
+
+	stdout, stderr = captureOutput(t, func() {
+		if err := rootMD.Parse([]string{"apps", "wall"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		if err := rootMD.Run(context.Background()); err != nil {
+			t.Fatalf("run error: %v", err)
+		}
+	})
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !strings.Contains(stdout, "| App") {
+		t.Fatalf("expected markdown output for ASC_DEFAULT_OUTPUT=markdown, got %q", stdout)
+	}
+}

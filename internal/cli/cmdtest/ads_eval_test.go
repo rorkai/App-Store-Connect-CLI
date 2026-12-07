@@ -143,7 +143,7 @@ func TestAdsAuthDiscoverTableShowsUserAndAccounts(t *testing.T) {
 		}
 	})
 
-	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover")
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover", "--output", "table")
 	if err != nil {
 		t.Fatalf("discover table error: %v\nstderr: %s", err, stderr)
 	}
@@ -192,7 +192,7 @@ func TestAdsAuthDiscoverAcceptsRealMeFieldsAndSingletonACL(t *testing.T) {
 		}
 	})
 
-	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover")
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "discover", "--output", "table")
 	if err != nil {
 		t.Fatalf("discover table error: %v\nstderr: %s", err, stderr)
 	}

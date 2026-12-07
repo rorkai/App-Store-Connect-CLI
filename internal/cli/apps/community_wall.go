@@ -19,11 +19,10 @@ import (
 )
 
 const (
-	communityWallSourceEnv     = "ASC_WALL_SOURCE"
-	communityWallRemoteURL     = "https://raw.githubusercontent.com/rorkai/App-Store-Connect-CLI/main/docs/wall-of-apps.json"
-	communityWallSourcePath    = "docs/wall-of-apps.json"
-	defaultCommunityWallSort   = "name"
-	defaultCommunityWallOutput = "table"
+	communityWallSourceEnv   = "ASC_WALL_SOURCE"
+	communityWallRemoteURL   = "https://raw.githubusercontent.com/rorkai/App-Store-Connect-CLI/main/docs/wall-of-apps.json"
+	communityWallSourcePath  = "docs/wall-of-apps.json"
+	defaultCommunityWallSort = "name"
 )
 
 type communityWallEntry struct {
@@ -36,7 +35,7 @@ type communityWallEntry struct {
 func newAppsWallCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("apps wall", flag.ExitOnError)
 
-	output, sortBy, limit := appsWallFlags(fs)
+	output, sortBy, limit := appsWallFlags(d, fs)
 
 	return &ffcli.Command{
 		Name:       "wall",
@@ -68,8 +67,8 @@ Examples:
 	}
 }
 
-func appsWallFlags(fs *flag.FlagSet) (output shared.OutputFlags, sortBy *string, limit *int) {
-	output = shared.BindOutputFlagsWith(fs, "output", defaultCommunityWallOutput, "Output format: table (default), json, markdown")
+func appsWallFlags(d *shared.Deps, fs *flag.FlagSet) (output shared.OutputFlags, sortBy *string, limit *int) {
+	output = d.BindOutputFlags(fs)
 	sortBy = fs.String("sort", defaultCommunityWallSort, "Sort by name or -name")
 	limit = fs.Int("limit", 0, "Maximum number of apps to include (1-200)")
 	return
