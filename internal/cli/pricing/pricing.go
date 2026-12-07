@@ -442,92 +442,18 @@ Examples:
 
 // newPricingScheduleManualPricesCommand returns the schedule manual-prices subcommand.
 func newPricingScheduleManualPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing schedule manual-prices", flag.ExitOnError)
-
-	scheduleID := shared.BindResourceIDFlag(fs, "schedule", "appPriceSchedules", "App price schedule ID")
-	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
-	next := fs.String("next", "", shared.NextFlagUsage)
-	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	resolved := fs.Bool("resolved", false, "Return the current effective price per territory")
-	output := d.BindOutputFlags(fs)
-
-	return &ffcli.Command{
-		Name:       "manual-prices",
-		ShortUsage: "asc pricing schedule manual-prices --schedule SCHEDULE_ID",
-		ShortHelp:  "List manual prices for a schedule.",
-		LongHelp: `List manual prices for a schedule.
-
-Examples:
-  asc pricing schedule manual-prices --schedule "SCHEDULE_ID"
-  asc pricing schedule manual-prices --schedule "SCHEDULE_ID" --paginate
-  asc pricing schedule manual-prices --schedule "SCHEDULE_ID" --resolved`,
-		FlagSet:   fs,
-		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "pricing schedule manual-prices", 200); err != nil {
-				return err
-			}
-			if *resolved && strings.TrimSpace(*next) != "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --resolved cannot be combined with --next")
-				return flag.ErrHelp
-			}
-
-			trimmedScheduleID := strings.TrimSpace(*scheduleID)
-			if trimmedScheduleID == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--schedule")
-			}
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("pricing schedule manual-prices: %w", err)
-			}
-
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			if *resolved {
-				resp, err := fetchResolvedAppSchedulePrices(requestCtx, client, trimmedScheduleID, "manual", *limit, *next, d.Now(), false)
-				if err != nil {
-					return fmt.Errorf("pricing schedule manual-prices: failed to resolve: %w", err)
-				}
-				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
-			}
-
-			opts := []asc.AppPriceSchedulePricesOption{
-				asc.Limit[asc.AppPriceSchedulePricesOption](*limit),
-				asc.NextURL[asc.AppPriceSchedulePricesOption](*next),
-			}
-
-			if *paginate {
-				paginateOpts := append(opts, asc.Limit[asc.AppPriceSchedulePricesOption](200))
-				firstPage, err := client.GetAppPriceScheduleManualPrices(requestCtx, trimmedScheduleID, paginateOpts...)
-				if err != nil {
-					return fmt.Errorf("pricing schedule manual-prices: %w", err)
-				}
-
-				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetAppPriceScheduleManualPrices(ctx, trimmedScheduleID, asc.NextURL[asc.AppPriceSchedulePricesOption](nextURL))
-				})
-				if err != nil {
-					return fmt.Errorf("pricing schedule manual-prices: %w", err)
-				}
-
-				return d.PrintOutput(resp, *output.Output, *output.Pretty)
-			}
-
-			resp, err := client.GetAppPriceScheduleManualPrices(requestCtx, trimmedScheduleID, opts...)
-			if err != nil {
-				return fmt.Errorf("pricing schedule manual-prices: %w", err)
-			}
-
-			return d.PrintOutput(resp, *output.Output, *output.Pretty)
-		},
-	}
+	return newPricingSchedulePricesCommand(d, "manual", (*asc.Client).GetAppPriceScheduleManualPrices)
 }
 
 // newPricingScheduleAutomaticPricesCommand returns the schedule automatic-prices subcommand.
 func newPricingScheduleAutomaticPricesCommand(d *shared.Deps) *ffcli.Command {
-	fs := d.NewFlagSet("pricing schedule automatic-prices", flag.ExitOnError)
+	return newPricingSchedulePricesCommand(d, "automatic", (*asc.Client).GetAppPriceScheduleAutomaticPrices)
+}
+
+func newPricingSchedulePricesCommand(d *shared.Deps, kind string, fetch func(*asc.Client, context.Context, string, ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error)) *ffcli.Command {
+	name := kind + "-prices"
+	cmdPath := "pricing schedule " + name
+	fs := d.NewFlagSet(cmdPath, flag.ExitOnError)
 
 	scheduleID := shared.BindResourceIDFlag(fs, "schedule", "appPriceSchedules", "App price schedule ID")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -537,19 +463,19 @@ func newPricingScheduleAutomaticPricesCommand(d *shared.Deps) *ffcli.Command {
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
-		Name:       "automatic-prices",
-		ShortUsage: "asc pricing schedule automatic-prices --schedule SCHEDULE_ID",
-		ShortHelp:  "List automatic prices for a schedule.",
-		LongHelp: `List automatic prices for a schedule.
+		Name:       name,
+		ShortUsage: "asc " + cmdPath + " --schedule SCHEDULE_ID",
+		ShortHelp:  "List " + kind + " prices for a schedule.",
+		LongHelp: fmt.Sprintf(`List %[2]s prices for a schedule.
 
 Examples:
-  asc pricing schedule automatic-prices --schedule "SCHEDULE_ID"
-  asc pricing schedule automatic-prices --schedule "SCHEDULE_ID" --paginate
-  asc pricing schedule automatic-prices --schedule "SCHEDULE_ID" --resolved`,
+  asc %[1]s --schedule "SCHEDULE_ID"
+  asc %[1]s --schedule "SCHEDULE_ID" --paginate
+  asc %[1]s --schedule "SCHEDULE_ID" --resolved`, cmdPath, kind),
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "pricing schedule automatic-prices", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, cmdPath, 200); err != nil {
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
@@ -564,16 +490,16 @@ Examples:
 
 			client, err := d.Client()
 			if err != nil {
-				return fmt.Errorf("pricing schedule automatic-prices: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
 			if *resolved {
-				resp, err := fetchResolvedAppSchedulePrices(requestCtx, client, trimmedScheduleID, "automatic", *limit, *next, d.Now(), false)
+				resp, err := fetchResolvedAppSchedulePrices(requestCtx, client, trimmedScheduleID, kind, *limit, *next, d.Now(), false)
 				if err != nil {
-					return fmt.Errorf("pricing schedule automatic-prices: failed to resolve: %w", err)
+					return fmt.Errorf("%s: failed to resolve: %w", cmdPath, err)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
@@ -585,24 +511,24 @@ Examples:
 
 			if *paginate {
 				paginateOpts := append(opts, asc.Limit[asc.AppPriceSchedulePricesOption](200))
-				firstPage, err := client.GetAppPriceScheduleAutomaticPrices(requestCtx, trimmedScheduleID, paginateOpts...)
+				firstPage, err := fetch(client, requestCtx, trimmedScheduleID, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("pricing schedule automatic-prices: %w", err)
+					return fmt.Errorf("%s: %w", cmdPath, err)
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-					return client.GetAppPriceScheduleAutomaticPrices(ctx, trimmedScheduleID, asc.NextURL[asc.AppPriceSchedulePricesOption](nextURL))
+					return fetch(client, ctx, trimmedScheduleID, asc.NextURL[asc.AppPriceSchedulePricesOption](nextURL))
 				})
 				if err != nil {
-					return fmt.Errorf("pricing schedule automatic-prices: %w", err)
+					return fmt.Errorf("%s: %w", cmdPath, err)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			resp, err := client.GetAppPriceScheduleAutomaticPrices(requestCtx, trimmedScheduleID, opts...)
+			resp, err := fetch(client, requestCtx, trimmedScheduleID, opts...)
 			if err != nil {
-				return fmt.Errorf("pricing schedule automatic-prices: %w", err)
+				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
