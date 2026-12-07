@@ -534,23 +534,30 @@ func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) erro
 	return root.CreateNewFile(filepath.Base(path), data.Bytes(), 0o600)
 }
 
-func neutralizeSpreadsheetCell(value string) string {
-	trimmed := strings.TrimLeft(value, " \t\r\n")
+func needsSpreadsheetFormulaGuard(value string) bool {
+	trimmed := strings.TrimLeft(value, "' \t\r\n")
 	if trimmed == "" {
-		return value
+		return false
 	}
 	switch trimmed[0] {
 	case '=', '+', '-', '@':
-		return "'" + value
+		return true
 	default:
-		return value
+		return false
 	}
+}
+
+func neutralizeSpreadsheetCell(value string) string {
+	if needsSpreadsheetFormulaGuard(value) {
+		return "'" + value
+	}
+	return value
 }
 
 // unneutralizeSpreadsheetCell reverses neutralizeSpreadsheetCell so a TSV
 // written by register --via-url round-trips through register-batch.
 func unneutralizeSpreadsheetCell(value string) string {
-	if rest, ok := strings.CutPrefix(value, "'"); ok && neutralizeSpreadsheetCell(rest) != rest {
+	if rest, ok := strings.CutPrefix(value, "'"); ok && needsSpreadsheetFormulaGuard(rest) {
 		return rest
 	}
 	return value
