@@ -1699,6 +1699,25 @@ func TestStoreCredentialsFallbackToConfig(t *testing.T) {
 	}
 }
 
+func TestStoreCredentialsNamesApprovalCommandWhenPromptsAreOff(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	previousKeyringOpener := keyringOpener
+	previousLegacyKeyringOpener := legacyKeyringOpener
+	t.Cleanup(func() {
+		keyringOpener = previousKeyringOpener
+		legacyKeyringOpener = previousLegacyKeyringOpener
+	})
+	keyringOpener = func() (keyring.Keyring, error) {
+		return failingKeyring{err: errors.New("Failed to query keychain: (-25308)")}, nil
+	}
+	legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+
+	err := StoreCredentialsWithKeyType("agent", "KEY123", "ISS456", "/tmp/AuthKey.p8", config.CredentialKeyTypeTeam)
+	if !errors.Is(err, ErrKeychainInteractionNotAllowed) || !strings.Contains(err.Error(), "run `asc auth status --validate` once in Terminal") {
+		t.Fatalf("StoreCredentialsWithKeyType() error = %v, want the approval guidance", err)
+	}
+}
+
 func TestStoreCredentials_TrimsKeychainProfileNameBeforeSelectingDefault(t *testing.T) {
 	newKr, _ := withSeparateKeyrings(t)
 	storeCredentialInKeyring(t, newKr, "  spaced  ", "OLDKEY", "OLDISSUER", "/tmp/OldAuthKey.p8")
