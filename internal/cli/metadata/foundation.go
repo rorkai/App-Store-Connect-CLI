@@ -399,7 +399,7 @@ func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
 			return err
 		}
 		if err := root.WriteFile(relPath, plan.Contents, 0o644); err != nil {
-			return err
+			return fmt.Errorf("write %s: %w", plan.Path, err)
 		}
 	}
 	return nil
@@ -413,7 +413,10 @@ func writeFileInRoot(rootDir, relPath string, data []byte) error {
 	defer func() {
 		_ = root.Close()
 	}()
-	return root.WriteFile(relPath, data, 0o644)
+	if err := root.AllowingInternalSymlinks().WriteFile(relPath, data, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", filepath.Join(rootDir, relPath), err)
+	}
+	return nil
 }
 
 func decodeStrictJSON(data []byte, target any) error {

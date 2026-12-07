@@ -259,7 +259,10 @@ func maybeWriteMetadataKeywordSideDataReport(
 		return "", 0, err
 	}
 	if strings.TrimSpace(reportFile) == "" {
-		relPath := filepath.Join("reports", "metadata-keywords-side-data", filepath.Base(path))
+		relPath, err := filepath.Rel(strings.TrimSpace(dir), path)
+		if err != nil {
+			return "", 0, err
+		}
 		if err := writeFileInRoot(strings.TrimSpace(dir), relPath, data); err != nil {
 			return "", 0, err
 		}

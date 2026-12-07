@@ -286,3 +286,21 @@ func TestApplyWritePlansInRootWritesThroughInternalSymlinkedVersionDir(t *testin
 		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
 	}
 }
+
+func TestWriteFileInRootWritesThroughInternalSymlinkedReportsDir(t *testing.T) {
+	rootDir := t.TempDir()
+	archiveDir := filepath.Join(rootDir, "archive", "reports")
+	if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error: %v", err)
+	}
+	if err := os.Symlink(filepath.Join("archive", "reports"), filepath.Join(rootDir, "reports")); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	if err := writeFileInRoot(rootDir, filepath.Join("reports", "side-data.json"), []byte(`{}`)); err != nil {
+		t.Fatalf("writeFileInRoot() error: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(archiveDir, "side-data.json")); err != nil || string(data) != `{}` {
+		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
+	}
+}
