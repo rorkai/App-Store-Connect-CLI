@@ -94,7 +94,7 @@ To clear optional listing text that App Store Connect models as nullable:
   asc localizations update --version "VERSION_ID" --locale "zh-Hans" --clear-promotional-text --confirm
 
 Each --clear-* flag rejects the matching set flag, and a clear flag alone is a
-valid update with --confirm. An empty set flag is rejected and never clears a field.
+valid update with --confirm. An empty set flag never clears a field; use the --clear-* flag.
 
 At least one field flag must be provided.`,
 		FlagSet:   fs,
@@ -188,6 +188,9 @@ At least one field flag must be provided.`,
 					)
 				}
 				if !hasAnyAppInfoField(params) {
+					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+						return err
+					}
 					return d.UpdateFlagRequired(fs, name, subtitle, clearSubtitle, privacyPolicyURL, clearPrivacyPolicyURL, privacyChoicesURL, privacyPolicyText)
 				}
 				return updateAppInfoLocalization(ctx, d, params)
@@ -215,6 +218,9 @@ At least one field flag must be provided.`,
 					)
 				}
 				if !hasAnyVersionField(params) {
+					if err := emptyClearableFlagError(d, fs, normalizedType); err != nil {
+						return err
+					}
 					return d.UpdateFlagRequired(fs, description, keywords, whatsNew, promotionalText, clearPromotionalText, supportURL, marketingURL)
 				}
 				return updateVersionLocalization(ctx, d, params)
@@ -242,14 +248,6 @@ var clearFlagRules = []struct {
 func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
 	for _, rule := range clearFlagRules {
 		if !shared.FlagProvided(fs, rule.clearFlag) || fs.Lookup(rule.clearFlag).Value.String() != "true" {
-			if normalizedType == rule.supportedLocType && shared.FlagProvided(fs, rule.setFlag) && strings.TrimSpace(fs.Lookup(rule.setFlag).Value.String()) == "" {
-				return shared.WithDiagnostic(d.UsageErrorf(
-					"localizations update: --%s is empty; to remove the %s, pass --%s --confirm",
-					rule.setFlag,
-					rule.fieldLabel,
-					rule.clearFlag,
-				), shared.DiagnosticInvalidInput, "--"+rule.setFlag)
-			}
 			continue
 		}
 		if normalizedType != rule.supportedLocType {
@@ -268,6 +266,23 @@ func validateClearFlags(d *shared.Deps, fs *flag.FlagSet, normalizedType string)
 				rule.clearFlag,
 			), shared.DiagnosticConflictingInput, "--"+rule.clearFlag)
 		}
+	}
+	return nil
+}
+
+// emptyClearableFlagError points an empty set flag to its clear flag when
+// that empty value is the only update requested.
+func emptyClearableFlagError(d *shared.Deps, fs *flag.FlagSet, normalizedType string) error {
+	for _, rule := range clearFlagRules {
+		if normalizedType != rule.supportedLocType || !shared.FlagProvided(fs, rule.setFlag) || strings.TrimSpace(fs.Lookup(rule.setFlag).Value.String()) != "" {
+			continue
+		}
+		return shared.WithDiagnostic(d.UsageErrorf(
+			"localizations update: --%s is empty; to remove the %s, pass --%s --confirm",
+			rule.setFlag,
+			rule.fieldLabel,
+			rule.clearFlag,
+		), shared.DiagnosticInvalidInput, "--"+rule.setFlag)
 	}
 	return nil
 }

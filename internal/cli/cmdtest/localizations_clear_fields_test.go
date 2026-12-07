@@ -164,11 +164,6 @@ func TestLocalizationsUpdateRejectsClearFlagConflicts(t *testing.T) {
 			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
 		},
 		{
-			name:    "blank promotional text with another field points to clear flag",
-			args:    []string{"--id", "loc-1", "--description", "New", "--promotional-text", "  "},
-			wantErr: "localizations update: --promotional-text is empty; to remove the promotional text, pass --clear-promotional-text --confirm",
-		},
-		{
 			name:    "empty subtitle points to clear flag",
 			args:    []string{"--type", "app-info", "--id", "loc-1", "--subtitle", ""},
 			wantErr: "localizations update: --subtitle is empty; to remove the subtitle, pass --clear-subtitle --confirm",
