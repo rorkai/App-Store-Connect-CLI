@@ -123,7 +123,7 @@ func TestCommandPathScorePrefersWholeSegmentsOverHyphenatedComponents(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			doc := test.doc
 			doc.ensurePrepared()
-			got, _ := scorePreparedTerm(&doc, prepareTerm(test.term), "query:"+test.term, "", true)
+			got, _ := scorePreparedTerm(&doc, prepareTerm(test.term), "query:"+test.term, "")
 			if got != test.want {
 				t.Fatalf("scorePreparedTerm(%q, %q) = %d, want %d", test.doc.Command, test.term, got, test.want)
 			}
@@ -151,7 +151,7 @@ func TestScoreTermDoesNotStackExactCommandAndPathTokenScores(t *testing.T) {
 	}
 	doc.ensurePrepared()
 
-	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "", true)
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)
@@ -173,7 +173,7 @@ func TestScoreTermDoesNotStackExactCommandWithSelfReferentialHelpText(t *testing
 	}
 	doc.ensurePrepared()
 
-	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "", true)
+	score, matched := scorePreparedTerm(&doc, prepareTerm("search"), "query:search", "")
 
 	if score != 120 {
 		t.Fatalf("expected exact command score only, got %d with matches %v", score, matched)

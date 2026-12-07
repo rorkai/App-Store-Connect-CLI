@@ -765,7 +765,7 @@ func fuzzyTerm(term preparedTerm) bool {
 func scorePreparedCommandDoc(docIdx int, doc *commandDoc, queryGroups []preparedQueryToken, canonical canonicalBoostRule, fuzzyByTerm map[string]map[int]string) (int, []string) {
 	return scoreCommand(doc.Command, doc.prepared.leafForms, queryGroups, canonical,
 		func(term preparedTerm, reason string) (int, []string) {
-			return scorePreparedTerm(doc, term, reason, fuzzyByTerm[term.raw][docIdx], fuzzyByTerm == nil)
+			return scorePreparedTerm(doc, term, reason, fuzzyByTerm[term.raw][docIdx])
 		},
 		doc.prepared.lookupFields)
 }
@@ -823,20 +823,10 @@ func addReasonLazy(reasons *[]string, seen *map[string]struct{}, reason string) 
 	*reasons = append(*reasons, reason)
 }
 
-func scorePreparedTerm(doc *commandDoc, term preparedTerm, reason, fuzzy string, inlineFuzzy bool) (int, []string) {
+func scorePreparedTerm(doc *commandDoc, term preparedTerm, reason, fuzzy string) (int, []string) {
 	p := doc.prepared
 	exact := p.commandNoASC == term.raw || doc.Command == term.raw
-	mask := p.lookupFields(term)
-	if !exact && mask == 0 && inlineFuzzy && fuzzyTerm(term) {
-		fuzzy = ""
-		for _, suggestion := range suggest.Commands(term.raw, p.allNormalized) {
-			if tokenContains(doc.AllTokens, suggestion) {
-				fuzzy = suggestion
-				break
-			}
-		}
-	}
-	return scoreTermMatch(term, reason, mask, fuzzy, exact)
+	return scoreTermMatch(term, reason, p.lookupFields(term), fuzzy, exact)
 }
 
 func scoreTermMatch(term preparedTerm, reason string, mask fieldMask, fuzzy string, exact bool) (int, []string) {
