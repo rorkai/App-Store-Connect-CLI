@@ -411,6 +411,18 @@ func TestConditionalSynonymTargetsExistSomewhere(t *testing.T) {
 	}
 }
 
+func TestWriteCallerFlagsHidesSecretValues(t *testing.T) {
+	flags := flag.NewFlagSet("test", flag.ContinueOnError)
+	flags.String("app", "", "")
+	flags.String("demo-account-password", "", "")
+	flags.String("private-key", "", "")
+	var suggestion, safe strings.Builder
+	writeCallerFlags(&suggestion, &safe, flags, []string{"--app", "123", "--demo-account-password", "hunter2", "--private-key=PEM"}, nil)
+	if got, want := suggestion.String(), " --app 123 --demo-account-password DEMO_ACCOUNT_PASSWORD --private-key PRIVATE_KEY"; got != want {
+		t.Fatalf("suggestion = %q, want %q", got, want)
+	}
+}
+
 // TestRun_FilterExpressionNamesTheMappedFlags covers the REST filter
 // spellings callers guess (`--filter[app]=X`, `--filter app:X`,
 // `--filter "app=X,version=7"`). The error names the command with the flags
