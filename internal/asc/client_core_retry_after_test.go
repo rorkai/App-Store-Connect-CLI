@@ -3,6 +3,7 @@ package asc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1111,4 +1112,38 @@ func inProcessTransport(handler http.Handler) http.RoundTripper {
 		}
 		return recorder.Result(), nil
 	})
+}
+
+// A long retry budget must keep waiting near MaxDelay. If the fallback backoff
+// falls back to BaseDelay after retry 31, or wraps on overflow, every later
+// retry hits a struggling server almost immediately.
+func TestWithRetry_FallbackBackoffNeverFallsBelowExponentialTarget(t *testing.T) {
+	for _, opts := range []RetryOptions{
+		{MaxRetries: 34, BaseDelay: time.Second, MaxDelay: 30 * time.Second},
+		{MaxRetries: 31, BaseDelay: 1<<34 + 1, MaxDelay: 1000 * time.Hour},
+	} {
+		t.Run(fmt.Sprintf("base %s max %s", opts.BaseDelay, opts.MaxDelay), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var attempts []time.Time
+				_, _ = withRetry(context.Background(), func() (struct{}, error) {
+					attempts = append(attempts, time.Now())
+					return struct{}{}, &RetryableError{Err: errors.New("service unavailable")}
+				}, opts, IsRetryable)
+
+				if len(attempts) != opts.MaxRetries+1 {
+					t.Fatalf("attempts = %d, want %d", len(attempts), opts.MaxRetries+1)
+				}
+				for retry := 0; retry < opts.MaxRetries; retry++ {
+					target := opts.MaxDelay
+					if opts.BaseDelay <= opts.MaxDelay>>retry {
+						target = opts.BaseDelay << retry
+					}
+					// Jitter is ±25% of the target.
+					if wait := attempts[retry+1].Sub(attempts[retry]); wait < target*3/4 || wait > target*5/4 {
+						t.Errorf("retry %d waited %s, want within 25%% of %s", retry+1, wait, target)
+					}
+				}
+			})
+		})
+	}
 }

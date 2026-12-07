@@ -487,13 +487,11 @@ func withRetry[T any](ctx context.Context, fn func() (T, error), opts RetryOptio
 
 		switch {
 		case delay <= 0:
-			// Exponential backoff with jitter, capped to prevent overflow
-			expDelay := opts.BaseDelay
-			if retryCount > 0 && retryCount < 31 { // Prevent overflow for reasonable retry counts
-				expDelay = opts.BaseDelay * time.Duration(1<<retryCount)
-			}
-			if expDelay > opts.MaxDelay || expDelay <= 0 {
-				expDelay = opts.MaxDelay
+			// Exponential backoff with jitter, capped at MaxDelay before
+			// shifting so the delay cannot overflow.
+			expDelay := opts.MaxDelay
+			if retryCount < 63 && opts.BaseDelay <= opts.MaxDelay>>retryCount {
+				expDelay = opts.BaseDelay << retryCount
 			}
 			// Add jitter: ±25% of the delay
 			jitter := float64(expDelay) * 0.25 * (2*rand.Float64() - 1)
