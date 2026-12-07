@@ -114,6 +114,9 @@ func TestAskPrompt(t *testing.T) {
 			if errors.Is(err, flag.ErrHelp) || !errors.Is(err, tt.wantErr) {
 				t.Fatalf("askPrompt error = %v, want %v", err, tt.wantErr)
 			}
+			if tt.wantErr != nil && err.Error() != "interrupt" {
+				t.Errorf("askPrompt error message = %q, want %q", err, "interrupt")
+			}
 			want := tt.want
 			if tt.wantErr != nil {
 				want = "unchanged"
