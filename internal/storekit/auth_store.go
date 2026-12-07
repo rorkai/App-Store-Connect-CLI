@@ -316,12 +316,12 @@ func storeInKeychain(name string, payload credentialPayload) error {
 	if err != nil {
 		return err
 	}
-	return kr.Set(keyring.Item{
+	return auth.WrapKeychainInteractionError(kr.Set(keyring.Item{
 		Key:         storeKitKeyringItemPrefix + name,
 		Data:        data,
 		Label:       "ASC StoreKit In-App Purchase API Key (" + name + ")",
 		Description: "StoreKit Retention Messaging credentials for " + payload.BundleID,
-	})
+	}), "asc storekit auth status", storeKitBypassKeychainEnvVar)
 }
 
 func listFromKeychain() ([]StoredCredential, error) {

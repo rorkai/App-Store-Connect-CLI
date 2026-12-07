@@ -272,7 +272,7 @@ func listCredentialsFromSources(keychainList func() ([]Credential, error)) ([]Cr
 		if _, corrupt := errors.AsType[*InvalidKeychainEntryError](keychainErr); corrupt {
 			return nil, keychainErr
 		}
-		return nil, keychainReadError{keychainErr}
+		return nil, keychainReadError{WrapKeychainInteractionError(keychainErr, keychainApprovalCommand, bypassKeychainEnv)}
 	}
 
 	configCreds, configErr := listFromConfig()
@@ -542,6 +542,16 @@ func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
 		return fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
 	}
 	return err
+}
+
+// WrapKeychainInteractionError adds the approval guidance to a keychain
+// operation that needed a prompt while prompts were off, and returns any other
+// error unchanged.
+func WrapKeychainInteractionError(err error, grantCommand, bypassEnv string) error {
+	if !isKeychainInteractionNotAllowedError(err) {
+		return err
+	}
+	return WrapKeychainAccessError(err, grantCommand, bypassEnv)
 }
 
 // isKeychainInteractionNotAllowedError reports a keychain operation that

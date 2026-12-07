@@ -303,12 +303,12 @@ func storeInKeychain(name string, payload credentialPayload) error {
 	if err != nil {
 		return err
 	}
-	return kr.Set(keyring.Item{
+	return auth.WrapKeychainInteractionError(kr.Set(keyring.Item{
 		Key:         keyringKey(name),
 		Data:        data,
 		Label:       "ASC Apple Ads API Key (" + name + ")",
 		Description: metadataDescription(payload),
-	})
+	}), "asc ads auth status", adsBypassKeychainEnvVar)
 }
 
 func listFromKeychain() ([]StoredCredential, error) {

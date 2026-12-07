@@ -174,7 +174,7 @@ func storeInKeychain(name string, payload credentialPayload) error {
 	if err != nil {
 		return err
 	}
-	return kr.Set(item)
+	return WrapKeychainInteractionError(kr.Set(item), keychainApprovalCommand, bypassKeychainEnv)
 }
 
 func listFromKeychain() ([]Credential, error) {

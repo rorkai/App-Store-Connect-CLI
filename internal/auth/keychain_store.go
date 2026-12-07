@@ -111,7 +111,7 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 	}
 	currentAvailable, legacyAvailable, err := rejectNormalizedCredentialCollision(originalName, name)
 	if err != nil {
-		return err
+		return WrapKeychainInteractionError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
 	if !currentAvailable {
 		return storeConfig(name, payload)
