@@ -130,7 +130,7 @@ func TestApplyWritePlansRejectsSymlink(t *testing.T) {
 		t.Skipf("symlink not supported: %v", err)
 	}
 
-	err := ApplyWritePlans([]WritePlan{
+	err := applyWritePlansInRoot(dir, []WritePlan{
 		{
 			Path:     link,
 			Contents: []byte(`{"name":"app"}`),
@@ -264,6 +264,31 @@ func TestApplyWritePlansInRootRejectsSymlinkedSubdir(t *testing.T) {
 	}
 }
 
+func TestApplyWritePlansInRootWritesThroughInternalSymlinkedVersionDir(t *testing.T) {
+	rootDir := t.TempDir()
+	sharedDir := filepath.Join(rootDir, versionDirName, "1.9.0")
+	if err := os.MkdirAll(sharedDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error: %v", err)
+	}
+	if err := os.Symlink("1.9.0", filepath.Join(rootDir, versionDirName, "2.0.0")); err != nil {
+		t.Skipf("symlink not supported: %v", err)
+	}
+
+	err := applyWritePlansInRoot(rootDir, []WritePlan{
+		{
+			Path:     filepath.Join(rootDir, versionDirName, "2.0.0", "en-US.json"),
+			Contents: []byte(`{"description":"shared"}`),
+		},
+	})
+	if err != nil {
+		t.Fatalf("applyWritePlansInRoot() error: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(sharedDir, "en-US.json"))
+	if err != nil || string(data) != `{"description":"shared"}` {
+		t.Fatalf("expected write through internal symlink, data=%q err=%v", data, err)
+	}
+}
+
 func TestWriteFailureArtifactRejectsSymlinkedAscDir(t *testing.T) {
 	workDir := t.TempDir()
 	outsideDir := t.TempDir()
@@ -271,14 +296,7 @@ func TestWriteFailureArtifactRejectsSymlinkedAscDir(t *testing.T) {
 		t.Skipf("symlink not supported: %v", err)
 	}
 
-	origWD, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("Getwd() error: %v", err)
-	}
-	if err := os.Chdir(workDir); err != nil {
-		t.Fatalf("Chdir() error: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(origWD) })
+	t.Chdir(workDir)
 
 	d := shared.DefaultDeps()
 	_, pushErr := writeMetadataPushFailureArtifact(d, PushPlanResult{}, "push")

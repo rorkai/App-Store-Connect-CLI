@@ -376,20 +376,6 @@ func BuildWritePlans(
 	return plans, nil
 }
 
-// ApplyWritePlans writes plans in deterministic order.
-func ApplyWritePlans(plans []WritePlan) error {
-	sortedPlans := append([]WritePlan(nil), plans...)
-	sort.Slice(sortedPlans, func(i, j int) bool {
-		return sortedPlans[i].Path < sortedPlans[j].Path
-	})
-	for _, plan := range sortedPlans {
-		if err := writeFileNoFollow(plan.Path, plan.Contents); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
 	if len(plans) == 0 {
 		return nil
@@ -401,6 +387,7 @@ func applyWritePlansInRoot(rootDir string, plans []WritePlan) error {
 	defer func() {
 		_ = root.Close()
 	}()
+	root = root.AllowingInternalSymlinks()
 
 	sortedPlans := append([]WritePlan(nil), plans...)
 	sort.Slice(sortedPlans, func(i, j int) bool {
@@ -427,22 +414,6 @@ func writeFileInRoot(rootDir, relPath string, data []byte) error {
 		_ = root.Close()
 	}()
 	return root.WriteFile(relPath, data, 0o644)
-}
-
-func writePathAnchored(d *shared.Deps, rawPath string, data []byte) error {
-	absPath, err := d.Abs(rawPath)
-	if err != nil {
-		return err
-	}
-	absPath = filepath.Clean(absPath)
-	if workingDir, wdErr := d.Abs("."); wdErr == nil {
-		workingDir = filepath.Clean(workingDir)
-		if rel, relErr := filepath.Rel(workingDir, absPath); relErr == nil &&
-			rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return writeFileInRoot(workingDir, rel, data)
-		}
-	}
-	return writeFileInRoot(filepath.Dir(absPath), filepath.Base(absPath), data)
 }
 
 func decodeStrictJSON(data []byte, target any) error {

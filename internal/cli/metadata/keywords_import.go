@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -262,8 +263,13 @@ func maybeWriteMetadataKeywordSideDataReport(
 		if err := writeFileInRoot(strings.TrimSpace(dir), relPath, data); err != nil {
 			return "", 0, err
 		}
-	} else if err := writePathAnchored(d, path, data); err != nil {
-		return "", 0, err
+	} else {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", 0, err
+		}
+		if err := writeFileNoFollow(path, data); err != nil {
+			return "", 0, err
+		}
 	}
 	return path, len(records), nil
 }
