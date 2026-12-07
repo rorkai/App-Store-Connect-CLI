@@ -219,7 +219,7 @@ func redactedSigninBodyExcerpt(resp *http.Response, body []byte, sensitive []str
 		summary += ", content-type " + contentType
 	}
 	summary += ")"
-	if match := htmlTitlePattern.Regexp().FindSubmatch(body); len(match) == 2 {
+	if match := htmlTitlePattern.FindSubmatch(body); len(match) == 2 {
 		if title := sanitizeWebAuthDiagnosticValue(scrubSigninSecrets(string(match[1]), sensitive)); title != "" {
 			summary += fmt.Sprintf(" title=%q", title)
 		}

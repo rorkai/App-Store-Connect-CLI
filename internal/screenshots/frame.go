@@ -1296,7 +1296,7 @@ func ensurePinnedKoubouFrames(ctx context.Context, kouBinaryPath string) error {
 }
 
 func parseKoubouVersion(output []byte) (string, bool) {
-	matches := koubouVersionPattern.Regexp().FindSubmatch(output)
+	matches := koubouVersionPattern.FindSubmatch(output)
 	if len(matches) < 2 {
 		return "", false
 	}
