@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -275,18 +276,36 @@ func TestExecuteUploadOperations_FailsOnInvalidRange(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	ops := []UploadOperation{
-		{
-			Method: "PUT",
-			URL:    "https://example.com/upload",
-			Length: 10,
-			Offset: 0,
-		},
-	}
+	var requests atomic.Int32
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests.Add(1)
+		return nil, errors.New("unexpected upload request")
+	})}
 
-	err := ExecuteUploadOperations(context.Background(), filePath, ops)
-	if err == nil {
-		t.Fatalf("expected range validation error")
+	tests := []struct {
+		name           string
+		offset, length int64
+	}{
+		{name: "past end", offset: 0, length: 10},
+		{name: "offset overflow", offset: math.MaxInt64 - 5, length: 10},
+		{name: "length overflow", offset: 10, length: math.MaxInt64 - 5},
+		{name: "both max", offset: math.MaxInt64, length: math.MaxInt64},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ExecuteUploadOperations(context.Background(), filePath, []UploadOperation{{
+				Method: http.MethodPut,
+				URL:    "https://example.test/upload",
+				Offset: tt.offset,
+				Length: tt.length,
+			}}, WithUploadHTTPClient(client), withUploadRetryOptions(0))
+			if err == nil || !strings.Contains(err.Error(), "exceeds file size") {
+				t.Fatalf("ExecuteUploadOperations() error = %v, want exceeds file size", err)
+			}
+		})
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("expected no upload requests, got %d", got)
 	}
 }
 

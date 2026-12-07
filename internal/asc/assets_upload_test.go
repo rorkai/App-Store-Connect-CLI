@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -253,7 +254,7 @@ func TestUploadAssetFromFileUploadsChunksConcurrentlyAndFailsOnChunkError(t *tes
 	}
 }
 
-func TestUploadAssetFromFileRejectsNonPositiveLengthBeforeUpload(t *testing.T) {
+func TestUploadAssetFromFileRejectsInvalidRangeBeforeUpload(t *testing.T) {
 	file := createTempAssetFile(t, []byte("abc"))
 	defer file.Close()
 
@@ -266,11 +267,13 @@ func TestUploadAssetFromFileRejectsNonPositiveLengthBeforeUpload(t *testing.T) {
 
 	tests := []struct {
 		name   string
+		offset int64
 		length int64
 		want   string
 	}{
 		{name: "zero", length: 0, want: "non-positive length"},
 		{name: "negative", length: -1, want: "negative offset/length"},
+		{name: "offset overflow", offset: math.MaxInt64 - 5, length: 10, want: "exceeds file size"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -278,6 +281,7 @@ func TestUploadAssetFromFileRejectsNonPositiveLengthBeforeUpload(t *testing.T) {
 			err := UploadAssetFromFile(context.Background(), file, 3, []UploadOperation{{
 				Method: http.MethodPut,
 				URL:    server.URL + "/part",
+				Offset: tt.offset,
 				Length: tt.length,
 			}})
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
