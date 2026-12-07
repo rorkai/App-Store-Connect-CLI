@@ -125,6 +125,7 @@ encryption
 end
 ensure
 eula
+exec
 experiments
 experiments-v2
 expire
@@ -132,6 +133,7 @@ expire-all
 export
 export-options
 export-to-config
+extensions
 external-beta-releases
 external-purchase
 feedback

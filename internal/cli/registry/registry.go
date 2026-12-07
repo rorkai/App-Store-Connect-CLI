@@ -41,6 +41,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/docs"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/encryption"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/eula"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/extensions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/finance"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/gamecenter"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/iap"
@@ -365,6 +366,9 @@ func NewCatalogWithDeps(version string, d *shared.Deps) *Catalog {
 		commandFactory("search", "Search asc commands and examples for agent-oriented command discovery.", func() *ffcli.Command {
 			return searchcmd.NewSearchCommand(d, catalog.All)
 		}),
+		commandFactory("extensions", "List and run asc extensions.", func() *ffcli.Command {
+			return extensions.NewCommand(d, catalog.has)
+		}),
 		commandFactory("snitch", "Report CLI friction as a GitHub issue.", func() *ffcli.Command {
 			return snitch.NewSnitchCommand(d, version)
 		}),
@@ -387,6 +391,15 @@ func (c *Catalog) SetCompletionRootFlagSet(fs *flag.FlagSet) {
 
 func commandFactory(name, shortHelp string, newCommand func() *ffcli.Command) factory {
 	return factory{name: name, shortHelp: shortHelp, newCommand: newCommand}
+}
+
+func (c *Catalog) has(name string) bool {
+	for _, factory := range c.factories {
+		if factory.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // MetadataCommands returns lightweight root entries without invoking factories.

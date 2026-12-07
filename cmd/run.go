@@ -119,6 +119,13 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		}()
 	}
 	root := rootCommandForArgs(versionInfo, d, args)
+	if code, handled, err := runExtension(root, d, args); handled {
+		if err != nil {
+			diagnosticErr = err
+			fmt.Fprint(d.IO.ErrOut, errfmt.FormatStderr(err))
+		}
+		return code
+	}
 	// Relocate a misplaced root profile selector before parsing.
 	args = hoistRootProfileFlag(root, args)
 	args = normalizeSpacedBooleanFlags(root, args)

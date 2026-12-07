@@ -210,6 +210,7 @@ Use `asc <command> --help` for subcommands and flags.
 - `completion` - Print shell completion scripts.
 - `schema` - Inspect App Store Connect API endpoint schemas at runtime.
 - `commands` - Discover registered command families and their inputs.
+- `extensions` - List and run asc extensions.
 - `api` - Send an authenticated raw request to the App Store Connect API.
 - `snitch` - Report CLI friction as a GitHub issue.
 - `telemetry` - Manage CLI telemetry settings.

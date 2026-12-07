@@ -281,6 +281,16 @@ func configDir() (string, error) {
 	return filepath.Join(home, configDirName), nil
 }
 
+// Dir returns the global configuration directory.
+func Dir() (string, error) {
+	return configDir()
+}
+
+// WriteFile atomically replaces path, a file under Dir, with data.
+func WriteFile(path string, data []byte) error {
+	return writeConfigFile(path, data)
+}
+
 // configPath returns the path to the config file
 func configPath() (string, error) {
 	dir, err := configDir()

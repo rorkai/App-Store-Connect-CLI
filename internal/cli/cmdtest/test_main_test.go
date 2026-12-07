@@ -16,6 +16,9 @@ import (
 var (
 	testConfigPath string
 	testTempDir    string
+	// goBuildHome is the HOME the tests started with, so go build keeps its
+	// caches.
+	goBuildHome string
 )
 
 // testTempDirVariable names the folder of the test binary that started this
@@ -46,6 +49,7 @@ func TestMain(m *testing.M) {
 	// test resume another's run. Tests that cover them root them per test.
 	restorePublishJournals := publishcli.SetJournalRootForTest("-")
 
+	goBuildHome = os.Getenv("HOME")
 	_ = os.Setenv(testTempDirVariable, tempDir)
 	_ = os.Setenv("ASC_CONFIG_PATH", testConfigPath)
 	_ = os.Setenv("ASC_BYPASS_KEYCHAIN", "1")

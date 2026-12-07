@@ -262,6 +262,7 @@ func TestLeafOperandContractMatchesDeclaredUsage(t *testing.T) {
 	wantAllowed := []string{
 		"asc api",
 		"asc docs show",
+		"asc extensions exec",
 		"asc migrate metadata",
 		"asc schema",
 		"asc search",

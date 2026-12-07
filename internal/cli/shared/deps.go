@@ -159,6 +159,22 @@ func (processStdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
 
 func (processStderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 
+// ChildStreams returns s's streams for a child process, with the process
+// streams as the files themselves so the child inherits them.
+func (s *IO) ChildStreams() (stdin io.Reader, stdout, stderr io.Writer) {
+	stdin, stdout, stderr = s.In, s.Out, s.ErrOut
+	if _, ok := stdin.(processStdin); ok {
+		stdin = os.Stdin
+	}
+	if _, ok := stdout.(processStdout); ok {
+		stdout = os.Stdout
+	}
+	if _, ok := stderr.(processStderr); ok {
+		stderr = os.Stderr
+	}
+	return stdin, stdout, stderr
+}
+
 // DownloadTimeout bounds a streamed download, including the body copy. Client
 // and request timeouts also cover that copy, so the short request budget aborts
 // a large report mid-transfer. Downloads use d's upload budget.
