@@ -213,7 +213,7 @@ func TestBuildsNextBuildNumberRefreshesDeadlinesAcrossHistoryPages(t *testing.T)
 		t.Fatalf("nextBuildNumber = %q, want 101", output.NextBuildNumber)
 	}
 
-	requireFreshBuildHistoryScanDeadlines(t, recorder, []string{"", "page-2", "", "page-2", "page-3"})
+	requireFreshBuildHistoryScanDeadlines(t, recorder, []string{"", "page-2", "page-3"})
 }
 
 func TestBuildsNextBuildNumberSkipsUnparseableHistoricalBuildNumbers(t *testing.T) {
@@ -258,5 +258,5 @@ func TestBuildsNextBuildNumberSkipsUnparseableHistoricalBuildNumbers(t *testing.
 		`Warning: skipping processed build build-blank: build number "" is not a positive integer`,
 		`Warning: skipping processed build build-legacy-rc: build number "2021.08.10-rc1" is not a positive integer`,
 	})
-	requireFreshBuildHistoryScanDeadlines(t, recorder, []string{"", "page-2", "", "page-2", "page-3"})
+	requireFreshBuildHistoryScanDeadlines(t, recorder, []string{"", "page-2", "page-3"})
 }

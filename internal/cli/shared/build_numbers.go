@@ -108,39 +108,39 @@ func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp 
 	// request deadline and give every outbound request its own fresh one.
 	scanCtx := contextWithoutCurrentTimeout(ctx)
 
-	selection, err := resolveLatestBuildSelection(scanCtx, stderr, resolveApp, client, opts.LatestBuildSelectionOptions, true)
+	selection, err := resolveBuildSelectionScope(scanCtx, stderr, resolveApp, client, opts.LatestBuildSelectionOptions, true)
 	if err != nil {
 		return nil, err
 	}
 
+	type uploadScan struct {
+		value  buildNumber
+		number *string
+		ok     bool
+		err    error
+	}
+	uploadsCtx, cancelUploads := context.WithCancel(scanCtx)
+	defer cancelUploads()
+	uploadsDone := make(chan uploadScan, 1)
+	go func() {
+		var scan uploadScan
+		scan.value, scan.number, scan.ok, scan.err = findLatestBuildUploadNumber(
+			uploadsCtx,
+			client,
+			selection.ResolvedAppID,
+			selection.BuildUploadVersions,
+			selection.NormalizedPlatform,
+		)
+		uploadsDone <- scan
+	}()
+
 	var latestProcessedNumber *string
-	var latestUploadNumber *string
 	var latestObservedNumber *string
 	sourcesConsidered := make([]string, 0, 2)
 
 	skipped := &skippedBuildNumberReporter{stderr: stderr}
 
-	var latestProcessedValue buildNumber
-	hasLatestProcessed := false
-	if selection.LatestBuild != nil {
-		latestVersion := selection.LatestBuild.Data.Attributes.Version
-		if !isNonPositiveNumericBuildNumber(latestVersion) {
-			parsed, ok := parseProcessedBuildNumber(latestVersion)
-			if !ok {
-				skipped.warn(selection.LatestBuild.Data.ID, latestVersion)
-			} else {
-				latestProcessedValue = parsed
-				value := parsed.String()
-				latestProcessedNumber = &value
-				hasLatestProcessed = true
-			}
-		}
-	}
-
-	highestProcessedValue := latestProcessedValue
-	highestProcessedNumber := latestProcessedNumber
-	hasProcessed := hasLatestProcessed
-	scannedProcessedValue, scannedProcessedNumber, hasScannedProcessed, err := findHighestProcessedBuildNumber(
+	highestProcessedValue, highestProcessedNumber, hasProcessed, err := findHighestProcessedBuildNumber(
 		scanCtx,
 		client,
 		selection,
@@ -148,27 +148,26 @@ func resolveNextBuildNumberTo(ctx context.Context, stderr io.Writer, resolveApp 
 		skipped,
 	)
 	if err != nil {
+		cancelUploads()
+		<-uploadsDone
 		return nil, err
-	}
-	if hasScannedProcessed && (!hasProcessed || scannedProcessedValue.Compare(highestProcessedValue) > 0) {
-		highestProcessedValue = scannedProcessedValue
-		highestProcessedNumber = scannedProcessedNumber
-		hasProcessed = true
 	}
 	if hasProcessed {
 		sourcesConsidered = append(sourcesConsidered, "processed_builds")
 	}
-
-	latestUploadValue, latestUploadNumber, hasUpload, err := findLatestBuildUploadNumber(
-		scanCtx,
-		client,
-		selection.ResolvedAppID,
-		selection.BuildUploadVersions,
-		selection.NormalizedPlatform,
-	)
-	if err != nil {
-		return nil, err
+	if selection.LatestBuild != nil {
+		latestVersion := selection.LatestBuild.Data.Attributes.Version
+		if parsed, ok := parseProcessedBuildNumber(latestVersion); ok && !isNonPositiveNumericBuildNumber(latestVersion) {
+			value := parsed.String()
+			latestProcessedNumber = &value
+		}
 	}
+
+	uploads := <-uploadsDone
+	if uploads.err != nil {
+		return nil, uploads.err
+	}
+	latestUploadValue, latestUploadNumber, hasUpload := uploads.value, uploads.number, uploads.ok
 	if hasUpload {
 		sourcesConsidered = append(sourcesConsidered, "build_uploads")
 	}
@@ -224,7 +223,7 @@ func ApplyBuildNumberFloor(next, local string) (string, error) {
 	return above.String(), nil
 }
 
-func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
+func resolveBuildSelectionScope(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
 	if client == nil {
 		return nil, fmt.Errorf("build client is required")
 	}
@@ -254,6 +253,22 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 			return nil, noPreReleaseVersionFound(resolvedAppID, opts.Version, opts.Platform)
 		}
 	}
+
+	return &latestBuildSelectionResult{
+		ResolvedAppID:        resolvedAppID,
+		BuildUploadVersions:  append([]string(nil), buildUploadVersions...),
+		NormalizedPlatform:   opts.Platform,
+		HasPreReleaseFilters: hasPreReleaseFilters,
+		PreReleaseVersionIDs: append([]string(nil), preReleaseVersionIDs...),
+	}, nil
+}
+
+func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveApp func(string) string, client *asc.Client, opts LatestBuildSelectionOptions, allowEmpty bool) (*latestBuildSelectionResult, error) {
+	selection, err := resolveBuildSelectionScope(ctx, stderr, resolveApp, client, opts, allowEmpty)
+	if err != nil {
+		return nil, err
+	}
+	resolvedAppID, hasPreReleaseFilters, preReleaseVersionIDs := selection.ResolvedAppID, selection.HasPreReleaseFilters, selection.PreReleaseVersionIDs
 
 	var latestBuild *asc.BuildResponse
 	if !hasPreReleaseFilters {
@@ -353,14 +368,8 @@ func resolveLatestBuildSelection(ctx context.Context, stderr io.Writer, resolveA
 		}
 	}
 
-	return &latestBuildSelectionResult{
-		ResolvedAppID:        resolvedAppID,
-		BuildUploadVersions:  append([]string(nil), buildUploadVersions...),
-		NormalizedPlatform:   opts.Platform,
-		HasPreReleaseFilters: hasPreReleaseFilters,
-		PreReleaseVersionIDs: append([]string(nil), preReleaseVersionIDs...),
-		LatestBuild:          latestBuild,
-	}, nil
+	selection.LatestBuild = latestBuild
+	return selection, nil
 }
 
 // noPreReleaseVersionFound reports that no pre-release version matched the
@@ -462,6 +471,8 @@ func describeLatestBuildSelectionFilters(opts LatestBuildSelectionOptions) []str
 	return filters
 }
 
+// findHighestProcessedBuildNumber also records the most recently uploaded
+// scanned build in selection.LatestBuild.
 func findHighestProcessedBuildNumber(
 	ctx context.Context,
 	client *asc.Client,
@@ -476,6 +487,7 @@ func findHighestProcessedBuildNumber(
 	buildOpts := []asc.BuildsOption{
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](200),
+		asc.WithBuildsFields([]string{"version", "uploadedDate"}),
 	}
 	if len(selection.PreReleaseVersionIDs) > 0 {
 		buildOpts = append(buildOpts, asc.WithBuildsPreReleaseVersions(selection.PreReleaseVersionIDs))
@@ -499,6 +511,9 @@ func findHighestProcessedBuildNumber(
 	hasBuild := false
 	processPage := func(page *asc.BuildsResponse) {
 		for _, build := range page.Data {
+			if selection.LatestBuild == nil || isMoreRecentUploadedBuild(build, selection.LatestBuild.Data) {
+				selection.LatestBuild = &asc.BuildResponse{Data: build}
+			}
 			if isNonPositiveNumericBuildNumber(build.Attributes.Version) {
 				continue
 			}
