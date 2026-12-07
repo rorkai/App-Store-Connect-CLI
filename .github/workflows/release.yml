@@ -1074,9 +1074,14 @@ jobs:
             exit 1
           fi
 
-          SHA256_AMD64=$(shasum -a 256 "release/asc_${VERSION}_macOS_amd64.tar.gz" | cut -d ' ' -f 1)
-          SHA256=$(shasum -a 256 "release/asc_${VERSION}_macOS_arm64.tar.gz" | cut -d ' ' -f 1)
-          export SHA256_AMD64 SHA256
+          # Releases published before archives existed only ship raw binaries.
+          ASSET_SUFFIX=""
+          if [ -f "release/asc_${VERSION}_macOS_arm64.tar.gz" ]; then
+            ASSET_SUFFIX=".tar.gz"
+          fi
+          SHA256_AMD64=$(shasum -a 256 "release/asc_${VERSION}_macOS_amd64${ASSET_SUFFIX}" | cut -d ' ' -f 1)
+          SHA256=$(shasum -a 256 "release/asc_${VERSION}_macOS_arm64${ASSET_SUFFIX}" | cut -d ' ' -f 1)
+          export SHA256_AMD64 SHA256 ASSET_SUFFIX
 
           git clone "https://x-access-token:${TAP_GITHUB_TOKEN}@github.com/rorkai/homebrew-tap.git" homebrew-tap
           cd homebrew-tap
@@ -1089,6 +1094,17 @@ jobs:
           version = os.environ["VERSION"]
           sha256_arm64 = os.environ["SHA256"]
           sha256_amd64 = os.environ["SHA256_AMD64"]
+          suffix = os.environ["ASSET_SUFFIX"]
+          if suffix:
+              install = "bin.install 'asc'"
+          else:
+              install = "\n    ".join([
+                  "if Hardware::CPU.arm?",
+                  f"  bin.install 'asc_{version}_macOS_arm64' => 'asc'",
+                  "else",
+                  f"  bin.install 'asc_{version}_macOS_amd64' => 'asc'",
+                  "end",
+              ])
           formula = dedent(
               f"""\
               # typed: false
@@ -1104,16 +1120,16 @@ jobs:
 
                 on_macos do
                   if Hardware::CPU.arm?
-                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_arm64.tar.gz'
+                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_arm64{suffix}'
                     sha256 '{sha256_arm64}'
                   else
-                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_amd64.tar.gz'
+                    url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/{version}/asc_{version}_macOS_amd64{suffix}'
                     sha256 '{sha256_amd64}'
                   end
                 end
 
                 def install
-                  bin.install 'asc'
+                  INSTALL
                 end
 
                 test do
@@ -1122,6 +1138,7 @@ jobs:
               end
               """
           )
+          formula = formula.replace("INSTALL", install)
           Path("Formula/asc.rb").write_text(formula, encoding="utf-8")
           PY
 

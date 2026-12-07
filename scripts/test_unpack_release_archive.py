@@ -32,6 +32,9 @@ class ReleaseArchiveTests(unittest.TestCase):
                         'windows_amd64.zip')}
         self.assets[f'asc_{VERSION}_checksums.txt'] = ''.join(
             f'{hashlib.sha256(data).hexdigest()}  {name}\n' for name, data in sorted(self.assets.items())).encode()
+        self.legacy_assets = {name: data for name, data in self.assets.items() if not name.endswith(('.tar.gz', '.zip', '.txt'))}
+        self.legacy_assets[f'asc_{VERSION}_checksums.txt'] = ''.join(
+            f'{hashlib.sha256(data).hexdigest()}  {name}\n' for name, data in sorted(self.legacy_assets.items())).encode()
 
     def archive(self, mistake=None, downloaded=False):
         path = self.root / 'candidate.tar'
@@ -40,7 +43,8 @@ class ReleaseArchiveTests(unittest.TestCase):
             directory.type = tarfile.DIRTYPE
             directory.mode = 0o755
             archive.addfile(directory)
-            entries = [('release/' + name, data) for name, data in self.assets.items()]
+            assets = self.legacy_assets if mistake == 'legacy' else self.assets
+            entries = [('release/' + name, data) for name, data in assets.items()]
             if mistake == 'missing':
                 entries.pop()
             if mistake == 'extra':
@@ -153,7 +157,7 @@ class ReleaseArchiveTests(unittest.TestCase):
         for job in ('attest', 'publish', 'homebrew', 'winget'):
             name = 'Bind final bytes to verified release source' if job == 'attest' else 'Unpack and verify release artifact'
             script = self.workflow_script(job, name)
-            for mistake in (None, 'extra'):
+            for mistake in (None, 'extra', 'legacy'):
                 with self.subTest(job=job, mistake=mistake):
                     work, env = self.workflow_fixture(f'{job}-{mistake}')
                     prefix = 'candidate' if job in ('attest', 'publish') else 'published'
@@ -161,14 +165,15 @@ class ReleaseArchiveTests(unittest.TestCase):
                     shutil.copyfile(self.archive(mistake, downloaded=prefix == 'published'), artifacts / f'{prefix}-release-{VERSION}.tar')
                     (artifacts / f'candidate-release-{VERSION}.commit').write_text(SOURCE + '\n')
                     result = subprocess.run(['bash', '-e', '-c', script], cwd=work, env=env, text=True, capture_output=True)
-                    if mistake:
+                    if mistake == 'extra':
                         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                         self.assertIn('unexpected archive member', result.stderr)
                         self.assertFalse((work / 'release-notes.txt').exists())
                         self.assertFalse((work / 'release').exists())
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertEqual({p.name: p.read_bytes() for p in (work / 'release').iterdir()}, self.assets)
+                        expected = self.legacy_assets if mistake == 'legacy' else self.assets
+                        self.assertEqual({p.name: p.read_bytes() for p in (work / 'release').iterdir()}, expected)
 
     def test_resolver_reuses_only_valid_same_run_and_cross_run_packages(self):
         script = self.workflow_script('resolve', 'Check for existing immutable build artifact')

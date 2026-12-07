@@ -81,11 +81,12 @@ def release_tar(path, stage, version, require_executable):
                 if total > MAX_TOTAL_BYTES:
                     raise ValueError('release archive exceeds total size limit')
             members[item.name] = item
-        if set(members) != names | {'release'}:
+        legacy = binaries | {'release/' + checksum_name}
+        if set(members) not in (names | {'release'}, legacy | {'release'}):
             raise ValueError('incomplete release archive member set')
         release = stage / 'release'
         release.mkdir()
-        for name in sorted(names):
+        for name in sorted(set(members) - {'release'}):
             item = members[name]
             target = release / Path(name).name
             copy_member(archive.extractfile(item), target, item.size)

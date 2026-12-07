@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from assemble_release_candidate import expected_artifact_names
+from assemble_release_candidate import expected_artifact_names, expected_binary_names
 
 
 CHECKSUM_LINE = re.compile(r"^([0-9a-fA-F]{64}) ([ *])(.+)$")
@@ -49,16 +49,6 @@ def main() -> None:
             fail(f"release asset is empty: {entry.name}")
         actual_names.append(entry.name)
 
-    canonical_names = set(expected_artifact_names(args.version))
-    actual_set = set(actual_names)
-    if actual_set != canonical_names:
-        missing = sorted(canonical_names - actual_set)
-        unexpected = sorted(actual_set - canonical_names)
-        fail(
-            "canonical release asset mismatch; "
-            f"missing assets={missing}, unexpected assets={unexpected}"
-        )
-
     expected_hashes: dict[str, str] = {}
     for line_number, line in enumerate(
         checksum_path.read_text(encoding="utf-8").splitlines(), start=1
@@ -77,6 +67,22 @@ def main() -> None:
         if name in expected_hashes:
             fail(f"duplicate checksum entry: {name}")
         expected_hashes[name] = digest.lower()
+
+    # Releases before archives list only raw binaries; once a manifest lists
+    # any archive, every archive is required.
+    archives = set(expected_artifact_names(args.version)) - set(expected_binary_names(args.version))
+    if archives & set(expected_hashes):
+        canonical_names = set(expected_artifact_names(args.version))
+    else:
+        canonical_names = set(expected_binary_names(args.version))
+    actual_set = set(actual_names)
+    if actual_set != canonical_names:
+        missing = sorted(canonical_names - actual_set)
+        unexpected = sorted(actual_set - canonical_names)
+        fail(
+            "canonical release asset mismatch; "
+            f"missing assets={missing}, unexpected assets={unexpected}"
+        )
 
     expected_set = set(expected_hashes)
     if actual_set != expected_set:

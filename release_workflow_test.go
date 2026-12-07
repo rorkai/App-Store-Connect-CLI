@@ -268,6 +268,7 @@ func TestReleaseWorkflowCanRepairExistingNotarizationWithoutReplacingAssets(t *t
 		`cache: false`,
 		`gh release download "${VERSION}"`,
 		`python3 workflow-source/scripts/verify_release_assets.py --release-dir existing-release --version "${VERSION}"`,
+		`for binary in "existing-release/asc_${VERSION}_macOS_"{amd64,arm64}; do`,
 		`codesign --verify --deep --strict --verbose=2`,
 		`is signed by an unexpected Developer ID`,
 		`ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}`,
@@ -489,6 +490,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 		name             string
 		omitCanonical    string
 		addUnlistedAsset bool
+		withoutArchives  bool
 		emptyAsset       string
 		wrongDigest      bool
 		pathTraversal    bool
@@ -497,6 +499,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 		{name: "complete", wantSucceeded: true},
 		{name: "missing canonical asset", omitCanonical: "asc_1.2.3_windows_amd64.exe"},
 		{name: "missing archive", omitCanonical: "asc_1.2.3_linux_amd64.tar.gz"},
+		{name: "release published before archives", withoutArchives: true, wantSucceeded: true},
 		{name: "unlisted asset", addUnlistedAsset: true},
 		{name: "empty canonical asset", emptyAsset: "asc_1.2.3_macOS_arm64"},
 		{name: "wrong digest", wrongDigest: true},
@@ -509,7 +512,7 @@ func TestVerifyReleaseAssetsRequiresExactChecksumCoverage(t *testing.T) {
 			releaseDir := t.TempDir()
 			var manifest strings.Builder
 			for index, name := range canonicalNames {
-				if name == tt.omitCanonical {
+				if name == tt.omitCanonical || (tt.withoutArchives && (strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".zip"))) {
 					continue
 				}
 				asset := []byte("signed binary bytes for " + name)
@@ -695,43 +698,54 @@ func TestReleaseWorkflowHomebrewFormulaInstallsReleaseArchive(t *testing.T) {
 		}
 	}
 	script := releaseWorkflowStepRun(t, "homebrew", "Update Homebrew tap")
-	dir := t.TempDir()
-	release := filepath.Join(dir, "release")
-	if err := os.Mkdir(release, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	archiveDigests := map[string]string{}
-	for _, arch := range []string{"amd64", "arm64"} {
-		raw := "asc_1.2.3_macOS_" + arch
-		for name, data := range map[string]string{raw: "raw " + arch, raw + ".tar.gz": "archive " + arch} {
-			if err := os.WriteFile(filepath.Join(release, name), []byte(data), 0o644); err != nil {
+	for _, tt := range []struct {
+		name, suffix, install string
+	}{
+		{name: "archive release", suffix: ".tar.gz", install: "bin.install 'asc'\n"},
+		{name: "release published before archives", install: "bin.install 'asc_1.2.3_macOS_arm64' => 'asc'\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			release := filepath.Join(dir, "release")
+			if err := os.Mkdir(release, 0o755); err != nil {
 				t.Fatal(err)
 			}
-		}
-		archiveDigests[arch] = fmt.Sprintf("%x", sha256.Sum256([]byte("archive "+arch)))
-	}
-	gitStub := "#!/bin/sh\nif [ \"$1\" = clone ]; then mkdir -p \"$3/Formula\"; fi\n"
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(gitStub), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	command := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
-	command.Dir = dir
-	command.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "VERSION=1.2.3", "TAP_GITHUB_TOKEN=test-token")
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("generate Homebrew formula: %v\n%s", err, output)
-	}
-	formula, err := os.ReadFile(filepath.Join(dir, "homebrew-tap", "Formula", "asc.rb"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		want := fmt.Sprintf("url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/1.2.3/asc_1.2.3_macOS_%s.tar.gz'\n      sha256 '%s'", arch, archiveDigests[arch])
-		if !strings.Contains(string(formula), want) {
-			t.Errorf("formula must download the %s archive with its digest %q:\n%s", arch, want, formula)
-		}
-	}
-	if !strings.Contains(string(formula), "bin.install 'asc'\n") {
-		t.Errorf("formula must install the archived asc binary:\n%s", formula)
+			for _, arch := range []string{"amd64", "arm64"} {
+				names := []string{"asc_1.2.3_macOS_" + arch}
+				if tt.suffix != "" {
+					names = append(names, names[0]+tt.suffix)
+				}
+				for _, name := range names {
+					if err := os.WriteFile(filepath.Join(release, name), []byte("bytes of "+name), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			gitStub := "#!/bin/sh\nif [ \"$1\" = clone ]; then mkdir -p \"$3/Formula\"; fi\n"
+			if err := os.WriteFile(filepath.Join(dir, "git"), []byte(gitStub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			command := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
+			command.Dir = dir
+			command.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "VERSION=1.2.3", "TAP_GITHUB_TOKEN=test-token")
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatalf("generate Homebrew formula: %v\n%s", err, output)
+			}
+			formula, err := os.ReadFile(filepath.Join(dir, "homebrew-tap", "Formula", "asc.rb"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, arch := range []string{"amd64", "arm64"} {
+				asset := "asc_1.2.3_macOS_" + arch + tt.suffix
+				want := fmt.Sprintf("url 'https://github.com/rorkai/App-Store-Connect-CLI/releases/download/1.2.3/%s'\n      sha256 '%x'", asset, sha256.Sum256([]byte("bytes of "+asset)))
+				if !strings.Contains(string(formula), want) {
+					t.Errorf("formula must download %s with its digest %q:\n%s", asset, want, formula)
+				}
+			}
+			if !strings.Contains(string(formula), tt.install) {
+				t.Errorf("formula must install with %q:\n%s", tt.install, formula)
+			}
+		})
 	}
 }
 
