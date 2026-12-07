@@ -20,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleauth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -758,6 +759,10 @@ func printCacheLookupWarning(writer io.Writer, err error) {
 
 func printPasswordStoreWarning(writer io.Writer, action string, err error) {
 	if writer == nil || err == nil {
+		return
+	}
+	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		_, _ = fmt.Fprintf(writer, "Warning: could not %s saved Apple Account password (non-interactive keychain access requires approval; run one asc command interactively in Terminal to grant \"Always Allow\"): %v.\n", action, err)
 		return
 	}
 	_, _ = fmt.Fprintf(writer, "Warning: could not %s saved Apple Account password: %v.\n", action, err)

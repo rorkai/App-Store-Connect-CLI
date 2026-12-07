@@ -77,7 +77,7 @@ func LoadPassword(appleID string) (string, bool, error) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read native password store: %w", err)
+		return "", false, fmt.Errorf("read native password store: %w", auth.WrapKeychainAccessError(err))
 	}
 	if len(item.Data) == 0 {
 		return "", false, nil
@@ -107,11 +107,11 @@ func PasswordStored(appleID string) (bool, error) {
 		if _, err := kr.Get(key); errors.Is(err, keyring.ErrKeyNotFound) {
 			return false, nil
 		} else if err != nil {
-			return false, fmt.Errorf("check native password store: %w", err)
+			return false, fmt.Errorf("check native password store: %w", auth.WrapKeychainAccessError(err))
 		}
 		return true, nil
 	} else if err != nil {
-		return false, fmt.Errorf("check native password store: %w", err)
+		return false, fmt.Errorf("check native password store: %w", auth.WrapKeychainAccessError(err))
 	}
 	return true, nil
 }
@@ -144,7 +144,7 @@ func StorePassword(appleID, password string) error {
 		Label:       "ASC Apple Account Password (" + normalized + ")",
 		Description: "Password saved by asc web auth",
 	}); err != nil {
-		return fmt.Errorf("store native password: %w", err)
+		return fmt.Errorf("store native password: %w", auth.WrapKeychainAccessError(err))
 	}
 	return nil
 }
@@ -163,7 +163,7 @@ func DeletePassword(appleID string) error {
 		return fmt.Errorf("open native password store: %w", err)
 	}
 	if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-		return fmt.Errorf("delete native password: %w", err)
+		return fmt.Errorf("delete native password: %w", auth.WrapKeychainAccessError(err))
 	}
 	return nil
 }
@@ -179,14 +179,14 @@ func DeleteAllPasswords() error {
 	}
 	keys, err := kr.Keys()
 	if err != nil {
-		return fmt.Errorf("list native passwords: %w", err)
+		return fmt.Errorf("list native passwords: %w", auth.WrapKeychainAccessError(err))
 	}
 	for _, key := range keys {
 		if !strings.HasPrefix(key, webPasswordKeyPrefix) {
 			continue
 		}
 		if err := kr.Remove(key); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
-			return fmt.Errorf("delete native password: %w", err)
+			return fmt.Errorf("delete native password: %w", auth.WrapKeychainAccessError(err))
 		}
 	}
 	return nil

@@ -1910,6 +1910,17 @@ func TestResolveCredentials_KeychainFailureStopsFallback(t *testing.T) {
 			t.Fatalf("resolveCredentials() error = %v with diagnostic %q, want missing authentication caused by %v with the bypass advice and diagnostic %q", err, diagnostic.Code, test.cause, test.wantCode)
 		}
 	}
+
+	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
+		return nil, "", auth.WrapKeychainAccessError(errors.New("SecItemCopyMatching (-25308)"))
+	}
+	_, err := resolveCredentials()
+	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || !errors.Is(err, auth.ErrKeychainAccessDenied) || !errors.Is(err, ErrMissingAuth) {
+		t.Fatalf("resolveCredentials() on -25308 = %v, want ErrMissingAuth caused by ErrKeychainInteractionNotAllowed", err)
+	}
+	if !strings.Contains(err.Error(), "run one asc command interactively in Terminal") {
+		t.Fatalf("resolveCredentials() on -25308 = %q, want interactive Terminal guidance", err.Error())
+	}
 }
 
 func TestResolveCredentials_KeychainGenericErrorStopsEnvFallback(t *testing.T) {

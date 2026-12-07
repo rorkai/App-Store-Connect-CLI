@@ -135,5 +135,9 @@ func OpenKeyring(cfg keyring.Config) (keyring.Keyring, error) {
 	if active {
 		return nil, keyring.ErrNoAvailImpl
 	}
-	return keyring.Open(cfg)
+	kr, err := keyring.Open(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return wrapKeyring(kr, cfg), nil
 }

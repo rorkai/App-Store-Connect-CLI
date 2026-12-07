@@ -25,9 +25,26 @@ import (
 // This is distinct from keychain being unavailable (`keyring.ErrNoAvailImpl`).
 var ErrKeychainAccessDenied = errors.New("keychain access denied")
 
+// ErrKeychainInteractionNotAllowed is returned when macOS Keychain access
+// requires user interaction (e.g. an "Always Allow" dialog) while prompts are
+// suppressed in a non-interactive run (errSecInteractionNotAllowed, -25308).
+var ErrKeychainInteractionNotAllowed = errors.New("keychain interaction not allowed")
+
 // ErrKeychainReadFailed is returned when a keychain backend is available but
 // reading stored credentials from it fails for any other reason.
 var ErrKeychainReadFailed = errors.New("keychain read failed")
+
+type keychainInteractionDeniedError struct {
+	cause error
+}
+
+func (e keychainInteractionDeniedError) Error() string {
+	return fmt.Sprintf("%s: %v", ErrKeychainInteractionNotAllowed, e.cause)
+}
+
+func (e keychainInteractionDeniedError) Unwrap() []error {
+	return []error{ErrKeychainInteractionNotAllowed, ErrKeychainAccessDenied, e.cause}
+}
 
 // keychainReadError marks err as a keychain read failure without changing its
 // text, which the access-denied check reads an OSStatus code from.
@@ -508,7 +525,7 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 	}
 	if !isKeyringUnavailable(err) {
 		if isKeychainAccessDeniedError(err) {
-			return nil, "", fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
+			return nil, "", WrapKeychainAccessError(err)
 		}
 		return nil, "", err
 	}
@@ -519,9 +536,50 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 	return cfg, "config", nil
 }
 
+// IsKeychainInteractionNotAllowedError reports whether err indicates macOS
+// refused a Keychain read because user interaction was disabled (-25308).
+func IsKeychainInteractionNotAllowedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrKeychainInteractionNotAllowed) {
+		return true
+	}
+	if code, ok := parseTrailingOSStatus(err.Error()); ok && code == -25308 {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "interaction is not allowed") ||
+		strings.Contains(msg, "interaction not allowed")
+}
+
+// WrapKeychainAccessError wraps macOS Keychain ACL/interaction errors with
+// ErrKeychainAccessDenied (and ErrKeychainInteractionNotAllowed on -25308).
+func WrapKeychainAccessError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrKeychainAccessDenied) && !IsKeychainInteractionNotAllowedError(err) {
+		return err
+	}
+	if IsKeychainInteractionNotAllowedError(err) {
+		if errors.Is(err, ErrKeychainInteractionNotAllowed) {
+			return err
+		}
+		return keychainInteractionDeniedError{cause: err}
+	}
+	if isKeychainAccessDeniedError(err) {
+		return fmt.Errorf("%w: %w", ErrKeychainAccessDenied, err)
+	}
+	return err
+}
+
 func isKeychainAccessDeniedError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if IsKeychainInteractionNotAllowedError(err) {
+		return true
 	}
 
 	// keyring's keychain backend doesn't wrap go-keychain errors with %w; it
@@ -541,6 +599,7 @@ func isKeychainAccessDeniedError(err error) bool {
 	// Fallback: match message fragments in case the OSStatus code is lost.
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "interaction is not allowed") ||
+		strings.Contains(msg, "interaction not allowed") ||
 		strings.Contains(msg, "passphrase you entered is not correct") ||
 		strings.Contains(msg, "no access")
 }
