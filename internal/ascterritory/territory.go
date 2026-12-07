@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	"golang.org/x/text/language"
-	"golang.org/x/text/language/display"
 )
 
 type nameLookup struct {
@@ -26,14 +25,14 @@ func Normalize(raw string) (string, error) {
 	}
 
 	upper := strings.ToUpper(trimmed)
-	if _, ok := supportedIDs[upper]; ok {
+	if _, ok := territoryNames[upper]; ok {
 		return upper, nil
 	}
 
 	if len(upper) == 2 {
 		if region, err := language.ParseRegion(upper); err == nil {
 			if iso3 := strings.ToUpper(strings.TrimSpace(region.ISO3())); iso3 != "" {
-				if _, ok := supportedIDs[iso3]; ok {
+				if _, ok := territoryNames[iso3]; ok {
 					return iso3, nil
 				}
 			}
@@ -53,19 +52,8 @@ func Normalize(raw string) (string, error) {
 func territoryNameMap() map[string]nameLookup {
 	nameMapOnce.Do(func() {
 		names := make(map[string]nameLookup)
-		regionNamer := display.English.Regions()
 
-		for code := range supportedIDs {
-			region, err := language.ParseRegion(code)
-			if err != nil {
-				continue
-			}
-
-			name := strings.TrimSpace(regionNamer.Name(region))
-			if name == "" || strings.EqualFold(name, code) || strings.EqualFold(name, "Unknown Region") {
-				continue
-			}
-
+		for code, name := range territoryNames {
 			key := normalizeName(name)
 			if key == "" {
 				continue
@@ -85,7 +73,7 @@ func territoryNameMap() map[string]nameLookup {
 			if key == "" {
 				continue
 			}
-			if _, ok := supportedIDs[code]; !ok {
+			if _, ok := territoryNames[code]; !ok {
 				continue
 			}
 			names[key] = nameLookup{id: code}
