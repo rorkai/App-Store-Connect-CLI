@@ -19,6 +19,8 @@ import (
 	"testing"
 
 	"github.com/99designs/keyring"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 )
 
 // isolatedVariable marks an environment that is already isolated: set by
@@ -139,5 +141,5 @@ func OpenKeyring(cfg keyring.Config) (keyring.Keyring, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wrapKeyring(kr, cfg), nil
+	return keychainprompt.Wrap(kr, cfg), nil
 }

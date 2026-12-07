@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -3196,6 +3197,7 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 		message string
 	}{
 		{name: "denied", keyring: failingKeyring{err: errors.New(denied)}, want: ErrKeychainAccessDenied},
+		{name: "needs approval with prompts off", keyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainInteractionNotAllowed)}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\", or set ASC_BYPASS_KEYCHAIN=1 to bypass the keychain"},
 		{name: "other failure", keyring: failingKeyring{err: errors.New(canceled)}, want: ErrKeychainReadFailed, notWant: ErrKeychainAccessDenied, message: canceled},
 		{name: "unparsable config", keyring: keyring.NewArrayKeyring(nil), config: "{", want: config.ErrParse, notWant: ErrKeychainReadFailed},
 	}

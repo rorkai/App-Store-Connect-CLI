@@ -10,6 +10,7 @@ import (
 
 	"github.com/99designs/keyring"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/testguard"
 )
@@ -326,7 +327,7 @@ func listFromKeychain() ([]StoredCredential, error) {
 		}
 		item, err := kr.Get(key)
 		if err != nil {
-			return nil, err
+			return nil, auth.WrapKeychainAccessError(err, "asc ads auth status", adsBypassKeychainEnvVar)
 		}
 		var payload credentialPayload
 		if err := json.Unmarshal(item.Data, &payload); err != nil {

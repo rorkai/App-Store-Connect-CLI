@@ -14,11 +14,11 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
@@ -73,7 +73,7 @@ func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
 
 var (
 	emitTelemetry                 = telemetry.EmitWithContext
-	suppressKeychainInteractionFn = auth.SuppressKeychainUserInteraction
+	suppressKeychainInteractionFn = keychainprompt.Suppress
 )
 
 func shouldSuppressKeychainPrompts(d *shared.Deps) bool {

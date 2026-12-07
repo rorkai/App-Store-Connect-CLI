@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/99designs/keyring"
@@ -181,12 +182,12 @@ func TestStoredWebPasswordWrapsInteractionNotAllowed(t *testing.T) {
 	t.Cleanup(func() { passwordKeyringOpen = originalOpen })
 
 	_, ok, err := LoadPassword("user@example.com")
-	if ok || !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || !errors.Is(err, auth.ErrKeychainAccessDenied) {
-		t.Fatalf("LoadPassword() = (_, %v, %v), want false with ErrKeychainInteractionNotAllowed", ok, err)
+	if ok || !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || !strings.Contains(err.Error(), "run `asc web auth login` once in Terminal") {
+		t.Fatalf("LoadPassword() = (_, %v, %v), want false with ErrKeychainInteractionNotAllowed naming asc web auth login", ok, err)
 	}
 
 	err = StorePassword("user@example.com", "secret")
-	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || !errors.Is(err, auth.ErrKeychainAccessDenied) {
+	if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
 		t.Fatalf("StorePassword() error = %v, want ErrKeychainInteractionNotAllowed", err)
 	}
 }

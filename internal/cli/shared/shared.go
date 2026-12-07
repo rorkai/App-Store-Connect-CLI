@@ -966,11 +966,9 @@ func selectCredentialMetadataSummary(cfg *config.Config, profile string) (creden
 // missing authentication, naming what the user can fix.
 func storedCredentialsError(profile string, err error) error {
 	switch {
-	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
-		return missingAuthError{msg: fmt.Sprintf("keychain access requires approval in a non-interactive run; run one asc command interactively in Terminal to grant \"Always Allow\": %v", err), cause: err}
 	case errors.Is(err, auth.ErrKeychainAccessDenied):
 		return missingAuthError{msg: fmt.Sprintf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %v", err), cause: err}
-	case errors.Is(err, config.ErrParse):
+	case errors.Is(err, config.ErrParse), errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return missingAuthError{msg: err.Error(), cause: err}
 	case errors.Is(err, config.ErrInvalidConfig):
 		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)

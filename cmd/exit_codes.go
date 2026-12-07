@@ -7,6 +7,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cloudkit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
@@ -67,6 +68,7 @@ func ExitCodeFromError(err error) int {
 
 	// Well-known error types
 	if errors.Is(err, shared.ErrMissingAuth) ||
+		errors.Is(err, auth.ErrKeychainInteractionNotAllowed) ||
 		errors.Is(err, asc.ErrUnauthorized) ||
 		errors.Is(err, asc.ErrForbidden) ||
 		errors.Is(err, asc.ErrBearerTokenExpired) ||

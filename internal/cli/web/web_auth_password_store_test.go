@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -1015,15 +1014,5 @@ func TestWebAuthLoginNoPrompt(t *testing.T) {
 				t.Fatalf("expected guidance naming %s, got error %v and stderr %q", tc.wantDiagnostic, err, stderr.String())
 			}
 		})
-	}
-}
-
-func TestPrintPasswordStoreWarningInteractionNotAllowed(t *testing.T) {
-	var stderr bytes.Buffer
-	printPasswordStoreWarning(&stderr, "load", auth.WrapKeychainAccessError(errors.New("SecItemCopyMatching (-25308)")))
-	got := stderr.String()
-	if !strings.Contains(got, "could not load saved Apple Account password") ||
-		!strings.Contains(got, "run one asc command interactively in Terminal") {
-		t.Fatalf("warning = %q, want interactive Always Allow guidance", got)
 	}
 }
