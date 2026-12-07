@@ -3254,36 +3254,46 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 // report it as an authentication failure instead of an unclassified one.
 func TestListCredentials_KeychainFailureReturnsSentinel(t *testing.T) {
 	const canceled = "Failed to query keychain: User canceled the operation. (-128)"
+	failures := []struct {
+		err     error
+		want    error
+		message string
+	}{
+		{err: errors.New(canceled), want: ErrKeychainReadFailed, message: canceled},
+		{err: errors.New("Failed to query keychain: (-25308)"), want: ErrKeychainInteractionNotAllowed, message: "keychain interaction not allowed: Failed to query keychain: (-25308); run `asc auth status --validate` once in Terminal and choose \"Always Allow\", or set ASC_BYPASS_KEYCHAIN=1 to bypass the keychain"},
+	}
 	listings := map[string]func() ([]Credential, error){
 		"ListCredentials":         ListCredentials,
 		"ListCredentialSummaries": ListCredentialSummaries,
 	}
 	for name, list := range listings {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
-			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+		for _, failure := range failures {
+			t.Run(name+"/"+failure.message[:16], func(t *testing.T) {
+				t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 
-			previousKeyringOpener := keyringOpener
-			previousLegacyKeyringOpener := legacyKeyringOpener
-			t.Cleanup(func() {
-				keyringOpener = previousKeyringOpener
-				legacyKeyringOpener = previousLegacyKeyringOpener
+				previousKeyringOpener := keyringOpener
+				previousLegacyKeyringOpener := legacyKeyringOpener
+				t.Cleanup(func() {
+					keyringOpener = previousKeyringOpener
+					legacyKeyringOpener = previousLegacyKeyringOpener
+				})
+				keyringOpener = func() (keyring.Keyring, error) {
+					return failingKeyring{err: failure.err}, nil
+				}
+				legacyKeyringOpener = func() (keyring.Keyring, error) {
+					return nil, keyring.ErrNoAvailImpl
+				}
+
+				_, err := list()
+				if !errors.Is(err, ErrKeychainReadFailed) || !errors.Is(err, failure.want) {
+					t.Fatalf("%s() error = %v, want ErrKeychainReadFailed and %v", name, err, failure.want)
+				}
+				if err.Error() != failure.message {
+					t.Fatalf("%s() error text = %q, want %q", name, err, failure.message)
+				}
 			})
-			keyringOpener = func() (keyring.Keyring, error) {
-				return failingKeyring{err: errors.New(canceled)}, nil
-			}
-			legacyKeyringOpener = func() (keyring.Keyring, error) {
-				return nil, keyring.ErrNoAvailImpl
-			}
-
-			_, err := list()
-			if !errors.Is(err, ErrKeychainReadFailed) {
-				t.Fatalf("%s() error = %v, want ErrKeychainReadFailed", name, err)
-			}
-			if err.Error() != canceled {
-				t.Fatalf("%s() error text = %q, want %q", name, err, canceled)
-			}
-		})
+		}
 	}
 }
 

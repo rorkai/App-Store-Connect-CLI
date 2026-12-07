@@ -1198,6 +1198,9 @@ Examples:
 							corrupt.Name, corrupt.Name)),
 					}, "A keychain profile is invalid. Identify the affected profile, and verify you still have its API key. Remove only that profile with asc auth logout --name PROFILE --confirm, then add its key back with asc auth login.")
 				}
+				if !ok && errors.Is(err, authsvc.ErrKeychainInteractionNotAllowed) {
+					return fmt.Errorf("auth status: %w", err)
+				}
 				if !ok && errors.Is(err, authsvc.ErrKeychainReadFailed) {
 					return shared.WithJSONRecoveryHint(&shared.HintedError{
 						Err:  shared.UnreadableKeychainError(fmt.Errorf("auth status: cannot read the system keychain: %w", err)),
