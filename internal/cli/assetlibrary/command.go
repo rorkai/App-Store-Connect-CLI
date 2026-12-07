@@ -18,16 +18,16 @@ import (
 
 // NewCommand returns the Asset Library command group, built on d.
 func NewCommand(d *shared.Deps) *ffcli.Command {
-	return group(d, "asset-library", "Inspect Asset Library media and specifications, and upload images and videos.",
-		group(d, "manifest", "Plan multi-locale creative manifests.", manifestPlanCommand(d), manifestApplyCommand(d)),
+	return group(d, "asset-library", "asc asset-library <subcommand> [flags]", "Inspect Asset Library media and specifications, and upload images and videos.",
+		group(d, "manifest", "asc asset-library manifest <subcommand> [flags]", "Plan multi-locale creative manifests.", manifestPlanCommand(d), manifestApplyCommand(d)),
 		readCommand(d, "asset-library", "view", "Read an app's Asset Library.", "app", "/v1/apps/%s/assetLibrary", false),
-		group(d, "images", "Inspect and upload Asset Library images.",
+		group(d, "images", "asc asset-library images <subcommand> [flags]", "Inspect and upload Asset Library images.",
 			imagesUploadCommand(d),
 			readCommand(d, "asset-library images", "list", "List images in an Asset Library.", "library-id", "/v1/appAssetLibraries/%s/images", true),
 			readCommand(d, "asset-library images", "view", "Read an Asset Library image.", "id", "/v1/appAssetLibraryImages/%s", false),
 			d.DeprecateCommand(readCommand(d, "asset-library images", "placements", "List where an Asset Library image is used.", "id", "/v1/appAssetLibraryImages/%s/placements", true), "asc asset-library images placements", "asc asset-library placements list --image-id ID"),
 			lifecycleCommand(d, "rename", "appAssetLibraryImages"), lifecycleCommand(d, "archive", "appAssetLibraryImages"), lifecycleCommand(d, "unarchive", "appAssetLibraryImages"), lifecycleCommand(d, "delete", "appAssetLibraryImages")),
-		group(d, "videos", "Inspect and upload Asset Library videos.",
+		group(d, "videos", "asc asset-library videos <subcommand> [flags]", "Inspect and upload Asset Library videos.",
 			videosUploadCommand(d),
 			readCommand(d, "asset-library videos", "list", "List videos in an Asset Library.", "library-id", "/v1/appAssetLibraries/%s/videos", true),
 			readCommand(d, "asset-library videos", "view", "Read an Asset Library video.", "id", "/v1/appAssetLibraryVideos/%s", false),
@@ -37,10 +37,11 @@ func NewCommand(d *shared.Deps) *ffcli.Command {
 		readCommand(d, "asset-library", "specs", "Read Apple's current asset dimensions and placement policies.", "", "/v1/appAssetLibraryRefData", false))
 }
 
-func group(d *shared.Deps, name, help string, children ...*ffcli.Command) *ffcli.Command {
+func group(d *shared.Deps, name, shortUsage, help string, children ...*ffcli.Command) *ffcli.Command {
 	return shared.NewVisibleGroupCommand(d, shared.GroupHelp{
-		Name:      name,
-		ShortHelp: help,
+		Name:       name,
+		ShortUsage: shortUsage,
+		ShortHelp:  help,
 		LongHelp: help + ` The public image and video list filters are documented in Apple's OpenAPI 4.5.1. Image and video upload is supported.
 
 Use asc review items add with --item-type appAssetLibraryImages or

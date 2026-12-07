@@ -29,8 +29,9 @@ func (d *Deps) CreativePlacementsCommand(resource, prefix, label string) *ffcli.
 	}
 	subcommands = append(subcommands, creativePlacementSwapCommand(d, parents, prefix, label), creativePlacementDeleteCommand(d, prefix))
 	group := NewGroupCommand(d, GroupHelp{
-		Name:      "placements",
-		ShortHelp: "Manage localized asset library placements.",
+		Name:       "placements",
+		ShortUsage: "asc " + prefix + " placements <subcommand> [flags]",
+		ShortHelp:  "Manage localized asset library placements.",
 	}, subcommands...)
 	return d.deprecatePlacementsGroup(group, prefix, "--"+placementParentFor(resource).flag)
 }
