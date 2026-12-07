@@ -175,11 +175,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc iap versions localizations list --version-id VERSION_ID",
 			"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
 		},
-		"localizations": {
-			"asc iap versions list --iap-id IAP_ID",
-			"asc iap versions localizations list --version-id VERSION_ID",
-			"asc iap versions localizations create --version-id VERSION_ID --locale LOCALE --name NAME",
-		},
 		"prices":       {"asc iap pricing summary --app APP_ID"},
 		"price-points": {"asc iap pricing price-points list --iap-id IAP_ID"},
 		"submit": {
@@ -187,9 +182,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc iap versions submit --version-id IAP_VERSION_ID --submission SUBMISSION_ID --confirm",
 			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
-	},
-	"asc iap review-screenshots": {
-		"list": {"asc iap review-screenshots view --iap-id IAP_ID"},
 	},
 	"asc localizations": {
 		"add": {"asc localizations create --version VERSION_ID --locale LOCALE"},
@@ -216,13 +208,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc pricing schedule": {
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
-	},
-	"asc pricing availability": {
-		"territories": {
-			"asc pricing availability view --app APP_ID",
-			"asc pricing availability territory-availabilities --availability AVAILABILITY_ID",
-			"asc pricing territories list",
-		},
 	},
 	"asc review": {
 		"submit-for-review": {"asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm"},
@@ -253,16 +238,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"add": {
 			"asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD",
 		},
-		"review-screenshots": {
-			"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH",
-			"asc subscriptions review screenshots view --screenshot-id SCREENSHOT_ID",
-		},
 	},
 	"asc subscriptions groups": {
-		"localizations": {
-			"asc subscriptions groups versions list --group-id GROUP_ID",
-			"asc subscriptions groups versions localizations list --version-id VERSION_ID",
-		},
 		"add":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 		"new":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 		"create-group": {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
@@ -282,7 +259,6 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc subscriptions review screenshots": {
 		"upload": {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"add":    {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
-		"list":   {"asc subscriptions review app-store-screenshot view --subscription-id SUBSCRIPTION_ID"},
 	},
 	"asc testflight": {
 		"upload":     {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},

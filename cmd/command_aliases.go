@@ -44,14 +44,33 @@ var commandPathAliases = map[string]map[string][]string{
 		"beta-groups": {"builds", "groups"},
 		"betagroups":  {"builds", "groups"},
 	},
+	"asc iap": {
+		"availability": {"iap", "pricing", "availability"},
+		// v1 and v2 share the inAppPurchaseLocalizations resource type and IDs.
+		"localizations": {"iap", "versions", "localizations"},
+	},
+	"asc iap review-screenshots": {
+		"list": {"iap", "review-screenshots", "view"},
+	},
+	"asc pricing availability": {
+		"territories": {"pricing", "availability", "territory-availabilities"},
+	},
 	"asc subscriptions": {
 		"availability":        {"subscriptions", "pricing", "availability"},
 		"intro-offers":        {"subscriptions", "offers", "introductory"},
 		"introductory-offers": {"subscriptions", "offers", "introductory"},
 		// 5.0.0 removed the v1 subscription localization commands; their v2
 		// replacements are version-scoped and share the localization IDs.
-		"localizations": {"subscriptions", "versions", "localizations"},
-		"prices":        {"subscriptions", "pricing", "prices"},
+		"localizations":      {"subscriptions", "versions", "localizations"},
+		"prices":             {"subscriptions", "pricing", "prices"},
+		"review-screenshots": {"subscriptions", "review", "screenshots"},
+	},
+	"asc subscriptions groups": {
+		// v1 and v2 share the subscriptionGroupLocalizations resource type and IDs.
+		"localizations": {"subscriptions", "groups", "versions", "localizations"},
+	},
+	"asc subscriptions review screenshots": {
+		"list": {"subscriptions", "review", "screenshots", "view"},
 	},
 	"asc telemetry": {
 		"off": {"telemetry", "disable"},

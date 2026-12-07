@@ -60,6 +60,7 @@ func subscriptionGroupVersionLocalizationOptions(includeValue, fieldsValue, vers
 func newSubscriptionsGroupsVersionLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("groups versions localizations list", flag.ExitOnError)
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "subscriptionGroupVersions", "Subscription group version ID")
+	groupID := shared.BindResourceIDFlag(fs, "group-id", "subscriptionGroups", "Subscription group ID; lists its newest version's localizations")
 	include := fs.String("include", "", "Include relationship: version")
 	fields := fs.String("fields", "", "Localization fields: name,customAppName,locale,version")
 	versionFields := fs.String("version-fields", "", "Included version fields (comma-separated)")
@@ -68,14 +69,25 @@ func newSubscriptionsGroupsVersionLocalizationsListCommand(d *shared.Deps) *ffcl
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
 	return &ffcli.Command{
-		Name: "list", ShortUsage: `asc subscriptions groups versions localizations list --version-id "VERSION_ID" [flags]`, ShortHelp: "List localizations for a subscription group version.",
-		LongHelp: "List localizations for a subscription group version.\n\nExamples:\n  asc subscriptions groups versions localizations list --version-id \"VERSION_ID\" --paginate", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
+		Name: "list", ShortUsage: `asc subscriptions groups versions localizations list [flags]`, ShortHelp: "List localizations for a subscription group version.",
+		LongHelp: `List localizations for a subscription group version.
+
+Pass --group-id to list the localizations of the group's newest version: the
+draft being edited when there is one, else the live version.
+
+Examples:
+  asc subscriptions groups versions localizations list --version-id "VERSION_ID" --paginate
+  asc subscriptions groups versions localizations list --group-id "GROUP_ID"`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions groups versions localizations list", 200, "include", "fields", "version-fields", "limit"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions groups versions localizations list", 200, "group-id", "include", "fields", "version-fields", "limit"); err != nil {
 				return err
 			}
 			id := strings.TrimSpace(*versionID)
-			if id == "" && strings.TrimSpace(*next) == "" {
+			group := strings.TrimSpace(*groupID)
+			if id != "" && group != "" {
+				return d.UsageError("--version-id and --group-id are mutually exclusive")
+			}
+			if id == "" && group == "" && strings.TrimSpace(*next) == "" {
 				return d.RequiredFlag("--version-id")
 			}
 			firstPageLimit := *limit
@@ -89,6 +101,12 @@ func newSubscriptionsGroupsVersionLocalizationsListCommand(d *shared.Deps) *ffcl
 			client, err := d.Client()
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions localizations list: %w", err)
+			}
+			if group != "" {
+				id, err = resolveNewestSubscriptionGroupVersionID(ctx, d, client, group)
+				if err != nil {
+					return fmt.Errorf("subscriptions groups versions localizations list: %w", err)
+				}
 			}
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
@@ -264,4 +282,29 @@ func newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d *shared.Deps) *ff
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+}
+
+func resolveNewestSubscriptionGroupVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, groupID string) (string, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	resp, err := client.GetSubscriptionGroupVersions(requestCtx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch versions: %w", err)
+	}
+	aggregated, err := asc.PaginateAll(requestCtx, resp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetSubscriptionGroupVersions(pageCtx, groupID, asc.WithSubscriptionGroupVersionsNextURL(nextURL))
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch versions: %w", err)
+	}
+	newestID, newest := "", -1
+	for _, version := range aggregated.(*asc.SubscriptionGroupVersionsResponse).Data {
+		if id := strings.TrimSpace(version.ID); id != "" && version.Attributes.Version > newest {
+			newestID, newest = id, version.Attributes.Version
+		}
+	}
+	if newestID == "" {
+		return "", shared.WithDiagnostic(fmt.Errorf("subscription group %s has no versions; create one with: asc subscriptions groups versions create --group-id %q", groupID, groupID), shared.DiagnosticResourceNotFound, "--group-id")
+	}
+	return newestID, nil
 }

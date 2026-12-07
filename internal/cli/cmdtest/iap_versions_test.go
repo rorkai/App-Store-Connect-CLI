@@ -585,6 +585,34 @@ func TestIAPVersionPrincipalCLIFlowsUseExactHTTPContracts(t *testing.T) {
 	}
 }
 
+func TestIAPVersionLocalizationsListResolvesNewestByIAPID(t *testing.T) {
+	var hitLocalizationsPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v2/inAppPurchases/6840041933/versions":
+			_, _ = io.WriteString(w, `{"data":[{"type":"inAppPurchaseVersions","id":"iapv-1","attributes":{"version":1}},{"type":"inAppPurchaseVersions","id":"iapv-3","attributes":{"version":3}},{"type":"inAppPurchaseVersions","id":"iapv-2","attributes":{"version":2}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/inAppPurchaseVersions/iapv-3/localizations":
+			hitLocalizationsPath = req.URL.Path
+			_, _ = io.WriteString(w, `{"data":[{"type":"inAppPurchaseLocalizations","id":"iaploc-1","attributes":{"name":"Coins","locale":"en-US"}}]}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	stdout, stderr, err := runRootWithDeps(t, stubServerClient(t, server), "iap", "versions", "localizations", "list", "--iap-id", "6840041933", "--output", "json")
+	if err != nil {
+		t.Fatalf("unexpected err: %v (stderr: %s)", err, stderr)
+	}
+	if hitLocalizationsPath != "/v1/inAppPurchaseVersions/iapv-3/localizations" {
+		t.Fatalf("hit path = %q, want newest version iapv-3", hitLocalizationsPath)
+	}
+	if !strings.Contains(stdout, `"iaploc-1"`) {
+		t.Fatalf("unexpected stdout: %s", stdout)
+	}
+}
+
 func TestIAPVersionImagesCreateRunsV2UploadLifecycle(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
