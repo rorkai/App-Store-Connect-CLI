@@ -536,8 +536,7 @@ func writeDeviceRegistrationBatch(path string, records []deviceBatchRecord) erro
 }
 
 func needsSpreadsheetFormulaGuard(value string) bool {
-	trimmed := strings.TrimLeft(value, "'")
-	trimmed = strings.TrimLeft(trimmed, " \t\r\n")
+	trimmed := strings.TrimLeft(value, "' \t\r\n")
 	if trimmed == "" {
 		return false
 	}
