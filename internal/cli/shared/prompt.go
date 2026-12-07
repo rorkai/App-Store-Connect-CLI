@@ -237,7 +237,7 @@ func askPromptSpec(input io.Reader, output io.Writer, width, height int, spec pr
 		}
 		if err != nil {
 			_, _ = io.WriteString(output, "\r\n")
-			return fmt.Errorf("read prompt response: %w", err)
+			return promptReadError(err)
 		}
 
 		if value == "" {
@@ -250,6 +250,19 @@ func askPromptSpec(input io.Reader, output io.Writer, width, height int, spec pr
 			return writeErr
 		}
 	}
+}
+
+type promptInterruptError struct{}
+
+func (promptInterruptError) Error() string { return "interrupt" }
+
+func (promptInterruptError) Unwrap() error { return io.EOF }
+
+func promptReadError(err error) error {
+	if errors.Is(err, io.EOF) {
+		return promptInterruptError{}
+	}
+	return fmt.Errorf("read prompt response: %w", err)
 }
 
 func validatePromptValue(value string, validators []PromptValidator) error {
@@ -308,7 +321,7 @@ func askPromptSelect(input io.Reader, output io.Writer, spec promptSpec, target 
 		}
 		if err != nil {
 			_, _ = io.WriteString(output, "\r\n")
-			return fmt.Errorf("read prompt response: %w", err)
+			return promptReadError(err)
 		}
 
 		if key == '\x1b' {
