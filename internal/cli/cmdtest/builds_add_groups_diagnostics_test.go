@@ -731,3 +731,54 @@ func TestBuildsAddGroupsRejectsUnsafeSelectedProviderIDBeforeMutation(t *testing
 		t.Fatalf("unsafe group ID reached mutation: stdout=%q stderr=%q err=%v requests=%v", stdout, stderr, err, fixture.requests())
 	}
 }
+
+func TestBuildsAddGroups404ExplainsBuildPropagationVsGroupMissingWithoutExtraGets(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		wantHint string
+	}{
+		{
+			name:     "build propagation 404",
+			body:     `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`,
+			wantHint: "still propagating",
+		},
+		{
+			name:     "beta group 404",
+			body:     `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaGroups' with id 'group-1'"}]}`,
+			wantHint: "asc testflight groups list",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newAddGroupsDiagnosticsFixture(t).
+				groups(addGroupsExternalGroupsBody).
+				build(http.StatusOK, addGroupsReadyBuildBody).
+				detail(http.StatusOK, addGroupsReadyDetailBody).
+				post(http.StatusNotFound, tc.body)
+
+			_, _, runErr := runAddGroupsDiagnostics(t, fixture)
+			if runErr == nil {
+				t.Fatal("expected HTTP 404 failure")
+			}
+			if rootcmd.ExitCodeFromError(runErr) != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d", rootcmd.ExitCodeFromError(runErr), rootcmd.ExitNotFound)
+			}
+			var apiErr *asc.APIError
+			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+				t.Fatalf("expected HTTP 404 APIError, got %v", runErr)
+			}
+			if fixture.postCount() != 1 || fixture.buildReads() != 1 || fixture.detailReads() != 1 {
+				t.Fatalf("requests = %v, want zero extra diagnostic GETs after 404", fixture.requests())
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || !strings.Contains(hinted.Hint, tc.wantHint) {
+				t.Fatalf("hint = %+v (ok=%v), want %q", hinted, ok, tc.wantHint)
+			}
+			if got := shared.JSONRecoveryHint(runErr); got == "" {
+				t.Fatal("expected JSON recovery hint on 404 failure")
+			}
+		})
+	}
+}

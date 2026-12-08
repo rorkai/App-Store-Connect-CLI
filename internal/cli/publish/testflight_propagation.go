@@ -2,11 +2,8 @@ package publish
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +31,7 @@ type postUploadBuildPropagationRetryPolicy struct {
 	Backoffs         []time.Duration
 	Wait             func(context.Context, time.Duration) error
 	DiagnosticWriter io.Writer
+	BuildLabel       string
 }
 
 type postUploadBuildProcessingFailure struct {
@@ -57,12 +55,25 @@ func addUploadedBuildBetaGroups(
 	groups []shared.ResolvedBetaGroup,
 	opts shared.AddBuildBetaGroupsOptions,
 ) (*shared.AddBuildBetaGroupsResult, error) {
+	return addBuildBetaGroupsWithPropagation(ctx, d, client, buildID, groups, opts, "Uploaded TestFlight build")
+}
+
+func addBuildBetaGroupsWithPropagation(
+	ctx context.Context,
+	d *shared.Deps,
+	client postUploadBuildDistributionClient,
+	buildID string,
+	groups []shared.ResolvedBetaGroup,
+	opts shared.AddBuildBetaGroupsOptions,
+	buildLabel string,
+) (*shared.AddBuildBetaGroupsResult, error) {
 	return addUploadedBuildBetaGroupsWithPolicy(ctx, client, buildID, groups, opts, postUploadBuildPropagationRetryPolicy{
 		Backoffs: postUploadBuildPropagationBackoffs,
 		Wait: func(ctx context.Context, delay time.Duration) error {
 			return waitForPostUploadBuildPropagation(ctx, d.After, delay)
 		},
 		DiagnosticWriter: d.IO.ErrOut,
+		BuildLabel:       buildLabel,
 	})
 }
 
@@ -95,19 +106,26 @@ func addUploadedBuildBetaGroupsWithPolicy(
 			return nil, &postUploadBuildProcessingFailure{build: confirmedBuild, state: confirmedState}
 		}
 		if retryIndex >= len(policy.Backoffs) {
-			return nil, fmt.Errorf("beta-group relationship still reported uploaded build %q missing after %d attempts: %w", buildID, retryIndex+1, err)
+			kind := "uploaded build"
+			if policy.BuildLabel != "" && !strings.HasPrefix(strings.ToLower(policy.BuildLabel), "uploaded") {
+				kind = "build"
+			}
+			return nil, fmt.Errorf("beta-group relationship still reported %s %q missing after %d attempts: %w", kind, buildID, retryIndex+1, err)
 		}
 		delay := policy.Backoffs[retryIndex]
-		writePostUploadBuildPropagationDiagnostic(policy.DiagnosticWriter, buildID, retryIndex+2, len(policy.Backoffs)+1, delay)
+		writePostUploadBuildPropagationDiagnostic(policy.DiagnosticWriter, policy.BuildLabel, buildID, retryIndex+2, len(policy.Backoffs)+1, delay)
 		if waitErr := policy.Wait(ctx, delay); waitErr != nil {
-			return nil, fmt.Errorf("wait to retry beta-group relationship for uploaded build %q: %w", buildID, waitErr)
+			return nil, fmt.Errorf("wait to retry beta-group relationship for build %q: %w", buildID, waitErr)
 		}
 	}
 }
 
-func writePostUploadBuildPropagationDiagnostic(writer io.Writer, buildID string, attempt, totalAttempts int, delay time.Duration) {
+func writePostUploadBuildPropagationDiagnostic(writer io.Writer, buildLabel, buildID string, attempt, totalAttempts int, delay time.Duration) {
 	if writer == nil {
 		return
+	}
+	if strings.TrimSpace(buildLabel) == "" {
+		buildLabel = "Uploaded TestFlight build"
 	}
 	waitDescription := "immediately"
 	if delay > 0 {
@@ -115,7 +133,8 @@ func writePostUploadBuildPropagationDiagnostic(writer io.Writer, buildID string,
 	}
 	fmt.Fprintf(
 		writer,
-		"Uploaded TestFlight build %s is still propagating; retrying beta-group assignment (attempt %d/%d) %s.\n",
+		"%s %s is still propagating; retrying beta-group assignment (attempt %d/%d) %s.\n",
+		buildLabel,
 		shared.SanitizeTerminal(buildID),
 		attempt,
 		totalAttempts,
@@ -124,27 +143,7 @@ func writePostUploadBuildPropagationDiagnostic(writer io.Writer, buildID string,
 }
 
 func isPostUploadBuildPropagationError(err error, buildID string) bool {
-	var partialErr *asc.BuildBetaGroupsPartialError
-	if errors.As(err, &partialErr) {
-		return false
-	}
-
-	var apiErr *asc.APIError
-	if !errors.As(err, &apiErr) || apiErr == nil || apiErr.StatusCode != http.StatusNotFound {
-		return false
-	}
-
-	detail := strings.ToLower(strings.TrimSpace(apiErr.Title + " " + apiErr.Detail))
-	trimmedBuildID := strings.ToLower(strings.TrimSpace(buildID))
-	return trimmedBuildID != "" &&
-		strings.Contains(detail, "resource of type") &&
-		strings.Contains(detail, "builds") &&
-		containsExactBuildIDToken(detail, trimmedBuildID)
-}
-
-func containsExactBuildIDToken(detail, buildID string) bool {
-	pattern := `(?i)(^|[^a-z0-9_-])` + regexp.QuoteMeta(buildID) + `($|[^a-z0-9_-])`
-	return regexp.MustCompile(pattern).MatchString(detail)
+	return shared.IsBuildBetaGroupBuildNotFoundError(err, buildID)
 }
 
 func waitForPostUploadBuildPropagation(ctx context.Context, after func(time.Duration) <-chan time.Time, delay time.Duration) error {

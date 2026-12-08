@@ -489,6 +489,11 @@ Examples:
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
 
+			if !uploaded {
+				if err := validatePublishBuildProcessingForDistribution(buildResp); err != nil {
+					return reportPartialFailure(publishFailureStageBuildProcessing, err)
+				}
+			}
 			if err := validatePublishBuildDistribution(buildResp, hasExternalGroups); err != nil {
 				return reportPartialFailure(publishFailureStageBetaDistribution, err)
 			}
@@ -543,6 +548,8 @@ Examples:
 			var addResult *shared.AddBuildBetaGroupsResult
 			if uploaded {
 				addResult, err = addUploadedBuildBetaGroupsFn(requestCtx, d, client, buildResp.Data.ID, groupsToAssign, addOptions)
+			} else if *wait {
+				addResult, err = addBuildBetaGroupsWithPropagation(requestCtx, d, client, buildResp.Data.ID, groupsToAssign, addOptions, "TestFlight build")
 			} else {
 				addResult, err = shared.AddBuildBetaGroups(requestCtx, client, buildResp.Data.ID, groupsToAssign, addOptions)
 			}
@@ -561,7 +568,15 @@ Examples:
 					failureStage = publishFailureStageNotification
 					result.NotificationRecovery = publishNotificationRecovery(buildResp.Data.ID)
 				}
-				return reportPartialFailure(failureStage, wrapPublishTestFlightAddGroupsError(err))
+				wrapped := wrapPublishTestFlightAddGroupsError(err)
+				return reportPartialFailure(failureStage, shared.DiagnoseBuildBetaGroupNotFound(wrapped, shared.BuildBetaGroupNotFoundOptions{
+					AppID:              resolvedPublishAppID,
+					BuildID:            buildResp.Data.ID,
+					ProcessingState:    buildResp.Data.Attributes.ProcessingState,
+					Groups:             groupsToAssign,
+					CanSuggestWaitFlag: !uploaded && !*wait,
+					RetriedPropagation: uploaded || *wait,
+				}))
 			}
 			hasProgress = hasProgress || len(addResult.AddedGroupIDs) > 0
 			completedStages = append(completedStages, publishCompletedStageBetaDistribution)
