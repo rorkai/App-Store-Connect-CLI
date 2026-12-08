@@ -41,15 +41,30 @@ type localizationVersionRow struct {
 	id, versionString, platform, state string
 }
 
+// localizationEditableAppInfoStates are the appInfo state values in which
+// App Store Connect accepts edits to name, subtitle, privacyPolicyUrl,
+// privacyChoicesUrl, and privacyPolicyText.
+var localizationEditableAppInfoStates = []string{
+	"PREPARE_FOR_SUBMISSION",
+	"DEVELOPER_REJECTED",
+	"REJECTED",
+}
+
+func isLocalizationStateConflict(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
+		return false
+	}
+	return strings.HasPrefix(apiErr.Code, "STATE_ERROR") || strings.Contains(apiErr.Code, "INVALID_STATE")
+}
+
 // withVersionLocalizationConflictFacts adds what App Store Connect's 409 on
 // PATCH /v1/appStoreVersionLocalizations/{id} does not say: the state of the
 // version the localization belongs to, and which version the fields can be
 // edited on instead. The reads are best effort; when one fails, patchErr is
 // returned unchanged.
 func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, versionID, locale string, fields []string, patchErr error) error {
-	// Apple sends STATE_ERROR when the version's state rejects the field.
-	apiErr, ok := errors.AsType[*asc.APIError](patchErr)
-	if !ok || apiErr.StatusCode != http.StatusConflict || !strings.HasPrefix(apiErr.Code, "STATE_ERROR") {
+	if !isLocalizationStateConflict(patchErr) {
 		return patchErr
 	}
 	requestCtx, cancel := d.Timeout(ctx)
@@ -111,6 +126,65 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: line}, hint)
 }
 
+// withAppInfoLocalizationConflictFacts adds what App Store Connect's 409 on
+// PATCH /v1/appInfoLocalizations/{id} omits: the state of the app info the
+// localization belongs to, and any editable app info candidate on the app.
+func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, appInfoID, appID, locale string, patchErr error) error {
+	if !isLocalizationStateConflict(patchErr) {
+		return patchErr
+	}
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	if appInfoID == "" {
+		id, err := localizationRelatedID(requestCtx, client, "/v1/appInfoLocalizations/", "appInfoLocalizations", "appInfo", localizationID)
+		if err != nil || id == "" {
+			return patchErr
+		}
+		appInfoID = id
+	}
+	appInfo, err := client.GetAppInfo(requestCtx, appInfoID, asc.WithAppInfoInclude([]string{"app"}))
+	if err != nil {
+		return patchErr
+	}
+	ownerAppID, err := asc.AppInfoAppID(appInfo)
+	if err != nil || ownerAppID == "" {
+		ownerAppID = strings.TrimSpace(appID)
+	}
+	currentCandidates := asc.AppInfoCandidates([]asc.Resource[asc.AppInfoAttributes]{appInfo.Data})
+	currentState := ""
+	if len(currentCandidates) > 0 {
+		currentState = currentCandidates[0].State
+	}
+	if ownerAppID == "" || currentState == "" {
+		return patchErr
+	}
+	appInfos, err := client.GetAppInfos(requestCtx, ownerAppID, asc.Limit[asc.AppInfoOption](200))
+	if err != nil {
+		return patchErr
+	}
+	candidates := asc.AppInfoCandidates(appInfos.Data)
+	line := fmt.Sprintf("App info %s is %s. App Store Connect edits app-info localizations only while an app info is %s.",
+		appInfoID, currentState, strings.Join(localizationEditableAppInfoStates, ", "))
+	editable := slices.IndexFunc(candidates, func(candidate asc.AppInfoCandidate) bool {
+		return slices.Contains(localizationEditableAppInfoStates, candidate.State)
+	})
+	var hint string
+	if editable >= 0 {
+		candidate := candidates[editable]
+		localeFlag := "--locale LOCALE"
+		if locale != "" {
+			localeFlag = fmt.Sprintf("--locale %q", locale)
+		}
+		line += fmt.Sprintf("\nApp info %s (%s) is editable: retry with --type app-info --app %q --app-info %q %s.", candidate.ID, candidate.State, ownerAppID, candidate.ID, localeFlag)
+		hint = "Inspect the app's app infos with asc apps info list --app APP_ID and retry with --type app-info --app APP_ID --app-info APP_INFO_ID --locale LOCALE."
+	} else {
+		line += fmt.Sprintf("\nNo app info for app %s is editable: inspect candidates with `asc apps info list --app %q` or create a new editable version with `asc versions create --app %q --version NEXT_VERSION --platform PLATFORM` before retrying.", ownerAppID, ownerAppID, ownerAppID)
+		hint = "The app info is not editable. Inspect candidates with asc apps info list --app APP_ID or create an editable version first."
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: patchErr, Hint: line}, hint)
+}
+
 // localizationVersionState prefers appVersionState, which replaces the
 // deprecated appStoreState.
 func localizationVersionState(attrs asc.AppStoreVersionAttributes) string {
@@ -120,12 +194,15 @@ func localizationVersionState(attrs asc.AppStoreVersionAttributes) string {
 	return strings.TrimSpace(attrs.AppStoreState)
 }
 
-// localizationVersionID reads the version a localization belongs to.
 func localizationVersionID(ctx context.Context, client *asc.Client, localizationID string) (string, error) {
+	return localizationRelatedID(ctx, client, "/v1/appStoreVersionLocalizations/", "appStoreVersionLocalizations", "appStoreVersion", localizationID)
+}
+
+func localizationRelatedID(ctx context.Context, client *asc.Client, pathPrefix, fieldsResource, relName, localizationID string) (string, error) {
 	query := url.Values{}
-	query.Set("include", "appStoreVersion")
-	query.Set("fields[appStoreVersionLocalizations]", "appStoreVersion")
-	body, err := client.RawRequestWithQuery(ctx, http.MethodGet, "/v1/appStoreVersionLocalizations/"+url.PathEscape(localizationID), query, nil)
+	query.Set("include", relName)
+	query.Set("fields["+fieldsResource+"]", relName)
+	body, err := client.RawRequestWithQuery(ctx, http.MethodGet, pathPrefix+url.PathEscape(localizationID), query, nil)
 	if err != nil {
 		return "", err
 	}
@@ -137,7 +214,7 @@ func localizationVersionID(ctx context.Context, client *asc.Client, localization
 	if err := json.Unmarshal(body, &response); err != nil {
 		return "", err
 	}
-	return relationshipID(response.Data.Relationships, "appStoreVersion"), nil
+	return relationshipID(response.Data.Relationships, relName), nil
 }
 
 func verifyVersionLocalizationOwner(ctx context.Context, d *shared.Deps, client *asc.Client, appID, localizationID string) error {
