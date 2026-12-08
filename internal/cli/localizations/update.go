@@ -382,14 +382,15 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		}
 	}
 
+	appInfoID := strings.TrimSpace(p.appInfoID)
 	if localizationID == "" {
-		appInfo, err := d.ResolveOwnedAppInfoID(requestCtx, client, resolvedAppID, strings.TrimSpace(p.appInfoID))
+		appInfoID, err = d.ResolveOwnedAppInfoID(requestCtx, client, resolvedAppID, appInfoID)
 		if err != nil {
 			return fmt.Errorf("localizations update: %w", err)
 		}
 
 		// Find existing localization ID for the locale
-		existing, err := client.GetAppInfoLocalizations(requestCtx, appInfo, asc.Limit[asc.AppInfoLocalizationsOption](200))
+		existing, err := client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.Limit[asc.AppInfoLocalizationsOption](200))
 		if err != nil {
 			return fmt.Errorf("localizations update: failed to fetch localizations: %w", err)
 		}
@@ -401,7 +402,7 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 			}
 		}
 		if localizationID == "" {
-			return fmt.Errorf("localizations update: no existing localization found for locale %q; create it with asc apps rename --app %q --app-info %q --locale %q --name \"APP_NAME\", then retry this update", p.locale, resolvedAppID, appInfo, p.locale)
+			return fmt.Errorf("localizations update: no existing localization found for locale %q; create it with asc apps rename --app %q --app-info %q --locale %q --name \"APP_NAME\", then retry this update", p.locale, resolvedAppID, appInfoID, p.locale)
 		}
 	}
 
@@ -411,13 +412,13 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 		if selector == "" {
 			selector = localizationID
 		}
-		return fmt.Errorf(
+		return withAppInfoLocalizationConflictFacts(requestCtx, d, client, localizationID, appInfoID, resolvedAppID, p.locale, fmt.Errorf(
 			"localizations update: update app-info localization %q via PATCH /v1/appInfoLocalizations/%s (fields: %s): %w",
 			selector,
 			localizationID,
 			formatAttemptedFields(appInfoAttemptedFields(p)),
 			err,
-		)
+		))
 	}
 
 	return d.PrintOutput(resp, *p.output.Output, *p.output.Pretty)

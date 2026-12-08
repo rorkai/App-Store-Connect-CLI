@@ -895,3 +895,97 @@ func TestLocalizationsUpdateByResourceIDChecksSelectedAppOwnership(t *testing.T)
 		})
 	}
 }
+
+func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testing.T) {
+	appInfo := func(id, state string) string {
+		return `{"type":"appInfos","id":"` + id + `","attributes":{"state":"` + state + `"}}`
+	}
+	conflictBody := func(code, attribute string) string {
+		return `{"errors":[{"status":"409","code":"` + code + `","title":"An attribute value is invalid.","detail":"Attribute '` + attribute + `' cannot be edited at this time"}]}`
+	}
+
+	tests := []struct {
+		name         string
+		args         []string
+		code         string
+		attribute    string
+		byID         bool
+		resolvedInfo string
+		current      string
+		appInfos     string
+		wantStderr   string
+		wantJSON     string
+	}{
+		{
+			name:         "live app info with editable sibling",
+			args:         []string{"--id", "info-loc-1", "--type", "app-info", "--name", "Focus Timer"},
+			code:         "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE",
+			attribute:    "name",
+			byID:         true,
+			resolvedInfo: "info-live",
+			current:      appInfo("info-live", "READY_FOR_DISTRIBUTION"),
+			appInfos:     appInfo("info-live", "READY_FOR_DISTRIBUTION") + `,` + appInfo("info-edit", "PREPARE_FOR_SUBMISSION"),
+			wantStderr:   "\nHint: App info info-live is READY_FOR_DISTRIBUTION. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nApp info info-edit (PREPARE_FOR_SUBMISSION) is editable: retry with --type app-info --app \"123456789\" --app-info \"info-edit\" --locale LOCALE.\n",
+			wantJSON:     "asc apps info list --app APP_ID",
+		},
+		{
+			name:         "in-review app info with no editable sibling",
+			args:         []string{"--type", "app-info", "--app", "123456789", "--app-info", "info-review", "--locale", "en-US", "--subtitle", "Daily tracker"},
+			code:         "STATE_ERROR",
+			attribute:    "subtitle",
+			resolvedInfo: "info-review",
+			current:      appInfo("info-review", "IN_REVIEW"),
+			appInfos:     appInfo("info-review", "IN_REVIEW"),
+			wantStderr:   "\nHint: App info info-review is IN_REVIEW. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nNo app info for app 123456789 is editable: inspect candidates with `asc apps info list --app \"123456789\"` or create a new editable version with `asc versions create --app \"123456789\" --version NEXT_VERSION --platform PLATFORM` before retrying.\n",
+			wantJSON:     "asc apps info list --app APP_ID",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			for range 2 {
+				current := strings.TrimSuffix(test.current, `}}`) + `},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}`
+				if !test.byID {
+					reg.Register(asctest.GET("/v1/appInfos/"+test.resolvedInfo, "include=app"), asctest.JSON(http.StatusOK, `{"data":`+current+`}`))
+					reg.Register(asctest.GET("/v1/appInfos/"+test.resolvedInfo+"/appInfoLocalizations", "limit=200"),
+						asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"info-loc-1","attributes":{"locale":"en-US"}}]}`))
+				}
+				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/info-loc-1"), asctest.JSON(http.StatusConflict, conflictBody(test.code, test.attribute)))
+				if test.byID {
+					reg.Register(asctest.GET("/v1/appInfoLocalizations/info-loc-1", "include=appInfo", "fields[appInfoLocalizations]=appInfo"),
+						asctest.JSON(http.StatusOK, `{"data":{"type":"appInfoLocalizations","id":"info-loc-1","relationships":{"appInfo":{"data":{"type":"appInfos","id":"`+test.resolvedInfo+`"}}}}}`))
+				}
+				reg.Register(asctest.GET("/v1/appInfos/"+test.resolvedInfo, "include=app"), asctest.JSON(http.StatusOK, `{"data":`+current+`}`))
+				reg.Register(asctest.GET("/v1/apps/123456789/appInfos", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.appInfos+`]}`))
+			}
+
+			args := append([]string{"localizations", "update"}, test.args...)
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+
+			if code != cmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d (stderr %q)", code, cmd.ExitConflict, stderr)
+			}
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if !strings.Contains(stderr, "Attribute '"+test.attribute+"' cannot be edited at this time") {
+				t.Fatalf("stderr %q dropped Apple's detail", stderr)
+			}
+			if !strings.Contains(stderr, test.wantStderr) {
+				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			if got := strings.Count(stderr, "Hint:"); got != 1 {
+				t.Fatalf("stderr has %d hints, want 1:\n%s", got, stderr)
+			}
+			stdout, stderr, code = runWithDeps(t, stubClient(t, reg), append([]string{"--error-format", "json"}, args...)...)
+			if code != cmd.ExitConflict || stdout != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			checkStateRecoveryHint(t, stderr, cmd.ExitConflict, http.StatusConflict,
+				[]string{test.wantJSON}, []string{"123456789", "info-live", "info-edit", "info-review", "Focus Timer", "Daily tracker", "cannot be edited at this time"})
+		})
+	}
+}
