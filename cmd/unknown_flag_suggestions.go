@@ -197,6 +197,41 @@ func suggestibleFlags(flags *flag.FlagSet) []*flag.Flag {
 	return suggestible
 }
 
+func isFilterFlagName(flagName string) bool {
+	name := strings.TrimLeft(strings.TrimSpace(flagName), "-")
+	if idx := strings.IndexByte(name, '='); idx >= 0 {
+		name = name[:idx]
+	}
+	return name == "filter" || strings.HasPrefix(name, "filter[")
+}
+
+func isCommandFilterFlag(item *flag.Flag) bool {
+	if item == nil {
+		return false
+	}
+	usage := strings.ToLower(strings.TrimSpace(item.Usage))
+	if strings.HasPrefix(usage, "filter by") {
+		return true
+	}
+	return item.Name == "exclude-expired" && strings.HasPrefix(usage, "exclude expired")
+}
+
+func filterFlagsHint(flags *flag.FlagSet, commandName, flagName string) string {
+	if flags == nil || commandName == "" || !isFilterFlagName(flagName) {
+		return ""
+	}
+	var filterFlags []string
+	for _, item := range suggestibleFlags(flags) {
+		if isCommandFilterFlag(item) {
+			filterFlags = append(filterFlags, item.Name)
+		}
+	}
+	if len(filterFlags) == 0 {
+		return ""
+	}
+	return commandName + " has no --filter flag. Filter directly with: --" + strings.Join(filterFlags, ", --") + "."
+}
+
 // identifierSelectorFlag answers an invented identifier spelling with the one
 // flag that names the resource the command acts on, and only when that flag is
 // the command's only required input. `asc builds groups list --app` has no near
