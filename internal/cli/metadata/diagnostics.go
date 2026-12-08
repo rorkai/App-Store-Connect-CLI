@@ -17,11 +17,13 @@ type settingsSchemaError struct {
 
 func (e settingsSchemaError) Unwrap() error { return e.error }
 
+const reviewDetailsFileSchemaHint = `Use a flat JSON object in --file (example: {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}). Run asc review details plan --help for supported fields and @env:NAME / @file:PATH password references.`
+
 // SettingsSchemaHint returns recovery guidance for a metadata or review settings file.
 func SettingsSchemaHint(err error) string {
 	if failure, ok := errors.AsType[settingsSchemaError](err); ok {
 		if failure.parameter == "--file" {
-			return "Use a flat JSON object in --file. Run asc review details plan --help for supported fields, an example, and @env:/@file: password references."
+			return reviewDetailsFileSchemaHint
 		}
 		return fmt.Sprintf("Fix %s under --dir for --include %s. Run asc metadata --help for the supported fields.", failure.filename, failure.scope)
 	}

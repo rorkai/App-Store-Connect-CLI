@@ -180,7 +180,16 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 	}
 	empty := filepath.Join(dir, "empty-review.json")
 	password := filepath.Join(dir, "password-review.json")
-	for path, payload := range map[string]string{empty: `{}`, password: `{"demoAccountPassword":"private-password-fixture"}`} {
+	t.Setenv("ASC_PRIVATE_REVIEW_PASSWORD", "")
+	if err := os.Unsetenv("ASC_PRIVATE_REVIEW_PASSWORD"); err != nil {
+		t.Fatal(err)
+	}
+	envPassword := filepath.Join(dir, "env-password-review.json")
+	for path, payload := range map[string]string{
+		empty:       `{}`,
+		password:    `{"demoAccountPassword":"private-password-fixture"}`,
+		envPassword: `{"demoAccountPassword":"@env:ASC_PRIVATE_REVIEW_PASSWORD"}`,
+	} {
 		if err := os.WriteFile(path, []byte(payload), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -213,6 +222,8 @@ func TestRunReviewDetailsFileDiagnostics(t *testing.T) {
 		{"set empty", "set", empty, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"plan password", "plan", password, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"set password", "set", password, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"plan env password", "plan", envPassword, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
+		{"set env password", "set", envPassword, shared.DiagnosticFileInvalidFormat, ExitUsage, nil},
 		{"plan directory", "plan", dirFile, shared.DiagnosticInvalidInput, ExitError, nil},
 		{"plan permission denied", "plan", unreadable, shared.DiagnosticFilePermissionDenied, ExitError, nil},
 		{"metadata plan age-rating directory", "", ageRatingDir, shared.DiagnosticInvalidInput, ExitError, []string{"--error-format=json", "metadata", "plan", "--app", "123", "--version", "1.2.3", "--dir", metadataDir, "--include", "age-rating"}},

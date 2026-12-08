@@ -93,8 +93,10 @@ Examples:
 				return err
 			}
 			if len(local) == 0 {
+				err := d.UsageError("invalid review details file: --file must contain at least one field")
+				writeMetadataHint(d, reviewDetailsFileSchemaHint)
 				return settingsSchemaError{
-					error:     shared.WithDiagnostic(d.UsageError("--file must contain at least one field"), shared.DiagnosticFileInvalidFormat, "--file"),
+					error:     shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, "--file"),
 					parameter: "--file",
 				}
 			}
