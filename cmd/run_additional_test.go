@@ -1553,6 +1553,46 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"app-setup", "info", "set", "--support-url", "DO_NOT_PRINT"},
 			want: []string{"asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL"},
 		},
+		{
+			name: "review details update file",
+			args: []string{"review", "details-update", "--version-id", "VER_1", "--file", "DO_NOT_PRINT"},
+			want: []string{"asc review details set --version-id VERSION_ID --file PATH", "asc review details plan"},
+		},
+		{
+			name: "review details create file",
+			args: []string{"review", "details-create", "--version-id", "VER_1", "--file", "DO_NOT_PRINT"},
+			want: []string{"asc review details set --version-id VERSION_ID --file PATH", "asc review details plan"},
+		},
+		{
+			name: "localizations update set",
+			args: []string{"localizations", "update", "--id", "loc-1", "--set", "DO_NOT_PRINT"},
+			want: []string{"Pass field flags directly", "--description", "--name"},
+		},
+		{
+			name: "localizations update app info localization",
+			args: []string{"localizations", "update", "--type", "app-info", "--app-info-localization", "DO_NOT_PRINT"},
+			want: []string{"asc localizations list", "--type app-info", "--id"},
+		},
+		{
+			name: "subscriptions availability edit availability id",
+			args: []string{"subscriptions", "pricing", "availability", "edit", "--availability-id", "DO_NOT_PRINT", "--territories", "USA"},
+			want: []string{"--subscription-id SUB_ID", "asc subscriptions list"},
+		},
+		{
+			name: "subscriptions availability edit id",
+			args: []string{"subscriptions", "pricing", "availability", "edit", "--id", "DO_NOT_PRINT", "--territories", "USA"},
+			want: []string{"--subscription-id SUB_ID", "asc subscriptions list"},
+		},
+		{
+			name: "subscriptions availability view id",
+			args: []string{"subscriptions", "pricing", "availability", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--availability-id", "--subscription-id"},
+		},
+		{
+			name: "subscriptions availability territories id",
+			args: []string{"subscriptions", "pricing", "availability", "available-territories", "--id", "DO_NOT_PRINT"},
+			want: []string{"--availability-id", "--subscription-id"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

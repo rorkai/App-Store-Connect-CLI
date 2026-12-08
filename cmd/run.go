@@ -296,6 +296,21 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc app-setup info set" && flagName == "support-url":
 				diagnosticHint = "The support URL belongs to the version localization: asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "file" && (commandName == "asc review details-update" || commandName == "asc review details-create"):
+				diagnosticHint = "Pass inline flags such as --notes on " + commandName + ", or apply a JSON file with asc review details set --version-id VERSION_ID --file PATH (preview with asc review details plan)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations update" && flagName == "set":
+				diagnosticHint = "Pass field flags directly on asc localizations update, such as --description, --keywords, --whats-new (with --type version) or --name, --subtitle (with --type app-info)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations update" && flagName == "app-info-localization":
+				diagnosticHint = "Find the localization with asc localizations list --app APP_ID --type app-info --output json. For direct selection, use --id with the localization's data[].id, or pass --type app-info --app APP_ID --locale LOCALE."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc subscriptions pricing availability edit" && (flagName == "availability-id" || flagName == "id"):
+				diagnosticHint = "App Store Connect sets subscription availability by subscription ID, not availability ID. Pass --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "id" && (commandName == "asc subscriptions pricing availability view" || commandName == "asc subscriptions pricing availability available-territories"):
+				diagnosticHint = "Pass --availability-id AVAILABILITY_ID or --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
