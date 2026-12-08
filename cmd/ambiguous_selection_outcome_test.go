@@ -193,3 +193,28 @@ func TestRunAmbiguousUsageErrorOmitsCommandUsage(t *testing.T) {
 		t.Fatalf("telemetry exit=%d context=%+v, want exit=%d validation stage", gotExitCode, gotContext, ExitUsage)
 	}
 }
+
+func TestRunClassifiedUsageErrorOmitsCommandUsage(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"builds", "wait", "--app", "123456789"}, "7.16.1"); code != ExitUsage {
+			t.Errorf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	wantStderr := "Error: --latest or --build-number is required when using --app\n"
+	if stderr != wantStderr {
+		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+	}
+	for _, unwanted := range []string{"DESCRIPTION", "USAGE", "FLAGS"} {
+		if strings.Contains(stderr, unwanted) {
+			t.Fatalf("stderr should not dump command usage on classified usage error, got %q", stderr)
+		}
+	}
+}

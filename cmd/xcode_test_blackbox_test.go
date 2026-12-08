@@ -41,12 +41,13 @@ func TestXcodeTestRejectsEmptyAuthenticationEqualsValuesWithBuiltBinary(t *testi
 				}
 				wantError := fmt.Sprintf("--xcodebuild-flag %q cannot have an empty value", strings.TrimSpace(raw))
 				wantPrefix := "Error: " + wantError + "\n"
-				if !strings.HasPrefix(stderr.String(), wantPrefix) {
-					t.Fatalf("stderr = %q, want exact usage diagnostic prefix %q", stderr.String(), wantPrefix)
+				if stderr.String() != wantPrefix {
+					t.Fatalf("stderr = %q, want exact usage diagnostic %q", stderr.String(), wantPrefix)
 				}
-				wantUsage := "\nDESCRIPTION\n  Run local Xcode tests and report structured results.\n\nUSAGE\n  asc xcode test [flags]\n"
-				if !strings.Contains(stderr.String(), wantUsage) {
-					t.Fatalf("stderr = %q, want command usage block %q", stderr.String(), wantUsage)
+				for _, unwanted := range []string{"DESCRIPTION", "USAGE", "FLAGS"} {
+					if strings.Contains(stderr.String(), unwanted) {
+						t.Fatalf("stderr should not dump command usage block, got %q", stderr.String())
+					}
 				}
 				if stdout.Len() != 0 {
 					t.Fatalf("stdout = %q, want empty", stdout.String())
