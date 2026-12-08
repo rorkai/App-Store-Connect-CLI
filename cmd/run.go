@@ -409,7 +409,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	renderGroupHelp := shouldRenderGroupHelp(analysis, runErr)
 	if renderGroupHelp {
 		fmt.Fprint(d.IO.Out, runUsageOutput.String())
-	} else if runUsageOutput.Len() > 0 {
+	} else if runUsageOutput.Len() > 0 && !shared.IsAmbiguousSelection(runErr) {
 		fmt.Fprint(d.IO.ErrOut, runUsageOutput.String())
 	}
 
