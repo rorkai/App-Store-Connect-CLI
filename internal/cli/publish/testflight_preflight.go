@@ -94,6 +94,46 @@ func boundedPublishFailure(failure error) string {
 	return message[:end] + "..."
 }
 
+func validatePublishBuildProcessingForDistribution(build *asc.BuildResponse) error {
+	if build == nil {
+		return nil
+	}
+	buildID := strings.TrimSpace(build.Data.ID)
+	state := strings.ToUpper(strings.TrimSpace(build.Data.Attributes.ProcessingState))
+	switch state {
+	case asc.BuildProcessingStateProcessing:
+		err := fmt.Errorf("publish testflight: build %q is still processing (processingState %s) and cannot be distributed to beta groups yet", buildID, state)
+		hinted := &shared.HintedError{
+			Err:  err,
+			Hint: fmt.Sprintf("Pass --wait to wait for processing to finish, or run: asc builds wait --build-id %q", buildID),
+		}
+		return shared.WithDiagnostic(
+			shared.WithJSONRecoveryHint(
+				shared.NewValidationError(hinted),
+				"Pass --wait to wait for build processing before distributing, or wait first with asc builds wait --build-id BUILD_ID.",
+			),
+			shared.DiagnosticStateNotReady,
+			"",
+		)
+	case asc.BuildProcessingStateFailed, asc.BuildProcessingStateInvalid:
+		err := fmt.Errorf("publish testflight: build %q cannot be distributed (processingState %s)", buildID, state)
+		hinted := &shared.HintedError{
+			Err:  err,
+			Hint: "Upload a replacement build before distributing to beta groups.",
+		}
+		return shared.WithDiagnostic(
+			shared.WithJSONRecoveryHint(
+				shared.NewValidationError(hinted),
+				"Upload a replacement build before distributing to beta groups.",
+			),
+			shared.DiagnosticStateNotReady,
+			"",
+		)
+	default:
+		return nil
+	}
+}
+
 func validatePublishBuildDistribution(build *asc.BuildResponse, includesExternal bool) error {
 	var reason string
 	switch {

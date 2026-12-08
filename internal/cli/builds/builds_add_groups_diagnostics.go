@@ -36,7 +36,17 @@ func reportBuildBetaGroupAssignmentFailure(
 	}
 
 	var apiErr *asc.APIError
-	if !errors.As(originalErr, &apiErr) || apiErr == nil || apiErr.StatusCode != http.StatusUnprocessableEntity {
+	if !errors.As(originalErr, &apiErr) || apiErr == nil {
+		return fmt.Errorf("builds add-groups: failed to add groups: %w", originalErr)
+	}
+	if apiErr.StatusCode == http.StatusNotFound {
+		wrapped := fmt.Errorf("builds add-groups: failed to add groups: %w", originalErr)
+		return shared.DiagnoseBuildBetaGroupNotFound(wrapped, shared.BuildBetaGroupNotFoundOptions{
+			BuildID: buildID,
+			Groups:  groups,
+		})
+	}
+	if apiErr.StatusCode != http.StatusUnprocessableEntity {
 		return fmt.Errorf("builds add-groups: failed to add groups: %w", originalErr)
 	}
 
