@@ -44,6 +44,88 @@ func TestReviewDetailsSetValidatesWholeFileBeforeRequests(t *testing.T) {
 	}
 }
 
+func TestReviewDetailsFileErrorsPrintTextRecoveryHints(t *testing.T) {
+	t.Setenv("UNSET_REVIEW_PASS", "")
+	if err := os.Unsetenv("UNSET_REVIEW_PASS"); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name      string
+		body      string
+		wantParts []string
+		denyParts []string
+	}{
+		{
+			name: "nested json api shape",
+			body: `{"data":{"attributes":{"notes":"hi"}}}`,
+			wantParts: []string{
+				"unknown field",
+				"Hint: Use a flat JSON object in --file",
+				"asc review details plan --help",
+				"@env:",
+				"@file:",
+			},
+		},
+		{
+			name: "empty json object",
+			body: `{}`,
+			wantParts: []string{
+				"invalid review details file: --file must contain at least one field",
+				"Hint: Use a flat JSON object in --file",
+				"asc review details plan --help",
+			},
+		},
+		{
+			name: "redacted password placeholder",
+			body: `{"demoAccountPassword":"(redacted)"}`,
+			wantParts: []string{
+				"redacted placeholder",
+				"omit demoAccountPassword",
+				"must reference the secret with @env:NAME or @file:PATH",
+				"Hint: Use a flat JSON object in --file",
+			},
+		},
+		{
+			name: "unset env reference",
+			body: `{"demoAccountPassword":"@env:UNSET_REVIEW_PASS"}`,
+			wantParts: []string{
+				"UNSET_REVIEW_PASS is not set",
+				"omit demoAccountPassword",
+				"Hint: Use a flat JSON object in --file",
+			},
+			denyParts: []string{
+				"--demoAccountPassword:",
+			},
+		},
+	}
+
+	for _, command := range []string{"plan", "set"} {
+		for _, tc := range cases {
+			t.Run(command+"/"+tc.name, func(t *testing.T) {
+				stdout, stderr, err := runRootWithDeps(
+					t,
+					stubClient(t, asctest.NewRegistry(t)),
+					"review", "details", command, "--version-id", "v1", "--file", reviewDetailsFile(t, tc.body),
+				)
+				if !errors.Is(err, flag.ErrHelp) || stdout != "" {
+					t.Fatalf("stdout=%q stderr=%q err=%v", stdout, stderr, err)
+				}
+				for _, want := range tc.wantParts {
+					if !strings.Contains(stderr, want) {
+						t.Fatalf("stderr %q missing %q", stderr, want)
+					}
+				}
+				for _, deny := range tc.denyParts {
+					if strings.Contains(stderr, deny) {
+						t.Fatalf("stderr %q unexpectedly contained %q", stderr, deny)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestReviewDetailsMissingFile(t *testing.T) {
 	for _, relative := range []string{"missing.json", filepath.Join("missing", "nested", "review.json")} {
 		for _, command := range []string{"plan", "set"} {

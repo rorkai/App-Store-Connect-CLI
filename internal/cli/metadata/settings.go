@@ -154,6 +154,9 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	}
 	invalidSchema := func(format string, args ...any) error {
 		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
+		if parameter == "--file" {
+			writeMetadataHint(d, reviewDetailsFileSchemaHint)
+		}
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
 		return settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter}
 	}
@@ -252,7 +255,8 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 	case strings.HasPrefix(value, "@env:"):
 		envValue, err := d.ResolveFlagValueIndirection(field.name, value)
 		if err != nil {
-			return "", err
+			reason := strings.TrimPrefix(err.Error(), "--"+field.name+": ")
+			return "", fmt.Errorf("%s: %s (set that environment variable, use @file:PATH, or omit %s to leave it unchanged)", field.name, reason, field.name)
 		}
 		resolved = envValue
 	case strings.HasPrefix(value, "@file:"):
@@ -272,12 +276,22 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 			resolved = strings.TrimSuffix(resolved, "\n")
 		}
 	default:
-		return "", fmt.Errorf("%s must reference the secret with @env:NAME or @file:PATH instead of storing it in the file", field.name)
+		if value == asc.RedactedValuePlaceholder {
+			return "", fmt.Errorf("%s contains the redacted placeholder %q and must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, asc.RedactedValuePlaceholder, field.name)
+		}
+		return "", fmt.Errorf("%s must reference the secret with @env:NAME or @file:PATH instead of storing it in the file (or omit %s to leave it unchanged)", field.name, field.name)
 	}
 	if strings.TrimSpace(resolved) == "" {
 		return "", fmt.Errorf("%s resolved to an empty value", field.name)
 	}
 	return resolved, nil
+}
+
+func writeMetadataHint(d *shared.Deps, hint string) {
+	if d == nil || d.IO == nil || d.IO.ErrOut == nil || hint == "" {
+		return
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
 }
 
 func metadataSettingObject(fields []metadataSettingField, values map[string]string) map[string]any {
