@@ -300,12 +300,7 @@ func BuildLocaleLaunchArguments(locale string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	localeParts := strings.Split(normalized, "-")
-	language := localeParts[0]
-	if len(localeParts) > 1 && len(localeParts[1]) == 4 && isASCIIAlpha(localeParts[1]) {
-		language += "-" + localeParts[1]
-	}
-	return []string{"-AppleLanguages", "(" + language + ")", "-AppleLocale", strings.ReplaceAll(normalized, "-", "_")}, nil
+	return []string{"-AppleLanguages", "(" + normalized + ")", "-AppleLocale", strings.ReplaceAll(normalized, "-", "_")}, nil
 }
 
 func resolveMatrixArtifactPath(baseDir, path string) string {

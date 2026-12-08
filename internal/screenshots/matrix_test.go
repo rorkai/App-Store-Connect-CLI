@@ -99,7 +99,7 @@ func TestLoadMatrixPlanAndExpand_UsesStableAxisOrder(t *testing.T) {
 	if len(cells[1].RawPaths) != 1 || cells[1].RawPaths[0] != filepath.Join("raw", "en-US", "phone", "light", "empty", "home.png") {
 		t.Fatalf("raw paths = %q", cells[1].RawPaths)
 	}
-	if got := cells[1].LaunchArguments; !reflect.DeepEqual(got, []string{"-AppleLanguages", "(en)", "-AppleLocale", "en_US", "--fixture", "empty"}) {
+	if got := cells[1].LaunchArguments; !reflect.DeepEqual(got, []string{"-AppleLanguages", "(en-US)", "-AppleLocale", "en_US", "--fixture", "empty"}) {
 		t.Fatalf("launch arguments = %v", got)
 	}
 }
@@ -686,7 +686,7 @@ func TestValidateMatrixPlan_RejectsUnsafeAndConflictingValues(t *testing.T) {
 	}
 }
 
-func TestBuildLocaleLaunchArgumentsPreservesScriptSubtags(t *testing.T) {
+func TestBuildLocaleLaunchArgumentsPreservesLocaleSubtags(t *testing.T) {
 	tests := []struct {
 		locale string
 		want   []string
@@ -694,8 +694,11 @@ func TestBuildLocaleLaunchArgumentsPreservesScriptSubtags(t *testing.T) {
 		{locale: "zh-hans", want: []string{"-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_Hans"}},
 		{locale: "zh_Hant", want: []string{"-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_Hant"}},
 		{locale: "sr-latn", want: []string{"-AppleLanguages", "(sr-Latn)", "-AppleLocale", "sr_Latn"}},
-		{locale: "zh-Hans-CN", want: []string{"-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_Hans_CN"}},
-		{locale: "pt-BR", want: []string{"-AppleLanguages", "(pt)", "-AppleLocale", "pt_BR"}},
+		{locale: "zh-Hans-CN", want: []string{"-AppleLanguages", "(zh-Hans-CN)", "-AppleLocale", "zh_Hans_CN"}},
+		{locale: "pt-BR", want: []string{"-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"}},
+		{locale: "pt-PT", want: []string{"-AppleLanguages", "(pt-PT)", "-AppleLocale", "pt_PT"}},
+		{locale: "en-GB", want: []string{"-AppleLanguages", "(en-GB)", "-AppleLocale", "en_GB"}},
+		{locale: "zh-Hant-HK", want: []string{"-AppleLanguages", "(zh-Hant-HK)", "-AppleLocale", "zh_Hant_HK"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.locale, func(t *testing.T) {
@@ -2485,7 +2488,7 @@ func TestRunMatrix_RetriesExecutionButNotValidation(t *testing.T) {
 		attempts++
 		current := attempts
 		mu.Unlock()
-		if got, want := plan.App.LaunchArguments, []string{"-AppleLanguages", "(en)", "-AppleLocale", "en_US", "--fixture", "value with spaces;$(touch should-not-run)"}; !reflect.DeepEqual(got, want) {
+		if got, want := plan.App.LaunchArguments, []string{"-AppleLanguages", "(en-US)", "-AppleLocale", "en_US", "--fixture", "value with spaces;$(touch should-not-run)"}; !reflect.DeepEqual(got, want) {
 			t.Errorf("launch arguments = %v, want %v", got, want)
 		}
 		if len(plan.Steps) == 0 || plan.Steps[0].Action != ActionLaunch {
@@ -2589,9 +2592,9 @@ cp "$AXE_TEMPLATE_PNG" "$out"
 		t.Fatalf("launches = %q, want one failed attempt, its retry, and the second cell", launches)
 	}
 	wantLaunches := []string{
-		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en) -AppleLocale en_US --fixture first",
-		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en) -AppleLocale en_US --fixture first",
-		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en) -AppleLocale en_US --fixture second",
+		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en-US) -AppleLocale en_US --fixture first",
+		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en-US) -AppleLocale en_US --fixture first",
+		"simctl launch --terminate-running-process SIM-UDID com.example.app -AppleLanguages (en-US) -AppleLocale en_US --fixture second",
 	}
 	if !reflect.DeepEqual(launches, wantLaunches) {
 		t.Fatalf("launches = %q, want %q", launches, wantLaunches)
