@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestPublishTestflightExistingBuildIDSkipsUpload(t *testing.T) {
@@ -569,7 +570,7 @@ func TestPublishTestflightExistingBuildNumberResolvesAndWaits(t *testing.T) {
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=1", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"PROCESSING"}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-42"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"PROCESSING"}}}`))
@@ -623,7 +624,7 @@ func TestPublishTestflightExistingBuildNumberRejectsAnotherPlatform(t *testing.T
 	reg := asctest.NewRegistry(t)
 	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=1", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`))
 	reg.Register(asctest.GET("/v1/builds/build-42/app"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
@@ -651,7 +652,7 @@ func TestPublishTestflightExistingBuildNumberNotifyUsesBuildBetaNotificationsEnd
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
 	reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=1", "sort=-uploadedDate"),
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`))
 	reg.Register(asctest.POST("/v1/builds/build-42/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
 		asctest.JSON(http.StatusNoContent, ""))
@@ -685,5 +686,76 @@ func TestPublishTestflightExistingBuildNumberNotifyUsesBuildBetaNotificationsEnd
 	}
 	if !strings.Contains(stdout, `"notificationAction":"manual"`) {
 		t.Fatalf("expected notificationAction=manual in output, got %q", stdout)
+	}
+}
+
+func TestPublishTestflightExistingBuildNumberRejectsAmbiguousMatches(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=6", "limit=200", "sort=-uploadedDate"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-new","attributes":{"version":"6","uploadedDate":"2026-12-08T09:52:53-08:00","processingState":"VALID"}},{"type":"builds","id":"build-old","attributes":{"version":"6","uploadedDate":"2024-08-03T20:03:13-07:00","processingState":"VALID"}}]}`))
+
+	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "publish", "testflight", "--app", "123", "--build-number", "6", "--platform", "IOS", "--group", "Internal")
+	if err == nil {
+		t.Fatalf("expected ambiguity failure, got stdout=%s", stdout)
+	}
+	for _, want := range []string{
+		`"status":"failed"`,
+		`"failureStage":"build_lookup"`,
+		`"failureCode":"build_lookup_failed"`,
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("expected %q in stdout, got %s", want, stdout)
+		}
+	}
+	if !shared.IsAmbiguousSelection(err) {
+		t.Fatalf("expected ambiguous selection error, got %v", err)
+	}
+	for _, want := range []string{"build-new", "build-old", "Or narrow the match with --version."} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected %q in error, got %v", want, err)
+		}
+	}
+	assertBuildsRequestOrder(t, reg, "GET /v1/apps/123/betaGroups", "GET /v1/builds")
+}
+
+func TestPublishTestflightExistingBuildNumberFiltersByVersion(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
+	reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=123", "filter[platform]=IOS", "filter[version]=6.0.0", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"preReleaseVersions","id":"pr-600","attributes":{"version":"6.0.0","platform":"IOS"}}]}`))
+	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion]=pr-600", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=6", "limit=200", "sort=-uploadedDate"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-600","attributes":{"version":"6","processingState":"VALID"}}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-600/app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+	reg.Register(asctest.GET("/v1/builds/build-600/preReleaseVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-600","attributes":{"version":"6.0.0","platform":"IOS"}}}`))
+	reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.POST("/v1/builds/build-600/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
+		asctest.JSON(http.StatusNoContent, ""))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "publish", "testflight", "--app", "123", "--build-number", "6", "--version", "6.0.0", "--platform", "IOS", "--group", "Internal")
+	if err != nil {
+		t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !strings.Contains(stdout, `"buildId":"build-600"`) {
+		t.Fatalf("expected build-600 in stdout, got %s", stdout)
+	}
+	if got := decodePublishTestFlightSubmitOutput(t, stdout).BuildVersion; got != "6.0.0" {
+		t.Fatalf("buildVersion = %q, want 6.0.0", got)
 	}
 }

@@ -2745,9 +2745,9 @@ func TestPublishValidationErrors(t *testing.T) {
 			wantErr: "--build-id and --build-number are mutually exclusive when --ipa is not provided",
 		},
 		{
-			name:    "publish testflight version without ipa",
+			name:    "publish testflight version with build-id",
 			args:    []string{"publish", "testflight", "--app", "APP_123", "--build-id", "BUILD_123", "--version", "1.2.3", "--group", "GROUP_ID"},
-			wantErr: "--version is only supported when --ipa is provided",
+			wantErr: "--version cannot be combined with --build-id",
 		},
 		{
 			name:    "publish testflight local build requires exactly one selector",
