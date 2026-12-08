@@ -234,7 +234,14 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 		flagName,
 		unknownFlagSuggestionOptions{allowSelectorFallback: true, passed: passedFlagNames(args)},
 	)
+	var filterHint string
+	if len(suggestions) == 0 && subcommandHint == "" {
+		filterHint = filterFlagsHint(analysis.command.FlagSet, commandName, flagName)
+	}
 	printFlagSuggestions(stderr, suggestions)
+	if filterHint != "" {
+		fmt.Fprintln(stderr, filterHint)
+	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
 	if subcommandHint != "" {
@@ -242,6 +249,9 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 	}
 	if len(suggestions) > 0 {
 		return "Try --" + strings.Join(suggestions, " or --") + ". Run " + commandName + " --help for details."
+	}
+	if filterHint != "" {
+		return filterHint
 	}
 	return ""
 }
