@@ -302,3 +302,44 @@ func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) 
 		})
 	}
 }
+
+// The pre-release lookup for the latest build runs beside the review fetch.
+// Its result must still reach the review submission that points at that build.
+func TestCollectDashboardReviewBuildKeepsTheLatestBuildFallbackVersion(t *testing.T) {
+	const builds = `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],"links":{"next":""}}`
+	var preReleaseLookups atomic.Int32
+	client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/builds":
+			return statusOKJSON(builds), nil
+		case "/v1/builds/build-2/preReleaseVersion":
+			preReleaseLookups.Add(1)
+			return statusOKJSON(`{"data":{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}}}`), nil
+		case "/v1/betaAppReviewSubmissions":
+			return statusOKJSON(`{"data":[{"type":"betaAppReviewSubmissions","id":"waiting-2","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T01:00:00Z"},"relationships":{"build":{"data":{"type":"builds","id":"build-2"}}}}],"links":{"next":""}}`), nil
+		}
+		if resp, ok := commonStatusHandler(req); ok {
+			return resp, nil
+		}
+		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+	}))
+	includes, err := parseInclude("")
+	if err != nil {
+		t.Fatalf("parseInclude: %v", err)
+	}
+
+	resp, err := collectDashboard(context.Background(), client, "app-1", "IOS", includes, false)
+	if err != nil {
+		t.Fatalf("collectDashboard: %v", err)
+	}
+
+	if resp.TestFlight == nil || resp.TestFlight.BetaReviewSubmission == nil || resp.TestFlight.BetaReviewSubmission.Build == nil {
+		t.Fatalf("expected a beta review submission with its build, got %+v", resp.TestFlight)
+	}
+	if build := resp.TestFlight.BetaReviewSubmission.Build; build.Version != "1.2.3" || build.Platform != "IOS" {
+		t.Fatalf("review build = %+v, want version 1.2.3 on IOS", build)
+	}
+	if got := preReleaseLookups.Load(); got != 1 {
+		t.Fatalf("pre-release version lookups = %d, want 1", got)
+	}
+}

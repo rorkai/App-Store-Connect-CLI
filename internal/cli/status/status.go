@@ -757,6 +757,9 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	} else if preErr == nil && preRelease != nil && latestContext != nil {
 		latestContext.Version = preRelease.Data.Attributes.Version
 		latestContext.Platform = string(preRelease.Data.Attributes.Platform)
+		// The review fetch ran beside this lookup and may have swapped in the
+		// active-review copy of the build while this one was still incomplete.
+		buildsByID[latest.ID] = latestContext
 	}
 	if err := rootCause(preErr, reviewErr); err != nil {
 		return err
