@@ -45,6 +45,18 @@ func TestSigningSyncLifecycleUsageErrorsExitTwoBeforeSideEffects(t *testing.T) {
 			},
 			want: "--include-mac-in-profiles requires --force-for-new-devices",
 		},
+		{
+			name: "create certificate without identity password file",
+			args: []string{
+				"signing", "sync", "push",
+				"--bundle-id", "com.example.app",
+				"--profile-type", "IOS_APP_STORE",
+				"--repo", "git@example.com:team/signing.git",
+				"--create-missing",
+				"--create-missing-certificate",
+			},
+			want: "Error: --identity-password-file is required",
+		},
 	}
 
 	for _, tt := range tests {
