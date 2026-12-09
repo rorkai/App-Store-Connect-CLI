@@ -231,9 +231,12 @@ var conflictNextSteps = map[string]string{
 	"asc localizations update":      "Check the version's state with `asc versions view --version-id VERSION_ID`, or for app-info localizations `asc localizations list --app APP_ID --type app-info --app-info-fields state`.",
 	"asc testflight testers add":    "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite": "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
+	"asc analytics request":         "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
+	"asc users invite":              "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
-	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
-	"asc iap review-screenshots create":   iapReviewScreenshotCreateConflictHint,
+	"asc video-previews set-poster-frame":      "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
+	"asc iap review-screenshots create":        iapReviewScreenshotCreateConflictHint,
+	"asc subscriptions versions images upload": "Check the subscription version's state with `asc subscriptions versions view --id VERSION_ID` and existing images with `asc subscriptions versions images list --version-id VERSION_ID`.",
 }
 
 // nameTakenCode is Apple's 409 code for an app name that an app on another
@@ -264,6 +267,12 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 	"asc subscriptions versions create": {
 		"STATE_ERROR.ALREADY_EXISTS": "A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
+	},
+	"asc subscriptions versions images upload": {
+		"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE": "This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed.",
+	},
+	"asc testflight testers invite": {
+		"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS": "TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
 	},
 }
 
