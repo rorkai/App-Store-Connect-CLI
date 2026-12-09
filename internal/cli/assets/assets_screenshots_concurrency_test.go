@@ -49,7 +49,7 @@ func TestUploadScreenshotsFanoutBoundsConcurrencyAndPreservesOrder(t *testing.T)
 				writeAssetsTestJSON(w, http.StatusOK, string(locBody))
 				return
 			}
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}))
 
 		var (
@@ -198,7 +198,7 @@ func TestPrepareAppScreenshotUploadSkipsInventoryReadsForNewSet(t *testing.T) {
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appScreenshotSets","id":"set-new","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`)
 		default:
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
 	}))
 
@@ -243,91 +243,93 @@ func TestUploadScreenshotsFanoutLeavesLocalesAfterAFailureUntouched(t *testing.T
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			rootDir := t.TempDir()
-			localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
-			localizations := make([]string, 0, len(locales))
-			for _, locale := range locales {
-				localeDir := filepath.Join(rootDir, locale)
-				if err := os.MkdirAll(localeDir, 0o755); err != nil {
-					t.Fatalf("MkdirAll: %v", err)
-				}
-				file := writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
-				localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{file}})
-				localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%s","attributes":{"locale":%q}}`, locale, locale))
-			}
-			existing := make([]string, 0, appScreenshotSetMaxScreenshots)
-			for index := range appScreenshotSetMaxScreenshots {
-				existing = append(existing, fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d","attributes":{"fileName":"existing-%d.png","assetDeliveryState":{"state":"COMPLETE"}}}`, index, index))
-			}
-
-			var (
-				mu             sync.Mutex
-				writes         []string
-				lastListedOnce sync.Once
-				lastListed     = make(chan struct{})
-			)
-			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				if req.Method != http.MethodGet {
-					mu.Lock()
-					writes = append(writes, req.Method+" "+req.URL.Path)
-					mu.Unlock()
-					writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
-					return
-				}
-				if req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
-					writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`],"links":{}}`)
-					return
-				}
-				if locale, ok := strings.CutPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/loc-"); ok {
-					locale = strings.TrimSuffix(locale, "/appScreenshotSets")
-					if locale == locales[len(locales)-1] {
-						lastListedOnce.Do(func() { close(lastListed) })
+			synctest.Test(t, func(t *testing.T) {
+				rootDir := t.TempDir()
+				localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
+				localizations := make([]string, 0, len(locales))
+				for _, locale := range locales {
+					localeDir := filepath.Join(rootDir, locale)
+					if err := os.MkdirAll(localeDir, 0o755); err != nil {
+						t.Fatalf("MkdirAll: %v", err)
 					}
-					if !slices.Contains(test.full, locale) {
-						writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+					file := writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
+					localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{file}})
+					localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%s","attributes":{"locale":%q}}`, locale, locale))
+				}
+				existing := make([]string, 0, appScreenshotSetMaxScreenshots)
+				for index := range appScreenshotSetMaxScreenshots {
+					existing = append(existing, fmt.Sprintf(`{"type":"appScreenshots","id":"shot-%d","attributes":{"fileName":"existing-%d.png","assetDeliveryState":{"state":"COMPLETE"}}}`, index, index))
+				}
+
+				var (
+					mu             sync.Mutex
+					writes         []string
+					lastListedOnce sync.Once
+					lastListed     = make(chan struct{})
+				)
+				client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					if req.Method != http.MethodGet {
+						mu.Lock()
+						writes = append(writes, req.Method+" "+req.URL.Path)
+						mu.Unlock()
+						writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
 						return
 					}
-					writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshotSets","id":"set-%s","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`, locale))
-					return
-				}
-				if strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-") {
-					// Hold the failure until every locale is under way.
-					select {
-					case <-lastListed:
-					case <-req.Context().Done():
+					if req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
+						writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`],"links":{}}`)
 						return
 					}
-					writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(existing, ",")+`],"links":{}}`)
-					return
-				}
-				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
-			}))
+					if locale, ok := strings.CutPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/loc-"); ok {
+						locale = strings.TrimSuffix(locale, "/appScreenshotSets")
+						if locale == locales[len(locales)-1] {
+							lastListedOnce.Do(func() { close(lastListed) })
+						}
+						if !slices.Contains(test.full, locale) {
+							writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+							return
+						}
+						writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshotSets","id":"set-%s","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`, locale))
+						return
+					}
+					if strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-") {
+						// Hold the failure until every locale is under way.
+						select {
+						case <-lastListed:
+						case <-req.Context().Done():
+							return
+						}
+						writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(existing, ",")+`],"links":{}}`)
+						return
+					}
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				}))
 
-			result, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
-				Deps:                  newAssetsUploadTestDeps(),
-				Client:                client,
-				VersionID:             "version-1",
-				DisplayType:           "APP_IPHONE_65",
-				RootPath:              rootDir,
-				LocaleAssets:          localeAssets,
-				LocaleAssetsCanonical: true,
-				DryRun:                test.dryRun,
-				MaxScreenshots:        appScreenshotSetMaxScreenshots,
+				result, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
+					Deps:                  newAssetsUploadTestDeps(),
+					Client:                client,
+					VersionID:             "version-1",
+					DisplayType:           "APP_IPHONE_65",
+					RootPath:              rootDir,
+					LocaleAssets:          localeAssets,
+					LocaleAssetsCanonical: true,
+					DryRun:                test.dryRun,
+					MaxScreenshots:        appScreenshotSetMaxScreenshots,
+				})
+
+				if err == nil || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(err.Error(), "no upload slots remain") {
+					t.Fatalf("uploadScreenshotsFanout() error = %v, want the slot limit of %q", err, test.wantErr)
+				}
+				gotLocales := make([]string, 0, len(result.Localizations))
+				for _, localization := range result.Localizations {
+					gotLocales = append(gotLocales, localization.Locale)
+				}
+				if !slices.Equal(gotLocales, test.wantLocales) {
+					t.Fatalf("reported locales = %v, want %v", gotLocales, test.wantLocales)
+				}
+				if len(writes) != 0 {
+					t.Fatalf("writes after a locale failed validation: %v", writes)
+				}
 			})
-
-			if err == nil || !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(err.Error(), "no upload slots remain") {
-				t.Fatalf("uploadScreenshotsFanout() error = %v, want the slot limit of %q", err, test.wantErr)
-			}
-			gotLocales := make([]string, 0, len(result.Localizations))
-			for _, localization := range result.Localizations {
-				gotLocales = append(gotLocales, localization.Locale)
-			}
-			if !slices.Equal(gotLocales, test.wantLocales) {
-				t.Fatalf("reported locales = %v, want %v", gotLocales, test.wantLocales)
-			}
-			if len(writes) != 0 {
-				t.Fatalf("writes after a locale failed validation: %v", writes)
-			}
 		})
 	}
 }
@@ -335,28 +337,210 @@ func TestUploadScreenshotsFanoutLeavesLocalesAfterAFailureUntouched(t *testing.T
 // A failed settlement wait cancels the others; the failure must be reported,
 // not one of the cancellations.
 func TestSettleExistingScreenshotChecksumsReportsTheFailureNotACancellation(t *testing.T) {
-	screenshots := make([]asc.Resource[asc.AppScreenshotAttributes], 2)
-	for index := range screenshots {
-		screenshots[index] = asc.Resource[asc.AppScreenshotAttributes]{
-			Type: asc.ResourceTypeAppScreenshots,
-			ID:   fmt.Sprintf("shot-%d", index+1),
-			Attributes: asc.AppScreenshotAttributes{
-				AssetDeliveryState: &asc.AssetDeliveryState{State: "COMPLETE"},
-			},
+	synctest.Test(t, func(t *testing.T) {
+		screenshots := make([]asc.Resource[asc.AppScreenshotAttributes], 2)
+		for index := range screenshots {
+			screenshots[index] = asc.Resource[asc.AppScreenshotAttributes]{
+				Type: asc.ResourceTypeAppScreenshots,
+				ID:   fmt.Sprintf("shot-%d", index+1),
+				Attributes: asc.AppScreenshotAttributes{
+					AssetDeliveryState: &asc.AssetDeliveryState{State: "COMPLETE"},
+				},
+			}
 		}
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/v1/appScreenshots/shot-1" {
+				<-req.Context().Done()
+				return
+			}
+			writeAssetsTestJSON(w, http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`)
+		}))
+
+		_, err := settleExistingScreenshotChecksums(context.Background(), io.Discard, client, screenshots)
+
+		apiErr, ok := errors.AsType[*asc.APIError](err)
+		if !ok || apiErr.StatusCode != http.StatusForbidden {
+			t.Fatalf("settleExistingScreenshotChecksums() error = %v, want Apple's HTTP 403", err)
+		}
+	})
+}
+
+// Locales that fail while uploading at the same moment must each keep their
+// own failure file and each be named in the error.
+func TestUploadScreenshotsFanoutKeepsEveryConcurrentUploadFailure(t *testing.T) {
+	t.Chdir(t.TempDir())
+	locales := []string{"en-US", "fr-FR"}
+	rootDir := t.TempDir()
+	localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
+	localizations := make([]string, 0, len(locales))
+	for _, locale := range locales {
+		localeDir := filepath.Join(rootDir, locale)
+		if err := os.MkdirAll(localeDir, 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		file := writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
+		localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{file}})
+		localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%s","attributes":{"locale":%q}}`, locale, locale))
 	}
+
+	var reserving sync.WaitGroup
+	reserving.Add(len(locales))
+	bothReserving := make(chan struct{})
+	go func() {
+		reserving.Wait()
+		close(bothReserving)
+	}()
 	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/v1/appScreenshots/shot-1" {
-			<-req.Context().Done()
-			return
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`],"links":{}}`)
+		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/appScreenshotSets"):
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshotSets":
+			var body struct {
+				Data struct {
+					Relationships struct {
+						Localization struct {
+							Data struct {
+								ID string `json:"id"`
+							} `json:"data"`
+						} `json:"appStoreVersionLocalization"`
+					} `json:"relationships"`
+				} `json:"data"`
+			}
+			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				t.Errorf("decode screenshot set create: %v", err)
+			}
+			writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshotSets","id":"set-%s","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`, body.Data.Relationships.Localization.Data.ID))
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+			// Fail only once both locales are uploading.
+			reserving.Done()
+			select {
+			case <-bothReserving:
+			case <-req.Context().Done():
+				return
+			}
+			writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
 		}
-		writeAssetsTestJSON(w, http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`)
 	}))
+	deps := newAssetsUploadTestDeps()
+	deps.Now = func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
 
-	_, err := settleExistingScreenshotChecksums(context.Background(), io.Discard, client, screenshots)
+	result, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
+		Deps:                  deps,
+		Client:                client,
+		VersionID:             "version-1",
+		DisplayType:           "APP_IPHONE_65",
+		RootPath:              rootDir,
+		LocaleAssets:          localeAssets,
+		LocaleAssetsCanonical: true,
+		MaxScreenshots:        appScreenshotSetMaxScreenshots,
+	})
 
-	apiErr, ok := errors.AsType[*asc.APIError](err)
-	if !ok || apiErr.StatusCode != http.StatusForbidden {
-		t.Fatalf("settleExistingScreenshotChecksums() error = %v, want Apple's HTTP 403", err)
+	for _, locale := range locales {
+		if err == nil || !strings.Contains(err.Error(), "upload locale "+locale+": ") {
+			t.Fatalf("uploadScreenshotsFanout() error = %v, want it to name %s", err, locale)
+		}
 	}
+	if len(result.Localizations) != len(locales) {
+		t.Fatalf("reported localizations = %+v, want one per locale", result.Localizations)
+	}
+	artifacts := make(map[string]bool, len(locales))
+	for _, localization := range result.Localizations {
+		artifact, loadErr := loadScreenshotUploadFailureArtifact(deps, localization.FailureArtifactPath)
+		if loadErr != nil {
+			t.Fatalf("load failure artifact for %s: %v", localization.Locale, loadErr)
+		}
+		if artifact.VersionLocalizationID != "loc-"+localization.Locale {
+			t.Fatalf("failure artifact %q for %s belongs to %q", localization.FailureArtifactPath, localization.Locale, artifact.VersionLocalizationID)
+		}
+		artifacts[localization.FailureArtifactPath] = true
+	}
+	if len(artifacts) != len(locales) {
+		t.Fatalf("failure artifacts = %v, want one per locale", artifacts)
+	}
+}
+
+// A replacement deletes, so a later locale must not start writing while an
+// earlier locale is still writing, and not at all once that locale failed.
+func TestUploadScreenshotsFanoutReplacesOneLocaleAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		locales := []string{"en-US", "fr-FR"}
+		rootDir := t.TempDir()
+		localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
+		localizations := make([]string, 0, len(locales))
+		for _, locale := range locales {
+			localeDir := filepath.Join(rootDir, locale)
+			if err := os.MkdirAll(localeDir, 0o755); err != nil {
+				t.Fatalf("MkdirAll: %v", err)
+			}
+			file := writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
+			localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{file}})
+			localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%s","attributes":{"locale":%q}}`, locale, locale))
+		}
+
+		var (
+			mu     sync.Mutex
+			writes []string
+		)
+		release := make(chan struct{})
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			localizationID, isLocalization := strings.CutPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/")
+			switch {
+			case req.Method != http.MethodGet:
+				body, _ := io.ReadAll(req.Body)
+				mu.Lock()
+				writes = append(writes, req.Method+" "+req.URL.Path+" "+string(body))
+				mu.Unlock()
+				select {
+				case <-release:
+				case <-req.Context().Done():
+					return
+				}
+				writeAssetsTestJSON(w, http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`)
+			case req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`],"links":{}}`)
+			case req.URL.Path == "/v1/appStoreVersions/version-1":
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-1","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"100"}}}}}`)
+			case isLocalization && strings.HasSuffix(localizationID, "/appScreenshotSets"):
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+			case isLocalization:
+				writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appStoreVersionLocalizations","id":%q,"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`, localizationID))
+			default:
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
+			}
+		}))
+
+		done := make(chan error, 1)
+		go func() {
+			_, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
+				Deps:                  newAssetsUploadTestDeps(),
+				Client:                client,
+				AppID:                 "100",
+				VersionID:             "version-1",
+				DisplayType:           "APP_IPHONE_65",
+				RootPath:              rootDir,
+				LocaleAssets:          localeAssets,
+				LocaleAssetsCanonical: true,
+				Replace:               true,
+				MaxScreenshots:        appScreenshotSetMaxScreenshots,
+			})
+			done <- err
+		}()
+
+		synctest.Wait()
+		close(release)
+		err := <-done
+
+		if err == nil || !strings.Contains(err.Error(), "upload locale en-US: ") {
+			t.Fatalf("uploadScreenshotsFanout() error = %v, want the en-US failure", err)
+		}
+		if len(writes) != 1 || !strings.Contains(writes[0], "loc-en-US") {
+			t.Fatalf("writes = %v, want only the en-US screenshot set create", writes)
+		}
+	})
 }

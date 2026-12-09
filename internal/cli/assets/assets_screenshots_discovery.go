@@ -315,6 +315,14 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 	slots := make([]fanoutSlot, len(localeAssets))
 	turns := newScreenshotWriteTurns(len(localeAssets))
+	// Locales can fail in the same instant, so each gets its own failure file.
+	artifactPath := func(string) string { return "" }
+	if cfg.Deps != nil && cfg.Deps.Now != nil {
+		defaultPath := defaultScreenshotUploadFailureArtifactPath(cfg.Deps)
+		artifactPath = func(locale string) string {
+			return strings.TrimSuffix(defaultPath, ".json") + "-" + locale + ".json"
+		}
+	}
 	var (
 		nextIndex atomic.Int64
 		stopped   atomic.Bool
@@ -331,7 +339,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 				if index >= len(localeAssets) {
 					return
 				}
-				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index], turns[index]), "")
+				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index], turns[index]), artifactPath(localeAssets[index].Locale))
 				turns[index].finish(uploadErr)
 				slots[index] = fanoutSlot{
 					ran:    true,
@@ -346,7 +354,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 	wg.Wait()
 
-	var firstErr error
+	var failures []error
 	for index, item := range localeAssets {
 		slot := slots[index]
 		if !slot.ran || errors.Is(slot.err, errScreenshotLocaleNotStarted) {
@@ -356,18 +364,20 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			if hasAppScreenshotUploadResultOutput(slot.result) {
 				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
 			}
-			if firstErr == nil {
-				firstErr = fmt.Errorf("upload locale %s: %w", item.Locale, slot.err)
+			// The first failure is the one a sequential run reports. A later
+			// locale is added only if it had started writing.
+			if len(failures) == 0 || turns[index].began.Load() {
+				failures = append(failures, fmt.Errorf("upload locale %s: %w", item.Locale, slot.err))
 			}
 			continue
 		}
 		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
 	}
-	if firstErr != nil {
-		return result, firstErr
+	if len(failures) == 1 {
+		return result, failures[0]
 	}
 
-	return result, nil
+	return result, errors.Join(failures...)
 }
 
 const defaultScreenshotFanoutConcurrency = 4
@@ -380,26 +390,27 @@ var errScreenshotLocaleNotStarted = errors.New("an earlier locale failed before 
 type screenshotWriteTurn struct {
 	earlier   []*screenshotWriteTurn
 	validated chan struct{}
+	done      chan struct{}
 	settle    sync.Once
+	began     atomic.Bool
 	failed    atomic.Bool
 }
 
 func newScreenshotWriteTurns(count int) []*screenshotWriteTurn {
 	turns := make([]*screenshotWriteTurn, count)
 	for index := range turns {
-		turns[index] = &screenshotWriteTurn{earlier: turns[:index], validated: make(chan struct{})}
+		turns[index] = &screenshotWriteTurn{earlier: turns[:index], validated: make(chan struct{}), done: make(chan struct{})}
 	}
 	return turns
 }
 
-// wait blocks until the earlier locales have passed validation or failed.
-func (t *screenshotWriteTurn) wait(ctx context.Context) error {
+func (t *screenshotWriteTurn) waitFor(ctx context.Context, reached func(*screenshotWriteTurn) <-chan struct{}) error {
 	if t == nil {
 		return nil
 	}
 	for _, earlier := range t.earlier {
 		select {
-		case <-earlier.validated:
+		case <-reached(earlier):
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -412,13 +423,34 @@ func (t *screenshotWriteTurn) wait(ctx context.Context) error {
 	return nil
 }
 
+// wait blocks until the earlier locales have passed validation or failed.
+func (t *screenshotWriteTurn) wait(ctx context.Context) error {
+	return t.waitFor(ctx, func(earlier *screenshotWriteTurn) <-chan struct{} { return earlier.validated })
+}
+
 // begin is called once a locale has passed validation, before its first write.
 func (t *screenshotWriteTurn) begin(ctx context.Context) error {
 	if err := t.wait(ctx); err != nil || t == nil {
 		return err
 	}
-	t.finish(nil)
+	t.markValidated()
 	return nil
+}
+
+// beginAlone is begin for a replacement, which deletes: it also waits for the
+// earlier locales to finish, so only one locale is replaced at a time.
+func (t *screenshotWriteTurn) beginAlone(ctx context.Context) error {
+	err := t.waitFor(ctx, func(earlier *screenshotWriteTurn) <-chan struct{} { return earlier.done })
+	if err != nil || t == nil {
+		return err
+	}
+	t.markValidated()
+	return nil
+}
+
+func (t *screenshotWriteTurn) markValidated() {
+	t.began.Store(true)
+	t.settle.Do(func() { close(t.validated) })
 }
 
 func (t *screenshotWriteTurn) finish(err error) {
@@ -426,6 +458,7 @@ func (t *screenshotWriteTurn) finish(err error) {
 		t.failed.Store(true)
 	}
 	t.settle.Do(func() { close(t.validated) })
+	close(t.done)
 }
 
 func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
