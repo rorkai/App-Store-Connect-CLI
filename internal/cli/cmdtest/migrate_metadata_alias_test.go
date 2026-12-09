@@ -7,11 +7,9 @@ import (
 )
 
 func TestMigrateMetadataAliasesAreRemovedWithMigrationGuidance(t *testing.T) {
-	removed := findSubcommand(RootCommand("6.0.0"), "migrate", "metadata")
-	if removed == nil {
+	if findSubcommand(RootCommand("6.0.0"), "migrate", "metadata") == nil {
 		t.Fatal("asc migrate metadata is not registered")
 	}
-	usage := removed.UsageFunc(removed) + "\n"
 
 	tests := []struct {
 		name    string
@@ -51,8 +49,8 @@ func TestMigrateMetadataAliasesAreRemovedWithMigrationGuidance(t *testing.T) {
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if want := test.wantErr + usage; stderr != want {
-				t.Fatalf("stderr = %q, want %q", stderr, want)
+			if stderr != test.wantErr {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantErr)
 			}
 		})
 	}

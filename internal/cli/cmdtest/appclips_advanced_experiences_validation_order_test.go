@@ -2,7 +2,6 @@ package cmdtest
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -57,12 +56,8 @@ func assertAppClipAdvancedExperienceCreateUsageBeforeClient(t *testing.T, select
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	diagnostic, usage, found := strings.Cut(stderr, "DESCRIPTION\n")
-	if !found || usage == "" {
-		t.Fatalf("stderr is missing command usage: %q", stderr)
-	}
-	if diagnostic != wantStderr {
-		t.Fatalf("stderr diagnostic = %q, want %q", diagnostic, wantStderr)
+	if stderr != wantStderr {
+		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 	}
 	if clientFactoryCalls != 0 {
 		t.Fatalf("client factory calls = %d, want 0", clientFactoryCalls)

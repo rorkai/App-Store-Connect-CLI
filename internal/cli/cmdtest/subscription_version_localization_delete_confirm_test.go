@@ -2,7 +2,6 @@ package cmdtest
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -33,18 +32,9 @@ func TestSubscriptionVersionLocalizationDeleteRequiresConfirmBeforeAuthOrHTTP(t 
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	if !strings.HasPrefix(stderr, "Error: --confirm is required\n") {
-		t.Fatalf("stderr = %q, want missing-confirm diagnostic first", stderr)
-	}
-	if strings.Count(stderr, "Error: --confirm is required\n") != 1 {
-		t.Fatalf("stderr = %q, want one missing-confirm diagnostic", stderr)
-	}
-	const usage = "USAGE\n  asc subscriptions versions localizations delete --id \"LOCALIZATION_ID\" --confirm\n"
-	if strings.Count(stderr, "USAGE\n") != 1 {
-		t.Fatalf("stderr = %q, want one usage block", stderr)
-	}
-	if !strings.Contains(stderr, usage) {
-		t.Fatalf("stderr = %q, want localization-delete usage", stderr)
+	const wantStderr = "Error: --confirm is required\n"
+	if stderr != wantStderr {
+		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 	}
 	if clientFactoryCalled {
 		t.Fatal("authenticated client factory ran before confirmation")

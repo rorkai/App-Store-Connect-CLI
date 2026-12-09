@@ -37,13 +37,6 @@ func TestReviewItemsUpdateDropsDeprecatedStateFlag(t *testing.T) {
 }
 
 func TestReviewRemovedItemCommandsProvideMigrationGuidance(t *testing.T) {
-	root := RootCommand("4.0.0")
-	review := findSubcommand(root, "review")
-	items := findSubcommand(root, "review", "items")
-	if review == nil || items == nil {
-		t.Fatal("review command tree is incomplete")
-	}
-
 	for _, test := range []struct {
 		name       string
 		args       []string
@@ -52,12 +45,12 @@ func TestReviewRemovedItemCommandsProvideMigrationGuidance(t *testing.T) {
 		{
 			name:       "nested",
 			args:       []string{"review", "items", "view", "--id", "ITEM_ID"},
-			wantStderr: removedNestedReviewItemGuidance + "\n" + items.UsageFunc(items) + "\n",
+			wantStderr: removedNestedReviewItemGuidance + "\n",
 		},
 		{
 			name:       "flat",
 			args:       []string{"review", "items-get", "--id", "ITEM_ID"},
-			wantStderr: removedFlatReviewItemGuidance + "\n" + review.UsageFunc(review) + "\n",
+			wantStderr: removedFlatReviewItemGuidance + "\n",
 		},
 		{
 			name:       "ordinary typo",
