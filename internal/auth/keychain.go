@@ -518,6 +518,9 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 					return cfg, "config", nil
 				}
 			}
+			// The config file has no copy of this key, so bypassing the
+			// keychain cannot recover.
+			return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, "")
 		}
 		return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
@@ -535,7 +538,8 @@ const keychainApprovalCommand = "asc auth status --validate"
 // WrapKeychainAccessError marks a macOS Keychain ACL failure with
 // ErrKeychainAccessDenied. A read that needed approval while prompts were off
 // gets ErrKeychainInteractionNotAllowed and names the way out: run
-// grantCommand once in Terminal, or set bypassEnv.
+// grantCommand once in Terminal, or set bypassEnv. An empty bypassEnv leaves
+// the bypass out, for a caller it cannot help.
 func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
 	switch {
 	case errors.Is(err, ErrKeychainAccessDenied):
@@ -543,6 +547,9 @@ func WrapKeychainAccessError(err error, grantCommand, bypassEnv string) error {
 	case isKeychainInteractionNotAllowedError(err):
 		if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
 			err = fmt.Errorf("%w: %w", ErrKeychainInteractionNotAllowed, err)
+		}
+		if bypassEnv == "" {
+			return fmt.Errorf("%w; run `%s` once in Terminal and choose \"Always Allow\"", err, grantCommand)
 		}
 		return fmt.Errorf("%w; run `%s` once in Terminal and choose \"Always Allow\", or set %s=1 to bypass the keychain", err, grantCommand, bypassEnv)
 	case isKeychainAccessDeniedError(err):

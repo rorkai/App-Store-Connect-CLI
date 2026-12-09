@@ -73,7 +73,7 @@ func TestRunJSONErrorForKeychainApprovalNamesWorkingRecoveries(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	d := shared.DefaultDeps()
 	d.Client = func() (*asc.Client, error) {
-		return nil, shared.UnreadableKeychainError(auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc auth status --validate", "ASC_BYPASS_KEYCHAIN"))
+		return nil, shared.UnreadableKeychainError(auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc auth status --validate", ""))
 	}
 	var stdout, stderr bytes.Buffer
 	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
@@ -95,7 +95,7 @@ func TestRunJSONErrorForKeychainApprovalNamesWorkingRecoveries(t *testing.T) {
 	}
 	// Bypassing the keychain cannot recover here: this failure is reported only
 	// after the config file had no copy of the key.
-	if !strings.Contains(hint, "asc auth status --validate") || !strings.Contains(hint, "ASC_PRIVATE_KEY_PATH") || strings.Contains(hint, "ASC_BYPASS_KEYCHAIN") || strings.Contains(hint, auth.APIKeysURL) {
+	if !strings.Contains(hint, "asc auth status --validate") || !strings.Contains(hint, "ASC_PRIVATE_KEY_PATH") || !strings.Contains(hint, "ASC_KEY_TYPE=individual") || strings.Contains(hint, "ASC_BYPASS_KEYCHAIN") || strings.Contains(hint, auth.APIKeysURL) {
 		t.Fatalf("hint = %q, want the approval command or environment credentials, not a keychain bypass or a new API key", hint)
 	}
 }
