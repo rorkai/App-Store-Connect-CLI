@@ -1593,6 +1593,51 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"subscriptions", "pricing", "availability", "available-territories", "--id", "DO_NOT_PRINT"},
 			want: []string{"--availability-id", "--subscription-id"},
 		},
+		{
+			name: "builds wait include",
+			args: []string{"builds", "wait", "--app", "123456789", "--latest", "--include", "DO_NOT_PRINT"},
+			want: []string{"asc builds info", "--include"},
+		},
+		{
+			name: "testflight review view build id",
+			args: []string{"testflight", "review", "view", "--build-id", "DO_NOT_PRINT"},
+			want: []string{"asc testflight review submissions list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewSubmission"},
+		},
+		{
+			name: "review submit submission",
+			args: []string{"review", "submit", "--submission", "DO_NOT_PRINT"},
+			want: []string{"asc review submissions-submit --id SUBMISSION_ID --confirm"},
+		},
+		{
+			name: "review attachments upload version id",
+			args: []string{"review", "attachments-upload", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"--review-detail REVIEW_DETAIL_ID", "asc review details-get --version-id VERSION_ID"},
+		},
+		{
+			name: "subscriptions versions list subscription group id",
+			args: []string{"subscriptions", "versions", "list", "--subscription-group-id", "DO_NOT_PRINT"},
+			want: []string{"--subscription-id SUBSCRIPTION_ID", "asc subscriptions groups versions list --group-id GROUP_ID"},
+		},
+		{
+			name: "subscriptions review screenshots create iap id",
+			args: []string{"subscriptions", "review", "screenshots", "create", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"--subscription-id SUBSCRIPTION_ID", "asc iap review-screenshots create --iap-id IAP_ID"},
+		},
+		{
+			name: "subscriptions groups versions localizations create if exists",
+			args: []string{"subscriptions", "groups", "versions", "localizations", "create", "--version-id", "VER_1", "--if-exists", "DO_NOT_PRINT"},
+			want: []string{"asc subscriptions groups versions localizations list --version-id VERSION_ID", "asc subscriptions groups versions localizations update --id LOCALIZATION_ID"},
+		},
+		{
+			name: "testflight testers view include",
+			args: []string{"testflight", "testers", "view", "--id", "TESTER_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
+		},
+		{
+			name: "pricing availability create availability",
+			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
+			want: []string{"--available", "asc pricing availability edit --app APP_ID"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

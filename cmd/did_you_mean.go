@@ -112,6 +112,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"localizations": {"asc localizations list --app APP_ID --type app-info"},
 		"categories":    {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
 		"category":      {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+		"availability":  {"asc pricing availability view --app APP_ID"},
 	},
 	"asc apps info relationships": {
 		"set": {"asc categories set --app APP_ID --primary CATEGORY_ID"},
@@ -183,6 +184,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
 	},
+	"asc iap pricing availability": {
+		"territories": {
+			"asc iap pricing availability view --iap-id IAP_ID",
+			"asc iap pricing availabilities available-territories --id AVAILABILITY_ID",
+		},
+	},
 	"asc localizations": {
 		"add": {"asc localizations create --version VERSION_ID --locale LOCALE"},
 	},
@@ -206,6 +213,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY",
 		},
 	},
+	"asc pricing availability": {
+		"list": {
+			"asc pricing availability view --app APP_ID",
+			"asc pricing availability territory-availabilities --app APP_ID",
+		},
+	},
 	"asc pricing schedule": {
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 	},
@@ -221,12 +234,13 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"items": {"asc review items list --submission SUBMISSION_ID"},
 	},
 	"asc screenshots": {
-		"add":  {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
-		"push": {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
-		"put":  {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
-		"get":  {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
-		"show": {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
-		"view": {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
+		"add":    {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
+		"create": {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65"},
+		"push":   {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
+		"put":    {"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65", "asc screenshots plan --app APP_ID --version VERSION"},
+		"get":    {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
+		"show":   {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
+		"view":   {"asc screenshots list --app APP_ID --version VERSION --locale LOCALE", "asc screenshots download --id SCREENSHOT_ID --output ./screenshot.png"},
 
 		"check": {"asc screenshots list --app APP_ID --version VERSION", "asc screenshots validate --path PATH --device-type IPHONE_65"},
 		"sets":  {"asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
@@ -244,6 +258,25 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"new":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 		"create-group": {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
 	},
+	"asc subscriptions offers": {
+		"list": {
+			"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID",
+		},
+		"get": {
+			"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID",
+		},
+	},
+	"asc subscriptions pricing": {
+		"view": {
+			"asc subscriptions pricing summary --app APP_ID",
+			"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID",
+		},
+	},
 	"asc subscriptions review": {
 		"submit": {
 			"asc review submissions-create --app APP_ID --platform IOS",
@@ -259,6 +292,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc subscriptions review screenshots": {
 		"upload": {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
 		"add":    {"asc subscriptions review screenshots create --subscription-id SUBSCRIPTION_ID --file FILE_PATH"},
+	},
+	"asc subscriptions versions images": {
+		"create": {"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH"},
 	},
 	"asc testflight": {
 		"upload":     {"asc publish testflight --app APP_ID --ipa IPA_PATH --group GROUP_NAME", "asc builds upload --app APP_ID --ipa IPA_PATH"},
@@ -290,8 +326,14 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"build":         {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
 		"relationships": {"asc versions links --version-id VERSION_ID --type RELATIONSHIP"},
 	},
+	"asc web": {
+		"account": {"asc web auth status", "asc web auth login --apple-id EMAIL"},
+	},
 	"asc web business": {
 		"status": {"asc web business agreements list --output json", "asc web business dsa status --output json"},
+	},
+	"asc web push-keys": {
+		"list": {"asc web sign-in-keys list --output json"},
 	},
 }
 
