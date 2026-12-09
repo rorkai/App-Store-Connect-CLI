@@ -313,7 +313,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"create": {"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME"},
 	},
 	"asc testflight review": {
-		"details": {"asc testflight review view --app APP_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewDetail"},
+		"details": {"asc testflight review view --app APP_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewSubmission"},
 	},
 	"asc users invites": {
 		"delete": {"asc users invites revoke --id INVITE_ID --confirm"},

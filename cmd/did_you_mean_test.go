@@ -56,7 +56,7 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 			wantStderr: "Error: unknown command `asc testflight review details`\n" +
 				"Try:\n" +
 				"  asc testflight review view --app APP_ID\n" +
-				"  asc builds info --build-id BUILD_ID --include betaAppReviewDetail\n" +
+				"  asc builds info --build-id BUILD_ID --include betaAppReviewSubmission\n" +
 				"For help:\n" +
 				"  asc testflight review --help\n",
 		},
