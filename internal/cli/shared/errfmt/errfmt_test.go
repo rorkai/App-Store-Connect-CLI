@@ -9,6 +9,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -20,6 +21,18 @@ func TestClassify_MissingAuth(t *testing.T) {
 	ce := Classify(err)
 	if ce.Hint == "" {
 		t.Fatalf("expected hint, got empty")
+	}
+}
+
+func TestKeychainApprovalNeededDoesNotSuggestCreatingAnAPIKey(t *testing.T) {
+	err := shared.UnreadableKeychainError(fmt.Errorf("%w; run `asc auth status --validate` once in Terminal and choose \"Always Allow\"", auth.ErrKeychainInteractionNotAllowed))
+
+	if stderr := FormatStderr(err); strings.Contains(stderr, auth.APIKeysURL) || !strings.Contains(stderr, "asc auth status --validate") {
+		t.Fatalf("stderr = %q, want the approval command and no advice to create an API key", stderr)
+	}
+	jsonHint := JSONRecoveryHint("asc apps list", err)
+	if strings.Contains(jsonHint, auth.APIKeysURL) || !strings.Contains(jsonHint, "asc auth status --validate") {
+		t.Fatalf("JSON hint = %q, want the approval command and no advice to create an API key", jsonHint)
 	}
 }
 

@@ -1408,6 +1408,29 @@ func TestResolveCredentials_DefaultSelectionErrorFallsBackToEnv(t *testing.T) {
 	}
 }
 
+func TestResolveCredentials_KeychainNeedingApprovalIsADependencyFailure(t *testing.T) {
+	for _, name := range []string{"ASC_BYPASS_KEYCHAIN", "ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY_B64", "ASC_PRIVATE_KEY"} {
+		t.Setenv(name, "")
+	}
+	previousProfile := selectedProfile
+	selectedProfile = ""
+	t.Cleanup(func() { selectedProfile = previousProfile })
+
+	previous := getCredentialsWithSourceFn
+	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
+		return nil, "", fmt.Errorf("%w; run `asc auth status --validate` once in Terminal", auth.ErrKeychainInteractionNotAllowed)
+	}
+	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
+
+	_, err := resolveCredentials()
+	if !errors.Is(err, ErrMissingAuth) || !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		t.Fatalf("resolveCredentials() error = %v, want missing auth wrapping the keychain approval error", err)
+	}
+	if diagnostic, ok := DiagnosticFromError(err); !ok || diagnostic.Code != DiagnosticDependencyFailed {
+		t.Fatalf("diagnostic = %+v (found %t), want %q", diagnostic, ok, DiagnosticDependencyFailed)
+	}
+}
+
 func TestResolveCredentials_PartialEnvIDsDifferingFromStoredWarn(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
 	t.Setenv("ASC_PROFILE", "")
