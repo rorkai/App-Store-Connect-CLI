@@ -647,6 +647,29 @@ func runTasks(tasks []sectionTask, limit int) error {
 }
 
 func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID string, platform string, includes includeSet, resp *dashboardResponse) error {
+	buildsCtx, cancelBuilds := context.WithCancel(ctx)
+	defer cancelBuilds()
+
+	var (
+		activeFirstWg   sync.WaitGroup
+		activeFirstResp *asc.BuildsResponse
+		activeFirstErr  error
+	)
+	if includes.testflight {
+		activeBuildOpts := []asc.BuildsOption{
+			asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
+			asc.Limit[asc.BuildsOption](50),
+			asc.WithBuildsInclude([]string{"preReleaseVersion"}),
+		}
+		if platform != "" {
+			activeBuildOpts = append(activeBuildOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
+		}
+		activeFirstWg.Go(func() {
+			activeFirstResp, activeFirstErr = client.GetBuilds(buildsCtx, appID, activeBuildOpts...)
+		})
+	}
+	defer activeFirstWg.Wait()
+
 	buildIncludes := []string{"preReleaseVersion"}
 	if includes.testflight {
 		buildIncludes = append(buildIncludes, "buildBetaDetail")
@@ -659,8 +682,9 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	if platform != "" {
 		buildOpts = append(buildOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
 	}
-	buildsResp, err := client.GetBuilds(ctx, appID, buildOpts...)
+	buildsResp, err := client.GetBuilds(buildsCtx, appID, buildOpts...)
 	if err != nil {
+		cancelBuilds()
 		return err
 	}
 
@@ -679,8 +703,11 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 			}
 			buildsByID[latest.ID] = latestContext
 		}
-		if latestContext.Version == "" || latestContext.Platform == "" {
-			preRelease, preErr := client.GetBuildPreReleaseVersion(ctx, latest.ID)
+	}
+
+	if !includes.testflight {
+		if latest != nil && (latestContext.Version == "" || latestContext.Platform == "") {
+			preRelease, preErr := client.GetBuildPreReleaseVersion(buildsCtx, latest.ID)
 			if preErr != nil {
 				if !asc.IsNotFound(preErr) {
 					return preErr
@@ -690,35 +717,55 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 				latestContext.Platform = string(preRelease.Data.Attributes.Platform)
 			}
 		}
-	}
-
-	if includes.builds {
-		section := &buildsSection{}
-		if latest != nil {
-			entry := &latestBuild{
-				ID:                 latest.ID,
-				Version:            latestContext.Version,
-				BuildNumber:        latest.Attributes.Version,
-				ProcessingState:    latest.Attributes.ProcessingState,
-				appStoreRestricted: strings.EqualFold(strings.TrimSpace(string(latest.Attributes.BuildAudienceType)), string(asc.BuildAudienceTypeInternalOnly)),
-				Expired:            optionalBuildExpired(latest.Attributes),
-				UploadedDate:       latest.Attributes.UploadedDate,
-				Platform:           latestContext.Platform,
-			}
-			section.Latest = entry
-		}
-		resp.Builds = section
-	}
-
-	if !includes.testflight {
+		setStatusBuildsSection(includes, latest, latestContext, resp)
 		return nil
 	}
 
 	section := &testFlightSection{latestBuild: latestContext}
 	if len(buildsResp.Data) == 0 {
+		cancelBuilds()
+		setStatusBuildsSection(includes, latest, latestContext, resp)
 		resp.TestFlight = section
 		return nil
 	}
+
+	var (
+		wave2Wg           sync.WaitGroup
+		preRelease        *asc.PreReleaseVersionResponse
+		preErr            error
+		reviewSubmissions *asc.BetaAppReviewSubmissionsResponse
+		reviewErr         error
+	)
+	if latest != nil && (latestContext.Version == "" || latestContext.Platform == "") {
+		wave2Wg.Go(func() {
+			preRelease, preErr = client.GetBuildPreReleaseVersion(buildsCtx, latest.ID)
+			if preErr != nil && !asc.IsNotFound(preErr) {
+				cancelBuilds()
+			}
+		})
+	}
+	wave2Wg.Go(func() {
+		reviewSubmissions, reviewErr = fetchBetaReviewSubmissionsForStatus(buildsCtx, client, appID, buildsResp, buildsByID, &activeFirstWg, &activeFirstResp, &activeFirstErr)
+		if reviewErr != nil {
+			cancelBuilds()
+		}
+	})
+	wave2Wg.Wait()
+
+	if asc.IsNotFound(preErr) {
+		preErr = nil
+	} else if preErr == nil && preRelease != nil && latestContext != nil {
+		latestContext.Version = preRelease.Data.Attributes.Version
+		latestContext.Platform = string(preRelease.Data.Attributes.Platform)
+		// The review fetch ran beside this lookup and may have swapped in the
+		// active-review copy of the build while this one was still incomplete.
+		buildsByID[latest.ID] = latestContext
+	}
+	if err := rootCause(preErr, reviewErr); err != nil {
+		return err
+	}
+
+	setStatusBuildsSection(includes, latest, latestContext, resp)
 
 	betaStatesByBuild := buildBetaStatesByBuildID(buildsResp)
 
@@ -737,10 +784,6 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		}
 	}
 
-	reviewSubmissions, err := fetchBetaReviewSubmissionsForStatus(ctx, client, appID, platform, buildsResp, buildsByID)
-	if err != nil {
-		return err
-	}
 	reviewBuildsBySubmissionID := make(map[string]*betaReviewBuildStatus, len(reviewSubmissions.Data))
 	missingActiveBuilds := make([]asc.Resource[asc.BetaAppReviewSubmissionAttributes], 0)
 	attemptedBuildFallbacks := make(map[string]struct{}, maxBetaReviewBuildPrefetches)
@@ -757,13 +800,22 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	// active contexts, then reserve one final fallback for the selected submission.
 	// This caps resolution at six contexts and at most twelve related API requests.
 	sortBetaReviewSubmissionsLatestFirst(missingActiveBuilds)
-	for index, submission := range missingActiveBuilds {
-		if index >= maxBetaReviewBuildPrefetches {
-			break
+	prefetchCount := min(len(missingActiveBuilds), maxBetaReviewBuildPrefetches)
+	if prefetchCount > 0 {
+		resolvedPrefetches := make([]*betaReviewBuildStatus, prefetchCount)
+		var prefetchWg sync.WaitGroup
+		for index := range prefetchCount {
+			submission := missingActiveBuilds[index]
+			attemptedBuildFallbacks[submission.ID] = struct{}{}
+			prefetchWg.Go(func() {
+				resolvedPrefetches[index] = fetchBetaReviewBuildContext(buildsCtx, client, submission, buildsByID)
+			})
 		}
-		attemptedBuildFallbacks[submission.ID] = struct{}{}
-		if reviewBuild := resolveBetaReviewBuildContext(ctx, client, submission, buildsByID); reviewBuild != nil {
-			reviewBuildsBySubmissionID[submission.ID] = reviewBuild
+		prefetchWg.Wait()
+		for index := range prefetchCount {
+			if merged := mergeResolvedBetaReviewBuild(buildsByID, resolvedPrefetches[index]); merged != nil {
+				reviewBuildsBySubmissionID[missingActiveBuilds[index].ID] = merged
+			}
 		}
 	}
 
@@ -772,8 +824,8 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		reviewBuild := reviewBuildsBySubmissionID[latestReviewSubmission.ID]
 		_, fallbackAttempted := attemptedBuildFallbacks[latestReviewSubmission.ID]
 		if betaReviewBuildContextIncomplete(reviewBuild) && !fallbackAttempted {
-			if resolvedBuild := resolveBetaReviewBuildContext(ctx, client, *latestReviewSubmission, buildsByID); resolvedBuild != nil {
-				reviewBuildsBySubmissionID[latestReviewSubmission.ID] = resolvedBuild
+			if resolvedBuild := fetchBetaReviewBuildContext(buildsCtx, client, *latestReviewSubmission, buildsByID); resolvedBuild != nil {
+				reviewBuildsBySubmissionID[latestReviewSubmission.ID] = mergeResolvedBetaReviewBuild(buildsByID, resolvedBuild)
 			}
 			latestReviewSubmission = selectBetaReviewSubmissionForLatestBuild(reviewSubmissions.Data, latestContext, buildsByID, reviewBuildsBySubmissionID)
 			reviewBuild = reviewBuildsBySubmissionID[latestReviewSubmission.ID]
@@ -794,28 +846,176 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	return nil
 }
 
+func setStatusBuildsSection(includes includeSet, latest *asc.Resource[asc.BuildAttributes], latestContext *betaReviewBuildStatus, resp *dashboardResponse) {
+	if !includes.builds {
+		return
+	}
+	section := &buildsSection{}
+	if latest != nil {
+		section.Latest = &latestBuild{
+			ID:                 latest.ID,
+			Version:            latestContext.Version,
+			BuildNumber:        latest.Attributes.Version,
+			ProcessingState:    latest.Attributes.ProcessingState,
+			appStoreRestricted: strings.EqualFold(strings.TrimSpace(string(latest.Attributes.BuildAudienceType)), string(asc.BuildAudienceTypeInternalOnly)),
+			Expired:            optionalBuildExpired(latest.Attributes),
+			UploadedDate:       latest.Attributes.UploadedDate,
+			Platform:           latestContext.Platform,
+		}
+	}
+	resp.Builds = section
+}
+
+func fetchAllBetaAppReviewSubmissions(ctx context.Context, client *asc.Client, buildIDs []string) ([]asc.Resource[asc.BetaAppReviewSubmissionAttributes], error) {
+	firstPage, err := client.GetBetaAppReviewSubmissions(
+		ctx,
+		asc.WithBetaAppReviewSubmissionsBuildIDs(buildIDs),
+		asc.WithBetaAppReviewSubmissionsIncludeBuild(),
+		asc.Limit[asc.BetaAppReviewSubmissionsOption](200),
+	)
+	if err != nil {
+		return nil, err
+	}
+	paginated, err := asc.PaginateAll(ctx, firstPage, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetBetaAppReviewSubmissions(pageCtx, asc.NextURL[asc.BetaAppReviewSubmissionsOption](nextURL))
+	})
+	if err != nil {
+		return nil, err
+	}
+	all, ok := paginated.(*asc.BetaAppReviewSubmissionsResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected beta review submissions response type %T", paginated)
+	}
+	return all.Data, nil
+}
+
+// rootCause picks the error to report from requests that ran together. A
+// failing request cancels the others, so the first error, in order, that is
+// not a cancellation is the failure; when every error is a cancellation the
+// caller canceled, and the first one is returned.
+func rootCause(errs ...error) error {
+	var canceled error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
+			return err
+		}
+		if canceled == nil {
+			canceled = err
+		}
+	}
+	return canceled
+}
+
 func fetchBetaReviewSubmissionsForStatus(
 	ctx context.Context,
 	client *asc.Client,
 	appID string,
-	platform string,
 	latestBuilds *asc.BuildsResponse,
 	buildsByID map[string]*betaReviewBuildStatus,
+	activeFirstWg *sync.WaitGroup,
+	activeFirstResp **asc.BuildsResponse,
+	activeFirstErr *error,
 ) (*asc.BetaAppReviewSubmissionsResponse, error) {
-	result := &asc.BetaAppReviewSubmissionsResponse{}
-	seenSubmissions := make(map[string]struct{})
-	appendSubmissions := func(firstPage *asc.BetaAppReviewSubmissionsResponse) error {
-		paginated, err := asc.PaginateAll(ctx, firstPage, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-			return client.GetBetaAppReviewSubmissions(pageCtx, asc.NextURL[asc.BetaAppReviewSubmissionsOption](nextURL))
+	fetchCtx, cancelFetch := context.WithCancel(ctx)
+	defer cancelFetch()
+
+	latestBuildIDs := make(map[string]struct{}, len(latestBuilds.Data))
+	buildIDs := make([]string, 0, len(latestBuilds.Data))
+	for _, build := range latestBuilds.Data {
+		latestBuildIDs[build.ID] = struct{}{}
+		buildIDs = append(buildIDs, build.ID)
+	}
+
+	type pageSubmissionsResult struct {
+		submissions []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+		err         error
+	}
+
+	var (
+		wg            sync.WaitGroup
+		latestSubs    []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+		latestSubsErr error
+		activeErr     error
+		activePages   []*asc.BuildsResponse
+		olderPages    []*pageSubmissionsResult
+	)
+
+	if len(buildIDs) > 0 {
+		wg.Go(func() {
+			latestSubs, latestSubsErr = fetchAllBetaAppReviewSubmissions(fetchCtx, client, buildIDs)
+			if latestSubsErr != nil {
+				cancelFetch()
+			}
+		})
+	}
+
+	wg.Go(func() {
+		activeFirstWg.Wait()
+		if *activeFirstErr != nil {
+			activeErr = *activeFirstErr
+			cancelFetch()
+			return
+		}
+		err := asc.PaginateEach(fetchCtx, *activeFirstResp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			return client.GetBuilds(pageCtx, appID, asc.NextURL[asc.BuildsOption](nextURL))
+		}, func(page asc.PaginatedResponse) error {
+			buildPage, ok := page.(*asc.BuildsResponse)
+			if !ok {
+				return fmt.Errorf("unexpected active beta review builds response type %T", page)
+			}
+			activePages = append(activePages, buildPage)
+
+			olderActiveBuildIDs := make([]string, 0, len(buildPage.Data))
+			for _, build := range buildPage.Data {
+				if _, alreadyQueried := latestBuildIDs[build.ID]; !alreadyQueried {
+					olderActiveBuildIDs = append(olderActiveBuildIDs, build.ID)
+				}
+			}
+			if len(olderActiveBuildIDs) == 0 {
+				return nil
+			}
+
+			slot := &pageSubmissionsResult{}
+			olderPages = append(olderPages, slot)
+			wg.Go(func() {
+				slot.submissions, slot.err = fetchAllBetaAppReviewSubmissions(fetchCtx, client, olderActiveBuildIDs)
+				if slot.err != nil {
+					cancelFetch()
+				}
+			})
+			return nil
 		})
 		if err != nil {
-			return err
+			activeErr = err
+			cancelFetch()
 		}
-		all, ok := paginated.(*asc.BetaAppReviewSubmissionsResponse)
-		if !ok {
-			return fmt.Errorf("unexpected beta review submissions response type %T", paginated)
+	})
+
+	wg.Wait()
+
+	fetchErrs := []error{latestSubsErr, activeErr}
+	for _, slot := range olderPages {
+		fetchErrs = append(fetchErrs, slot.err)
+	}
+	if err := rootCause(fetchErrs...); err != nil {
+		return nil, err
+	}
+
+	for _, buildPage := range activePages {
+		for buildID, buildContext := range buildReviewContexts(buildPage) {
+			if existing := buildsByID[buildID]; existing == nil || betaReviewBuildContextIncomplete(existing) {
+				buildsByID[buildID] = buildContext
+			}
 		}
-		for _, submission := range all.Data {
+	}
+
+	result := &asc.BetaAppReviewSubmissionsResponse{}
+	seenSubmissions := make(map[string]struct{})
+	appendSubmissions := func(submissions []asc.Resource[asc.BetaAppReviewSubmissionAttributes]) {
+		for _, submission := range submissions {
 			if submission.ID != "" {
 				if _, exists := seenSubmissions[submission.ID]; exists {
 					continue
@@ -824,79 +1024,10 @@ func fetchBetaReviewSubmissionsForStatus(
 			}
 			result.Data = append(result.Data, submission)
 		}
-		return nil
 	}
-
-	latestBuildIDs := make(map[string]struct{}, len(latestBuilds.Data))
-	buildIDs := make([]string, 0, len(latestBuilds.Data))
-	for _, build := range latestBuilds.Data {
-		latestBuildIDs[build.ID] = struct{}{}
-		buildIDs = append(buildIDs, build.ID)
-	}
-	if len(buildIDs) > 0 {
-		firstPage, err := client.GetBetaAppReviewSubmissions(
-			ctx,
-			asc.WithBetaAppReviewSubmissionsBuildIDs(buildIDs),
-			asc.WithBetaAppReviewSubmissionsIncludeBuild(),
-			asc.Limit[asc.BetaAppReviewSubmissionsOption](200),
-		)
-		if err != nil {
-			return nil, err
-		}
-		if err := appendSubmissions(firstPage); err != nil {
-			return nil, err
-		}
-	}
-
-	activeBuildOpts := []asc.BuildsOption{
-		asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
-		asc.Limit[asc.BuildsOption](50),
-		asc.WithBuildsInclude([]string{"preReleaseVersion"}),
-	}
-	if platform != "" {
-		activeBuildOpts = append(activeBuildOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
-	}
-	activeBuilds, err := client.GetBuilds(ctx, appID, activeBuildOpts...)
-	if err != nil {
-		return nil, err
-	}
-
-	err = asc.PaginateEach(ctx, activeBuilds, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return client.GetBuilds(pageCtx, appID, asc.NextURL[asc.BuildsOption](nextURL))
-	}, func(page asc.PaginatedResponse) error {
-		buildPage, ok := page.(*asc.BuildsResponse)
-		if !ok {
-			return fmt.Errorf("unexpected active beta review builds response type %T", page)
-		}
-		for buildID, buildContext := range buildReviewContexts(buildPage) {
-			if existing := buildsByID[buildID]; existing == nil || betaReviewBuildContextIncomplete(existing) {
-				buildsByID[buildID] = buildContext
-			}
-		}
-
-		olderActiveBuildIDs := make([]string, 0, len(buildPage.Data))
-		for _, build := range buildPage.Data {
-			if _, alreadyQueried := latestBuildIDs[build.ID]; !alreadyQueried {
-				olderActiveBuildIDs = append(olderActiveBuildIDs, build.ID)
-			}
-		}
-		if len(olderActiveBuildIDs) == 0 {
-			return nil
-		}
-
-		firstPage, err := client.GetBetaAppReviewSubmissions(
-			ctx,
-			asc.WithBetaAppReviewSubmissionsBuildIDs(olderActiveBuildIDs),
-			asc.WithBetaAppReviewSubmissionsIncludeBuild(),
-			asc.Limit[asc.BetaAppReviewSubmissionsOption](200),
-		)
-		if err != nil {
-			return err
-		}
-		return appendSubmissions(firstPage)
-	})
-	if err != nil {
-		return nil, err
+	appendSubmissions(latestSubs)
+	for _, slot := range olderPages {
+		appendSubmissions(slot.submissions)
 	}
 
 	return result, nil
@@ -1014,22 +1145,27 @@ func reviewBuildForSubmission(submission asc.Resource[asc.BetaAppReviewSubmissio
 	return &betaReviewBuildStatus{ID: buildID}
 }
 
-func resolveBetaReviewBuildContext(
+func fetchBetaReviewBuildContext(
 	ctx context.Context,
 	client *asc.Client,
 	submission asc.Resource[asc.BetaAppReviewSubmissionAttributes],
 	buildsByID map[string]*betaReviewBuildStatus,
 ) *betaReviewBuildStatus {
-	reviewBuild := reviewBuildForSubmission(submission, buildsByID)
+	var reviewBuild *betaReviewBuildStatus
+	if existing := reviewBuildForSubmission(submission, buildsByID); existing != nil {
+		copyBuild := *existing
+		reviewBuild = &copyBuild
+	}
 	if reviewBuild == nil || reviewBuild.BuildNumber == "" {
 		relatedBuild, err := client.GetBetaAppReviewSubmissionBuild(ctx, submission.ID)
 		if err != nil || relatedBuild == nil || strings.TrimSpace(relatedBuild.Data.ID) == "" {
 			return reviewBuild
 		}
-		reviewBuild = buildsByID[relatedBuild.Data.ID]
-		if reviewBuild == nil {
+		if existing := buildsByID[relatedBuild.Data.ID]; existing != nil {
+			copyBuild := *existing
+			reviewBuild = &copyBuild
+		} else {
 			reviewBuild = &betaReviewBuildStatus{ID: relatedBuild.Data.ID}
-			buildsByID[relatedBuild.Data.ID] = reviewBuild
 		}
 		if reviewBuild.BuildNumber == "" {
 			reviewBuild.BuildNumber = relatedBuild.Data.Attributes.Version
@@ -1043,6 +1179,27 @@ func resolveBetaReviewBuildContext(
 		}
 	}
 	return reviewBuild
+}
+
+func mergeResolvedBetaReviewBuild(buildsByID map[string]*betaReviewBuildStatus, resolved *betaReviewBuildStatus) *betaReviewBuildStatus {
+	if resolved == nil || strings.TrimSpace(resolved.ID) == "" {
+		return resolved
+	}
+	existing := buildsByID[resolved.ID]
+	if existing == nil {
+		buildsByID[resolved.ID] = resolved
+		return resolved
+	}
+	if existing.BuildNumber == "" {
+		existing.BuildNumber = resolved.BuildNumber
+	}
+	if existing.Version == "" {
+		existing.Version = resolved.Version
+	}
+	if existing.Platform == "" {
+		existing.Platform = resolved.Platform
+	}
+	return existing
 }
 
 func betaReviewBuildContextIncomplete(build *betaReviewBuildStatus) bool {
