@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -63,6 +64,39 @@ func TestRunOptInJSONError(t *testing.T) {
 				t.Fatalf("unexpected error envelope: %s", stderr.String())
 			}
 		})
+	}
+}
+
+func TestRunJSONErrorForKeychainApprovalNamesWorkingRecoveries(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	d := shared.DefaultDeps()
+	d.Client = func() (*asc.Client, error) {
+		return nil, shared.UnreadableKeychainError(auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc auth status --validate", "ASC_BYPASS_KEYCHAIN"))
+	}
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+
+	exit := RunWithDeps([]string{"--error-format=json", "apps", "list"}, "test-version", d)
+
+	var envelope struct {
+		Error struct {
+			Type string `json:"type"`
+			Hint string `json:"hint"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("stderr must be one JSON error: %v, got %q", err, stderr.String())
+	}
+	hint := envelope.Error.Hint
+	if exit != ExitAuth || envelope.Error.Type != "dependency_failed" {
+		t.Fatalf("exit = %d, type = %q, want %d and dependency_failed", exit, envelope.Error.Type, ExitAuth)
+	}
+	// Bypassing the keychain cannot recover here: this failure is reported only
+	// after the config file had no copy of the key.
+	if !strings.Contains(hint, "asc auth status --validate") || !strings.Contains(hint, "ASC_PRIVATE_KEY_PATH") || strings.Contains(hint, "ASC_BYPASS_KEYCHAIN") || strings.Contains(hint, auth.APIKeysURL) {
+		t.Fatalf("hint = %q, want the approval command or environment credentials, not a keychain bypass or a new API key", hint)
 	}
 }
 

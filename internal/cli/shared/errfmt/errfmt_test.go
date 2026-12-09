@@ -25,14 +25,10 @@ func TestClassify_MissingAuth(t *testing.T) {
 }
 
 func TestKeychainApprovalNeededDoesNotSuggestCreatingAnAPIKey(t *testing.T) {
-	err := shared.UnreadableKeychainError(fmt.Errorf("%w; run `asc auth status --validate` once in Terminal and choose \"Always Allow\"", auth.ErrKeychainInteractionNotAllowed))
+	err := shared.UnreadableKeychainError(auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc auth status --validate", "ASC_BYPASS_KEYCHAIN"))
 
 	if stderr := FormatStderr(err); strings.Contains(stderr, auth.APIKeysURL) || !strings.Contains(stderr, "asc auth status --validate") {
 		t.Fatalf("stderr = %q, want the approval command and no advice to create an API key", stderr)
-	}
-	jsonHint := JSONRecoveryHint("asc apps list", err)
-	if strings.Contains(jsonHint, auth.APIKeysURL) || !strings.Contains(jsonHint, "asc auth status --validate") {
-		t.Fatalf("JSON hint = %q, want the approval command and no advice to create an API key", jsonHint)
 	}
 }
 
