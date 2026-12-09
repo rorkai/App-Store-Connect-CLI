@@ -782,3 +782,38 @@ func TestFormatDateWithRelative(t *testing.T) {
 		t.Fatalf("unexpected relative time output %q", got)
 	}
 }
+
+func TestExtractIncludedBetaAppReviewSubmissions(t *testing.T) {
+	var builds asc.BuildsResponse
+	if err := json.Unmarshal([]byte(`{
+		"data":[
+			{"type":"builds","id":"build-resolved","relationships":{"betaAppReviewSubmission":{"data":{"type":"betaAppReviewSubmissions","id":"sub-1"}}}},
+			{"type":"builds","id":"build-null","relationships":{"betaAppReviewSubmission":{"data":null}}},
+			{"type":"builds","id":"build-missing-include","relationships":{"betaAppReviewSubmission":{"data":{"type":"betaAppReviewSubmissions","id":"sub-missing"}}}},
+			{"type":"builds","id":"build-links-only","relationships":{"betaAppReviewSubmission":{"links":{"related":"https://example.test/sub"}}}},
+			{"type":"builds","id":"build-omitted-rel","relationships":{}}
+		],
+		"included":[
+			{"type":"betaAppReviewSubmissions","id":"sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-08-09T03:00:00Z"}}
+		]
+	}`), &builds); err != nil {
+		t.Fatalf("unmarshal builds: %v", err)
+	}
+
+	got := extractIncludedBetaAppReviewSubmissions(&builds)
+	if len(got.submissions) != 1 || got.submissions[0].ID != "sub-1" {
+		t.Fatalf("submissions = %+v, want [sub-1]", got.submissions)
+	}
+	if got.buildIDBySubmissionID["sub-1"] != "build-resolved" {
+		t.Fatalf("buildIDBySubmissionID[sub-1] = %q, want build-resolved", got.buildIDBySubmissionID["sub-1"])
+	}
+	wantUnresolved := []string{"build-missing-include", "build-links-only", "build-omitted-rel"}
+	if len(got.unresolvedBuildIDs) != len(wantUnresolved) {
+		t.Fatalf("unresolvedBuildIDs = %v, want %v", got.unresolvedBuildIDs, wantUnresolved)
+	}
+	for i, want := range wantUnresolved {
+		if got.unresolvedBuildIDs[i] != want {
+			t.Fatalf("unresolvedBuildIDs = %v, want %v", got.unresolvedBuildIDs, wantUnresolved)
+		}
+	}
+}

@@ -17,7 +17,7 @@ func installStatusBuildStateTransport(t *testing.T) *asctest.Registry {
 	t.Helper()
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("6748252780", "", true), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{
 				"type":"builds",
@@ -56,7 +56,7 @@ func installStatusBuildStateTransport(t *testing.T) *asctest.Registry {
 		"links":{"next":""}
 	}`))
 	reg.Register(asctest.GET("/v1/betaAppReviewSubmissions", "filter[build]=build-2,build-1", "include=build", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", ""), asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
 	return reg
 }
 

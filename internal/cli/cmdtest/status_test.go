@@ -16,6 +16,48 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
+func statusBuildsRequest(appID, platform string, includeTestFlight bool) asctest.Matcher {
+	query := []string{
+		"filter[app]=" + appID,
+		"fields[preReleaseVersions]=version,platform",
+		"limit=50",
+		"sort=-uploadedDate",
+	}
+	if includeTestFlight {
+		query = append(query,
+			"include=preReleaseVersion,buildBetaDetail,betaAppReviewSubmission",
+			"fields[builds]=version,uploadedDate,expired,processingState,buildAudienceType,preReleaseVersion,buildBetaDetail,betaAppReviewSubmission",
+			"fields[buildBetaDetails]=internalBuildState,externalBuildState",
+			"fields[betaAppReviewSubmissions]=betaReviewState,submittedDate",
+		)
+	} else {
+		query = append(query,
+			"include=preReleaseVersion",
+			"fields[builds]=version,uploadedDate,expired,processingState,buildAudienceType,preReleaseVersion",
+		)
+	}
+	if platform != "" {
+		query = append(query, "filter[preReleaseVersion.platform]="+platform)
+	}
+	return asctest.GET("/v1/builds", query...)
+}
+
+func statusActiveBetaReviewBuildsRequest(appID, platform string) asctest.Matcher {
+	query := []string{
+		"filter[app]=" + appID,
+		"filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW",
+		"include=preReleaseVersion,betaAppReviewSubmission",
+		"fields[builds]=version,preReleaseVersion,betaAppReviewSubmission",
+		"fields[preReleaseVersions]=version,platform",
+		"fields[betaAppReviewSubmissions]=betaReviewState,submittedDate",
+		"limit=50",
+	}
+	if platform != "" {
+		query = append(query, "filter[preReleaseVersion.platform]="+platform)
+	}
+	return asctest.GET("/v1/builds", query...)
+}
+
 func TestStatusUsageErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
@@ -72,7 +114,7 @@ func TestStatusDefaultJSONIncludesAllSections(t *testing.T) {
 		],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "", true), asctest.JSON(http.StatusOK, `{
 		"data": [
 			{
 				"type":"builds",
@@ -107,7 +149,7 @@ func TestStatusDefaultJSONIncludesAllSections(t *testing.T) {
 		],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("app-1", ""), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-2",
@@ -222,7 +264,7 @@ func TestStatusCorrelatesOlderBetaReviewSubmissionWithItsActualBuild(t *testing.
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{
 				"type":"builds",
@@ -251,7 +293,7 @@ func TestStatusCorrelatesOlderBetaReviewSubmissionWithItsActualBuild(t *testing.
 		}],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{
 				"type":"builds",
@@ -346,7 +388,7 @@ func TestStatusResolvesMissingActiveBetaReviewBuildBeforeSelection(t *testing.T)
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{
 				"type":"builds",
@@ -380,7 +422,7 @@ func TestStatusResolvesMissingActiveBetaReviewBuildBeforeSelection(t *testing.T)
 		],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
 		"data":[
 			{
 				"type":"builds",
@@ -472,7 +514,7 @@ func TestStatusResolvesSelectedActiveBetaReviewBeyondPrefetchCap(t *testing.T) {
 	}
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-326",
@@ -483,7 +525,7 @@ func TestStatusResolvesSelectedActiveBetaReviewBeyondPrefetchCap(t *testing.T) {
 		"links":{"next":""}
 	}`))
 	reg.Register(asctest.GET("/v1/betaAppReviewSubmissions", "filter[build]=build-326", "include=build", "limit=200"), asctest.JSON(http.StatusOK, string(reviewResponse)))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-326",
@@ -566,7 +608,7 @@ func TestStatusEnrichesLinkedActiveReviewBuildOutsideSnapshot(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-326",
@@ -585,7 +627,7 @@ func TestStatusEnrichesLinkedActiveReviewBuildOutsideSnapshot(t *testing.T) {
 		}],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-326",
@@ -674,9 +716,9 @@ func TestStatusFindsActiveBetaReviewBeyondFiftyBuildSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal builds response: %v", err)
 	}
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, string(body)))
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, string(body)))
 	reg.Register(asctest.GET("/v1/betaAppReviewSubmissions", "filter[build]="+strings.Join(snapshotBuildIDs, ","), "include=build", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=6748252780", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "filter[preReleaseVersion.platform]=IOS", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-376",
@@ -777,7 +819,7 @@ func TestStatusPlatformFiltersPlatformScopedSections(t *testing.T) {
 		],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[preReleaseVersion.platform]=MAC_OS", "include=preReleaseVersion", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "MAC_OS", false), asctest.JSON(http.StatusOK, `{
 		"data":[{"type":"builds","id":"build-mac","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],
 		"links":{"next":""}
 	}`))
@@ -812,7 +854,7 @@ func TestStatusPlatformFiltersPlatformScopedSections(t *testing.T) {
 		],
 		"links":{"next":""}
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[preReleaseVersion.platform]=MAC_OS", "include=preReleaseVersion", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "MAC_OS", false), asctest.JSON(http.StatusOK, `{
 		"data":[{"type":"builds","id":"build-mac","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],
 		"links":{"next":""}
 	}`))
@@ -1182,7 +1224,7 @@ func TestStatusIncludeBuildsOnlyFiltersSections(t *testing.T) {
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "include=preReleaseVersion", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "", false), asctest.JSON(http.StatusOK, `{
 		"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],
 		"links":{"next":""}
 	}`))
@@ -1226,7 +1268,7 @@ func TestStatusTableOutput(t *testing.T) {
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "include=preReleaseVersion", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "", false), asctest.JSON(http.StatusOK, `{
 		"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],
 		"links":{"next":""}
 	}`))
@@ -1338,7 +1380,7 @@ func TestStatusTestFlightReadsStatesFromIncludedBuildBetaDetail(t *testing.T) {
 	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=app-1", "limit=200"), asctest.JSON(http.StatusOK, `{
 		"data": [{"type":"apps","id":"app-1","attributes":{"name":"My App","bundleId":"app-1"}}]
 	}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "include=preReleaseVersion,buildBetaDetail", "limit=50", "sort=-uploadedDate"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusBuildsRequest("app-1", "", true), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-2",
@@ -1355,7 +1397,7 @@ func TestStatusTestFlightReadsStatesFromIncludedBuildBetaDetail(t *testing.T) {
 		"links":{"next":""}
 	}`))
 	reg.Register(asctest.GET("/v1/betaAppReviewSubmissions", "filter[build]=build-2", "include=build", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[],"links":{"next":""}}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW", "include=preReleaseVersion", "limit=50"), asctest.JSON(http.StatusOK, `{
+	reg.Register(statusActiveBetaReviewBuildsRequest("app-1", ""), asctest.JSON(http.StatusOK, `{
 		"data":[{
 			"type":"builds",
 			"id":"build-2",
@@ -1474,5 +1516,98 @@ func TestStatusAppFetchErrorCancelsSectionRequests(t *testing.T) {
 	}
 	if res.stdout != "" || res.stderr != "" {
 		t.Errorf("expected no output, got stdout=%q stderr=%q", res.stdout, res.stderr)
+	}
+}
+
+func TestStatusResolvesIncludedBetaReviewSubmissionsWithoutSubmissionsFetch(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(statusBuildsRequest("6748252780", "IOS", true), asctest.JSON(http.StatusOK, `{
+		"data":[
+			{
+				"type":"builds",
+				"id":"build-326",
+				"attributes":{"version":"326","uploadedDate":"2026-08-10T02:00:00Z","processingState":"VALID","expired":false},
+				"relationships":{
+					"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1.2.3-ios"}},
+					"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-326"}},
+					"betaAppReviewSubmission":{"data":null}
+				}
+			},
+			{
+				"type":"builds",
+				"id":"build-325",
+				"attributes":{"version":"325","uploadedDate":"2026-08-09T02:00:00Z","processingState":"VALID","expired":false},
+				"relationships":{
+					"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1.2.3-ios"}},
+					"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-325"}},
+					"betaAppReviewSubmission":{"data":{"type":"betaAppReviewSubmissions","id":"review-325"}}
+				}
+			}
+		],
+		"included":[
+			{"type":"preReleaseVersions","id":"train-1.2.3-ios","attributes":{"version":"1.2.3","platform":"IOS"}},
+			{"type":"buildBetaDetails","id":"bbd-326","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"NOT_READY_FOR_TESTING"}},
+			{"type":"buildBetaDetails","id":"bbd-325","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"IN_BETA_TESTING"}},
+			{"type":"betaAppReviewSubmissions","id":"review-325","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-08-09T03:00:00Z"}}
+		],
+		"links":{"next":""}
+	}`))
+	reg.Register(statusActiveBetaReviewBuildsRequest("6748252780", "IOS"), asctest.JSON(http.StatusOK, `{
+		"data":[{
+			"type":"builds",
+			"id":"build-325",
+			"attributes":{"version":"325"},
+			"relationships":{
+				"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"train-1.2.3-ios"}},
+				"betaAppReviewSubmission":{"data":{"type":"betaAppReviewSubmissions","id":"review-325"}}
+			}
+		}],
+		"included":[
+			{"type":"preReleaseVersions","id":"train-1.2.3-ios","attributes":{"version":"1.2.3","platform":"IOS"}},
+			{"type":"betaAppReviewSubmissions","id":"review-325","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-08-09T03:00:00Z"}}
+		],
+		"links":{"next":""}
+	}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "status", "--app", "6748252780", "--platform", "IOS", "--include", "builds,testflight", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if got := countStatusRequests(reg, "/v1/betaAppReviewSubmissions"); got != 0 {
+		t.Fatalf("expected 0 requests to /v1/betaAppReviewSubmissions, got %d", got)
+	}
+
+	var payload struct {
+		TestFlight struct {
+			BetaReviewState      string `json:"betaReviewState"`
+			BetaReviewSubmission struct {
+				ID                    string `json:"id"`
+				State                 string `json:"state"`
+				RelationToLatestBuild string `json:"relationToLatestBuild"`
+				Build                 struct {
+					ID          string `json:"id"`
+					BuildNumber string `json:"buildNumber"`
+					Version     string `json:"version"`
+					Platform    string `json:"platform"`
+				} `json:"build"`
+			} `json:"betaReviewSubmission"`
+		} `json:"testflight"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("unmarshal stdout: %v\nstdout=%s", err, stdout)
+	}
+	if payload.TestFlight.BetaReviewState != "WAITING_FOR_REVIEW" {
+		t.Fatalf("betaReviewState = %q, want WAITING_FOR_REVIEW", payload.TestFlight.BetaReviewState)
+	}
+	sub := payload.TestFlight.BetaReviewSubmission
+	if sub.ID != "review-325" || sub.RelationToLatestBuild != "sameVersionTrain" || sub.Build.ID != "build-325" || sub.Build.BuildNumber != "325" || sub.Build.Version != "1.2.3" || sub.Build.Platform != "IOS" {
+		t.Fatalf("unexpected betaReviewSubmission payload: %+v", sub)
 	}
 }
