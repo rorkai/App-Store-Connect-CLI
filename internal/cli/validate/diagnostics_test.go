@@ -114,6 +114,11 @@ func TestValidateIPAFileErrorsExposeValidationDiagnostics(t *testing.T) {
 			ipaPath:  notAZip,
 			wantCode: shared.DiagnosticInvalidInput,
 		},
+		{
+			name:     "ipa file name too long to open",
+			ipaPath:  filepath.Join(t.TempDir(), strings.Repeat("a", 300)+".ipa"),
+			wantCode: shared.DiagnosticInvalidInput,
+		},
 	}
 
 	for _, test := range tests {
