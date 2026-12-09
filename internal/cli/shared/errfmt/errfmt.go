@@ -31,7 +31,8 @@ const (
 	bearerTokenHint    = "Set ASC_BEARER_TOKEN to a new token from the service that holds your private key, set ASC_BEARER_TOKEN_COMMAND to a command that prints one, or unset both to use your configured credentials."
 	missingAuthHint    = "Run `asc auth status` to see configured credentials. To add an API key, create one at " + auth.APIKeysURL +
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
-	unauthorizedHint = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
+	keychainApprovalHint = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow, or set ASC_BYPASS_KEYCHAIN=1 to use config-file credentials."
+	unauthorizedHint     = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
 	downloadTimeoutHint = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint         = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
@@ -80,6 +81,12 @@ func Classify(err error) ClassifiedError {
 
 	if errors.Is(err, config.ErrSymlinkedConfig) {
 		return ClassifiedError{Message: err.Error(), Hint: symlinkedConfigHint}
+	}
+
+	// The key exists and the message names the approval command, so the
+	// stored-key hint would send the caller to create a key they already have.
+	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		return ClassifiedError{Message: err.Error()}
 	}
 
 	if errors.Is(err, shared.ErrMissingAuth) {
@@ -308,6 +315,8 @@ func JSONRecoveryHint(path string, err error) string {
 	switch {
 	case errors.Is(err, config.ErrSymlinkedConfig):
 		return symlinkedConfigHint
+	case errors.Is(err, shared.ErrMissingAuth) && errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
+		return keychainApprovalHint
 	case errors.Is(err, shared.ErrMissingAuth):
 		return missingAuthHint
 	case errors.Is(err, shared.ErrUploadDeadline):
