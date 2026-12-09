@@ -1638,6 +1638,46 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
 			want: []string{"--available", "asc pricing availability edit --app APP_ID"},
 		},
+		{
+			name: "pricing schedule manual prices app",
+			args: []string{"pricing", "schedule", "manual-prices", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule manual-prices --schedule SCHEDULE_ID"},
+		},
+		{
+			name: "pricing schedule automatic prices app",
+			args: []string{"pricing", "schedule", "automatic-prices", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule automatic-prices --schedule SCHEDULE_ID"},
+		},
+		{
+			name: "subscriptions promoted purchases create subscription id",
+			args: []string{"subscriptions", "promoted-purchases", "create", "--subscription-id", "DO_NOT_PRINT"},
+			want: []string{"--app APP_ID", "--product-id SUBSCRIPTION_ID", "--visible-for-all-users", "asc subscriptions list --app APP_ID"},
+		},
+		{
+			name: "iap promoted purchases create iap id",
+			args: []string{"iap", "promoted-purchases", "create", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"--app APP_ID", "--product-id IAP_ID", "--visible-for-all-users", "asc iap list --app APP_ID"},
+		},
+		{
+			name: "subscriptions offer-codes custom-codes list subscription id",
+			args: []string{"subscriptions", "offers", "offer-codes", "custom-codes", "list", "--subscription-id", "DO_NOT_PRINT"},
+			want: []string{"--offer-code-id OFFER_CODE_ID", "asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
+			name: "testflight review edit feedback email",
+			args: []string{"testflight", "review", "edit", "--id", "DETAIL_1", "--feedback-email", "DO_NOT_PRINT"},
+			want: []string{"asc testflight app-localizations list --app APP_ID", "--feedback-email", "--contact-email"},
+		},
+		{
+			name: "testflight app-localizations update app",
+			args: []string{"testflight", "app-localizations", "update", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc testflight app-localizations list --app APP_ID --output json", "--id LOCALIZATION_ID", "asc testflight app-localizations create"},
+		},
+		{
+			name: "categories view app",
+			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
+			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {
