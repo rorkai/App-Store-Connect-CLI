@@ -74,7 +74,7 @@ func newPublishTestFlightCommand(d *shared.Deps) *ffcli.Command {
 	ipaPath := fs.String("ipa", "", "Path to prebuilt .ipa file (iOS, tvOS, visionOS; use --pkg for macOS)")
 	pkgPath := fs.String("pkg", "", "Path to prebuilt macOS .pkg file (requires --version and --build-number)")
 	buildID := shared.BindResourceIDFlag(fs, "build-id", "builds", "Existing build ID to distribute (skip upload)")
-	version := fs.String("version", "", "CFBundleShortVersionString (auto-extracted from IPA if not provided; required with --pkg)")
+	version := fs.String("version", "", "CFBundleShortVersionString (auto-extracted from IPA if not provided; required with --pkg; optional filter with --build-number)")
 	buildNumber := fs.String("build-number", "", "CFBundleVersion (required with --pkg; used for build lookup when no artifact is provided)")
 	shared.BindBuildFlagAlias(fs)
 	platform := fs.String("platform", "IOS", "Platform: IOS, MAC_OS, TV_OS, VISION_OS (auto-detected from prebuilt artifacts when omitted)")
@@ -213,8 +213,8 @@ Examples:
 				if buildIDValue != "" && buildNumberValue != "" {
 					return d.UsageError("--build-id and --build-number are mutually exclusive when --ipa is not provided")
 				}
-				if versionValue != "" {
-					return d.UsageError("--version is only supported when --ipa is provided")
+				if versionValue != "" && buildNumberValue == "" {
+					return d.UsageError("--version cannot be combined with --build-id")
 				}
 			}
 
@@ -405,7 +405,7 @@ Examples:
 				}
 				resolvedBuildNumberValue = strings.TrimSpace(buildResp.Data.Attributes.Version)
 			} else {
-				buildResp, err = findPublishBuildByNumber(requestCtx, client, resolvedPublishAppID, buildNumberValue, normalizedPlatform)
+				buildResp, err = findPublishBuildByNumber(requestCtx, d, client, resolvedPublishAppID, versionValue, buildNumberValue, normalizedPlatform)
 				if err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, "", "build_lookup", "build_lookup_failed", fmt.Errorf("publish testflight: %w", err))
 				}
@@ -1366,16 +1366,18 @@ func uploadBuildArtifactAndWaitForID(ctx context.Context, d *shared.Deps, client
 	}, nil
 }
 
-func findPublishBuildByNumber(ctx context.Context, client *asc.Client, appID, buildNumber, platform string) (*asc.BuildResponse, error) {
+func findPublishBuildByNumber(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, buildNumber, platform string) (*asc.BuildResponse, error) {
 	buildNumber = strings.TrimSpace(buildNumber)
 	if buildNumber == "" {
 		return nil, fmt.Errorf("build number is required")
 	}
+	version = strings.TrimSpace(version)
+	platform = strings.TrimSpace(platform)
 
 	opts := []asc.BuildsOption{
 		asc.WithBuildsBuildNumber(buildNumber),
 		asc.WithBuildsSort("-uploadedDate"),
-		asc.Limit[asc.BuildsOption](1),
+		asc.Limit[asc.BuildsOption](200),
 		asc.WithBuildsProcessingStates([]string{
 			asc.BuildProcessingStateProcessing,
 			asc.BuildProcessingStateFailed,
@@ -1383,7 +1385,19 @@ func findPublishBuildByNumber(ctx context.Context, client *asc.Client, appID, bu
 			asc.BuildProcessingStateValid,
 		}),
 	}
-	if strings.TrimSpace(platform) != "" {
+	if version != "" {
+		preReleaseVersionIDs, err := d.FindPreReleaseVersionIDs(ctx, client, appID, version, platform)
+		if err != nil {
+			return nil, err
+		}
+		if len(preReleaseVersionIDs) == 0 {
+			return nil, shared.NewErrorWithCause(
+				fmt.Errorf("no build found for app %q with build number %q for version %q and platform %s", appID, buildNumber, version, platform),
+				asc.ErrNotFound,
+			)
+		}
+		opts = append(opts, asc.WithBuildsPreReleaseVersions(preReleaseVersionIDs))
+	} else if platform != "" {
 		opts = append(opts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
 	}
 
@@ -1392,7 +1406,45 @@ func findPublishBuildByNumber(ctx context.Context, client *asc.Client, appID, bu
 		return nil, err
 	}
 	if buildsResp == nil || len(buildsResp.Data) == 0 {
-		return nil, fmt.Errorf("no build found for app %q with build number %q", appID, buildNumber)
+		if version != "" {
+			return nil, shared.NewErrorWithCause(
+				fmt.Errorf("no build found for app %q with build number %q for version %q and platform %s", appID, buildNumber, version, platform),
+				asc.ErrNotFound,
+			)
+		}
+		return nil, shared.NewErrorWithCause(
+			fmt.Errorf("no build found for app %q with build number %q", appID, buildNumber),
+			asc.ErrNotFound,
+		)
+	}
+
+	hasMore := strings.TrimSpace(buildsResp.Links.Next) != ""
+	if len(buildsResp.Data) > 1 || hasMore {
+		description := fmt.Sprintf("build number %q", buildNumber)
+		if version != "" && platform != "" {
+			description += fmt.Sprintf(" for version %q and platform %s", version, platform)
+		} else if version != "" {
+			description += fmt.Sprintf(" for version %q", version)
+		} else if platform != "" {
+			description += fmt.Sprintf(" for platform %s", platform)
+		}
+		description += fmt.Sprintf(" for app %s", appID)
+
+		hint := ""
+		if version == "" {
+			hint = "Or narrow the match with --version."
+		}
+		if hasMore {
+			hint = strings.TrimSpace("The listed builds are a sample; additional matches may exist. " + hint)
+		}
+		return nil, &shared.AmbiguousSelectionError{
+			Kind:                "build",
+			Description:         description,
+			Flag:                "--build-id",
+			Candidates:          shared.BuildCandidates(buildsResp.Data),
+			CandidatesAreSample: hasMore,
+			Hint:                hint,
+		}
 	}
 
 	build := &asc.BuildResponse{Data: buildsResp.Data[0], Links: buildsResp.Links}
