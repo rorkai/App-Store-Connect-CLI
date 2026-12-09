@@ -132,3 +132,89 @@ func TestRunAmbiguousSelectionsAreClassified(t *testing.T) {
 		})
 	}
 }
+
+func TestRunAmbiguousUsageErrorOmitsCommandUsage(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_APP_ID", "")
+
+	const twoBuilds = `{"data":[` +
+		`{"type":"builds","id":"build-new","attributes":{"version":"42","uploadedDate":"2026-12-08T09:52:53-08:00","processingState":"VALID"}},` +
+		`{"type":"builds","id":"build-old","attributes":{"version":"42","uploadedDate":"2024-08-03T20:03:13-07:00","processingState":"VALID"}}` +
+		`],"links":{}}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds" {
+			_, _ = w.Write([]byte(twoBuilds))
+			return
+		}
+		t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	client := newHTTPStatusTestClient(t, server.URL)
+	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+	originalEmitTelemetry := emitTelemetry
+	t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+	var gotExitCode int
+	var gotContext telemetry.EventContext
+	emitTelemetry = func(_ string, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+		gotExitCode = exitCode
+		gotContext = eventContext
+	}
+
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"builds", "wait", "--app", "123456789", "--build-number", "42", "--platform", "IOS", "--timeout", "1s"}, "7.16.1"); code != ExitUsage {
+			t.Errorf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	for _, want := range []string{
+		`2 builds match build number "42" for platform IOS for app 123456789; pass --build-id with one of:`,
+		"build-new",
+		"build-old",
+		"Or narrow the match with --version.",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr = %q, missing %q", stderr, want)
+		}
+	}
+	for _, unwanted := range []string{"\nUSAGE\n", "\nFLAGS\n"} {
+		if strings.Contains(stderr, unwanted) {
+			t.Fatalf("stderr should not dump command usage on ambiguous selection, got %q", stderr)
+		}
+	}
+	if gotExitCode != ExitUsage || gotContext.FailureStage != telemetry.FailureStageValidation {
+		t.Fatalf("telemetry exit=%d context=%+v, want exit=%d validation stage", gotExitCode, gotContext, ExitUsage)
+	}
+}
+
+func TestRunClassifiedUsageErrorOmitsCommandUsage(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"builds", "wait", "--app", "123456789"}, "7.16.1"); code != ExitUsage {
+			t.Errorf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	wantStderr := "Error: --latest or --build-number is required when using --app\n"
+	if stderr != wantStderr {
+		t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+	}
+	for _, unwanted := range []string{"DESCRIPTION", "USAGE", "FLAGS"} {
+		if strings.Contains(stderr, unwanted) {
+			t.Fatalf("stderr should not dump command usage on classified usage error, got %q", stderr)
+		}
+	}
+}

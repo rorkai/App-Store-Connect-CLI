@@ -295,9 +295,9 @@ func TestProfileFlagAfterPositionalIsUsageError(t *testing.T) {
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
-			wantPrefix := "Error: `--profile` must appear before positional arguments\n"
-			if !strings.HasPrefix(stderr, wantPrefix) || !strings.Contains(stderr, "USAGE\n  asc search [flags] <query>") {
-				t.Fatalf("stderr = %q, want the placement error followed by search usage", stderr)
+			wantStderr := "Error: `--profile` must appear before positional arguments\n"
+			if stderr != wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
 			}
 		})
 	}

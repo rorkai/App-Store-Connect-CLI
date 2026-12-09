@@ -48,7 +48,7 @@ func TestGivenButEmptyAppFlagIsRejected(t *testing.T) {
 
 					switch {
 					case input.given:
-						if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "Error: --app must not be empty\n") || !strings.Contains(stderr, "USAGE") || clientCalls != 0 {
+						if code != 2 || stdout != "" || stderr != "Error: --app must not be empty\n" || clientCalls != 0 {
 							t.Fatalf("code=%d clientCalls=%d stdout=%q stderr=%q, want exit 2, no client and the --app must not be empty usage error", code, clientCalls, stdout, stderr)
 						}
 						_, _, err := runRootWithDeps(t, client, args...)
