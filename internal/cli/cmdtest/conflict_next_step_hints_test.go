@@ -1,7 +1,9 @@
 package cmdtest
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -204,5 +206,72 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 				t.Fatalf("stderr has %d copies of %q, want 1:\n%s", got, test.wantHint, stderr)
 			}
 		})
+	}
+}
+
+func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
+	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
+
+	for _, command := range []string{"push", "apply"} {
+		for _, mode := range []string{"text", "json"} {
+			t.Run(command+"/"+mode, func(t *testing.T) {
+				t.Setenv("ASC_APP_ID", "")
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+				dir := t.TempDir()
+				if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+					t.Fatalf("mkdir app-info: %v", err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"Taken App Name"}`), 0o600); err != nil {
+					t.Fatalf("write app-info file: %v", err)
+				}
+
+				reg := asctest.NewRegistry(t)
+				reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.2.3", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`))
+				reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
+				for range 2 {
+					reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"),
+						asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Existing Name"}}],"links":{"next":""}}`))
+				}
+				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"Taken App Name"}}}`),
+					asctest.JSON(http.StatusConflict, nameTakenBody))
+
+				args := []string{}
+				if mode == "json" {
+					args = append(args, "--error-format", "json")
+				}
+				args = append(args, "metadata", command, "--app", "100000001", "--version", "1.2.3", "--dir", dir, "--confirm")
+
+				_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+				if code != cmd.ExitConflict {
+					t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
+				}
+				if strings.Contains(stderr, "--name") {
+					t.Fatalf("metadata %s hint must not suggest nonexistent --name flag: %q", command, stderr)
+				}
+				if mode == "text" {
+					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, "app-info/<locale>.json") {
+						t.Fatalf("text stderr = %q, want app-info/<locale>.json hint", stderr)
+					}
+					return
+				}
+				var envelope struct {
+					Error struct {
+						Type       string `json:"type"`
+						ExitCode   int    `json:"exit_code"`
+						HTTPStatus int    `json:"http_status"`
+						Hint       string `json:"hint"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+				}
+				if envelope.Error.HTTPStatus != http.StatusConflict || !strings.Contains(envelope.Error.Hint, "app-info/<locale>.json") {
+					t.Fatalf("unexpected JSON error %+v", envelope.Error)
+				}
+			})
+		}
 	}
 }

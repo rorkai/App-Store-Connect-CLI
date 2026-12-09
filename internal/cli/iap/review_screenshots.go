@@ -182,7 +182,11 @@ Examples:
 
 			resp, err := client.CreateInAppPurchaseAppStoreReviewScreenshot(requestCtx, iapValue, info.Name(), info.Size())
 			if err != nil {
-				return fmt.Errorf("iap review-screenshots create: failed to create: %w", err)
+				wrappedErr := fmt.Errorf("iap review-screenshots create: failed to create: %w", err)
+				if errors.Is(err, asc.ErrConflict) {
+					return diagnoseIAPReviewScreenshotCreateConflict(ctx, d, client, iapValue, pathValue, wrappedErr)
+				}
+				return wrappedErr
 			}
 			if resp == nil || len(resp.Data.Attributes.UploadOperations) == 0 {
 				return fmt.Errorf("iap review-screenshots create: no upload operations returned")
@@ -447,4 +451,51 @@ func waitForIAPReviewScreenshotDelivery(ctx context.Context, client *asc.Client,
 		return nil, fmt.Errorf("screenshot %s delivery completed without a verified response", screenshotID)
 	}
 	return verifiedResp, nil
+}
+
+func diagnoseIAPReviewScreenshotCreateConflict(ctx context.Context, d *shared.Deps, client *asc.Client, iapID, filePath string, wrappedErr error) error {
+	if ctx.Err() != nil {
+		return wrappedErr
+	}
+	readCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+
+	existingResp, readErr := client.GetInAppPurchaseAppStoreReviewScreenshotForIAP(readCtx, iapID)
+	if readErr == nil && existingResp != nil && strings.TrimSpace(existingResp.Data.ID) != "" {
+		existingID := strings.TrimSpace(existingResp.Data.ID)
+		stateNote := ""
+		if state := existingResp.Data.Attributes.AssetDeliveryState; state != nil && state.State != nil {
+			if trimmedState := strings.TrimSpace(*state.State); trimmedState != "" {
+				stateNote = " (state " + trimmedState + ")"
+			}
+		}
+		viewCmd := fmt.Sprintf("asc iap review-screenshots view --iap-id %s", shellQuotedRemediationArgument(iapID, "IAP_ID"))
+		deleteCmd, createCmd := completedIAPReviewScreenshotReplacementCommands(existingID, iapID, filePath)
+		hint := fmt.Sprintf(
+			"An in-app purchase can have only one review screenshot, and screenshot %s%s already exists. Inspect it with %s, or delete and recreate it: %s, then %s.",
+			shellQuotedRemediationArgument(existingID, "SCREENSHOT_ID"),
+			stateNote,
+			viewCmd,
+			deleteCmd,
+			createCmd,
+		)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrappedErr, Hint: hint}, hint)
+	}
+	if readErr != nil && !asc.IsNotFound(readErr) {
+		return wrappedErr
+	}
+
+	iapResp, iapErr := client.GetInAppPurchaseV2(readCtx, iapID)
+	if iapErr == nil && iapResp != nil && strings.TrimSpace(iapResp.Data.Attributes.State) != "" {
+		state := strings.TrimSpace(iapResp.Data.Attributes.State)
+		viewCmd := fmt.Sprintf("asc iap view --iap-id %s", shellQuotedRemediationArgument(iapID, "IAP_ID"))
+		hint := fmt.Sprintf(
+			"In-app purchase %s has no review screenshot and is in state %s, so App Store Connect rejected creating one. Inspect it with %s.",
+			shellQuotedRemediationArgument(iapID, "IAP_ID"),
+			state,
+			viewCmd,
+		)
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrappedErr, Hint: hint}, hint)
+	}
+	return wrappedErr
 }
