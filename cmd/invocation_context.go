@@ -268,13 +268,9 @@ func subcommandFlagMatches(command, root *ffcli.Command, name string) (string, [
 		if accepting := directSubcommandsWithFlag(command, candidate); len(accepting) > 0 {
 			return candidate, accepting, false
 		}
-	}
-
-	if command == root {
-		return "", nil, false
-	}
-
-	for _, candidate := range candidates {
+		if command == root {
+			continue
+		}
 		if accepting := nestedSubcommandsWithFlag(command, candidate); len(accepting) > 0 {
 			return candidate, accepting, true
 		}

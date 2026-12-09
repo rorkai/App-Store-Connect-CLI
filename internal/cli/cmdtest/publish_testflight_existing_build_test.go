@@ -727,6 +727,55 @@ func TestPublishTestflightExistingBuildNumberRejectsAmbiguousMatches(t *testing.
 	assertBuildsRequestOrder(t, reg, "GET /v1/apps/123/betaGroups", "GET /v1/builds")
 }
 
+func TestPublishTestflightExistingBuildNumberWithoutMatchExitsNotFound(t *testing.T) {
+	tests := []struct {
+		name     string
+		register func(*asctest.Registry)
+		args     []string
+	}{
+		{
+			name: "no build has the number",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
+					asctest.JSON(http.StatusOK, `{"data":[]}`))
+			},
+		},
+		{
+			name: "version has no pre-release version",
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/preReleaseVersions", "filter[app]=123", "filter[platform]=IOS", "filter[version]=6.1.2", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[]}`))
+			},
+			args: []string{"--version", "6.1.2"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
+			tt.register(reg)
+
+			args := append([]string{"publish", "testflight", "--app", "123", "--build-number", "42", "--platform", "IOS", "--group", "Internal"}, tt.args...)
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err == nil {
+				t.Fatalf("expected lookup failure, got stdout=%s", stdout)
+			}
+			if got := rootcmd.ExitCodeFromError(err); got != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, rootcmd.ExitNotFound, err)
+			}
+			if !strings.Contains(stdout, `"failureStage":"build_lookup"`) {
+				t.Fatalf("expected build_lookup failure receipt, got %s", stdout)
+			}
+		})
+	}
+}
+
 func TestPublishTestflightExistingBuildNumberFiltersByVersion(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

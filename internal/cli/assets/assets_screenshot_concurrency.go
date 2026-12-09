@@ -103,6 +103,33 @@ func screenshotUploadConcurrencyFromContext(ctx context.Context) int {
 	return value
 }
 
+type screenshotUploadLimitKey struct{}
+
+// withSharedScreenshotUploadLimit makes every upload under ctx share one pool
+// of --concurrency slots, so a multi-locale run keeps the flag's total. A ctx
+// without --concurrency is returned unchanged.
+func withSharedScreenshotUploadLimit(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(screenshotConcurrencyKey{}).(int); !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, screenshotUploadLimitKey{}, make(chan struct{}, screenshotUploadConcurrencyFromContext(ctx)))
+}
+
+// acquireScreenshotUploadSlot waits for a shared upload slot and returns its
+// release. Without a shared limit it returns at once.
+func acquireScreenshotUploadSlot(ctx context.Context) (func(), error) {
+	limit, _ := ctx.Value(screenshotUploadLimitKey{}).(chan struct{})
+	if limit == nil {
+		return func() {}, nil
+	}
+	select {
+	case limit <- struct{}{}:
+		return sync.OnceFunc(func() { <-limit }), nil
+	case <-ctx.Done():
+		return func() {}, ctx.Err()
+	}
+}
+
 type screenshotReservationTurnKey struct{}
 
 // screenshotReservationTurn makes concurrent uploads create their screenshots
@@ -252,6 +279,7 @@ func runScreenshotUploadPool(ctx context.Context, requestContext func(context.Co
 	for idx := range reserved {
 		reserved[idx] = make(chan struct{})
 	}
+	releaseUploadSlots := make([]func(), len(files))
 	work := make(chan int)
 	var wg sync.WaitGroup
 	workerCount := concurrency
@@ -267,6 +295,7 @@ func runScreenshotUploadPool(ctx context.Context, requestContext func(context.Co
 				if ctx.Err() != nil {
 					slots[idx].err = ctx.Err()
 					release()
+					releaseUploadSlots[idx]()
 					continue
 				}
 				turn := screenshotReservationTurn{release: release}
@@ -275,11 +304,13 @@ func runScreenshotUploadPool(ctx context.Context, requestContext func(context.Co
 				}
 				item, pending, err := upload(context.WithValue(ctx, screenshotReservationTurnKey{}, turn), files[idx])
 				release()
+				releaseUploadSlots[idx]()
 				slots[idx] = screenshotUploadSlot{item: item, pending: pending, err: err}
 			}
 		}()
 	}
 	for idx := range files {
+		releaseUploadSlots[idx], _ = acquireScreenshotUploadSlot(ctx)
 		work <- idx
 	}
 	close(work)
