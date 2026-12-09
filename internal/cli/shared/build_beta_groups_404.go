@@ -76,6 +76,11 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 	isGroupMissing := (strings.Contains(detail, "resource of type") && strings.Contains(detail, "betagroups")) ||
 		matchesAnyGroupID(detail, opts.Groups)
 
+	groupsListCmd := "asc testflight groups list --app APP_ID"
+	if appID != "" {
+		groupsListCmd = fmt.Sprintf("asc testflight groups list --app %q", appID)
+	}
+
 	var hint, jsonHint string
 	switch {
 	case isBuildMissing:
@@ -108,10 +113,6 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 			jsonHint = "Build exists in App Store Connect, but its betaGroups relationship is still propagating. Check asc builds info --build-id BUILD_ID before retrying."
 		}
 	case isGroupMissing:
-		groupsListCmd := "asc testflight groups list"
-		if appID != "" {
-			groupsListCmd = fmt.Sprintf("asc testflight groups list --app %q", appID)
-		}
 		if groupSummary != "" {
 			hint = fmt.Sprintf(
 				"App Store Connect reported a missing beta group when assigning (%s) to build %s. Verify group IDs and internal/external types with `%s`.",
@@ -126,8 +127,8 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 		jsonHint = "Verify target beta group IDs and types with asc testflight groups list --app APP_ID."
 	default:
 		hint = fmt.Sprintf(
-			"Verify build %s with `asc builds info --build-id %q` and target beta groups with `asc testflight groups list` before retrying.",
-			SanitizeTerminal(buildID), buildID,
+			"Verify build %s with `asc builds info --build-id %q` and target beta groups with `%s` before retrying.",
+			SanitizeTerminal(buildID), buildID, groupsListCmd,
 		)
 		jsonHint = "Verify the build ID with asc builds info --build-id BUILD_ID and beta groups with asc testflight groups list --app APP_ID."
 	}
