@@ -350,42 +350,6 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
 			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
 		},
-		{
-			name:        "iap versions localizations update unmodifiable",
-			commandPath: "asc iap versions localizations update",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.IAP_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc iap versions view --version-id VERSION_ID", "asc iap versions create --iap-id IAP_ID"},
-		},
-		{
-			name:        "iap versions localizations create unmodifiable",
-			commandPath: "asc iap versions localizations create",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.IAP_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc iap versions view --version-id VERSION_ID", "asc iap versions create --iap-id IAP_ID"},
-		},
-		{
-			name:        "iap versions images create unmodifiable",
-			commandPath: "asc iap versions images create",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.IAP_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc iap versions view --version-id VERSION_ID", "asc iap versions create --iap-id IAP_ID"},
-		},
-		{
-			name:        "subscriptions versions localizations update unmodifiable",
-			commandPath: "asc subscriptions versions localizations update",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
-		},
-		{
-			name:        "subscriptions versions localizations create unmodifiable",
-			commandPath: "asc subscriptions versions localizations create",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
-		},
-		{
-			name:        "subscriptions groups versions localizations create unmodifiable",
-			commandPath: "asc subscriptions groups versions localizations create",
-			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
-			wantSubstr:  []string{"Hint:", "asc subscriptions groups versions view --version-id VERSION_ID", "asc subscriptions groups versions create --group-id GROUP_ID"},
-		},
 	}
 
 	for _, test := range tests {
@@ -408,5 +372,43 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 				}
 			}
 		})
+	}
+}
+
+func TestConflictNextSteps_UnmodifiableVersionPointsAtANewVersion(t *testing.T) {
+	families := []struct {
+		code  string
+		group string
+		want  []string
+		leafs []string
+	}{
+		{
+			"STATE_ERROR.IAP_VERSION_UNMODIFIABLE", "asc iap versions",
+			[]string{"asc iap versions view --version-id VERSION_ID", "asc iap versions create --iap-id IAP_ID"},
+			[]string{"localizations create", "localizations update", "localizations delete", "images create", "images update", "images delete"},
+		},
+		{
+			"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE", "asc subscriptions versions",
+			[]string{"asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+			[]string{"localizations create", "localizations update", "localizations delete", "images update", "images delete"},
+		},
+		{
+			"STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE", "asc subscriptions groups versions",
+			[]string{"asc subscriptions groups versions view --version-id VERSION_ID", "asc subscriptions groups versions create --group-id GROUP_ID"},
+			[]string{"localizations create", "localizations update", "localizations delete"},
+		},
+	}
+	for _, family := range families {
+		body := fmt.Sprintf(`{"errors":[{"status":"409","code":%q,"title":"Version unmodifiable","detail":"Apple conflict detail."}]}`, family.code)
+		err := fmt.Errorf("command failed: %w", asc.ParseErrorWithStatus([]byte(body), 409))
+		for _, leaf := range family.leafs {
+			path := family.group + " " + leaf
+			stderr, jsonHint := FormatCommandStderr(path, err), JSONRecoveryHint(path, err)
+			for _, want := range family.want {
+				if !strings.Contains(stderr, want) || !strings.Contains(jsonHint, want) {
+					t.Errorf("%s: stderr = %q, JSON hint = %q, both must name %q", path, stderr, jsonHint, want)
+				}
+			}
+		}
 	}
 }

@@ -306,7 +306,8 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 // it fails or finds no such locale, createErr is returned unchanged.
 // A non-empty skipRerun is appended as the rerun that keeps it unchanged.
 func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error, skipRerun string) error {
-	if !errors.Is(createErr, asc.ErrConflict) {
+	// A version that left its editable state rejects the update too.
+	if !errors.Is(createErr, asc.ErrConflict) || shared.IsIfExistsConflict(createErr, []string{"STATE_ERROR.IAP_VERSION_UNMODIFIABLE"}) {
 		return createErr
 	}
 	localizations, err := client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))

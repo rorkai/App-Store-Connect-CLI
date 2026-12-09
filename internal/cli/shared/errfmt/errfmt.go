@@ -258,10 +258,12 @@ const (
 // Apple's 409 codes for an in-app purchase or subscription version that has
 // left its editable state.
 const (
-	subscriptionVersionUnmodifiableCode     = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
-	subscriptionVersionUnmodifiableNextStep = "This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed."
-	iapVersionUnmodifiableCode              = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
-	iapVersionUnmodifiableNextStep          = "This in-app purchase version can no longer be edited. Check its state with `asc iap versions view --version-id VERSION_ID` and create a new version with `asc iap versions create --iap-id IAP_ID` if needed."
+	subscriptionVersionUnmodifiableCode          = "STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE"
+	subscriptionVersionUnmodifiableNextStep      = "This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed."
+	iapVersionUnmodifiableCode                   = "STATE_ERROR.IAP_VERSION_UNMODIFIABLE"
+	iapVersionUnmodifiableNextStep               = "This in-app purchase version can no longer be edited. Check its state with `asc iap versions view --version-id VERSION_ID` and create a new version with `asc iap versions create --iap-id IAP_ID` if needed."
+	subscriptionGroupVersionUnmodifiableCode     = "STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE"
+	subscriptionGroupVersionUnmodifiableNextStep = "This subscription group version can no longer be edited. Check its state with `asc subscriptions groups versions view --version-id VERSION_ID` and create a new version with `asc subscriptions groups versions create --group-id GROUP_ID` if needed."
 )
 
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
@@ -284,15 +286,21 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc subscriptions versions create": {
 		"STATE_ERROR.ALREADY_EXISTS": "A subscription has one version in progress at a time. Inspect the version Apple names with `asc subscriptions versions view --id VERSION_ID` and change that version instead of creating another.",
 	},
-	"asc subscriptions versions images upload":        {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
-	"asc subscriptions versions localizations create": {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
-	"asc subscriptions versions localizations update": {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
-	"asc iap versions images create":                  {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
-	"asc iap versions localizations create":           {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
-	"asc iap versions localizations update":           {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
-	"asc subscriptions groups versions localizations create": {
-		"STATE_ERROR.SUBSCRIPTION_GROUP_VERSION_UNMODIFIABLE": "This subscription group version can no longer be edited. Check its state with `asc subscriptions groups versions view --version-id VERSION_ID` and create a new version with `asc subscriptions groups versions create --group-id GROUP_ID` if needed.",
-	},
+	"asc subscriptions versions images upload":               {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc subscriptions versions images update":               {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc subscriptions versions images delete":               {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc subscriptions versions localizations create":        {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc subscriptions versions localizations update":        {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc subscriptions versions localizations delete":        {subscriptionVersionUnmodifiableCode: subscriptionVersionUnmodifiableNextStep},
+	"asc iap versions images create":                         {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc iap versions images update":                         {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc iap versions images delete":                         {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc iap versions localizations create":                  {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc iap versions localizations update":                  {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc iap versions localizations delete":                  {iapVersionUnmodifiableCode: iapVersionUnmodifiableNextStep},
+	"asc subscriptions groups versions localizations create": {subscriptionGroupVersionUnmodifiableCode: subscriptionGroupVersionUnmodifiableNextStep},
+	"asc subscriptions groups versions localizations update": {subscriptionGroupVersionUnmodifiableCode: subscriptionGroupVersionUnmodifiableNextStep},
+	"asc subscriptions groups versions localizations delete": {subscriptionGroupVersionUnmodifiableCode: subscriptionGroupVersionUnmodifiableNextStep},
 	"asc testflight testers invite": {
 		"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS": "TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
 	},
