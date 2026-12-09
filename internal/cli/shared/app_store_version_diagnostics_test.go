@@ -263,12 +263,13 @@ func TestAppStoreVersionNotFoundReadDiagnosticsSuggestsOneExactRetry(t *testing.
 		return diagnosticJSONResponse(http.StatusOK, `{"data":[]}`)
 	})
 
-	_, _, err := ResolveAppStoreVersionIDAndStateForRead(
+	_, _, err := ResolveAppStoreVersionIDAndStateForReadWithFlag(
 		context.Background(),
 		client,
 		"app-1",
 		"1.0.0",
 		"IOS",
+		"--version-id",
 		func(version, platform string) string {
 			return fmt.Sprintf("--version %s --platform %s (keep --dir and other flags unchanged)", version, platform)
 		},

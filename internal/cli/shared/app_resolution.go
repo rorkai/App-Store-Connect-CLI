@@ -30,16 +30,10 @@ func ResolveAppStoreVersionIDAndStateWithFlag(ctx context.Context, client *asc.C
 	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, versionIDFlag, nil)
 }
 
-// ResolveAppStoreVersionIDAndStateForRead finds a version for a read command
-// and uses exact, read-only retry guidance when the requested version is not
-// present.
-func ResolveAppStoreVersionIDAndStateForRead(ctx context.Context, client *asc.Client, appID, version, platform string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
-	return ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx, client, appID, version, platform, "--version-id", retryCommand)
-}
-
 // ResolveAppStoreVersionIDAndStateForReadWithFlag finds a version for a read
-// command and names versionIDFlag (or "" when unsupported) if duplicate matches
-// require an explicit version ID.
+// command, uses exact, read-only retry guidance when the requested version is
+// not present, and names versionIDFlag (or "" when unsupported) if duplicate
+// matches require an explicit version ID.
 func ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
 	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, versionIDFlag, retryCommand)
 }
