@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -28,7 +28,7 @@ func (f statusRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error
 	return f(req)
 }
 
-func newStatusBenchmarkClient(tb testing.TB, rt http.RoundTripper) *asc.Client {
+func newStatusTestClient(tb testing.TB, rt http.RoundTripper) *asc.Client {
 	tb.Helper()
 	tb.Setenv("ASC_MAX_RETRIES", "0")
 
@@ -53,43 +53,15 @@ func newStatusBenchmarkClient(tb testing.TB, rt http.RoundTripper) *asc.Client {
 }
 
 func statusOKJSON(body string) *http.Response {
+	return statusJSON(http.StatusOK, body)
+}
+
+func statusJSON(status int, body string) *http.Response {
 	return &http.Response{
-		StatusCode: http.StatusOK,
+		StatusCode: status,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(body)),
 	}
-}
-
-func runStatusDashboardBenchmark(b *testing.B, handler func(*http.Request) (*http.Response, error)) {
-	b.Helper()
-	const simulatedRTT = 20 * time.Millisecond
-	var reqCount atomic.Int64
-
-	client := newStatusBenchmarkClient(b, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		reqCount.Add(1)
-		timer := time.NewTimer(simulatedRTT)
-		select {
-		case <-timer.C:
-		case <-req.Context().Done():
-			timer.Stop()
-			return nil, req.Context().Err()
-		}
-		return handler(req)
-	}))
-
-	includes, err := parseInclude("")
-	if err != nil {
-		b.Fatalf("parseInclude: %v", err)
-	}
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if _, err := collectDashboard(context.Background(), client, "app-1", "IOS", includes, false); err != nil {
-			b.Fatalf("collectDashboard: %v", err)
-		}
-	}
-	b.StopTimer()
-	b.ReportMetric(float64(reqCount.Load())/float64(b.N), "req/op")
 }
 
 func commonStatusHandler(req *http.Request) (*http.Response, bool) {
@@ -107,82 +79,6 @@ func commonStatusHandler(req *http.Request) (*http.Response, bool) {
 	}
 }
 
-func BenchmarkCollectDashboardStandardLatency(b *testing.B) {
-	runStatusDashboardBenchmark(b, func(req *http.Request) (*http.Response, error) {
-		if resp, ok := commonStatusHandler(req); ok {
-			return resp, nil
-		}
-		switch req.URL.Path {
-		case "/v1/builds":
-			if req.URL.Query().Get("filter[betaAppReviewSubmission.betaReviewState]") != "" {
-				return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-2"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
-			}
-			return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-2"}},"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-2"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"buildBetaDetails","id":"bbd-2","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"IN_BETA_TESTING"}}],"links":{"next":""}}`), nil
-		case "/v1/betaAppReviewSubmissions":
-			return statusOKJSON(`{"data":[{"type":"betaAppReviewSubmissions","id":"beta-sub-2","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T01:00:00Z"},"relationships":{"build":{"data":{"type":"builds","id":"build-2"}}}}],"links":{"next":""}}`), nil
-		default:
-			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
-		}
-	})
-}
-
-func BenchmarkCollectDashboardOlderActiveReviewLatency(b *testing.B) {
-	runStatusDashboardBenchmark(b, func(req *http.Request) (*http.Response, error) {
-		if resp, ok := commonStatusHandler(req); ok {
-			return resp, nil
-		}
-		switch req.URL.Path {
-		case "/v1/builds":
-			if req.URL.Query().Get("filter[betaAppReviewSubmission.betaReviewState]") != "" {
-				return statusOKJSON(`{"data":[{"type":"builds","id":"build-1","attributes":{"version":"44","uploadedDate":"2026-02-19T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-1"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-1","attributes":{"version":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
-			}
-			return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-2"}},"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-2"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"buildBetaDetails","id":"bbd-2","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"IN_BETA_TESTING"}}],"links":{"next":""}}`), nil
-		case "/v1/betaAppReviewSubmissions":
-			if req.URL.Query().Get("filter[build]") == "build-1" {
-				return statusOKJSON(`{"data":[{"type":"betaAppReviewSubmissions","id":"beta-sub-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-19T01:00:00Z"},"relationships":{"build":{"data":{"type":"builds","id":"build-1"}}}}],"links":{"next":""}}`), nil
-			}
-			return statusOKJSON(`{"data":[],"links":{"next":""}}`), nil
-		default:
-			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
-		}
-	})
-}
-
-func BenchmarkCollectDashboardMissingBuildFallbacksLatency(b *testing.B) {
-	runStatusDashboardBenchmark(b, func(req *http.Request) (*http.Response, error) {
-		if resp, ok := commonStatusHandler(req); ok {
-			return resp, nil
-		}
-		switch {
-		case req.URL.Path == "/v1/builds":
-			if req.URL.Query().Get("filter[betaAppReviewSubmission.betaReviewState]") != "" {
-				return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-2"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`), nil
-			}
-			return statusOKJSON(`{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"},"relationships":{"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"prv-2"}},"buildBetaDetail":{"data":{"type":"buildBetaDetails","id":"bbd-2"}}}}],"included":[{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}},{"type":"buildBetaDetails","id":"bbd-2","attributes":{"internalBuildState":"IN_BETA_TESTING","externalBuildState":"IN_BETA_TESTING"}}],"links":{"next":""}}`), nil
-		case req.URL.Path == "/v1/betaAppReviewSubmissions":
-			return statusOKJSON(`{"data":[
-				{"type":"betaAppReviewSubmissions","id":"waiting-1","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T06:00:00Z"}},
-				{"type":"betaAppReviewSubmissions","id":"waiting-2","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T05:00:00Z"}},
-				{"type":"betaAppReviewSubmissions","id":"waiting-3","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T04:00:00Z"}},
-				{"type":"betaAppReviewSubmissions","id":"waiting-4","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T03:00:00Z"}},
-				{"type":"betaAppReviewSubmissions","id":"waiting-5","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T02:00:00Z"}},
-				{"type":"betaAppReviewSubmissions","id":"waiting-6","attributes":{"betaReviewState":"WAITING_FOR_REVIEW","submittedDate":"2026-02-20T01:00:00Z"}}
-			],"links":{"next":""}}`), nil
-		case strings.HasPrefix(req.URL.Path, "/v1/betaAppReviewSubmissions/") && strings.HasSuffix(req.URL.Path, "/build"):
-			id := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/v1/betaAppReviewSubmissions/"), "/build")
-			return statusOKJSON(fmt.Sprintf(`{"data":{"type":"builds","id":"review-build-%s","attributes":{"version":"40","uploadedDate":"2026-02-19T00:00:00Z","processingState":"VALID"}}}`, id)), nil
-		case strings.HasPrefix(req.URL.Path, "/v1/builds/review-build-") && strings.HasSuffix(req.URL.Path, "/preReleaseVersion"):
-			version := "2.0.0"
-			if strings.Contains(req.URL.Path, "waiting-6") {
-				version = "1.2.3"
-			}
-			return statusOKJSON(fmt.Sprintf(`{"data":{"type":"preReleaseVersions","id":"prv-%s","attributes":{"version":"%s","platform":"IOS"}}}`, version, version)), nil
-		default:
-			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
-		}
-	})
-}
-
 func TestCollectDashboardOverlapsLatestAndActiveBuildWaves(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var latestOnce, activeOnce, preOnce, subsOnce sync.Once
@@ -191,7 +87,7 @@ func TestCollectDashboardOverlapsLatestAndActiveBuildWaves(t *testing.T) {
 		preStarted := make(chan struct{})
 		subsStarted := make(chan struct{})
 
-		client := newStatusBenchmarkClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			if resp, ok := commonStatusHandler(req); ok {
 				return resp, nil
 			}
@@ -262,7 +158,7 @@ func TestCollectDashboardConcurrentMissingBuildPrefetches(t *testing.T) {
 		var inFlight atomic.Int32
 		release := make(chan struct{})
 
-		client := newStatusBenchmarkClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			if resp, ok := commonStatusHandler(req); ok {
 				return resp, nil
 			}
@@ -337,4 +233,75 @@ func TestCollectDashboardConcurrentMissingBuildPrefetches(t *testing.T) {
 			t.Fatalf("expected waiting-6 fallback to match sameVersionTrain, got %+v", got)
 		}
 	})
+}
+
+// A request that fails cancels the requests running beside it. The command
+// must report that failure, not a sibling's cancellation.
+func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) {
+	const latestBuilds = `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],"links":{"next":""}}`
+	untilCanceled := func(req *http.Request) (*http.Response, error) {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	}
+	tests := []struct {
+		name        string
+		failing     string
+		inFlight    string
+		wantStatus  int
+		failureBody string
+	}{
+		{
+			name:        "beta review submissions fail while the pre-release version is in flight",
+			failing:     "/v1/betaAppReviewSubmissions",
+			inFlight:    "/v1/builds/build-2/preReleaseVersion",
+			wantStatus:  http.StatusInternalServerError,
+			failureBody: `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred.","detail":"Apple server detail."}]}`,
+		},
+		{
+			name:        "active review builds fail while beta review submissions are in flight",
+			failing:     "active /v1/builds",
+			inFlight:    "/v1/betaAppReviewSubmissions",
+			wantStatus:  http.StatusForbidden,
+			failureBody: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"Apple forbidden detail."}]}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := newStatusTestClient(t, statusRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					path := req.URL.Path
+					if path == "/v1/builds" && req.URL.Query().Get("filter[betaAppReviewSubmission.betaReviewState]") != "" {
+						path = "active /v1/builds"
+					}
+					switch path {
+					case test.failing:
+						return statusJSON(test.wantStatus, test.failureBody), nil
+					case test.inFlight:
+						return untilCanceled(req)
+					case "/v1/builds":
+						return statusOKJSON(latestBuilds), nil
+					case "active /v1/builds":
+						return statusOKJSON(`{"data":[],"links":{"next":""}}`), nil
+					case "/v1/builds/build-2/preReleaseVersion":
+						return statusOKJSON(`{"data":{"type":"preReleaseVersions","id":"prv-2","attributes":{"version":"1.2.3","platform":"IOS"}}}`), nil
+					}
+					if resp, ok := commonStatusHandler(req); ok {
+						return resp, nil
+					}
+					return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+				}))
+				includes, err := parseInclude("")
+				if err != nil {
+					t.Fatalf("parseInclude: %v", err)
+				}
+
+				_, err = collectDashboard(context.Background(), client, "app-1", "IOS", includes, false)
+
+				apiErr, ok := errors.AsType[*asc.APIError](err)
+				if !ok || apiErr.StatusCode != test.wantStatus {
+					t.Fatalf("collectDashboard() error = %v, want Apple's HTTP %d", err, test.wantStatus)
+				}
+			})
+		})
+	}
 }

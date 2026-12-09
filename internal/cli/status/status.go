@@ -752,16 +752,14 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	})
 	wave2Wg.Wait()
 
-	if preErr != nil {
-		if !asc.IsNotFound(preErr) {
-			return preErr
-		}
-	} else if preRelease != nil && latestContext != nil {
+	if asc.IsNotFound(preErr) {
+		preErr = nil
+	} else if preErr == nil && preRelease != nil && latestContext != nil {
 		latestContext.Version = preRelease.Data.Attributes.Version
 		latestContext.Platform = string(preRelease.Data.Attributes.Platform)
 	}
-	if reviewErr != nil {
-		return reviewErr
+	if err := rootCause(preErr, reviewErr); err != nil {
+		return err
 	}
 
 	setStatusBuildsSection(includes, latest, latestContext, resp)
@@ -888,6 +886,26 @@ func fetchAllBetaAppReviewSubmissions(ctx context.Context, client *asc.Client, b
 	return all.Data, nil
 }
 
+// rootCause picks the error to report from requests that ran together. A
+// failing request cancels the others, so the first error, in order, that is
+// not a cancellation is the failure; when every error is a cancellation the
+// caller canceled, and the first one is returned.
+func rootCause(errs ...error) error {
+	var canceled error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
+			return err
+		}
+		if canceled == nil {
+			canceled = err
+		}
+	}
+	return canceled
+}
+
 func fetchBetaReviewSubmissionsForStatus(
 	ctx context.Context,
 	client *asc.Client,
@@ -975,16 +993,12 @@ func fetchBetaReviewSubmissionsForStatus(
 
 	wg.Wait()
 
-	if latestSubsErr != nil {
-		return nil, latestSubsErr
-	}
-	if activeErr != nil {
-		return nil, activeErr
-	}
+	fetchErrs := []error{latestSubsErr, activeErr}
 	for _, slot := range olderPages {
-		if slot.err != nil {
-			return nil, slot.err
-		}
+		fetchErrs = append(fetchErrs, slot.err)
+	}
+	if err := rootCause(fetchErrs...); err != nil {
+		return nil, err
 	}
 
 	for _, buildPage := range activePages {
