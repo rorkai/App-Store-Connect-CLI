@@ -572,3 +572,36 @@ func TestRun_UnmappedFilterFlagListsCommandFilterFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "pricing availability create territories maps to territory",
+			args: []string{"pricing", "availability", "create", "--app", "1234567890", "--territories", "USA"},
+			want: "  --territory\n",
+		},
+		{
+			name: "apps info territory-age-ratings list app-info-id maps to info-id",
+			args: []string{"apps", "info", "territory-age-ratings", "list", "--app-info-id", "INFO_1"},
+			want: "  --info-id\n",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, test.want) {
+				t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, test.want)
+			}
+		})
+	}
+}

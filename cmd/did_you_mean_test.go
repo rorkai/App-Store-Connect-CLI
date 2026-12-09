@@ -404,6 +404,77 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc pricing schedule",
 			want:  []string{"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 		},
+		{
+			args:  []string{"web", "push-keys", "list"},
+			group: "asc web push-keys",
+			want:  []string{"asc web sign-in-keys list --output json"},
+		},
+		{
+			args:  []string{"iap", "pricing", "availability", "territories"},
+			group: "asc iap pricing availability",
+			want: []string{
+				"asc iap pricing availability view --iap-id IAP_ID",
+				"asc iap pricing availabilities available-territories --id AVAILABILITY_ID",
+			},
+		},
+		{
+			args:  []string{"pricing", "availability", "list"},
+			group: "asc pricing availability",
+			want: []string{
+				"asc pricing availability view --app APP_ID",
+				"asc pricing availability territory-availabilities --app APP_ID",
+			},
+		},
+		{
+			args:  []string{"subscriptions", "offers", "list"},
+			group: "asc subscriptions offers",
+			want: []string{
+				"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID",
+			},
+		},
+		{
+			args:  []string{"subscriptions", "offers", "get"},
+			group: "asc subscriptions offers",
+			want: []string{
+				"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID",
+			},
+		},
+		{
+			args:  []string{"apps", "info", "availability"},
+			group: "asc apps info",
+			want:  []string{"asc pricing availability view --app APP_ID"},
+		},
+		{
+			args:  []string{"subscriptions", "pricing", "view"},
+			group: "asc subscriptions pricing",
+			want: []string{
+				"asc subscriptions pricing summary --app APP_ID",
+				"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID",
+			},
+		},
+		{
+			args:  []string{"web", "account"},
+			group: "asc web",
+			want: []string{
+				"asc web auth status",
+				"asc web auth login --apple-id EMAIL",
+			},
+		},
+		{
+			args:  []string{"screenshots", "create"},
+			group: "asc screenshots",
+			want:  []string{"asc screenshots upload --app APP_ID --version VERSION --path DIR --device-type IPHONE_65"},
+		},
+		{
+			args:  []string{"subscriptions", "versions", "images", "create"},
+			group: "asc subscriptions versions images",
+			want:  []string{"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH"},
+		},
 	}
 
 	for _, test := range tests {
@@ -443,9 +514,11 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc builds",
 		"asc builds test-notes",
 		"asc iap",
+		"asc iap pricing availability",
 		"asc localizations",
 		"asc metadata",
 		"asc pricing",
+		"asc pricing availability",
 		"asc pricing schedule",
 		"asc review",
 		"asc review submissions",
@@ -453,13 +526,18 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc screenshots",
 		"asc subscriptions",
 		"asc subscriptions groups",
+		"asc subscriptions offers",
+		"asc subscriptions pricing",
 		"asc subscriptions review",
 		"asc subscriptions review screenshots",
+		"asc subscriptions versions images",
 		"asc testflight",
 		"asc testflight groups",
 		"asc testflight testers",
 		"asc versions",
+		"asc web",
 		"asc web business",
+		"asc web push-keys",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {
@@ -842,6 +920,8 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	// pricing.go: schedule create sets StartDateDefaultToday, so --start-date is
 	// optional; the only --free example still passes it.
 	"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY": "start date defaults to today",
+	// web_sign_in_keys.go: list takes no required flags.
+	"asc web sign-in-keys list --output json": "list takes no required flags",
 }
 
 // A curated suggestion must carry every flag some documented example of the

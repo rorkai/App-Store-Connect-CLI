@@ -311,6 +311,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case flagName == "id" && (commandName == "asc subscriptions pricing availability view" || commandName == "asc subscriptions pricing availability available-territories"):
 				diagnosticHint = "Pass --availability-id AVAILABILITY_ID or --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case targetedUnknownFlagHint(commandName, flagName) != "":
+				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
@@ -1090,4 +1093,29 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 	}
 
 	return report.Write(reportFile)
+}
+
+func targetedUnknownFlagHint(commandName, flagName string) string {
+	switch {
+	case commandName == "asc builds wait" && flagName == "include":
+		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
+	case commandName == "asc testflight review view" && flagName == "build-id":
+		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	case commandName == "asc review submit" && flagName == "submission":
+		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
+	case commandName == "asc review attachments-upload" && flagName == "version-id":
+		return "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
+	case commandName == "asc subscriptions versions list" && flagName == "subscription-group-id":
+		return "Pass --subscription-id SUBSCRIPTION_ID for subscription versions, or run asc subscriptions groups versions list --group-id GROUP_ID for subscription group localizations."
+	case commandName == "asc subscriptions review screenshots create" && flagName == "iap-id":
+		return "Pass --subscription-id SUBSCRIPTION_ID for an auto-renewable subscription screenshot. For an in-app purchase review screenshot, run asc iap review-screenshots create --iap-id IAP_ID --file FILE_PATH."
+	case commandName == "asc subscriptions groups versions localizations create" && flagName == "if-exists":
+		return "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID."
+	case commandName == "asc testflight testers view" && flagName == "include":
+		return "asc testflight testers view has no --include. Request related resources on asc testflight testers list --app APP_ID --include apps,betaGroups,builds."
+	case commandName == "asc pricing availability create" && flagName == "availability":
+		return "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID."
+	default:
+		return ""
+	}
 }
