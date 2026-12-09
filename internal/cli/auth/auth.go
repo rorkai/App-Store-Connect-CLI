@@ -210,7 +210,7 @@ Examples:
 			}
 
 			if report.Summary.Errors > 0 {
-				return shared.NewReportedError(fmt.Errorf("auth doctor: found %d error(s)", report.Summary.Errors))
+				return shared.NewValidationReportedError(fmt.Errorf("auth doctor: found %d error(s)", report.Summary.Errors))
 			}
 			return nil
 		},

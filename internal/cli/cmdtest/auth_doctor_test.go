@@ -149,8 +149,8 @@ func TestAuthDoctorJSONFailsForMissingEnvironmentPrivateKey(t *testing.T) {
 			}
 			runErr = root.Run(context.Background())
 		})
-		if runErr == nil {
-			t.Fatal("expected doctor to fail for a missing environment private key")
+		if !shared.IsValidationError(runErr) {
+			t.Fatalf("expected a validation result for a missing environment private key, got %v", runErr)
 		}
 
 		var report doctorReportJSON
