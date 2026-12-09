@@ -719,7 +719,7 @@ func TestPublishTestflightExistingBuildNumberRejectsAmbiguousMatches(t *testing.
 	if !shared.IsAmbiguousSelection(err) {
 		t.Fatalf("expected ambiguous selection error, got %v", err)
 	}
-	for _, want := range []string{"build-new", "build-old", "Or narrow the match with --version."} {
+	for _, want := range []string{"\n  build-new  ", "\n  build-old  ", "\nOr narrow the match with --version."} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("expected %q in error, got %v", want, err)
 		}

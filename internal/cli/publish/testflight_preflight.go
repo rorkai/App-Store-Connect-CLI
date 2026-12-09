@@ -84,6 +84,11 @@ func validatePublishBuildMemberships(page *asc.LinkagesResponse) error {
 func boundedPublishFailure(failure error) string {
 	const limit = 2048
 	message := shared.SanitizeTerminal(failure.Error())
+	if shared.IsAmbiguousSelection(failure) {
+		// The candidate table sanitizes its own cells; flattening it puts
+		// every candidate on one line.
+		message = asc.SanitizeTerminalTextPreservingNewlines(failure.Error())
+	}
 	if len(message) <= limit {
 		return message
 	}
