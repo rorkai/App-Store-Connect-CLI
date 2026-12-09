@@ -306,3 +306,62 @@ func TestConflictCodeNextSteps_MetadataAndIAPReviewScreenshot(t *testing.T) {
 		t.Fatalf("JSONRecoveryHint = %q", jsonHint)
 	}
 }
+
+func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing.T) {
+	tests := []struct {
+		name        string
+		commandPath string
+		body        string
+		wantSubstr  []string
+		notWant     []string
+	}{
+		{
+			name:        "testflight testers invite no installable builds",
+			commandPath: "asc testflight testers invite",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc builds list --app APP_ID", "asc builds add-groups --build-id BUILD_ID --group GROUP_ID"},
+			notWant:     []string{"asc testflight testers list"},
+		},
+		{
+			name:        "analytics request state conflict",
+			commandPath: "asc analytics request",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc analytics requests list --app APP_ID", "--reuse-existing"},
+		},
+		{
+			name:        "users invite duplicate",
+			commandPath: "asc users invite",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate invitation","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc users list --email EMAIL", "asc users invites list"},
+			notWant:     []string{"asc users invites list --email"},
+		},
+		{
+			name:        "subscriptions versions images upload unmodifiable",
+			commandPath: "asc subscriptions versions images upload",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := fmt.Errorf("command failed: %w", asc.ParseErrorWithStatus([]byte(test.body), 409))
+			stderr := FormatCommandStderr(test.commandPath, err)
+			jsonHint := JSONRecoveryHint(test.commandPath, err)
+
+			for _, want := range test.wantSubstr {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("FormatCommandStderr(%q) = %q, missing %q", test.commandPath, stderr, want)
+				}
+				if want != "Hint:" && !strings.Contains(jsonHint, want) {
+					t.Fatalf("JSONRecoveryHint(%q) = %q, missing %q", test.commandPath, jsonHint, want)
+				}
+			}
+			for _, unwanted := range test.notWant {
+				if strings.Contains(stderr, unwanted) || strings.Contains(jsonHint, unwanted) {
+					t.Fatalf("unexpected %q in stderr=%q / jsonHint=%q", unwanted, stderr, jsonHint)
+				}
+			}
+		})
+	}
+}
