@@ -38,6 +38,62 @@ func TestIAPPriceSchedulesGetRejectsInvalidInclude(t *testing.T) {
 	}
 }
 
+func TestIAPPriceSchedulesGetRejectsInvalidFieldFlags(t *testing.T) {
+	tests := []struct {
+		name    string
+		flag    string
+		value   string
+		wantErr string
+	}{
+		{
+			name:    "invalid schedule fields",
+			flag:    "--schedule-fields",
+			value:   "id",
+			wantErr: "--schedule-fields must be one of: baseTerritory, manualPrices, automaticPrices",
+		},
+		{
+			name:    "invalid territory fields",
+			flag:    "--territory-fields",
+			value:   "name",
+			wantErr: "--territory-fields must be one of: currency",
+		},
+		{
+			name:    "invalid price fields",
+			flag:    "--price-fields",
+			value:   "customerPrice",
+			wantErr: "--price-fields must be one of: startDate, endDate, manual, inAppPurchasePricePoint, territory",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root := RootCommand("1.2.3")
+			root.FlagSet.SetOutput(io.Discard)
+
+			stdout, stderr := captureOutput(t, func() {
+				if err := root.Parse([]string{
+					"iap", "pricing", "schedules", "view",
+					"--schedule-id", "schedule-1",
+					test.flag, test.value,
+				}); err != nil {
+					t.Fatalf("parse error: %v", err)
+				}
+				err := root.Run(context.Background())
+				if !errors.Is(err, flag.ErrHelp) {
+					t.Fatalf("expected ErrHelp, got %v", err)
+				}
+			})
+
+			if stdout != "" {
+				t.Fatalf("expected empty stdout, got %q", stdout)
+			}
+			if !strings.Contains(stderr, test.wantErr) {
+				t.Fatalf("expected stderr to contain %q, got %q", test.wantErr, stderr)
+			}
+		})
+	}
+}
+
 func TestIAPPriceSchedulesGetByIDWithIncludeOptions(t *testing.T) {
 	setupAuth(t)
 
