@@ -2096,6 +2096,8 @@ func newSubscriptionsAvailabilityEditCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Edit subscription availability in territories.",
 		LongHelp: `Edit subscription availability in territories.
 
+Pass --subscription-id (App Store Connect sets availability by subscription rather than availability ID; for plan-level availability see "asc subscriptions pricing plan-availability set").
+
 Examples:
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --billing-mode monthly-commitment --territories "Norway,Germany" --confirm

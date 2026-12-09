@@ -22,22 +22,25 @@ const maxUnknownFlagSuggestions = 3
 // only ever printed when the command being invoked really defines it, so an
 // entry can list every canonical form the CLI uses for that concept.
 var flagSynonyms = map[string][]string{
-	"app":        {"id", "bundle"},
-	"app-id":     {"app", "id"},
-	"build":      {"build-id", "build-number"},
-	"build-id":   {"build", "build-number"},
-	"bundle":     {"bundle-id", "identifier"},
-	"bundle-id":  {"bundle", "identifier"},
-	"dir":        {"path", "output-dir"},
-	"file":       {"ipa", "pkg", "path", "dir"},
-	"group":      {"group-id"},
-	"group-id":   {"group"},
-	"id":         {"app"},
-	"notes":      {"whats-new"},
-	"path":       {"file", "dir", "ipa"},
-	"submission": {"id"},
-	"version":    {"version-id", "app-store-version-id"},
-	"version-id": {"version", "app-store-version-id", "id"},
+	"app":         {"id", "bundle"},
+	"app-id":      {"app", "id"},
+	"app-info-id": {"info-id", "app-info"},
+	"build":       {"build-id", "build-number"},
+	"build-id":    {"build", "build-number"},
+	"bundle":      {"bundle-id", "identifier"},
+	"bundle-id":   {"bundle", "identifier"},
+	"dir":         {"path", "output-dir"},
+	"file":        {"ipa", "pkg", "path", "dir"},
+	"group":       {"group-id"},
+	"group-id":    {"group"},
+	"id":          {"app"},
+	"notes":       {"whats-new"},
+	"path":        {"file", "dir", "ipa"},
+	"submission":  {"id"},
+	"territories": {"territory"},
+	"territory":   {"territories"},
+	"version":     {"version-id", "app-store-version-id"},
+	"version-id":  {"version", "app-store-version-id", "id"},
 
 	"in-app-purchase-id": {"iap-id"},
 }
@@ -195,6 +198,41 @@ func suggestibleFlags(flags *flag.FlagSet) []*flag.Flag {
 		suggestible = append(suggestible, item)
 	}
 	return suggestible
+}
+
+func isFilterFlagName(flagName string) bool {
+	name := strings.TrimLeft(strings.TrimSpace(flagName), "-")
+	if idx := strings.IndexByte(name, '='); idx >= 0 {
+		name = name[:idx]
+	}
+	return name == "filter" || strings.HasPrefix(name, "filter[")
+}
+
+func isCommandFilterFlag(item *flag.Flag) bool {
+	if item == nil {
+		return false
+	}
+	usage := strings.ToLower(strings.TrimSpace(item.Usage))
+	if strings.HasPrefix(usage, "filter by") {
+		return true
+	}
+	return item.Name == "exclude-expired" && strings.HasPrefix(usage, "exclude expired")
+}
+
+func filterFlagsHint(flags *flag.FlagSet, commandName, flagName string) string {
+	if flags == nil || commandName == "" || !isFilterFlagName(flagName) {
+		return ""
+	}
+	var filterFlags []string
+	for _, item := range suggestibleFlags(flags) {
+		if isCommandFilterFlag(item) {
+			filterFlags = append(filterFlags, item.Name)
+		}
+	}
+	if len(filterFlags) == 0 {
+		return ""
+	}
+	return commandName + " has no --filter flag. Filter directly with: --" + strings.Join(filterFlags, ", --") + "."
 }
 
 // identifierSelectorFlag answers an invented identifier spelling with the one

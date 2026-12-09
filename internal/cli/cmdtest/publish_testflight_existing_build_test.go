@@ -1,6 +1,7 @@
 package cmdtest
 
 import (
+	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -757,5 +760,165 @@ func TestPublishTestflightExistingBuildNumberFiltersByVersion(t *testing.T) {
 	}
 	if got := decodePublishTestFlightSubmitOutput(t, stdout).BuildVersion; got != "6.0.0" {
 		t.Fatalf("buildVersion = %q, want 6.0.0", got)
+	}
+}
+
+func TestPublishTestflightExistingBuildProcessingBlocksBeforePost(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`))
+	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+
+	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), []string{
+		"publish", "testflight",
+		"--app", "123",
+		"--build-id", "build-1",
+		"--group", "group-1",
+	}...)
+
+	if runErr == nil || !strings.Contains(runErr.Error(), "still processing") {
+		t.Fatalf("expected processing preflight error, got %v", runErr)
+	}
+	for _, req := range reg.Requests() {
+		if req.Method == http.MethodPost {
+			t.Fatalf("unexpected POST during processing preflight: %s %s", req.Method, req.URL.Path)
+		}
+	}
+	if !strings.Contains(stdout, `"failureStage":"build_processing"`) || !strings.Contains(stdout, `"processingState":"PROCESSING"`) || stderr != "" {
+		t.Fatalf("unexpected receipt/stderr: stdout=%q stderr=%q", stdout, stderr)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](runErr)
+	if !ok || !strings.Contains(hinted.Hint, "--wait") {
+		t.Fatalf("expected --wait hint on error, got %+v (ok=%v)", hinted, ok)
+	}
+	if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, "--wait") {
+		t.Fatalf("expected JSON recovery hint with --wait, got %q", got)
+	}
+}
+
+func TestPublishTestflightExistingBuildWithWaitRetriesPropagation404(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/builds/build-1/app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+	reg.Register(asctest.GET("/v1/builds/build-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+	reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[]}`))
+	reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
+		asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`))
+	reg.Register(asctest.GET("/v1/builds/build-1"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+	reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
+		asctest.JSON(http.StatusNoContent, ""))
+	reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), []string{
+		"publish", "testflight",
+		"--app", "123",
+		"--build-id", "build-1",
+		"--group", "group-1",
+		"--wait",
+		"--poll-interval", "1ms",
+	}...)
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stderr, "TestFlight build build-1 is still propagating; retrying beta-group assignment") {
+		t.Fatalf("expected propagation retry diagnostic on stderr, got %q", stderr)
+	}
+	if strings.Contains(stderr, "Uploaded TestFlight build") {
+		t.Fatalf("existing build diagnostic must not claim upload: %q", stderr)
+	}
+	if !strings.Contains(stdout, `"buildId":"build-1"`) || !strings.Contains(stdout, `"groupIds":["group-1"]`) {
+		t.Fatalf("expected successful receipt, got %q", stdout)
+	}
+}
+
+func TestPublishTestflightExistingBuild404IncludesDiagnosticHintsWithoutExtraReads(t *testing.T) {
+	tests := []struct {
+		name         string
+		body         string
+		wantHint     string
+		wantJSONHint string
+	}{
+		{
+			name:         "build propagation 404",
+			body:         `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`,
+			wantHint:     "--wait",
+			wantJSONHint: "--wait",
+		},
+		{
+			name:         "beta group 404",
+			body:         `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaGroups' with id 'group-1'"}]}`,
+			wantHint:     "asc testflight groups list",
+			wantJSONHint: "asc testflight groups list",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/app"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"External","isInternalGroup":false}}]}`))
+			reg.Register(asctest.GET("/v1/betaGroups/group-1/relationships/builds", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+			reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-1"}]}`),
+				asctest.JSON(http.StatusNotFound, tc.body))
+
+			_, _, runErr := runRootWithDeps(t, stubClient(t, reg), []string{
+				"publish", "testflight",
+				"--app", "123",
+				"--build-id", "build-1",
+				"--group", "group-1",
+			}...)
+			if runErr == nil {
+				t.Fatal("expected failure")
+			}
+			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d", got, rootcmd.ExitNotFound)
+			}
+			var apiErr *asc.APIError
+			if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+				t.Fatalf("expected HTTP 404 APIError in chain, got %v", runErr)
+			}
+			if len(reg.Requests()) != 6 {
+				t.Fatalf("request count = %d, want 6 with no confirming GET or retry", len(reg.Requests()))
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || !strings.Contains(hinted.Hint, tc.wantHint) {
+				t.Fatalf("hint = %+v (ok=%v), want %q", hinted, ok, tc.wantHint)
+			}
+			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, tc.wantJSONHint) {
+				t.Fatalf("json recovery hint = %q, want %q", got, tc.wantJSONHint)
+			}
+		})
 	}
 }

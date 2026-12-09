@@ -514,3 +514,94 @@ func TestUnknownFlagSuggestionsMapsNotesSynonymToWhatsNew(t *testing.T) {
 		t.Fatalf("stdout=%q stderr=%q, want --whats-new suggestion", stdout, stderr)
 	}
 }
+
+func TestRun_UnmappedFilterFlagListsCommandFilterFlags(t *testing.T) {
+	const wantBuildsHint = "asc builds list has no --filter flag. Filter directly with: --beta-review-state, --build-number, --exclude-expired, --platform, --processing-state, --version."
+	tests := []struct {
+		name     string
+		args     []string
+		wantHint string
+	}{
+		{
+			name:     "builds list dotted OpenAPI filter",
+			args:     []string{"builds", "list", "--app", "1234567890", "--filter", "preReleaseVersion.version=1.2.3"},
+			wantHint: wantBuildsHint,
+		},
+		{
+			name:     "builds list expired filter",
+			args:     []string{"builds", "list", "--app", "1234567890", "--filter", "expired=false"},
+			wantHint: wantBuildsHint,
+		},
+		{
+			name:     "builds list value-only filter",
+			args:     []string{"builds", "list", "--app", "1234567890", "--filter", "VALID"},
+			wantHint: wantBuildsHint,
+		},
+		{
+			name:     "builds list bare filter",
+			args:     []string{"builds", "list", "--app", "1234567890", "--filter"},
+			wantHint: wantBuildsHint,
+		},
+		{
+			name:     "builds groups list has no filter flags",
+			args:     []string{"builds", "groups", "list", "--filter[app]=1234567890"},
+			wantHint: "",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if test.wantHint == "" {
+				if strings.Contains(stderr, "Filter directly with:") {
+					t.Fatalf("stderr = %q, did not expect filter flags hint", stderr)
+				}
+				return
+			}
+			if !strings.Contains(stderr, test.wantHint) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.wantHint)
+			}
+		})
+	}
+}
+
+func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "pricing availability create territories maps to territory",
+			args: []string{"pricing", "availability", "create", "--app", "1234567890", "--territories", "USA"},
+			want: "  --territory\n",
+		},
+		{
+			name: "apps info territory-age-ratings list app-info-id maps to info-id",
+			args: []string{"apps", "info", "territory-age-ratings", "list", "--app-info-id", "INFO_1"},
+			want: "  --info-id\n",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, test.want) {
+				t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, test.want)
+			}
+		})
+	}
+}

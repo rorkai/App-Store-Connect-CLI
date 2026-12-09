@@ -1,7 +1,11 @@
 package cmdtest
 
 import (
+	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -156,6 +160,24 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 			wantHint:     "Hint: Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 		},
 		{
+			args:         []string{"testflight", "testers", "invite", "--app", "app-1", "--email", "tester@example.com"},
+			lookupTester: true,
+			request:      asctest.POST("/v1/betaTesterInvitations").JSONBody(`{"data":{"type":"betaTesterInvitations","relationships":{"app":{"data":{"type":"apps","id":"app-1"}},"betaTester":{"data":{"type":"betaTesters","id":"tester-1"}}}}}`),
+			body:         `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
+			wantHint:     "Hint: TestFlight has no valid, non-expired build assigned to a group for this tester. Check recent builds with `asc builds list --app APP_ID` and add an active build to the tester's group with `asc builds add-groups --build-id BUILD_ID --group GROUP_ID` before inviting.",
+		},
+		{
+			args:     []string{"analytics", "request", "--app", "app-1", "--access-type", "ONGOING"},
+			request:  asctest.POST("/v1/analyticsReportRequests"),
+			wantHint: "Hint: Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
+		},
+		{
+			args:     []string{"users", "invite", "--email", "user@example.com", "--first-name", "Jane", "--last-name", "Doe", "--roles", "ADMIN", "--all-apps", "--confirm"},
+			request:  asctest.POST("/v1/userInvitations"),
+			body:     `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate user invitation","detail":"Apple conflict detail."}]}`,
+			wantHint: "Hint: Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
+		},
+		{
 			args:     []string{"video-previews", "set-poster-frame", "--id", "preview-1", "--time-code", "00:00:05:00"},
 			request:  asctest.PATCH("/v1/appPreviews/preview-1").JSONBody(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"previewFrameTimeCode":"00:00:05:00"}}}`),
 			wantHint: "Hint: Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
@@ -204,5 +226,103 @@ func TestConflictNamesReadCommandForCurrentState(t *testing.T) {
 				t.Fatalf("stderr has %d copies of %q, want 1:\n%s", got, test.wantHint, stderr)
 			}
 		})
+	}
+}
+
+func TestConflictNamesMetadataFileOnNameTaken(t *testing.T) {
+	const nameTakenBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"The provided entity includes an attribute with a value that has already been used on a different account.","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/name"}}]}`
+
+	for _, command := range []string{"push", "apply"} {
+		for _, mode := range []string{"text", "json"} {
+			t.Run(command+"/"+mode, func(t *testing.T) {
+				t.Setenv("ASC_APP_ID", "")
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+				dir := t.TempDir()
+				if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+					t.Fatalf("mkdir app-info: %v", err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"Taken App Name"}`), 0o600); err != nil {
+					t.Fatalf("write app-info file: %v", err)
+				}
+
+				reg := asctest.NewRegistry(t)
+				reg.Register(asctest.GET("/v1/apps/100000001/appStoreVersions", "filter[versionString]=1.2.3", "limit=200"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"version-1","attributes":{"versionString":"1.2.3","platform":"IOS"}}],"links":{"next":""}}`))
+				reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfos","id":"appinfo-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`))
+				for range 2 {
+					reg.Register(asctest.GET("/v1/appInfos/appinfo-1/appInfoLocalizations", "limit=200"),
+						asctest.JSON(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Existing Name"}}],"links":{"next":""}}`))
+				}
+				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/loc-1").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-1","attributes":{"name":"Taken App Name"}}}`),
+					asctest.JSON(http.StatusConflict, nameTakenBody))
+
+				args := []string{}
+				if mode == "json" {
+					args = append(args, "--error-format", "json")
+				}
+				args = append(args, "metadata", command, "--app", "100000001", "--version", "1.2.3", "--dir", dir, "--confirm")
+
+				_, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+				if code != cmd.ExitConflict {
+					t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
+				}
+				if strings.Contains(stderr, "--name") {
+					t.Fatalf("metadata %s hint must not suggest nonexistent --name flag: %q", command, stderr)
+				}
+				if mode == "text" {
+					if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, "app-info/<locale>.json") {
+						t.Fatalf("text stderr = %q, want app-info/<locale>.json hint", stderr)
+					}
+					return
+				}
+				var envelope struct {
+					Error struct {
+						Type       string `json:"type"`
+						ExitCode   int    `json:"exit_code"`
+						HTTPStatus int    `json:"http_status"`
+						Hint       string `json:"hint"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+					t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+				}
+				if envelope.Error.HTTPStatus != http.StatusConflict || !strings.Contains(envelope.Error.Hint, "app-info/<locale>.json") {
+					t.Fatalf("unexpected JSON error %+v", envelope.Error)
+				}
+			})
+		}
+	}
+}
+
+func TestConflictHintOnSubscriptionVersionImagesUploadUnmodifiable(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	imagePath := filepath.Join(t.TempDir(), "promo.png")
+	file, err := os.Create(imagePath)
+	if err != nil {
+		t.Fatalf("create image file: %v", err)
+	}
+	if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		_ = file.Close()
+		t.Fatalf("encode png: %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("close image file: %v", err)
+	}
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v2/subscriptionImages"),
+		asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"The request cannot be fulfilled","detail":"Apple conflict detail."}]}`))
+
+	_, stderr, code := runWithDeps(t, stubClient(t, reg), "subscriptions", "versions", "images", "upload", "--version-id", "ver-1", "--file", imagePath)
+	if code != cmd.ExitConflict {
+		t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
+	}
+	want := "Hint: This subscription version can no longer be edited. Check its state with `asc subscriptions versions view --id VERSION_ID` and create a new version with `asc subscriptions versions create --subscription-id SUBSCRIPTION_ID` if needed."
+	if !strings.Contains(stderr, want) {
+		t.Fatalf("stderr = %q, missing %q", stderr, want)
 	}
 }

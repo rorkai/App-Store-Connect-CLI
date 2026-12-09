@@ -1553,6 +1553,131 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"app-setup", "info", "set", "--support-url", "DO_NOT_PRINT"},
 			want: []string{"asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL"},
 		},
+		{
+			name: "review details update file",
+			args: []string{"review", "details-update", "--version-id", "VER_1", "--file", "DO_NOT_PRINT"},
+			want: []string{"asc review details set --version-id VERSION_ID --file PATH", "asc review details plan"},
+		},
+		{
+			name: "review details create file",
+			args: []string{"review", "details-create", "--version-id", "VER_1", "--file", "DO_NOT_PRINT"},
+			want: []string{"asc review details set --version-id VERSION_ID --file PATH", "asc review details plan"},
+		},
+		{
+			name: "localizations update set",
+			args: []string{"localizations", "update", "--id", "loc-1", "--set", "DO_NOT_PRINT"},
+			want: []string{"Pass field flags directly", "--description", "--name"},
+		},
+		{
+			name: "localizations update app info localization",
+			args: []string{"localizations", "update", "--type", "app-info", "--app-info-localization", "DO_NOT_PRINT"},
+			want: []string{"asc localizations list", "--type app-info", "--id"},
+		},
+		{
+			name: "subscriptions availability edit availability id",
+			args: []string{"subscriptions", "pricing", "availability", "edit", "--availability-id", "DO_NOT_PRINT", "--territories", "USA"},
+			want: []string{"--subscription-id SUB_ID", "asc subscriptions list"},
+		},
+		{
+			name: "subscriptions availability edit id",
+			args: []string{"subscriptions", "pricing", "availability", "edit", "--id", "DO_NOT_PRINT", "--territories", "USA"},
+			want: []string{"--subscription-id SUB_ID", "asc subscriptions list"},
+		},
+		{
+			name: "subscriptions availability view id",
+			args: []string{"subscriptions", "pricing", "availability", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--availability-id", "--subscription-id"},
+		},
+		{
+			name: "subscriptions availability territories id",
+			args: []string{"subscriptions", "pricing", "availability", "available-territories", "--id", "DO_NOT_PRINT"},
+			want: []string{"--availability-id", "--subscription-id"},
+		},
+		{
+			name: "builds wait include",
+			args: []string{"builds", "wait", "--app", "123456789", "--latest", "--include", "DO_NOT_PRINT"},
+			want: []string{"asc builds info", "--include"},
+		},
+		{
+			name: "testflight review view build id",
+			args: []string{"testflight", "review", "view", "--build-id", "DO_NOT_PRINT"},
+			want: []string{"asc testflight review submissions list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewSubmission"},
+		},
+		{
+			name: "review submit submission",
+			args: []string{"review", "submit", "--submission", "DO_NOT_PRINT"},
+			want: []string{"asc review submissions-submit --id SUBMISSION_ID --confirm"},
+		},
+		{
+			name: "review attachments upload version id",
+			args: []string{"review", "attachments-upload", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"--review-detail REVIEW_DETAIL_ID", "asc review details-get --version-id VERSION_ID"},
+		},
+		{
+			name: "subscriptions versions list subscription group id",
+			args: []string{"subscriptions", "versions", "list", "--subscription-group-id", "DO_NOT_PRINT"},
+			want: []string{"--subscription-id SUBSCRIPTION_ID", "asc subscriptions groups versions list --group-id GROUP_ID"},
+		},
+		{
+			name: "subscriptions review screenshots create iap id",
+			args: []string{"subscriptions", "review", "screenshots", "create", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"--subscription-id SUBSCRIPTION_ID", "asc iap review-screenshots create --iap-id IAP_ID"},
+		},
+		{
+			name: "subscriptions groups versions localizations create if exists",
+			args: []string{"subscriptions", "groups", "versions", "localizations", "create", "--version-id", "VER_1", "--if-exists", "DO_NOT_PRINT"},
+			want: []string{"asc subscriptions groups versions localizations list --version-id VERSION_ID", "asc subscriptions groups versions localizations update --id LOCALIZATION_ID"},
+		},
+		{
+			name: "testflight testers view include",
+			args: []string{"testflight", "testers", "view", "--id", "TESTER_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"asc testflight testers list", "--include apps,betaGroups,builds"},
+		},
+		{
+			name: "pricing availability create availability",
+			args: []string{"pricing", "availability", "create", "--app", "123456789", "--availability", "DO_NOT_PRINT"},
+			want: []string{"--available", "asc pricing availability edit --app APP_ID"},
+		},
+		{
+			name: "pricing schedule manual prices app",
+			args: []string{"pricing", "schedule", "manual-prices", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule manual-prices --schedule SCHEDULE_ID"},
+		},
+		{
+			name: "pricing schedule automatic prices app",
+			args: []string{"pricing", "schedule", "automatic-prices", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc pricing schedule view --app APP_ID --output json", "asc pricing schedule automatic-prices --schedule SCHEDULE_ID"},
+		},
+		{
+			name: "subscriptions promoted purchases create subscription id",
+			args: []string{"subscriptions", "promoted-purchases", "create", "--subscription-id", "DO_NOT_PRINT"},
+			want: []string{"--app APP_ID", "--product-id SUBSCRIPTION_ID", "--visible-for-all-users", "asc subscriptions list --app APP_ID"},
+		},
+		{
+			name: "iap promoted purchases create iap id",
+			args: []string{"iap", "promoted-purchases", "create", "--iap-id", "DO_NOT_PRINT"},
+			want: []string{"--app APP_ID", "--product-id IAP_ID", "--visible-for-all-users", "asc iap list --app APP_ID"},
+		},
+		{
+			name: "subscriptions offer-codes custom-codes list subscription id",
+			args: []string{"subscriptions", "offers", "offer-codes", "custom-codes", "list", "--subscription-id", "DO_NOT_PRINT"},
+			want: []string{"--offer-code-id OFFER_CODE_ID", "asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID"},
+		},
+		{
+			name: "testflight review edit feedback email",
+			args: []string{"testflight", "review", "edit", "--id", "DETAIL_1", "--feedback-email", "DO_NOT_PRINT"},
+			want: []string{"asc testflight app-localizations list --app APP_ID", "--feedback-email", "--contact-email"},
+		},
+		{
+			name: "testflight app-localizations update app",
+			args: []string{"testflight", "app-localizations", "update", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc testflight app-localizations list --app APP_ID --output json", "--id LOCALIZATION_ID", "asc testflight app-localizations create"},
+		},
+		{
+			name: "categories view app",
+			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
+			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

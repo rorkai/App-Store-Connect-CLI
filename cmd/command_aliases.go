@@ -62,6 +62,7 @@ var commandPathAliases = map[string]map[string][]string{
 		// 5.0.0 removed the v1 subscription localization commands; their v2
 		// replacements are version-scoped and share the localization IDs.
 		"localizations":      {"subscriptions", "versions", "localizations"},
+		"offer-codes":        {"subscriptions", "offers", "offer-codes"},
 		"prices":             {"subscriptions", "pricing", "prices"},
 		"review-screenshots": {"subscriptions", "review", "screenshots"},
 	},

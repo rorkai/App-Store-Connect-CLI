@@ -262,3 +262,106 @@ func TestFormatCommandStderrSanitizesTerminalSequencesWhilePreservingNewlines(t 
 		t.Fatalf("FormatStderr = %q", got)
 	}
 }
+
+func TestConflictCodeNextSteps_MetadataAndIAPReviewScreenshot(t *testing.T) {
+	nameTakenBody := `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT","title":"Duplicate app name","detail":"Apple conflict detail."}]}`
+	nameTakenErr := fmt.Errorf("metadata mutation failed: %w", asc.ParseErrorWithStatus([]byte(nameTakenBody), 409))
+
+	for _, commandPath := range []string{"asc metadata push", "asc metadata apply"} {
+		t.Run(commandPath, func(t *testing.T) {
+			stderr := FormatCommandStderr(commandPath, nameTakenErr)
+			if strings.Contains(stderr, "--name") {
+				t.Fatalf("%s must not suggest nonexistent --name flag: %q", commandPath, stderr)
+			}
+			for _, want := range []string{"Hint:", "app-info/<locale>.json", "--dir"} {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("FormatCommandStderr(%q) = %q, missing %q", commandPath, stderr, want)
+				}
+			}
+			jsonHint := JSONRecoveryHint(commandPath, nameTakenErr)
+			if strings.Contains(jsonHint, "--name") {
+				t.Fatalf("JSONRecoveryHint(%q) must not suggest nonexistent --name flag: %q", commandPath, jsonHint)
+			}
+			if !strings.Contains(jsonHint, "app-info/<locale>.json") {
+				t.Fatalf("JSONRecoveryHint(%q) = %q, missing metadata file guidance", commandPath, jsonHint)
+			}
+		})
+	}
+
+	mediaBlockedBody := `{"errors":[{"status":"409","code":"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED","title":"Resource Creation Not Allowed","detail":"Creation of In-App Purchase App Store Review Screenshot is not allowed."}]}`
+	mediaBlockedErr := fmt.Errorf("iap review-screenshots create: failed to create: %w", asc.ParseErrorWithStatus([]byte(mediaBlockedBody), 409))
+	stderr := FormatCommandStderr("asc iap review-screenshots create", mediaBlockedErr)
+	for _, want := range []string{
+		"Hint:",
+		"asc iap review-screenshots view --iap-id IAP_ID",
+		"asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm",
+		"asc iap view --iap-id IAP_ID",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("FormatCommandStderr = %q, missing %q", stderr, want)
+		}
+	}
+	jsonHint := JSONRecoveryHint("asc iap review-screenshots create", mediaBlockedErr)
+	if !strings.Contains(jsonHint, "asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm") {
+		t.Fatalf("JSONRecoveryHint = %q", jsonHint)
+	}
+}
+
+func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing.T) {
+	tests := []struct {
+		name        string
+		commandPath string
+		body        string
+		wantSubstr  []string
+		notWant     []string
+	}{
+		{
+			name:        "testflight testers invite no installable builds",
+			commandPath: "asc testflight testers invite",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc builds list --app APP_ID", "asc builds add-groups --build-id BUILD_ID --group GROUP_ID"},
+			notWant:     []string{"asc testflight testers list"},
+		},
+		{
+			name:        "analytics request state conflict",
+			commandPath: "asc analytics request",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc analytics requests list --app APP_ID", "--reuse-existing"},
+		},
+		{
+			name:        "users invite duplicate",
+			commandPath: "asc users invite",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate invitation","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc users list --email EMAIL", "asc users invites list"},
+			notWant:     []string{"asc users invites list --email"},
+		},
+		{
+			name:        "subscriptions versions images upload unmodifiable",
+			commandPath: "asc subscriptions versions images upload",
+			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := fmt.Errorf("command failed: %w", asc.ParseErrorWithStatus([]byte(test.body), 409))
+			stderr := FormatCommandStderr(test.commandPath, err)
+			jsonHint := JSONRecoveryHint(test.commandPath, err)
+
+			for _, want := range test.wantSubstr {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("FormatCommandStderr(%q) = %q, missing %q", test.commandPath, stderr, want)
+				}
+				if want != "Hint:" && !strings.Contains(jsonHint, want) {
+					t.Fatalf("JSONRecoveryHint(%q) = %q, missing %q", test.commandPath, jsonHint, want)
+				}
+			}
+			for _, unwanted := range test.notWant {
+				if strings.Contains(stderr, unwanted) || strings.Contains(jsonHint, unwanted) {
+					t.Fatalf("unexpected %q in stderr=%q / jsonHint=%q", unwanted, stderr, jsonHint)
+				}
+			}
+		})
+	}
+}

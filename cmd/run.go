@@ -296,6 +296,24 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc app-setup info set" && flagName == "support-url":
 				diagnosticHint = "The support URL belongs to the version localization: asc apps info edit --app APP_ID --version VERSION --platform IOS --locale LOCALE --support-url URL."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "file" && (commandName == "asc review details-update" || commandName == "asc review details-create"):
+				diagnosticHint = "Pass inline flags such as --notes on " + commandName + ", or apply a JSON file with asc review details set --version-id VERSION_ID --file PATH (preview with asc review details plan)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations update" && flagName == "set":
+				diagnosticHint = "Pass field flags directly on asc localizations update, such as --description, --keywords, --whats-new (with --type version) or --name, --subtitle (with --type app-info)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations update" && flagName == "app-info-localization":
+				diagnosticHint = "Find the localization with asc localizations list --app APP_ID --type app-info --output json. For direct selection, use --id with the localization's data[].id, or pass --type app-info --app APP_ID --locale LOCALE."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc subscriptions pricing availability edit" && (flagName == "availability-id" || flagName == "id"):
+				diagnosticHint = "App Store Connect sets subscription availability by subscription ID, not availability ID. Pass --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case flagName == "id" && (commandName == "asc subscriptions pricing availability view" || commandName == "asc subscriptions pricing availability available-territories"):
+				diagnosticHint = "Pass --availability-id AVAILABILITY_ID or --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case targetedUnknownFlagHint(commandName, flagName) != "":
+				diagnosticHint = targetedUnknownFlagHint(commandName, flagName)
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			default:
 				diagnosticHint = printConciseUnknownFlag(d.IO.ErrOut, root, analysis, commandName, args)
 			}
@@ -1075,4 +1093,43 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 	}
 
 	return report.Write(reportFile)
+}
+
+func targetedUnknownFlagHint(commandName, flagName string) string {
+	switch {
+	case commandName == "asc builds wait" && flagName == "include":
+		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
+	case commandName == "asc testflight review view" && flagName == "build-id":
+		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	case commandName == "asc review submit" && flagName == "submission":
+		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
+	case commandName == "asc review attachments-upload" && flagName == "version-id":
+		return "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
+	case commandName == "asc subscriptions versions list" && flagName == "subscription-group-id":
+		return "Pass --subscription-id SUBSCRIPTION_ID for subscription versions, or run asc subscriptions groups versions list --group-id GROUP_ID for subscription group localizations."
+	case commandName == "asc subscriptions review screenshots create" && flagName == "iap-id":
+		return "Pass --subscription-id SUBSCRIPTION_ID for an auto-renewable subscription screenshot. For an in-app purchase review screenshot, run asc iap review-screenshots create --iap-id IAP_ID --file FILE_PATH."
+	case commandName == "asc subscriptions groups versions localizations create" && flagName == "if-exists":
+		return "Omit --if-exists: check existing localizations with asc subscriptions groups versions localizations list --version-id VERSION_ID, and update one with asc subscriptions groups versions localizations update --id LOCALIZATION_ID."
+	case commandName == "asc testflight testers view" && flagName == "include":
+		return "asc testflight testers view has no --include. Request related resources on asc testflight testers list --app APP_ID --include apps,betaGroups,builds."
+	case commandName == "asc pricing availability create" && flagName == "availability":
+		return "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID."
+	case (commandName == "asc pricing schedule manual-prices" || commandName == "asc pricing schedule automatic-prices") && flagName == "app":
+		return "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + commandName + " --schedule SCHEDULE_ID."
+	case commandName == "asc subscriptions promoted-purchases create" && flagName == "subscription-id":
+		return "Pass --app APP_ID --product-id SUBSCRIPTION_ID --visible-for-all-users true|false (find subscriptions with asc subscriptions list --app APP_ID)."
+	case commandName == "asc iap promoted-purchases create" && flagName == "iap-id":
+		return "Pass --app APP_ID --product-id IAP_ID --visible-for-all-users true|false (find in-app purchases with asc iap list --app APP_ID)."
+	case (commandName == "asc subscriptions offers offer-codes custom-codes list" || commandName == "asc subscriptions offers offer-codes one-time-codes list" || commandName == "asc subscriptions offers offer-codes generate") && flagName == "subscription-id":
+		return "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
+	case commandName == "asc testflight review edit" && flagName == "feedback-email":
+		return "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact."
+	case commandName == "asc testflight app-localizations update" && flagName == "app":
+		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
+	case commandName == "asc categories view" && flagName == "app":
+		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
+	default:
+		return ""
+	}
 }

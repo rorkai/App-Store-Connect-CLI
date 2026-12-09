@@ -213,19 +213,18 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 	}
 	var subcommandHint string
 	if name, ok := flagLookupName(flagName); ok {
-		var accepting []string
-		for _, sub := range analysis.command.Subcommands {
-			if sub != nil && sub.FlagSet != nil && sub.FlagSet.Lookup(name) != nil && !isDeprecatedCommandHelp(sub.ShortHelp) {
-				accepting = append(accepting, sub.Name)
-			}
-		}
-		if len(accepting) > 0 {
-			fmt.Fprintf(stderr, "Did you mean a subcommand? These accept `--%s`: %s\n", name, strings.Join(accepting, ", "))
+		if matchedFlag, accepting, nested := subcommandFlagMatches(analysis.command, root, name); len(accepting) > 0 {
 			suggestions := make([]string, 0, len(accepting))
 			for _, subcommand := range accepting {
 				suggestions = append(suggestions, commandName+" "+subcommand+" --help")
 			}
-			subcommandHint = "The --" + name + " flag is accepted by these subcommands. See " + strings.Join(suggestions, " or ") + "."
+			if nested {
+				fmt.Fprintf(stderr, "Did you mean a subcommand? Under these subcommands, actions accept `--%s`: %s\n", matchedFlag, strings.Join(accepting, ", "))
+				subcommandHint = "The --" + matchedFlag + " flag is accepted under these subcommands. See " + strings.Join(suggestions, " or ") + "."
+			} else {
+				fmt.Fprintf(stderr, "Did you mean a subcommand? These accept `--%s`: %s\n", matchedFlag, strings.Join(accepting, ", "))
+				subcommandHint = "The --" + matchedFlag + " flag is accepted by these subcommands. See " + strings.Join(suggestions, " or ") + "."
+			}
 		}
 	}
 
@@ -234,7 +233,14 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 		flagName,
 		unknownFlagSuggestionOptions{allowSelectorFallback: true, passed: passedFlagNames(args)},
 	)
+	var filterHint string
+	if len(suggestions) == 0 && subcommandHint == "" {
+		filterHint = filterFlagsHint(analysis.command.FlagSet, commandName, flagName)
+	}
 	printFlagSuggestions(stderr, suggestions)
+	if filterHint != "" {
+		fmt.Fprintln(stderr, filterHint)
+	}
 	fmt.Fprintln(stderr, "For help:")
 	fmt.Fprintf(stderr, "  %s --help\n", commandName)
 	if subcommandHint != "" {
@@ -243,7 +249,64 @@ func printConciseUnknownFlag(stderr io.Writer, root *ffcli.Command, analysis inv
 	if len(suggestions) > 0 {
 		return "Try --" + strings.Join(suggestions, " or --") + ". Run " + commandName + " --help for details."
 	}
+	if filterHint != "" {
+		return filterHint
+	}
 	return ""
+}
+
+func subcommandFlagMatches(command, root *ffcli.Command, name string) (string, []string, bool) {
+	if command == nil || name == "" {
+		return "", nil, false
+	}
+
+	candidates := make([]string, 0, 1+len(flagSynonyms[name]))
+	candidates = append(candidates, name)
+	candidates = append(candidates, flagSynonyms[name]...)
+
+	for _, candidate := range candidates {
+		if accepting := directSubcommandsWithFlag(command, candidate); len(accepting) > 0 {
+			return candidate, accepting, false
+		}
+	}
+
+	if command == root {
+		return "", nil, false
+	}
+
+	for _, candidate := range candidates {
+		if accepting := nestedSubcommandsWithFlag(command, candidate); len(accepting) > 0 {
+			return candidate, accepting, true
+		}
+	}
+
+	return "", nil, false
+}
+
+func directSubcommandsWithFlag(command *ffcli.Command, flagName string) []string {
+	var accepting []string
+	for _, sub := range command.Subcommands {
+		if sub == nil || isDeprecatedCommandHelp(sub.ShortHelp) {
+			continue
+		}
+		if sub.FlagSet != nil && sub.FlagSet.Lookup(flagName) != nil {
+			accepting = append(accepting, sub.Name)
+		}
+	}
+	return accepting
+}
+
+func nestedSubcommandsWithFlag(command *ffcli.Command, flagName string) []string {
+	var accepting []string
+	for _, sub := range command.Subcommands {
+		if sub == nil || isDeprecatedCommandHelp(sub.ShortHelp) {
+			continue
+		}
+		if len(directSubcommandsWithFlag(sub, flagName)) > 0 {
+			accepting = append(accepting, sub.Name)
+		}
+	}
+	return accepting
 }
 
 func passedFlagNames(args []string) []string {
