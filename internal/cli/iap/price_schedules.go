@@ -42,9 +42,9 @@ func newIAPPriceSchedulesGetCommand(d *shared.Deps) *ffcli.Command {
 	appID := addIAPLookupAppFlag(fs)
 	scheduleID := shared.BindResourceIDFlag(fs, "schedule-id", "inAppPurchasePriceSchedules", "Price schedule ID")
 	include := fs.String("include", "", "Include relationships: baseTerritory,manualPrices,automaticPrices")
-	scheduleFields := fs.String("schedule-fields", "", "fields[inAppPurchasePriceSchedules] (comma-separated)")
-	territoryFields := fs.String("territory-fields", "", "fields[territories] (comma-separated)")
-	priceFields := fs.String("price-fields", "", "fields[inAppPurchasePrices] (comma-separated)")
+	scheduleFields := fs.String("schedule-fields", "", "fields[inAppPurchasePriceSchedules] (comma-separated: "+strings.Join(iapPriceScheduleFields, ",")+")")
+	territoryFields := fs.String("territory-fields", "", "fields[territories] (comma-separated: "+strings.Join(iapTerritoryFields, ",")+")")
+	priceFields := fs.String("price-fields", "", "fields[inAppPurchasePrices] (comma-separated: "+strings.Join(iapPriceFields, ",")+")")
 	manualPricesLimit := fs.Int("manual-prices-limit", 0, "limit[manualPrices] when included (1-50)")
 	automaticPricesLimit := fs.Int("automatic-prices-limit", 0, "limit[automaticPrices] when included (1-50)")
 	output := d.BindOutputFlags(fs)
@@ -86,6 +86,11 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
 				return flag.ErrHelp
 			}
+			scheduleFieldValues, territoryFieldValues, priceFieldValues, err := normalizeIAPPriceScheduleFieldFlags(*scheduleFields, *territoryFields, *priceFields)
+			if err != nil {
+				fmt.Fprintln(d.IO.ErrOut, "Error:", err.Error())
+				return flag.ErrHelp
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -96,14 +101,14 @@ Examples:
 			if len(includeValues) > 0 {
 				opts = append(opts, asc.WithIAPPriceScheduleInclude(includeValues))
 			}
-			if values := shared.SplitCSV(*scheduleFields); len(values) > 0 {
-				opts = append(opts, asc.WithIAPPriceScheduleFields(values))
+			if len(scheduleFieldValues) > 0 {
+				opts = append(opts, asc.WithIAPPriceScheduleFields(scheduleFieldValues))
 			}
-			if values := shared.SplitCSV(*territoryFields); len(values) > 0 {
-				opts = append(opts, asc.WithIAPPriceScheduleTerritoryFields(values))
+			if len(territoryFieldValues) > 0 {
+				opts = append(opts, asc.WithIAPPriceScheduleTerritoryFields(territoryFieldValues))
 			}
-			if values := shared.SplitCSV(*priceFields); len(values) > 0 {
-				opts = append(opts, asc.WithIAPPriceSchedulePriceFields(values))
+			if len(priceFieldValues) > 0 {
+				opts = append(opts, asc.WithIAPPriceSchedulePriceFields(priceFieldValues))
 			}
 			if *manualPricesLimit > 0 {
 				opts = append(opts, asc.WithIAPPriceScheduleManualPricesLimit(*manualPricesLimit))
@@ -140,6 +145,28 @@ Examples:
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+var (
+	iapPriceScheduleFields = []string{"baseTerritory", "manualPrices", "automaticPrices"}
+	iapTerritoryFields     = []string{"currency"}
+	iapPriceFields         = []string{"startDate", "endDate", "manual", "inAppPurchasePricePoint", "territory"}
+)
+
+func normalizeIAPPriceScheduleFieldFlags(scheduleFields, territoryFields, priceFields string) ([]string, []string, []string, error) {
+	scheduleValues, err := shared.NormalizeSelection(scheduleFields, iapPriceScheduleFields, "--schedule-fields")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	territoryValues, err := shared.NormalizeSelection(territoryFields, iapTerritoryFields, "--territory-fields")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	priceValues, err := shared.NormalizeSelection(priceFields, iapPriceFields, "--price-fields")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return scheduleValues, territoryValues, priceValues, nil
 }
 
 func normalizeIAPPriceScheduleInclude(value string) ([]string, error) {
