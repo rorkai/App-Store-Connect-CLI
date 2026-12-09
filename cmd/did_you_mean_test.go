@@ -91,6 +91,15 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc builds --help\n",
 		},
 		{
+			name: "users invites delete points at users invites revoke",
+			args: []string{"users", "invites", "delete"},
+			wantStderr: "Error: unknown command `asc users invites delete`\n" +
+				"Try:\n" +
+				"  asc users invites revoke --id INVITE_ID --confirm\n" +
+				"For help:\n" +
+				"  asc users invites --help\n",
+		},
+		{
 			name: "agreements accept points at the web session command",
 			args: []string{"agreements", "accept"},
 			wantStderr: "Error: unknown command `asc agreements accept`\n" +
@@ -534,6 +543,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc testflight",
 		"asc testflight groups",
 		"asc testflight testers",
+		"asc users invites",
 		"asc versions",
 		"asc web",
 		"asc web business",

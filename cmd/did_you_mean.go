@@ -309,6 +309,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc testflight testers": {
 		"create": {"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME"},
 	},
+	"asc users invites": {
+		"delete": {"asc users invites revoke --id INVITE_ID --confirm"},
+	},
 	"asc testflight groups": {
 		"add":          {"asc testflight groups create --app APP_ID --name NAME", "asc testflight groups add-testers --group GROUP_ID --email EMAIL"},
 		"create-group": {"asc testflight groups create --app APP_ID --name NAME"},

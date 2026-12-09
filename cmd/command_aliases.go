@@ -46,6 +46,7 @@ var commandPathAliases = map[string]map[string][]string{
 	},
 	"asc iap": {
 		"availability": {"iap", "pricing", "availability"},
+		"images":       {"iap", "versions", "images"},
 		// v1 and v2 share the inAppPurchaseLocalizations resource type and IDs.
 		"localizations": {"iap", "versions", "localizations"},
 	},
@@ -57,11 +58,13 @@ var commandPathAliases = map[string]map[string][]string{
 	},
 	"asc subscriptions": {
 		"availability":        {"subscriptions", "pricing", "availability"},
+		"images":              {"subscriptions", "versions", "images"},
 		"intro-offers":        {"subscriptions", "offers", "introductory"},
 		"introductory-offers": {"subscriptions", "offers", "introductory"},
 		// 5.0.0 removed the v1 subscription localization commands; their v2
 		// replacements are version-scoped and share the localization IDs.
 		"localizations":      {"subscriptions", "versions", "localizations"},
+		"offer-codes":        {"subscriptions", "offers", "offer-codes"},
 		"prices":             {"subscriptions", "pricing", "prices"},
 		"review-screenshots": {"subscriptions", "review", "screenshots"},
 	},

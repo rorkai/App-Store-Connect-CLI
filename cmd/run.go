@@ -1115,6 +1115,20 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc testflight testers view has no --include. Request related resources on asc testflight testers list --app APP_ID --include apps,betaGroups,builds."
 	case commandName == "asc pricing availability create" && flagName == "availability":
 		return "Pass --available true|false with --territory ID... (or use --all-territories), or update an app's availability with asc pricing availability edit --app APP_ID."
+	case (commandName == "asc pricing schedule manual-prices" || commandName == "asc pricing schedule automatic-prices") && flagName == "app":
+		return "Run asc pricing schedule view --app APP_ID --output json. Use its data.id in " + commandName + " --schedule SCHEDULE_ID."
+	case commandName == "asc subscriptions promoted-purchases create" && flagName == "subscription-id":
+		return "Pass --app APP_ID --product-id SUBSCRIPTION_ID --visible-for-all-users true|false (find subscriptions with asc subscriptions list --app APP_ID)."
+	case commandName == "asc iap promoted-purchases create" && flagName == "iap-id":
+		return "Pass --app APP_ID --product-id IAP_ID --visible-for-all-users true|false (find in-app purchases with asc iap list --app APP_ID)."
+	case (commandName == "asc subscriptions offers offer-codes custom-codes list" || commandName == "asc subscriptions offers offer-codes one-time-codes list" || commandName == "asc subscriptions offers offer-codes generate") && flagName == "subscription-id":
+		return "Pass --offer-code-id OFFER_CODE_ID. Find offer code IDs for a subscription with asc subscriptions offers offer-codes list --subscription-id SUBSCRIPTION_ID."
+	case commandName == "asc testflight review edit" && flagName == "feedback-email":
+		return "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact."
+	case commandName == "asc testflight app-localizations update" && flagName == "app":
+		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
+	case commandName == "asc categories view" && flagName == "app":
+		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
 	default:
 		return ""
 	}
