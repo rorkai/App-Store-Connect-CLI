@@ -31,8 +31,9 @@ const (
 	bearerTokenHint    = "Set ASC_BEARER_TOKEN to a new token from the service that holds your private key, set ASC_BEARER_TOKEN_COMMAND to a command that prints one, or unset both to use your configured credentials."
 	missingAuthHint    = "Run `asc auth status` to see configured credentials. To add an API key, create one at " + auth.APIKeysURL +
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
-	keychainApprovalHint = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH supply the key without the keychain."
-	unauthorizedHint     = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
+	keychainEnvCredentialsHint = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH supply the key without the keychain."
+	keychainApprovalHint       = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. " + keychainEnvCredentialsHint
+	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
 	downloadTimeoutHint = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
 	networkHint         = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
@@ -86,6 +87,9 @@ func Classify(err error) ClassifiedError {
 	// The key exists and the message names the approval command, so the
 	// stored-key hint would send the caller to create a key they already have.
 	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
+		if errors.Is(err, shared.ErrMissingAuth) {
+			return ClassifiedError{Message: err.Error(), Hint: keychainEnvCredentialsHint}
+		}
 		return ClassifiedError{Message: err.Error()}
 	}
 
