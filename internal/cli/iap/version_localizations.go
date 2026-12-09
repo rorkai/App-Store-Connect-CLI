@@ -306,8 +306,13 @@ func newIAPVersionLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
 // it fails or finds no such locale, createErr is returned unchanged.
 // A non-empty skipRerun is appended as the rerun that keeps it unchanged.
 func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Client, versionID string, attrs asc.InAppPurchaseLocalizationV2CreateAttributes, createErr error, skipRerun string) error {
-	// A version that left its editable state rejects the update too.
-	if !errors.Is(createErr, asc.ErrConflict) || shared.IsIfExistsConflict(createErr, []string{"STATE_ERROR.IAP_VERSION_UNMODIFIABLE"}) {
+	if !errors.Is(createErr, asc.ErrConflict) {
+		return createErr
+	}
+	// A version that left its editable state rejects the update too, so only
+	// the rerun that keeps the locale unchanged is worth a read-back.
+	unmodifiable := shared.IsIfExistsConflict(createErr, []string{"STATE_ERROR.IAP_VERSION_UNMODIFIABLE"})
+	if unmodifiable && skipRerun == "" {
 		return createErr
 	}
 	localizations, err := client.GetInAppPurchaseVersionLocalizations(ctx, versionID, asc.Limit[asc.IAPVersionLocalizationsOption](200))
@@ -317,6 +322,13 @@ func withIAPVersionLocalizationExistsHint(ctx context.Context, client *asc.Clien
 	for _, localization := range localizations.Data {
 		if !strings.EqualFold(strings.TrimSpace(localization.Attributes.Locale), attrs.Locale) {
 			continue
+		}
+		if unmodifiable {
+			const newVersion = "asc iap versions create --iap-id IAP_ID"
+			return shared.WithJSONRecoveryHint(&shared.HintedError{
+				Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--locale"),
+				Hint: fmt.Sprintf("Version %s already has localization %s for %s and can no longer be edited. To keep it unchanged and exit 0, rerun with `%s`. To change it, create a new version with `%s`.", versionID, localization.ID, attrs.Locale, skipRerun, newVersion),
+			}, "The locale already exists on this version, which can no longer be edited. To keep it unchanged and exit 0, rerun the same command with --if-exists skip. To change it, create a new version with "+newVersion+".")
 		}
 		update := fmt.Sprintf("asc iap versions localizations update --localization-id %s --name %s", localization.ID, shellQuotedRemediationArgument(attrs.Name, "NAME"))
 		if attrs.Description != nil && attrs.Description.Value != nil {
