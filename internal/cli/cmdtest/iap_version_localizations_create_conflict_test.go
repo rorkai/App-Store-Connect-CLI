@@ -79,3 +79,22 @@ func TestIAPVersionLocalizationsCreateConflictNamesTheUpdateCommand(t *testing.T
 		})
 	}
 }
+
+// A locale the version already has does not make update the way out once the
+// version has left its editable state: update meets the same rejection.
+func TestIAPVersionLocalizationsCreateOnUnmodifiableVersionPointsAtANewVersion(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.POST("/v2/inAppPurchaseLocalizations"), asctest.JSON(http.StatusConflict,
+		`{"errors":[{"status":"409","code":"STATE_ERROR.IAP_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`))
+
+	stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "iap", "versions", "localizations", "create", "--version-id", "ver-1", "--locale", "en-US", "--name", "Gem Pack")
+
+	if code != cmd.ExitConflict || stdout != "" {
+		t.Fatalf("exit code = %d, stdout = %q, want %d and empty (stderr %q)", code, stdout, cmd.ExitConflict, stderr)
+	}
+	if !strings.Contains(stderr, "asc iap versions create --iap-id IAP_ID") || strings.Contains(stderr, "localizations update") {
+		t.Fatalf("stderr = %q, want the new-version next step and no update command", stderr)
+	}
+}
