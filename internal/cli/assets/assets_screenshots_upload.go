@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -87,8 +88,13 @@ func findScreenshotSetWithAccess(ctx context.Context, client *asc.Client, locali
 }
 
 func ensureScreenshotSetWithAccess(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc) (asc.Resource[asc.AppScreenshotSetAttributes], error) {
+	set, _, err := ensureScreenshotSetWithCreated(ctx, client, localizationID, displayType, access, requestContext, nil)
+	return set, err
+}
+
+func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc, turn *screenshotWriteTurn) (asc.Resource[asc.AppScreenshotSetAttributes], bool, error) {
 	if access.Create == nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, fmt.Errorf("screenshot set create function is required")
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is required")
 	}
 	if requestContext == nil {
 		requestContext = shared.ContextWithTimeout
@@ -96,19 +102,22 @@ func ensureScreenshotSetWithAccess(ctx context.Context, client *asc.Client, loca
 
 	set, err := findScreenshotSetWithAccess(ctx, client, localizationID, displayType, access, requestContext)
 	if err != nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, err
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
 	}
 	if set.ID != "" {
-		return set, nil
+		return set, false, nil
 	}
 
+	if err := turn.wait(ctx); err != nil {
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
+	}
 	createCtx, cancel := requestContext(ctx)
 	created, err := access.Create(createCtx, client, localizationID, displayType)
 	cancel()
 	if err != nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, err
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
 	}
-	return created.Data, nil
+	return created.Data, true, nil
 }
 
 func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (T, error) {
@@ -146,20 +155,21 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	}
 
 	var (
-		set asc.Resource[asc.AppScreenshotSetAttributes]
-		err error
+		set     asc.Resource[asc.AppScreenshotSetAttributes]
+		created bool
+		err     error
 	)
 	if cfg.DryRun {
 		set, err = findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	} else {
-		set, err = ensureScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext, nil)
 	}
 	if err != nil {
 		return zero, err
 	}
 
 	existingScreenshots := make([]asc.Resource[asc.AppScreenshotAttributes], 0)
-	if (cfg.SkipExisting || cfg.Replace || (!cfg.Replace && len(cfg.Files) > 0)) && set.ID != "" {
+	if !created && (cfg.SkipExisting || cfg.Replace || (!cfg.Replace && len(cfg.Files) > 0)) && set.ID != "" {
 		existingResp, err := cfg.Client.GetAllAppScreenshots(ctx, set.ID, asc.WithAppScreenshotsRequestContext(cfg.RequestContext))
 		if err != nil {
 			return zero, err
@@ -428,6 +438,7 @@ func screenshotInspectionCommand(localizationID string) string {
 
 func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, client *asc.Client, screenshots []asc.Resource[asc.AppScreenshotAttributes]) ([]asc.Resource[asc.AppScreenshotAttributes], error) {
 	settled := append([]asc.Resource[asc.AppScreenshotAttributes](nil), screenshots...)
+	var indices []int
 	for index := range settled {
 		if strings.TrimSpace(settled[index].Attributes.SourceFileChecksum) != "" {
 			continue
@@ -436,16 +447,63 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 		if deliveryState == nil || !strings.EqualFold(strings.TrimSpace(deliveryState.State), "COMPLETE") {
 			continue
 		}
-		assetID := strings.TrimSpace(settled[index].ID)
-		if assetID == "" {
+		if strings.TrimSpace(settled[index].ID) == "" {
 			return nil, fmt.Errorf("cannot settle screenshot checksum: existing screenshot is missing its asset ID")
 		}
-		remote, err := waitForScreenshotSettlement(ctx, stderr, client, assetID, "")
+		indices = append(indices, index)
+	}
+	if len(indices) == 0 {
+		return settled, nil
+	}
+	if len(indices) == 1 {
+		index := indices[0]
+		remote, err := waitForScreenshotSettlement(ctx, stderr, client, strings.TrimSpace(settled[index].ID), "")
 		if err != nil {
 			return nil, err
 		}
 		settled[index].Attributes.SourceFileChecksum = remote.Attributes.SourceFileChecksum
 		settled[index].Attributes.AssetDeliveryState = remote.Attributes.AssetDeliveryState
+		return settled, nil
+	}
+
+	settleCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	lockedStderr := newLockedWriter(stderr)
+	remotes := make([]asc.Resource[asc.AppScreenshotAttributes], len(indices))
+	errs := make([]error, len(indices))
+	var wg sync.WaitGroup
+	for pos, index := range indices {
+		assetID := strings.TrimSpace(settled[index].ID)
+		wg.Go(func() {
+			remote, err := waitForScreenshotSettlement(settleCtx, lockedStderr, client, assetID, "")
+			remotes[pos] = remote
+			errs[pos] = err
+			if err != nil {
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
+
+	// A failed wait cancels the others, so report the failure itself.
+	var canceled error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		if canceled == nil {
+			canceled = err
+		}
+	}
+	if canceled != nil {
+		return nil, canceled
+	}
+	for pos, index := range indices {
+		settled[index].Attributes.SourceFileChecksum = remotes[pos].Attributes.SourceFileChecksum
+		settled[index].Attributes.AssetDeliveryState = remotes[pos].Attributes.AssetDeliveryState
 	}
 	return settled, nil
 }

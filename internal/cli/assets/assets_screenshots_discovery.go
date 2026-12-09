@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // collectScreenshotUploadFiles returns the screenshots to upload from path and
@@ -263,6 +266,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		return zero, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no matching App Store version localizations found for locales: %s", strings.Join(missingLocales, ", "))), shared.DiagnosticResourceNotFound, "--path")
 	}
 
+	localeDeps := withLockedScreenshotErrOut(cfg.Deps)
 	result := asc.AppScreenshotFanoutUploadResult{
 		AppID:         cfg.AppID,
 		Version:       cfg.Version,
@@ -273,13 +277,13 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		Localizations: make([]asc.AppScreenshotLocalizationUploadResult, 0, len(localeAssets)),
 	}
 
-	for _, item := range localeAssets {
-		localizationID := localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)]
-		uploadResult, err := cfg.ExecuteUpload(ctx, screenshotUploadConfig[asc.AppScreenshotUploadResult]{
-			Deps:           cfg.Deps,
+	buildConfig := func(item screenshotLocaleAssetFiles, turn *screenshotWriteTurn) screenshotUploadConfig[asc.AppScreenshotUploadResult] {
+		return screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+			WriteTurn:      turn,
+			Deps:           localeDeps,
 			Client:         cfg.Client,
 			AppID:          cfg.AppID,
-			LocalizationID: localizationID,
+			LocalizationID: localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)],
 			DisplayType:    cfg.DisplayType,
 			RootPath:       cfg.RootPath,
 			Files:          item.Files,
@@ -288,19 +292,192 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			DryRun:         cfg.DryRun,
 			MaxScreenshots: cfg.MaxScreenshots,
 			RequestContext: cfg.RequestContext,
-			UploadContext:  assetUploadContext(cfg.Deps),
+			UploadContext:  assetUploadContext(localeDeps),
 			Access:         appStoreVersionScreenshotSetAccess,
-		}, "")
-		if err != nil {
-			if hasAppScreenshotUploadResultOutput(uploadResult) {
-				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, uploadResult))
-			}
-			return result, fmt.Errorf("upload locale %s: %w", item.Locale, err)
 		}
-		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, uploadResult))
 	}
 
-	return result, nil
+	if len(localeAssets) == 1 {
+		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0], nil), "")
+		if err != nil {
+			if hasAppScreenshotUploadResultOutput(uploadResult) {
+				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
+			}
+			return result, fmt.Errorf("upload locale %s: %w", localeAssets[0].Locale, err)
+		}
+		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
+		return result, nil
+	}
+
+	type fanoutSlot struct {
+		ran    bool
+		result asc.AppScreenshotUploadResult
+		err    error
+	}
+	slots := make([]fanoutSlot, len(localeAssets))
+	turns := newScreenshotWriteTurns(len(localeAssets))
+	// Locales can fail in the same instant, so each gets its own failure file.
+	artifactPath := func(string) string { return "" }
+	if cfg.Deps != nil && cfg.Deps.Now != nil {
+		defaultPath := defaultScreenshotUploadFailureArtifactPath(cfg.Deps)
+		artifactPath = func(locale string) string {
+			return strings.TrimSuffix(defaultPath, ".json") + "-" + locale + ".json"
+		}
+	}
+	var (
+		nextIndex atomic.Int64
+		stopped   atomic.Bool
+		wg        sync.WaitGroup
+	)
+	workerCount := min(defaultScreenshotFanoutConcurrency, len(localeAssets))
+	for range workerCount {
+		wg.Go(func() {
+			for {
+				if stopped.Load() {
+					return
+				}
+				index := int(nextIndex.Add(1) - 1)
+				if index >= len(localeAssets) {
+					return
+				}
+				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index], turns[index]), artifactPath(localeAssets[index].Locale))
+				turns[index].finish(uploadErr)
+				slots[index] = fanoutSlot{
+					ran:    true,
+					result: uploadResult,
+					err:    uploadErr,
+				}
+				if uploadErr != nil {
+					stopped.Store(true)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	var failures []error
+	for index, item := range localeAssets {
+		slot := slots[index]
+		if !slot.ran || errors.Is(slot.err, errScreenshotLocaleNotStarted) {
+			continue
+		}
+		if slot.err != nil {
+			if hasAppScreenshotUploadResultOutput(slot.result) {
+				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
+			}
+			// The first failure is the one a sequential run reports. A later
+			// locale is added only if it had started writing.
+			if len(failures) == 0 || turns[index].began.Load() {
+				failures = append(failures, fmt.Errorf("upload locale %s: %w", item.Locale, slot.err))
+			}
+			continue
+		}
+		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
+	}
+	if len(failures) == 1 {
+		return result, failures[0]
+	}
+
+	// The root prints one failure and nothing once any is already on stderr,
+	// so with several, the ones not yet printed are written here.
+	for _, failure := range failures {
+		if !shared.IsPrintedToStderr(failure) {
+			fmt.Fprint(localeDeps.IO.ErrOut, errfmt.FormatStderr(fmt.Errorf("screenshots upload: %w", failure)))
+		}
+	}
+	return result, shared.NewStderrReportedError(errors.Join(failures...))
+}
+
+const defaultScreenshotFanoutConcurrency = 4
+
+var errScreenshotLocaleNotStarted = errors.New("an earlier locale failed before this locale started writing")
+
+// screenshotWriteTurn keeps the sequential rule for writes while locales are
+// validated together: a locale starts writing only after every locale before
+// it has passed validation, and never after one of them has failed.
+type screenshotWriteTurn struct {
+	earlier   []*screenshotWriteTurn
+	validated chan struct{}
+	done      chan struct{}
+	settle    sync.Once
+	began     atomic.Bool
+	failed    atomic.Bool
+}
+
+func newScreenshotWriteTurns(count int) []*screenshotWriteTurn {
+	turns := make([]*screenshotWriteTurn, count)
+	for index := range turns {
+		turns[index] = &screenshotWriteTurn{earlier: turns[:index], validated: make(chan struct{}), done: make(chan struct{})}
+	}
+	return turns
+}
+
+func (t *screenshotWriteTurn) waitFor(ctx context.Context, reached func(*screenshotWriteTurn) <-chan struct{}) error {
+	if t == nil {
+		return nil
+	}
+	for _, earlier := range t.earlier {
+		select {
+		case <-reached(earlier):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	for _, earlier := range t.earlier {
+		if earlier.failed.Load() {
+			return errScreenshotLocaleNotStarted
+		}
+	}
+	return nil
+}
+
+// wait blocks until the earlier locales have passed validation or failed.
+func (t *screenshotWriteTurn) wait(ctx context.Context) error {
+	return t.waitFor(ctx, func(earlier *screenshotWriteTurn) <-chan struct{} { return earlier.validated })
+}
+
+// begin is called once a locale has passed validation, before its first write.
+func (t *screenshotWriteTurn) begin(ctx context.Context) error {
+	if err := t.wait(ctx); err != nil || t == nil {
+		return err
+	}
+	t.markValidated()
+	return nil
+}
+
+// beginAlone is begin for a replacement, which deletes: it also waits for the
+// earlier locales to finish, so only one locale is replaced at a time.
+func (t *screenshotWriteTurn) beginAlone(ctx context.Context) error {
+	err := t.waitFor(ctx, func(earlier *screenshotWriteTurn) <-chan struct{} { return earlier.done })
+	if err != nil || t == nil {
+		return err
+	}
+	t.markValidated()
+	return nil
+}
+
+func (t *screenshotWriteTurn) markValidated() {
+	t.began.Store(true)
+	t.settle.Do(func() { close(t.validated) })
+}
+
+func (t *screenshotWriteTurn) finish(err error) {
+	if err != nil {
+		t.failed.Store(true)
+	}
+	t.settle.Do(func() { close(t.validated) })
+	close(t.done)
+}
+
+func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
+	if deps == nil || deps.IO == nil {
+		return deps
+	}
+	ioCopy := *deps.IO
+	ioCopy.ErrOut = newLockedWriter(deps.IO.ErrOut)
+	depsCopy := *deps
+	depsCopy.IO = &ioCopy
+	return &depsCopy
 }
 
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {

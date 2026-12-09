@@ -105,6 +105,7 @@ type screenshotUploadConfig[T any] struct {
 	RequestContext func(context.Context) (context.Context, context.CancelFunc)
 	UploadContext  func(context.Context) (context.Context, context.CancelFunc)
 	Access         ScreenshotSetAccess
+	WriteTurn      *screenshotWriteTurn
 	BuildResult    func(string, asc.Resource[asc.AppScreenshotSetAttributes], bool, []asc.AssetUploadResultItem) T
 
 	JSONRecovery ScreenshotSetJSONRecovery
