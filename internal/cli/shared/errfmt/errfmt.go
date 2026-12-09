@@ -233,13 +233,16 @@ var conflictNextSteps = map[string]string{
 	"asc testflight testers invite": "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 
 	"asc video-previews set-poster-frame": "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
+	"asc iap review-screenshots create":   iapReviewScreenshotCreateConflictHint,
 }
 
 // nameTakenCode is Apple's 409 code for an app name that an app on another
 // developer account already uses.
 const (
-	nameTakenCode     = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
-	nameTakenNextStep = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	nameTakenCode                         = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+	nameTakenNextStep                     = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	metadataNameTakenNextStep             = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
+	iapReviewScreenshotCreateConflictHint = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
 )
 
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
@@ -248,6 +251,11 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc apps rename":          {nameTakenCode: nameTakenNextStep},
 	"asc app-setup info set":   {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {nameTakenCode: nameTakenNextStep},
+	"asc metadata push":        {nameTakenCode: metadataNameTakenNextStep},
+	"asc metadata apply":       {nameTakenCode: metadataNameTakenNextStep},
+	"asc iap review-screenshots create": {
+		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
+	},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 	},

@@ -10,6 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestIAPReviewScreenshotsCreatePrintsVerifiedScreenshot(t *testing.T) {
@@ -223,5 +227,125 @@ func TestIAPReviewScreenshotsCreateRejectsNumericIDAfterLookupTimeout(t *testing
 	}
 	if getRequests != 0 {
 		t.Fatalf("expected no polling after lookup timeout, got %d GET requests", getRequests)
+	}
+}
+
+func TestIAPReviewScreenshotsCreateConflictDiagnostics(t *testing.T) {
+	const conflictBody = `{"errors":[{"status":"409","code":"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED","title":"Resource Creation Not Allowed","detail":"An in-app purchase can only have one review screenshot."}]}`
+
+	tests := []struct {
+		name     string
+		readback []conflictLookup
+		want     []string
+		withFile bool
+	}{
+		{
+			name:     "existing_screenshot",
+			withFile: true,
+			readback: []conflictLookup{
+				{
+					request: asctest.GET("/v2/inAppPurchases/9000000001/appStoreReviewScreenshot"),
+					body:    `{"data":{"type":"inAppPurchaseAppStoreReviewScreenshots","id":"existing-shot-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`,
+				},
+			},
+			want: []string{
+				"existing-shot-1",
+				"COMPLETE",
+				"asc iap review-screenshots view --iap-id 9000000001",
+				"asc iap review-screenshots delete --screenshot-id existing-shot-1 --confirm",
+				"asc iap review-screenshots create --iap-id 9000000001 --file ",
+			},
+		},
+		{
+			name: "iap_state_disallows_creation",
+			readback: []conflictLookup{
+				{
+					request: asctest.GET("/v2/inAppPurchases/9000000001"),
+					body:    `{"data":{"type":"inAppPurchases","id":"9000000001","attributes":{"name":"Pro","productId":"com.example.pro","inAppPurchaseType":"NON_CONSUMABLE","state":"WAITING_FOR_REVIEW"}}}`,
+				},
+			},
+			want: []string{
+				"WAITING_FOR_REVIEW",
+				"asc iap view --iap-id 9000000001",
+			},
+		},
+		{
+			name: "readback_unavailable_fallback",
+			want: []string{
+				"asc iap review-screenshots view --iap-id IAP_ID",
+				"asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm",
+				"asc iap view --iap-id IAP_ID",
+			},
+		},
+	}
+
+	for _, test := range tests {
+		for _, mode := range []string{"text", "json"} {
+			t.Run(test.name+"/"+mode, func(t *testing.T) {
+				t.Setenv("ASC_APP_ID", "")
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+				filePath := filepath.Join(t.TempDir(), "review.png")
+				writeReviewScreenshotPNG(t, filePath)
+				quotedPath, ok := shared.ShellQuote(filePath)
+				if !ok {
+					t.Fatalf("fixture path %q is not shell-quotable", filePath)
+				}
+
+				reg := asctest.NewRegistry(t)
+				reg.Register(asctest.POST("/v1/inAppPurchaseAppStoreReviewScreenshots"), asctest.JSON(http.StatusConflict, conflictBody))
+				switch test.name {
+				case "existing_screenshot":
+					reg.Register(test.readback[0].request, asctest.JSON(http.StatusOK, test.readback[0].body))
+				case "iap_state_disallows_creation":
+					reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/appStoreReviewScreenshot"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found","detail":"No screenshot."}]}`))
+					reg.Register(test.readback[0].request, asctest.JSON(http.StatusOK, test.readback[0].body))
+				case "readback_unavailable_fallback":
+					reg.Register(asctest.GET("/v2/inAppPurchases/9000000001/appStoreReviewScreenshot"), asctest.JSON(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","title":"Server Error","detail":"Temporary outage"}]}`))
+				}
+
+				args := []string{}
+				if mode == "json" {
+					args = append(args, "--error-format", "json")
+				}
+				args = append(args, "iap", "review-screenshots", "create", "--iap-id", "9000000001", "--file", filePath)
+
+				stdout, stderr, code := runWithDeps(t, stubClient(t, reg), args...)
+				if code != cmd.ExitConflict {
+					t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
+				}
+				if stdout != "" {
+					t.Fatalf("stdout = %q, want empty", stdout)
+				}
+				got := stderr
+				if mode == "json" {
+					var envelope struct {
+						Error struct {
+							Type       string `json:"type"`
+							ExitCode   int    `json:"exit_code"`
+							HTTPStatus int    `json:"http_status"`
+							Hint       string `json:"hint"`
+						} `json:"error"`
+					}
+					if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+						t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+					}
+					if envelope.Error.Type != "resource_conflict" || envelope.Error.HTTPStatus != http.StatusConflict || envelope.Error.ExitCode != cmd.ExitConflict {
+						t.Fatalf("unexpected JSON error %+v", envelope.Error)
+					}
+					got = envelope.Error.Hint
+				} else if !strings.Contains(got, "Hint:") {
+					t.Fatalf("text stderr = %q, missing Hint:", got)
+				}
+				for _, want := range test.want {
+					if !strings.Contains(got, want) {
+						t.Fatalf("guidance = %q, missing %q", got, want)
+					}
+				}
+				if test.withFile && !strings.Contains(got, "asc iap review-screenshots create --iap-id 9000000001 --file "+quotedPath) {
+					t.Fatalf("guidance = %q, missing quoted create command with %s", got, quotedPath)
+				}
+			})
+		}
 	}
 }
