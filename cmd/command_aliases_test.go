@@ -43,8 +43,6 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "path alias to a group's own child", args: "versions localizations list --version-id V", want: "localizations list --version-id V"},
 		{name: "removed v1 group to its v2 replacement", args: "subscriptions localizations list --subscription-id S", want: "subscriptions versions localizations list --subscription-id S"},
 		{name: "subscription offer-codes one level up", args: "subscriptions offer-codes list --subscription-id S", want: "subscriptions offers offer-codes list --subscription-id S"},
-		{name: "subscription images one level up", args: "subscriptions images list --version-id V", want: "subscriptions versions images list --version-id V"},
-		{name: "iap images one level up", args: "iap images list --version-id V", want: "iap versions images list --version-id V"},
 		{name: "split hyphenated verb", args: "review details create --version-id V", want: "review details-create --version-id V"},
 		{name: "split hyphenated read verb", args: "review details view --version-id V", want: "review details-get --version-id V"},
 		{name: "split hyphenated list verb", args: "review attachments ls --review-detail X", want: "review attachments-list --review-detail X"},

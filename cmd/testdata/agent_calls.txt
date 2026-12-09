@@ -1243,7 +1243,7 @@ unknown-flag subscriptions create --help; X X X --help; X X X X --help
 ok subscriptions get --id X
 unknown-command subscriptions groups subscriptions list --group-id X --output X
 unknown-flag subscriptions groups versions links versions --version-id X --output X
-unknown-flag subscriptions images list --subscription-id X
+unknown-command subscriptions images list --subscription-id X
 ok subscriptions list --subscription-group X --output X
 unknown-flag subscriptions localizations --subscription X --output X
 ok subscriptions localizations list --subscription-id X
