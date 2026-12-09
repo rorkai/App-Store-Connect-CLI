@@ -914,6 +914,7 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 		current      string
 		appInfos     string
 		wantStderr   string
+		rejectStderr string
 		wantJSON     string
 	}{
 		{
@@ -939,6 +940,15 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 			wantStderr:   "\nHint: App info info-review is IN_REVIEW. App Store Connect edits app-info localizations only while an app info is PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED, REJECTED.\nNo app info for app 123456789 is editable: inspect candidates with `asc apps info list --app \"123456789\"` or create a new editable version with `asc versions create --app \"123456789\" --version NEXT_VERSION --platform PLATFORM` before retrying.\n",
 			wantJSON:     "asc apps info list --app APP_ID",
 		},
+		{
+			name:         "editable app info is not offered as its own retry target",
+			args:         []string{"--type", "app-info", "--app", "123456789", "--app-info", "info-edit", "--locale", "en-US", "--subtitle", "Daily tracker"},
+			code:         "STATE_ERROR",
+			attribute:    "subtitle",
+			resolvedInfo: "info-edit",
+			current:      appInfo("info-edit", "PREPARE_FOR_SUBMISSION"),
+			rejectStderr: "is editable: retry with",
+		},
 	}
 
 	for _, test := range tests {
@@ -959,7 +969,9 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 						asctest.JSON(http.StatusOK, `{"data":{"type":"appInfoLocalizations","id":"info-loc-1","relationships":{"appInfo":{"data":{"type":"appInfos","id":"`+test.resolvedInfo+`"}}}}}`))
 				}
 				reg.Register(asctest.GET("/v1/appInfos/"+test.resolvedInfo, "include=app"), asctest.JSON(http.StatusOK, `{"data":`+current+`}`))
-				reg.Register(asctest.GET("/v1/apps/123456789/appInfos", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.appInfos+`]}`))
+				if test.appInfos != "" {
+					reg.Register(asctest.GET("/v1/apps/123456789/appInfos", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[`+test.appInfos+`]}`))
+				}
 			}
 
 			args := append([]string{"localizations", "update"}, test.args...)
@@ -976,6 +988,9 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 			}
 			if !strings.Contains(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			if test.rejectStderr != "" && strings.Contains(stderr, test.rejectStderr) {
+				t.Fatalf("stderr = %q, want it not to contain %q", stderr, test.rejectStderr)
 			}
 			if got := strings.Count(stderr, "Hint:"); got != 1 {
 				t.Fatalf("stderr has %d hints, want 1:\n%s", got, stderr)

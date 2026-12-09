@@ -128,7 +128,9 @@ func withVersionLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 
 // withAppInfoLocalizationConflictFacts adds what App Store Connect's 409 on
 // PATCH /v1/appInfoLocalizations/{id} omits: the state of the app info the
-// localization belongs to, and any editable app info candidate on the app.
+// localization belongs to, and any editable app info candidate on the app. An
+// app info that is already editable does not explain the 409, so patchErr is
+// returned unchanged.
 func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, appInfoID, appID, locale string, patchErr error) error {
 	if !isLocalizationStateConflict(patchErr) {
 		return patchErr
@@ -156,7 +158,7 @@ func withAppInfoLocalizationConflictFacts(ctx context.Context, d *shared.Deps, c
 	if len(currentCandidates) > 0 {
 		currentState = currentCandidates[0].State
 	}
-	if ownerAppID == "" || currentState == "" {
+	if ownerAppID == "" || currentState == "" || slices.Contains(localizationEditableAppInfoStates, currentState) {
 		return patchErr
 	}
 	appInfos, err := client.GetAppInfos(requestCtx, ownerAppID, asc.Limit[asc.AppInfoOption](200))
