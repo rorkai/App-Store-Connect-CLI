@@ -1,11 +1,13 @@
 package status
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -659,7 +661,12 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		activeBuildOpts := []asc.BuildsOption{
 			asc.WithBuildsBetaReviewStates([]string{"WAITING_FOR_REVIEW", "IN_REVIEW"}),
 			asc.Limit[asc.BuildsOption](50),
-			asc.WithBuildsInclude([]string{"preReleaseVersion"}),
+			asc.WithBuildsInclude([]string{"preReleaseVersion", "betaAppReviewSubmission"}),
+			asc.WithBuildsFields([]string{"version"}),
+			asc.WithIncludedFields[asc.BuildsOption](asc.IncludedFields{
+				"preReleaseVersions":       {"version", "platform"},
+				"betaAppReviewSubmissions": {"betaReviewState", "submittedDate"},
+			}),
 		}
 		if platform != "" {
 			activeBuildOpts = append(activeBuildOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
@@ -671,13 +678,20 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	defer activeFirstWg.Wait()
 
 	buildIncludes := []string{"preReleaseVersion"}
+	includedFields := asc.IncludedFields{
+		"preReleaseVersions": {"version", "platform"},
+	}
 	if includes.testflight {
-		buildIncludes = append(buildIncludes, "buildBetaDetail")
+		buildIncludes = append(buildIncludes, "buildBetaDetail", "betaAppReviewSubmission")
+		includedFields["buildBetaDetails"] = []string{"internalBuildState", "externalBuildState"}
+		includedFields["betaAppReviewSubmissions"] = []string{"betaReviewState", "submittedDate"}
 	}
 	buildOpts := []asc.BuildsOption{
 		asc.WithBuildsSort("-uploadedDate"),
 		asc.Limit[asc.BuildsOption](50),
 		asc.WithBuildsInclude(buildIncludes),
+		asc.WithBuildsFields([]string{"version", "uploadedDate", "expired", "processingState", "buildAudienceType"}),
+		asc.WithIncludedFields[asc.BuildsOption](includedFields),
 	}
 	if platform != "" {
 		buildOpts = append(buildOpts, asc.WithBuildsPreReleaseVersionPlatforms([]string{platform}))
@@ -730,11 +744,12 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	}
 
 	var (
-		wave2Wg           sync.WaitGroup
-		preRelease        *asc.PreReleaseVersionResponse
-		preErr            error
-		reviewSubmissions *asc.BetaAppReviewSubmissionsResponse
-		reviewErr         error
+		wave2Wg            sync.WaitGroup
+		preRelease         *asc.PreReleaseVersionResponse
+		preErr             error
+		reviewSubmissions  *asc.BetaAppReviewSubmissionsResponse
+		submissionBuildIDs map[string]string
+		reviewErr          error
 	)
 	if latest != nil && (latestContext.Version == "" || latestContext.Platform == "") {
 		wave2Wg.Go(func() {
@@ -745,7 +760,12 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		})
 	}
 	wave2Wg.Go(func() {
-		reviewSubmissions, reviewErr = fetchBetaReviewSubmissionsForStatus(buildsCtx, client, appID, buildsResp, buildsByID, &activeFirstWg, &activeFirstResp, &activeFirstErr)
+		var reviewResult *betaReviewSubmissionsResult
+		reviewResult, reviewErr = fetchBetaReviewSubmissionsForStatus(buildsCtx, client, appID, buildsResp, buildsByID, &activeFirstWg, &activeFirstResp, &activeFirstErr)
+		if reviewResult != nil {
+			reviewSubmissions = reviewResult.response
+			submissionBuildIDs = reviewResult.buildIDBySubmissionID
+		}
 		if reviewErr != nil {
 			cancelBuilds()
 		}
@@ -788,7 +808,7 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 	missingActiveBuilds := make([]asc.Resource[asc.BetaAppReviewSubmissionAttributes], 0)
 	attemptedBuildFallbacks := make(map[string]struct{}, maxBetaReviewBuildPrefetches)
 	for _, submission := range reviewSubmissions.Data {
-		reviewBuild := reviewBuildForSubmission(submission, buildsByID)
+		reviewBuild := reviewBuildForSubmission(submission, buildsByID, submissionBuildIDs)
 		if reviewBuild != nil {
 			reviewBuildsBySubmissionID[submission.ID] = reviewBuild
 		}
@@ -808,7 +828,7 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 			submission := missingActiveBuilds[index]
 			attemptedBuildFallbacks[submission.ID] = struct{}{}
 			prefetchWg.Go(func() {
-				resolvedPrefetches[index] = fetchBetaReviewBuildContext(buildsCtx, client, submission, buildsByID)
+				resolvedPrefetches[index] = fetchBetaReviewBuildContext(buildsCtx, client, submission, buildsByID, submissionBuildIDs)
 			})
 		}
 		prefetchWg.Wait()
@@ -824,7 +844,7 @@ func fillBuildsAndTestFlight(ctx context.Context, client *asc.Client, appID stri
 		reviewBuild := reviewBuildsBySubmissionID[latestReviewSubmission.ID]
 		_, fallbackAttempted := attemptedBuildFallbacks[latestReviewSubmission.ID]
 		if betaReviewBuildContextIncomplete(reviewBuild) && !fallbackAttempted {
-			if resolvedBuild := fetchBetaReviewBuildContext(buildsCtx, client, *latestReviewSubmission, buildsByID); resolvedBuild != nil {
+			if resolvedBuild := fetchBetaReviewBuildContext(buildsCtx, client, *latestReviewSubmission, buildsByID, submissionBuildIDs); resolvedBuild != nil {
 				reviewBuildsBySubmissionID[latestReviewSubmission.ID] = mergeResolvedBetaReviewBuild(buildsByID, resolvedBuild)
 			}
 			latestReviewSubmission = selectBetaReviewSubmissionForLatestBuild(reviewSubmissions.Data, latestContext, buildsByID, reviewBuildsBySubmissionID)
@@ -909,6 +929,99 @@ func rootCause(errs ...error) error {
 	return canceled
 }
 
+type betaReviewSubmissionsResult struct {
+	response              *asc.BetaAppReviewSubmissionsResponse
+	buildIDBySubmissionID map[string]string
+}
+
+type rawRelationshipReference struct {
+	Data json.RawMessage `json:"data"`
+}
+
+type extractedBetaReviewSubmissions struct {
+	submissions           []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+	buildIDBySubmissionID map[string]string
+	unresolvedBuildIDs    []string
+}
+
+func optionalRawRelationshipResourceID(relationships json.RawMessage, key string) (string, bool) {
+	if len(relationships) == 0 {
+		return "", false
+	}
+
+	var references map[string]rawRelationshipReference
+	if err := json.Unmarshal(relationships, &references); err != nil {
+		return "", false
+	}
+
+	reference, ok := references[key]
+	if !ok {
+		return "", false
+	}
+
+	trimmed := bytes.TrimSpace(reference.Data)
+	if len(trimmed) == 0 {
+		return "", false
+	}
+	if bytes.Equal(trimmed, []byte("null")) {
+		return "", true
+	}
+
+	var data asc.ResourceData
+	if err := json.Unmarshal(trimmed, &data); err != nil {
+		return "", false
+	}
+
+	id := strings.TrimSpace(data.ID)
+	if id == "" {
+		return "", false
+	}
+	return id, true
+}
+
+func extractIncludedBetaAppReviewSubmissions(builds *asc.BuildsResponse) extractedBetaReviewSubmissions {
+	result := extractedBetaReviewSubmissions{
+		buildIDBySubmissionID: make(map[string]string),
+	}
+	if builds == nil || len(builds.Data) == 0 {
+		return result
+	}
+
+	includedByID := make(map[string]asc.Resource[asc.BetaAppReviewSubmissionAttributes])
+	if len(builds.Included) > 0 {
+		var included []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+		if err := json.Unmarshal(builds.Included, &included); err == nil {
+			for _, resource := range included {
+				if resource.Type == asc.ResourceTypeBetaAppReviewSubmissions && strings.TrimSpace(resource.ID) != "" {
+					includedByID[resource.ID] = resource
+				}
+			}
+		}
+	}
+
+	for _, build := range builds.Data {
+		subID, hasExplicitData := optionalRawRelationshipResourceID(build.Relationships, "betaAppReviewSubmission")
+		if !hasExplicitData {
+			result.unresolvedBuildIDs = append(result.unresolvedBuildIDs, build.ID)
+			continue
+		}
+		if subID == "" {
+			continue
+		}
+		sub, found := includedByID[subID]
+		if !found {
+			result.unresolvedBuildIDs = append(result.unresolvedBuildIDs, build.ID)
+			continue
+		}
+		result.submissions = append(result.submissions, sub)
+		if build.ID != "" {
+			result.buildIDBySubmissionID[sub.ID] = build.ID
+		}
+	}
+
+	return result
+}
+
 func fetchBetaReviewSubmissionsForStatus(
 	ctx context.Context,
 	client *asc.Client,
@@ -918,20 +1031,21 @@ func fetchBetaReviewSubmissionsForStatus(
 	activeFirstWg *sync.WaitGroup,
 	activeFirstResp **asc.BuildsResponse,
 	activeFirstErr *error,
-) (*asc.BetaAppReviewSubmissionsResponse, error) {
+) (*betaReviewSubmissionsResult, error) {
 	fetchCtx, cancelFetch := context.WithCancel(ctx)
 	defer cancelFetch()
 
+	latestExtracted := extractIncludedBetaAppReviewSubmissions(latestBuilds)
 	latestBuildIDs := make(map[string]struct{}, len(latestBuilds.Data))
-	buildIDs := make([]string, 0, len(latestBuilds.Data))
 	for _, build := range latestBuilds.Data {
 		latestBuildIDs[build.ID] = struct{}{}
-		buildIDs = append(buildIDs, build.ID)
 	}
 
 	type pageSubmissionsResult struct {
-		submissions []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
-		err         error
+		inlineSubmissions     []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+		buildIDBySubmissionID map[string]string
+		submissions           []asc.Resource[asc.BetaAppReviewSubmissionAttributes]
+		err                   error
 	}
 
 	var (
@@ -943,9 +1057,9 @@ func fetchBetaReviewSubmissionsForStatus(
 		olderPages    []*pageSubmissionsResult
 	)
 
-	if len(buildIDs) > 0 {
+	if len(latestExtracted.unresolvedBuildIDs) > 0 {
 		wg.Go(func() {
-			latestSubs, latestSubsErr = fetchAllBetaAppReviewSubmissions(fetchCtx, client, buildIDs)
+			latestSubs, latestSubsErr = fetchAllBetaAppReviewSubmissions(fetchCtx, client, latestExtracted.unresolvedBuildIDs)
 			if latestSubsErr != nil {
 				cancelFetch()
 			}
@@ -968,20 +1082,27 @@ func fetchBetaReviewSubmissionsForStatus(
 			}
 			activePages = append(activePages, buildPage)
 
-			olderActiveBuildIDs := make([]string, 0, len(buildPage.Data))
-			for _, build := range buildPage.Data {
-				if _, alreadyQueried := latestBuildIDs[build.ID]; !alreadyQueried {
-					olderActiveBuildIDs = append(olderActiveBuildIDs, build.ID)
+			pageExtracted := extractIncludedBetaAppReviewSubmissions(buildPage)
+			olderUnresolvedBuildIDs := make([]string, 0, len(pageExtracted.unresolvedBuildIDs))
+			for _, id := range pageExtracted.unresolvedBuildIDs {
+				if _, alreadyQueried := latestBuildIDs[id]; !alreadyQueried {
+					olderUnresolvedBuildIDs = append(olderUnresolvedBuildIDs, id)
 				}
 			}
-			if len(olderActiveBuildIDs) == 0 {
+			if len(pageExtracted.submissions) == 0 && len(olderUnresolvedBuildIDs) == 0 {
 				return nil
 			}
 
-			slot := &pageSubmissionsResult{}
+			slot := &pageSubmissionsResult{
+				inlineSubmissions:     pageExtracted.submissions,
+				buildIDBySubmissionID: pageExtracted.buildIDBySubmissionID,
+			}
 			olderPages = append(olderPages, slot)
+			if len(olderUnresolvedBuildIDs) == 0 {
+				return nil
+			}
 			wg.Go(func() {
-				slot.submissions, slot.err = fetchAllBetaAppReviewSubmissions(fetchCtx, client, olderActiveBuildIDs)
+				slot.submissions, slot.err = fetchAllBetaAppReviewSubmissions(fetchCtx, client, olderUnresolvedBuildIDs)
 				if slot.err != nil {
 					cancelFetch()
 				}
@@ -1012,6 +1133,9 @@ func fetchBetaReviewSubmissionsForStatus(
 		}
 	}
 
+	buildIDBySubmissionID := make(map[string]string, len(latestExtracted.buildIDBySubmissionID))
+	maps.Copy(buildIDBySubmissionID, latestExtracted.buildIDBySubmissionID)
+
 	result := &asc.BetaAppReviewSubmissionsResponse{}
 	seenSubmissions := make(map[string]struct{})
 	appendSubmissions := func(submissions []asc.Resource[asc.BetaAppReviewSubmissionAttributes]) {
@@ -1025,12 +1149,18 @@ func fetchBetaReviewSubmissionsForStatus(
 			result.Data = append(result.Data, submission)
 		}
 	}
+	appendSubmissions(latestExtracted.submissions)
 	appendSubmissions(latestSubs)
 	for _, slot := range olderPages {
+		maps.Copy(buildIDBySubmissionID, slot.buildIDBySubmissionID)
+		appendSubmissions(slot.inlineSubmissions)
 		appendSubmissions(slot.submissions)
 	}
 
-	return result, nil
+	return &betaReviewSubmissionsResult{
+		response:              result,
+		buildIDBySubmissionID: buildIDBySubmissionID,
+	}, nil
 }
 
 func buildBetaStatesByBuildID(builds *asc.BuildsResponse) map[string]betaBuildStates {
@@ -1134,8 +1264,22 @@ func buildReviewContexts(builds *asc.BuildsResponse) map[string]*betaReviewBuild
 	return contexts
 }
 
-func reviewBuildForSubmission(submission asc.Resource[asc.BetaAppReviewSubmissionAttributes], buildsByID map[string]*betaReviewBuildStatus) *betaReviewBuildStatus {
-	buildID, ok := optionalRelationshipResourceID(submission.Relationships, "build")
+func submissionBuildID(submission asc.Resource[asc.BetaAppReviewSubmissionAttributes], buildIDBySubmissionID map[string]string) (string, bool) {
+	if buildID, ok := optionalRelationshipResourceID(submission.Relationships, "build"); ok {
+		return buildID, true
+	}
+	if buildID := strings.TrimSpace(buildIDBySubmissionID[submission.ID]); buildID != "" {
+		return buildID, true
+	}
+	return "", false
+}
+
+func reviewBuildForSubmission(
+	submission asc.Resource[asc.BetaAppReviewSubmissionAttributes],
+	buildsByID map[string]*betaReviewBuildStatus,
+	buildIDBySubmissionID map[string]string,
+) *betaReviewBuildStatus {
+	buildID, ok := submissionBuildID(submission, buildIDBySubmissionID)
 	if !ok {
 		return nil
 	}
@@ -1150,9 +1294,10 @@ func fetchBetaReviewBuildContext(
 	client *asc.Client,
 	submission asc.Resource[asc.BetaAppReviewSubmissionAttributes],
 	buildsByID map[string]*betaReviewBuildStatus,
+	buildIDBySubmissionID map[string]string,
 ) *betaReviewBuildStatus {
 	var reviewBuild *betaReviewBuildStatus
-	if existing := reviewBuildForSubmission(submission, buildsByID); existing != nil {
+	if existing := reviewBuildForSubmission(submission, buildsByID, buildIDBySubmissionID); existing != nil {
 		copyBuild := *existing
 		reviewBuild = &copyBuild
 	}
@@ -1436,7 +1581,7 @@ func selectBetaReviewSubmissionForLatestBuild(
 	for _, submission := range submissions {
 		reviewBuild := reviewBuildsBySubmissionID[submission.ID]
 		if reviewBuild == nil {
-			reviewBuild = reviewBuildForSubmission(submission, buildsByID)
+			reviewBuild = reviewBuildForSubmission(submission, buildsByID, nil)
 		}
 		relation := betaReviewBuildRelation(latestBuild, reviewBuild)
 		if relation == "unknown" && isInProgressReviewState(submission.Attributes.BetaReviewState) {
