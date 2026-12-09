@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestUploadScreenshotsFanoutBoundsConcurrencyAndPreservesOrder(t *testing.T) {
@@ -123,6 +124,76 @@ func TestUploadScreenshotsFanoutBoundsConcurrencyAndPreservesOrder(t *testing.T)
 			t.Fatalf("result locales = %v, want %v", gotLocales, locales)
 		}
 	})
+}
+
+func TestUploadScreenshotsFanoutCapsTotalUploadsAtConcurrency(t *testing.T) {
+	for _, concurrency := range []int{1, 3} {
+		t.Run(fmt.Sprintf("concurrency %d", concurrency), func(t *testing.T) {
+			locales := []string{"en-US", "fr-FR", "de-DE", "ja"}
+			localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
+			localizations := make([]map[string]any, 0, len(locales))
+			for _, locale := range locales {
+				localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{locale + "-1.png", locale + "-2.png", locale + "-3.png"}})
+				localizations = append(localizations, map[string]any{
+					"type":       "appStoreVersionLocalizations",
+					"id":         "loc-" + locale,
+					"attributes": map[string]any{"locale": locale},
+				})
+			}
+			locBody, err := json.Marshal(map[string]any{"data": localizations, "links": map[string]string{}})
+			if err != nil {
+				t.Fatalf("marshal localizations: %v", err)
+			}
+			client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations" {
+					writeAssetsTestJSON(w, http.StatusOK, string(locBody))
+					return
+				}
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			}))
+
+			previous := uploadOneScreenshot
+			t.Cleanup(func() { uploadOneScreenshot = previous })
+			var inFlight, peak atomic.Int32
+			uploadOneScreenshot = func(_ context.Context, _ io.Writer, _ *asc.Client, _, filePath, _ string, _ openedScreenshotFiles) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+				current := inFlight.Add(1)
+				for {
+					seen := peak.Load()
+					if current <= seen || peak.CompareAndSwap(seen, current) {
+						break
+					}
+				}
+				time.Sleep(5 * time.Millisecond)
+				inFlight.Add(-1)
+				return asc.AssetUploadResultItem{AssetID: filePath, FileName: filePath}, screenshotPendingAsset{}, nil
+			}
+
+			synctest.Test(t, func(t *testing.T) {
+				_, err = uploadScreenshotsFanout(withScreenshotUploadConcurrency(context.Background(), concurrency), screenshotUploadFanoutConfig{
+					Deps:                  newAssetsUploadTestDeps(),
+					Client:                client,
+					VersionID:             "version-1",
+					DisplayType:           "APP_IPHONE_65",
+					LocaleAssets:          localeAssets,
+					LocaleAssetsCanonical: true,
+					ExecuteUpload: func(ctx context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], _ string) (asc.AppScreenshotUploadResult, error) {
+						progress, uploadErr := uploadScreenshotsWithOrderStateWithOpenedFiles(ctx, nil, shared.ContextWithTimeout, nil, "set-"+cfg.LocalizationID, nil, cfg.Files, "", false, false, nil)
+						return asc.AppScreenshotUploadResult{
+							VersionLocalizationID: cfg.LocalizationID,
+							Total:                 len(cfg.Files),
+							Uploaded:              len(progress.Results),
+						}, uploadErr
+					},
+				})
+			})
+			if err != nil {
+				t.Fatalf("uploadScreenshotsFanout() error: %v", err)
+			}
+			if got := int(peak.Load()); got != concurrency {
+				t.Fatalf("peak uploads in flight across locales = %d, want %d", got, concurrency)
+			}
+		})
+	}
 }
 
 func TestSettleExistingScreenshotChecksumsRunsConcurrently(t *testing.T) {
