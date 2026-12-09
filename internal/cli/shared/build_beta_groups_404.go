@@ -107,7 +107,7 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 			jsonHint = "Build exists in App Store Connect, but its betaGroups relationship is still propagating. Rerun with --wait or inspect asc builds info --build-id BUILD_ID before retrying."
 		default:
 			hint = fmt.Sprintf(
-				"Build %s%s%s already resolved in App Store Connect, so the betaGroups relationship is still propagating. Check `asc builds info --build-id %q` or retry via `asc publish testflight --wait` instead of tight polling.",
+				"Build %s%s%s already resolved in App Store Connect, so the betaGroups relationship is still propagating. Check `asc builds info --build-id %q` and retry once it propagates instead of tight polling.",
 				SanitizeTerminal(buildID), stateClause, targetClause, buildID,
 			)
 			jsonHint = "Build exists in App Store Connect, but its betaGroups relationship is still propagating. Check asc builds info --build-id BUILD_ID before retrying."

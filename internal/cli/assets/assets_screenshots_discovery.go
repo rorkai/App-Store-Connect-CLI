@@ -316,6 +316,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 	slots := make([]fanoutSlot, len(localeAssets))
 	turns := newScreenshotWriteTurns(len(localeAssets))
+	ctx = withSharedScreenshotUploadLimit(ctx)
 	// Locales can fail in the same instant, so each gets its own failure file.
 	artifactPath := func(string) string { return "" }
 	if cfg.Deps != nil && cfg.Deps.Now != nil {
