@@ -1129,6 +1129,12 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
 	case commandName == "asc categories view" && flagName == "app":
 		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
+	case commandName == "asc builds info" && flagName == "version-id":
+		return "Run asc builds info --build-id BUILD_ID (from asc versions view --version-id VERSION_ID --include-build --output json, or asc builds list --app APP_ID --version VERSION --platform PLATFORM)."
+	case (commandName == "asc metadata push" || commandName == "asc metadata apply" || commandName == "asc metadata validate") && flagName == "version-id":
+		return "Pass --version VERSION (the marketing version string matching version/<VERSION> under --dir, for example 1.2.3), not a version ID. Look up versionString with asc versions view --version-id VERSION_ID --output json."
+	case commandName == "asc testflight notifications send" && flagName == "confirm":
+		return "asc testflight notifications send does not accept --confirm; pass --build-id BUILD_ID directly."
 	default:
 		return ""
 	}

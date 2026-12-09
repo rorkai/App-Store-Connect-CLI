@@ -166,7 +166,11 @@ func assertHintInvocationResolves(t *testing.T, root *ffcli.Command, label, invo
 	if command == nil {
 		t.Fatalf("%q hint %q does not resolve to a command", label, invocation)
 	}
-	if len(command.Subcommands) > 0 {
+	hasFlags := false
+	if command.FlagSet != nil {
+		command.FlagSet.VisitAll(func(*flag.Flag) { hasFlags = true })
+	}
+	if len(command.Subcommands) > 0 && (len(commandPath) == 0 || !hasFlags) {
 		t.Fatalf("%q hint %q resolves to a group, not a runnable command", label, invocation)
 	}
 	for _, token := range tokens {

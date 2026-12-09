@@ -31,6 +31,36 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 				"  asc versions --help\n",
 		},
 		{
+			name: "versions validate points at asc validate",
+			args: []string{"versions", "validate"},
+			wantStderr: "Error: unknown command `asc versions validate`\n" +
+				"Try:\n" +
+				"  asc validate --app APP_ID --version VERSION --platform IOS\n" +
+				"  asc validate --app APP_ID --version-id VERSION_ID\n" +
+				"For help:\n" +
+				"  asc versions --help\n",
+		},
+		{
+			name: "review details list points at review details-get",
+			args: []string{"review", "details", "list"},
+			wantStderr: "Error: unknown command `asc review details list`\n" +
+				"Try:\n" +
+				"  asc review details-get --app APP_ID\n" +
+				"  asc review details-get --version-id VERSION_ID\n" +
+				"For help:\n" +
+				"  asc review details --help\n",
+		},
+		{
+			name: "testflight review details points at testflight review view and builds info",
+			args: []string{"testflight", "review", "details"},
+			wantStderr: "Error: unknown command `asc testflight review details`\n" +
+				"Try:\n" +
+				"  asc testflight review view --app APP_ID\n" +
+				"  asc builds info --build-id BUILD_ID --include betaAppReviewSubmission\n" +
+				"For help:\n" +
+				"  asc testflight review --help\n",
+		},
+		{
 			name: "age-rating set no longer dumps the group usage",
 			args: []string{"age-rating", "set"},
 			wantStderr: "Error: unknown command `asc age-rating set`\n" +
@@ -530,6 +560,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc pricing availability",
 		"asc pricing schedule",
 		"asc review",
+		"asc review details",
 		"asc review submissions",
 		"asc sandbox",
 		"asc screenshots",
@@ -542,6 +573,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc subscriptions versions images",
 		"asc testflight",
 		"asc testflight groups",
+		"asc testflight review",
 		"asc testflight testers",
 		"asc users invites",
 		"asc versions",

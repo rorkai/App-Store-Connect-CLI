@@ -1678,6 +1678,32 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
 			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
 		},
+		{
+			name:    "builds info version id",
+			args:    []string{"builds", "info", "--version-id", "DO_NOT_PRINT"},
+			want:    []string{"asc builds info --build-id BUILD_ID", "asc versions view --version-id VERSION_ID --include-build --output json", "asc builds list --app APP_ID --version VERSION --platform PLATFORM"},
+			without: "\n  --id",
+		},
+		{
+			name: "metadata push version id",
+			args: []string{"metadata", "push", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"--version VERSION", "version/<VERSION> under --dir", "asc versions view --version-id VERSION_ID --output json"},
+		},
+		{
+			name: "metadata apply version id",
+			args: []string{"metadata", "apply", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"--version VERSION", "version/<VERSION> under --dir", "asc versions view --version-id VERSION_ID --output json"},
+		},
+		{
+			name: "metadata validate version id",
+			args: []string{"metadata", "validate", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"--version VERSION", "version/<VERSION> under --dir", "asc versions view --version-id VERSION_ID --output json"},
+		},
+		{
+			name: "testflight notifications send confirm",
+			args: []string{"testflight", "notifications", "send", "--build-id", "BUILD_1", "--confirm"},
+			want: []string{"asc testflight notifications send does not accept --confirm", "--build-id BUILD_ID"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {
