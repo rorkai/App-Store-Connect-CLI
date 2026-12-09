@@ -294,7 +294,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 				return d.UsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
 			}
 			if *createMissingCertificate && strings.TrimSpace(*identityPasswordFile) == "" {
-				return shared.MissingRequiredUsageError("--identity-password-file")
+				return d.RequiredFlag("--identity-password-file")
 			}
 			if privateKeyInput != "" && strings.TrimSpace(*identitySHA256) == "" {
 				return d.UsageError("--identity-sha256 is required with --private-key to select one App Store Connect certificate")

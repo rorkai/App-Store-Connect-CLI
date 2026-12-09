@@ -53,12 +53,11 @@ func uploadScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 	for idx, filePath := range files {
 		var item asc.AssetUploadResultItem
 		var pending screenshotPendingAsset
-		var err error
-		if openedFile := openedScreenshotFileForPath(openedFiles, filePath); openedFile != nil {
-			item, pending, err = uploadScreenshotAssetFromFile(ctx, stderr, client, setID, filePath, openedFile)
-		} else {
-			item, pending, err = uploadScreenshotAsset(ctx, stderr, client, setID, sourceRootPath, filePath)
+		releaseUploadSlot, err := acquireScreenshotUploadSlot(ctx)
+		if err == nil {
+			item, pending, err = uploadOneScreenshot(ctx, stderr, client, setID, filePath, sourceRootPath, openedFiles)
 		}
+		releaseUploadSlot()
 		if err != nil {
 			progress.PendingFiles = append([]string{filePath}, files[idx+1:]...)
 			if strings.TrimSpace(pending.AssetID) != "" {

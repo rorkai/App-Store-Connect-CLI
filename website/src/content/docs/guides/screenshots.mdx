@@ -89,9 +89,9 @@ asc screenshots sizes --all
     The version must already have an `en-US` localization; otherwise the
     command fails and lists the locales the version has.
 
-    Uploads within one screenshot set are bounded to four concurrent requests
-    by default. Use `--concurrency 1` for serial uploads or any value through
-    `8` when the API and network can sustain more fan-out; output ordering stays
+    Uploads are bounded to 10 concurrent requests by default, shared across
+    locales when one run fans out over several. Use `--concurrency 1` for
+    serial uploads or any value through `10`; output ordering stays
     deterministic.
   </Step>
 

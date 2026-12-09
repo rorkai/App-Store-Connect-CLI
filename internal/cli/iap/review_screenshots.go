@@ -490,7 +490,7 @@ func diagnoseIAPReviewScreenshotCreateConflict(ctx context.Context, d *shared.De
 		state := strings.TrimSpace(iapResp.Data.Attributes.State)
 		viewCmd := fmt.Sprintf("asc iap view --iap-id %s", shellQuotedRemediationArgument(iapID, "IAP_ID"))
 		hint := fmt.Sprintf(
-			"In-app purchase %s has no review screenshot and is in state %s, so App Store Connect rejected creating one. Inspect it with %s.",
+			"In-app purchase %s has no review screenshot and is in state %s; App Store Connect may not accept a new review screenshot in this state. Inspect it with %s.",
 			shellQuotedRemediationArgument(iapID, "IAP_ID"),
 			state,
 			viewCmd,

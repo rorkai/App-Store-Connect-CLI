@@ -94,7 +94,7 @@ readiness, the command stops without sending that request.`,
 				return fmt.Errorf("builds add-groups: %w", err)
 			}
 
-			resolvedGroups, err := resolveBuildBetaGroups(requestCtx, client, buildID, groups.String(), *skipInternal)
+			resolvedGroups, appID, err := resolveBuildBetaGroups(requestCtx, client, buildID, groups.String(), *skipInternal)
 			if err != nil {
 				return fmt.Errorf("builds add-groups: %w", err)
 			}
@@ -118,7 +118,7 @@ readiness, the command stops without sending that request.`,
 			}
 			addResult, err := shared.AddBuildBetaGroups(requestCtx, client, buildID, resolvedGroups, addOptions)
 			if err != nil {
-				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, shared.PlanBuildBetaGroupAssignment(resolvedGroups, addOptions).GroupsToAdd, err)
+				return reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, appID, buildID, shared.PlanBuildBetaGroupAssignment(resolvedGroups, addOptions).GroupsToAdd, err)
 			}
 			alreadyCoveredGroupIDs := []string{}
 			if allBuildsGroups := addResult.SkippedInternalAllBuildsGroups; len(allBuildsGroups) > 0 {
@@ -140,7 +140,7 @@ readiness, the command stops without sending that request.`,
 						)
 					}
 				default:
-					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, buildID, allBuildsGroups, err)
+					err = reportBuildBetaGroupAssignmentFailure(requestCtx, d, client, appID, buildID, allBuildsGroups, err)
 					if len(addResult.AddedGroupIDs) == 0 {
 						return err
 					}
@@ -193,20 +193,21 @@ readiness, the command stops without sending that request.`,
 
 type resolvedBuildBetaGroup = shared.ResolvedBetaGroup
 
-func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, groups string, skipInternal bool) ([]resolvedBuildBetaGroup, error) {
+func resolveBuildBetaGroups(ctx context.Context, client *asc.Client, buildID, groups string, skipInternal bool) ([]resolvedBuildBetaGroup, string, error) {
 	buildApp, err := client.GetBuildApp(ctx, buildID)
 	if err != nil {
-		return nil, withBuildIDNotFoundRecovery(fmt.Errorf("failed to resolve app for build %q: %w", buildID, err))
+		return nil, "", withBuildIDNotFoundRecovery(fmt.Errorf("failed to resolve app for build %q: %w", buildID, err))
 	}
 	appID := strings.TrimSpace(buildApp.Data.ID)
 	if appID == "" {
-		return nil, fmt.Errorf("build %q is missing related app ID", buildID)
+		return nil, "", fmt.Errorf("build %q is missing related app ID", buildID)
 	}
 
-	return shared.ResolveBetaGroups(ctx, client, appID, groups, shared.ResolveBetaGroupsOptions{
+	resolved, err := shared.ResolveBetaGroups(ctx, client, appID, groups, shared.ResolveBetaGroupsOptions{
 		SkipInternal:            skipInternal,
 		IncludeSkipInternalHint: true,
 	})
+	return resolved, appID, err
 }
 
 // newBuildsUpdateCommand returns the builds update subcommand.
