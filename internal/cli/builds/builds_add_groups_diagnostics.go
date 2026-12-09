@@ -27,6 +27,7 @@ func reportBuildBetaGroupAssignmentFailure(
 	ctx context.Context,
 	d *shared.Deps,
 	client *asc.Client,
+	appID string,
 	buildID string,
 	groups []resolvedBuildBetaGroup,
 	originalErr error,
@@ -42,6 +43,7 @@ func reportBuildBetaGroupAssignmentFailure(
 	if apiErr.StatusCode == http.StatusNotFound {
 		wrapped := fmt.Errorf("builds add-groups: failed to add groups: %w", originalErr)
 		return shared.DiagnoseBuildBetaGroupNotFound(wrapped, shared.BuildBetaGroupNotFoundOptions{
+			AppID:   appID,
 			BuildID: buildID,
 			Groups:  groups,
 		})

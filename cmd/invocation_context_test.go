@@ -777,6 +777,23 @@ func TestRun_GroupUnknownFlagResolvesSynonymsAndNestedSubcommands(t *testing.T) 
 			t.Fatalf("stderr = %q, want %q", stderr, want)
 		}
 	})
+
+	t.Run("exact nested match before synonym on direct child", func(t *testing.T) {
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"iap", "pricing", "--territories", "US"}, "1.0.0"); code != ExitUsage {
+				t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+			}
+		})
+		if stdout != "" {
+			t.Fatalf("stdout = %q, want empty", stdout)
+		}
+		want := "Error: unknown flag `--territories` for `asc iap pricing`\n" +
+			"Did you mean a subcommand? Under these subcommands, actions accept `--territories`: availability\n" +
+			"For help:\n  asc iap pricing --help\n"
+		if stderr != want {
+			t.Fatalf("stderr = %q, want %q", stderr, want)
+		}
+	})
 }
 
 func TestRuntimeFailureContextSendsOnlyTheCodeAppleReturned(t *testing.T) {
