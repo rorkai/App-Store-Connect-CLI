@@ -239,10 +239,6 @@ func TestCollectDashboardConcurrentMissingBuildPrefetches(t *testing.T) {
 // must report that failure, not a sibling's cancellation.
 func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) {
 	const latestBuilds = `{"data":[{"type":"builds","id":"build-2","attributes":{"version":"45","uploadedDate":"2026-02-20T00:00:00Z","processingState":"VALID"}}],"links":{"next":""}}`
-	untilCanceled := func(req *http.Request) (*http.Response, error) {
-		<-req.Context().Done()
-		return nil, req.Context().Err()
-	}
 	tests := []struct {
 		name        string
 		failing     string
@@ -277,7 +273,8 @@ func TestCollectDashboardReportsTheFailureNotASiblingCancellation(t *testing.T) 
 					case test.failing:
 						return statusJSON(test.wantStatus, test.failureBody), nil
 					case test.inFlight:
-						return untilCanceled(req)
+						<-req.Context().Done()
+						return nil, req.Context().Err()
 					case "/v1/builds":
 						return statusOKJSON(latestBuilds), nil
 					case "active /v1/builds":
