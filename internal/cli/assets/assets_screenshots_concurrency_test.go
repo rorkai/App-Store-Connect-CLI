@@ -544,3 +544,75 @@ func TestUploadScreenshotsFanoutReplacesOneLocaleAtATime(t *testing.T) {
 		}
 	})
 }
+
+// With several failures the root prints nothing once one of them is already
+// on stderr, so a failure that did not print itself must not be lost.
+func TestUploadScreenshotsFanoutPrintsAFailureThatDidNotReportItself(t *testing.T) {
+	t.Chdir(t.TempDir())
+	locales := []string{"en-US", "fr-FR"}
+	rootDir := t.TempDir()
+	localeAssets := make([]screenshotLocaleAssetFiles, 0, len(locales))
+	localizations := make([]string, 0, len(locales))
+	for _, locale := range locales {
+		localeDir := filepath.Join(rootDir, locale)
+		if err := os.MkdirAll(localeDir, 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		file := writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
+		localeAssets = append(localeAssets, screenshotLocaleAssetFiles{Locale: locale, Files: []string{file}})
+		localizations = append(localizations, fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"loc-%s","attributes":{"locale":%q}}`, locale, locale))
+	}
+
+	const serverError = `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"An unexpected error occurred."}]}`
+	var frenchUploadingOnce sync.Once
+	frenchUploading := make(chan struct{})
+	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-1/appStoreVersionLocalizations":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+strings.Join(localizations, ",")+`],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-en-US/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-en","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-fr-FR/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-en/appScreenshots":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":[],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-en/relationships/appScreenshots":
+			// en-US fails its order read only once fr-FR is uploading.
+			select {
+			case <-frenchUploading:
+			case <-req.Context().Done():
+				return
+			}
+			writeAssetsTestJSON(w, http.StatusInternalServerError, serverError)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusCreated, `{"data":{"type":"appScreenshotSets","id":"set-fr","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+			frenchUploadingOnce.Do(func() { close(frenchUploading) })
+			writeAssetsTestJSON(w, http.StatusInternalServerError, serverError)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist"}]}`)
+		}
+	}))
+	deps, _, stderr := newAssetsTestDeps(nil)
+
+	_, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
+		Deps:                  deps,
+		Client:                client,
+		VersionID:             "version-1",
+		DisplayType:           "APP_IPHONE_65",
+		RootPath:              rootDir,
+		LocaleAssets:          localeAssets,
+		LocaleAssetsCanonical: true,
+		MaxScreenshots:        appScreenshotSetMaxScreenshots,
+	})
+
+	for _, locale := range locales {
+		if err == nil || !strings.Contains(err.Error(), "upload locale "+locale+": ") {
+			t.Fatalf("uploadScreenshotsFanout() error = %v, want it to name %s", err, locale)
+		}
+	}
+	if !strings.Contains(stderr.String(), "Error: screenshots upload: upload locale en-US: ") {
+		t.Fatalf("stderr = %q, want the en-US failure printed", stderr.String())
+	}
+}

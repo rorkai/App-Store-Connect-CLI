@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 // collectScreenshotUploadFiles returns the screenshots to upload from path and
@@ -377,7 +378,14 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		return result, failures[0]
 	}
 
-	return result, errors.Join(failures...)
+	// The root prints one failure and nothing once any is already on stderr,
+	// so with several, the ones not yet printed are written here.
+	for _, failure := range failures {
+		if !shared.IsPrintedToStderr(failure) {
+			fmt.Fprint(localeDeps.IO.ErrOut, errfmt.FormatStderr(fmt.Errorf("screenshots upload: %w", failure)))
+		}
+	}
+	return result, shared.NewStderrReportedError(errors.Join(failures...))
 }
 
 const defaultScreenshotFanoutConcurrency = 4
