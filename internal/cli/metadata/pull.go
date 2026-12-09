@@ -476,6 +476,11 @@ func resolveVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, a
 	return id, state, err
 }
 
+func resolveVersionIDWithFlag(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform, versionIDFlag string) (string, string, error) {
+	id, state, _, err := resolveVersionWithRetryCommand(ctx, d, client, appID, version, platform, versionIDFlag, nil)
+	return id, state, err
+}
+
 func resolveVersionForReadID(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string) (string, string, error) {
 	id, state, _, err := resolveVersionForRead(ctx, d, client, appID, version, platform)
 	return id, state, err
@@ -483,22 +488,22 @@ func resolveVersionForReadID(ctx context.Context, d *shared.Deps, client *asc.Cl
 
 // resolveVersion is resolveVersionID that also returns the version's platform.
 func resolveVersion(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string) (string, string, string, error) {
-	return resolveVersionWithRetryCommand(ctx, d, client, appID, version, platform, nil)
+	return resolveVersionWithRetryCommand(ctx, d, client, appID, version, platform, "", nil)
 }
 
 func resolveVersionForRead(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string) (string, string, string, error) {
-	return resolveVersionWithRetryCommand(ctx, d, client, appID, version, platform, metadataVersionRetryCommand)
+	return resolveVersionWithRetryCommand(ctx, d, client, appID, version, platform, "--version", metadataVersionRetryCommand)
 }
 
-func resolveVersionWithRetryCommand(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform string, retryCommand shared.AppStoreVersionRetryCommand) (string, string, string, error) {
+func resolveVersionWithRetryCommand(ctx context.Context, d *shared.Deps, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand shared.AppStoreVersionRetryCommand) (string, string, string, error) {
 	ctx = asc.WithNoRedirectReads(ctx)
 	if platform != "" {
 		var id, state string
 		var err error
 		if retryCommand == nil {
-			id, state, err = shared.ResolveAppStoreVersionIDAndState(ctx, client, appID, version, platform)
+			id, state, err = shared.ResolveAppStoreVersionIDAndStateWithFlag(ctx, client, appID, version, platform, versionIDFlag)
 		} else {
-			id, state, err = shared.ResolveAppStoreVersionIDAndStateForRead(ctx, client, appID, version, platform, retryCommand)
+			id, state, err = shared.ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx, client, appID, version, platform, versionIDFlag, retryCommand)
 		}
 		return id, state, platform, err
 	}
@@ -524,7 +529,7 @@ func resolveVersionWithRetryCommand(ctx context.Context, d *shared.Deps, client 
 		return "", "", "", shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, "", retryCommand, notFound)
 	}
 	if len(resp.Data) > 1 || pageHasNext {
-		ambiguous := shared.AmbiguousAppStoreVersionError(version, "", resp.Data, "--platform", "")
+		ambiguous := shared.AmbiguousAppStoreVersionError(version, "", resp.Data, "--platform", versionIDFlag)
 		if pageHasNext {
 			ambiguous = shared.MarkAmbiguousSelectionSample(ambiguous)
 		}

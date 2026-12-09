@@ -19,17 +19,32 @@ func IsAppStoreVersionString(value string) bool {
 
 // ResolveAppStoreVersionIDAndState finds a version ID and state by version string and platform.
 func ResolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform string) (string, string, error) {
-	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, nil)
+	return ResolveAppStoreVersionIDAndStateWithFlag(ctx, client, appID, version, platform, "--version-id")
+}
+
+// ResolveAppStoreVersionIDAndStateWithFlag finds a version ID and state by
+// version string and platform. versionIDFlag names the command's explicit
+// version-ID flag (for example "--version-id"), or "" when the command accepts
+// no version ID.
+func ResolveAppStoreVersionIDAndStateWithFlag(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string) (string, string, error) {
+	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, versionIDFlag, nil)
 }
 
 // ResolveAppStoreVersionIDAndStateForRead finds a version for a read command
 // and uses exact, read-only retry guidance when the requested version is not
 // present.
 func ResolveAppStoreVersionIDAndStateForRead(ctx context.Context, client *asc.Client, appID, version, platform string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
-	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, retryCommand)
+	return ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx, client, appID, version, platform, "--version-id", retryCommand)
 }
 
-func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
+// ResolveAppStoreVersionIDAndStateForReadWithFlag finds a version for a read
+// command and names versionIDFlag (or "" when unsupported) if duplicate matches
+// require an explicit version ID.
+func ResolveAppStoreVersionIDAndStateForReadWithFlag(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
+	return resolveAppStoreVersionIDAndState(ctx, client, appID, version, platform, versionIDFlag, retryCommand)
+}
+
+func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, appID, version, platform, versionIDFlag string, retryCommand AppStoreVersionRetryCommand) (string, string, error) {
 	opts := []asc.AppStoreVersionsOption{
 		asc.WithAppStoreVersionsVersionStrings([]string{version}),
 		asc.WithAppStoreVersionsPlatforms([]string{platform}),
@@ -47,7 +62,7 @@ func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, a
 	}
 	pageHasNext := strings.TrimSpace(resp.Links.Next) != ""
 	if pageHasNext {
-		return "", "", MarkAmbiguousSelectionSample(AmbiguousAppStoreVersionError(version, platform, resp.Data, "", "--version-id"))
+		return "", "", MarkAmbiguousSelectionSample(AmbiguousAppStoreVersionError(version, platform, resp.Data, "", versionIDFlag))
 	}
 	if len(resp.Data) == 0 {
 		notFound := NewErrorWithCause(
@@ -60,7 +75,7 @@ func resolveAppStoreVersionIDAndState(ctx context.Context, client *asc.Client, a
 		return "", "", WithAppStoreVersionNotFoundDiagnostics(ctx, client, appID, version, platform, notFound)
 	}
 	if len(resp.Data) > 1 {
-		return "", "", AmbiguousAppStoreVersionError(version, platform, resp.Data, "", "--version-id")
+		return "", "", AmbiguousAppStoreVersionError(version, platform, resp.Data, "", versionIDFlag)
 	}
 	return resp.Data[0].ID, asc.ResolveAppStoreVersionState(resp.Data[0].Attributes), nil
 }

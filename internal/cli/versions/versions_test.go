@@ -77,11 +77,25 @@ func TestNormalizeAppStoreVersionReleaseType(t *testing.T) {
 }
 
 func TestNormalizeAppStoreVersionReleaseTypeRejectsUnknown(t *testing.T) {
-	for _, input := range []string{"IMMEDIATE", "   "} {
+	for _, input := range []string{"   ", "BOGUS"} {
 		t.Run(input, func(t *testing.T) {
 			_, err := normalizeAppStoreVersionReleaseType(input)
 			if err == nil || !strings.Contains(err.Error(), "--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED") {
 				t.Fatalf("expected release type error, got %v", err)
+			}
+			if strings.Contains(err.Error(), "AFTER_APPROVAL for automatic release") {
+				t.Fatalf("did not expect automatic hint for %q, got %v", input, err)
+			}
+		})
+	}
+	for _, input := range []string{"AUTOMATIC", "auto", "IMMEDIATE", "immediately"} {
+		t.Run(input, func(t *testing.T) {
+			_, err := normalizeAppStoreVersionReleaseType(input)
+			if err == nil || !strings.Contains(err.Error(), "--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED") {
+				t.Fatalf("expected release type error, got %v", err)
+			}
+			if !strings.Contains(err.Error(), "AFTER_APPROVAL for automatic release upon approval") {
+				t.Fatalf("expected automatic alias hint, got %v", err)
 			}
 		})
 	}
