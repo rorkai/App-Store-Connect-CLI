@@ -276,8 +276,9 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		Localizations: make([]asc.AppScreenshotLocalizationUploadResult, 0, len(localeAssets)),
 	}
 
-	buildConfig := func(item screenshotLocaleAssetFiles) screenshotUploadConfig[asc.AppScreenshotUploadResult] {
+	buildConfig := func(item screenshotLocaleAssetFiles, turn *screenshotWriteTurn) screenshotUploadConfig[asc.AppScreenshotUploadResult] {
 		return screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+			WriteTurn:      turn,
 			Deps:           localeDeps,
 			Client:         cfg.Client,
 			AppID:          cfg.AppID,
@@ -296,7 +297,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	}
 
 	if len(localeAssets) == 1 {
-		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0]), "")
+		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0], nil), "")
 		if err != nil {
 			if hasAppScreenshotUploadResultOutput(uploadResult) {
 				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
@@ -313,6 +314,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		err    error
 	}
 	slots := make([]fanoutSlot, len(localeAssets))
+	turns := newScreenshotWriteTurns(len(localeAssets))
 	var (
 		nextIndex atomic.Int64
 		stopped   atomic.Bool
@@ -329,7 +331,8 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 				if index >= len(localeAssets) {
 					return
 				}
-				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index]), "")
+				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index], turns[index]), "")
+				turns[index].finish(uploadErr)
 				slots[index] = fanoutSlot{
 					ran:    true,
 					result: uploadResult,
@@ -346,7 +349,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 	var firstErr error
 	for index, item := range localeAssets {
 		slot := slots[index]
-		if !slot.ran {
+		if !slot.ran || errors.Is(slot.err, errScreenshotLocaleNotStarted) {
 			continue
 		}
 		if slot.err != nil {
@@ -368,6 +371,62 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 }
 
 const defaultScreenshotFanoutConcurrency = 4
+
+var errScreenshotLocaleNotStarted = errors.New("an earlier locale failed before this locale started writing")
+
+// screenshotWriteTurn keeps the sequential rule for writes while locales are
+// validated together: a locale starts writing only after every locale before
+// it has passed validation, and never after one of them has failed.
+type screenshotWriteTurn struct {
+	earlier   []*screenshotWriteTurn
+	validated chan struct{}
+	settle    sync.Once
+	failed    atomic.Bool
+}
+
+func newScreenshotWriteTurns(count int) []*screenshotWriteTurn {
+	turns := make([]*screenshotWriteTurn, count)
+	for index := range turns {
+		turns[index] = &screenshotWriteTurn{earlier: turns[:index], validated: make(chan struct{})}
+	}
+	return turns
+}
+
+// wait blocks until the earlier locales have passed validation or failed.
+func (t *screenshotWriteTurn) wait(ctx context.Context) error {
+	if t == nil {
+		return nil
+	}
+	for _, earlier := range t.earlier {
+		select {
+		case <-earlier.validated:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	for _, earlier := range t.earlier {
+		if earlier.failed.Load() {
+			return errScreenshotLocaleNotStarted
+		}
+	}
+	return nil
+}
+
+// begin is called once a locale has passed validation, before its first write.
+func (t *screenshotWriteTurn) begin(ctx context.Context) error {
+	if err := t.wait(ctx); err != nil || t == nil {
+		return err
+	}
+	t.finish(nil)
+	return nil
+}
+
+func (t *screenshotWriteTurn) finish(err error) {
+	if err != nil {
+		t.failed.Store(true)
+	}
+	t.settle.Do(func() { close(t.validated) })
+}
 
 func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
 	if deps == nil || deps.IO == nil {

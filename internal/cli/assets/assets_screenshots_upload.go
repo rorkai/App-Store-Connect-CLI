@@ -88,11 +88,11 @@ func findScreenshotSetWithAccess(ctx context.Context, client *asc.Client, locali
 }
 
 func ensureScreenshotSetWithAccess(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc) (asc.Resource[asc.AppScreenshotSetAttributes], error) {
-	set, _, err := ensureScreenshotSetWithCreated(ctx, client, localizationID, displayType, access, requestContext)
+	set, _, err := ensureScreenshotSetWithCreated(ctx, client, localizationID, displayType, access, requestContext, nil)
 	return set, err
 }
 
-func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc) (asc.Resource[asc.AppScreenshotSetAttributes], bool, error) {
+func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, localizationID, displayType string, access ScreenshotSetAccess, requestContext asc.RequestContextFunc, turn *screenshotWriteTurn) (asc.Resource[asc.AppScreenshotSetAttributes], bool, error) {
 	if access.Create == nil {
 		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, fmt.Errorf("screenshot set create function is required")
 	}
@@ -108,6 +108,9 @@ func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, loc
 		return set, false, nil
 	}
 
+	if err := turn.wait(ctx); err != nil {
+		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
+	}
 	createCtx, cancel := requestContext(ctx)
 	created, err := access.Create(createCtx, client, localizationID, displayType)
 	cancel()
@@ -159,7 +162,7 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	if cfg.DryRun {
 		set, err = findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	} else {
-		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext, nil)
 	}
 	if err != nil {
 		return zero, err
@@ -482,10 +485,23 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 	}
 	wg.Wait()
 
-	for pos, index := range indices {
-		if errs[pos] != nil {
-			return nil, errs[pos]
+	// A failed wait cancels the others, so report the failure itself.
+	var canceled error
+	for _, err := range errs {
+		if err == nil {
+			continue
 		}
+		if !errors.Is(err, context.Canceled) {
+			return nil, err
+		}
+		if canceled == nil {
+			canceled = err
+		}
+	}
+	if canceled != nil {
+		return nil, canceled
+	}
+	for pos, index := range indices {
 		settled[index].Attributes.SourceFileChecksum = remotes[pos].Attributes.SourceFileChecksum
 		settled[index].Attributes.AssetDeliveryState = remotes[pos].Attributes.AssetDeliveryState
 	}

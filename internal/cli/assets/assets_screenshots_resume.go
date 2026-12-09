@@ -250,7 +250,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	if cfg.DryRun {
 		set, err = findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	} else {
-		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext, cfg.WriteTurn)
 	}
 	if err != nil {
 		return screenshotUploadPreparedState{}, err
@@ -287,6 +287,9 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 	files, err = limitScreenshotUploadFilesForExistingSet(files, cfg.MaxScreenshots, existingScreenshots, false, set.ID, cfg.InspectCommand, cfg.ReplaceCommand, cfg.JSONRecovery)
 	if err != nil {
+		return screenshotUploadPreparedState{}, err
+	}
+	if err := cfg.WriteTurn.begin(ctx); err != nil {
 		return screenshotUploadPreparedState{}, err
 	}
 

@@ -300,6 +300,9 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 			plan.Remove = append(plan.Remove, screenshotPendingAsset{AssetID: item.ID, FileName: item.Attributes.FileName, Checksum: item.Attributes.SourceFileChecksum, State: "COMPLETE"})
 		}
 	}
+	if err := cfg.WriteTurn.begin(ctx); err != nil {
+		return asc.AppScreenshotUploadResult{}, err
+	}
 	if cfg.DryRun {
 		results := append([]asc.AssetUploadResultItem{}, kept...)
 		if len(files) == 0 && len(plan.Remove) == 0 && !sameAssetIDOrder(order, orderAssetIDsForLocalFiles(nil, cfg.Files, kept, nil)) {
