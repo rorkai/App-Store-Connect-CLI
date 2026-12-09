@@ -279,6 +279,8 @@ func TestIAPReviewScreenshotsCreateConflictDiagnostics(t *testing.T) {
 		},
 	}
 
+	placeholderWant := tests[len(tests)-1].want
+
 	for _, test := range tests {
 		for _, mode := range []string{"text", "json"} {
 			t.Run(test.name+"/"+mode, func(t *testing.T) {
@@ -317,7 +319,7 @@ func TestIAPReviewScreenshotsCreateConflictDiagnostics(t *testing.T) {
 				if stdout != "" {
 					t.Fatalf("stdout = %q, want empty", stdout)
 				}
-				got := stderr
+				got, want := stderr, test.want
 				if mode == "json" {
 					var envelope struct {
 						Error struct {
@@ -334,15 +336,21 @@ func TestIAPReviewScreenshotsCreateConflictDiagnostics(t *testing.T) {
 						t.Fatalf("unexpected JSON error %+v", envelope.Error)
 					}
 					got = envelope.Error.Hint
+					want = placeholderWant
+					for _, private := range []string{"existing-shot-1", "9000000001", filePath, "WAITING_FOR_REVIEW"} {
+						if strings.Contains(stderr, private) {
+							t.Fatalf("JSON stderr = %q, exposes %q", stderr, private)
+						}
+					}
 				} else if !strings.Contains(got, "Hint:") {
 					t.Fatalf("text stderr = %q, missing Hint:", got)
 				}
-				for _, want := range test.want {
+				for _, want := range want {
 					if !strings.Contains(got, want) {
 						t.Fatalf("guidance = %q, missing %q", got, want)
 					}
 				}
-				if test.withFile && !strings.Contains(got, "asc iap review-screenshots create --iap-id 9000000001 --file "+quotedPath) {
+				if mode == "text" && test.withFile && !strings.Contains(got, "asc iap review-screenshots create --iap-id 9000000001 --file "+quotedPath) {
 					t.Fatalf("guidance = %q, missing quoted create command with %s", got, quotedPath)
 				}
 			})

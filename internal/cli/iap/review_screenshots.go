@@ -479,7 +479,7 @@ func diagnoseIAPReviewScreenshotCreateConflict(ctx context.Context, d *shared.De
 			deleteCmd,
 			createCmd,
 		)
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrappedErr, Hint: hint}, hint)
+		return &shared.HintedError{Err: wrappedErr, Hint: hint}
 	}
 	if readErr != nil && !asc.IsNotFound(readErr) {
 		return wrappedErr
@@ -495,7 +495,7 @@ func diagnoseIAPReviewScreenshotCreateConflict(ctx context.Context, d *shared.De
 			state,
 			viewCmd,
 		)
-		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: wrappedErr, Hint: hint}, hint)
+		return &shared.HintedError{Err: wrappedErr, Hint: hint}
 	}
 	return wrappedErr
 }
