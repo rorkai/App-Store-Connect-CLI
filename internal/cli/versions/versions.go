@@ -1296,6 +1296,8 @@ func normalizeAppStoreVersionReleaseType(value string) (string, error) {
 	switch normalized {
 	case "", "MANUAL", "AFTER_APPROVAL", "SCHEDULED":
 		return normalized, nil
+	case "AUTOMATIC", "AUTO", "IMMEDIATE", "IMMEDIATELY":
+		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED (use AFTER_APPROVAL for automatic release upon approval)")
 	default:
 		return "", fmt.Errorf("--release-type must be one of: MANUAL, AFTER_APPROVAL, SCHEDULED")
 	}

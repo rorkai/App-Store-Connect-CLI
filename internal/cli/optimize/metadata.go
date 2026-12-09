@@ -31,7 +31,7 @@ func resolveSearchMetadata(ctx context.Context, d *shared.Deps, appSelector, ver
 	}
 
 	versionCtx, cancel := d.Timeout(ctx)
-	versionID, versionState, err := shared.ResolveAppStoreVersionIDAndState(versionCtx, client, appID, version, platform)
+	versionID, versionState, err := shared.ResolveAppStoreVersionIDAndStateWithFlag(versionCtx, client, appID, version, platform, "")
 	cancel()
 	if err != nil {
 		return resolvedSearchMetadata{}, fmt.Errorf("resolve version: %w", err)

@@ -183,6 +183,23 @@ func TestResolveAppStoreVersionIDAndState_EmptyCollectionIsNotFound(t *testing.T
 	}
 }
 
+func TestResolveAppStoreVersionIDAndStateWithFlag_OmitsUnsupportedVersionIDFlag(t *testing.T) {
+	client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+		return appResolutionJSONResponse(`{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}},{"type":"appStoreVersions","id":"ver-2","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"DEVELOPER_REJECTED"}}]}`)
+	})
+
+	_, _, err := ResolveAppStoreVersionIDAndStateWithFlag(context.Background(), client, "app-1", "1.2.3", "IOS", "")
+	if err == nil {
+		t.Fatal("expected ambiguity error, got nil")
+	}
+	if strings.Contains(err.Error(), "--version-id") {
+		t.Fatalf("expected error without unsupported --version-id suggestion, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "cannot select between duplicate App Store version records") {
+		t.Fatalf("expected duplicate-record guidance, got %v", err)
+	}
+}
+
 func TestResolveAppInfoID_ExplicitDirectID(t *testing.T) {
 	id, err := DefaultDeps().ResolveAppInfoID(context.Background(), nil, "", "explicit-id")
 	if err != nil {

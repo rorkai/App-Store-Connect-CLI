@@ -1346,6 +1346,62 @@ func TestMetadataPushRejectsAmbiguousVersionWithoutPlatform(t *testing.T) {
 	}
 }
 
+func TestMetadataPushRejectsDuplicateVersionsOnPlatformWithoutSuggestingVersionID(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "version", "1.2.3"), 0o755); err != nil {
+		t.Fatalf("mkdir version dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "version", "1.2.3", "en-US.json"), []byte(`{"whatsNew":"Fixes"}`), 0o644); err != nil {
+		t.Fatalf("write version localization: %v", err)
+	}
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps/123456789/appStoreVersions", "filter[versionString]=1.2.3", "filter[platform]=IOS", "limit=10"),
+		asctest.JSON(http.StatusOK, `{
+				"data":[
+					{"type":"appStoreVersions","id":"version-ios-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}},
+					{"type":"appStoreVersions","id":"version-ios-2","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"DEVELOPER_REJECTED"}}
+				],
+				"links":{"next":""}
+			}`))
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	var runErr error
+	stdout, stderr := captureOutput(t, func() {
+		if err := root.Parse([]string{
+			"metadata", "push",
+			"--app", "123456789",
+			"--version", "1.2.3",
+			"--platform", "IOS",
+			"--dir", dir,
+			"--dry-run",
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		runErr = root.Run(context.Background())
+	})
+
+	if runErr == nil {
+		t.Fatal("expected ambiguous-version error, got nil")
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	if strings.Contains(stderr, "--version-id") || strings.Contains(runErr.Error(), "--version-id") {
+		t.Fatalf("expected error without unsupported --version-id flag, got err=%v stderr=%q", runErr, stderr)
+	}
+	if !strings.Contains(runErr.Error(), "cannot select between duplicate App Store version records") {
+		t.Fatalf("expected duplicate-record guidance, got %v", runErr)
+	}
+}
+
 func TestMetadataPushRejectsAmbiguousAppInfoWithActionableRemediation(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))

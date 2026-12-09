@@ -199,7 +199,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 	if opts.IPAPath != "" {
 		loaded, loadErr := loadLocalIPA(opts.IPAPath)
 		if loadErr != nil {
-			return shared.WithDiagnostic(fmt.Errorf("validate: --ipa: %w", loadErr), shared.DiagnosticInvalidInput, "--ipa")
+			return shared.ClassifyLocalFileError(fmt.Errorf("validate: --ipa: %w", loadErr), "--ipa", shared.DiagnosticInvalidInput)
 		}
 		localIPA = loaded
 	}

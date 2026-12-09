@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -84,6 +86,57 @@ func TestValidationFailuresExposeStructuredDiagnostics(t *testing.T) {
 			}
 			if stdout.String() != "" || !strings.HasPrefix(stderr.String(), test.wantStderr) {
 				t.Fatalf("stdout = %q, stderr = %q, want empty stdout and stderr starting with %q", stdout.String(), stderr.String(), test.wantStderr)
+			}
+		})
+	}
+}
+
+func TestValidateIPAFileErrorsExposeValidationDiagnostics(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+
+	notAZip := filepath.Join(t.TempDir(), "App.ipa")
+	if err := os.WriteFile(notAZip, []byte("not a zip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		ipaPath  string
+		wantCode shared.DiagnosticCode
+	}{
+		{
+			name:     "missing ipa",
+			ipaPath:  filepath.Join(t.TempDir(), "missing.ipa"),
+			wantCode: shared.DiagnosticFileNotFound,
+		},
+		{
+			name:     "invalid ipa archive",
+			ipaPath:  notAZip,
+			wantCode: shared.DiagnosticInvalidInput,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			d, _, _ := validateTestDeps()
+			err := NewValidateCommand(d).ParseAndRun(context.Background(), []string{
+				"--app", "app-1",
+				"--version-id", "version-1",
+				"--ipa", test.ipaPath,
+			})
+			if err == nil || !strings.Contains(err.Error(), "validate: --ipa:") {
+				t.Fatalf("expected validate: --ipa error, got %v", err)
+			}
+			var validationFailure interface{ ValidationFailure() bool }
+			if !errors.As(err, &validationFailure) || !validationFailure.ValidationFailure() {
+				t.Fatalf("expected validation failure classification, got %v", err)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok {
+				t.Fatalf("DiagnosticFromError(%v) did not find metadata", err)
+			}
+			if diagnostic.Code != test.wantCode || diagnostic.Parameter != "--ipa" {
+				t.Fatalf("diagnostic = %+v, want code %q parameter %q", diagnostic, test.wantCode, "--ipa")
 			}
 		})
 	}

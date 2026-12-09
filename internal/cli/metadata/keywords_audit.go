@@ -120,7 +120,7 @@ Examples:
 					platformValue = strings.TrimSpace(string(versionResource.Attributes.Platform))
 				}
 			} else {
-				resolvedVersionID, resolvedVersionState, err := resolveVersionID(requestCtx, d, client, resolvedAppID, versionValue, platformValue)
+				resolvedVersionID, resolvedVersionState, err := resolveVersionIDWithFlag(requestCtx, d, client, resolvedAppID, versionValue, platformValue, "--version-id")
 				if err != nil {
 					return fmt.Errorf("metadata keywords audit: %w", err)
 				}
