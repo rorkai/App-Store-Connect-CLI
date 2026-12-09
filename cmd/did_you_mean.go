@@ -230,6 +230,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"attachments":       {"asc review attachments-list --review-detail DETAIL_ID", "asc review attachments-get --id ATTACHMENT_ID"},
 		"details-show":      {"asc review details-get --app APP_ID"},
 	},
+	"asc review details": {
+		"list": {"asc review details-get --app APP_ID", "asc review details-get --version-id VERSION_ID"},
+	},
 	"asc review submissions": {
 		"items": {"asc review items list --submission SUBMISSION_ID"},
 	},
@@ -309,6 +312,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc testflight testers": {
 		"create": {"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME"},
 	},
+	"asc testflight review": {
+		"details": {"asc testflight review view --app APP_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewDetail"},
+	},
 	"asc users invites": {
 		"delete": {"asc users invites revoke --id INVITE_ID --confirm"},
 	},
@@ -325,6 +331,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"latest":        {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
 		"current":       {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
 		"status":        {"asc versions list --app APP_ID", "asc review status --app APP_ID"},
+		"validate":      {"asc validate --app APP_ID --version VERSION --platform IOS", "asc validate --app APP_ID --version-id VERSION_ID"},
 		"get-build":     {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
 		"build":         {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
 		"relationships": {"asc versions links --version-id VERSION_ID --type RELATIONSHIP"},
