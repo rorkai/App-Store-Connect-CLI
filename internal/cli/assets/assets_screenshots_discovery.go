@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -263,6 +265,7 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		return zero, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no matching App Store version localizations found for locales: %s", strings.Join(missingLocales, ", "))), shared.DiagnosticResourceNotFound, "--path")
 	}
 
+	localeDeps := withLockedScreenshotErrOut(cfg.Deps)
 	result := asc.AppScreenshotFanoutUploadResult{
 		AppID:         cfg.AppID,
 		Version:       cfg.Version,
@@ -273,13 +276,12 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 		Localizations: make([]asc.AppScreenshotLocalizationUploadResult, 0, len(localeAssets)),
 	}
 
-	for _, item := range localeAssets {
-		localizationID := localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)]
-		uploadResult, err := cfg.ExecuteUpload(ctx, screenshotUploadConfig[asc.AppScreenshotUploadResult]{
-			Deps:           cfg.Deps,
+	buildConfig := func(item screenshotLocaleAssetFiles) screenshotUploadConfig[asc.AppScreenshotUploadResult] {
+		return screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+			Deps:           localeDeps,
 			Client:         cfg.Client,
 			AppID:          cfg.AppID,
-			LocalizationID: localizationID,
+			LocalizationID: localizationIDsByLocale[normalizeFanoutLocaleKey(item.Locale)],
 			DisplayType:    cfg.DisplayType,
 			RootPath:       cfg.RootPath,
 			Files:          item.Files,
@@ -288,19 +290,94 @@ func uploadScreenshotsFanout(ctx context.Context, cfg screenshotUploadFanoutConf
 			DryRun:         cfg.DryRun,
 			MaxScreenshots: cfg.MaxScreenshots,
 			RequestContext: cfg.RequestContext,
-			UploadContext:  assetUploadContext(cfg.Deps),
+			UploadContext:  assetUploadContext(localeDeps),
 			Access:         appStoreVersionScreenshotSetAccess,
-		}, "")
+		}
+	}
+
+	if len(localeAssets) == 1 {
+		uploadResult, err := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[0]), "")
 		if err != nil {
 			if hasAppScreenshotUploadResultOutput(uploadResult) {
-				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, uploadResult))
+				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
 			}
-			return result, fmt.Errorf("upload locale %s: %w", item.Locale, err)
+			return result, fmt.Errorf("upload locale %s: %w", localeAssets[0].Locale, err)
 		}
-		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, uploadResult))
+		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(localeAssets[0].Locale, uploadResult))
+		return result, nil
+	}
+
+	type fanoutSlot struct {
+		ran    bool
+		result asc.AppScreenshotUploadResult
+		err    error
+	}
+	slots := make([]fanoutSlot, len(localeAssets))
+	var (
+		nextIndex atomic.Int64
+		stopped   atomic.Bool
+		wg        sync.WaitGroup
+	)
+	workerCount := min(defaultScreenshotFanoutConcurrency, len(localeAssets))
+	for range workerCount {
+		wg.Go(func() {
+			for {
+				if stopped.Load() {
+					return
+				}
+				index := int(nextIndex.Add(1) - 1)
+				if index >= len(localeAssets) {
+					return
+				}
+				uploadResult, uploadErr := cfg.ExecuteUpload(ctx, buildConfig(localeAssets[index]), "")
+				slots[index] = fanoutSlot{
+					ran:    true,
+					result: uploadResult,
+					err:    uploadErr,
+				}
+				if uploadErr != nil {
+					stopped.Store(true)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	var firstErr error
+	for index, item := range localeAssets {
+		slot := slots[index]
+		if !slot.ran {
+			continue
+		}
+		if slot.err != nil {
+			if hasAppScreenshotUploadResultOutput(slot.result) {
+				result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("upload locale %s: %w", item.Locale, slot.err)
+			}
+			continue
+		}
+		result.Localizations = append(result.Localizations, buildFanoutLocalizationUploadResult(item.Locale, slot.result))
+	}
+	if firstErr != nil {
+		return result, firstErr
 	}
 
 	return result, nil
+}
+
+const defaultScreenshotFanoutConcurrency = 4
+
+func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
+	if deps == nil || deps.IO == nil {
+		return deps
+	}
+	ioCopy := *deps.IO
+	ioCopy.ErrOut = newLockedWriter(deps.IO.ErrOut)
+	depsCopy := *deps
+	depsCopy.IO = &ioCopy
+	return &depsCopy
 }
 
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {

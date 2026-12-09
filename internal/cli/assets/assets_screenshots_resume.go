@@ -243,20 +243,21 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	var (
-		set asc.Resource[asc.AppScreenshotSetAttributes]
-		err error
+		set     asc.Resource[asc.AppScreenshotSetAttributes]
+		created bool
+		err     error
 	)
 	if cfg.DryRun {
 		set, err = findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	} else {
-		set, err = ensureScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+		set, created, err = ensureScreenshotSetWithCreated(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
 	}
 	if err != nil {
 		return screenshotUploadPreparedState{}, err
 	}
 
 	existingScreenshots := make([]asc.Resource[asc.AppScreenshotAttributes], 0)
-	if (cfg.SkipExisting || len(cfg.Files) > 0) && set.ID != "" {
+	if !created && (cfg.SkipExisting || len(cfg.Files) > 0) && set.ID != "" {
 		existingResp, err := cfg.Client.GetAllAppScreenshots(ctx, set.ID, asc.WithAppScreenshotsRequestContext(cfg.RequestContext))
 		if err != nil {
 			return screenshotUploadPreparedState{}, err
@@ -290,7 +291,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	orderedIDs := make([]string, 0)
-	if !cfg.DryRun && set.ID != "" && len(files) > 0 {
+	if !created && !cfg.DryRun && set.ID != "" && len(files) > 0 {
 		orderCtx, orderCancel := cfg.UploadContext(ctx)
 		orderedIDs, err = GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
 		orderCancel()

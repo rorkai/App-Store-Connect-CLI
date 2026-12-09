@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -307,7 +308,10 @@ func TestUploadScreenshotsFanoutPreservesPartialResultsAndArtifactsOnLocaleFailu
 		http.DefaultTransport = origTransport
 	})
 
-	callOrder := make([]string, 0, 2)
+	var (
+		mu     sync.Mutex
+		called = make(map[string]bool, 2)
+	)
 	result, err := uploadScreenshotsFanout(context.Background(), screenshotUploadFanoutConfig{
 		Deps:        newAssetsUploadTestDeps(),
 		Client:      newAssetsUploadTestClient(t),
@@ -321,7 +325,9 @@ func TestUploadScreenshotsFanoutPreservesPartialResultsAndArtifactsOnLocaleFailu
 			{Locale: "fr-FR", Files: []string{frFirst, frSecond}},
 		},
 		ExecuteUpload: func(_ context.Context, cfg screenshotUploadConfig[asc.AppScreenshotUploadResult], _ string) (asc.AppScreenshotUploadResult, error) {
-			callOrder = append(callOrder, cfg.LocalizationID)
+			mu.Lock()
+			called[cfg.LocalizationID] = true
+			mu.Unlock()
 			switch cfg.LocalizationID {
 			case "loc-en":
 				return asc.AppScreenshotUploadResult{
@@ -363,8 +369,8 @@ func TestUploadScreenshotsFanoutPreservesPartialResultsAndArtifactsOnLocaleFailu
 	if !strings.Contains(err.Error(), "upload locale fr-FR") {
 		t.Fatalf("expected locale-specific upload error, got %v", err)
 	}
-	if len(callOrder) != 2 || callOrder[0] != "loc-en" || callOrder[1] != "loc-fr" {
-		t.Fatalf("expected upload order [loc-en loc-fr], got %#v", callOrder)
+	if len(called) != 2 || !called["loc-en"] || !called["loc-fr"] {
+		t.Fatalf("expected uploads for loc-en and loc-fr, got %#v", called)
 	}
 	if len(result.Localizations) != 2 {
 		t.Fatalf("expected 2 localization results, got %#v", result.Localizations)
