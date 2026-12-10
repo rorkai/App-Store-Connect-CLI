@@ -677,8 +677,8 @@ be combined with skip, which would leave the build unattached.`,
 					// another read is unlikely to help.
 					if !readBackFailed {
 						resolveErr = shared.WithAppStoreVersionCreateConflictDiagnostics(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform, resolveErr)
+						resolveErr = withCreateConflictFallbackHint(resolveErr)
 					}
-					resolveErr = withCreateConflictFallbackHint(resolveErr)
 					return fmt.Errorf("versions create: %w", resolveErr)
 				}
 				if !handled {

@@ -323,13 +323,10 @@ func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allo
 	case conflict.duplicate:
 		return "This version already exists on the selected platform. Check existing versions with asc versions list --app APP_ID."
 	case conflict.editable:
-		return "An editable unreleased version blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID."
+		return "An editable unreleased version usually blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID."
 	case conflict.unreleased:
-		return "An unreleased version in review or pending release blocks creating another version. Check versions with asc versions list --app APP_ID and wait until review finishes or release it."
+		return "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then release it if it is approved or wait until it is released."
 	default:
-		if allowIfExists {
-			return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID, and reuse an existing version with --if-exists skip or --if-exists update."
-		}
 		return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID."
 	}
 }

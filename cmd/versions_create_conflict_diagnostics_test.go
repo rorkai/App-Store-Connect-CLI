@@ -90,6 +90,8 @@ const versionsCreateDuplicate409 = `{"errors":[{"id":"b068c5c0-b3fa-4d12-aa89-f1
 func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 	cases := []struct {
 		name         string
+		args         []string
+		wantExitCode int
 		createBody   string
 		listStatus   int
 		listBody     string
@@ -107,21 +109,21 @@ func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 			createBody:   versionsCreateBlocked409,
 			listStatus:   http.StatusOK,
 			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-edit","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`,
-			wantJSONHint: "An editable unreleased version blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID.",
+			wantJSONHint: "An editable unreleased version usually blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID.",
 		},
 		{
 			name:         "unreleased in review",
 			createBody:   versionsCreateBlocked409,
 			listStatus:   http.StatusOK,
 			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-review","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"WAITING_FOR_REVIEW"}}]}`,
-			wantJSONHint: "An unreleased version in review or pending release blocks creating another version. Check versions with asc versions list --app APP_ID and wait until review finishes or release it.",
+			wantJSONHint: "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then release it if it is approved or wait until it is released.",
 		},
 		{
 			name:         "only live versions",
 			createBody:   versionsCreateBlocked409,
 			listStatus:   http.StatusOK,
 			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-live","attributes":{"versionString":"1.0.0","platform":"IOS","appStoreState":"READY_FOR_SALE"}}]}`,
-			wantJSONHint: "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID, and reuse an existing version with --if-exists skip or --if-exists update.",
+			wantJSONHint: "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID.",
 		},
 		{
 			name:         "listing read fails",
@@ -129,6 +131,15 @@ func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 			listStatus:   http.StatusInternalServerError,
 			listBody:     `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"fixture listing failure"}]}`,
 			wantJSONHint: "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`.",
+		},
+		{
+			name:         "if-exists read-back fails",
+			args:         []string{"--if-exists", "skip"},
+			wantExitCode: ExitAuth,
+			createBody:   versionsCreateDuplicate409,
+			listStatus:   http.StatusForbidden,
+			listBody:     `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"fixture read-back failure"}]}`,
+			wantJSONHint: "Check the active credentials with asc auth status and verify access to the selected resource.",
 		},
 	}
 
@@ -161,11 +172,16 @@ func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 			}))
 
 			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run([]string{
+				args := append([]string{
 					"--error-format", "json",
 					"versions", "create", "--app", "app-1", "--version", "2.0.0",
-				}, "4.0.0"); code != ExitConflict {
-					t.Errorf("Run() exit code = %d, want %d", code, ExitConflict)
+				}, tc.args...)
+				wantExitCode := ExitConflict
+				if tc.wantExitCode != 0 {
+					wantExitCode = tc.wantExitCode
+				}
+				if code := Run(args, "4.0.0"); code != wantExitCode {
+					t.Errorf("Run() exit code = %d, want %d", code, wantExitCode)
 				}
 			})
 			if stdout != "" {

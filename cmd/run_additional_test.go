@@ -1760,9 +1760,9 @@ func TestRun_MetadataInvalidSettingsJSONGuidance(t *testing.T) {
 	const rejected = "fixture-unknown-field"
 
 	wantHints := map[string]string{
-		"categories":         `Use a flat JSON object in categories.json under --dir for --include categories (example: {"primaryCategory":"UTILITIES"}), or pull current values with asc metadata pull --app APP_ID --dir ./metadata --include categories. Run asc metadata --help for the supported fields.`,
-		"age-rating":         `Use a flat JSON object with camelCase booleans and enums in age-rating.json under --dir for --include age-rating (example: {"gambling":false,"contests":"NONE"}), or pull current values with asc metadata pull --app APP_ID --dir ./metadata --include age-rating. Run asc metadata --help for the supported fields.`,
-		"review-information": `Use a flat JSON object in review-information.json under --dir for --include review-information with @env:NAME or @file:PATH for demoAccountPassword (example: {"contactFirstName":"Dev","demoAccountRequired":false,"notes":"Use the guest flow."}), or pull current values with asc metadata pull --app APP_ID --dir ./metadata --include review-information. Run asc metadata --help for the supported fields.`,
+		"categories":         `Use a flat JSON object in categories.json under --dir for --include categories (example: {"primaryCategory":"UTILITIES"}), or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include categories. Run asc metadata --help for the supported fields.`,
+		"age-rating":         `Use a flat JSON object with camelCase booleans and enums in age-rating.json under --dir for --include age-rating (example: {"gambling":false,"contests":"NONE"}), or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include age-rating. Run asc metadata --help for the supported fields.`,
+		"review-information": `Use a flat JSON object in review-information.json under --dir for --include review-information with @env:NAME or @file:PATH for demoAccountPassword (example: {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}), or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include review-information. Run asc metadata --help for the supported fields.`,
 	}
 
 	for _, scope := range []string{"categories", "age-rating", "review-information"} {
