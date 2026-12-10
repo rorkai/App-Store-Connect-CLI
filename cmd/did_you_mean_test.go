@@ -1065,3 +1065,45 @@ func TestRun_UnknownChildAppIDNamesTheAppFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_UnknownChildBuildUUIDAndSynonyms(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("DO_NOT_TRACK", "1")
+	const buildUUID = "550e8400-e29b-41d4-a716-446655440000"
+
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"builds", buildUUID}, "1.0.0"); code != ExitUsage {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want empty", stdout)
+	}
+	wantText := "Error: unknown command `asc builds " + buildUUID + "`\nTry:\n  asc builds info --build-id " + buildUUID + "\nFor help:\n  asc builds --help\n"
+	if stderr != wantText {
+		t.Fatalf("stderr = %q, want %q", stderr, wantText)
+	}
+
+	_, jsonStderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"--error-format", "json", "builds", buildUUID}, "1.0.0"); code != ExitUsage {
+			t.Fatalf("Run(json) exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+	if strings.Contains(jsonStderr, buildUUID) {
+		t.Fatalf("json stderr must not echo build UUID: %q", jsonStderr)
+	}
+	if !strings.Contains(jsonStderr, "asc builds info --build-id BUILD_ID") {
+		t.Fatalf("json stderr = %q, missing build-id suggestion", jsonStderr)
+	}
+
+	for _, child := range []string{"inspect", "details", "check", "verify"} {
+		_, childStderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"builds", child}, "1.0.0"); code != ExitUsage {
+				t.Fatalf("Run(builds %s) exit code = %d, want %d", child, code, ExitUsage)
+			}
+		})
+		if !strings.Contains(childStderr, "Try:\n") {
+			t.Fatalf("builds %s stderr = %q, expected Try suggestion", child, childStderr)
+		}
+	}
+}

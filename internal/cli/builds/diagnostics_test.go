@@ -73,3 +73,67 @@ func TestBuildsMissingExpireSelectorLeavesDiagnosticParameterEmpty(t *testing.T)
 		t.Fatalf("diagnostic = %+v, want required_input_missing without a parameter", diagnostic)
 	}
 }
+
+func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		wantCode  shared.DiagnosticCode
+		wantParam string
+	}{
+		{
+			name:      "missing build selector with ASC_APP_ID set",
+			args:      nil,
+			wantCode:  shared.DiagnosticRequiredInputMissing,
+			wantParam: "",
+		},
+		{
+			name:      "conflicting build-id and app",
+			args:      []string{"--build-id", "b1", "--app", "123456789"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--build-id",
+		},
+		{
+			name:      "latest and build-number mutually exclusive",
+			args:      []string{"--latest", "--build-number", "42"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--build-number",
+		},
+		{
+			name:      "build-number requires platform",
+			args:      []string{"--build-number", "42"},
+			wantCode:  shared.DiagnosticRequiredInputMissing,
+			wantParam: "--platform",
+		},
+		{
+			name:      "invalid platform",
+			args:      []string{"--latest", "--platform", "ANDROID"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--platform",
+		},
+		{
+			name:      "exclude-expired requires latest",
+			args:      []string{"--exclude-expired"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--exclude-expired",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "123456789")
+			d, _ := newBuildsTestDeps(nil)
+			err := newBuildsBuildBetaDetailViewCommand(d).ParseAndRun(context.Background(), test.args)
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want flag.ErrHelp contract", err)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok {
+				t.Fatalf("DiagnosticFromError(%v) did not find metadata", err)
+			}
+			if diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParam {
+				t.Fatalf("diagnostic = %+v, want code=%q param=%q", diagnostic, test.wantCode, test.wantParam)
+			}
+		})
+	}
+}

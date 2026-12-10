@@ -160,6 +160,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta-build-localizations": {"asc builds links view --build-id BUILD_ID --type betaBuildLocalizations"},
 		"beta-details":             {"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc testflight review view --app APP_ID"},
 		"beta-detail":              {"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc testflight review view --app APP_ID"},
+		"details":                  {"asc builds info --build-id BUILD_ID --include buildBetaDetail", "asc builds build-beta-detail view --build-id BUILD_ID"},
+		"inspect":                  {"asc builds info --build-id BUILD_ID", "asc builds info --app APP_ID --latest"},
+		"verify":                   {"asc builds info --build-id BUILD_ID", "asc builds wait --app APP_ID --latest"},
+		"check":                    {"asc builds info --build-id BUILD_ID", "asc builds wait --app APP_ID --latest"},
 
 		"get-encryption-declaration": {"asc encryption declarations list --app APP_ID --build-id BUILD_ID"},
 	},
@@ -402,12 +406,21 @@ var appIDOperandLeaf = map[string]string{
 // number, never matches.
 var appIDOperandPattern = &lazyregexp.Regexp{Expr: `^[1-9][0-9]{8,19}$`}
 
+var buildUUIDOperandPattern = &lazyregexp.Regexp{Expr: `^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`}
+
 func appIDOperandCommand(commandName, token string) (string, bool) {
 	leaf, ok := appIDOperandLeaf[commandName]
 	if !ok || !appIDOperandPattern.MatchString(token) {
 		return "", false
 	}
 	return commandName + " " + leaf + " --app", true
+}
+
+func buildUUIDOperandCommand(commandName, token string) (string, bool) {
+	if commandName != "asc builds" || !buildUUIDOperandPattern.MatchString(strings.TrimSpace(token)) {
+		return "", false
+	}
+	return "asc builds info --build-id", true
 }
 
 // unknownChildSuggestions returns the strongest non-empty suggestion tier for
@@ -430,6 +443,9 @@ func unknownChildSuggestions(command *ffcli.Command, commandName, token string) 
 
 	if command, ok := appIDOperandCommand(commandName, token); ok {
 		return []string{command + " " + token}
+	}
+	if command, ok := buildUUIDOperandCommand(commandName, token); ok {
+		return []string{command + " " + strings.TrimSpace(token)}
 	}
 
 	normalized := strings.ToLower(strings.TrimSpace(token))

@@ -106,33 +106,61 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	hasExplicitAppSelectors := appInput != "" || opts.Latest || buildNumber != "" || version != "" || platform != "" || len(opts.ProcessingStateValues) > 0 || opts.ExcludeExpired
 
 	if buildID != "" && hasExplicitAppSelectors {
-		return d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired")
+		return shared.WithDiagnostic(
+			d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
+			shared.DiagnosticConflictingInput,
+			"--build-id",
+		)
 	}
 	if opts.Latest && buildNumber != "" {
-		return d.UsageError("--latest and --build-number are mutually exclusive")
+		return shared.WithDiagnostic(
+			d.UsageError("--latest and --build-number are mutually exclusive"),
+			shared.DiagnosticConflictingInput,
+			"--build-number",
+		)
 	}
 	if buildID != "" {
 		return nil
 	}
 
 	if d.ResolveAppID(appInput) == "" {
-		return d.UsageError("--build-id or --app is required (or set ASC_APP_ID)")
+		return shared.WithDiagnostic(
+			d.UsageError("--build-id or --app is required (or set ASC_APP_ID)"),
+			shared.DiagnosticRequiredInputMissing,
+			"",
+		)
 	}
 	if len(opts.ProcessingStateValues) > 0 && !opts.Latest {
-		return d.UsageError("--processing-state requires --latest")
+		return shared.WithDiagnostic(
+			d.UsageError("--processing-state requires --latest"),
+			shared.DiagnosticConflictingInput,
+			"--processing-state",
+		)
 	}
 	if opts.ExcludeExpired && !opts.Latest {
-		return d.UsageError("--exclude-expired and --not-expired require --latest")
+		return shared.WithDiagnostic(
+			d.UsageError("--exclude-expired and --not-expired require --latest"),
+			shared.DiagnosticConflictingInput,
+			"--exclude-expired",
+		)
 	}
 	if !opts.Latest && buildNumber == "" {
-		return d.UsageError("--build-id, --latest, or --build-number is required")
+		return shared.WithDiagnostic(
+			d.UsageError("--build-id, --latest, or --build-number is required"),
+			shared.DiagnosticRequiredInputMissing,
+			"",
+		)
 	}
 	if buildNumber != "" && platform == "" {
-		return d.UsageError(buildNumberRequiresPlatformMessage)
+		return shared.WithDiagnostic(
+			d.UsageError(buildNumberRequiresPlatformMessage),
+			shared.DiagnosticRequiredInputMissing,
+			"--platform",
+		)
 	}
 	if platform != "" {
 		if _, err := shared.NormalizeAppStoreVersionPlatform(platform); err != nil {
-			return d.UsageError(err.Error())
+			return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
 		}
 	}
 	return nil
