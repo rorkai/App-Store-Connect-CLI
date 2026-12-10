@@ -91,7 +91,11 @@ func (s buildSelectorFlags) validate() error {
 func (s buildSelectorFlags) validateNextPageSelectorFlags() error {
 	opts := s.resolveOptions()
 	if opts.ExcludeExpired && !opts.Latest {
-		return s.d.UsageError("--exclude-expired and --not-expired require --latest")
+		return shared.WithDiagnostic(
+			s.d.UsageError("--exclude-expired and --not-expired require --latest"),
+			shared.DiagnosticConflictingInput,
+			"--exclude-expired",
+		)
 	}
 	return nil
 }

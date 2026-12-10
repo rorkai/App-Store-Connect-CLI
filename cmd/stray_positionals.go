@@ -168,15 +168,34 @@ func strayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bo
 	if name, ok := shared.PrimaryIDFlagName(flagSet); ok {
 		return name, true
 	}
-	name, ok := strayOperandValueFlags[commandName]
-	if !ok || flagSet == nil || flagSet.Lookup(name) == nil {
+	if name, ok := strayOperandValueFlags[commandName]; ok && flagSet != nil && flagSet.Lookup(name) != nil {
+		provided := false
+		flagSet.Visit(func(item *flag.Flag) {
+			provided = provided || item.Name == name
+		})
+		return name, !provided
+	}
+	return buildSelectorStrayOperandFlagName(commandName, flagSet)
+}
+
+func buildSelectorStrayOperandFlagName(commandName string, flagSet *flag.FlagSet) (string, bool) {
+	if !strings.HasPrefix(commandName, "asc builds ") || flagSet == nil {
 		return "", false
 	}
-	provided := false
+	if flagSet.Lookup("build-id") == nil || flagSet.Lookup("app") == nil || flagSet.Lookup("localization-id") != nil {
+		return "", false
+	}
+	selectorSet := false
 	flagSet.Visit(func(item *flag.Flag) {
-		provided = provided || item.Name == name
+		switch item.Name {
+		case "build-id", "app", "latest", "build-number", "version", "platform", "processing-state", "exclude-expired", "not-expired", "all", "min-version", "after-uploaded-date":
+			selectorSet = true
+		}
 	})
-	return name, !provided
+	if selectorSet {
+		return "", false
+	}
+	return "build-id", true
 }
 
 // isRedundantLeafVerb reports whether a stray operand is a read verb the leaf

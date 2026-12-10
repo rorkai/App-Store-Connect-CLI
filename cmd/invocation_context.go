@@ -147,6 +147,8 @@ func printConciseUnknownCommand(stderr io.Writer, analysis invocationAnalysis, c
 
 	if command, ok := appIDOperandCommand(commandName, analysis.unknownToken); ok {
 		suggestions = []string{command + " APP_ID"}
+	} else if command, ok := buildUUIDOperandCommand(commandName, analysis.unknownToken); ok {
+		suggestions = []string{command + " BUILD_ID"}
 	}
 	if len(suggestions) == 0 {
 		return "Run " + commandName + " --help to see supported commands."

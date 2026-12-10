@@ -206,3 +206,47 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestRunLocalizationsUpdateMissingTypeProvidesTextAndJSONHints(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("DO_NOT_TRACK", "1")
+	tests := []struct {
+		name     string
+		args     []string
+		wantFlag string
+	}{
+		{
+			name:     "app-info field without --type app-info",
+			args:     []string{"localizations", "update", "--id", "loc-1", "--name", "Updated"},
+			wantFlag: "--type app-info",
+		},
+		{
+			name:     "version field with --type app-info",
+			args:     []string{"localizations", "update", "--type", "app-info", "--id", "loc-1", "--description", "Updated"},
+			wantFlag: "--type version",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.2.3"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" || !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, test.wantFlag) {
+				t.Fatalf("text stderr = %q, want Hint containing %q", stderr, test.wantFlag)
+			}
+
+			jsonArgs := append([]string{"--error-format", "json"}, test.args...)
+			_, jsonStderr := captureCommandOutput(t, func() {
+				if code := Run(jsonArgs, "1.2.3"); code != ExitUsage {
+					t.Fatalf("Run(json) exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if !strings.Contains(jsonStderr, test.wantFlag) {
+				t.Fatalf("json stderr = %q, want hint containing %q", jsonStderr, test.wantFlag)
+			}
+		})
+	}
+}

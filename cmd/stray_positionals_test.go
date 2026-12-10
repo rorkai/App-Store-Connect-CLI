@@ -291,6 +291,78 @@ func TestGroupCommandsAreNeverCheckedForStrayOperands(t *testing.T) {
 	}
 }
 
+func TestRun_BuildsSelectorStrayOperandSuggestsBuildID(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		wantText []string
+		denyText []string
+		wantJSON string
+	}{
+		{
+			name:     "build-beta-detail view positional build ID",
+			args:     []string{"builds", "build-beta-detail", "view", "123456"},
+			wantText: []string{"unexpected argument \"123456\"", "Did you mean: asc builds build-beta-detail view --build-id 123456"},
+			wantJSON: "Pass the value by flag. Try asc builds build-beta-detail view --build-id VALUE.",
+		},
+		{
+			name:     "builds info positional build ID",
+			args:     []string{"builds", "info", "123456"},
+			wantText: []string{"unexpected argument \"123456\"", "Did you mean: asc builds info --build-id 123456"},
+			wantJSON: "Pass the value by flag. Try asc builds info --build-id VALUE.",
+		},
+		{
+			name:     "app selector already set omits --build-id suggestion",
+			args:     []string{"builds", "build-beta-detail", "view", "--latest", "--app", "123", "456"},
+			wantText: []string{"unexpected argument \"456\"", "asc builds build-beta-detail view --help"},
+			denyText: []string{"Did you mean:"},
+			wantJSON: "Check the command's --help for required inputs.",
+		},
+		{
+			name:     "version and platform selectors already set omit --build-id suggestion",
+			args:     []string{"builds", "info", "--version", "1.2", "--platform", "IOS", "42"},
+			wantText: []string{"unexpected argument \"42\"", "asc builds info --help"},
+			denyText: []string{"Did you mean:"},
+			wantJSON: "Check the command's --help for required inputs.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("DO_NOT_TRACK", "1")
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(tc.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			for _, want := range tc.wantText {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, missing %q", stderr, want)
+				}
+			}
+			for _, deny := range tc.denyText {
+				if strings.Contains(stderr, deny) {
+					t.Fatalf("stderr = %q, unexpectedly contained %q", stderr, deny)
+				}
+			}
+
+			jsonArgs := append([]string{"--error-format", "json"}, tc.args...)
+			_, jsonStderr := captureCommandOutput(t, func() {
+				if code := Run(jsonArgs, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run(json) exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+			if !strings.Contains(jsonStderr, tc.wantJSON) {
+				t.Fatalf("json stderr = %q, missing %q", jsonStderr, tc.wantJSON)
+			}
+		})
+	}
+}
+
 func sortedCopy(values []string) []string {
 	copied := append([]string(nil), values...)
 	for i := 1; i < len(copied); i++ {
