@@ -1,11 +1,23 @@
 package pricing
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -107,5 +119,69 @@ func TestPricingScheduleCreateInvalidInputExposesStructuredDiagnostics(t *testin
 				t.Fatalf("diagnostic = %+v, want code %q parameter %q", diagnostic, test.wantCode, test.wantParam)
 			}
 		})
+	}
+}
+
+type pricingDiagRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn pricingDiagRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func TestPricingAvailabilityTerritoryAvailabilitiesNotFoundRecovery(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate test key: %v", err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal test key: %v", err)
+	}
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatalf("write test key: %v", err)
+	}
+	client, err := asc.NewClientWithHTTPClient("KEY_ID", "ISSUER_ID", keyPath, &http.Client{
+		Transport: pricingDiagRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodGet || req.URL.Path != "/v1/apps/123456789/appAvailabilityV2" {
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			}
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appAvailabilities' for app '123456789'"}]}`)),
+			}, nil
+		}),
+	})
+	if err != nil {
+		t.Fatalf("new test client: %v", err)
+	}
+
+	d := shared.DefaultDeps()
+	var stdout, stderr bytes.Buffer
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.IO = &shared.IO{Out: &stdout, ErrOut: &stderr}
+	cmd := newPricingAvailabilityTerritoryAvailabilitiesCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--app", "123456789"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	err = cmd.Exec(context.Background(), nil)
+	if !asc.IsNotFound(err) {
+		t.Fatalf("expected NotFound error, got %v", err)
+	}
+	diag, ok := shared.DiagnosticFromError(err)
+	if !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != "--app" {
+		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --app", diag, ok)
+	}
+	hint := shared.JSONRecoveryHint(err)
+	for _, want := range []string{
+		"asc pricing availability view --app APP_ID",
+		"asc pricing availability create --app APP_ID",
+		"asc apps list --output json",
+	} {
+		if !strings.Contains(hint, want) {
+			t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, want)
+		}
 	}
 }

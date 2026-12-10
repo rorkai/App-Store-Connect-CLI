@@ -656,19 +656,28 @@ func resolveTerritoryAvailabilitiesAvailability(ctx context.Context, d *shared.D
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
 
+	const appAvailabilityNotFoundHint = "Verify the app ID with asc apps list --output json, or check and create app availability with asc pricing availability view --app APP_ID and asc pricing availability create --app APP_ID --territory USA --available true --available-in-new-territories true."
 	resp, err := client.GetAppAvailabilityV2(requestCtx, appID)
 	if err != nil {
 		if shared.IsAppAvailabilityMissing(err) {
-			return shared.NewErrorWithCause(
-				fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound),
-				err,
+			return shared.WithNotFoundRecovery(
+				shared.NewErrorWithCause(
+					fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound),
+					err,
+				),
+				"--app",
+				appAvailabilityNotFoundHint,
 			)
 		}
 		return fmt.Errorf("pricing availability territory-availabilities: %w", err)
 	}
 	resolvedID := strings.TrimSpace(resp.Data.ID)
 	if resolvedID == "" {
-		return fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound)
+		return shared.WithNotFoundRecovery(
+			fmt.Errorf("pricing availability territory-availabilities: app availability not found for app %q: %w", appID, asc.ErrNotFound),
+			"--app",
+			appAvailabilityNotFoundHint,
+		)
 	}
 	return fs.Set("availability", resolvedID)
 }

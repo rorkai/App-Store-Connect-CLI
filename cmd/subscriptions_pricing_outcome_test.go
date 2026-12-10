@@ -544,3 +544,83 @@ func TestRunSubscriptionsPricesSetApprovedSubscriptionWithoutStartDateHintsStart
 		t.Fatalf("stderr=%q, want --start-date Hint line", run.stderr)
 	}
 }
+
+func TestRunSubscriptionsIntroductoryOffersNotFoundRecovery(t *testing.T) {
+	handler := func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000001/introductoryOffers":
+			fmt.Fprint(w, `{"data":[],"links":{}}`)
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/subscriptionIntroductoryOffers/offer-missing":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionIntroductoryOffers' with id 'offer-missing'"}]}`)
+		case req.Method == http.MethodDelete && req.URL.Path == "/v1/subscriptionIntroductoryOffers/offer-missing":
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptionIntroductoryOffers' with id 'offer-missing'"}]}`)
+		default:
+			t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}
+
+	const wantHint = "asc subscriptions offers introductory list --subscription-id SUB_ID --paginate --output json"
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "view id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--id", "offer-missing"}},
+		{name: "view offer-id", args: []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--offer-id", "offer-missing"}},
+		{name: "update id", args: []string{"subscriptions", "offers", "introductory", "update", "--id", "offer-missing", "--end-date", "2026-12-31"}},
+		{name: "delete id", args: []string{"subscriptions", "offers", "introductory", "delete", "--id", "offer-missing", "--confirm"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			textRun := runSubscriptionPricingCommand(t, handler, tc.args...)
+			if textRun.exitCode != ExitNotFound || textRun.stdout != "" {
+				t.Fatalf("text exit=%d stdout=%q stderr=%q, want ExitNotFound", textRun.exitCode, textRun.stdout, textRun.stderr)
+			}
+			if !strings.Contains(textRun.stderr, "Hint:") || !strings.Contains(textRun.stderr, wantHint) {
+				t.Fatalf("text stderr=%q, want hint %q", textRun.stderr, wantHint)
+			}
+			if textRun.context.OutcomeKind != telemetry.OutcomeNotFound ||
+				textRun.context.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
+				textRun.context.FailureParameter != "--id" {
+				t.Fatalf("telemetry = %+v, want resource_not_found on --id", textRun.context)
+			}
+
+			jsonRun := runSubscriptionPricingCommand(t, handler, append([]string{"--error-format=json"}, tc.args...)...)
+			if jsonRun.exitCode != ExitNotFound || jsonRun.stdout != "" {
+				t.Fatalf("json exit=%d stdout=%q stderr=%q, want ExitNotFound", jsonRun.exitCode, jsonRun.stdout, jsonRun.stderr)
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(jsonRun.stderr), &envelope); err != nil {
+				t.Fatalf("decode json stderr %q: %v", jsonRun.stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" || envelope.Error.ExitCode != ExitNotFound || !strings.Contains(envelope.Error.Hint, wantHint) {
+				t.Fatalf("unexpected JSON error %+v, want %q", envelope.Error, wantHint)
+			}
+		})
+	}
+}
+
+func TestRunSubscriptionsIntroductoryOffersViewUnknownSubscriptionDoesNotBlameOfferID(t *testing.T) {
+	handler := func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptions' with id '9999999999'"}]}`)
+	}
+	args := []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "9999999999", "--id", "offer-1"}
+
+	for _, mode := range []string{"text", "json"} {
+		run := runSubscriptionPricingCommand(t, handler, append([]string{"--error-format=" + mode}, args...)...)
+		if run.exitCode != ExitNotFound || run.stdout != "" {
+			t.Fatalf("%s exit=%d stdout=%q stderr=%q, want ExitNotFound", mode, run.exitCode, run.stdout, run.stderr)
+		}
+		if run.context.FailureParameter == "--id" || strings.Contains(run.stderr, "to --id") {
+			t.Fatalf("%s blames --id for an unknown subscription: telemetry=%+v stderr=%q", mode, run.context, run.stderr)
+		}
+	}
+}
