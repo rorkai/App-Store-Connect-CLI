@@ -318,6 +318,13 @@ func TestRun_BuildsSelectorStrayOperandSuggestsBuildID(t *testing.T) {
 			denyText: []string{"Did you mean:"},
 			wantJSON: "Check the command's --help for required inputs.",
 		},
+		{
+			name:     "version and platform selectors already set omit --build-id suggestion",
+			args:     []string{"builds", "info", "--version", "1.2", "--platform", "IOS", "42"},
+			wantText: []string{"unexpected argument \"42\"", "asc builds info --help"},
+			denyText: []string{"Did you mean:"},
+			wantJSON: "Check the command's --help for required inputs.",
+		},
 	}
 
 	for _, tc := range cases {

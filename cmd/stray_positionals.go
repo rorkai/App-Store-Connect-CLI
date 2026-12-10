@@ -188,7 +188,7 @@ func buildSelectorStrayOperandFlagName(commandName string, flagSet *flag.FlagSet
 	selectorSet := false
 	flagSet.Visit(func(item *flag.Flag) {
 		switch item.Name {
-		case "build-id", "app", "latest", "build-number", "all", "min-version", "after-uploaded-date":
+		case "build-id", "app", "latest", "build-number", "version", "platform", "processing-state", "exclude-expired", "not-expired", "all", "min-version", "after-uploaded-date":
 			selectorSet = true
 		}
 	})
