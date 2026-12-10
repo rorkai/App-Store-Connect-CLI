@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -28,6 +29,9 @@ type PushExecutionOptions struct {
 	// localization create because the locale already exists. An empty value
 	// means fail, which is the historical behavior.
 	IfExists string
+	// DirFlag names the flag that supplied Dir in recovery guidance. An empty
+	// value means --dir.
+	DirFlag string
 }
 
 // ExecutePushWith computes and optionally applies a metadata push plan.
@@ -58,6 +62,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	if dirValue == "" {
 		return PushPlanResult{}, nil, metadataRequiredInputError(d, "--dir", "--dir is required")
 	}
+	dirFlag := cmp.Or(opts.DirFlag, "--dir")
 	if strings.TrimSpace(opts.ReviewDir) != "" && !opts.DryRun && !opts.Confirm {
 		return PushPlanResult{}, nil, d.UsageError("--confirm is required when applying an approved metadata plan")
 	}
@@ -106,14 +111,14 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 	localBundle := localMetadataBundle{}
 	if includesScope(includes, includeLocalizations) {
-		localBundle, err = loadLocalMetadataWithAssets(d, dirValue, versionValue, clip != nil || len(previews) > 0 || len(settingScopes) > 0)
+		localBundle, err = loadLocalMetadataWithAssets(d, dirValue, dirFlag, versionValue, clip != nil || len(previews) > 0 || len(settingScopes) > 0)
 		if err != nil {
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 	}
 
 	if err := validateDefaultClearFields(localBundle, versionValue); err != nil {
-		return PushPlanResult{}, nil, d.UsageError(err.Error())
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataDefaultClearHint)
 	}
 
 	localizationsSelected := localBundle.appInfoManaged || localBundle.versionManaged
@@ -220,12 +225,12 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		}
 	}
 	if err := validateVersionClearOnlyLocales(localVersion, remoteVersion); err != nil {
-		return PushPlanResult{}, nil, d.UsageError(err.Error())
+		return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataVersionClearOnlyHint)
 	}
 	lateAppInfoIDs := map[string]string(nil)
 	if err := validateMetadataCreatePrerequisites(localAppInfo, remoteAppInfo); err != nil {
 		if opts.DryRun || ifExistsMode == shared.IfExistsFail {
-			return PushPlanResult{}, nil, d.UsageError(err.Error())
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, err.Error(), metadataCreateNameHint)
 		}
 		var missingLocale string
 		lateAppInfoIDs, missingLocale, err = findLateExistingAppInfoLocalizations(ctx, d, client, appInfoIDValue, localAppInfo, remoteAppInfo)
@@ -233,7 +238,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 		if missingLocale != "" {
-			return PushPlanResult{}, nil, d.UsageError(fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale))
+			return PushPlanResult{}, nil, metadataUsageHintError(d, dirFlag, fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
 		}
 	}
 	warningMode := shared.SubmitReadinessCreateModePlanned

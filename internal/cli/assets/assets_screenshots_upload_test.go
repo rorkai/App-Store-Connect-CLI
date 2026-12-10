@@ -1274,3 +1274,41 @@ func TestFilterExistingScreenshotFilesDoesNotTreatRepeatedResourceAsAmbiguous(t 
 		t.Fatalf("files = %v, skipped = %#v", files, skipped)
 	}
 }
+
+func TestVersionLocalizationNotFoundRecoveryNeedsTheFlagAndItsResource(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+
+	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_MISSING/appScreenshotSets":
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersionLocalizations' with id 'LOC_MISSING'"}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_OK":
+			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"LOC_OK","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"VER_MISSING"}}}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VER_MISSING":
+			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersions' with id 'VER_MISSING'"}]}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+		}
+	}))
+	flagged := context.WithValue(context.Background(), versionLocalizationFlagKey{}, true)
+
+	for name, lookup := range map[string]func() error{
+		"discovered localization 404 without the flag": func() error {
+			_, err := appStoreVersionScreenshotSetAccess.List(context.Background(), client, "LOC_MISSING", nil)
+			return err
+		},
+		"owned version 404 with the flag": func() error {
+			return verifyScreenshotLocalizationApp(flagged, client, "100", "LOC_OK")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := lookup()
+			if !asc.IsNotFound(err) {
+				t.Fatalf("expected not found error, got %v", err)
+			}
+			if diag, ok := shared.DiagnosticFromError(err); ok && diag.Parameter == "--version-localization" {
+				t.Fatalf("404 misattributed to --version-localization: %+v", diag)
+			}
+		})
+	}
+}

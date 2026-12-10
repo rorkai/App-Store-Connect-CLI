@@ -608,12 +608,14 @@ var buildsIncludedResources = map[string]string{
 // resolveBuildsListInclude validates a comma-separated include value and unions
 // it with the default relationship the table renderer depends on.
 func resolveBuildsListInclude(d *shared.Deps, value string) ([]string, error) {
+	hint := "Pass a comma-separated list of valid --include values: " + strings.Join(buildsListIncludeValues, ", ") + "."
 	if err := shared.ValidateInclude(value, buildsListIncludeValues...); err != nil {
-		return nil, d.UsageError(err.Error())
+		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint), shared.DiagnosticInvalidInput, "--include")
 	}
 	items := shared.SplitUniqueCSV(value)
 	if strings.TrimSpace(value) != "" && len(items) == 0 {
-		return nil, d.UsageErrorf("--include must be a comma-separated list of: %s", strings.Join(buildsListIncludeValues, ", "))
+		err := d.UsageErrorf("--include must be a comma-separated list of: %s", strings.Join(buildsListIncludeValues, ", "))
+		return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticInvalidInput, "--include")
 	}
 
 	include := []string{buildsListDefaultInclude}

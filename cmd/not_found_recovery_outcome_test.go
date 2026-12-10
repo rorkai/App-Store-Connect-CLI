@@ -2,8 +2,12 @@ package cmd
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +123,125 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 				gotContext.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
 				gotContext.FailureParameter != test.wantParameter {
 				t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+			}
+		})
+	}
+}
+
+func writeCmdNotFoundTestPNG(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	img := image.NewRGBA(image.Rect(0, 0, 1242, 2688))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 12
+		img.Pix[i+1] = 34
+		img.Pix[i+2] = 56
+		img.Pix[i+3] = 255
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("create png: %v", err)
+	}
+	if err := png.Encode(file, img); err != nil {
+		_ = file.Close()
+		t.Fatalf("encode png: %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("close png: %v", err)
+	}
+	return path
+}
+
+func TestRunScreenshotsUploadLocalizationNotFoundRecovery(t *testing.T) {
+	pngPath := writeCmdNotFoundTestPNG(t, t.TempDir(), "01-home.png")
+
+	tests := []struct {
+		name         string
+		extraArgs    []string
+		expectedPath string
+	}{
+		{
+			name:         "screenshot sets 404",
+			extraArgs:    []string{"--dry-run"},
+			expectedPath: "/v1/appStoreVersionLocalizations/loc-missing/appScreenshotSets",
+		},
+		{
+			name:         "replace localization lookup 404",
+			extraArgs:    []string{"--app", "100", "--replace", "--confirm"},
+			expectedPath: "/v1/appStoreVersionLocalizations/loc-missing",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			for _, jsonMode := range []bool{false, true} {
+				modeName := "text"
+				if jsonMode {
+					modeName = "json"
+				}
+				t.Run(modeName, func(t *testing.T) {
+					resetReportFlags(t)
+					t.Setenv("ASC_APP_ID", "")
+
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+						if req.Method != http.MethodGet || req.URL.Path != test.expectedPath {
+							t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+						}
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusNotFound)
+						fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersionLocalizations' with id 'loc-missing'"}]}`)
+					}))
+					defer server.Close()
+
+					client := newHTTPStatusTestClient(t, server.URL)
+					t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+					originalEmitTelemetry := emitTelemetry
+					t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+					var gotExitCode int
+					var gotContext telemetry.EventContext
+					emitTelemetry = func(_ string, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+						gotExitCode = exitCode
+						gotContext = eventContext
+					}
+
+					args := []string{}
+					if jsonMode {
+						args = append(args, "--error-format=json")
+					}
+					args = append(args, "screenshots", "upload", "--version-localization", "loc-missing", "--path", pngPath, "--device-type", "IPHONE_65")
+					args = append(args, test.extraArgs...)
+
+					stdout, stderr := captureCommandOutput(t, func() {
+						if code := Run(args, "7.9.0"); code != ExitNotFound {
+							t.Errorf("Run() exit code = %d, want %d", code, ExitNotFound)
+						}
+					})
+					if stdout != "" {
+						t.Fatalf("stdout = %q, want empty", stdout)
+					}
+					for _, want := range []string{
+						"asc localizations list --app APP_ID --version VERSION --output json",
+						"--app APP_ID --version VERSION --locale LOCALE",
+					} {
+						if !strings.Contains(stderr, want) {
+							t.Fatalf("stderr = %q, missing %q", stderr, want)
+						}
+					}
+					if jsonMode && !strings.Contains(stderr, `"type":"resource_not_found"`) {
+						t.Fatalf("stderr = %q, want resource_not_found JSON envelope", stderr)
+					}
+					if !jsonMode && strings.Count(stderr, "Hint:") != 1 {
+						t.Fatalf("stderr = %q, want one Hint line", stderr)
+					}
+					if gotExitCode != ExitNotFound ||
+						gotContext.OutcomeKind != telemetry.OutcomeNotFound ||
+						gotContext.HTTPStatus != http.StatusNotFound ||
+						gotContext.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
+						gotContext.FailureParameter != "--version-localization" {
+						t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+					}
+				})
 			}
 		})
 	}

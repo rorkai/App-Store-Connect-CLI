@@ -137,7 +137,7 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				return shared.NewValidationReportedError(fmt.Errorf("metadata validate: found %d error(s)", result.ErrorCount))
+				return shared.WithJSONRecoveryHint(shared.NewValidationReportedError(fmt.Errorf("metadata validate: found %d error(s)", result.ErrorCount)), metadataValidateReportJSONHint)
 			}
 			return nil
 		},
@@ -202,7 +202,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return ValidateResult{}, d.UsageErrorf("invalid app-info localization file %q: %v", entry.Name(), localeErr)
+				return ValidateResult{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid app-info localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
 				return ValidateResult{}, d.UsageError(err.Error())
@@ -215,11 +215,11 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 			}
 			fieldIntentIssues, hasClear, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, appInfoPlanFields, resolvedLocale != DefaultLocale)
 			if fieldIntentErr != nil {
-				return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, fieldIntentErr)
+				return ValidateResult{}, localizationSchemaUsageError(d, appInfoDirName, filePath, fieldIntentErr)
 			}
 			loc, readErr := DecodeAppInfoLocalization(data)
 			if readErr != nil {
-				return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+				return ValidateResult{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
 			}
 			result.FilesScanned++
 			result.Issues = append(result.Issues, metadataIntentValidateIssues(appInfoDirName, filePath, resolvedLocale, "", fieldIntentIssues)...)
@@ -284,7 +284,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				locale := strings.TrimSuffix(localeEntry.Name(), ".json")
 				resolvedLocale, localeErr := validateLocale(locale)
 				if localeErr != nil {
-					return ValidateResult{}, d.UsageErrorf("invalid version localization file %q: %v", localeEntry.Name(), localeErr)
+					return ValidateResult{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid version localization file %q: %v", localeEntry.Name(), localeErr), metadataLocaleFilenameHint)
 				}
 				if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, localeEntry.Name()); err != nil {
 					return ValidateResult{}, d.UsageError(err.Error())
@@ -297,11 +297,11 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 				}
 				fieldIntentIssues, _, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, versionPlanFields, resolvedLocale != DefaultLocale)
 				if fieldIntentErr != nil {
-					return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, fieldIntentErr)
+					return ValidateResult{}, localizationSchemaUsageError(d, versionDirName, filePath, fieldIntentErr)
 				}
 				loc, readErr := DecodeVersionLocalization(data)
 				if readErr != nil {
-					return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+					return ValidateResult{}, localizationSchemaUsageError(d, versionDirName, filePath, readErr)
 				}
 				result.FilesScanned++
 				result.Issues = append(result.Issues, metadataIntentValidateIssues(versionDirName, filePath, resolvedLocale, version, fieldIntentIssues)...)
@@ -397,7 +397,12 @@ func requireVersionDir(d *shared.Deps, versionDir, version string, entries []os.
 	if len(found) > 0 {
 		present = strings.Join(found, ", ")
 	}
-	return d.UsageErrorf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present)
+	return metadataUsageHintError(
+		d,
+		"--version",
+		fmt.Sprintf("--version %q has no directory %s; version directories present: %s", version, filepath.Join(versionDir, version), present),
+		metadataValidateVersionHint,
+	)
 }
 
 type metadataFieldIntentIssue struct {

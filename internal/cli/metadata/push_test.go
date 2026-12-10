@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestHandleMetadataExistingConflictUpdatesAfterRequestScopedMatchTimeout(t *testing.T) {
@@ -89,6 +90,25 @@ func TestExecutePushPrefixesLocalMetadataReadErrors(t *testing.T) {
 				t.Fatalf("expected %q in error, got %v", want, err)
 			}
 		})
+	}
+}
+
+func TestExecutePushRootDirHintNamesTheCallersDirFlag(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "en-US.json"), []byte(`{"name":"App"}`), 0o600); err != nil {
+		t.Fatalf("write flat metadata file: %v", err)
+	}
+
+	_, err := ExecutePushWith(context.Background(), metadataTestDeps(), PushExecutionOptions{
+		AppID:   "123456789",
+		Version: "1.2.3",
+		Dir:     dir,
+		DirFlag: "--metadata-dir",
+	})
+	diag, _ := shared.DiagnosticFromError(err)
+	hint := shared.JSONRecoveryHint(err)
+	if diag.Parameter != "--metadata-dir" || !strings.Contains(hint, "under --metadata-dir") || strings.Contains(hint, "under --dir") {
+		t.Fatalf("parameter = %q, hint = %q, want both to name --metadata-dir", diag.Parameter, hint)
 	}
 }
 
@@ -382,5 +402,5 @@ func TestReadVersionLocalizationPatchRejectsOverLimitKeywordCharacters(t *testin
 }
 
 func loadLocalMetadata(dir, version string) (localMetadataBundle, error) {
-	return loadLocalMetadataWithAssets(metadataTestDeps(), dir, version, false)
+	return loadLocalMetadataWithAssets(metadataTestDeps(), dir, "--dir", version, false)
 }

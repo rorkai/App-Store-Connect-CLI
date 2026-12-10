@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -224,4 +226,201 @@ func TestRunMetadataAmbiguousVersionRetainsMissingPlatformClassification(t *test
 		gotContext.DiagnosticCode != "" {
 		t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
 	}
+}
+
+func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return nil, errors.New("offline validation unexpectedly reached the network: " + req.URL.String())
+	})
+
+	runCase := func(t *testing.T, args []string, wantExit int, wantType, wantParam, wantTextHint, wantJSONHint string, forbidInJSON ...string) {
+		t.Helper()
+
+		_, textStderr := captureCommandOutput(t, func() {
+			if code := Run(args, "1.2.3"); code != wantExit {
+				t.Fatalf("text Run(%v) exit = %d, want %d", args, code, wantExit)
+			}
+		})
+		if wantTextHint != "" && !strings.Contains(textStderr, wantTextHint) {
+			t.Fatalf("text stderr = %q, missing %q", textStderr, wantTextHint)
+		}
+
+		originalEmitTelemetry := emitTelemetry
+		t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+		var gotExit int
+		var gotCtx telemetry.EventContext
+		emitTelemetry = func(_ string, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+			gotExit = exitCode
+			gotCtx = eventContext
+		}
+
+		_, jsonStderr := captureCommandOutput(t, func() {
+			jsonArgs := append([]string{"--error-format=json"}, args...)
+			if code := Run(jsonArgs, "1.2.3"); code != wantExit {
+				t.Fatalf("json Run(%v) exit = %d, want %d", jsonArgs, code, wantExit)
+			}
+		})
+		var envelope struct {
+			Error jsonError `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
+			t.Fatalf("decode json stderr %q: %v", jsonStderr, err)
+		}
+		if gotExit != wantExit || envelope.Error.ExitCode != wantExit || envelope.Error.Type != wantType {
+			t.Fatalf("unexpected JSON error: gotExit=%d envelope=%+v ctx=%+v", gotExit, envelope.Error, gotCtx)
+		}
+		if wantParam != "" && gotCtx.FailureParameter != wantParam {
+			t.Fatalf("FailureParameter = %q, want %q", gotCtx.FailureParameter, wantParam)
+		}
+		if !strings.Contains(envelope.Error.Hint, wantJSONHint) {
+			t.Fatalf("JSON hint = %q, missing %q", envelope.Error.Hint, wantJSONHint)
+		}
+		for _, forbidden := range forbidInJSON {
+			if forbidden != "" && strings.Contains(jsonStderr, forbidden) {
+				t.Fatalf("json stderr leaked private value %q: %q", forbidden, jsonStderr)
+			}
+		}
+	}
+
+	t.Run("validate missing version directory", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "version", "1.0.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "version", "1.0.0", "en-US.json"), []byte(`{"description":"Good description"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "validate", "--dir", dir, "--version", "2.0.0"},
+			ExitUsage, "invalid_input", "--version",
+			"Hint:", "omit --version", dir,
+		)
+	})
+
+	t.Run("validate app-info nested attributes schema", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"attributes":{"name":"App"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "validate", "--dir", dir},
+			ExitUsage, "file_invalid_format", "",
+			"Hint:", "app-info/<locale>.json", dir,
+		)
+	})
+
+	t.Run("validate version array keywords schema", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "version", "1.0.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "version", "1.0.0", "en-US.json"), []byte(`{"keywords":["one","two"]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "validate", "--dir", dir},
+			ExitUsage, "file_invalid_format", "",
+			"Hint:", "comma-separated keywords string", dir,
+		)
+	})
+
+	t.Run("push app-info nested attributes schema", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"attributes":{"name":"App"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+			ExitUsage, "file_invalid_format", "",
+			"Hint:", "app-info/<locale>.json", dir,
+		)
+	})
+
+	t.Run("push version over-limit keywords", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "version", "1.0.0"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		over := strings.Repeat("k", 101)
+		if err := os.WriteFile(filepath.Join(dir, "version", "1.0.0", "en-US.json"), []byte(`{"keywords":"`+over+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+			ExitUsage, "invalid_input", "",
+			"Hint:", "asc metadata validate --dir DIR", dir,
+		)
+	})
+
+	t.Run("push flat root directory", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "en-US.json"), []byte(`{"name":"App"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+			ExitUsage, "invalid_input", "--dir",
+			"Hint:", "app-info/<locale>.json", dir,
+		)
+	})
+
+	t.Run("unreadable localization file gets no schema hint", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(dir, "missing.json"), filepath.Join(dir, "app-info", "en-US.json")); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"metadata", "validate", "--dir", dir},
+			{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+		} {
+			runCase(t, args, ExitUsage, "usage_error", "", "", "--help", dir, "flat JSON object")
+		}
+	})
+
+	t.Run("push clear fields in default.json", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "app-info", "default.json"), []byte(`{"name":"App","subtitle":null}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+			ExitUsage, "invalid_input", "--dir",
+			"Hint:", "default.json", dir,
+		)
+	})
+
+	t.Run("validate validation errors exit 1 json hint", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "app-info", "en-US.json"), []byte(`{"name":"App","subtitle":"`+strings.Repeat("x", 35)+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runCase(t,
+			[]string{"metadata", "validate", "--dir", dir},
+			ExitError, "command_failed", "",
+			"", "stdout",
+		)
+	})
 }

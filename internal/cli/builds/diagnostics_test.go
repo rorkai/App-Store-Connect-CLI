@@ -137,3 +137,29 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildsInfoInvalidIncludeExposesDiagnosticAndJSONHint(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	for _, value := range []string{"betaGroup", " , "} {
+		t.Run(value, func(t *testing.T) {
+			d, stderrBuf := newBuildsTestDeps(nil)
+			err := newBuildsInfoCommand(d).ParseAndRun(context.Background(), []string{"--build-id", "build-1", "--include", value})
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want flag.ErrHelp", err)
+			}
+			if !strings.Contains(stderrBuf.String(), "--include must be a comma-separated list of:") {
+				t.Fatalf("stderr = %q, want allowed include list", stderrBuf.String())
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--include" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want invalid_input on --include", diag, ok)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			for _, want := range []string{"preReleaseVersion", "betaGroups", "buildBetaDetail", "appStoreVersion", "buildBundles"} {
+				if !strings.Contains(hint, want) {
+					t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, want)
+				}
+			}
+		})
+	}
+}
