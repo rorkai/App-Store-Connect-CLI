@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -223,5 +224,108 @@ func TestRunMetadataAmbiguousVersionRetainsMissingPlatformClassification(t *test
 		gotContext.FailureParameter != "--platform" ||
 		gotContext.DiagnosticCode != "" {
 		t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+	}
+}
+
+func TestRunMetadataPushAgeRatingRequiredAttributeConflictProvidesGuidance(t *testing.T) {
+	resetReportFlags(t)
+	tempDir := t.TempDir()
+	keyPath := filepath.Join(tempDir, "AuthKey.p8")
+	writeRunTestECDSAPEM(t, keyPath)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "missing.json"))
+	t.Setenv("ASC_PROFILE", "")
+	t.Setenv("ASC_KEY_ID", "ENVKEY")
+	t.Setenv("ASC_ISSUER_ID", "ENVISS")
+	t.Setenv("ASC_PRIVATE_KEY_PATH", keyPath)
+	t.Setenv("ASC_PRIVATE_KEY", "")
+	t.Setenv("ASC_PRIVATE_KEY_B64", "")
+	t.Setenv("ASC_STRICT_AUTH", "")
+	t.Setenv("ASC_MAX_RETRIES", "0")
+	t.Setenv("ASC_TIMEOUT", "2s")
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+	resetSelectedProfile(t)
+
+	metadataDir := filepath.Join(tempDir, "metadata")
+	if err := os.MkdirAll(filepath.Join(metadataDir, "version", "1.2.3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metadataDir, "version", "1.2.3", "en-US.json"), []byte(`{"description":"Keep existing description"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metadataDir, "age-rating.json"), []byte(`{"gambling":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"type":"apps","id":"123","attributes":{"name":"Test App","bundleId":"com.example.test"}}}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123/appInfos":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123/appStoreVersions":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"versionString":"1.2.3","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appInfos/info-1/appInfoLocalizations":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[]}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appStoreVersionLocalizations","id":"vloc-1","attributes":{"locale":"en-US","description":"Keep existing description"}}]}`)),
+			}, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appInfos/info-1/ageRatingDeclaration":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"type":"ageRatingDeclarations","id":"age-1","attributes":{"socialMedia":false}}}`)),
+			}, nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/ageRatingDeclarations/age-1":
+			return &http.Response{
+				StatusCode: http.StatusConflict,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.REQUIRED","title":"An attribute value is required.","detail":"You must provide a value for userGeneratedContent."}]}`)),
+			}, nil
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+		}
+	})
+
+	for _, jsonMode := range []bool{false, true} {
+		args := []string{"metadata", "push", "--app", "123", "--version", "1.2.3", "--dir", metadataDir, "--include", "age-rating"}
+		if jsonMode {
+			args = append([]string{"--error-format", "json"}, args...)
+		}
+		_, stderr := captureCommandOutput(t, func() {
+			if code := Run(args, "1.0.0"); code != ExitConflict {
+				t.Fatalf("Run(json=%v) exit code = %d, want %d", jsonMode, code, ExitConflict)
+			}
+		})
+		for _, want := range []string{
+			"asc metadata pull --app APP_ID --dir ./metadata --include age-rating",
+			"userGeneratedContent",
+		} {
+			if !strings.Contains(stderr, want) {
+				t.Fatalf("stderr(json=%v) = %q, missing %q", jsonMode, stderr, want)
+			}
+		}
 	}
 }

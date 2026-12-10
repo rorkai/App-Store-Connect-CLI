@@ -81,3 +81,81 @@ func withAttachBuildConflictHint(ctx context.Context, client *asc.Client, versio
 		buildID, holder.Data.Attributes.VersionString, holderState, holderID, versionFlag, attrs.VersionString,
 	)}, "This build is already attached to another version. Use asc builds list --app APP_ID --version VERSION to find an unused build for the target, or upload a new one.")
 }
+
+func isCreateBuildRelationshipConflict(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return false
+	}
+	hasBuildPointer := false
+	hasAppPointer := false
+	for _, entry := range apiErr.Entries {
+		switch entry.Pointer {
+		case "/data/relationships/build":
+			hasBuildPointer = true
+		case "/data/relationships/app":
+			hasAppPointer = true
+		}
+	}
+	return hasBuildPointer && !hasAppPointer
+}
+
+func withCreateBuildConflictHint(ctx context.Context, client *asc.Client, buildID, version, platform string, createErr error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](createErr)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return createErr
+	}
+
+	buildResp, buildErr := client.GetBuild(ctx, buildID)
+	if asc.IsNotFound(buildErr) {
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: attachBuildIDNotFoundHint}, attachBuildIDNotFoundHint)
+	}
+	if buildErr == nil {
+		processingState := strings.TrimSpace(buildResp.Data.Attributes.ProcessingState)
+		if processingState != "" && !strings.EqualFold(processingState, asc.BuildProcessingStateValid) {
+			versionFlag, safe := shared.ShellQuote(version)
+			if !safe {
+				versionFlag = "VERSION"
+			}
+			hint := fmt.Sprintf(
+				"Build %s processingState is %q; wait for processing with `asc builds wait --build-id %q`, or create version %s (%s) without --build-id and attach it later with `asc versions attach-build --app APP_ID --version %s --build-id %q`.",
+				buildID, processingState, buildID, version, platform, versionFlag, buildID,
+			)
+			jsonHint := "Build processingState is not VALID yet. Wait for it with asc builds wait --build-id BUILD_ID, or create the version without --build-id and attach it later with asc versions attach-build."
+			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: hint}, jsonHint)
+		}
+	}
+
+	if holder, err := client.GetBuildAppStoreVersion(ctx, buildID); err == nil {
+		if holderID := strings.TrimSpace(holder.Data.ID); holderID != "" {
+			holderState := strings.TrimSpace(holder.Data.Attributes.AppVersionState)
+			if holderState == "" {
+				holderState = strings.TrimSpace(holder.Data.Attributes.AppStoreState)
+			}
+			versionFlag, safe := shared.ShellQuote(version)
+			if !safe {
+				versionFlag = "VERSION"
+			}
+			hint := fmt.Sprintf(
+				"Build %s is already the build of version %s (%s, id %s), and a build ships with one version only. Create version %s without --build-id, or pass an unused VALID build (`asc builds list --app APP_ID --version %s`).",
+				buildID, holder.Data.Attributes.VersionString, holderState, holderID, version, versionFlag,
+			)
+			return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: hint}, "This build is already attached to another version. Use asc builds list --app APP_ID --version VERSION to find an unused build, or create the version without --build-id.")
+		}
+	}
+
+	fallbackHint := fmt.Sprintf(
+		"Check build %s with `asc builds info --build-id %q`, or create the version without --build-id and attach it separately with `asc versions attach-build`.",
+		buildID, buildID,
+	)
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, "Check the build with asc builds info --build-id BUILD_ID, or create the version without --build-id and attach it later with asc versions attach-build.")
+}
+
+func withCreateConflictFallbackHint(createErr error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](createErr)
+	if !ok || apiErr.StatusCode != http.StatusConflict || shared.JSONRecoveryHint(createErr) != "" {
+		return createErr
+	}
+	const fallbackHint = "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or update an editable version with `asc versions update --version-id VERSION_ID`."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, fallbackHint)
+}

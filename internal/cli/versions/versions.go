@@ -669,13 +669,14 @@ be combined with skip, which would leave the build unattached.`,
 					return found, ok, lookupErr
 				})
 				if resolveErr != nil {
-					// An unhandled conflict comes back as Apple's original
-					// error. Explain it from the platform's current versions
-					// unless the read-back already failed, in which case
-					// another read is unlikely to help.
+					if buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
+						resolveErr = withCreateBuildConflictHint(requestCtx, client, buildIDValue, attrs.VersionString, normalizedPlatform, resolveErr)
+						return fmt.Errorf("versions create: %w", resolveErr)
+					}
 					if !readBackFailed {
 						resolveErr = shared.WithAppStoreVersionCreateConflictDiagnostics(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform, resolveErr)
 					}
+					resolveErr = withCreateConflictFallbackHint(resolveErr)
 					return fmt.Errorf("versions create: %w", resolveErr)
 				}
 				if !handled {
