@@ -1724,6 +1724,41 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"testflight", "notifications", "send", "--build-id", "BUILD_1", "--confirm"},
 			want: []string{"asc testflight notifications send does not accept --confirm", "--build-id BUILD_ID"},
 		},
+		{
+			name: "pricing territories list app",
+			args: []string{"pricing", "territories", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"omit --app", "asc pricing availability territory-availabilities --app APP_ID", "asc pricing current --app APP_ID", "asc pricing price-points --app APP_ID"},
+		},
+		{
+			name: "pricing availability territory availabilities territory",
+			args: []string{"pricing", "availability", "territory-availabilities", "--app", "123456789", "--territory", "DO_NOT_PRINT"},
+			want: []string{"Omit --territory", "--paginate"},
+		},
+		{
+			name: "pricing price points price",
+			args: []string{"pricing", "price-points", "--app", "123456789", "--price", "DO_NOT_PRINT"},
+			want: []string{"Omit --price", "asc pricing tiers --app APP_ID --territory TERRITORY --output table"},
+		},
+		{
+			name: "metadata plan dry run",
+			args: []string{"metadata", "plan", "--app", "123456789", "--version", "1.0", "--dir", dir, "--dry-run"},
+			want: []string{"Omit --dry-run", "asc metadata plan never writes changes"},
+		},
+		{
+			name: "screenshots upload set id",
+			args: []string{"screenshots", "upload", "--version-localization", "LOC", "--path", dir, "--device-type", "IPHONE_65", "--set-id", "DO_NOT_PRINT"},
+			want: []string{"--version-localization LOCALIZATION_ID --device-type DEVICE_TYPE", "--app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "versions update platform",
+			args: []string{"versions", "update", "--version-id", "VER_1", "--platform", "DO_NOT_PRINT"},
+			want: []string{"--version-id VERSION_ID", "asc versions list --app APP_ID --platform PLATFORM --output json", "omit --platform"},
+		},
+		{
+			name: "apps info edit privacy policy url",
+			args: []string{"apps", "info", "edit", "--app", "123456789", "--locale", "en-US", "--privacy-policy-url", "DO_NOT_PRINT"},
+			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

@@ -137,6 +137,8 @@ var flagAliases = []flagAliasCase{
 	{"subscriptions list", "subscription-group-id", "group-id"},
 	{"subscriptions list", "version-limit", "versions-limit"},
 	{"subscriptions offers introductory delete", "offer-id", "id"},
+	{"subscriptions offers introductory update", "offer-id", "id"},
+	{"subscriptions offers introductory view", "offer-id", "id"},
 	{"subscriptions pricing prices list", "id", "subscription-id"},
 	{"subscriptions review screenshots delete", "id", "screenshot-id"},
 	{"subscriptions versions list", "image-limit", "images-limit"},
@@ -390,4 +392,12 @@ func runAliasInvocation(t *testing.T, args []string) aliasInvocationResult {
 	result.requests = requests
 	mu.Unlock()
 	return result
+}
+
+func TestOfferIDAliasResolvesIntroductoryView(t *testing.T) {
+	canonical := runAliasInvocation(t, []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--id", "offer-1"})
+	aliased := runAliasInvocation(t, []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "8000000001", "--offer-id", "offer-1"})
+	if !reflect.DeepEqual(aliased, canonical) {
+		t.Fatalf("--offer-id ran differently from --id:\nalias:     %+v\ncanonical: %+v", aliased, canonical)
+	}
 }

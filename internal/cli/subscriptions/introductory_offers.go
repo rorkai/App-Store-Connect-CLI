@@ -163,6 +163,7 @@ func newSubscriptionsIntroductoryOffersGetCommand(d *shared.Deps) *ffcli.Command
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := addSubscriptionLookupAppFlag(fs)
 	offerID := shared.BindResourceIDFlag(fs, "id", "subscriptionIntroductoryOffers", "Introductory offer ID")
+	shared.BindFlagAlias(fs, "offer-id", "id")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -205,7 +206,7 @@ Examples:
 
 			resp, err := findSubscriptionIntroductoryOffer(requestCtx, client, subID, id)
 			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers view: failed to fetch: %w", err)
+				return fmt.Errorf("subscriptions introductory-offers view: failed to fetch: %w", withIntroductoryOfferNotFoundRecovery(err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -507,11 +508,18 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	}, recovery)
 }
 
+const introductoryOfferNotFoundHint = "Introductory offer IDs belong to the parent subscription. List valid offer IDs with asc subscriptions offers introductory list --subscription-id SUB_ID --paginate --output json and pass data[].id to --id."
+
+func withIntroductoryOfferNotFoundRecovery(err error) error {
+	return shared.WithNotFoundRecovery(err, "--id", introductoryOfferNotFoundHint)
+}
+
 // newSubscriptionsIntroductoryOffersUpdateCommand returns the introductory offers update subcommand.
 func newSubscriptionsIntroductoryOffersUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("introductory-offers update", flag.ExitOnError)
 
 	offerID := shared.BindResourceIDFlag(fs, "id", "subscriptionIntroductoryOffers", "Introductory offer ID")
+	shared.BindFlagAlias(fs, "offer-id", "id")
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name (bulk mode)")
 	appID := addSubscriptionLookupAppFlag(fs)
 	allTerritories := fs.Bool("all-territories", false, "Update introductory offers across all territories for the subscription (requires --subscription-id)")
@@ -574,7 +582,7 @@ Examples:
 
 				resp, err := client.UpdateSubscriptionIntroductoryOffer(requestCtx, id, attrs)
 				if err != nil {
-					return fmt.Errorf("subscriptions introductory-offers update: failed to update: %w", err)
+					return fmt.Errorf("subscriptions introductory-offers update: failed to update: %w", withIntroductoryOfferNotFoundRecovery(err))
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -665,7 +673,7 @@ Examples:
 				defer cancel()
 
 				if err := client.DeleteSubscriptionIntroductoryOffer(requestCtx, id); err != nil {
-					return fmt.Errorf("subscriptions introductory-offers delete: failed to delete: %w", err)
+					return fmt.Errorf("subscriptions introductory-offers delete: failed to delete: %w", withIntroductoryOfferNotFoundRecovery(err))
 				}
 
 				return d.PrintOutput(&asc.AssetDeleteResult{ID: id, Deleted: true}, *output.Output, *output.Pretty)

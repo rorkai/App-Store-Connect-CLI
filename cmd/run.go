@@ -1141,6 +1141,20 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates."
 	case commandName == "asc localizations update" && flagName == "release-notes":
 		return "Pass --whats-new for release notes on version localizations (or --promotional-text for promotional copy)."
+	case commandName == "asc pricing territories list" && flagName == "app":
+		return "Territories are global in App Store Connect; omit --app for asc pricing territories list. For an app's available territories or prices, run asc pricing availability territory-availabilities --app APP_ID, asc pricing current --app APP_ID, or asc pricing price-points --app APP_ID."
+	case commandName == "asc pricing availability territory-availabilities" && flagName == "territory":
+		return "Omit --territory: asc pricing availability territory-availabilities lists every territory availability of the app (pass --paginate for all territories)."
+	case commandName == "asc pricing price-points" && flagName == "price":
+		return "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table."
+	case commandName == "asc metadata plan" && flagName == "dry-run":
+		return "Omit --dry-run: asc metadata plan never writes changes to App Store Connect."
+	case commandName == "asc screenshots upload" && flagName == "set-id":
+		return "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE."
+	case commandName == "asc versions update" && flagName == "platform":
+		return "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform."
+	case commandName == "asc apps info edit" && flagName == "privacy-policy-url":
+		return "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push."
 	default:
 		return ""
 	}
