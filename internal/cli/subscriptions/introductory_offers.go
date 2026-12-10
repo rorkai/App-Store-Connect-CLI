@@ -206,7 +206,7 @@ Examples:
 
 			resp, err := findSubscriptionIntroductoryOffer(requestCtx, client, subID, id)
 			if err != nil {
-				return fmt.Errorf("subscriptions introductory-offers view: failed to fetch: %w", withIntroductoryOfferNotFoundRecovery(err))
+				return fmt.Errorf("subscriptions introductory-offers view: failed to fetch: %w", err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -244,7 +244,7 @@ func findSubscriptionIntroductoryOffer(ctx context.Context, client *asc.Client, 
 		return found, nil
 	}
 
-	return nil, fmt.Errorf("introductory offer %q not found for subscription %q: %w", offerID, subscriptionID, asc.ErrNotFound)
+	return nil, withIntroductoryOfferNotFoundRecovery(fmt.Errorf("introductory offer %q not found for subscription %q: %w", offerID, subscriptionID, asc.ErrNotFound))
 }
 
 // newSubscriptionsIntroductoryOffersCreateCommand returns the introductory offers create subcommand.

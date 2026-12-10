@@ -605,3 +605,22 @@ func TestRunSubscriptionsIntroductoryOffersNotFoundRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestRunSubscriptionsIntroductoryOffersViewUnknownSubscriptionDoesNotBlameOfferID(t *testing.T) {
+	handler := func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'subscriptions' with id '9999999999'"}]}`)
+	}
+	args := []string{"subscriptions", "offers", "introductory", "view", "--subscription-id", "9999999999", "--id", "offer-1"}
+
+	for _, mode := range []string{"text", "json"} {
+		run := runSubscriptionPricingCommand(t, handler, append([]string{"--error-format=" + mode}, args...)...)
+		if run.exitCode != ExitNotFound || run.stdout != "" {
+			t.Fatalf("%s exit=%d stdout=%q stderr=%q, want ExitNotFound", mode, run.exitCode, run.stdout, run.stderr)
+		}
+		if run.context.FailureParameter == "--id" || strings.Contains(run.stderr, "to --id") {
+			t.Fatalf("%s blames --id for an unknown subscription: telemetry=%+v stderr=%q", mode, run.context, run.stderr)
+		}
+	}
+}
