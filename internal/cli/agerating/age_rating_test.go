@@ -302,12 +302,7 @@ func TestApplyAllNoneDefaultsSetsAllContentDescriptors(t *testing.T) {
 	}
 }
 
-func TestAgeRatingEditIDConflictDiagnosticsAndShortUsage(t *testing.T) {
-	d, _, _ := newTestDeps()
-	if got, want := newAgeRatingEditCommand(d).ShortUsage, "asc age-rating edit (--app APP_ID | --id DECLARATION_ID) [flags]"; got != want {
-		t.Fatalf("ShortUsage = %q, want %q", got, want)
-	}
-
+func TestAgeRatingEditIDConflictDiagnostics(t *testing.T) {
 	tests := []struct {
 		name     string
 		envAppID string

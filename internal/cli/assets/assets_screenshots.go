@@ -170,20 +170,19 @@ type screenshotLocaleAssetFiles struct {
 
 const appStoreVersionLocalizationNotFoundHint = "--version-localization takes an App Store version localization ID (data[].id), not a locale code, version ID, or app ID. Find it with asc localizations list --app APP_ID --version VERSION --output json, or select by --app APP_ID --version VERSION --locale LOCALE."
 
-func withVersionLocalizationNotFoundRecovery(err error) error {
+type versionLocalizationFlagKey struct{}
+
+func withVersionLocalizationNotFoundRecovery(ctx context.Context, err error) error {
+	if passed, _ := ctx.Value(versionLocalizationFlagKey{}).(bool); !passed {
+		return err
+	}
 	return shared.WithNotFoundRecovery(err, "--version-localization", appStoreVersionLocalizationNotFoundHint)
 }
 
 var appStoreVersionScreenshotSetAccess = ScreenshotSetAccess{
 	List: func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
 		resp, err := getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
-		if err != nil {
-			if asc.IsNotFound(err) {
-				return nil, withVersionLocalizationNotFoundRecovery(err)
-			}
-			return nil, err
-		}
-		return resp, nil
+		return resp, withVersionLocalizationNotFoundRecovery(ctx, err)
 	},
 	Create: func(ctx context.Context, client *asc.Client, localizationID, displayType string) (*asc.AppScreenshotSetResponse, error) {
 		return client.CreateAppScreenshotSet(ctx, localizationID, displayType)
@@ -952,6 +951,7 @@ Examples:
 			}
 			ctx = withScreenshotUploadConcurrency(ctx, *concurrency)
 			ctx = withScreenshotNoWait(ctx, *noWait)
+			ctx = context.WithValue(ctx, versionLocalizationFlagKey{}, strings.TrimSpace(*localizationID) != "")
 			resumePath := strings.TrimSpace(*resume)
 			if resumePath != "" {
 				if *assetLibrary || strings.TrimSpace(*placementGroup) != "" {

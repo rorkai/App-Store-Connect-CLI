@@ -82,6 +82,9 @@ func TestExecuteStagePropagatesMetadataDeleteFlags(t *testing.T) {
 	if !pushOptions.Confirm {
 		t.Fatal("executeStage did not propagate --confirm to metadata push")
 	}
+	if pushOptions.DirFlag != "--metadata-dir" {
+		t.Fatalf("metadata push DirFlag = %q, want --metadata-dir so recovery hints name the flag this command accepts", pushOptions.DirFlag)
+	}
 }
 
 // TestExecuteStageDryRunRejectsPlannedDeletesWithoutAllowDeletes proves the

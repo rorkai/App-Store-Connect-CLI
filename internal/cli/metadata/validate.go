@@ -211,7 +211,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 
 			data, readErr := readFileNoFollow(filePath)
 			if readErr != nil {
-				return ValidateResult{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
+				return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
 			}
 			fieldIntentIssues, hasClear, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, appInfoPlanFields, resolvedLocale != DefaultLocale)
 			if fieldIntentErr != nil {
@@ -293,7 +293,7 @@ func validateDirWithOptions(ctx context.Context, d *shared.Deps, dir string, opt
 
 				data, readErr := readFileNoFollow(filePath)
 				if readErr != nil {
-					return ValidateResult{}, localizationSchemaUsageError(d, versionDirName, filePath, readErr)
+					return ValidateResult{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
 				}
 				fieldIntentIssues, _, clearOnly, fieldIntentErr := metadataFieldIntentIssues(data, versionPlanFields, resolvedLocale != DefaultLocale)
 				if fieldIntentErr != nil {

@@ -483,6 +483,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 				Version:      opts.Version,
 				Platform:     opts.Platform,
 				Dir:          opts.MetadataDir,
+				DirFlag:      "--metadata-dir",
 				Include:      "localizations",
 				DryRun:       opts.DryRun,
 				AllowDeletes: opts.AllowDeletes,

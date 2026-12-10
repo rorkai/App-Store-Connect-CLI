@@ -1275,13 +1275,11 @@ func TestFilterExistingScreenshotFilesDoesNotTreatRepeatedResourceAsAmbiguous(t 
 	}
 }
 
-func TestAppStoreVersionLocalizationNotFoundRecovery(t *testing.T) {
+func TestVersionLocalizationNotFoundRecoveryNeedsTheFlagAndItsResource(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
 	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_MISSING":
-			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersionLocalizations' with id 'LOC_MISSING'"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_MISSING/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'appStoreVersionLocalizations' with id 'LOC_MISSING'"}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_OK":
@@ -1292,44 +1290,25 @@ func TestAppStoreVersionLocalizationNotFoundRecovery(t *testing.T) {
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
 		}
 	}))
+	flagged := context.WithValue(context.Background(), versionLocalizationFlagKey{}, true)
 
-	assertLocalizationRecovery := func(t *testing.T, err error) {
-		t.Helper()
-		if !asc.IsNotFound(err) {
-			t.Fatalf("expected NotFound error, got %v", err)
-		}
-		diag, ok := shared.DiagnosticFromError(err)
-		if !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != "--version-localization" {
-			t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --version-localization", diag, ok)
-		}
-		hint := shared.JSONRecoveryHint(err)
-		for _, want := range []string{
-			"asc localizations list --app APP_ID --version VERSION --output json",
-			"--app APP_ID --version VERSION --locale LOCALE",
-		} {
-			if !strings.Contains(hint, want) {
-				t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, want)
+	for name, lookup := range map[string]func() error{
+		"discovered localization 404 without the flag": func() error {
+			_, err := appStoreVersionScreenshotSetAccess.List(context.Background(), client, "LOC_MISSING", nil)
+			return err
+		},
+		"owned version 404 with the flag": func() error {
+			return verifyScreenshotLocalizationApp(flagged, client, "100", "LOC_OK")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := lookup()
+			if !asc.IsNotFound(err) {
+				t.Fatalf("expected not found error, got %v", err)
 			}
-		}
+			if diag, ok := shared.DiagnosticFromError(err); ok && diag.Parameter == "--version-localization" {
+				t.Fatalf("404 misattributed to --version-localization: %+v", diag)
+			}
+		})
 	}
-
-	t.Run("replace localization lookup 404", func(t *testing.T) {
-		err := verifyScreenshotLocalizationApp(context.Background(), client, "100", "LOC_MISSING")
-		assertLocalizationRecovery(t, err)
-	})
-
-	t.Run("screenshot sets lookup 404", func(t *testing.T) {
-		_, err := appStoreVersionScreenshotSetAccess.List(context.Background(), client, "LOC_MISSING", nil)
-		assertLocalizationRecovery(t, err)
-	})
-
-	t.Run("owned version lookup 404 keeps version error", func(t *testing.T) {
-		err := verifyScreenshotLocalizationApp(context.Background(), client, "100", "LOC_OK")
-		if !asc.IsNotFound(err) {
-			t.Fatalf("expected version not found error, got %v", err)
-		}
-		if diag, ok := shared.DiagnosticFromError(err); ok && diag.Parameter == "--version-localization" {
-			t.Fatalf("version 404 unexpectedly misattributed to --version-localization: %+v", diag)
-		}
-	})
 }

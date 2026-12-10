@@ -378,6 +378,22 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 		)
 	})
 
+	t.Run("unreadable localization file gets no schema hint", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(dir, "missing.json"), filepath.Join(dir, "app-info", "en-US.json")); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"metadata", "validate", "--dir", dir},
+			{"metadata", "push", "--app", "123456789", "--version", "1.0.0", "--dir", dir},
+		} {
+			runCase(t, args, ExitUsage, "usage_error", "", "", "--help", dir, "flat JSON object")
+		}
+	})
+
 	t.Run("push clear fields in default.json", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, "app-info"), 0o755); err != nil {

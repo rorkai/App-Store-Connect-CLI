@@ -397,7 +397,7 @@ func newMetadataPushCommand(d *shared.Deps) *ffcli.Command {
 	})
 }
 
-func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty bool) (localMetadataBundle, error) {
+func loadLocalMetadataWithAssets(d *shared.Deps, dir, dirFlag, version string, allowEmpty bool) (localMetadataBundle, error) {
 	localAppInfo := make(map[string]appInfoLocalPatch)
 	localVersion := make(map[string]versionLocalPatch)
 	var defaultAppInfo *appInfoLocalPatch
@@ -427,9 +427,6 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
 			if readErr != nil {
-				if _, ok := errors.AsType[localizationAttributeError](readErr); ok {
-					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid metadata schema in %s: %v", filePath, readErr), metadataLocalizationAttrHint)
-				}
 				return localMetadataBundle{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
 			}
 			if resolvedLocale == DefaultLocale {
@@ -487,15 +484,16 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 	}
 
 	if filesSeen == 0 && !allowEmpty {
+		hint := fmt.Sprintf(metadataRootDirHint, dirFlag)
 		if jsonFiles, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(jsonFiles) > 0 {
 			return localMetadataBundle{}, metadataUsageHintError(
 				d,
-				"--dir",
+				dirFlag,
 				fmt.Sprintf("no metadata .json files found under %s; pass the metadata root (the directory containing version/ and app-info/), e.g. ./metadata", dir),
-				metadataRootDirHint,
+				hint,
 			)
 		}
-		return localMetadataBundle{}, metadataUsageHintError(d, "--dir", "no metadata .json files found", metadataRootDirHint)
+		return localMetadataBundle{}, metadataUsageHintError(d, dirFlag, "no metadata .json files found", hint)
 	}
 	return localMetadataBundle{
 		appInfo:        localAppInfo,
