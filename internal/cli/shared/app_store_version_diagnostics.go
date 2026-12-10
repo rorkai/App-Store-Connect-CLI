@@ -227,14 +227,14 @@ func appStoreVersionReadRetryLine(listing appStoreVersionDiagnosticListing, safe
 func WithAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, createErr error) error {
 	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, func(string) string {
 		return "Reuse it with --if-exists skip or --if-exists update, or inspect it"
-	}, createErr)
+	}, true, createErr)
 }
 
 // WithAppStoreVersionCreateConflictRerunDiagnostics explains the same 409 for
 // commands such as release stage that can rerun to reuse an editable version.
 // Settled duplicates need a new version number; other states require inspection.
 func WithAppStoreVersionCreateConflictRerunDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, createErr error) error {
-	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, rerunDuplicateGuidance, createErr)
+	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, rerunDuplicateGuidance, false, createErr)
 }
 
 // PlannedAppStoreVersionCreateConflict is the dry-run counterpart of
@@ -281,13 +281,13 @@ func rerunDuplicateGuidance(state string) string {
 func WithAppStoreVersionCreateConflictInspectDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, createErr error) error {
 	return withAppStoreVersionCreateConflictDiagnostics(ctx, client, appID, version, platform, func(string) string {
 		return "Inspect it"
-	}, createErr)
+	}, false, createErr)
 }
 
 // withAppStoreVersionCreateConflictDiagnostics explains the 409 for every
 // variant. duplicateGuidance returns, for the state of the version that
 // already has the requested string, what to do with that version.
-func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, duplicateGuidance func(state string) string, createErr error) error {
+func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *asc.Client, appID, version, platform string, duplicateGuidance func(state string) string, allowIfExists bool, createErr error) error {
 	var apiErr *asc.APIError
 	if createErr == nil || !errors.As(createErr, &apiErr) || apiErr == nil || apiErr.StatusCode != http.StatusConflict {
 		return createErr
@@ -296,16 +296,39 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	if err != nil {
 		return createErr
 	}
-	return appendAppStoreVersionDiagnostics(createErr, conflict.lines)
+	annotated := appendAppStoreVersionDiagnostics(createErr, conflict.lines)
+	if jsonHint := versionsCreateConflictJSONHint(conflict, allowIfExists); jsonHint != "" {
+		return WithJSONRecoveryHint(annotated, jsonHint)
+	}
+	return annotated
 }
 
 // appStoreVersionCreateConflict is what the platform's versions say about
 // creating a version: the lines naming the version that already has the
-// requested string and those not live yet, and whether any is not live yet.
+// requested string and those not live yet, whether any is not live yet,
+// whether a version already has the requested string, and whether the
+// first version not live yet is still editable.
 type appStoreVersionCreateConflict struct {
 	version, platform string
 	lines             []string
 	unreleased        bool
+	duplicate         bool
+	editable          bool
+}
+
+func versionsCreateConflictJSONHint(conflict appStoreVersionCreateConflict, allowIfExists bool) string {
+	switch {
+	case conflict.duplicate && allowIfExists:
+		return "This version already exists on the selected platform. Reuse it with --if-exists skip or --if-exists update, or inspect versions with asc versions list --app APP_ID."
+	case conflict.duplicate:
+		return "This version already exists on the selected platform. Check existing versions with asc versions list --app APP_ID."
+	case conflict.editable:
+		return "An editable unreleased version usually blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID."
+	case conflict.unreleased:
+		return "A version that is not live yet and can no longer be edited usually blocks creating another version. Check its state with asc versions list --app APP_ID, then release it if it is approved or wait until it is released."
+	default:
+		return "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID."
+	}
 }
 
 // readAppStoreVersionCreateConflict reads the platform's versions and explains
@@ -346,7 +369,9 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 			unreleased = append(unreleased, row)
 		}
 	}
+	editable := false
 	if len(unreleased) > 0 {
+		_, editable = appStoreVersionEditableStates[unreleased[0].State]
 		lines = append(lines, fmt.Sprintf("%s versions that are not live yet (an unreleased version usually blocks creating another):", safePlatform))
 		lines = append(lines, formatAppStoreVersionDiagnosticRows(appStoreVersionDiagnosticListing{Rows: unreleased}, safeAppID, safePlatform)...)
 		lines = append(lines, unreleasedAppStoreVersionGuidance(unreleased[0], safeVersion))
@@ -358,6 +383,8 @@ func readAppStoreVersionCreateConflict(ctx context.Context, client *asc.Client, 
 		platform:   safePlatform,
 		lines:      lines,
 		unreleased: len(unreleased) > 0,
+		duplicate:  duplicateID != "",
+		editable:   editable,
 	}, nil
 }
 
