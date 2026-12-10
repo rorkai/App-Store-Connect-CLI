@@ -19,8 +19,11 @@ func (e settingsSchemaError) Unwrap() error { return e.error }
 
 const reviewDetailsFileSchemaHint = `Use a flat JSON object in --file (example: {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}). Run asc review details plan --help for supported fields and @env:NAME / @file:PATH password references.`
 
-func includeSettingsSchemaHint(scope string) string {
-	switch scope {
+func (e settingsSchemaError) hint() string {
+	if e.parameter == "--file" {
+		return reviewDetailsFileSchemaHint
+	}
+	switch e.scope {
 	case "categories":
 		return `Use a flat JSON object in categories.json under --dir for --include categories (example: {"primaryCategory":"UTILITIES"}), or pull current values with asc metadata pull --app APP_ID --dir ./metadata --include categories. Run asc metadata --help for the supported fields.`
 	case "age-rating":
@@ -28,20 +31,14 @@ func includeSettingsSchemaHint(scope string) string {
 	case "review-information":
 		return `Use a flat JSON object in review-information.json under --dir for --include review-information with @env:NAME or @file:PATH for demoAccountPassword (example: {"contactFirstName":"Dev","demoAccountRequired":false,"notes":"Use the guest flow."}), or pull current values with asc metadata pull --app APP_ID --dir ./metadata --include review-information. Run asc metadata --help for the supported fields.`
 	default:
-		return ""
+		return fmt.Sprintf("Fix %s under --dir for --include %s. Run asc metadata --help for the supported fields.", e.filename, e.scope)
 	}
 }
 
 // SettingsSchemaHint returns recovery guidance for a metadata or review settings file.
 func SettingsSchemaHint(err error) string {
 	if failure, ok := errors.AsType[settingsSchemaError](err); ok {
-		if failure.parameter == "--file" {
-			return reviewDetailsFileSchemaHint
-		}
-		if hint := includeSettingsSchemaHint(failure.scope); hint != "" {
-			return hint
-		}
-		return fmt.Sprintf("Fix %s under --dir for --include %s. Run asc metadata --help for the supported fields.", failure.filename, failure.scope)
+		return failure.hint()
 	}
 	return ""
 }

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -669,18 +671,14 @@ be combined with skip, which would leave the build unattached.`,
 					return found, ok, lookupErr
 				})
 				if resolveErr != nil {
-					if ifExistsMode != shared.IfExistsUpdate && buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
-						resolveErr = withCreateBuildConflictHint(requestCtx, client, buildIDValue, attrs.VersionString, normalizedPlatform, resolveErr)
-						return fmt.Errorf("versions create: %w", resolveErr)
-					}
+					// An unhandled conflict comes back as Apple's original
+					// error. Explain it from the platform's current versions
+					// unless the read-back already failed, in which case
+					// another read is unlikely to help.
 					if !readBackFailed {
 						resolveErr = shared.WithAppStoreVersionCreateConflictDiagnostics(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform, resolveErr)
 					}
-					if buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
-						resolveErr = withCreateBuildConflictFallbackHint(buildIDValue, resolveErr)
-					} else {
-						resolveErr = withCreateConflictFallbackHint(resolveErr)
-					}
+					resolveErr = withCreateConflictFallbackHint(resolveErr)
 					return fmt.Errorf("versions create: %w", resolveErr)
 				}
 				if !handled {
@@ -822,6 +820,15 @@ func findExistingAppStoreVersion(ctx context.Context, client *asc.Client, appID,
 		}
 	}
 	return nil, false, nil
+}
+
+func withCreateConflictFallbackHint(createErr error) error {
+	apiErr, ok := errors.AsType[*asc.APIError](createErr)
+	if !ok || apiErr.StatusCode != http.StatusConflict || shared.JSONRecoveryHint(createErr) != "" {
+		return createErr
+	}
+	const fallbackHint = "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`."
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, fallbackHint)
 }
 
 func ifExistsOutcomeText(action string) string {

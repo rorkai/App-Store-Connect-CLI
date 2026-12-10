@@ -303,6 +303,11 @@ func withAppStoreVersionCreateConflictDiagnostics(ctx context.Context, client *a
 	return annotated
 }
 
+// appStoreVersionCreateConflict is what the platform's versions say about
+// creating a version: the lines naming the version that already has the
+// requested string and those not live yet, whether any is not live yet,
+// whether a version already has the requested string, and whether the
+// first version not live yet is still editable.
 type appStoreVersionCreateConflict struct {
 	version, platform string
 	lines             []string

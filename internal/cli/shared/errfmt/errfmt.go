@@ -272,22 +272,12 @@ const (
 
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
-const (
-	metadataAgeRatingRequiredNextStep = "Pull the stored declaration with `asc metadata pull --app APP_ID --dir ./metadata --include age-rating`, set every required field in age-rating.json or review-information.json (socialMedia requires userGeneratedContent: true; socialMediaAgeRestricted requires ageAssurance, socialMedia, and userGeneratedContent: true; content levels take NONE, INFREQUENT, or FREQUENT), and retry."
-)
-
 var conflictCodeNextSteps = map[string]map[string]string{
 	"asc apps rename":          {nameTakenCode: nameTakenNextStep},
 	"asc app-setup info set":   {nameTakenCode: nameTakenNextStep},
 	"asc localizations update": {nameTakenCode: nameTakenNextStep},
-	"asc metadata push": {
-		nameTakenCode:                     metadataNameTakenNextStep,
-		"ENTITY_ERROR.ATTRIBUTE.REQUIRED": metadataAgeRatingRequiredNextStep,
-	},
-	"asc metadata apply": {
-		nameTakenCode:                     metadataNameTakenNextStep,
-		"ENTITY_ERROR.ATTRIBUTE.REQUIRED": metadataAgeRatingRequiredNextStep,
-	},
+	"asc metadata push":        {nameTakenCode: metadataNameTakenNextStep},
+	"asc metadata apply":       {nameTakenCode: metadataNameTakenNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},

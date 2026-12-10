@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/handlertest"
 )
 
 // Apple's 409 on POST /v1/appStoreVersions when the platform already has an
@@ -82,36 +83,52 @@ func TestRunVersionsCreateConflictNamesUnreleasedVersion(t *testing.T) {
 	}
 }
 
-func TestRunVersionsCreateConflictJSONErrorsIncludeSpecificHints(t *testing.T) {
+// Apple's 409 on POST /v1/appStoreVersions when the version string already
+// exists, as recorded live on 2026-09-15 in docs/design/if-exists-idempotent-writes.md.
+const versionsCreateDuplicate409 = `{"errors":[{"id":"b068c5c0-b3fa-4d12-aa89-f1b9aa061b28","status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"You cannot create a new version of the App in the current state.","source":{"pointer":"/data/relationships/app"}},{"id":"eb1884a7-e427-42db-ac95-26c49c84a5c2","status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"The provided entity includes an attribute with a value that has already been used","detail":"The version number has been previously used.","source":{"pointer":"/data/attributes/versionString"}}]}`
+
+func TestRunVersionsCreateConflictJSONHintFollowsVersionState(t *testing.T) {
 	cases := []struct {
 		name         string
-		versionsJSON string
-		versionsCode int
-		wantHintSub  []string
+		createBody   string
+		listStatus   int
+		listBody     string
+		wantJSONHint string
 	}{
 		{
-			name:         "editable unreleased version suggests versions update",
-			versionsCode: http.StatusOK,
-			versionsJSON: `{"data":[{"type":"appStoreVersions","id":"ver-edit","attributes":{"versionString":"1.0.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`,
-			wantHintSub:  []string{"asc versions update --version-id VERSION_ID --version VERSION", "asc versions list --app APP_ID"},
+			name:         "duplicate",
+			createBody:   versionsCreateDuplicate409,
+			listStatus:   http.StatusOK,
+			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-dup","attributes":{"versionString":"2.0.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`,
+			wantJSONHint: "This version already exists on the selected platform. Reuse it with --if-exists skip or --if-exists update, or inspect versions with asc versions list --app APP_ID.",
 		},
 		{
-			name:         "in-review version names list and waiting",
-			versionsCode: http.StatusOK,
-			versionsJSON: `{"data":[{"type":"appStoreVersions","id":"ver-review","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"WAITING_FOR_REVIEW"}}]}`,
-			wantHintSub:  []string{"asc versions list --app APP_ID"},
+			name:         "editable unreleased",
+			createBody:   versionsCreateBlocked409,
+			listStatus:   http.StatusOK,
+			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-edit","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`,
+			wantJSONHint: "An editable unreleased version blocks creating another version. Rename it with asc versions update --version-id VERSION_ID --version VERSION, or list versions with asc versions list --app APP_ID.",
 		},
 		{
-			name:         "duplicate version names if-exists",
-			versionsCode: http.StatusOK,
-			versionsJSON: `{"data":[{"type":"appStoreVersions","id":"ver-dup","attributes":{"versionString":"2.0.0","platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}`,
-			wantHintSub:  []string{"--if-exists skip", "--if-exists update", "asc versions list --app APP_ID"},
+			name:         "unreleased in review",
+			createBody:   versionsCreateBlocked409,
+			listStatus:   http.StatusOK,
+			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-review","attributes":{"versionString":"1.1.0","platform":"IOS","appVersionState":"WAITING_FOR_REVIEW"}}]}`,
+			wantJSONHint: "An unreleased version in review or pending release blocks creating another version. Check versions with asc versions list --app APP_ID and wait until review finishes or release it.",
 		},
 		{
-			name:         "diagnostic read failure keeps fallback hint",
-			versionsCode: http.StatusInternalServerError,
-			versionsJSON: `{"errors":[{"status":"500","code":"INTERNAL_ERROR","detail":"transient failure"}]}`,
-			wantHintSub:  []string{"asc versions list --app APP_ID", "--if-exists"},
+			name:         "only live versions",
+			createBody:   versionsCreateBlocked409,
+			listStatus:   http.StatusOK,
+			listBody:     `{"data":[{"type":"appStoreVersions","id":"ver-live","attributes":{"versionString":"1.0.0","platform":"IOS","appStoreState":"READY_FOR_SALE"}}]}`,
+			wantJSONHint: "Check existing versions with asc versions list --app APP_ID or active review submissions with asc review submissions-list --app APP_ID, and reuse an existing version with --if-exists skip or --if-exists update.",
+		},
+		{
+			name:         "listing read fails",
+			createBody:   versionsCreateBlocked409,
+			listStatus:   http.StatusInternalServerError,
+			listBody:     `{"errors":[{"status":"500","code":"UNEXPECTED_ERROR","title":"fixture listing failure"}]}`,
+			wantJSONHint: "Check existing versions with `asc versions list --app APP_ID --platform PLATFORM` and reuse an existing version with `--if-exists skip` or `--if-exists update`, or rename an editable version with `asc versions update --version-id VERSION_ID --version VERSION`.",
 		},
 	}
 
@@ -119,19 +136,21 @@ func TestRunVersionsCreateConflictJSONErrorsIncludeSpecificHints(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			resetReportFlags(t)
 			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_MAX_RETRIES", "0")
 			t.Setenv("DO_NOT_TRACK", "1")
 
+			fixture := handlertest.New(t)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreVersions":
 					w.WriteHeader(http.StatusConflict)
-					fmt.Fprint(w, versionsCreateBlocked409)
+					fmt.Fprint(w, tc.createBody)
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
-					w.WriteHeader(tc.versionsCode)
-					fmt.Fprint(w, tc.versionsJSON)
+					w.WriteHeader(tc.listStatus)
+					fmt.Fprint(w, tc.listBody)
 				default:
-					t.Fatalf("unexpected request %s %s", req.Method, req.URL.Path)
+					fixture.Respond(w, "unexpected request %s %s", req.Method, req.URL.Path)
 				}
 			}))
 			defer server.Close()
@@ -144,11 +163,9 @@ func TestRunVersionsCreateConflictJSONErrorsIncludeSpecificHints(t *testing.T) {
 			stdout, stderr := captureCommandOutput(t, func() {
 				if code := Run([]string{
 					"--error-format", "json",
-					"versions", "create",
-					"--app", "app-1",
-					"--version", "2.0.0",
+					"versions", "create", "--app", "app-1", "--version", "2.0.0",
 				}, "4.0.0"); code != ExitConflict {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitConflict)
+					t.Errorf("Run() exit code = %d, want %d", code, ExitConflict)
 				}
 			})
 			if stdout != "" {
@@ -160,114 +177,8 @@ func TestRunVersionsCreateConflictJSONErrorsIncludeSpecificHints(t *testing.T) {
 			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 				t.Fatalf("invalid JSON error: %v (%q)", err, stderr)
 			}
-			if envelope.Error.Hint == "Read the current state and review the change before repeating it." {
-				t.Fatalf("got generic fallback hint %q", envelope.Error.Hint)
-			}
-			for _, want := range tc.wantHintSub {
-				if !strings.Contains(envelope.Error.Hint, want) {
-					t.Fatalf("hint = %q, missing %q", envelope.Error.Hint, want)
-				}
-			}
-		})
-	}
-}
-
-func TestRunVersionsCreateBuildConflictDiagnostics(t *testing.T) {
-	const versionsCreateBuild409 = `{"errors":[{"id":"b1","status":"409","code":"ENTITY_ERROR.RELATIONSHIP.INVALID","title":"The provided entity includes a relationship with an invalid value","detail":"The specified pre-release build could not be added.","source":{"pointer":"/data/relationships/build"}}]}`
-
-	cases := []struct {
-		name            string
-		buildStatus     int
-		buildBody       string
-		buildVersionRes string
-		wantText        []string
-		wantJSONHint    string
-	}{
-		{
-			name:         "missing build ID",
-			buildStatus:  http.StatusNotFound,
-			buildBody:    `{"errors":[{"status":"404","code":"NOT_FOUND","detail":"missing"}]}`,
-			wantText:     []string{"Hint:", "No build has this --build-id", "asc builds list --app APP_ID"},
-			wantJSONHint: "No build has this --build-id",
-		},
-		{
-			name:         "processing build",
-			buildStatus:  http.StatusOK,
-			buildBody:    `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"PROCESSING"}}}`,
-			wantText:     []string{"Hint:", `processingState is "PROCESSING"`, "asc builds wait --build-id \"build-1\"", "asc versions attach-build"},
-			wantJSONHint: "processingState",
-		},
-		{
-			name:            "build already attached to another version",
-			buildStatus:     http.StatusOK,
-			buildBody:       `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`,
-			buildVersionRes: `{"data":{"type":"appStoreVersions","id":"ver-old","attributes":{"versionString":"1.0.0","appVersionState":"READY_FOR_SALE"}}}`,
-			wantText:        []string{"Hint:", "Build build-1 is already the build of version 1.0.0", "ver-old"},
-			wantJSONHint:    "already attached to another version",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			resetReportFlags(t)
-			t.Setenv("ASC_APP_ID", "")
-			t.Setenv("DO_NOT_TRACK", "1")
-
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				switch {
-				case req.Method == http.MethodPost && req.URL.Path == "/v1/appStoreVersions":
-					w.WriteHeader(http.StatusConflict)
-					fmt.Fprint(w, versionsCreateBuild409)
-				case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1":
-					w.WriteHeader(tc.buildStatus)
-					fmt.Fprint(w, tc.buildBody)
-				case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/build-1/appStoreVersion":
-					if tc.buildVersionRes == "" {
-						w.WriteHeader(http.StatusNotFound)
-						fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
-						return
-					}
-					w.WriteHeader(http.StatusOK)
-					fmt.Fprint(w, tc.buildVersionRes)
-				default:
-					t.Fatalf("unexpected request %s %s", req.Method, req.URL.Path)
-				}
-			}))
-			defer server.Close()
-
-			client := newHTTPStatusTestClient(t, server.URL)
-			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) {
-				return client, nil
-			}))
-
-			_, textStderr := captureCommandOutput(t, func() {
-				if code := Run([]string{"versions", "create", "--app", "app-1", "--version", "2.0.0", "--build-id", "build-1"}, "4.0.0"); code != ExitConflict {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitConflict)
-				}
-			})
-			if strings.Contains(textStderr, "No unreleased IOS version was found") {
-				t.Fatalf("text stderr misleadingly blamed missing unreleased versions: %q", textStderr)
-			}
-			for _, want := range tc.wantText {
-				if !strings.Contains(textStderr, want) {
-					t.Fatalf("text stderr = %q, missing %q", textStderr, want)
-				}
-			}
-
-			_, jsonStderr := captureCommandOutput(t, func() {
-				if code := Run([]string{"--error-format", "json", "versions", "create", "--app", "app-1", "--version", "2.0.0", "--build-id", "build-1"}, "4.0.0"); code != ExitConflict {
-					t.Fatalf("Run(json) exit code = %d, want %d", code, ExitConflict)
-				}
-			})
-			var envelope struct {
-				Error jsonError `json:"error"`
-			}
-			if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
-				t.Fatalf("invalid JSON error: %v (%q)", err, jsonStderr)
-			}
-			if !strings.Contains(envelope.Error.Hint, tc.wantJSONHint) {
-				t.Fatalf("json hint = %q, missing %q", envelope.Error.Hint, tc.wantJSONHint)
+			if envelope.Error.Hint != tc.wantJSONHint {
+				t.Fatalf("hint = %q, want %q", envelope.Error.Hint, tc.wantJSONHint)
 			}
 		})
 	}
