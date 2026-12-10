@@ -419,7 +419,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return localMetadataBundle{}, d.UsageErrorf("invalid app-info localization file %q: %v", entry.Name(), localeErr)
+				return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid app-info localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
 			}
 			if err := recordCanonicalLocaleFile(seenAppInfoLocales, resolvedLocale, entry.Name()); err != nil {
 				return localMetadataBundle{}, d.UsageError(err.Error())
@@ -427,7 +427,10 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 			filePath := filepath.Join(appInfoDir, entry.Name())
 			patch, readErr := readAppInfoLocalizationPatchFromFile(filePath)
 			if readErr != nil {
-				return localMetadataBundle{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+				if _, ok := errors.AsType[localizationAttributeError](readErr); ok {
+					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid metadata schema in %s: %v", filePath, readErr), metadataLocalizationAttrHint)
+				}
+				return localMetadataBundle{}, localizationSchemaUsageError(d, appInfoDirName, filePath, readErr)
 			}
 			if resolvedLocale == DefaultLocale {
 				value := patch
@@ -459,7 +462,7 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 			locale := strings.TrimSuffix(entry.Name(), ".json")
 			resolvedLocale, localeErr := validateLocale(locale)
 			if localeErr != nil {
-				return localMetadataBundle{}, d.UsageErrorf("invalid version localization file %q: %v", entry.Name(), localeErr)
+				return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid version localization file %q: %v", entry.Name(), localeErr), metadataLocaleFilenameHint)
 			}
 			if err := recordCanonicalLocaleFile(seenVersionLocales, resolvedLocale, entry.Name()); err != nil {
 				return localMetadataBundle{}, d.UsageError(err.Error())
@@ -467,7 +470,10 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 			filePath := filepath.Join(versionDir, entry.Name())
 			patch, readErr := readVersionLocalizationPatchFromFile(filePath)
 			if readErr != nil {
-				return localMetadataBundle{}, d.UsageErrorf("invalid metadata schema in %s: %v", filePath, readErr)
+				if _, ok := errors.AsType[localizationAttributeError](readErr); ok {
+					return localMetadataBundle{}, metadataUsageHintError(d, "", fmt.Sprintf("invalid metadata schema in %s: %v", filePath, readErr), metadataLocalizationAttrHint)
+				}
+				return localMetadataBundle{}, localizationSchemaUsageError(d, versionDirName, filePath, readErr)
 			}
 			if resolvedLocale == DefaultLocale {
 				value := patch
@@ -482,9 +488,14 @@ func loadLocalMetadataWithAssets(d *shared.Deps, dir, version string, allowEmpty
 
 	if filesSeen == 0 && !allowEmpty {
 		if jsonFiles, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(jsonFiles) > 0 {
-			return localMetadataBundle{}, d.UsageErrorf("no metadata .json files found under %s; pass the metadata root (the directory containing version/ and app-info/), e.g. ./metadata", dir)
+			return localMetadataBundle{}, metadataUsageHintError(
+				d,
+				"--dir",
+				fmt.Sprintf("no metadata .json files found under %s; pass the metadata root (the directory containing version/ and app-info/), e.g. ./metadata", dir),
+				metadataRootDirHint,
+			)
 		}
-		return localMetadataBundle{}, d.UsageError("no metadata .json files found")
+		return localMetadataBundle{}, metadataUsageHintError(d, "--dir", "no metadata .json files found", metadataRootDirHint)
 	}
 	return localMetadataBundle{
 		appInfo:        localAppInfo,
@@ -745,7 +756,7 @@ func readVersionLocalizationPatchFromFile(path string) (versionLocalPatch, error
 
 	normalized := NormalizeVersionLocalization(loc)
 	if err := shared.ValidateVersionLocalizationAttributes(versionAttributes("", normalized, false)); err != nil {
-		return versionLocalPatch{}, err
+		return versionLocalPatch{}, localizationAttributeError{error: err}
 	}
 
 	return versionLocalPatch{

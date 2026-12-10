@@ -317,7 +317,7 @@ func loadMetadataKeywordLocalState(d *shared.Deps, dir, version string) (map[str
 		path := filepath.Join(versionPath, entry.Name())
 		localization, readErr := ReadVersionLocalizationFile(path)
 		if readErr != nil {
-			return nil, d.UsageErrorf("invalid metadata schema in %s: %v", path, readErr)
+			return nil, localizationSchemaUsageError(d, versionDirName, path, readErr)
 		}
 		if strings.TrimSpace(localization.Keywords) == "" {
 			continue

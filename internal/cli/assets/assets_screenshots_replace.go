@@ -58,6 +58,9 @@ func verifyScreenshotLocalizationApp(ctx context.Context, client *asc.Client, ap
 	query.Set("fields[appStoreVersions]", "app")
 	payload, err := client.RawRequestWithQuery(ctx, http.MethodGet, "/v1/appStoreVersionLocalizations/"+url.PathEscape(localizationID), query, nil)
 	if err != nil {
+		if asc.IsNotFound(err) {
+			return withVersionLocalizationNotFoundRecovery(err)
+		}
 		return err
 	}
 	var localization asc.AppStoreVersionLocalizationResponse

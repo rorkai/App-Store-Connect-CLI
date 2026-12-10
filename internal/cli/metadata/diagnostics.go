@@ -19,11 +19,32 @@ func (e settingsSchemaError) Unwrap() error { return e.error }
 
 const reviewDetailsFileSchemaHint = `Use a flat JSON object in --file (example: {"contactFirstName":"Dev","contactPhone":"+1 408 555 0100","demoAccountRequired":false,"notes":"Use the guest flow."}). Run asc review details plan --help for supported fields and @env:NAME / @file:PATH password references.`
 
+type localizationAttributeError struct {
+	error
+}
+
+func (e localizationAttributeError) Unwrap() error { return e.error }
+
+const (
+	metadataValidateVersionHint    = "Pass a version matching a directory under version/ in --dir, or omit --version to validate all metadata under --dir."
+	metadataLocaleFilenameHint     = "Name localization files using valid BCP-47 locale codes (for example en-US.json or default.json)."
+	metadataRootDirHint            = "Store localization JSON files under app-info/<locale>.json and version/<version>/<locale>.json under --dir (for example --dir ./metadata), or pull existing files with asc metadata pull --app APP_ID --version VERSION --dir ./metadata."
+	metadataDefaultClearHint       = "Null values cannot be used in default.json. Move explicit null clears to a locale file such as app-info/en-US.json or version/<version>/en-US.json."
+	metadataVersionClearOnlyHint   = "A localization file that only clears fields requires an existing localization for that locale on App Store Connect. Remove the clear-only file or add fields to set."
+	metadataCreateNameHint         = `Add a non-empty "name" field to each new app-info/<locale>.json file before pushing a new localization.`
+	metadataLocalizationAttrHint   = "Shorten over-limit fields or fix invalid URIs, then run asc metadata validate --dir DIR to verify before pushing."
+	metadataValidateReportJSONHint = "Fix the validation errors reported on stdout, then rerun asc metadata validate --dir DIR."
+)
+
 func (e settingsSchemaError) hint() string {
 	if e.parameter == "--file" {
 		return reviewDetailsFileSchemaHint
 	}
 	switch e.scope {
+	case appInfoDirName:
+		return `Use a flat JSON object of strings in app-info/<locale>.json (fields: name, subtitle, privacyPolicyUrl, privacyChoicesUrl, privacyPolicyText; example: {"name":"My App","subtitle":"Short tagline"}), or pull existing files into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current.`
+	case versionDirName:
+		return `Use a flat JSON object of strings in version/<version>/<locale>.json (fields: description, keywords, marketingUrl, promotionalText, supportUrl, whatsNew; comma-separated keywords string, not a JSON array), or pull existing files into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current.`
 	case "categories":
 		return `Use a flat JSON object in categories.json under --dir for --include categories (example: {"primaryCategory":"UTILITIES"}), or pull current values into a new directory with asc metadata pull --app APP_ID --version VERSION --dir ./metadata-current --include categories. Run asc metadata --help for the supported fields.`
 	case "age-rating":
@@ -41,6 +62,25 @@ func SettingsSchemaHint(err error) string {
 		return failure.hint()
 	}
 	return ""
+}
+
+func localizationSchemaUsageError(d *shared.Deps, scope, filePath string, cause error) error {
+	schemaErr := settingsSchemaError{
+		error: d.UsageErrorf("invalid metadata schema in %s: %v", filePath, cause),
+		scope: scope,
+	}
+	writeMetadataHint(d, schemaErr.hint())
+	return shared.WithDiagnostic(schemaErr, shared.DiagnosticFileInvalidFormat, "")
+}
+
+func metadataUsageHintError(d *shared.Deps, parameter, message, hint string) error {
+	err := d.UsageError(message)
+	writeMetadataHint(d, hint)
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(err, hint),
+		shared.DiagnosticInvalidInput,
+		parameter,
+	)
 }
 
 func metadataRequiredInputError(d *shared.Deps, parameter, message string) error {

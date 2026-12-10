@@ -113,7 +113,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 	}
 
 	if err := validateDefaultClearFields(localBundle, versionValue); err != nil {
-		return PushPlanResult{}, nil, d.UsageError(err.Error())
+		return PushPlanResult{}, nil, metadataUsageHintError(d, "--dir", err.Error(), metadataDefaultClearHint)
 	}
 
 	localizationsSelected := localBundle.appInfoManaged || localBundle.versionManaged
@@ -220,12 +220,12 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		}
 	}
 	if err := validateVersionClearOnlyLocales(localVersion, remoteVersion); err != nil {
-		return PushPlanResult{}, nil, d.UsageError(err.Error())
+		return PushPlanResult{}, nil, metadataUsageHintError(d, "--dir", err.Error(), metadataVersionClearOnlyHint)
 	}
 	lateAppInfoIDs := map[string]string(nil)
 	if err := validateMetadataCreatePrerequisites(localAppInfo, remoteAppInfo); err != nil {
 		if opts.DryRun || ifExistsMode == shared.IfExistsFail {
-			return PushPlanResult{}, nil, d.UsageError(err.Error())
+			return PushPlanResult{}, nil, metadataUsageHintError(d, "--dir", err.Error(), metadataCreateNameHint)
 		}
 		var missingLocale string
 		lateAppInfoIDs, missingLocale, err = findLateExistingAppInfoLocalizations(ctx, d, client, appInfoIDValue, localAppInfo, remoteAppInfo)
@@ -233,7 +233,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 			return PushPlanResult{}, nil, fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 		if missingLocale != "" {
-			return PushPlanResult{}, nil, d.UsageError(fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale))
+			return PushPlanResult{}, nil, metadataUsageHintError(d, "--dir", fmt.Sprintf("app-info localization %q requires name when creating a new locale", missingLocale), metadataCreateNameHint)
 		}
 	}
 	warningMode := shared.SubmitReadinessCreateModePlanned

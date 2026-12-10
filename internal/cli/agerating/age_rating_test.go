@@ -301,3 +301,53 @@ func TestApplyAllNoneDefaultsSetsAllContentDescriptors(t *testing.T) {
 		t.Fatalf("expected developer age rating info url to remain unset, got %#v", attrs.DeveloperAgeRatingInfoURL)
 	}
 }
+
+func TestAgeRatingEditIDConflictDiagnosticsAndShortUsage(t *testing.T) {
+	d, _, _ := newTestDeps()
+	if got, want := newAgeRatingEditCommand(d).ShortUsage, "asc age-rating edit (--app APP_ID | --id DECLARATION_ID) [flags]"; got != want {
+		t.Fatalf("ShortUsage = %q, want %q", got, want)
+	}
+
+	tests := []struct {
+		name     string
+		envAppID string
+		args     []string
+		wantHint string
+	}{
+		{
+			name:     "id with ASC_APP_ID",
+			envAppID: "123456789",
+			args:     []string{"--id", "DECL_1", "--gambling", "false"},
+			wantHint: "ASC_APP_ID=",
+		},
+		{
+			name:     "id with app-info-id",
+			args:     []string{"--id", "DECL_1", "--app-info-id", "INFO_1", "--gambling", "false"},
+			wantHint: "--app-info-id",
+		},
+		{
+			name:     "id with version-id",
+			args:     []string{"--id", "DECL_1", "--version-id", "VER_1", "--gambling", "false"},
+			wantHint: "--version-id",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", test.envAppID)
+			d, _, _ := newTestDeps()
+			err := newAgeRatingEditCommand(d).ParseAndRun(context.Background(), test.args)
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want flag.ErrHelp", err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != shared.DiagnosticConflictingInput || diag.Parameter != "--id" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want conflicting_input on --id", diag, ok)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, "Omit --id") || !strings.Contains(hint, test.wantHint) {
+				t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, test.wantHint)
+			}
+		})
+	}
+}

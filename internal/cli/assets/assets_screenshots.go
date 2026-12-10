@@ -168,9 +168,22 @@ type screenshotLocaleAssetFiles struct {
 	Files  []string
 }
 
+const appStoreVersionLocalizationNotFoundHint = "--version-localization takes an App Store version localization ID (data[].id), not a locale code, version ID, or app ID. Find it with asc localizations list --app APP_ID --version VERSION --output json, or select by --app APP_ID --version VERSION --locale LOCALE."
+
+func withVersionLocalizationNotFoundRecovery(err error) error {
+	return shared.WithNotFoundRecovery(err, "--version-localization", appStoreVersionLocalizationNotFoundHint)
+}
+
 var appStoreVersionScreenshotSetAccess = ScreenshotSetAccess{
 	List: func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
-		return getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
+		resp, err := getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
+		if err != nil {
+			if asc.IsNotFound(err) {
+				return nil, withVersionLocalizationNotFoundRecovery(err)
+			}
+			return nil, err
+		}
+		return resp, nil
 	},
 	Create: func(ctx context.Context, client *asc.Client, localizationID, displayType string) (*asc.AppScreenshotSetResponse, error) {
 		return client.CreateAppScreenshotSet(ctx, localizationID, displayType)

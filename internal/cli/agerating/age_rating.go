@@ -199,7 +199,7 @@ func newAgeRatingEditCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "edit",
-		ShortUsage: "asc age-rating edit --id DECLARATION_ID [flags]",
+		ShortUsage: "asc age-rating edit (--app APP_ID | --id DECLARATION_ID) [flags]",
 		ShortHelp:  "Update an age rating declaration.",
 		LongHelp: `Update an age rating declaration.
 
@@ -258,13 +258,16 @@ Examples:
 
 			if idFlagProvided || idValue != "" {
 				if appFlagProvided || appValue != "" {
-					return d.UsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
+					err := d.UsageError("--id cannot be combined with --app, ASC_APP_ID, or a configured app; omit --id to edit the selected app scope. For direct mode, set ASC_APP_ID= and omit --app and other scope selectors.")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app scope (or pass --app APP_ID), or clear ASC_APP_ID= and omit --app, --app-info-id, and --version-id for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if appInfoFlagProvided || appInfoValue != "" {
-					return d.UsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
+					err := d.UsageError("--id cannot be combined with --app-info-id; omit --id to edit the selected app-info scope. For direct mode, set ASC_APP_ID= and omit --app-info-id and other scope selectors.")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected app-info scope, or omit --app-info-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 				if versionFlagProvided || versionValue != "" {
-					return d.UsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
+					err := d.UsageError("--id cannot be combined with --version-id; omit --id to edit the selected version scope. For direct mode, set ASC_APP_ID= and omit --version-id and other scope selectors.")
+					return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, "Omit --id to edit the selected version scope, or omit --version-id (and clear ASC_APP_ID=) for direct --id mode."), shared.DiagnosticConflictingInput, "--id")
 				}
 			}
 
