@@ -669,14 +669,18 @@ be combined with skip, which would leave the build unattached.`,
 					return found, ok, lookupErr
 				})
 				if resolveErr != nil {
-					if buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
+					if ifExistsMode != shared.IfExistsUpdate && buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
 						resolveErr = withCreateBuildConflictHint(requestCtx, client, buildIDValue, attrs.VersionString, normalizedPlatform, resolveErr)
 						return fmt.Errorf("versions create: %w", resolveErr)
 					}
 					if !readBackFailed {
 						resolveErr = shared.WithAppStoreVersionCreateConflictDiagnostics(requestCtx, client, resolvedAppID, attrs.VersionString, normalizedPlatform, resolveErr)
 					}
-					resolveErr = withCreateConflictFallbackHint(resolveErr)
+					if buildIDValue != "" && isCreateBuildRelationshipConflict(resolveErr) {
+						resolveErr = withCreateBuildConflictFallbackHint(buildIDValue, resolveErr)
+					} else {
+						resolveErr = withCreateConflictFallbackHint(resolveErr)
+					}
 					return fmt.Errorf("versions create: %w", resolveErr)
 				}
 				if !handled {

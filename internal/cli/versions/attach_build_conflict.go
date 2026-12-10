@@ -144,11 +144,15 @@ func withCreateBuildConflictHint(ctx context.Context, client *asc.Client, buildI
 		}
 	}
 
-	fallbackHint := fmt.Sprintf(
+	return withCreateBuildConflictFallbackHint(buildID, createErr)
+}
+
+func withCreateBuildConflictFallbackHint(buildID string, createErr error) error {
+	hint := fmt.Sprintf(
 		"Check build %s with `asc builds info --build-id %q`, or create the version without --build-id and attach it separately with `asc versions attach-build`.",
 		buildID, buildID,
 	)
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: fallbackHint}, "Check the build with asc builds info --build-id BUILD_ID, or create the version without --build-id and attach it later with asc versions attach-build.")
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: createErr, Hint: hint}, "Check the build with asc builds info --build-id BUILD_ID, or create the version without --build-id and attach it later with asc versions attach-build.")
 }
 
 func withCreateConflictFallbackHint(createErr error) error {
