@@ -1571,7 +1571,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "localizations update file",
 			args: []string{"localizations", "update", "--id", "loc-1", "--file", "DO_NOT_PRINT"},
-			want: []string{"asc localizations upload", "asc metadata push"},
+			want: []string{"asc localizations upload --version VERSION_ID --path FILE_OR_DIR", "asc metadata push --app APP_ID --version VERSION --dir ./metadata"},
 		},
 		{
 			name: "localizations update path",
