@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+var ErrXcrunNotFound = errors.New("simulator inventory could not be read; install Xcode and add xcrun to PATH")
+
 type matrixSimulatorDevice struct {
 	UDID                 string `json:"udid"`
 	State                string `json:"state"`
@@ -41,6 +43,9 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 	}
 	if output.exceeded {
 		return nil, errors.New("simulator inventory exceeded the output size limit")
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, ErrXcrunNotFound
 	}
 	if err != nil {
 		return nil, errors.New("simulator inventory could not be read")

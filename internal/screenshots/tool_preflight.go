@@ -2,6 +2,7 @@ package screenshots
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -9,6 +10,11 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+)
+
+var (
+	ErrAXeRequired = errors.New("AXe is required")
+	ErrAXeTooOld   = errors.New("requires AXe 2.0.0 or later")
 )
 
 func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
@@ -21,7 +27,7 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 	}
 	binary, err := exec.LookPath("axe")
 	if err != nil {
-		return fmt.Errorf("AXe is required by %s; install axe and add it to PATH", requirement)
+		return fmt.Errorf("%w by %s; install axe and add it to PATH", ErrAXeRequired, requirement)
 	}
 	if !needsVersionTwo {
 		return nil
@@ -48,7 +54,7 @@ func checkPlanCaptureTools(ctx context.Context, plan *Plan) error {
 		return fmt.Errorf("cannot determine AXe version required by %s; install AXe 2.0.0 or later", requirement)
 	}
 	if semver.Compare("v"+version, "v2.0.0") < 0 {
-		return fmt.Errorf("%s requires AXe 2.0.0 or later; found %s", requirement, version)
+		return fmt.Errorf("%s %w; found %s", requirement, ErrAXeTooOld, version)
 	}
 	return nil
 }

@@ -64,6 +64,10 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 
 			plan, err := screenshots.LoadPlanUnvalidated(absPlanPath)
 			if err != nil {
+				err = shared.ClassifyLocalFileError(err, "--plan", shared.DiagnosticFileInvalidFormat)
+				if shared.IsValidationError(err) {
+					err = shared.WithJSONRecoveryHint(err, "Check that --plan points to a readable file and run asc screenshots validate-plan --plan PLAN_PATH.")
+				}
 				return fmt.Errorf("screenshots run: %w", err)
 			}
 
@@ -83,6 +87,9 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 
 			result, err := screenshots.RunPlan(ctx, plan)
 			if err != nil {
+				if result == nil {
+					err = classifyRunPreflightError(err, strings.TrimSpace(*bundleID) != "")
+				}
 				err = fmt.Errorf("screenshots run: %w", err)
 			}
 			if result != nil {
@@ -90,5 +97,30 @@ The original failure is retained. Evidence paths are relative to output_dir.`,
 			}
 			return err
 		},
+	}
+}
+
+func classifyRunPreflightError(err error, bundleOverride bool) error {
+	diagnose := func(code shared.DiagnosticCode, parameter, hint string) error {
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, parameter), hint)
+	}
+	if validation, ok := errors.AsType[*screenshots.PlanValidationError](err); ok {
+		if bundleOverride && validation.Code == screenshots.PlanErrInvalidBundleID {
+			return diagnose(shared.DiagnosticInvalidInput, "--bundle-id", "Check the bundle identifier supplied with --bundle-id.")
+		}
+		return diagnose(shared.DiagnosticInvalidInput, "--plan", "Run asc screenshots validate-plan --plan PLAN_PATH to check the plan fields and steps.")
+	}
+	if _, ok := errors.AsType[*screenshots.SimulatorSelectionError](err); ok {
+		return diagnose(shared.DiagnosticStateNotReady, "--udid", "Run xcrun simctl list devices and pass the UDID of an available, booted simulator with --udid.")
+	}
+	switch {
+	case errors.Is(err, screenshots.ErrAXeRequired):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe and add axe to PATH.")
+	case errors.Is(err, screenshots.ErrAXeTooOld):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install AXe 2.0.0 or later and check axe --version.")
+	case errors.Is(err, screenshots.ErrXcrunNotFound):
+		return diagnose(shared.DiagnosticDependencyFailed, "", "Install Xcode and add xcrun to PATH.")
+	default:
+		return err
 	}
 }
