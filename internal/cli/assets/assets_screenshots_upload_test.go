@@ -285,6 +285,18 @@ func TestUploadScreenshotsSkipExistingSettlesMissingRemoteChecksum(t *testing.T)
 }
 
 func TestExecuteAppScreenshotUploadSkipExistingSettlesMissingRemoteChecksum(t *testing.T) {
+	t.Run("complete", func(t *testing.T) {
+		testMissingScreenshotChecksum(t, "COMPLETE", false)
+	})
+	t.Run("committed", func(t *testing.T) {
+		testMissingScreenshotChecksum(t, "UPLOAD_COMPLETE", false)
+	})
+	t.Run("committed without waiting", func(t *testing.T) {
+		testMissingScreenshotChecksum(t, "UPLOAD_COMPLETE", true)
+	})
+}
+
+func testMissingScreenshotChecksum(t *testing.T, state string, noWait bool) {
 	filePath := writeAssetsTestPNG(t, t.TempDir(), "01-home.png")
 	checksum, err := computeFileChecksum(filePath)
 	if err != nil {
@@ -298,7 +310,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSettlesMissingRemoteChecksum(t *t
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
-			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","assetDeliveryState":{"state":"COMPLETE"}}}],"links":{}}`)
+			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","assetDeliveryState":{"state":%q}}}],"links":{}}`, state))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/existing-1":
 			detailCalls++
 			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}}`, checksum))
@@ -312,7 +324,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSettlesMissingRemoteChecksum(t *t
 		}
 	}))
 
-	result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+	result, err := executeAppScreenshotUpload(withScreenshotNoWait(context.Background(), noWait), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
 		Deps:           newAssetsUploadTestDeps(),
 		Client:         client,
 		LocalizationID: "LOC_123",
@@ -324,11 +336,17 @@ func TestExecuteAppScreenshotUploadSkipExistingSettlesMissingRemoteChecksum(t *t
 			return buildAppScreenshotUploadResult(localizationID, set, dryRun, results)
 		},
 	}, "")
-	if err != nil {
-		t.Fatalf("executeAppScreenshotUpload() error: %v", err)
-	}
 	if createCalls != 0 {
 		t.Fatalf("expected no screenshot reservation, got %d", createCalls)
+	}
+	if noWait {
+		if err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-existing") || detailCalls != 0 {
+			t.Fatalf("expected recovery guidance without polling, got %v and %d detail calls", err, detailCalls)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("executeAppScreenshotUpload() error: %v", err)
 	}
 	if detailCalls != 1 {
 		t.Fatalf("expected one checksum settlement request, got %d", detailCalls)
