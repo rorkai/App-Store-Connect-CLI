@@ -2,7 +2,7 @@ module github.com/rudrankriyam/App-Store-Connect-CLI
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4
