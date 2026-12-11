@@ -43,6 +43,38 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 		wantParameter string
 	}{
 		{
+			name:          "blank localization id cannot fall back to version and locale",
+			args:          []string{"--id", " ", "--version", "ver-1", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --id must not be empty",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--id",
+		},
+		{
+			name:          "blank app info cannot select an editable record",
+			args:          []string{"--type", "app-info", "--app", "100000001", "--app-info=", "--locale", "en-US", "--name", "Name"},
+			wantStderr:    "Error: --app-info must not be empty",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--app-info",
+		},
+		{
+			name:          "direct id cannot ignore an empty locale",
+			args:          []string{"--id", "loc-1", "--locale=", "--description", "Text"},
+			wantStderr:    "Error: --id cannot be combined with --version, --app-info, --locale, or --platform",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--locale",
+		},
+		{
+			name:          "conflicting platforms cannot select the last one",
+			args:          []string{"--app", "100000001", "--version", "1.2", "--platform", "IOS", "--platform", "MAC_OS", "--locale", "en-US", "--description", "Text"},
+			wantStderr:    "Error: --platform has conflicting values",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      conflicting,
+			wantParameter: "--platform",
+		},
+		{
 			name:          "id with parent selector",
 			args:          []string{"--id", "loc-1", "--version", "ver-1", "--description", "Text"},
 			wantStderr:    "Error: --id cannot be combined with --version, --app-info, --locale, or --platform",

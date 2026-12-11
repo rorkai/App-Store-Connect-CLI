@@ -24,7 +24,8 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID, or a version string with --app (for version localizations)")
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	platform := fs.String("platform", "", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
+	var platform updatePlatformFlag
+	fs.Var(&platform, "platform", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	locale := fs.String("locale", "", "Locale to update when resolving by parent (reuse exact ASC locale like en-US, ar-SA, zh-Hans)")
@@ -102,7 +103,12 @@ At least one field flag must be provided.`,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
 			localizationIDValue := strings.TrimSpace(*localizationID)
-			if conflicting := idSelectorConflict(fs, localizationIDValue, *versionID, *appInfoID, *locale); conflicting != "" {
+			if shared.FlagProvided(fs, "id") && localizationIDValue == "" {
+				err := shared.WithJSONRecoveryHint(d.UsageError("--id must not be empty"),
+					"Pass a localization ID or omit --id to select by parent and locale.")
+				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--id")
+			}
+			if conflicting := idSelectorConflict(fs); conflicting != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --id cannot be combined with --version, --app-info, --locale, or --platform")
 				fmt.Fprintln(d.IO.ErrOut, "A localization ID names the record on its own. Either drop the other selectors:")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --type app-info --id APP_INFO_LOCALIZATION_ID --name TEXT")
@@ -110,13 +116,20 @@ At least one field flag must be provided.`,
 				fmt.Fprintln(d.IO.ErrOut, "or drop --id and name the parent and locale:")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --app APP_ID --type app-info --locale LOCALE --name TEXT")
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --version VERSION_ID --locale LOCALE --description TEXT")
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, conflicting)
+				err := shared.WithJSONRecoveryHint(flag.ErrHelp,
+					"Use --id without --version, --app-info, --locale or --platform, or omit --id to select by parent and locale.")
+				return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, conflicting)
 			}
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
 			}
-			if shared.FlagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
+			if platform.conflict {
+				err := shared.WithJSONRecoveryHint(d.UsageError("--platform has conflicting values"),
+					"Pass a single --platform for the version to update.")
+				return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
+			}
+			if platform.provided && platform.value == "" {
 				return shared.WithDiagnostic(d.UsageError("--platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
@@ -136,7 +149,7 @@ At least one field flag must be provided.`,
 				)
 			}
 
-			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "platform") {
+			if normalizedType == shared.LocalizationTypeAppInfo && platform.provided {
 				return shared.WithDiagnostic(d.UsageError("--platform requires --type version"), shared.DiagnosticConflictingInput, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
@@ -144,6 +157,11 @@ At least one field flag must be provided.`,
 			}
 			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
 				return shared.WithDiagnostic(d.UsageError("--app-info requires --type app-info"), shared.DiagnosticConflictingInput, "--app-info")
+			}
+			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
+				err := shared.WithJSONRecoveryHint(d.UsageError("--app-info must not be empty"),
+					"Pass an app info ID or omit --app-info to select it automatically.")
+				return shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, "--app-info")
 			}
 			if err := validateClearFlags(d, fs, normalizedType); err != nil {
 				return err
@@ -203,7 +221,7 @@ At least one field flag must be provided.`,
 					localizationID:       localizationIDValue,
 					versionID:            *versionID,
 					appID:                *appID,
-					platform:             *platform,
+					platform:             platform.value,
 					locale:               localeValue,
 					description:          *description,
 					keywords:             *keywords,
@@ -295,23 +313,34 @@ func emptyClearableFlagError(d *shared.Deps, fs *flag.FlagSet, normalizedType st
 }
 
 // idSelectorConflict returns the first parent selector passed with --id.
-func idSelectorConflict(fs *flag.FlagSet, localizationID, versionID, appInfoID, locale string) string {
-	if localizationID == "" {
+func idSelectorConflict(fs *flag.FlagSet) string {
+	if !shared.FlagProvided(fs, "id") {
 		return ""
 	}
-	for _, selector := range []struct{ flag, value string }{
-		{"--version", versionID},
-		{"--app-info", appInfoID},
-		{"--locale", locale},
-	} {
-		if strings.TrimSpace(selector.value) != "" {
-			return selector.flag
+	for _, selector := range []string{"version", "app-info", "locale", "platform"} {
+		if shared.FlagProvided(fs, selector) {
+			return "--" + selector
 		}
 	}
-	if shared.FlagProvided(fs, "platform") {
-		return "--platform"
-	}
 	return ""
+}
+
+type updatePlatformFlag struct {
+	value              string
+	provided, conflict bool
+}
+
+func (p *updatePlatformFlag) String() string { return p.value }
+func (p *updatePlatformFlag) Get() any       { return p.value }
+
+func (p *updatePlatformFlag) Set(raw string) error {
+	value := strings.ToUpper(strings.TrimSpace(raw))
+	if p.provided && value != p.value {
+		p.conflict = true
+	}
+	p.value = value
+	p.provided = true
+	return nil
 }
 
 var appInfoFieldNames = []string{
