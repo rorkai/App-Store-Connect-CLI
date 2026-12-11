@@ -33,6 +33,21 @@ func TestKeychainApprovalNeededDoesNotSuggestCreatingAnAPIKey(t *testing.T) {
 	}
 }
 
+func TestUnreadableKeychainNamesKeychainFreeCredentials(t *testing.T) {
+	err := shared.UnreadableKeychainError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", auth.ErrKeychainReadFailed))
+
+	stderr := FormatStderr(err)
+	if strings.Contains(stderr, auth.APIKeysURL) || !strings.Contains(stderr, "Hint: ") || !strings.Contains(stderr, "ASC_PRIVATE_KEY_PATH") {
+		t.Fatalf("stderr = %q, want environment credentials and no advice to create an API key", stderr)
+	}
+	// The JSON envelope replaces the message, so its hint alone must name the
+	// keychain bypass as well as the environment credentials.
+	hint := JSONRecoveryHint("asc apps list", err)
+	if strings.Contains(hint, auth.APIKeysURL) || !strings.Contains(hint, "ASC_BYPASS_KEYCHAIN=1") || !strings.Contains(hint, "ASC_PRIVATE_KEY_PATH") {
+		t.Fatalf("JSON hint = %q, want the keychain bypass and environment credentials, and no advice to create an API key", hint)
+	}
+}
+
 func TestClassify_MissingWebSessionUsesItsOwnHint(t *testing.T) {
 	err := fmt.Errorf("web review show failed: %w", &shared.MissingWebSessionError{
 		Message: "no Apple web session is cached",
