@@ -787,3 +787,53 @@ func TestBuildsAddGroups404ExplainsBuildPropagationVsGroupMissingWithoutExtraGet
 		})
 	}
 }
+
+func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
+	tests := []struct {
+		name         string
+		detailStatus int
+		detailBody   string
+		wantHint     string
+		rejectHint   string
+	}{
+		{
+			name:         "build has no buildBetaDetail",
+			detailStatus: http.StatusNotFound,
+			detailBody:   `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'buildBetaDetails' with id 'build-1'"}]}`,
+			wantHint:     "has no TestFlight record",
+			rejectHint:   "still propagating",
+		},
+		{
+			name:         "build has a buildBetaDetail",
+			detailStatus: http.StatusOK,
+			detailBody:   addGroupsReadyDetailBody,
+			wantHint:     "still propagating",
+			rejectHint:   "has no TestFlight record",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newAddGroupsDiagnosticsFixture(t).
+				groups(addGroupsInternalGroupsBody).
+				build(http.StatusOK, addGroupsReadyBuildBody).
+				detail(tc.detailStatus, tc.detailBody).
+				post(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`)
+
+			_, _, runErr := runAddGroupsDiagnostics(t, fixture)
+			if rootcmd.ExitCodeFromError(runErr) != rootcmd.ExitNotFound {
+				t.Fatalf("exit code = %d, want %d (err=%v)", rootcmd.ExitCodeFromError(runErr), rootcmd.ExitNotFound, runErr)
+			}
+			if fixture.postCount() != 1 || fixture.detailReads() != 1 {
+				t.Fatalf("requests = %v, want one POST and one buildBetaDetail read", fixture.requests())
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || !strings.Contains(hinted.Hint, tc.wantHint) || strings.Contains(hinted.Hint, tc.rejectHint) {
+				t.Fatalf("hint = %+v (ok=%v), want %q and not %q", hinted, ok, tc.wantHint, tc.rejectHint)
+			}
+			if got := shared.JSONRecoveryHint(runErr); strings.Contains(got, "no TestFlight record") != (tc.detailStatus == http.StatusNotFound) {
+				t.Fatalf("JSON recovery hint = %q, want it to name a missing TestFlight record only when the read returns 404", got)
+			}
+		})
+	}
+}
