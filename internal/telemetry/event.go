@@ -47,9 +47,7 @@ type Event struct {
 	// APIErrorCode is set from schema v10 on, for a failure App Store Connect
 	// answered with an error code: that code when it has Apple's format, else
 	// "other". Never the message.
-	APIErrorCode *string `json:"api_error_code,omitempty"`
-	// UploadPhase and UploadSizeBucket are schema v7 fields asc does not
-	// compute yet; schema v8 sends them as null.
+	APIErrorCode     *string `json:"api_error_code,omitempty"`
 	UploadPhase      *string `json:"upload_phase,omitempty"`
 	UploadSizeBucket *string `json:"upload_size_bucket,omitempty"`
 	// FirstRun is set from schema v8 on: true only on the first event of a
@@ -167,6 +165,7 @@ type EventContext struct {
 	// BuildEventWithContext sends it only with the rejected request and only in
 	// Apple's format.
 	APIErrorCode string
+	VideoUpload  *VideoUploadRecord
 }
 
 // processSessionID groups events from one CLI process without linking separate
@@ -199,6 +198,7 @@ func BuildEventWithContext(
 	eventContext = normalizeEventContext(eventContext, exitCode)
 	family := commandFamily(commandPath)
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
+	phase, sizeBucket := eventContext.VideoUpload.fields(commandPath, exitCode)
 	var apiErrorCode *string
 	if exitCode != 0 && apiMethod != nil {
 		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
@@ -232,6 +232,8 @@ func BuildEventWithContext(
 		APIPathTemplate:      apiPathTemplate,
 		APIQueryParams:       apiQueryParams,
 		APIErrorCode:         apiErrorCode,
+		UploadPhase:          phase,
+		UploadSizeBucket:     sizeBucket,
 		FirstRun:             new(bool),
 		FirstTodayOnVersion:  new(bool),
 		FirstOnVersion:       new(bool),

@@ -1,0 +1,38 @@
+package telemetry
+
+import "testing"
+
+func TestVideoUploadFields(t *testing.T) {
+	setTelemetryTestHome(t)
+	const command = "asc asset-library videos upload"
+	ctx, record := WithVideoUploadRecord(t.Context(), command)
+	event := func(path string, code int, phase string) Event {
+		record.FailedPhase = phase
+		got, ok := BuildEventWithContext(path, "1.2.3", 0, code, EventContext{VideoUpload: record})
+		if !ok {
+			t.Fatalf("no event for %s", path)
+		}
+		return got
+	}
+	RecordVideoUpload(ctx, 250<<20)
+	got := event(command, 0, "transfer")
+	if got.UploadPhase != nil || got.UploadSizeBucket == nil || *got.UploadSizeBucket != "gte_250mb" {
+		t.Fatalf("successful upload = %+v", got)
+	}
+	got = event(command, 1, "commit")
+	if got.UploadPhase == nil || *got.UploadPhase != "commit" || got.UploadSizeBucket == nil || *got.UploadSizeBucket != "gte_250mb" {
+		t.Fatalf("failed upload = %+v", got)
+	}
+	ctx, record = WithVideoUploadRecord(t.Context(), "asc video-previews upload")
+	RecordVideoUpload(ctx, 5)
+	RecordVideoUpload(ctx, 1<<20)
+	for _, e := range []Event{
+		event("asc video-previews upload", 0, ""),
+		event("asc video-previews upload", 1, "clip.mov"),
+		event("asc screenshots upload", 1, "transfer"),
+	} {
+		if e.UploadPhase != nil || e.UploadSizeBucket != nil {
+			t.Errorf("unexpected video fields for %s", e.CommandPath)
+		}
+	}
+}

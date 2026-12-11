@@ -14,6 +14,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -417,9 +418,18 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	defer restoreKeychainInteraction()
 	start := d.Now()
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
+	commandCtx, videos := telemetry.WithVideoUploadRecord(commandCtx, commandName)
 	runErr := root.Run(commandCtx)
 	elapsed := d.Now().Sub(start)
+	if videos != nil {
+		videos.FailedPhase = string(asc.UploadPhaseOf(runErr))
+	}
 	restoreRunUsageOutput()
+
+	emit := func(code int, event telemetry.EventContext) {
+		event.VideoUpload = videos
+		emitTelemetry(commandName, versionInfo, elapsed, code, withAPIOperation(event, apiOperation))
+	}
 
 	if shouldCancelRunContextAfterError(runErr) {
 		stopSignals()
@@ -449,11 +459,11 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			fmt.Fprintf(d.IO.ErrOut, "Error: failed to write JUnit report: %v\n", reportErr)
 			if reportRunErr == nil {
 				diagnosticErr = reportErr
-				emitTelemetry(commandName, versionInfo, elapsed, ExitError, withAPIOperation(telemetry.EventContext{
+				emit(ExitError, telemetry.EventContext{
 					InvocationShape: analysis.shape,
 					ErrorKind:       telemetry.ErrorKindOther,
 					FailureStage:    telemetry.FailureStageExecution,
-				}, apiOperation))
+				})
 				return ExitError
 			}
 		}
@@ -480,24 +490,24 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				fmt.Fprint(d.IO.ErrOut, errfmt.FormatCommandStderr(commandName, runErr))
 			}
 			exitCode := ExitCodeFromError(runErr)
-			emitTelemetry(commandName, versionInfo, elapsed, exitCode, withAPIOperation(runtimeFailureContext(analysis, runErr, exitCode), apiOperation))
+			emit(exitCode, runtimeFailureContext(analysis, runErr, exitCode))
 			return exitCode
 		}
 		if errors.Is(runErr, flag.ErrHelp) {
 			printUnknownSubcommandSuggestion(d.IO.ErrOut, analysis, commandName)
-			emitTelemetry(commandName, versionInfo, elapsed, ExitUsage, withAPIOperation(validationFailureContext(analysis, runErr), apiOperation))
+			emit(ExitUsage, validationFailureContext(analysis, runErr))
 			return ExitUsage
 		}
 		printUnknownSubcommandSuggestion(d.IO.ErrOut, analysis, commandName)
 		fmt.Fprint(d.IO.ErrOut, errfmt.FormatCommandStderr(commandName, runErr))
 		exitCode := ExitCodeFromError(runErr)
-		emitTelemetry(commandName, versionInfo, elapsed, exitCode, withAPIOperation(runtimeFailureContext(analysis, runErr, exitCode), apiOperation))
+		emit(exitCode, runtimeFailureContext(analysis, runErr, exitCode))
 		return exitCode
 	}
 
-	emitTelemetry(commandName, versionInfo, elapsed, ExitSuccess, withAPIOperation(telemetry.EventContext{
+	emit(ExitSuccess, telemetry.EventContext{
 		InvocationShape: analysis.shape,
-	}, apiOperation))
+	})
 	return ExitSuccess
 }
 

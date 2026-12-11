@@ -15,6 +15,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
 func normalizeAssetCategory(value string) (string, error) {
@@ -155,6 +156,7 @@ Examples:
 		if *noWait {
 			uploadCtx = asc.WithAssetLibraryVideoNoWait(uploadCtx)
 		}
+		telemetry.RecordVideoUpload(uploadCtx, staged.size)
 		result, uploadErr := client.UploadAssetLibraryVideoWithCategory(uploadCtx, d.IO.ErrOut, id, filepath.Base(source), staged.file, staged.size, selected, selectedReferenceName, selectedTimeCode, d.Timeout)
 		if uploadErr == nil || result.VideoID != "" {
 			if err := d.PrintOutput(&result, *output.Output, *output.Pretty); err != nil {

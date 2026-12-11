@@ -18,6 +18,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
 const (
@@ -215,6 +216,7 @@ func prepareLibraryVideo(ctx context.Context, d *shared.Deps, command, path stri
 	return libraryFile{path: path, close: staged.close, send: func(ctx context.Context, client *asc.Client, libraryID string) (string, error) {
 		uploadCtx, cancel := libraryVideoUploadContext(ctx, d)
 		defer cancel()
+		telemetry.RecordVideoUpload(uploadCtx, staged.size)
 		result, err := client.UploadAssetLibraryVideoWithCategory(uploadCtx, d.IO.ErrOut, libraryID, filepath.Base(path), staged.file, staged.size, nativeMediaCategory, "", "", d.Timeout)
 		return result.VideoID, err
 	}}, nil
