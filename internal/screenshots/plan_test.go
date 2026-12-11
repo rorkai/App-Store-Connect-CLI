@@ -146,6 +146,15 @@ func TestLoadPlan_ScreenshotRequiresName(t *testing.T) {
 	assertValidationCode(t, err, PlanErrScreenshotNoName)
 }
 
+func TestLoadPlan_RejectsInvalidScreenshotName(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"album/home", `album\home`, " . ", ".."} {
+		path := writePlanFile(t, fmt.Sprintf(`{"version":1,"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},{"action":"screenshot","name":%q}]}`, name))
+		_, err := LoadPlan(path)
+		assertValidationCode(t, err, "screenshot_invalid_name")
+	}
+}
+
 func TestLoadPlan_WaitForRequiresMatcher(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
