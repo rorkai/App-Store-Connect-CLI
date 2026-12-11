@@ -1180,7 +1180,8 @@ func TestAuthLoginPermissiveKeyPrintsFixWithoutUsagePage(t *testing.T) {
 		t.Fatalf("JSON stderr = %q: %v", stderr.String(), err)
 	}
 	if stdout.Len() != 0 || envelope.Error.Type != "file_permissions_insecure" || envelope.Error.ExitCode != ExitUsage ||
-		!strings.Contains(envelope.Error.Hint, "chmod 600") || strings.Contains(stderr.String(), filepath.Base(keyPath)) {
+		!strings.Contains(envelope.Error.Hint, "chmod 600") || !strings.Contains(envelope.Error.Hint, "--fix-permissions") ||
+		strings.Contains(stderr.String(), filepath.Base(keyPath)) {
 		t.Fatalf("unexpected JSON refusal: stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 }
