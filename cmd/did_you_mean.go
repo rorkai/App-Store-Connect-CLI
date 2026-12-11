@@ -106,6 +106,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"localizations": {"asc localizations list --app APP_ID --type app-info"},
 		"metadata":      {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
 		"privacy":       {"asc web privacy pull --app APP_ID"},
+		"age-rating":    {"asc age-rating view --app APP_ID"},
 		"review-detail": {"asc review details-get --app APP_ID"},
 	},
 	"asc apps info": {
@@ -195,7 +196,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 	},
 	"asc localizations": {
-		"add": {"asc localizations create --version VERSION_ID --locale LOCALE"},
+		"add":         {"asc localizations create --version VERSION_ID --locale LOCALE"},
+		"delete":      {"asc localizations screenshot-sets delete --id SCREENSHOT_SET_ID --confirm", "asc localizations search-keywords delete --localization-id LOCALIZATION_ID --keywords KEYWORDS --confirm"},
+		"screenshots": {"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
+		"version":     {"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
 	},
 	"asc metadata": {
 		"get":      {"asc metadata pull --app APP_ID --version VERSION --dir ./metadata", "asc apps info view --app APP_ID"},
@@ -334,6 +338,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc versions": {
 		"latest":        {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
 		"current":       {"asc versions list --app APP_ID --latest", "asc versions view --version-id VERSION_ID"},
+		"details":       {"asc versions view --version-id VERSION_ID"},
 		"status":        {"asc versions list --app APP_ID", "asc review status --app APP_ID"},
 		"validate":      {"asc validate --app APP_ID --version VERSION --platform IOS", "asc validate --app APP_ID --version-id VERSION_ID"},
 		"get-build":     {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},

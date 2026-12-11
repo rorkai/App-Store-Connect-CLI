@@ -157,18 +157,20 @@ func diagnosticsListFetchError(ctx context.Context, client *asc.Client, buildID 
 		return err
 	}
 	build := diagnosticsBuildUnknown
+	parameter := ""
 	hint := fmt.Sprintf("The build may exist without diagnostic data: Apple reports diagnostics for App Store versions only after a few days of significant usage. Check that the build exists with `asc builds info --build-id %q`.", buildID)
 	if _, lookupErr := client.GetBuild(ctx, buildID); lookupErr == nil {
 		build = diagnosticsBuildExists
 		hint = fmt.Sprintf("Build %q exists, but App Store Connect has no diagnostic data for it: Apple reports diagnostics only for App Store builds after a few days of significant usage, so retrying now will not help.", buildID)
 	} else if asc.IsNotFound(lookupErr) {
 		build = diagnosticsBuildMissing
+		parameter = "--build-id"
 		hint = fmt.Sprintf("No build has ID %q. --build-id takes the build's ID, not its build number. Find it with `asc builds list --app APP_ID --output json` and pass the matching build's data[].id.", buildID)
 	}
 	return shared.WithDiagnostic(&shared.HintedError{
 		Err:  diagnosticsListNotFoundError{error: err, build: build},
 		Hint: hint,
-	}, shared.DiagnosticResourceNotFound, "--build-id")
+	}, shared.DiagnosticResourceNotFound, parameter)
 }
 
 func validateDiagnosticSignaturesCursor(next, buildID string) error {

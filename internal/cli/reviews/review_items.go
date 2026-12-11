@@ -64,10 +64,10 @@ Examples:
 }
 
 func removedReviewItemDetailUsageError(d *shared.Deps, command string) error {
-	return shared.WithDiagnostic(d.UsageErrorf(
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageErrorf(
 		"`%s` was removed in 4.0.0; use `asc review items list --submission \"SUBMISSION_ID\"` instead",
 		command,
-	), shared.DiagnosticInvalidInput, "")
+	), shared.DiagnosticInvalidInput, ""), "Use `asc review items list --submission SUBMISSION_ID` instead.")
 }
 
 func newReviewItemsListCommand(d *shared.Deps) *ffcli.Command {

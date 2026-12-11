@@ -21,7 +21,9 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 		wantError          string
 		wantParameter      string
 		wantDiagnosticCode string
+		wantJSONType       string
 		wantJSONHint       []string
+		wantJSONSubstr     []string
 	}{
 		{
 			name:               "screenshots localization selector conflict",
@@ -99,6 +101,66 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 			wantParameter:      "--limit",
 			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
 		},
+		{
+			name:               "builds invalid beta app review submission fields",
+			args:               []string{"builds", "list", "--app", "123456789", "--include", "betaAppReviewSubmission", "--beta-app-review-submission-fields", "private-field"},
+			wantError:          "--beta-app-review-submission-fields must be one of",
+			wantParameter:      "--beta-app-review-submission-fields",
+			wantDiagnosticCode: string(shared.DiagnosticInvalidInput),
+			wantJSONType:       "invalid_input",
+			wantJSONHint:       []string{"--beta-app-review-submission-fields"},
+			wantJSONSubstr:     []string{"betaReviewState", "submittedDate", "build"},
+		},
+		{
+			name:               "builds beta app review submission fields without include",
+			args:               []string{"builds", "list", "--app", "123456789", "--beta-app-review-submission-fields", "betaReviewState"},
+			wantError:          "--beta-app-review-submission-fields requires --include betaAppReviewSubmission",
+			wantParameter:      "--beta-app-review-submission-fields",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONType:       "conflicting_input",
+			wantJSONHint:       []string{"--include", "--beta-app-review-submission-fields"},
+			wantJSONSubstr:     []string{"betaAppReviewSubmission"},
+		},
+		{
+			name:               "builds invalid build beta detail fields",
+			args:               []string{"builds", "list", "--app", "123456789", "--include", "buildBetaDetail", "--build-beta-detail-fields", "private-field"},
+			wantError:          "--build-beta-detail-fields must be one of",
+			wantParameter:      "--build-beta-detail-fields",
+			wantDiagnosticCode: string(shared.DiagnosticInvalidInput),
+			wantJSONType:       "invalid_input",
+			wantJSONHint:       []string{"--build-beta-detail-fields"},
+			wantJSONSubstr:     []string{"autoNotifyEnabled", "internalBuildState", "externalBuildState"},
+		},
+		{
+			name:               "localizations app-info without type app-info",
+			args:               []string{"localizations", "list", "--app", "123456789", "--app-info", "info-demo"},
+			wantError:          "--app-info requires --type app-info",
+			wantParameter:      "--app-info",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONType:       "conflicting_input",
+			wantJSONHint:       []string{"--type", "--app-info", "--app"},
+			wantJSONSubstr:     []string{"app-info"},
+		},
+		{
+			name:               "localizations app-info-fields without type app-info",
+			args:               []string{"localizations", "list", "--version", "version-demo", "--app-info-fields", "state"},
+			wantError:          "--app-info-fields requires --type app-info",
+			wantParameter:      "--app-info-fields",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONType:       "conflicting_input",
+			wantJSONHint:       []string{"--type", "--app-info-fields"},
+			wantJSONSubstr:     []string{"app-info"},
+		},
+		{
+			name:               "subscription prices resolved with price point fields",
+			args:               []string{"subscriptions", "pricing", "prices", "list", "--subscription-id", "sub-demo", "--resolved", "--price-point-fields", "customerPrice"},
+			wantError:          "--resolved cannot be combined with --price-point-fields",
+			wantParameter:      "--price-point-fields",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONType:       "conflicting_input",
+			wantJSONHint:       []string{"--resolved", "--price-point-fields"},
+			wantJSONSubstr:     []string{"current price, proceeds, and currency"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -142,7 +204,7 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 				gotContext.DiagnosticCode != test.wantDiagnosticCode {
 				t.Fatalf("unexpected telemetry context: %+v", gotContext)
 			}
-			if len(test.wantJSONHint) > 0 {
+			if len(test.wantJSONHint) > 0 || len(test.wantJSONSubstr) > 0 || test.wantJSONType != "" {
 				stdout, stderr = captureCommandOutput(t, func() {
 					if code := Run(append([]string{"--error-format", "json"}, test.args...), "1.0.0"); code != ExitUsage {
 						t.Fatalf("JSON exit = %d", code)
@@ -154,8 +216,12 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 				if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
 					t.Fatalf("decode JSON: %v, stderr=%q", err, stderr)
 				}
-				if stdout != "" || envelope.Error.Type != "usage_error" || envelope.Error.ExitCode != ExitUsage {
-					t.Fatalf("JSON stdout=%q stderr=%q", stdout, stderr)
+				wantType := test.wantJSONType
+				if wantType == "" {
+					wantType = "usage_error"
+				}
+				if stdout != "" || envelope.Error.Type != wantType || envelope.Error.ExitCode != ExitUsage {
+					t.Fatalf("JSON stdout=%q stderr=%q wantType=%q", stdout, stderr, wantType)
 				}
 				flags := regexp.MustCompile(`--[a-z][a-z0-9-]*`).FindAllString(envelope.Error.Hint, -1)
 				for _, want := range test.wantJSONHint {
@@ -163,7 +229,12 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 						t.Fatalf("JSON hint %q missing %q", envelope.Error.Hint, want)
 					}
 				}
-				for _, value := range []string{"loc-demo", "123456789", "1.2.3", "version-demo"} {
+				for _, want := range test.wantJSONSubstr {
+					if !strings.Contains(envelope.Error.Hint, want) {
+						t.Fatalf("JSON hint %q missing %q", envelope.Error.Hint, want)
+					}
+				}
+				for _, value := range []string{"loc-demo", "123456789", "1.2.3", "version-demo", "info-demo", "sub-demo", "private-field"} {
 					if strings.Contains(stderr, value) {
 						t.Fatalf("JSON leaked selector value: %q", stderr)
 					}

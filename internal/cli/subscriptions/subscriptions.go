@@ -876,12 +876,33 @@ func isSubscriptionPricePointID(value string) bool {
 // PriceListRecoveryHint returns recovery guidance for a subscription price-list validation error.
 func PriceListRecoveryHint(err error) string {
 	if conflict, ok := errors.AsType[subscriptionPriceListResolvedConflict](err); ok {
-		return fmt.Sprintf("Keep --resolved for effective prices and omit %s. To use %s on individual price records, omit --resolved.", conflict.flagName, conflict.flagName)
+		return fmt.Sprintf("Keep --resolved for effective prices (which already return each territory's current price, proceeds, and currency) and omit %s. To use %s on individual price records, omit --resolved.", conflict.flagName, conflict.flagName)
 	}
 	if _, ok := errors.AsType[subscriptionPriceListIncludeError](err); ok {
 		return "Pass a comma-separated --include list using " + strings.Join(subscriptionPriceListIncludes, ", ") + ", or omit --include."
 	}
 	return ""
+}
+
+func priceListResolvedConflictError(d *shared.Deps, flagName string) error {
+	conflict := subscriptionPriceListResolvedConflict{
+		error:    d.UsageErrorf("--resolved cannot be combined with %s", flagName),
+		flagName: flagName,
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", PriceListRecoveryHint(conflict))
+	return shared.WithDiagnostic(conflict, shared.DiagnosticConflictingInput, flagName)
+}
+
+func priceListSelectionUsageError(d *shared.Deps, name string, allowed []string, err error) error {
+	flagName := "--" + name
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.UsageError(err.Error()),
+			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
+		),
+		shared.DiagnosticInvalidInput,
+		flagName,
+	)
 }
 
 // newSubscriptionsPricesListCommand returns the subscriptions prices list subcommand.
@@ -894,9 +915,9 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	planType := fs.String("plan-type", "", "Filter by plan type: MONTHLY or UPFRONT")
 	territory := fs.String("territory", "", "Filter by territories (comma-separated; accepts alpha-2, alpha-3, or exact English country name; e.g., US, USA, United States)")
 	pricePointIDs := fs.String("price-point-id", "", "Filter by subscription price point IDs (comma-separated)")
-	fields := fs.String("fields", "", "Subscription price fields (comma-separated)")
+	fields := fs.String("fields", "", "Subscription price fields (comma-separated: "+strings.Join(subscriptionPriceFieldsList(), ", ")+")")
 	territoryFields := fs.String("territory-fields", "", "Included territory fields (comma-separated): currency")
-	pricePointFields := fs.String("price-point-fields", "", "Included subscription price point fields (comma-separated)")
+	pricePointFields := fs.String("price-point-fields", "", "Included subscription price point fields (comma-separated: "+strings.Join(subscriptionPricePointFieldsList(), ", ")+")")
 	priceTierFields := fs.String("price-tier-fields", "", "Included subscription price tier fields (comma-separated): minQuantity, subscriptionPricePoint")
 	additionalTiersLimit := fs.Int("additional-price-tiers-limit", 0, "Maximum included additional price tiers (1-50)")
 	include := fs.String("include", "", "Relationships to include (comma-separated): "+strings.Join(subscriptionPriceListIncludes, ", "))
@@ -933,15 +954,12 @@ Examples:
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --resolved cannot be combined with --next")
-				return subscriptionPriceListResolvedConflict{error: flag.ErrHelp, flagName: "--next"}
+				return priceListResolvedConflictError(d, "--next")
 			}
 			if *resolved {
 				for _, name := range []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"} {
 					if shared.FlagProvided(fs, name) {
-						return subscriptionPriceListResolvedConflict{
-							error: d.UsageErrorf("--resolved cannot be combined with --%s", name), flagName: "--" + name,
-						}
+						return priceListResolvedConflictError(d, "--"+name)
 					}
 				}
 			}
@@ -958,47 +976,71 @@ Examples:
 			planTypeProvided := shared.FlagProvided(fs, "plan-type")
 			if planTypeProvided {
 				if strings.TrimSpace(*planType) == "" {
-					return d.UsageError("invalid value for --plan-type: cannot be empty")
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError("invalid value for --plan-type: cannot be empty"), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.DiagnosticInvalidInput,
+						"--plan-type",
+					)
 				}
 				normalized, err := normalizeSubscriptionPlanType(*planType)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass MONTHLY or UPFRONT for --plan-type."),
+						shared.DiagnosticInvalidInput,
+						"--plan-type",
+					)
 				}
 				planTypeFilter = normalized
 			}
 
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
+					shared.DiagnosticInvalidInput,
+					"--territory",
+				)
 			}
 			territoryFilter := strings.Join(selectedTerritories, ",")
 
 			selectedPricePointIDs, err := normalizeOptionalCSVFilter(fs, "price-point-id", *pricePointIDs, false)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass non-empty comma-separated price point IDs for --price-point-id."),
+					shared.DiagnosticInvalidInput,
+					"--price-point-id",
+				)
 			}
-			selectedPriceFields, err := normalizeOptionalSelection(fs, "fields", *fields, subscriptionPriceFieldsList())
+			priceFieldsAllowed := subscriptionPriceFieldsList()
+			selectedPriceFields, err := normalizeOptionalSelection(fs, "fields", *fields, priceFieldsAllowed)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return priceListSelectionUsageError(d, "fields", priceFieldsAllowed, err)
 			}
-			selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, []string{"currency"})
+			territoryFieldsAllowed := []string{"currency"}
+			selectedTerritoryFields, err := normalizeOptionalSelection(fs, "territory-fields", *territoryFields, territoryFieldsAllowed)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return priceListSelectionUsageError(d, "territory-fields", territoryFieldsAllowed, err)
 			}
-			selectedPricePointFields, err := normalizeOptionalSelection(fs, "price-point-fields", *pricePointFields, subscriptionPricePointFieldsList())
+			pricePointFieldsAllowed := subscriptionPricePointFieldsList()
+			selectedPricePointFields, err := normalizeOptionalSelection(fs, "price-point-fields", *pricePointFields, pricePointFieldsAllowed)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return priceListSelectionUsageError(d, "price-point-fields", pricePointFieldsAllowed, err)
 			}
-			selectedTierFields, err := normalizeOptionalSelection(fs, "price-tier-fields", *priceTierFields, []string{"minQuantity", "subscriptionPricePoint"})
+			priceTierFieldsAllowed := []string{"minQuantity", "subscriptionPricePoint"}
+			selectedTierFields, err := normalizeOptionalSelection(fs, "price-tier-fields", *priceTierFields, priceTierFieldsAllowed)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return priceListSelectionUsageError(d, "price-tier-fields", priceTierFieldsAllowed, err)
 			}
 			if shared.FlagProvided(fs, "additional-price-tiers-limit") && (*additionalTiersLimit < 1 || *additionalTiersLimit > 50) {
-				return d.UsageError("--additional-price-tiers-limit must be between 1 and 50")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--additional-price-tiers-limit must be between 1 and 50"), "Pass an integer between 1 and 50 for --additional-price-tiers-limit."),
+					shared.DiagnosticInvalidInput,
+					"--additional-price-tiers-limit",
+				)
 			}
 			selectedIncludes, err := normalizeOptionalSelection(fs, "include", *include, subscriptionPriceListIncludes)
 			if err != nil {
-				return subscriptionPriceListIncludeError{d.UsageError(err.Error())}
+				return shared.WithDiagnostic(subscriptionPriceListIncludeError{d.UsageError(err.Error())}, shared.DiagnosticInvalidInput, "--include")
 			}
 			if slices.Contains(selectedPriceFields, "territory") || len(selectedTerritoryFields) != 0 {
 				selectedIncludes = appendIncludeForFields(selectedIncludes, []string{"territory"}, "territory")

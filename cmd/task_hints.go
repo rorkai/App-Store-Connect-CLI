@@ -60,6 +60,19 @@ var unknownChildTaskHints = map[string][]taskHint{
 		{task: "list versions", command: "asc iap versions list --iap-id IAP_ID"},
 		{task: "pricing summary", command: "asc iap pricing summary --app APP_ID"},
 	},
+	"asc localizations": {
+		{task: "list version localizations", command: "asc localizations list --version VERSION_ID"},
+		{task: "list app-info localizations", command: "asc localizations list --app APP_ID --type app-info"},
+		{task: "view a localization", command: "asc localizations view --id LOCALIZATION_ID"},
+		{task: "update a localization", command: "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
+		{task: "list screenshot sets", command: "asc localizations screenshot-sets list --localization-id LOCALIZATION_ID"},
+	},
+	"asc pricing schedule": {
+		{task: "view price schedule", command: "asc pricing schedule view --app APP_ID"},
+		{task: "create price schedule", command: "asc pricing schedule create --app APP_ID --price-point PRICE_POINT_ID --base-territory US"},
+		{task: "list manual prices", command: "asc pricing schedule manual-prices --schedule SCHEDULE_ID --resolved"},
+		{task: "list automatic prices", command: "asc pricing schedule automatic-prices --schedule SCHEDULE_ID --resolved"},
+	},
 	"asc review": {
 		{task: "review status", command: "asc review status --app APP_ID"},
 		{task: "explain blockers", command: "asc review doctor --app APP_ID"},
@@ -68,6 +81,12 @@ var unknownChildTaskHints = map[string][]taskHint{
 			command: "asc review submit --app APP_ID --version VERSION --build-id BUILD_ID --confirm",
 		},
 		{task: "past submissions", command: "asc review history --app APP_ID"},
+	},
+	"asc screenshots": {
+		{task: "list screenshots", command: "asc screenshots list --app APP_ID --version VERSION"},
+		{task: "upload screenshots", command: "asc screenshots upload --version-localization VERSION_LOCALIZATION_ID --path DIR --device-type IPHONE_65"},
+		{task: "list screenshot sizes", command: "asc screenshots sizes"},
+		{task: "delete a screenshot", command: "asc screenshots delete --id SCREENSHOT_ID --confirm"},
 	},
 	"asc subscriptions": {
 		{task: "list groups", command: "asc subscriptions groups list --app APP_ID"},

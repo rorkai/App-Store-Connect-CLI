@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -242,6 +243,85 @@ func TestRunScreenshotsUploadLocalizationNotFoundRecovery(t *testing.T) {
 						t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestRunPerformanceDiagnosticsExistingBuildClearsBuildIDParameter(t *testing.T) {
+	const existingBuildHint = "The build exists but has no diagnostic data. Apple reports diagnostics only for App Store builds after a few days of significant usage."
+	for _, jsonMode := range []bool{false, true} {
+		modeName := "text"
+		if jsonMode {
+			modeName = "json"
+		}
+		t.Run(modeName, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.URL.Path {
+				case "/v1/builds/build-existing/diagnosticSignatures":
+					w.WriteHeader(http.StatusNotFound)
+					fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"No diagnostic signatures."}]}`)
+				case "/v1/builds/build-existing":
+					w.WriteHeader(http.StatusOK)
+					fmt.Fprint(w, `{"data":{"type":"builds","id":"build-existing","attributes":{"version":"1"}}}`)
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+
+			client := newHTTPStatusTestClient(t, server.URL)
+			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+			var gotExitCode int
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+				gotExitCode = exitCode
+				gotContext = eventContext
+			}
+
+			args := []string{}
+			if jsonMode {
+				args = append(args, "--error-format=json")
+			}
+			args = append(args, "performance", "diagnostics", "list", "--build-id", "build-existing")
+
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(args, "7.9.0"); code != ExitNotFound {
+					t.Errorf("Run() exit code = %d, want %d", code, ExitNotFound)
+				}
+			})
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			if gotExitCode != ExitNotFound ||
+				gotContext.OutcomeKind != telemetry.OutcomeNotFound ||
+				gotContext.HTTPStatus != http.StatusNotFound ||
+				gotContext.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
+				gotContext.FailureParameter != "" {
+				t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
+			}
+			if !jsonMode {
+				if !strings.Contains(stderr, `Build "build-existing" exists, but App Store Connect has no diagnostic data`) {
+					t.Fatalf("stderr = %q, missing existing-build hint", stderr)
+				}
+				return
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON stderr %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" || envelope.Error.Hint != existingBuildHint || strings.Contains(stderr, "build-existing") {
+				t.Fatalf("unexpected JSON error %+v stderr=%q", envelope.Error, stderr)
 			}
 		})
 	}
