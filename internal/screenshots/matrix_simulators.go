@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-var ErrXcrunNotFound = errors.New("simulator inventory could not be read; install Xcode and add xcrun to PATH")
+var (
+	ErrXcrunNotFound             = errors.New("simulator inventory could not be read; install Xcode and add xcrun to PATH")
+	errInvalidSimulatorInventory = errors.New("simulator inventory was invalid")
+)
 
 type matrixSimulatorDevice struct {
 	UDID                 string `json:"udid"`
@@ -54,12 +57,20 @@ func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.D
 	var inventory struct {
 		Devices map[string][]matrixSimulatorDevice `json:"devices"`
 	}
-	if err := json.Unmarshal(out, &inventory); err != nil {
-		return nil, errors.New("simulator inventory was invalid")
+	if err := json.Unmarshal(out, &inventory); err != nil || inventory.Devices == nil {
+		return nil, errInvalidSimulatorInventory
 	}
 	devices := make([]matrixSimulatorDevice, 0)
 	for _, runtimeDevices := range inventory.Devices {
-		devices = append(devices, runtimeDevices...)
+		if runtimeDevices == nil {
+			return nil, errInvalidSimulatorInventory
+		}
+		for _, device := range runtimeDevices {
+			if strings.TrimSpace(device.UDID) == "" {
+				return nil, errInvalidSimulatorInventory
+			}
+			devices = append(devices, device)
+		}
 	}
 	return devices, nil
 }
