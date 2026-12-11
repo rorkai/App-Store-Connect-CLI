@@ -176,6 +176,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
+		"images": {
+			"asc iap versions list --iap-id IAP_ID",
+			"asc iap versions images list --version-id VERSION_ID",
+			"asc iap versions images create --version-id VERSION_ID --file FILE_PATH",
+		},
 		"localization": {
 			"asc iap versions list --iap-id IAP_ID",
 			"asc iap versions localizations list --version-id VERSION_ID",
@@ -263,6 +268,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"add": {
 			"asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD",
 		},
+		"images": {
+			"asc subscriptions versions list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions versions images list --version-id VERSION_ID",
+			"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH",
+		},
 	},
 	"asc subscriptions groups": {
 		"add":          {"asc subscriptions groups create --app APP_ID --reference-name NAME", "asc subscriptions groups list --app APP_ID"},
@@ -342,7 +352,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"status":        {"asc versions list --app APP_ID", "asc review status --app APP_ID"},
 		"validate":      {"asc validate --app APP_ID --version VERSION --platform IOS", "asc validate --app APP_ID --version-id VERSION_ID"},
 		"get-build":     {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
-		"build":         {"asc versions view --version-id VERSION_ID --include-build", "asc builds info --build-id BUILD_ID"},
+		"build":         {"asc versions view --version-id VERSION_ID --include-build", "asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID"},
 		"relationships": {"asc versions links --version-id VERSION_ID --type RELATIONSHIP"},
 	},
 	"asc web": {
