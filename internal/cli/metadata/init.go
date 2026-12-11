@@ -173,10 +173,18 @@ func BuildInitWritePlans(rootDir, locale, version string) ([]WritePlan, error) {
 	return plans, nil
 }
 
+const metadataInitExistingTargetsHint = "Target metadata files already exist under --dir. Pass --force to overwrite them, edit the existing files, or pull live metadata into a separate directory with asc metadata pull --app APP_ID --version VERSION --dir DIR."
+
 func ensureNoExistingInitTargets(d *shared.Deps, plans []WritePlan) error {
 	for _, plan := range plans {
 		if _, err := os.Lstat(plan.Path); err == nil {
-			return d.UsageErrorf("refusing to overwrite existing file %s (use --force)", plan.Path)
+			usageErr := d.UsageErrorf("refusing to overwrite existing file %s (use --force)", plan.Path)
+			writeMetadataHint(d, metadataInitExistingTargetsHint)
+			return shared.WithDiagnostic(
+				shared.WithJSONRecoveryHint(usageErr, metadataInitExistingTargetsHint),
+				shared.DiagnosticStateNotReady,
+				"",
+			)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("metadata init: failed to inspect %s: %w", plan.Path, err)
 		}

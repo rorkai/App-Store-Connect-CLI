@@ -20,14 +20,16 @@ func TestRunSubscriptionPriceListJSONRecovery(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		flags     []string
+		wantType  string
 		wantHints []string
 	}{
-		{"unknown include", []string{"--include", "private-fixture-value"}, includeHints},
-		{"empty include", []string{"--include", ""}, includeHints},
-		{"include with resolved", []string{"--include", "territory", "--resolved"}, []string{"Keep --resolved", "omit --include", "omit --resolved"}},
-		{"price point with resolved", []string{"--price-point-id", "private-fixture-value", "--resolved"}, []string{"Keep --resolved", "omit --price-point-id", "omit --resolved"}},
-		{"next with resolved", []string{"--next", "https://api.appstoreconnect.apple.com/v1/subscriptions/123456789/prices?cursor=private-fixture-value", "--resolved"}, []string{"Keep --resolved", "omit --next", "omit --resolved"}},
-		{"invalid fields", []string{"--fields", "private-fixture-value"}, []string{"Check the command's --help"}},
+		{"unknown include", []string{"--include", "private-fixture-value"}, "invalid_input", includeHints},
+		{"empty include", []string{"--include", ""}, "invalid_input", includeHints},
+		{"include with resolved", []string{"--include", "territory", "--resolved"}, "conflicting_input", []string{"Keep --resolved", "current price, proceeds, and currency", "omit --include", "omit --resolved"}},
+		{"price point with resolved", []string{"--price-point-id", "private-fixture-value", "--resolved"}, "conflicting_input", []string{"Keep --resolved", "current price, proceeds, and currency", "omit --price-point-id", "omit --resolved"}},
+		{"next with resolved", []string{"--next", "https://api.appstoreconnect.apple.com/v1/subscriptions/123456789/prices?cursor=private-fixture-value", "--resolved"}, "conflicting_input", []string{"Keep --resolved", "current price, proceeds, and currency", "omit --next", "omit --resolved"}},
+		{"invalid fields", []string{"--fields", "private-fixture-value"}, "invalid_input", []string{"--fields", "startDate", "subscriptionPricePoint"}},
+		{"invalid price point fields", []string{"--price-point-fields", "private-fixture-value"}, "invalid_input", []string{"--price-point-fields", "customerPrice", "proceeds", "proceedsYear2", "territory"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := shared.DefaultDeps()
@@ -48,8 +50,8 @@ func TestRunSubscriptionPriceListJSONRecovery(t *testing.T) {
 				t.Fatalf("decode JSON stderr %q: %v", stderr.String(), err)
 			}
 			failure := envelope.Error
-			if failure.Type != "usage_error" || failure.ExitCode != ExitUsage || failure.HTTPStatus != 0 {
-				t.Fatalf("unexpected JSON error %+v", failure)
+			if failure.Type != tt.wantType || failure.ExitCode != ExitUsage || failure.HTTPStatus != 0 {
+				t.Fatalf("unexpected JSON error %+v, want type %q", failure, tt.wantType)
 			}
 			if strings.Contains(stderr.String(), "private-fixture-value") {
 				t.Fatalf("rejected value leaked in JSON stderr: %q", stderr.String())

@@ -326,3 +326,55 @@ func TestConflictHintOnSubscriptionVersionImagesUploadUnmodifiable(t *testing.T)
 		t.Fatalf("stderr = %q, missing %q", stderr, want)
 	}
 }
+
+func TestConflictHintOnGameCenterAchievementImagesUploadExists(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	imagePath := filepath.Join(t.TempDir(), "badge.png")
+	file, err := os.Create(imagePath)
+	if err != nil {
+		t.Fatalf("create image file: %v", err)
+	}
+	if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		_ = file.Close()
+		t.Fatalf("encode png: %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("close image file: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		postPath string
+		args     []string
+		wantHint string
+	}{
+		{
+			name:     "v1",
+			postPath: "/v1/gameCenterAchievementImages",
+			args:     []string{"game-center", "achievements", "images", "upload", "--localization-id", "loc-1", "--file", imagePath},
+			wantHint: "asc game-center achievements localizations image view --id LOC_ID",
+		},
+		{
+			name:     "v2",
+			postPath: "/v2/gameCenterAchievementImages",
+			args:     []string{"game-center", "achievements", "v2", "images", "upload", "--localization-id", "loc-1", "--file", imagePath},
+			wantHint: "asc game-center achievements v2 images view --localization-id LOC_ID",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.POST(tc.postPath),
+				asctest.JSON(http.StatusConflict, `{"errors":[{"status":"409","code":"ENTITY_ERROR.IMAGE_ALREADY_EXISTS","title":"Image already exists","detail":"Apple conflict detail."}]}`))
+
+			_, stderr, code := runWithDeps(t, stubClient(t, reg), tc.args...)
+			if code != cmd.ExitConflict {
+				t.Fatalf("exit code = %d, want %d (stderr=%q)", code, cmd.ExitConflict, stderr)
+			}
+			if !strings.Contains(stderr, "Hint:") || !strings.Contains(stderr, tc.wantHint) {
+				t.Fatalf("stderr = %q, missing %q", stderr, tc.wantHint)
+			}
+		})
+	}
+}

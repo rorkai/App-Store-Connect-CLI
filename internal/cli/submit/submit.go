@@ -3,7 +3,6 @@ package submit
 import (
 	"context"
 	"flag"
-	"fmt"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -39,11 +38,15 @@ Submit an existing version and build:
 			if len(args) > 0 {
 				switch strings.TrimSpace(args[0]) {
 				case "create":
-					fmt.Fprintln(d.IO.ErrOut, "Error: `asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path.")
-					return flag.ErrHelp
+					return shared.WithJSONRecoveryHint(
+						d.UsageError("`asc submit create` was removed. Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path."),
+						"Use `asc review submit` for already-uploaded builds, or `asc publish appstore --submit` for the full shipping path.",
+					)
 				case "preflight":
-					fmt.Fprintln(d.IO.ErrOut, "Error: `asc submit preflight` was removed. Use `asc validate` instead.")
-					return flag.ErrHelp
+					return shared.WithJSONRecoveryHint(
+						d.UsageError("`asc submit preflight` was removed. Use `asc validate` instead."),
+						"Use `asc validate` instead.",
+					)
 				}
 			}
 			return flag.ErrHelp

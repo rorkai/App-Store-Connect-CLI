@@ -245,18 +245,22 @@ var conflictNextSteps = map[string]string{
 	"asc analytics request":         "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
 	"asc users invite":              "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
-	"asc video-previews set-poster-frame":      "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
-	"asc iap review-screenshots create":        iapReviewScreenshotCreateConflictHint,
-	"asc subscriptions versions images upload": "Check the subscription version's state with `asc subscriptions versions view --id VERSION_ID` and existing images with `asc subscriptions versions images list --version-id VERSION_ID`.",
+	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
+	"asc iap review-screenshots create":             iapReviewScreenshotCreateConflictHint,
+	"asc subscriptions versions images upload":      "Check the subscription version's state with `asc subscriptions versions view --id VERSION_ID` and existing images with `asc subscriptions versions images list --version-id VERSION_ID`.",
+	"asc game-center achievements images upload":    gameCenterAchievementImageExistsConflictHint,
+	"asc game-center achievements v2 images upload": gameCenterAchievementV2ImageExistsConflictHint,
 }
 
 // nameTakenCode is Apple's 409 code for an app name that an app on another
 // developer account already uses.
 const (
-	nameTakenCode                         = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
-	nameTakenNextStep                     = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
-	metadataNameTakenNextStep             = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
-	iapReviewScreenshotCreateConflictHint = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
+	nameTakenCode                                  = "ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT"
+	nameTakenNextStep                              = "Another developer's app already uses this name, so App Store Connect kept the current one. Retry with a different --name."
+	metadataNameTakenNextStep                      = "Another developer's app already uses this name, so App Store Connect kept the current one. Change the app-info `name` in app-info/<locale>.json under --dir and retry."
+	iapReviewScreenshotCreateConflictHint          = "An in-app purchase can have only one review screenshot and only accepts uploads in an editable state. Inspect any existing screenshot with `asc iap review-screenshots view --iap-id IAP_ID`, delete it with `asc iap review-screenshots delete --screenshot-id SCREENSHOT_ID --confirm` if replacing it, or check the in-app purchase state with `asc iap view --iap-id IAP_ID`."
+	gameCenterAchievementImageExistsConflictHint   = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements localizations image view --id LOC_ID`, delete it with `asc game-center achievements images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
+	gameCenterAchievementV2ImageExistsConflictHint = "Each Game Center achievement localization can have only one image. Inspect the existing image with `asc game-center achievements v2 images view --localization-id LOC_ID`, delete it with `asc game-center achievements v2 images delete --id IMAGE_ID --confirm` if replacing it, then retry the upload."
 )
 
 // Apple's 409 codes for an in-app purchase or subscription version that has
@@ -280,6 +284,12 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc metadata apply":       {nameTakenCode: metadataNameTakenNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
+	},
+	"asc game-center achievements images upload": {
+		"ENTITY_ERROR.IMAGE_ALREADY_EXISTS": gameCenterAchievementImageExistsConflictHint,
+	},
+	"asc game-center achievements v2 images upload": {
+		"ENTITY_ERROR.IMAGE_ALREADY_EXISTS": gameCenterAchievementV2ImageExistsConflictHint,
 	},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",

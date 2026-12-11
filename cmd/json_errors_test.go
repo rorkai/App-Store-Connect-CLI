@@ -382,3 +382,84 @@ func TestJSONScopedRecoveryRetainsBearerRenewal(t *testing.T) {
 		t.Fatalf("JSON error lost retry or renewal guidance: %s", stderr.String())
 	}
 }
+
+func TestRunLegacyRemovedCommandsPreserveJSONRecoveryHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		wantHint string
+	}{
+		{"apps create", []string{"apps", "create"}, "asc web apps create"},
+		{"review items-get", []string{"review", "items-get"}, "asc review items list --submission SUBMISSION_ID"},
+		{"review items view", []string{"review", "items", "view"}, "asc review items list --submission SUBMISSION_ID"},
+		{"submit create", []string{"submit", "create"}, "asc review submit"},
+		{"submit preflight", []string{"submit", "preflight"}, "asc validate"},
+		{"ads v5 campaigns list", []string{"ads", "v5", "campaigns", "list"}, "asc ads campaigns find"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := shared.DefaultDeps()
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			args := append([]string{"--error-format=json"}, tc.args...)
+			if got := RunWithDeps(args, "test-version", d); got != ExitUsage {
+				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("unexpected stdout: %q", stdout.String())
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v, got %q", err, stderr.String())
+			}
+			if envelope.Error.Type != "unknown_command" || !strings.Contains(envelope.Error.Hint, tc.wantHint) {
+				t.Fatalf("unexpected envelope %+v, want hint containing %q", envelope.Error, tc.wantHint)
+			}
+		})
+	}
+}
+
+func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	dir := filepath.Join(t.TempDir(), "secret-metadata-dir")
+	appInfoDir := filepath.Join(dir, "app-info")
+	if err := os.MkdirAll(appInfoDir, 0o755); err != nil {
+		t.Fatalf("mkdir app-info: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(appInfoDir, "en-US.json"), []byte(`{"name":"App"}`), 0o644); err != nil {
+		t.Fatalf("write existing file: %v", err)
+	}
+
+	d := shared.DefaultDeps()
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+	if got := RunWithDeps([]string{"--error-format=json", "metadata", "init", "--dir", dir, "--locale", "en-US"}, "test-version", d); got != ExitUsage {
+		t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("unexpected stdout: %q", stdout.String())
+	}
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode JSON error: %v, got %q", err, stderr.String())
+	}
+	if envelope.Error.Type != "state_not_ready" || envelope.Error.ExitCode != ExitUsage {
+		t.Fatalf("unexpected error envelope: %+v", envelope.Error)
+	}
+	if !strings.Contains(envelope.Error.Hint, "--force") || !strings.Contains(envelope.Error.Hint, "asc metadata pull") {
+		t.Fatalf("JSON hint missing recovery actions: %q", envelope.Error.Hint)
+	}
+	if strings.Contains(stderr.String(), "secret-metadata-dir") {
+		t.Fatalf("JSON error leaked local path: %q", stderr.String())
+	}
+}

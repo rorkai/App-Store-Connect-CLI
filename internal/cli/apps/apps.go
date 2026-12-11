@@ -100,8 +100,10 @@ Examples:
 			if len(args) > 0 {
 				subcommand := strings.TrimSpace(args[0])
 				if subcommand == "create" {
-					fmt.Fprintln(d.IO.ErrOut, "Error: `asc apps create` was removed. Use `asc web apps create` instead.")
-					return flag.ErrHelp
+					return shared.WithJSONRecoveryHint(
+						d.UsageError("`asc apps create` was removed. Use `asc web apps create` instead."),
+						"Use `asc web apps create` instead.",
+					)
 				}
 				fmt.Fprintf(d.IO.ErrOut, "Error: unknown subcommand %q\n", subcommand)
 				return flag.ErrHelp

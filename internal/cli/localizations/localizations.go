@@ -107,13 +107,25 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				return d.UsageErrorf("localizations list: %v", err)
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageErrorf("localizations list: %v", err), "Pass --type version or --type app-info."),
+					shared.DiagnosticInvalidInput,
+					"--type",
+				)
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				return d.UsageError("--version requires --type version")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
+					shared.DiagnosticConflictingInput,
+					"--version",
+				)
 			}
 			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				return d.UsageError("--app-info requires --type app-info")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--app-info requires --type app-info"), "Pass --type app-info (with --app APP_ID) to list app-info localizations, or omit --app-info to list version localizations."),
+					shared.DiagnosticConflictingInput,
+					"--app-info",
+				)
 			}
 			appInfoFieldsProvided := false
 			includeProvided := false
@@ -134,42 +146,70 @@ Examples:
 				shared.IsAppStoreVersionString(versionValue)
 			if strings.TrimSpace(*next) == "" && appSelector.Value == "" && normalizedType == shared.LocalizationTypeVersion && versionValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --version is required for version localizations (or pass --app to use the app's editable or live version)")
-				return shared.MissingRequiredUsageError("--version")
+				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--version"), "Pass --version VERSION_ID or --app APP_ID to list version localizations.")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && appSelector.Value == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required for app-info localizations")
-				return shared.MissingRequiredUsageError("--app")
+				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), "Pass --app APP_ID (or set ASC_APP_ID) with --type app-info.")
 			}
 			normalizedPlatform := ""
 			if platformProvided {
 				if normalizedType != shared.LocalizationTypeVersion {
-					return d.UsageError("--platform requires --type version")
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), "Pass --type version with --platform, or omit --platform for --type app-info."),
+						shared.DiagnosticConflictingInput,
+						"--platform",
+					)
 				}
 				if versionValue != "" && !versionIsString {
-					return d.UsageError("--platform only applies when --version is omitted or is a version string with --app")
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError("--platform only applies when --version is omitted or is a version string with --app"), "Omit --platform when passing a version ID, or pass --app APP_ID with an optional version string and --platform."),
+						shared.DiagnosticConflictingInput,
+						"--platform",
+					)
 				}
 				// A links.next cursor already points at one version's page, so
 				// there is no default version left to select.
 				if strings.TrimSpace(*next) != "" {
-					return d.UsageError("--platform cannot be combined with --next")
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError("--platform cannot be combined with --next"), "Omit --platform when paginating with --next."),
+						shared.DiagnosticConflictingInput,
+						"--platform",
+					)
 				}
 				value, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return d.UsageError(err.Error())
+					return shared.WithDiagnostic(
+						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass IOS, MAC_OS, TV_OS, or VISION_OS for --platform."),
+						shared.DiagnosticInvalidInput,
+						"--platform",
+					)
 				}
 				normalizedPlatform = value
 			}
 			if strings.TrimSpace(*next) != "" && appInfoFieldsProvided {
-				return d.UsageError("--next cannot be combined with --app-info-fields")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--next cannot be combined with --app-info-fields"), "Omit --app-info-fields when paginating with --next."),
+					shared.DiagnosticConflictingInput,
+					"--app-info-fields",
+				)
 			}
 			// A links.next cursor already carries the query it was created with,
 			// so honoring --include here would silently drop the requested
 			// relationships instead of changing the request.
 			if strings.TrimSpace(*next) != "" && includeProvided {
-				return d.UsageError("--next cannot be combined with --include")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--next cannot be combined with --include"), "Omit --include when paginating with --next."),
+					shared.DiagnosticConflictingInput,
+					"--include",
+				)
 			}
 			if includeProvided && normalizedType != shared.LocalizationTypeVersion {
-				return d.UsageError("--include requires --type version")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--include requires --type version"), "Pass --type version with --include, or omit --include for --type app-info."),
+					shared.DiagnosticConflictingInput,
+					"--include",
+				)
 			}
 			includeValues, placementsLimit, err := include.ResolveWith(d)
 			if err != nil {
@@ -179,15 +219,20 @@ Examples:
 			if err != nil {
 				return err
 			}
+			appInfoFieldsHint := "Pass a comma-separated --app-info-fields list from: " + strings.Join(shared.AppInfoSparseFields, ", ") + "."
 			appInfoFieldValues, err := shared.NormalizeSelection(*appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 			if err != nil {
-				return d.UsageError(err.Error())
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
 			}
 			if appInfoFieldsProvided && len(appInfoFieldValues) == 0 {
-				return d.UsageError("--app-info-fields must not be empty")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--app-info-fields must not be empty"), appInfoFieldsHint), shared.DiagnosticInvalidInput, "--app-info-fields")
 			}
 			if appInfoFieldsProvided && normalizedType != shared.LocalizationTypeAppInfo {
-				return d.UsageError("--app-info-fields requires --type app-info")
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--app-info-fields requires --type app-info"), "Pass --type app-info (with --app APP_ID) when using --app-info-fields, or omit --app-info-fields for version localizations."),
+					shared.DiagnosticConflictingInput,
+					"--app-info-fields",
+				)
 			}
 
 			locales := shared.SplitCSV(*locale)

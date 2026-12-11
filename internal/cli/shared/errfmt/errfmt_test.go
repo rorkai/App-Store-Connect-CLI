@@ -351,6 +351,18 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.SUBSCRIPTION_VERSION_UNMODIFIABLE","title":"Version unmodifiable","detail":"Apple conflict detail."}]}`,
 			wantSubstr:  []string{"Hint:", "asc subscriptions versions view --id VERSION_ID", "asc subscriptions versions create --subscription-id SUBSCRIPTION_ID"},
 		},
+		{
+			name:        "game-center achievements images upload exists",
+			commandPath: "asc game-center achievements images upload",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.IMAGE_ALREADY_EXISTS","title":"Image already exists","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc game-center achievements localizations image view --id LOC_ID", "asc game-center achievements images delete --id IMAGE_ID --confirm"},
+		},
+		{
+			name:        "game-center achievements v2 images upload exists",
+			commandPath: "asc game-center achievements v2 images upload",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.IMAGE_ALREADY_EXISTS","title":"Image already exists","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc game-center achievements v2 images view --localization-id LOC_ID", "asc game-center achievements v2 images delete --id IMAGE_ID --confirm"},
+		},
 	}
 
 	for _, test := range tests {

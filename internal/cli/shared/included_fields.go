@@ -127,7 +127,7 @@ func BindIncludedFieldFlagsExcept(fs *flag.FlagSet, relationships map[string]str
 		fields := slices.DeleteFunc(slices.Clone(includedResources[resourceType].fields), func(value string) bool {
 			return slices.Contains(rejected[resourceType], value)
 		})
-		usage := "fields[" + resourceType + "], comma-separated (requires --include " + strings.Join(includes[resourceType], " or ") + ")"
+		usage := "fields[" + resourceType + "], comma-separated: " + strings.Join(fields, ", ") + " (requires --include " + strings.Join(includes[resourceType], " or ") + ")"
 		bound.flags = append(bound.flags, includedFieldFlag{
 			name:         name,
 			resourceType: resourceType,
@@ -168,15 +168,18 @@ func (f *IncludedFieldFlags) resolveTo(stderr io.Writer, command, next string, i
 			continue
 		}
 		flagName := "--" + field.name
+		allowedHint := "Pass a comma-separated " + flagName + " list from: " + strings.Join(field.fields, ", ") + "."
 		values, err := NormalizeSelection(*field.value, field.fields, flagName)
 		if err != nil {
-			return nil, WithDiagnostic(usageErrorfTo(stderr, "%s: %v", command, err), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %v", command, err), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if len(values) == 0 {
-			return nil, WithDiagnostic(usageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), DiagnosticInvalidInput, flagName)
+			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s must not be empty", command, flagName), allowedHint), DiagnosticInvalidInput, flagName)
 		}
 		if !slices.ContainsFunc(field.includes, func(include string) bool { return HasInclude(includes, include) }) {
-			return nil, WithDiagnostic(usageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, strings.Join(field.includes, " or ")), DiagnosticInvalidInput, flagName)
+			includeChoice := strings.Join(field.includes, " or ")
+			includeHint := "Pass --include " + includeChoice + " with " + flagName + ", or omit " + flagName + "."
+			return nil, WithDiagnostic(WithJSONRecoveryHint(usageErrorfTo(stderr, "%s: %s requires --include %s", command, flagName, includeChoice), includeHint), DiagnosticConflictingInput, flagName)
 		}
 		resolved[field.resourceType] = values
 	}

@@ -313,6 +313,31 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc localizations list --app APP_ID --type app-info"},
 		},
 		{
+			args:  []string{"apps", "age-rating"},
+			group: "asc apps",
+			want:  []string{"asc age-rating view --app APP_ID"},
+		},
+		{
+			args:  []string{"versions", "details"},
+			group: "asc versions",
+			want:  []string{"asc versions view --version-id VERSION_ID"},
+		},
+		{
+			args:  []string{"localizations", "version"},
+			group: "asc localizations",
+			want:  []string{"asc localizations list --version VERSION_ID", "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
+		},
+		{
+			args:  []string{"localizations", "screenshots"},
+			group: "asc localizations",
+			want:  []string{"asc localizations screenshot-sets list --localization-id LOCALIZATION_ID", "asc screenshots list --version-localization VERSION_LOCALIZATION_ID"},
+		},
+		{
+			args:  []string{"localizations", "delete"},
+			group: "asc localizations",
+			want:  []string{"asc localizations screenshot-sets delete --id SCREENSHOT_SET_ID --confirm", "asc localizations search-keywords delete --localization-id LOCALIZATION_ID --keywords KEYWORDS --confirm"},
+		},
+		{
 			args:  []string{"apps", "privacy"},
 			group: "asc apps",
 			want:  []string{"asc web privacy pull --app APP_ID"},
