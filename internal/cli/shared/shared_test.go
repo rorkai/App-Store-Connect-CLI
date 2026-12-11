@@ -2011,16 +2011,19 @@ func TestResolveCredentials_IncompleteEnvNamesMissingVariables(t *testing.T) {
 	getCredentialsWithSourceFn = func(string) (*config.Config, string, error) { return nil, "", config.ErrNotFound }
 	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
 
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+
 	tests := []struct {
-		name, keyPath string
-		want          string
+		name, keyID, keyPath string
+		want                 string
 	}{
-		{"issuer ID missing", keyPath, "environment credentials are incomplete: set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key)"},
-		{"issuer ID and key missing", "", "set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and one of ASC_PRIVATE_KEY_PATH, ASC_PRIVATE_KEY, ASC_PRIVATE_KEY_B64"},
+		{"issuer ID missing", "ENVKEY", keyPath, "environment credentials are incomplete: set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key)"},
+		{"issuer ID and key missing", "ENVKEY", "", "set ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and one of ASC_PRIVATE_KEY_PATH, ASC_PRIVATE_KEY, ASC_PRIVATE_KEY_B64"},
+		{"nothing configured", "", "", "missing authentication. Run 'asc auth login'"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv("ASC_KEY_ID", "ENVKEY")
+			t.Setenv("ASC_KEY_ID", test.keyID)
 			t.Setenv("ASC_ISSUER_ID", "")
 			t.Setenv("ASC_PRIVATE_KEY_PATH", test.keyPath)
 

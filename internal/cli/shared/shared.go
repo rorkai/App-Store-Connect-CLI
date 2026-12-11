@@ -607,10 +607,7 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		if err := incompleteEnvCredentialsError(actualKeyID, actualIssuerID, actualKeyPath+actualKeyPEM, actualKeyType); err != nil {
 			return resolvedCredentials{}, err
 		}
-		if path, err := config.Path(); err == nil {
-			return resolvedCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
-		}
-		return resolvedCredentials{}, missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
+		return resolvedCredentials{}, noCredentialsError()
 	}
 	if config.IsIndividualCredentialKeyType(actualKeyType) {
 		actualIssuerID = ""
@@ -698,10 +695,16 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}, nil
 	}
 
-	if path, pathErr := config.Path(); pathErr == nil {
-		return ResolvedAuthCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
+	return ResolvedAuthCredentials{}, noCredentialsError()
+}
+
+// noCredentialsError reports that no stored or environment credentials are
+// configured, naming the config file the caller can create.
+func noCredentialsError() error {
+	if path, err := config.Path(); err == nil {
+		return unusableCredentialsError(fmt.Errorf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path), DiagnosticRequiredInputMissing)
 	}
-	return ResolvedAuthCredentials{}, missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
+	return unusableCredentialsError(errors.New("missing authentication. Run 'asc auth login' or 'asc auth init'"), DiagnosticRequiredInputMissing)
 }
 
 func resolveCompleteEnvCredentialMetadata() (ResolvedAuthCredentials, bool) {
