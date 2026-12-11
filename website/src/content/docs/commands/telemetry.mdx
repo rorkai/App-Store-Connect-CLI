@@ -221,13 +221,26 @@ which records its own request as before, a run that succeeds, or fails without
 one of those requests, sends `api_method`, `api_path_template`, and
 `api_error_code` as `null`.
 
+Only `asc asset-library videos upload` and `asc video-previews upload` use the
+two video fields introduced in schema v7. Both are `null` on other commands.
+
+- `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
+  or `processing`. It is `null` on success or when no upload step failed.
+- `upload_size_bucket` gives the size range of the video that failed or of
+  a single successful upload. It is `null` for successful batches, failures
+  outside those steps, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
+  `50mb_100mb`, `100mb_250mb`, and `gte_250mb`. Each boundary is in MiB and
+  belongs to the larger range.
+
+These fields never include file names, exact byte counts, video content,
+checksums, upload URLs, tokens, or asset IDs.
+
 Schema v8 adds `first_run`, which is `true` only on the first event from a new
 local installation: one with no telemetry state from an earlier `asc`. It lets
 new installations be counted without any identifier. It is `false` on every
 other event, including the first event after upgrading from an earlier version
 and every event from CI, ephemeral runtimes, and Rork sandboxes. Schema v8 also
-carries the schema v7 fields `upload_phase` and `upload_size_bucket`, which
-`asc` sends as `null`.
+carries both video fields introduced in schema v7.
 
 Schema v9 adds three booleans, computed from the local activity file above and
 `false` on every event from CI, ephemeral runtimes, and Rork sandboxes:
