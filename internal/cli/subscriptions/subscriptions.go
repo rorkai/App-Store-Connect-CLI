@@ -996,7 +996,7 @@ Examples:
 			selectedTerritories, err := normalizeOptionalTerritoryFilter(fs, *territory)
 			if err != nil {
 				return shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated 3-letter ISO 3166-1 alpha-3 territory codes or country names for --territory."),
+					shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass comma-separated territories for --territory as alpha-2 or alpha-3 codes or exact English country names, such as US, USA, or United States."),
 					shared.DiagnosticInvalidInput,
 					"--territory",
 				)
