@@ -463,3 +463,50 @@ func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
 		t.Fatalf("JSON error leaked local path: %q", stderr.String())
 	}
 }
+
+func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	base := []string{"--error-format=json", "screenshots", "upload", "--path", "./shots", "--device-type", "IPHONE_65"}
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		kind      string
+		wantHints []string
+	}{
+		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
+		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}},
+		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
+		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}},
+		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := shared.DefaultDeps()
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			args := append(append([]string{}, base...), tc.args...)
+			if got := RunWithDeps(args, "test-version", d); got != ExitUsage {
+				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode JSON error: %v, got %q", err, stderr.String())
+			}
+			if envelope.Error.Type != tc.kind {
+				t.Fatalf("type = %q, want %q", envelope.Error.Type, tc.kind)
+			}
+			for _, want := range tc.wantHints {
+				if !strings.Contains(envelope.Error.Hint, want) {
+					t.Fatalf("hint = %q, want it to contain %q", envelope.Error.Hint, want)
+				}
+			}
+			if strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
+				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
+			}
+		})
+	}
+}
