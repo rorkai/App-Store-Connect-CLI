@@ -971,3 +971,67 @@ func TestPublishTestflightExistingBuild404IncludesDiagnosticHintsWithoutExtraRea
 		})
 	}
 }
+
+func TestPublishTestflightInternal404NamesMissingTestFlightRecord(t *testing.T) {
+	tests := []struct {
+		name         string
+		detailStatus int
+		detailBody   string
+		wantHint     string
+		rejectHint   string
+	}{
+		{
+			name:         "build has no buildBetaDetail",
+			detailStatus: http.StatusNotFound,
+			detailBody:   `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'buildBetaDetails' with id 'build-1'"}]}`,
+			wantHint:     "has no TestFlight record",
+			rejectHint:   "still propagating",
+		},
+		{
+			name:         "build has a buildBetaDetail",
+			detailStatus: http.StatusOK,
+			detailBody:   `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"IN_BETA_TESTING"}}}`,
+			wantHint:     "still propagating",
+			rejectHint:   "has no TestFlight record",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			t.Setenv("ASC_APP_ID", "")
+
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/builds/build-1/app"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-internal","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
+			reg.Register(asctest.GET("/v1/betaGroups/group-internal/relationships/builds", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"version":"42","processingState":"VALID"}}}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/preReleaseVersion"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-1","attributes":{"version":"1.2.3","platform":"IOS"}}}`))
+			reg.Register(asctest.POST("/v1/builds/build-1/relationships/betaGroups").JSONBody(`{"data":[{"type":"betaGroups","id":"group-internal"}]}`),
+				asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`))
+			reg.Register(asctest.GET("/v1/builds/build-1/buildBetaDetail"),
+				asctest.JSON(tc.detailStatus, tc.detailBody))
+
+			_, _, runErr := runRootWithDeps(t, stubClient(t, reg), []string{
+				"publish", "testflight",
+				"--app", "123",
+				"--build-id", "build-1",
+				"--group", "group-internal",
+			}...)
+
+			hinted, ok := errors.AsType[*shared.HintedError](runErr)
+			if !ok || !strings.Contains(hinted.Hint, tc.wantHint) || strings.Contains(hinted.Hint, tc.rejectHint) {
+				t.Fatalf("hint = %+v (ok=%v, err=%v), want %q and not %q", hinted, ok, runErr, tc.wantHint, tc.rejectHint)
+			}
+			if got := shared.JSONRecoveryHint(runErr); strings.Contains(got, "no TestFlight record") != (tc.detailStatus == http.StatusNotFound) {
+				t.Fatalf("JSON recovery hint = %q, want it to name a missing TestFlight record only when the read returns 404", got)
+			}
+		})
+	}
+}

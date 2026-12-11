@@ -576,6 +576,9 @@ Examples:
 					Groups:             groupsToAssign,
 					CanSuggestWaitFlag: !uploaded && !*wait,
 					RetriedPropagation: uploaded || *wait,
+					NoTestFlightRecord: !hasExternalGroups &&
+						shared.IsBuildBetaGroupBuildNotFoundError(err, buildResp.Data.ID) &&
+						shared.BuildHasNoTestFlightRecord(requestCtx, client, buildResp.Data.ID),
 				}))
 			}
 			hasProgress = hasProgress || len(addResult.AddedGroupIDs) > 0

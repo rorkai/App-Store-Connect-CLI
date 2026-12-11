@@ -1,11 +1,13 @@
 package shared
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -44,6 +46,18 @@ func IsBuildBetaGroupBuildNotFoundError(err error, buildID string) bool {
 		strings.Contains(detail, "resource of type") &&
 		strings.Contains(detail, "builds") &&
 		containsExactBuildIDToken(detail, trimmedBuildID)
+}
+
+// BuildHasNoTestFlightRecord reports whether App Store Connect answers that
+// the build has no buildBetaDetail. A failed read is unknown and reports false.
+func BuildHasNoTestFlightRecord(ctx context.Context, client *asc.Client, buildID string) bool {
+	diagnosticCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID)
+	if err != nil {
+		return asc.IsNotFound(err)
+	}
+	return detail != nil && strings.TrimSpace(detail.Data.ID) == ""
 }
 
 func containsExactBuildIDToken(detail, buildID string) bool {
