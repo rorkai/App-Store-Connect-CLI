@@ -378,7 +378,7 @@ func buildSelectionContinuationQuery(appID, buildNumber, platform string, preRel
 // carries asc.ErrNotFound so callers exit with the not-found code instead of a
 // generic failure.
 func noBuildFoundForBuildNumber(appID, buildNumber, version, platform string) error {
-	return shared.NewErrorWithCause(
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(shared.NewErrorWithCause(
 		fmt.Errorf(
 			"no build found for app %s with build number %q%s; check --build-number, --version, and --platform, or use --build-id; %s",
 			appID,
@@ -387,8 +387,13 @@ func noBuildFoundForBuildNumber(appID, buildNumber, version, platform string) er
 			shared.BuildsWaitHint(appID, version, buildNumber, platform),
 		),
 		asc.ErrNotFound,
-	)
+	), noBuildForBuildNumberJSONHint), shared.DiagnosticResourceNotFound, "--build-number")
 }
+
+const (
+	noBuildForBuildNumberJSONHint = "No build matched --build-number with the given --platform and --version. --build-number takes the build number (CFBundleVersion), not the marketing version; pass that with --version. List the app's builds with asc builds list --app APP_ID --include preReleaseVersion --output json, or pass --build-id. A just-uploaded build can take several minutes to appear; wait for it with asc builds wait --app APP_ID --build-number BUILD_NUMBER --platform PLATFORM."
+	buildNumberOtherTrainJSONHint = "Builds with this build number exist under a different --version, --platform or processing state. List them with asc builds list --app APP_ID --build-number BUILD_NUMBER --include preReleaseVersion --output json, then retry with their version and platform, or pass a data[].id to --build-id."
+)
 
 // buildNumberMatchesShown caps the builds listed by withBuildNumberMatches.
 const buildNumberMatchesShown = 5
@@ -426,7 +431,7 @@ func withBuildNumberMatches(ctx context.Context, client *asc.Client, appID, buil
 			valueOrDash(train.Version), valueOrDash(string(train.Platform)), valueOrDash(build.Attributes.ProcessingState), build.ID)))
 	}
 	lines = append(lines, "Retry with the listed --version and --platform, or pass the listed --build-id.")
-	return shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound)
+	return shared.WithJSONRecoveryHint(shared.NewErrorWithCause(errors.New(notFound.Error()+"\n"+strings.Join(lines, "\n")), notFound), buildNumberOtherTrainJSONHint)
 }
 
 func valueOrDash(value string) string {

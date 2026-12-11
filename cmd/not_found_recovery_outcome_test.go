@@ -326,3 +326,85 @@ func TestRunPerformanceDiagnosticsExistingBuildClearsBuildIDParameter(t *testing
 		})
 	}
 }
+
+func TestRunBuildsInfoSelectorNotFoundNamesSelector(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          []string
+		wantParameter string
+		wantHint      string
+	}{
+		{
+			name:          "latest without builds",
+			args:          []string{"--app", "123456789", "--latest"},
+			wantParameter: "--app",
+			wantHint:      "asc builds wait --app APP_ID --latest",
+		},
+		{
+			name:          "latest with a version that has no train",
+			args:          []string{"--app", "123456789", "--latest", "--version", "1.2.3", "--platform", "IOS"},
+			wantParameter: "--version",
+			wantHint:      "--version takes the marketing version",
+		},
+		{
+			name:          "build number without a match",
+			args:          []string{"--app", "123456789", "--build-number", "42", "--platform", "IOS"},
+			wantParameter: "--build-number",
+			wantHint:      "--build-number takes the build number (CFBundleVersion)",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method != http.MethodGet || (req.URL.Path != "/v1/builds" && req.URL.Path != "/v1/preReleaseVersions") {
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"data":[],"links":{}}`)
+			}))
+			defer server.Close()
+
+			client := newHTTPStatusTestClient(t, server.URL)
+			t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+			originalEmitTelemetry := emitTelemetry
+			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
+			var gotContext telemetry.EventContext
+			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotContext = eventContext
+			}
+
+			args := append([]string{"--error-format=json", "builds", "info"}, test.args...)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(args, "7.9.0"); code != ExitNotFound {
+					t.Errorf("Run() exit code = %d, want %d", code, ExitNotFound)
+				}
+			})
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			var envelope struct {
+				Error struct {
+					Type string `json:"type"`
+					Hint string `json:"hint"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("stderr = %q: %v", stderr, err)
+			}
+			if envelope.Error.Type != "resource_not_found" ||
+				!strings.Contains(envelope.Error.Hint, test.wantHint) ||
+				!strings.Contains(envelope.Error.Hint, "asc builds list --app APP_ID") {
+				t.Fatalf("error = %+v, want a hint naming %q and asc builds list", envelope.Error, test.wantHint)
+			}
+			if gotContext.OutcomeKind != telemetry.OutcomeNotFound ||
+				gotContext.DiagnosticCode != string(shared.DiagnosticResourceNotFound) ||
+				gotContext.FailureParameter != test.wantParameter {
+				t.Fatalf("telemetry context = %+v, want resource_not_found on %s", gotContext, test.wantParameter)
+			}
+		})
+	}
+}
