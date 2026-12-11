@@ -593,12 +593,18 @@ func screenshotUsageError(d *shared.Deps, message string, code shared.Diagnostic
 	return shared.WithDiagnostic(d.UsageError(message), code, parameter)
 }
 
+const (
+	screenshotUploadAppHint        = "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
+	screenshotMutationAppHint      = "Pass --app with the numeric App Store Connect app ID, set ASC_APP_ID, or configure a default app."
+	screenshotMutationAppValueHint = "Pass the numeric App Store Connect app ID with --app; app names and bundle IDs are not accepted. Find it with asc apps list."
+)
+
 func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error) error {
-	code := shared.DiagnosticInvalidInput
+	code, hint := shared.DiagnosticInvalidInput, screenshotMutationAppValueHint
 	if d.ResolveAppID(appValue) == "" {
-		code = shared.DiagnosticRequiredInputMissing
+		code, hint = shared.DiagnosticRequiredInputMissing, screenshotMutationAppHint
 	}
-	return screenshotUsageError(d, err.Error(), code, "--app")
+	return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), code, "--app"), hint)
 }
 
 func screenshotVersionWithoutLocalizationsError(versionID string) error {
@@ -1087,7 +1093,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, screenshotUsageError(d, "--locale cannot be combined with --version-localization; --version-localization already selects one localization", shared.DiagnosticConflictingInput, "--locale")
 		}
 		if !appModeRequested {
-			return nil, screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app")
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint)
 		}
 		if strings.Contains(localeValue, ",") {
 			return nil, screenshotUsageError(d, "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories", shared.DiagnosticInvalidInput, "--locale")
@@ -1113,7 +1119,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		resolvedAppValue := strings.TrimSpace(appSelector.Value)
 		if resolvedAppValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-			return nil, shared.MissingRequiredUsageError("--app")
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint)
 		}
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
@@ -1143,7 +1149,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	if opts.Replace && !opts.DryRun && !opts.Confirm {
 		fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing screenshots with --replace")
-		return nil, shared.MissingRequiredUsageError("--confirm")
+		return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--confirm"), "--replace deletes screenshots in the target set that are not in --path. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
 	}
 	if opts.Replace {
 		appFlagValue, err = screenshotMutationAppID(d, appFlagValue, "--replace")
@@ -1153,7 +1159,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		ctx = asc.WithNoRedirectReads(ctx)
 	}
 	if opts.Confirm && !opts.Replace {
-		return nil, screenshotUsageError(d, "--confirm only applies to --replace", shared.DiagnosticInvalidInput, "--confirm")
+		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--confirm only applies to --replace", shared.DiagnosticInvalidInput, "--confirm"), "Remove --confirm to append the files, or add --replace to make the set match --path.")
 	}
 	if opts.MaxScreenshots < 0 {
 		return nil, screenshotUsageError(d, "--max-screenshots must be zero or greater", shared.DiagnosticInvalidInput, "--max-screenshots")
