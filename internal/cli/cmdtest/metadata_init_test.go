@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestMetadataInitValidationErrors(t *testing.T) {
@@ -183,14 +185,14 @@ func TestMetadataInitRequiresForceToOverwriteExistingFiles(t *testing.T) {
 		runErr = root.Run(context.Background())
 	})
 
-	if !errors.Is(runErr, flag.ErrHelp) {
-		t.Fatalf("expected ErrHelp, got %v", runErr)
+	if runErr == nil || errors.Is(runErr, flag.ErrHelp) || !shared.IsValidationError(runErr) {
+		t.Fatalf("expected validation error without usage help, got %v", runErr)
 	}
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
+	if !strings.Contains(runErr.Error(), "refusing to overwrite existing file") {
+		t.Fatalf("expected overwrite refusal, got %v", runErr)
 	}
-	if !strings.Contains(stderr, "refusing to overwrite existing file") {
-		t.Fatalf("expected overwrite refusal, got %q", stderr)
+	if stdout != "" || stderr != "" {
+		t.Fatalf("expected empty stdout and stderr, got %q / %q", stdout, stderr)
 	}
 
 	data, err := os.ReadFile(existingPath)

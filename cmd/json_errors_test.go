@@ -441,8 +441,8 @@ func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
 	d := shared.DefaultDeps()
 	var stdout, stderr bytes.Buffer
 	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
-	if got := RunWithDeps([]string{"--error-format=json", "metadata", "init", "--dir", dir, "--locale", "en-US"}, "test-version", d); got != ExitUsage {
-		t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
+	if got := RunWithDeps([]string{"--error-format=json", "metadata", "init", "--dir", dir, "--locale", "en-US"}, "test-version", d); got != ExitError {
+		t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitError, stderr.String())
 	}
 	if stdout.Len() != 0 {
 		t.Fatalf("unexpected stdout: %q", stdout.String())
@@ -453,7 +453,7 @@ func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
 	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
 		t.Fatalf("decode JSON error: %v, got %q", err, stderr.String())
 	}
-	if envelope.Error.Type != "state_not_ready" || envelope.Error.ExitCode != ExitUsage {
+	if envelope.Error.Type != "state_not_ready" || envelope.Error.ExitCode != ExitError || envelope.Error.Message != "The command could not finish." {
 		t.Fatalf("unexpected error envelope: %+v", envelope.Error)
 	}
 	if !strings.Contains(envelope.Error.Hint, "--force") || !strings.Contains(envelope.Error.Hint, "asc metadata pull") {

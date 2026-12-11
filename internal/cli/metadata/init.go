@@ -94,7 +94,7 @@ Examples:
 				return fmt.Errorf("metadata init: %w", err)
 			}
 			if !*force {
-				if err := ensureNoExistingInitTargets(d, plans); err != nil {
+				if err := ensureNoExistingInitTargets(plans); err != nil {
 					return err
 				}
 			}
@@ -175,13 +175,12 @@ func BuildInitWritePlans(rootDir, locale, version string) ([]WritePlan, error) {
 
 const metadataInitExistingTargetsHint = "Target metadata files already exist under --dir. Pass --force to overwrite them, edit the existing files, or pull live metadata into a separate directory with asc metadata pull --app APP_ID --version VERSION --dir DIR."
 
-func ensureNoExistingInitTargets(d *shared.Deps, plans []WritePlan) error {
+func ensureNoExistingInitTargets(plans []WritePlan) error {
 	for _, plan := range plans {
 		if _, err := os.Lstat(plan.Path); err == nil {
-			usageErr := d.UsageErrorf("refusing to overwrite existing file %s (use --force)", plan.Path)
-			writeMetadataHint(d, metadataInitExistingTargetsHint)
+			refusal := shared.NewValidationError(fmt.Errorf("metadata init: refusing to overwrite existing file %s", plan.Path))
 			return shared.WithDiagnostic(
-				shared.WithJSONRecoveryHint(usageErr, metadataInitExistingTargetsHint),
+				shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataInitExistingTargetsHint}, metadataInitExistingTargetsHint),
 				shared.DiagnosticStateNotReady,
 				"",
 			)
