@@ -73,6 +73,26 @@ func TestStoreCredentialsConfigWritesConfigPathOverride(t *testing.T) {
 	}
 }
 
+func TestStoreCredentialsConfigKeepsRelativeKeyAfterChangingDirectory(t *testing.T) {
+	globalPath, _ := isolateConfigStoreHome(t)
+	t.Setenv("ASC_CONFIG_PATH", globalPath)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	const keyFile = "AuthKey.p8"
+	writeECDSAPEM(t, keyFile, 0o600, true)
+	if err := StoreCredentialsConfigWithKeyType("Example", "KEY123", "ISS456", keyFile, config.CredentialKeyTypeTeam); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+	credentials, err := GetCredentials("Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateKeyFile(credentials.PrivateKeyPath); err != nil {
+		t.Fatalf("stored key is unusable outside the login directory: %v", err)
+	}
+}
+
 func TestStoreCredentialsConfigWithoutOverrideKeepsGlobalConfig(t *testing.T) {
 	globalPath, workDir := isolateConfigStoreHome(t)
 	t.Setenv("ASC_CONFIG_PATH", "")

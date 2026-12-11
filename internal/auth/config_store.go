@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/99designs/keyring"
@@ -160,6 +161,12 @@ func storeInConfigAt(name string, payload credentialPayload, configPath string) 
 	}
 	if cfg == nil {
 		cfg = &config.Config{}
+	}
+	if payload.PrivateKeyPath != "" && !filepath.IsAbs(payload.PrivateKeyPath) {
+		payload.PrivateKeyPath, err = filepath.Abs(payload.PrivateKeyPath)
+		if err != nil {
+			return fmt.Errorf("resolve private key path: %w", err)
+		}
 	}
 
 	name = strings.TrimSpace(name)
