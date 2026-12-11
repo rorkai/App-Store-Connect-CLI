@@ -2,9 +2,11 @@
 
 With `--error-format json`, several validation errors that used to report
 `"type": "usage_error"` or `"type": "invalid_input"` now report a more specific
-type. Exit codes and text errors are unchanged except for `asc metadata init`,
-described below. Each listed error now also carries a recovery `hint` in the
-JSON envelope.
+type. Exit codes are unchanged except for `asc metadata init`, described
+below. Each listed error now also carries a recovery `hint` in the JSON
+envelope. In text output, `asc subscriptions pricing prices list --resolved`
+conflicts now print a `Hint:` line, and `--resolved` with `--next` no longer
+prints the full usage page.
 
 | Command | Error | Before | Now |
 | --- | --- | --- | --- |
