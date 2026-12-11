@@ -19,6 +19,10 @@ type BuildBetaGroupNotFoundOptions struct {
 	Groups             []ResolvedBetaGroup
 	CanSuggestWaitFlag bool
 	RetriedPropagation bool
+	// NoTestFlightRecord is set when App Store Connect confirmed that the
+	// build has no buildBetaDetail, so the build-not-found 404 is not
+	// relationship propagation.
+	NoTestFlightRecord bool
 }
 
 // IsBuildBetaGroupBuildNotFoundError reports whether err is an App Store Connect
@@ -93,6 +97,16 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 			targetClause = fmt.Sprintf(" and target beta groups (%s)", groupSummary)
 		}
 		switch {
+		case opts.NoTestFlightRecord:
+			groupsClause := ""
+			if groupSummary != "" {
+				groupsClause = fmt.Sprintf(" (%s)", groupSummary)
+			}
+			hint = fmt.Sprintf(
+				"Build %s%s exists in App Store Connect but has no TestFlight record (buildBetaDetail), so App Store Connect rejects adding it to beta groups%s. Retrying fails the same way until the build appears in TestFlight; check it with `asc builds build-beta-detail view --build-id %q`.",
+				SanitizeTerminal(buildID), stateClause, groupsClause, buildID,
+			)
+			jsonHint = "The build has no TestFlight record (buildBetaDetail), so App Store Connect rejects beta-group assignment. Retrying fails the same way until the build appears in TestFlight; check it with asc builds build-beta-detail view --build-id BUILD_ID."
 		case opts.RetriedPropagation:
 			hint = fmt.Sprintf(
 				"Build %s%s%s already resolved in App Store Connect, and TestFlight beta-group propagation did not finish within the retry window. Wait and check `asc builds info --build-id %q` before retrying.",
