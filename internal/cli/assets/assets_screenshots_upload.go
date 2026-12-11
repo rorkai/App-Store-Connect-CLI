@@ -444,11 +444,20 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 			continue
 		}
 		deliveryState := settled[index].Attributes.AssetDeliveryState
-		if deliveryState == nil || !strings.EqualFold(strings.TrimSpace(deliveryState.State), "COMPLETE") {
+		if deliveryState == nil {
+			continue
+		}
+		state := strings.ToUpper(strings.TrimSpace(deliveryState.State))
+		if state != "COMPLETE" && state != "UPLOAD_COMPLETE" {
 			continue
 		}
 		if strings.TrimSpace(settled[index].ID) == "" {
 			return nil, fmt.Errorf("cannot settle screenshot checksum: existing screenshot is missing its asset ID")
+		}
+		if state == "UPLOAD_COMPLETE" && screenshotNoWaitFromContext(ctx) {
+			const hint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+			err := shared.NewValidationError(fmt.Errorf("screenshot %q is still processing without a checksum. %s", settled[index].ID, hint))
+			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticStateNotReady, "")
 		}
 		indices = append(indices, index)
 	}
