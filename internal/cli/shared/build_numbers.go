@@ -388,8 +388,18 @@ func noPreReleaseVersionFound(appID, version, platform string) error {
 	default:
 		message = fmt.Sprintf("no pre-release version found for platform %s; check --platform; %s", platform, waitHint)
 	}
-	return NewErrorWithCause(errors.New(message), asc.ErrNotFound)
+	parameter := "--platform"
+	if version != "" {
+		parameter = "--version"
+	}
+	return WithDiagnostic(
+		WithJSONRecoveryHint(NewErrorWithCause(errors.New(message), asc.ErrNotFound), noPreReleaseVersionJSONHint),
+		DiagnosticResourceNotFound,
+		parameter,
+	)
 }
+
+const noPreReleaseVersionJSONHint = "No build version matched --version and --platform. --version takes the marketing version (CFBundleShortVersionString), not the build number. List the app's builds with their versions and platforms with asc builds list --app APP_ID --include preReleaseVersion --output json. A just-uploaded build can take several minutes to appear; wait for it with asc builds wait --app APP_ID --latest --version VERSION --platform PLATFORM."
 
 // noLatestBuildFound reports that no build matched the latest-build selection
 // filters. The error carries asc.ErrNotFound so the CLI exits with the
@@ -398,12 +408,12 @@ func noLatestBuildFound(appID string, opts LatestBuildSelectionOptions) error {
 	waitHint := BuildsWaitHint(appID, opts.Version, "", opts.Platform)
 	filters := describeLatestBuildSelectionFilters(opts)
 	if len(filters) == 0 {
-		return NewErrorWithCause(
+		return WithDiagnostic(WithJSONRecoveryHint(NewErrorWithCause(
 			fmt.Errorf("no builds found for app %s; check --app; %s", appID, waitHint),
 			asc.ErrNotFound,
-		)
+		), noBuildsForAppJSONHint), DiagnosticResourceNotFound, "--app")
 	}
-	return NewErrorWithCause(
+	return WithDiagnostic(WithJSONRecoveryHint(NewErrorWithCause(
 		fmt.Errorf(
 			"no builds found for app %s matching %s; adjust the filters, or use --build-id; %s",
 			appID,
@@ -411,8 +421,13 @@ func noLatestBuildFound(appID string, opts LatestBuildSelectionOptions) error {
 			waitHint,
 		),
 		asc.ErrNotFound,
-	)
+	), noLatestBuildJSONHint), DiagnosticResourceNotFound, "--latest")
 }
+
+const (
+	noBuildsForAppJSONHint = "No build was found for this app. Check --app, or list builds with asc builds list --app APP_ID --output json. A just-uploaded build can take several minutes to appear; wait for it with asc builds wait --app APP_ID --latest."
+	noLatestBuildJSONHint  = "No build matched the --latest filters. List the app's builds with their versions, platforms and processing states with asc builds list --app APP_ID --include preReleaseVersion --output json, then adjust --version, --platform, --processing-state or --exclude-expired, or pass --build-id. A just-uploaded build can take several minutes to appear; wait for it with asc builds wait --app APP_ID --latest."
+)
 
 // BuildsWaitHint names the builds wait command with the caller's
 // selectors, for a build that was just uploaded and is not visible yet. An
