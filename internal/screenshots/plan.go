@@ -60,6 +60,7 @@ const (
 	PlanErrWaitForNegTimeout  PlanValidationCode = "wait_for_negative_timeout"
 	PlanErrWaitForNegPoll     PlanValidationCode = "wait_for_negative_poll"
 	PlanErrScreenshotNoName   PlanValidationCode = "screenshot_missing_name"
+	PlanErrBadScreenshotName  PlanValidationCode = "screenshot_invalid_name"
 	PlanErrScrollDirection    PlanValidationCode = "scroll_invalid_direction"
 	PlanErrScrollLabelAndID   PlanValidationCode = "scroll_label_and_id"
 	PlanErrScrollDistance     PlanValidationCode = "scroll_distance_out_of_range"
@@ -323,6 +324,9 @@ func validatePlan(plan *Plan) error {
 					idx,
 					fmt.Sprintf("steps[%d] screenshot requires name", idx),
 				)
+			}
+			if err := validateScreenshotName(strings.TrimSpace(*step.Name)); err != nil {
+				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] %v", idx, err))
 			}
 		case ActionScroll:
 			if err := validateStepFields(step, idx, "direction", "label", "id", "distance", "max_swipes"); err != nil {

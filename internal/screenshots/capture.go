@@ -247,6 +247,10 @@ func validateCaptureDestination(name, outputDir string) error {
 	if outputDir == "" || strings.TrimSpace(outputDir) == "" {
 		return fmt.Errorf("output directory is required")
 	}
+	return validateScreenshotName(name)
+}
+
+func validateScreenshotName(name string) error {
 	if name == "" {
 		return fmt.Errorf("screenshot name is required")
 	}
