@@ -2,6 +2,7 @@ package finance
 
 import (
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -56,7 +57,7 @@ func TestNormalizeFinanceReportDate(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			date, err := normalizeFinanceReportDate(test.input)
+			date, err := normalizeFinanceReportDate(test.input, time.Date(2026, time.March, 1, 0, 0, 0, 0, time.UTC))
 			if test.wantErr {
 				if err == nil {
 					t.Fatalf("expected error for %q", test.input)

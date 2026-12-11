@@ -114,7 +114,7 @@ Examples:
 			if err != nil {
 				return d.UsageErrorf("finance reports: %v", err)
 			}
-			reportDate, err := normalizeFinanceReportDate(*date)
+			reportDate, err := normalizeFinanceReportDate(*date, d.Now())
 			if err != nil {
 				return d.UsageErrorf("finance reports: %v", err)
 			}

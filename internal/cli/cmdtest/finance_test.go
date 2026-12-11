@@ -79,6 +79,11 @@ func TestFinanceReportsInvalidFlags(t *testing.T) {
 			wantErr: "Error: finance reports: --date must be in YYYY-MM format",
 		},
 		{
+			name:    "future fiscal month",
+			args:    []string{"finance", "reports", "--vendor", "12345678", "--report-type", "FINANCIAL", "--region", "US", "--date", "2999-01"},
+			wantErr: "Error: finance reports: --date 2999-01 is a future month; Apple publishes a financial report only after its fiscal month closes, so use a month that has ended",
+		},
+		{
 			name:    "invalid finance detail region",
 			args:    []string{"finance", "reports", "--vendor", "12345678", "--report-type", "FINANCE_DETAIL", "--region", "US", "--date", "2025-12"},
 			wantErr: "Error: finance reports: --region must be Z1 for FINANCE_DETAIL reports",
