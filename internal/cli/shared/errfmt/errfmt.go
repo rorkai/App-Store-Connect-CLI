@@ -285,12 +285,6 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
-	"asc game-center achievements images upload": {
-		"ENTITY_ERROR.IMAGE_ALREADY_EXISTS": gameCenterAchievementImageExistsConflictHint,
-	},
-	"asc game-center achievements v2 images upload": {
-		"ENTITY_ERROR.IMAGE_ALREADY_EXISTS": gameCenterAchievementV2ImageExistsConflictHint,
-	},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 	},
