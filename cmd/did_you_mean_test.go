@@ -283,7 +283,25 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc versions",
 			want: []string{
 				"asc versions view --version-id VERSION_ID --include-build",
-				"asc builds info --build-id BUILD_ID",
+				"asc versions attach-build --version-id VERSION_ID --build-id BUILD_ID",
+			},
+		},
+		{
+			args:  []string{"subscriptions", "images"},
+			group: "asc subscriptions",
+			want: []string{
+				"asc subscriptions versions list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions versions images list --version-id VERSION_ID",
+				"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH",
+			},
+		},
+		{
+			args:  []string{"iap", "images"},
+			group: "asc iap",
+			want: []string{
+				"asc iap versions list --iap-id IAP_ID",
+				"asc iap versions images list --version-id VERSION_ID",
+				"asc iap versions images create --version-id VERSION_ID --file FILE_PATH",
 			},
 		},
 		{
@@ -898,7 +916,7 @@ func TestUnknownChildGeneratedSuggestionsOpenRunnableHelp(t *testing.T) {
 		{group: []string{"devices"}, token: "add"},
 		{group: []string{"certificates"}, token: "rm"},
 		{group: []string{"builds"}, token: "lsit"},
-		{group: []string{"iap"}, token: "images"},
+		{group: []string{"iap"}, token: "localizations"},
 	}
 
 	for _, test := range tests {
@@ -989,6 +1007,9 @@ var synonymsVerifiedAgainstValidation = map[string]string{
 	"asc pricing schedule create --app APP_ID --free --base-territory TERRITORY": "start date defaults to today",
 	// web_sign_in_keys.go: list takes no required flags.
 	"asc web sign-in-keys list --output json": "list takes no required flags",
+	// iap/version_images.go: list requires only --version-id and has no
+	// documented example.
+	"asc iap versions images list --version-id VERSION_ID": "list requires only --version-id",
 }
 
 // A curated suggestion must carry every flag some documented example of the
