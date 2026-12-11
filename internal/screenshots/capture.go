@@ -254,6 +254,9 @@ func validateScreenshotName(name string) error {
 	if name == "" {
 		return fmt.Errorf("screenshot name is required")
 	}
+	if strings.IndexByte(name, 0) >= 0 {
+		return fmt.Errorf("screenshot name must not contain a NUL byte")
+	}
 	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 		return fmt.Errorf("screenshot name must be a file name without path separators")
 	}
