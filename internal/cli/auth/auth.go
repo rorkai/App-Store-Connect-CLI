@@ -484,6 +484,19 @@ func printPrivateKeyPermissionRemediation(d *shared.Deps, cause error, keyPath s
 	}
 }
 
+// privateKeyPermissionJSONHint offers --fix-permissions in the JSON error for
+// an over-permissive key file the caller can change, matching the text
+// remediation, without naming the file's path.
+func privateKeyPermissionJSONHint(cause error, keyPath, flagName string) string {
+	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind != authsvc.PrivateKeyPermissionsInsecure {
+		return ""
+	}
+	if fix, err := authsvc.PrivateKeyFileFixFor(keyPath); err == nil && !fix.CanChangeMode {
+		return ""
+	}
+	return "Run chmod 600 on the file passed to " + flagName + ", or re-run asc auth login with --fix-permissions to let asc change it to 0600."
+}
+
 // privateKeyTooPermissiveMessage names the refused key file's mode, so the
 // caller sees which bits let other users read it.
 func privateKeyTooPermissiveMessage(keyPath string) string {
@@ -754,7 +767,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					}
 					rendered := shared.WithPrivateKeyDiagnostic(d.InvalidInputErrorf("auth login: invalid private key: %s", message), err)
 					printPrivateKeyPermissionRemediation(d, err, *keyPath)
-					return rendered
+					return shared.WithJSONRecoveryHint(rendered, privateKeyPermissionJSONHint(err, *keyPath, "--private-key"))
 				}
 			}
 

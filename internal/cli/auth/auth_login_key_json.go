@@ -45,7 +45,7 @@ func readLoginKeyJSON(d *shared.Deps, path string, fixPermissions bool) (loginKe
 		}
 		rendered := shared.WithPrivateKeyDiagnostic(d.InvalidInputErrorf("auth login: invalid --key-json file: %s", message), err)
 		printPrivateKeyPermissionRemediation(d, err, path)
-		return loginKeyJSON{}, rendered
+		return loginKeyJSON{}, shared.WithJSONRecoveryHint(rendered, privateKeyPermissionJSONHint(err, path, "--key-json"))
 	}
 
 	var fields map[string]json.RawMessage
