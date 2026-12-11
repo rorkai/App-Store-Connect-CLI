@@ -49,7 +49,7 @@ func reportBuildBetaGroupAssignmentFailure(
 			// An external assignment already read the buildBetaDetail in preflight.
 			NoTestFlightRecord: !assignmentIncludesExternalGroup(groups) &&
 				shared.IsBuildBetaGroupBuildNotFoundError(originalErr, buildID) &&
-				buildHasNoTestFlightRecord(ctx, client, buildID),
+				shared.BuildHasNoTestFlightRecord(ctx, client, buildID),
 		})
 	}
 	if apiErr.StatusCode != http.StatusUnprocessableEntity {
@@ -76,18 +76,6 @@ func reportBuildBetaGroupAssignmentFailure(
 	))
 	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(reported, shared.DiagnosticStateNotReady, ""),
 		"Check processing, expiry and export compliance with asc builds info --build-id BUILD_ID --include buildBetaDetail. Verify the build is eligible for the selected groups before retrying.")
-}
-
-// buildHasNoTestFlightRecord reports whether App Store Connect answers that
-// the build has no buildBetaDetail. A failed read is unknown and reports false.
-func buildHasNoTestFlightRecord(ctx context.Context, client *asc.Client, buildID string) bool {
-	diagnosticCtx, cancel := context.WithTimeout(ctx, buildBetaGroupDiagnosticBudget)
-	defer cancel()
-	detail, err := client.GetBuildBuildBetaDetail(diagnosticCtx, buildID)
-	if err != nil {
-		return asc.IsNotFound(err)
-	}
-	return detail != nil && strings.TrimSpace(detail.Data.ID) == ""
 }
 
 // rejectsInternalGroup reports whether Apple's 422 names an internal group, as
