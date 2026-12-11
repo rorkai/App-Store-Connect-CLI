@@ -4,11 +4,40 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
+
+func triggerRejected(err error) bool {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok {
+		return false
+	}
+	status := apiErr.HTTPStatusCode()
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
+}
+
+func buildRunRecovery(err error, workflowID, runID string) error {
+	const list = "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID --sort=-number"
+	hint := "The build may have started. Check " + list + " before triggering another build. New runs can take time to appear."
+	id, placeholder := workflowID, "WORKFLOW_ID"
+	if runID != "" {
+		hint = "The build was triggered. Check it with asc xcode-cloud status --run-id RUN_ID."
+		id, placeholder = runID, "RUN_ID"
+	}
+	text := hint
+	if quoted, ok := shared.ShellQuote(id); ok {
+		text = strings.Replace(hint, placeholder, quoted, 1)
+	}
+	if runID != "" {
+		hint += " Find the run ID with " + list + "."
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
+}
 
 // waitForBuildCompletion polls until the build run completes or times out.
 func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Client, buildRunID string, pollInterval time.Duration, outputFormat string, pretty bool) error {
@@ -44,7 +73,7 @@ func waitForBuildCompletion(ctx context.Context, d *shared.Deps, client *asc.Cli
 			return fmt.Errorf("xcode-cloud: canceled waiting for build run %s (last status: %s): %w", buildRunID, lastStatus, err)
 		}
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("xcode-cloud: timed out waiting for build run %s (last status: %s); rerun with a longer --timeout: %w", buildRunID, lastStatus, err)
+			return fmt.Errorf("xcode-cloud: timed out waiting for build run %s (last status: %s); check this run with a longer --timeout: %w", buildRunID, lastStatus, err)
 		}
 		return err
 	}

@@ -2,7 +2,11 @@ package asc
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 	"net/url"
+	"strings"
 )
 
 // CiBuildRunExecutionProgress represents the execution progress of a build run.
@@ -138,7 +142,22 @@ func buildCiBuildRunGetQuery(query *ciBuildRunGetQuery) string {
 
 // CreateCiBuildRun creates a new CI build run (triggers a workflow).
 func (c *Client) CreateCiBuildRun(ctx context.Context, req CiBuildRunCreateRequest) (*CiBuildRunResponse, error) {
-	return sendJSON[CiBuildRunResponse](ctx, c, writeRequest{Method: "POST", Path: "/v1/ciBuildRuns", Payload: req})
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	data, err := c.RawRequest(ctx, http.MethodPost, "/v1/ciBuildRuns", body)
+	if err != nil {
+		return nil, err
+	}
+	run, err := decodeJSON[CiBuildRunResponse](data, "")
+	if err != nil {
+		return nil, err
+	}
+	if run.Data.Type != ResourceTypeCiBuildRuns || strings.TrimSpace(run.Data.ID) == "" {
+		return nil, errors.New("expected a ciBuildRuns resource with a build run ID")
+	}
+	return run, nil
 }
 
 // XcodeCloudRunResult represents the result of triggering a build run.

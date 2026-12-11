@@ -85,6 +85,9 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 	if exitCode != ExitReadOnly {
 		if recovery := shared.JSONRecoveryHint(err); recovery != "" {
 			failure.Hint = recovery
+			if commandName == "asc xcode-cloud run" && failure.Type == "request_failed" {
+				failure.Message = "The Xcode Cloud request failed."
+			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {
 				failure.Hint = "Wait for any reported delay. " + recovery
 			} else if token := errfmt.JSONBearerTokenRecoveryHint(err); token != "" {

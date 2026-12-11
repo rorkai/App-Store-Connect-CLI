@@ -283,9 +283,14 @@ Examples:
 				req.Data.Attributes = &asc.CiBuildRunCreateAttributes{Clean: &cleanValue}
 			}
 
-			resp, err := client.CreateCiBuildRun(requestCtx, req)
+			dispatched := false
+			triggerCtx := asc.WithMutationDispatchObserver(requestCtx, func() { dispatched = true })
+			resp, err := client.CreateCiBuildRun(triggerCtx, req)
 			if err != nil {
-				return fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
+				if !dispatched || triggerRejected(err) {
+					return fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
+				}
+				return buildRunRecovery(fmt.Errorf("xcode-cloud run: trigger outcome unknown: %w", err), resolvedWorkflowID, "")
 			}
 
 			result := &asc.XcodeCloudRunResult{
@@ -319,21 +324,24 @@ Examples:
 			}
 
 			if !*wait {
-				return d.PrintOutput(result, *output.Output, *output.Pretty)
-			}
-			if *doctor {
-				doctorResult, err := diagnoseXcodeCloudRun(requestCtx, client, resp.Data.ID, xcodeCloudDoctorOptions{
+				err = d.PrintOutput(result, *output.Output, *output.Pretty)
+			} else if *doctor {
+				doctorResult, diagnoseErr := diagnoseXcodeCloudRun(requestCtx, client, resp.Data.ID, xcodeCloudDoctorOptions{
 					Wait:         true,
 					PollInterval: *pollInterval,
 				})
-				if err != nil {
-					return fmt.Errorf("xcode-cloud run: diagnose build: %w", err)
+				if diagnoseErr != nil {
+					err = fmt.Errorf("xcode-cloud run: diagnose build: %w", diagnoseErr)
+				} else {
+					err = d.PrintOutput(doctorResult, *output.Output, *output.Pretty)
 				}
-				return d.PrintOutput(doctorResult, *output.Output, *output.Pretty)
+			} else {
+				err = waitForBuildCompletion(requestCtx, d, client, resp.Data.ID, *pollInterval, *output.Output, *output.Pretty)
 			}
-
-			// Wait for completion
-			return waitForBuildCompletion(requestCtx, d, client, resp.Data.ID, *pollInterval, *output.Output, *output.Pretty)
+			if err != nil && !shared.IsValidationError(err) {
+				return buildRunRecovery(err, resolvedWorkflowID, resp.Data.ID)
+			}
+			return err
 		},
 	}
 }
