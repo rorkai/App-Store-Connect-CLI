@@ -231,7 +231,7 @@ Examples:
 				}
 			} else {
 				sourceRunResp, err := getCiBuildRun(
-					requestCtx,
+					asc.WithNoRedirectReads(requestCtx),
 					client,
 					resolvedSourceRunID,
 					asc.WithCiBuildRunInclude("workflow"),
@@ -240,10 +240,18 @@ Examples:
 				if err != nil {
 					return fmt.Errorf("xcode-cloud run: failed to resolve source run workflow: %w", err)
 				}
-				if sourceRunResp.Data.Relationships == nil || sourceRunResp.Data.Relationships.Workflow == nil || strings.TrimSpace(sourceRunResp.Data.Relationships.Workflow.Data.ID) == "" {
+				source := sourceRunResp.Data
+				if source.Type != asc.ResourceTypeCiBuildRuns || source.ID != resolvedSourceRunID {
+					return fmt.Errorf("xcode-cloud run: source lookup did not return the requested build run")
+				}
+				if source.Relationships == nil || source.Relationships.Workflow == nil {
 					return fmt.Errorf("xcode-cloud run: source run %q does not contain a workflow relationship", resolvedSourceRunID)
 				}
-				resolvedWorkflowID = sourceRunResp.Data.Relationships.Workflow.Data.ID
+				workflow := source.Relationships.Workflow.Data
+				if workflow.Type != asc.ResourceTypeCiWorkflows || strings.TrimSpace(workflow.ID) == "" {
+					return fmt.Errorf("xcode-cloud run: source run %q does not contain a valid workflow relationship", resolvedSourceRunID)
+				}
+				resolvedWorkflowID = workflow.ID
 				triggerSource = "source-run"
 			}
 
