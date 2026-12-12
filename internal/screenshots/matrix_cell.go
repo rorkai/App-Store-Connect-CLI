@@ -142,7 +142,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		result.FailureCode = attemptResult.FailureCode
 		result.Error = newMatrixCellError(attemptResult.FailureStage, attemptResult.FailureCode, attemptResult.Error)
 		deps.finishAttemptProgress(result)
-		if attempt == maxAttempts || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
+		if attempt == maxAttempts || errors.Is(attemptErr, errAXeFrameworks) || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
 			break
 		}
 		if err := waitContext(ctx, backoff); err != nil {
@@ -310,6 +310,11 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 			return attempt, errors.Join(err, stabilityErr)
 		}
 		attempt.FailureStage = "execution"
+		if errors.Is(err, errAXeFrameworks) {
+			attempt.FailureCode = "axe_incompatible"
+			attempt.Error = errAXeFrameworks.Error()
+			return attempt, err
+		}
 		attempt.FailureCode = "plan_failed"
 		attempt.Error = "screenshot plan execution failed"
 		return attempt, err
