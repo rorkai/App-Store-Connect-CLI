@@ -450,10 +450,15 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 	return err
 }
 
-func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
+func screenshotCommand(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = sanitizedScreenshotChildEnv()
 	cmd.WaitDelay = 50 * time.Millisecond
+	return cmd
+}
+
+func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := screenshotCommand(ctx, name, args...)
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {

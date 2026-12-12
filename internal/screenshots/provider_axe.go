@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -32,7 +31,7 @@ func (req CaptureRequest) simulatorUDID(ctx context.Context) (string, error) {
 
 func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	pngPath := filepath.Join(req.OutputDir, req.Name+".png")
-	cmd := exec.CommandContext(ctx, "axe", "screenshot", "--output", pngPath, "--udid", req.UDID)
+	cmd := screenshotCommand(ctx, "axe", "screenshot", "--output", pngPath, "--udid", req.UDID)
 	bundleID := strings.TrimSpace(req.BundleID)
 	if bundleID != "" {
 		if err := validateScreenshotBundleID(bundleID); err != nil {
@@ -41,15 +40,13 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 		if cmd.Err != nil {
 			return "", fmt.Errorf("%w for screenshot capture; install axe and add it to PATH: %w", ErrAXeRequired, cmd.Err)
 		}
-		launchCmd := exec.CommandContext(ctx, "xcrun", "simctl", "launch", req.UDID, bundleID)
-		launchCmd.Env = sanitizedScreenshotChildEnv()
+		launchCmd := screenshotCommand(ctx, "xcrun", "simctl", "launch", req.UDID, bundleID)
 		launchOut, launchErr := launchCmd.CombinedOutput()
 		if launchErr != nil {
 			return "", fmt.Errorf("xcrun simctl launch %q: %w (output: %s)", bundleID, launchErr, strings.TrimSpace(string(launchOut)))
 		}
 	}
 
-	cmd.Env = sanitizedScreenshotChildEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("axe: %w (output: %s)", err, strings.TrimSpace(string(out)))
