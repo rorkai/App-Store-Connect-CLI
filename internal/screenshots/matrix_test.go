@@ -6911,3 +6911,39 @@ func checkMatrixDevice(ctx context.Context, device MatrixDevice) error {
 	}
 	return errors.New("simulator was not found")
 }
+
+func TestMatrixSkipsBusySimulatorWithOneWorker(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	first := filepath.Base(dir) + "-busy"
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "a", UDID: first}, {ID: "b", UDID: first + "-free"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	release, err := acquireMatrixSimulatorLock(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if release != nil {
+			_ = release()
+		}
+	}()
+	var calls []string
+	deps := MatrixDependencies{Appearance: &matrixTestAppearance{}, RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+		calls = append(calls, p.App.UDID)
+		if release != nil {
+			if err := release(); err != nil {
+				return nil, err
+			}
+			release = nil
+		}
+		return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+	}}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 1}, deps)
+		if err != nil || result.Succeeded != 2 || result.Cells[0].Device != "a" || !slices.Equal(calls, []string{first + "-free", first}) {
+			t.Fatalf("run order %v, result %+v, error %v", calls, result, err)
+		}
+	})
+}

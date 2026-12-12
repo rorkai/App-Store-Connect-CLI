@@ -25,6 +25,12 @@ func acquireMatrixReviewLock(ctx context.Context, root rootfs.Root) (func() erro
 }
 
 func acquireMatrixNamedLock(ctx context.Context, root rootfs.Root, name string) (func() error, error) {
+	return lockMatrixFile(ctx, root, name, true)
+}
+
+var errMatrixLockBusy = errors.New("matrix lock busy")
+
+func lockMatrixFile(ctx context.Context, root rootfs.Root, name string, wait bool) (func() error, error) {
 	if ctx == nil {
 		return nil, errors.New("matrix lock context is required")
 	}
@@ -79,6 +85,9 @@ func acquireMatrixNamedLock(ctx context.Context, root rootfs.Root, name string) 
 			}, nil
 		}
 
+		if !wait {
+			return nil, errMatrixLockBusy
+		}
 		timer := time.NewTimer(matrixReviewLockPollInterval)
 		select {
 		case <-ctx.Done():

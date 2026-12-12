@@ -611,9 +611,13 @@ func cloneScreenshotPlan(base *Plan) (*Plan, error) {
 
 func executeMatrixCell(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard) MatrixCellResult {
 	started := time.Now()
+	release, lockErr := acquireMatrixSimulatorLock(ctx, cell.UDID)
+	return runMatrixCellAfterLock(ctx, cell, base, matrixPlan, maxAttempts, backoff, deps, outputRoots, guard, started, release, lockErr)
+}
+
+func runMatrixCellAfterLock(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard, started time.Time, release func() error, lockErr error) MatrixCellResult {
 	result := newMatrixCellResult(cell)
 	result.Status = MatrixCellFailed
-	release, lockErr := acquireMatrixSimulatorLock(ctx, cell.UDID)
 	if lockErr != nil {
 		if isMatrixContextTermination(lockErr) {
 			return finishMatrixCellFailure(result, started, "execution", "canceled", "cell canceled")
