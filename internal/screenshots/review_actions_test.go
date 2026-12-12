@@ -1010,3 +1010,31 @@ func matrixReviewBrowserAssets(htmlPath string, htmlData []byte, manifest *Matri
 func createMatrixReviewBrowserSnapshot(data []byte) (string, error) {
 	return createMatrixReviewBrowserSnapshotWithContext(context.Background(), data, nil)
 }
+
+func TestConcurrentReviewApprovals(t *testing.T) {
+	dir := t.TempDir()
+	var entries []ReviewEntry
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		entries = append(entries, ReviewEntry{Key: id, ScreenshotID: id})
+	}
+	writeReviewManifest(t, filepath.Join(dir, defaultReviewManifestName), ReviewManifest{Entries: entries})
+	start := make(chan struct{})
+	done := make(chan error, len(entries))
+	for _, entry := range entries {
+		go func() {
+			<-start
+			_, err := ApproveReview(t.Context(), ReviewApproveRequest{OutputDir: dir, ScreenshotID: entry.ScreenshotID})
+			done <- err
+		}()
+	}
+	close(start)
+	for range entries {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	keys, err := LoadApprovals(filepath.Join(dir, defaultReviewApprovalsName))
+	if err != nil || len(keys) != len(entries) {
+		t.Fatalf("saved %v: %v", keys, err)
+	}
+}

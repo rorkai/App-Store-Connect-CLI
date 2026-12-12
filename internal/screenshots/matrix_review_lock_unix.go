@@ -10,7 +10,10 @@ import (
 )
 
 func openMatrixReviewLockFile(root *os.Root, name string) (*os.File, error) {
-	file, err := root.OpenFile(name, os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0o600)
+	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR|unix.O_NOFOLLOW, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		file, err = root.OpenFile(name, os.O_RDWR|unix.O_NOFOLLOW, 0)
+	}
 	if err != nil {
 		return nil, err
 	}
