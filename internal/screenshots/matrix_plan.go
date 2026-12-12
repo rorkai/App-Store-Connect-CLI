@@ -331,7 +331,7 @@ func validateLiteralLaunchArguments(arguments []string) error {
 	}
 	for _, argument := range arguments {
 		trimmed := strings.TrimSpace(argument)
-		if trimmed == "-AppleLocale" || trimmed == "-AppleLanguages" || strings.HasPrefix(trimmed, "-AppleLocale=") || strings.HasPrefix(trimmed, "-AppleLanguages=") {
+		if isLocaleLaunchArgument(trimmed) {
 			return errors.New("launch arguments must not override AppleLocale or AppleLanguages")
 		}
 	}

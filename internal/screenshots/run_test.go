@@ -372,6 +372,29 @@ printf '%s\n' "$*" >> "$AXE_LOG"
 	}
 }
 
+func TestRunPlanLocaleLaunch(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "launch")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+if [ "$2" = list ]; then
+ echo '{"devices":{"runtime":[{"udid":"phone","state":"Booted","isAvailable":true}]}}'
+else
+ echo "$*" >> "$CALLS"
+fi
+`)
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	plan := &Plan{Version: 1, App: PlanApp{UDID: "phone", BundleID: "com.example.app", OutputDir: dir, LaunchArguments: []string{"-AppleLocale", "it_IT"}}, Steps: []PlanStep{{Action: ActionLaunch}, {Action: ActionLaunch}}}
+	if _, err := RunPlan(t.Context(), plan); err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil || string(calls) != "simctl launch --terminate-running-process phone com.example.app -AppleLocale it_IT\nsimctl launch phone com.example.app -AppleLocale it_IT\n" {
+		t.Fatalf("launches: %q %v", calls, err)
+	}
+}
+
 func TestRunPlan_TerminatesOnlyTheInitialMatrixLaunch(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
