@@ -137,6 +137,7 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 		// its own render timeout.
 		lockCtx, cancelLock := d.Timeout(ctx)
 		defer cancelLock()
+		opts.settings.renderer = screenshots.FrameRendererVersion(lockCtx)
 		err = screenshots.WithFrameResumeLock(lockCtx, root, func() error {
 			state, loadErr := screenshots.LoadFrameResumeState(root, screenshots.FrameResumeStateRel)
 			if loadErr != nil {

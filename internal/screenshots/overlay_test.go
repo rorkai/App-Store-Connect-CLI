@@ -140,6 +140,22 @@ func TestResumeSkipRequiresMatchingHashAndOutput(t *testing.T) {
 	}
 }
 
+func TestFrameResumeTracksInstalledRenderer(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	defer resetKoubouVersionCacheForTest()
+	var previous string
+	for _, version := range []string{compatibleKoubouVersion, pinnedKoubouVersion} {
+		bin := t.TempDir()
+		writeExecutable(t, filepath.Join(bin, "kou"), "#!/bin/sh\necho kou "+version+"\n")
+		t.Setenv("PATH", bin)
+		current := FingerprintFrameResume(FrameResumeFingerprint{Renderer: FrameRendererVersion(t.Context())})
+		if current == previous {
+			t.Fatal("renderer upgrade kept the same fingerprint")
+		}
+		previous = current
+	}
+}
+
 func TestResumeFingerprintInvalidatesLegacySchema(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
