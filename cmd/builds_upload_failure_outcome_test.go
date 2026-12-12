@@ -182,12 +182,13 @@ func TestRunBuildsUploadTransportRecovery(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		method string
+		phase  string
 		want   []string
 	}{
-		{"POST", []string{"reservation", "asc builds uploads list"}},
-		{"PUT", []string{"transfer", "ASC_UPLOAD_TIMEOUT"}},
-		{"PATCH", []string{"commit could not be confirmed", "asc builds uploads list"}},
-		{"GET", []string{"status check", "asc builds uploads list"}},
+		{"POST", "reserve", []string{"reservation", "asc builds uploads list"}},
+		{"PUT", "transfer", []string{"transfer", "ASC_UPLOAD_TIMEOUT"}},
+		{"PATCH", "commit", []string{"commit could not be confirmed", "asc builds uploads list"}},
+		{"GET", "processing", []string{"status check", "asc builds uploads list"}},
 	} {
 		t.Run(tc.method, func(t *testing.T) {
 			outcome := setupBuildFailureOutcomeTest(t, func(req *http.Request) (*http.Response, error) {
@@ -215,6 +216,10 @@ func TestRunBuildsUploadTransportRecovery(t *testing.T) {
 			})
 			args := []string{"builds", "upload", "--app", "123456789", "--pkg", pkg, "--version", "1.0", "--build-number", "42", "--wait"}
 			checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitError, "command_failed", 0, tc.want, []string{"123456789", "upload-1", "file-1", "sample.pkg", "upload.example.com", "secret"})
+			event, ok := telemetry.BuildEventWithContext("asc builds upload", "1.0.0", 0, outcome.exitCode, outcome.context)
+			if !ok || event.UploadPhase == nil || *event.UploadPhase != tc.phase || event.UploadSizeBucket != nil {
+				t.Errorf("expected only the %s phase, got %+v", tc.phase, event)
+			}
 			if outcome.context.OutcomeKind != telemetry.OutcomeTransportError {
 				t.Fatalf("outcome = %s", outcome.context.OutcomeKind)
 			}

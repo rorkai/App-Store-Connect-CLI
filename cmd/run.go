@@ -420,16 +420,16 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	defer restoreKeychainInteraction()
 	start := d.Now()
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
-	commandCtx, videos := telemetry.WithVideoUploadRecord(commandCtx, commandName)
+	commandCtx, uploads := telemetry.WithMediaUploadRecord(commandCtx, commandName)
 	runErr := root.Run(commandCtx)
 	elapsed := d.Now().Sub(start)
-	if videos != nil {
-		videos.FailedPhase = string(asc.UploadPhaseOf(runErr))
+	if uploads != nil {
+		uploads.FailedPhase = string(asc.UploadPhaseOf(runErr))
 	}
 	restoreRunUsageOutput()
 
 	emit := func(code int, event telemetry.EventContext) {
-		event.VideoUpload = videos
+		event.MediaUpload = uploads
 		emitTelemetry(commandName, versionInfo, elapsed, code, withAPIOperation(event, apiOperation))
 	}
 
