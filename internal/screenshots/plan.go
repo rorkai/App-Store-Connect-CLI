@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/tidwall/jsonc"
 )
@@ -189,7 +190,11 @@ func decodePlan(data []byte) (*Plan, error) {
 	return &plan, nil
 }
 
+const PlanErrDurationOverflow PlanValidationCode = "duration_overflow"
+
 func validatePlan(plan *Plan) error {
+	const maxMilliseconds = math.MaxInt64 / int64(time.Millisecond)
+
 	if plan.Version != 1 {
 		return newPlanValidationError(
 			PlanErrUnsupportedVersion,
@@ -206,6 +211,9 @@ func validatePlan(plan *Plan) error {
 	}
 	if len(plan.Steps) == 0 {
 		return newPlanValidationError(PlanErrMissingSteps, 0, "at least one step is required")
+	}
+	if int64(plan.Defaults.PostActionDelayMS) > maxMilliseconds {
+		return newPlanValidationError(PlanErrDurationOverflow, 0, "defaults.post_action_delay_ms exceeds maximum duration")
 	}
 	if plan.Defaults.PostActionDelayMS < 0 {
 		return newPlanValidationError(PlanErrNegativeDelay, 0, "defaults.post_action_delay_ms must be >= 0")
@@ -253,6 +261,13 @@ func validatePlan(plan *Plan) error {
 				idx,
 				fmt.Sprintf("steps[%d].action is required", idx),
 			)
+		}
+		if action == ActionWait || action == ActionWaitFor {
+			for _, value := range []*int{step.DurationMS, step.TimeoutMS, step.PollIntervalMS} {
+				if value != nil && int64(*value) > maxMilliseconds {
+					return newPlanValidationError(PlanErrDurationOverflow, idx, fmt.Sprintf("steps[%d] %s exceeds maximum duration", idx, action))
+				}
+			}
 		}
 		switch action {
 		case ActionLaunch:
