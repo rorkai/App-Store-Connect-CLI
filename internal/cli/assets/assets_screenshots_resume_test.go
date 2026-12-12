@@ -21,6 +21,34 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
+func TestScreenshotResumeInputDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload string
+		code          shared.DiagnosticCode
+	}{
+		{"missing", "", shared.DiagnosticFileNotFound},
+		{"malformed", "{", shared.DiagnosticFileInvalidFormat},
+		{"wrong type", `{"pendingFiles":123}`, shared.DiagnosticFileInvalidFormat},
+		{"missing set", "{}", shared.DiagnosticFileInvalidFormat},
+		{"nothing to resume", `{"setId":"set-1"}`, shared.DiagnosticInvalidInput},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "receipt.json")
+			if tc.payload != "" {
+				if err := os.WriteFile(path, []byte(tc.payload), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), nil, path, screenshotResumeTarget{}, nil)
+			diag, ok := shared.DiagnosticFromError(err)
+			hint := shared.JSONRecoveryHint(err)
+			if !shared.IsValidationError(err) || !ok || diag.Code != tc.code || diag.Parameter != "--resume" || !strings.Contains(hint, "failureArtifactPath") || strings.Contains(hint, path) {
+				t.Fatalf("resume error %v, diagnostic %+v, hint %q", err, diag, hint)
+			}
+		})
+	}
+}
+
 func TestExecuteAppScreenshotUploadDryRunValidatesSourceRootBeforePreview(t *testing.T) {
 	rootDir := t.TempDir()
 	outsideDir := t.TempDir()
