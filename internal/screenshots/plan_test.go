@@ -117,6 +117,18 @@ func TestLoadPlan_TapRequiresTarget(t *testing.T) {
 	assertValidationCode(t, err, PlanErrTapMissingTarget)
 }
 
+func TestLoadPlan_RejectsAmbiguousTapTargets(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"tap", "long_press"} {
+		for _, target := range []string{`"label":"Home","id":"other"`, `"label":"Home","x":0`, `"id":"button","x":1,"y":2`, `"x":-1,"y":2`} {
+			path := writePlanFile(t, fmt.Sprintf(`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":%q,%s}]}`, action, target))
+			if _, err := LoadPlan(path); err == nil {
+				t.Errorf("%s accepted %s", action, target)
+			}
+		}
+	}
+}
+
 func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
