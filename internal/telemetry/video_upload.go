@@ -4,7 +4,8 @@ import "context"
 
 type videoUploadKey struct{}
 
-type VideoUploadRecord struct {
+type MediaUploadRecord struct {
+	commandPath string
 	FailedPhase string
 	count       int
 	lastBucket  *string
@@ -14,23 +15,26 @@ func isVideoUpload(commandPath string) bool {
 	return commandPath == "asc asset-library videos upload" || commandPath == "asc video-previews upload"
 }
 
-func WithVideoUploadRecord(ctx context.Context, commandPath string) (context.Context, *VideoUploadRecord) {
+func WithMediaUploadRecord(ctx context.Context, commandPath string) (context.Context, *MediaUploadRecord) {
+	if commandPath == "asc screenshots upload" {
+		return ctx, &MediaUploadRecord{commandPath: commandPath}
+	}
 	if !isVideoUpload(commandPath) {
 		return ctx, nil
 	}
-	record := &VideoUploadRecord{}
+	record := &MediaUploadRecord{commandPath: commandPath}
 	return context.WithValue(ctx, videoUploadKey{}, record), record
 }
 
 func RecordVideoUpload(ctx context.Context, size int64) {
-	if record, ok := ctx.Value(videoUploadKey{}).(*VideoUploadRecord); ok {
+	if record, ok := ctx.Value(videoUploadKey{}).(*MediaUploadRecord); ok {
 		record.count++
 		record.lastBucket = videoSizeBucket(size)
 	}
 }
 
-func (r *VideoUploadRecord) fields(commandPath string, exitCode int) (*string, *string) {
-	if r == nil || !isVideoUpload(commandPath) {
+func (r *MediaUploadRecord) fields(commandPath string, exitCode int) (*string, *string) {
+	if r == nil || r.commandPath != commandPath {
 		return nil, nil
 	}
 	if exitCode == 0 {

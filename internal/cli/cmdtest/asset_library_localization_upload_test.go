@@ -338,11 +338,12 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 		ordered  bool
 		wantErrs []string
 		timeout  string
+		phase    asc.UploadPhase
 	}{
-		{name: "upload fails before any placement", fake: libraryUploadFake{failUploadOf: "02.png"}, states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "1 of 3 file(s) uploaded", "0 placed"}},
+		{name: "upload fails before any placement", phase: asc.UploadPhaseReserve, fake: libraryUploadFake{failUploadOf: "02.png"}, states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "1 of 3 file(s) uploaded", "0 placed"}},
 		{name: "placement fails midway", fake: libraryUploadFake{failPlacementFor: "asset-2"}, states: []string{"placed", "placement-failed", "uploaded"}, placed: 1, wantErrs: []string{"02.png", "3 of 3 file(s) uploaded", "1 placed"}},
 		{name: "ordering fails after placement", fake: libraryUploadFake{failOrdering: true}, states: []string{"placed", "placed", "placed"}, placed: 3, wantErrs: []string{"3 placed", "order"}},
-		{name: "processing outlives the upload deadline", fake: libraryUploadFake{stuckProcessing: "asset-2"}, timeout: "100ms", states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "may still finish processing", "asc asset-library images view --id asset-2"}},
+		{name: "processing outlives the upload deadline", phase: asc.UploadPhaseProcessing, fake: libraryUploadFake{stuckProcessing: "asset-2"}, timeout: "100ms", states: []string{"uploaded", "upload-failed", "pending"}, wantErrs: []string{"02.png", "may still finish processing", "asc asset-library images view --id asset-2"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -357,6 +358,9 @@ func TestScreenshotsUploadAssetLibraryPartialFailureKeepsReceipt(t *testing.T) {
 			stdout, _, err := runRootCommand(t, libraryScreenshotArgs(duoScreenshotFolder(t, "01.png", "02.png", "03.png")))
 			if err == nil {
 				t.Fatal("expected failure")
+			}
+			if got := asc.UploadPhaseOf(err); got != test.phase {
+				t.Fatalf("phase = %q, want %q", got, test.phase)
 			}
 			for _, want := range test.wantErrs {
 				if !strings.Contains(err.Error(), want) {

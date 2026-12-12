@@ -74,12 +74,14 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 		name, id, state, checksum    string
 		commitBody                   string
 		commitStatus                 int
+		rejectTransfer               bool
 		noWait, resume               bool
 		readableCommit, lateMismatch bool
 		wantState                    string
 	}{
 		{name: "malformed success receipt", id: "screenshot-1", state: "COMPLETE", checksum: checksum, commitStatus: http.StatusOK, commitBody: "{", wantState: "COMPLETE"},
 		{name: "empty success receipt", id: "screenshot-1", state: "COMPLETE", checksum: checksum, commitStatus: http.StatusNoContent, wantState: "COMPLETE"},
+		{name: "rejected transfer", rejectTransfer: true},
 		{name: "rejected commit", commitStatus: http.StatusConflict, commitBody: `{"errors":[{"code":"STATE_ERROR","title":"Commit rejected"}]}`},
 		{name: "confirmed", id: "screenshot-1", state: "COMPLETE", checksum: checksum, wantState: "COMPLETE"},
 		{name: "no wait", id: "screenshot-1", state: "UPLOAD_COMPLETE", noWait: true, wantState: "UPLOAD_COMPLETE"},
@@ -100,6 +102,9 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 				case "POST /v1/appScreenshots":
 					return assetsJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"screenshot-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/upload","length":%d,"offset":0}]}}}`, size))
 				case "PUT /upload":
+					if tc.rejectTransfer {
+						return assetsJSONResponse(http.StatusBadRequest, "{}")
+					}
 					return assetsJSONResponse(http.StatusOK, "{}")
 				case "PATCH /v1/appScreenshots/screenshot-1":
 					if tc.commitStatus != 0 {
@@ -145,16 +150,21 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 			} else {
 				result, pending, err = uploadScreenshotAsset(ctx, nil, client, "set-1", root, path)
 			}
-			if tc.commitStatus == http.StatusConflict {
+			if tc.rejectTransfer {
+				wantMethods = []string{http.MethodPost, http.MethodPut}
+				if asc.UploadPhaseOf(err) != asc.UploadPhaseTransfer || pending.AssetID != "screenshot-1" || pending.State != "AWAITING_UPLOAD" {
+					t.Fatalf("pending=%+v err=%v, want failed transfer before commit", pending, err)
+				}
+			} else if tc.commitStatus == http.StatusConflict {
 				wantMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
-				if !errors.Is(err, asc.ErrConflict) || pending.AssetID != "screenshot-1" || pending.State != "UPLOADED" {
+				if !errors.Is(err, asc.ErrConflict) || asc.UploadPhaseOf(err) != asc.UploadPhaseCommit || pending.AssetID != "screenshot-1" || pending.State != "UPLOADED" {
 					t.Fatalf("pending=%+v err=%v, want API conflict and resumable upload", pending, err)
 				}
 			} else if tc.lateMismatch {
 				if !tc.readableCommit {
 					wantMethods = append(wantMethods, http.MethodGet)
 				}
-				if err == nil || !strings.Contains(err.Error(), "pending screenshot source checksum does not match") ||
+				if asc.UploadPhaseOf(err) != asc.UploadPhaseProcessing || !strings.Contains(err.Error(), "pending screenshot source checksum does not match") ||
 					pending.AssetID != "screenshot-1" || pending.Checksum != checksum || result.AssetID != "" {
 					t.Fatalf("result=%+v pending=%+v err=%v, want checksum mismatch and resumable upload", result, pending, err)
 				}

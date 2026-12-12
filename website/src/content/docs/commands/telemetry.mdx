@@ -221,8 +221,9 @@ which records its own request as before, a run that succeeds, or fails without
 one of those requests, sends `api_method`, `api_path_template`, and
 `api_error_code` as `null`.
 
-Only `asc asset-library videos upload` and `asc video-previews upload` use the
-two video fields introduced in schema v7. Both are `null` on other commands.
+`asc screenshots upload`, `asc asset-library videos upload` and
+`asc video-previews upload` can report a failed upload step. Only the two
+video commands report size ranges. All other commands send `null` for both fields.
 
 - `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
   or `processing`. It is `null` on success or when no upload step failed.

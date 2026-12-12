@@ -199,6 +199,13 @@ func prepareLibraryImage(d *shared.Deps, command, path, group string, reference 
 		result, err := client.UploadAssetLibraryImageWithCategory(uploadCtx, d.IO.ErrOut, libraryID, filepath.Base(path), file, size, nativeMediaCategory, "", d.Timeout)
 		if err != nil {
 			err = libraryImageDeadlineError(uploadCtx, result, err)
+			if stages := result.Diagnostics; len(stages) > 0 {
+				phase := asc.UploadPhase(stages[len(stages)-1].Stage)
+				if phase == "upload" {
+					phase = asc.UploadPhaseTransfer
+				}
+				err = asc.WithUploadPhase(phase, err)
+			}
 		}
 		return result.ImageID, err
 	}}, nil

@@ -5,10 +5,10 @@ import "testing"
 func TestVideoUploadFields(t *testing.T) {
 	setTelemetryTestHome(t)
 	const command = "asc asset-library videos upload"
-	ctx, record := WithVideoUploadRecord(t.Context(), command)
+	ctx, record := WithMediaUploadRecord(t.Context(), command)
 	event := func(path string, code int, phase string) Event {
 		record.FailedPhase = phase
-		got, ok := BuildEventWithContext(path, "1.2.3", 0, code, EventContext{VideoUpload: record})
+		got, ok := BuildEventWithContext(path, "1.2.3", 0, code, EventContext{MediaUpload: record})
 		if !ok {
 			t.Fatalf("no event for %s", path)
 		}
@@ -23,7 +23,7 @@ func TestVideoUploadFields(t *testing.T) {
 	if got.UploadPhase == nil || *got.UploadPhase != "commit" || got.UploadSizeBucket == nil || *got.UploadSizeBucket != "gte_250mb" {
 		t.Fatalf("failed upload = %+v", got)
 	}
-	ctx, record = WithVideoUploadRecord(t.Context(), "asc video-previews upload")
+	ctx, record = WithMediaUploadRecord(t.Context(), "asc video-previews upload")
 	RecordVideoUpload(ctx, 5)
 	RecordVideoUpload(ctx, 1<<20)
 	for _, e := range []Event{

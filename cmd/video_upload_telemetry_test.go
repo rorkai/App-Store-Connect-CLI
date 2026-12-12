@@ -51,7 +51,7 @@ func TestScreenshotUploadTelemetry(t *testing.T) {
 		}
 	})
 	if event.UploadPhase == nil || *event.UploadPhase != "reserve" || event.UploadSizeBucket != nil || event.HTTPStatus == nil || *event.HTTPStatus != 409 {
-		t.Fatalf("expected reservation failure without a size, got %+v, stderr %q", event, stderr)
+		t.Fatalf("expected reservation failure without a size, stderr %q", stderr)
 	}
 }
 

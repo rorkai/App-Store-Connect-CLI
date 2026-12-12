@@ -708,11 +708,11 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 		State:    "AWAITING_UPLOAD",
 	}
 	if len(created.Data.Attributes.UploadOperations) == 0 {
-		return asc.AssetUploadResultItem{}, pending, fmt.Errorf("no upload operations returned for %q", info.Name())
+		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("no upload operations returned for %q", info.Name()))
 	}
 
 	if err := client.UploadAssetFromFile(ctx, file, info.Size(), created.Data.Attributes.UploadOperations); err != nil {
-		return asc.AssetUploadResultItem{}, pending, err
+		return asc.AssetUploadResultItem{}, pending, asc.WithUploadPhase(asc.UploadPhaseTransfer, err)
 	}
 	pending.State = "UPLOADED"
 
@@ -789,14 +789,15 @@ func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, c
 
 func waitForScreenshotDelivery(ctx context.Context, stderr io.Writer, client *asc.Client, screenshotID, expectedChecksum string) (string, error) {
 	if screenshotNoWaitFromContext(ctx) {
-		return currentScreenshotDeliveryState(ctx, client, screenshotID, expectedChecksum)
+		state, err := currentScreenshotDeliveryState(ctx, client, screenshotID, expectedChecksum)
+		return state, asc.WithUploadPhase(asc.UploadPhaseProcessing, err)
 	}
 	settled, err := waitForScreenshotSettlement(ctx, stderr, client, screenshotID, expectedChecksum)
 	state := ""
 	if settled.Attributes.AssetDeliveryState != nil {
 		state = settled.Attributes.AssetDeliveryState.State
 	}
-	return state, err
+	return state, asc.WithUploadPhase(asc.UploadPhaseProcessing, err)
 }
 
 // currentScreenshotDeliveryState checks once for a committed upload. An

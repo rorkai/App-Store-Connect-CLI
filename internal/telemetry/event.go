@@ -165,7 +165,7 @@ type EventContext struct {
 	// BuildEventWithContext sends it only with the rejected request and only in
 	// Apple's format.
 	APIErrorCode string
-	VideoUpload  *VideoUploadRecord
+	MediaUpload  *MediaUploadRecord
 }
 
 // processSessionID groups events from one CLI process without linking separate
@@ -198,7 +198,7 @@ func BuildEventWithContext(
 	eventContext = normalizeEventContext(eventContext, exitCode)
 	family := commandFamily(commandPath)
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
-	phase, sizeBucket := eventContext.VideoUpload.fields(commandPath, exitCode)
+	phase, sizeBucket := eventContext.MediaUpload.fields(commandPath, exitCode)
 	var apiErrorCode *string
 	if exitCode != 0 && apiMethod != nil {
 		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
