@@ -29,6 +29,9 @@ func TestIntroductoryOfferAmbiguousConflict(t *testing.T) {
 			if run.exitCode != ExitConflict || run.stdout != "" {
 				t.Fatalf("exit %d, stdout %q, stderr %q", run.exitCode, run.stdout, run.stderr)
 			}
+			if run.context.DiagnosticCode != "resource_conflict" || run.context.FailureParameter != "--territory" {
+				t.Fatalf("lost territory conflict diagnostic: %+v", run.context)
+			}
 			hint := run.stderr
 			if format == "json" {
 				var envelope struct{ Error struct{ Hint string } }
