@@ -383,6 +383,10 @@ func validateMatrixArtifactPathsDoNotOverwritePlans(plan *MatrixPlan, matrixPath
 		return nil
 	}
 
+	matchers := make([]func(string) bool, len(inputs))
+	for index, input := range inputs {
+		matchers[index] = matrixPathMatcher(input.path)
+	}
 	for _, cell := range cells {
 		artifacts := []struct {
 			kind  string
@@ -399,8 +403,8 @@ func validateMatrixArtifactPathsDoNotOverwritePlans(plan *MatrixPlan, matrixPath
 		for _, artifact := range artifacts {
 			for _, path := range artifact.paths {
 				resolvedPath := filepath.Clean(resolveMatrixArtifactPath(baseDir, path))
-				for _, input := range inputs {
-					if sameMatrixPath(resolvedPath, input.path) {
+				for index, input := range inputs {
+					if matchers[index](resolvedPath) {
 						return fmt.Errorf(
 							"output %s artifact %q would overwrite the %s at %q; choose distinct output paths",
 							artifact.kind, resolvedPath, input.label, input.path,
@@ -418,15 +422,28 @@ func validateMatrixArtifactPathsDoNotOverwritePlans(plan *MatrixPlan, matrixPath
 // yet. The latter matters for aliases such as /tmp versus /private/tmp and
 // symlinked ancestors: a future artifact must not be allowed to replace a
 // plan simply because its final directory entry has not been created.
-func sameMatrixPath(left, right string) bool {
-	left = filepath.Clean(left)
+func sameMatrixPath(left, right string) bool { return matrixPathMatcher(right)(left) }
+
+func matrixPathMatcher(right string) func(string) bool {
 	right = filepath.Clean(right)
-	if matrixLexicalPathsEqual(left, right) || sameMatrixFile(left, right) {
-		return true
-	}
-	leftPhysical, leftOK := resolveMatrixPhysicalPath(left)
+	info, _ := os.Lstat(right)
 	rightPhysical, rightOK := resolveMatrixPhysicalPath(right)
-	return leftOK && rightOK && matrixLexicalPathsEqual(leftPhysical, rightPhysical)
+	return func(left string) bool {
+		left = filepath.Clean(left)
+		if matrixLexicalPathsEqual(left, right) {
+			return true
+		}
+		if info != nil {
+			if current, err := os.Lstat(left); err == nil && os.SameFile(info, current) {
+				return true
+			}
+		}
+		if !rightOK {
+			return false
+		}
+		leftPhysical, leftOK := resolveMatrixPhysicalPath(left)
+		return leftOK && matrixLexicalPathsEqual(leftPhysical, rightPhysical)
+	}
 }
 
 func resolveMatrixValidationPath(baseDir, path string) string {

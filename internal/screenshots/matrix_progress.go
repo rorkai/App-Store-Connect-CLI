@@ -8,15 +8,16 @@ import (
 // ValidateMatrixProgressPath keeps the progress stream separate from files
 // published by the matrix, including aliases through an existing parent.
 func ValidateMatrixProgressPath(path string, outputPaths []string) error {
+	matches := matrixPathMatcher(path)
 	seen := make(map[string]bool)
 	for _, outputPath := range outputPaths {
 		for parent := filepath.Dir(outputPath); !seen[parent]; parent = filepath.Dir(parent) {
 			seen[parent] = true
-			if sameMatrixPath(path, parent) {
+			if matches(parent) {
 				return fmt.Errorf("path conflicts with matrix output directory %q", parent)
 			}
 		}
-		if sameMatrixPath(path, outputPath) {
+		if matches(outputPath) {
 			return fmt.Errorf("path conflicts with matrix output %q; choose a different progress file", outputPath)
 		}
 	}
