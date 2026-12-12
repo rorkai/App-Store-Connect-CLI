@@ -373,7 +373,7 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 			if strings.Contains(entry.Detail, "'app' does not exist") {
 				return appLookup
 			}
-		case "asc apps", "asc apps list", "asc apps view", "asc apps info list", "asc apps info view", "asc localizations list", "asc xcode-cloud products list":
+		case "asc apps", "asc apps list", "asc apps view", "asc apps info list", "asc apps info view", "asc localizations list", "asc xcode-cloud products app":
 			if strings.Contains(entry.Detail, "'kidsAgeBand' is not a valid field name") {
 				return "Remove kidsAgeBand from the app info fields. Read it with asc age-rating view --app-info-id ID."
 			}
