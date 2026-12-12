@@ -172,6 +172,13 @@ func WithReadRequestTimeout(ctx context.Context, timeout RequestContextFunc) con
 	return context.WithValue(ctx, readRequestTimeoutKey{}, timeout)
 }
 
+func applyReadRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if timeout, _ := ctx.Value(readRequestTimeoutKey{}).(RequestContextFunc); timeout != nil {
+		return timeout(ctx)
+	}
+	return ctx, func() {}
+}
+
 // do performs an HTTP request and returns the response.
 // GET/HEAD requests use retry logic for transient failures by default.
 // Mutating requests are throttled and retried only when App Store Connect
@@ -181,15 +188,8 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([
 		return nil, err
 	}
 	httpClient := c.httpClient
-	if method == http.MethodGet {
-		if timeout, _ := ctx.Value(readRequestTimeoutKey{}).(RequestContextFunc); timeout != nil {
-			var cancel context.CancelFunc
-			ctx, cancel = timeout(ctx)
-			defer cancel()
-		}
-		if noRedirectReads(ctx) {
-			httpClient = clientWithoutRedirects(httpClient)
-		}
+	if method == http.MethodGet && noRedirectReads(ctx) {
+		httpClient = clientWithoutRedirects(httpClient)
 	}
 	return c.doWithHTTPClient(ctx, method, path, body, httpClient)
 }
@@ -197,6 +197,11 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([
 // doWithHTTPClient shares retry and rate-limit behavior after callers
 // validate the request target.
 func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body io.Reader, httpClient *http.Client) ([]byte, error) {
+	if method == http.MethodGet {
+		var cancel context.CancelFunc
+		ctx, cancel = applyReadRequestTimeout(ctx)
+		defer cancel()
+	}
 	request, err := c.replayableRequestWithHTTPClient(method, path, body, httpClient)
 	if err != nil {
 		return nil, err
@@ -247,6 +252,9 @@ func RetryGuardedMutation[T any](ctx context.Context, attempt func(context.Conte
 // shape for a transient build-upload propagation failure and a permanently
 // invalid app ID, so status and error detail alone cannot classify it safely.
 func (c *Client) doAppBuildUploadsRead(ctx context.Context, path string) ([]byte, error) {
+	ctx, cancel := applyReadRequestTimeout(ctx)
+	defer cancel()
+
 	request, err := c.replayableRequest(http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err

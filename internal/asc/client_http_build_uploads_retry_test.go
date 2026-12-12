@@ -295,6 +295,33 @@ func TestGetBuildUploadsTopLevelNextURLDoesNotVerifyCallerApp(t *testing.T) {
 	}
 }
 
+func TestClientGetBuildUploads_AppliesReadRequestTimeout(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "10s")
+
+	synctest.Test(t, func(t *testing.T) {
+		rateLimited := jsonResponse(http.StatusTooManyRequests, `{"errors":[{"status":"429","code":"RATE_LIMIT_EXCEEDED","title":"Rate limit exceeded"}]}`)
+		rateLimited.Header.Set("Retry-After", "5")
+		okResp := jsonResponse(http.StatusOK, `{"data":[{"type":"buildUploads","id":"bu-1"}]}`)
+
+		var called atomic.Int32
+		client := newTestClient(t, nil, rateLimited, okResp)
+		ctx := WithReadRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
+			called.Add(1)
+			return context.WithTimeout(parent, 100*time.Millisecond)
+		})
+
+		_, err := client.GetBuildUploads(ctx, "6759231657")
+		if called.Load() != 1 {
+			t.Fatalf("read request timeout factory calls = %d, want 1", called.Load())
+		}
+		if !IsRetryDelayExceeded(err) {
+			t.Fatalf("GetBuildUploads() error = %v, want retry delay exceeded", err)
+		}
+	})
+}
+
 func TestAppIDFromBuildUploadsPath(t *testing.T) {
 	for _, tc := range []struct {
 		path string

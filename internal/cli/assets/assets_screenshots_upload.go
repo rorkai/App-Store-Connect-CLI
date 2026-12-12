@@ -451,8 +451,11 @@ func screenshotInspectionCommand(localizationID string) string {
 	return fmt.Sprintf("asc screenshots list --version-localization %q --output json", localizationID)
 }
 
-func screenshotChecksumNotReady(id string) error {
-	const hint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+func screenshotChecksumNotReady(ctx context.Context, id string) error {
+	hint := "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+	if ctx != nil && ctx.Value(screenshotResumeScopeKey{}) != nil {
+		hint = "Retry --resume without --no-wait to check for duplicates before uploading."
+	}
 	err := shared.NewValidationError(fmt.Errorf("screenshot %q has no checksum yet. %s", id, hint))
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticStateNotReady, "")
 }
@@ -476,7 +479,10 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 			return nil, fmt.Errorf("cannot settle screenshot checksum: existing screenshot is missing its asset ID")
 		}
 		if state == "UPLOAD_COMPLETE" && screenshotNoWaitFromContext(ctx) {
-			return nil, screenshotChecksumNotReady(settled[index].ID)
+			if scope, _ := ctx.Value(screenshotResumeScopeKey{}).(*screenshotResumeScope); scope != nil && scope.recordedUploads[settled[index].ID] {
+				continue
+			}
+			return nil, screenshotChecksumNotReady(ctx, settled[index].ID)
 		}
 		indices = append(indices, index)
 	}
@@ -886,7 +892,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 	if screenshotNoWaitFromContext(ctx) {
 		remote, ready, err := check(ctx)
 		if err == nil && !ready {
-			err = screenshotChecksumNotReady(assetID)
+			err = screenshotChecksumNotReady(ctx, assetID)
 		}
 		return remote, err
 	}

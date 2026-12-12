@@ -49,7 +49,7 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		if strings.Contains(string(out), "Failed to load essential private frameworks") && strings.Contains(string(out), "SimulatorKit") {
+		if isAXeFrameworkLoadError(string(out)) {
 			return "", errAXeFrameworks
 		}
 		return "", fmt.Errorf("axe: %w (output: %s)", err, strings.TrimSpace(string(out)))
@@ -59,6 +59,10 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 		return "", fmt.Errorf("axe: screenshot not found at %q: %w", pngPath, statErr)
 	}
 	return pngPath, nil
+}
+
+func isAXeFrameworkLoadError(output string) bool {
+	return strings.Contains(output, "Failed to load essential private frameworks") && strings.Contains(output, "SimulatorKit")
 }
 
 var errAXeFrameworks = errors.New("AXe could not load SimulatorKit; install an AXe version compatible with the selected Xcode")

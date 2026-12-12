@@ -75,6 +75,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		return result
 	}
 	statusBarApplied := true
+	statusBarIncompatible := false
 	if preset := base.Defaults.StatusBar; preset != "" {
 		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", cell.UDID); err != nil {
 			statusBarApplied = false
@@ -83,6 +84,11 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 				result.FailureStage = "execution"
 				result.FailureCode = "canceled"
 				result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "cell canceled")
+			} else if errors.Is(err, errAXeFrameworks) {
+				statusBarIncompatible = true
+				result.FailureStage = "execution"
+				result.FailureCode = "axe_incompatible"
+				result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, errAXeFrameworks.Error())
 			} else {
 				result.FailureStage = "execution"
 				result.FailureCode = "status_bar_apply_failed"
@@ -158,7 +164,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 	}
 
-	if base.Defaults.StatusBar != "" {
+	if base.Defaults.StatusBar != "" && !statusBarIncompatible {
 		if err := clearMatrixStatusBar(cell.UDID); err != nil {
 			guard.blocked = true
 			guard.blockedByStatusBar = true

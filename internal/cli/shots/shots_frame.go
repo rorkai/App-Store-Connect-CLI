@@ -651,8 +651,11 @@ func (store *frameResumeStore) flush() error {
 	if store.pending == 0 {
 		return nil
 	}
+	if err := screenshots.SaveFrameResumeState(store.root, screenshots.FrameResumeStateRel, *store.state); err != nil {
+		return err
+	}
 	store.pending = 0
-	return screenshots.SaveFrameResumeState(store.root, screenshots.FrameResumeStateRel, *store.state)
+	return nil
 }
 
 // frameSnapshot renders a protected snapshot of the input opened by open.
@@ -672,9 +675,10 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 				digest, err = screenshots.HashFile(ctx, request.InputPath)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("hash input: %w", err)
-			}
-			if result, ok := screenshots.ResumeEntry(ctx, state, request.OutputPath, frameResumeFingerprint(digest, settings, request.Canvas)); ok {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+			} else if result, ok := screenshots.ResumeEntry(ctx, state, request.OutputPath, frameResumeFingerprint(digest, settings, request.Canvas)); ok {
 				return &result, nil
 			}
 		}
