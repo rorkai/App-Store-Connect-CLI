@@ -31,22 +31,23 @@ type MatrixResult struct {
 
 // MatrixCellResult is the privacy-safe output for one matrix cell.
 type MatrixCellResult struct {
-	ID           string                    `json:"id"`
-	Device       string                    `json:"device"`
-	Locale       string                    `json:"locale"`
-	Appearance   string                    `json:"appearance"`
-	Content      string                    `json:"contentVariant"`
-	Status       string                    `json:"status"`
-	Attempts     int                       `json:"attempts"`
-	DurationMS   int64                     `json:"durationMs"`
-	RawPaths     []string                  `json:"rawPaths,omitempty"`
-	FramedPaths  []string                  `json:"framedPaths,omitempty"`
-	Screenshots  []MatrixScreenshotResult  `json:"screenshots,omitempty"`
-	Steps        []MatrixStepResult        `json:"steps,omitempty"`
-	Location     *ScreenshotLocationResult `json:"location,omitempty"`
-	FailureStage string                    `json:"failureStage,omitempty"`
-	FailureCode  string                    `json:"failureCode,omitempty"`
-	Error        *MatrixCellError          `json:"error,omitempty"`
+	ID                  string                    `json:"id"`
+	Device              string                    `json:"device"`
+	Locale              string                    `json:"locale"`
+	Appearance          string                    `json:"appearance"`
+	Content             string                    `json:"contentVariant"`
+	Status              string                    `json:"status"`
+	Attempts            int                       `json:"attempts"`
+	DurationMS          int64                     `json:"durationMs"`
+	SimulatorLockWaitMS int64                     `json:"simulatorLockWaitMs,omitempty"`
+	RawPaths            []string                  `json:"rawPaths,omitempty"`
+	FramedPaths         []string                  `json:"framedPaths,omitempty"`
+	Screenshots         []MatrixScreenshotResult  `json:"screenshots,omitempty"`
+	Steps               []MatrixStepResult        `json:"steps,omitempty"`
+	Location            *ScreenshotLocationResult `json:"location,omitempty"`
+	FailureStage        string                    `json:"failureStage,omitempty"`
+	FailureCode         string                    `json:"failureCode,omitempty"`
+	Error               *MatrixCellError          `json:"error,omitempty"`
 
 	FailureEvidence []ScreenshotFailureEvidence `json:"failureEvidence,omitempty"`
 }
