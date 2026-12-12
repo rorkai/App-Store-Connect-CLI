@@ -428,6 +428,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 
 			if *resume && inputSet {
+				settings.renderer = screenshots.FrameRendererVersion(timeoutCtx)
 				root, err := frameResumeRoot(d)
 				if err != nil {
 					return err
@@ -490,6 +491,7 @@ func classifyFrameError(err error) error {
 // frameRenderSettings are the render inputs shared by every framed file in
 // one invocation. Per-file overlays are resolved by canvasFor.
 type frameRenderSettings struct {
+	renderer        string
 	deps            *shared.Deps
 	device          screenshots.FrameDevice
 	frameColor      string
@@ -686,6 +688,7 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 
 func frameResumeFingerprint(sourceHash string, settings frameRenderSettings, canvas *screenshots.CanvasOptions) string {
 	fp := screenshots.FrameResumeFingerprint{
+		Renderer:    settings.renderer,
 		SourceHash:  sourceHash,
 		Device:      string(settings.device),
 		OverlayHash: settings.overlayHash,
