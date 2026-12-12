@@ -53,10 +53,14 @@ func crashLogBySubmissionFetchError(err error, submissionID string) error {
 	if !ok {
 		quoted = "SUBMISSION_ID"
 	}
-	return &shared.HintedError{
-		Err:  crashLogNotFoundError{error: fmt.Errorf("testflight crashes log: failed to fetch: %w", err), logUnavailable: true},
-		Hint: fmt.Sprintf("This crash submission has no crash log; App Store Connect stores none for it, so retrying will not help. `asc testflight crashes view --submission-id %s` shows the rest of the report.", quoted),
-	}
+	return shared.WithDiagnostic(
+		&shared.HintedError{
+			Err:  crashLogNotFoundError{error: fmt.Errorf("testflight crashes log: failed to fetch: %w", err), logUnavailable: true},
+			Hint: fmt.Sprintf("This crash submission has no crash log; App Store Connect stores none for it, so retrying will not help. `asc testflight crashes view --submission-id %s` shows the rest of the report.", quoted),
+		},
+		shared.DiagnosticResourceNotFound,
+		"",
+	)
 }
 
 func runCrashLogByCrashLogID(ctx context.Context, d *shared.Deps, crashLogID string, output shared.OutputFlags) error {

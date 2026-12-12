@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -77,7 +78,13 @@ Examples:
 
 			resp, err := fetch(requestCtx, client, buildID)
 			if err != nil {
-				return fmt.Errorf("%s: failed to fetch: %w", cmdPath, err)
+				return withBuildRelatedNotFoundRecovery(
+					requestCtx,
+					client,
+					buildID,
+					strings.TrimSpace(*selectors.buildID) != "",
+					fmt.Errorf("%s: failed to fetch: %w", cmdPath, err),
+				)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -237,12 +244,35 @@ Examples:
 						[]string{"Build ID", "Beta App Review Submission"},
 						[][]string{{buildID, "none submitted"}})
 				}
-				return fmt.Errorf("builds beta-app-review-submission view: failed to fetch: %w", err)
+				return withBuildRelatedNotFoundRecovery(
+					requestCtx,
+					client,
+					buildID,
+					strings.TrimSpace(*selectors.buildID) != "",
+					fmt.Errorf("builds beta-app-review-submission view: failed to fetch: %w", err),
+				)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func withBuildRelatedNotFoundRecovery(ctx context.Context, client *asc.Client, buildID string, directLookup bool, err error) error {
+	if !directLookup || !asc.IsNotFound(err) {
+		return err
+	}
+	if asc.IsMissingResourceOfType(err, "builds") {
+		return withBuildIDNotFoundRecovery(err)
+	}
+	if asc.IsMissingResourceOfType(err, "buildBetaDetails") {
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if _, buildErr := client.GetBuild(probeCtx, buildID); asc.IsNotFound(buildErr) {
+			return withBuildIDNotFoundRecovery(err)
+		}
+	}
+	return err
 }
 
 // newBuildsBuildBetaDetailCommand returns the build-beta-detail command group.

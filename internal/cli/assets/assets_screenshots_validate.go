@@ -95,7 +95,7 @@ Examples:
 
 			displayType, err := normalizeScreenshotDisplayType(deviceValue)
 			if err != nil {
-				return d.UsageError(err.Error())
+				return screenshotUsageError(d, err.Error(), shared.DiagnosticInvalidInput, "--device-type")
 			}
 
 			result, err := validateScreenshotAssets(d, pathValue, displayType)
@@ -114,7 +114,10 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				return shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", result.ErrorCount))
+				return shared.WithJSONRecoveryHint(
+					shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", result.ErrorCount)),
+					"Fix the validation errors reported on stdout, then rerun asc screenshots validate --path DIR --device-type DEVICE_TYPE.",
+				)
 			}
 
 			return nil

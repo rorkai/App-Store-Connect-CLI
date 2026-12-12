@@ -26,7 +26,14 @@ func validateAnalyticsSegmentDownloadFlags(d *shared.Deps, fs *flag.FlagSet, all
 	fs.Visit(func(f *flag.Flag) { provided[f.Name] = true })
 	if !allSegments {
 		if provided["output-dir"] {
-			return d.UsageError("--output-dir requires --all-segments")
+			return shared.WithDiagnostic(
+				shared.WithJSONRecoveryHint(
+					d.UsageError("--output-dir requires --all-segments"),
+					"Pass --all-segments with --output-dir, or use --output to save a single segment.",
+				),
+				shared.DiagnosticInvalidInput,
+				"--output-dir",
+			)
 		}
 		return nil
 	}
@@ -75,7 +82,10 @@ func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *
 		root.Close()
 		if _, statErr := os.Lstat(parentPath); errors.Is(statErr, os.ErrNotExist) {
 			missing := fmt.Errorf("parent directory of --output-dir does not exist: %q", filepath.Dir(outputDir))
-			return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(shared.NewErrorWithCause(missing, statErr), "--output-dir", "")
+			return rootfs.Root{}, nil, "", "", shared.WithJSONRecoveryHint(
+				shared.ClassifyLocalFileError(shared.NewErrorWithCause(missing, statErr), "--output-dir", ""),
+				"Create the parent directory before retrying, or pass an existing parent path to --output-dir.",
+			)
 		}
 		return rootfs.Root{}, nil, "", "", shared.ClassifyLocalFileError(fmt.Errorf("open output directory parent: %w", err), "--output-dir", "")
 	}
@@ -206,8 +216,12 @@ func checkAnalyticsStagingDirectory(parent *os.Root, name string, expected os.Fi
 }
 
 func analyticsOutputDirExists(path string) error {
-	err := shared.NewValidationError(fmt.Errorf("output directory already exists: %q", path))
-	return shared.WithDiagnostic(err, shared.DiagnosticResourceConflict, "--output-dir")
+	const hint = "Pass a new directory path that does not exist yet to --output-dir, or download a single segment with --segment-id and --output."
+	err := &shared.HintedError{
+		Err:  shared.NewValidationError(fmt.Errorf("output directory already exists: %q", path)),
+		Hint: hint,
+	}
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--output-dir")
 }
 
 func validateAnalyticsInstanceSegments(segments []asc.Resource[asc.AnalyticsReportSegmentAttributes]) error {

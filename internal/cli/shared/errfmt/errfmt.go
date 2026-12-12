@@ -36,12 +36,47 @@ const (
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
-	downloadTimeoutHint = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
-	networkHint         = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
-	symlinkedConfigHint = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
+	downloadTimeoutHint  = "Increase the download timeout, which `ASC_UPLOAD_TIMEOUT` sets (e.g. `ASC_UPLOAD_TIMEOUT=45m`)."
+	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
+	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
+	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
 )
 
+func forbiddenRoleHint(path string) string {
+	switch {
+	case path == "asc analytics sales":
+		return "Sales and Trends reports require a Team API key with the Admin, Finance, or Sales role in App Store Connect; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
+	case isProvisioningCommandPath(path):
+		return "Provisioning resources require a Team API key with Access to Certificates, Identifiers & Profiles (Admin, or an authorized App Manager or Developer role); Individual API keys cannot access provisioning endpoints. Run asc auth status to inspect your active profile."
+	default:
+		return ""
+	}
+}
+
+var provisioningCommandGroups = []string{
+	"asc certificates",
+	"asc bundle-ids",
+	"asc profiles",
+	"asc devices",
+	"asc pass-type-ids",
+	"asc merchant-ids",
+	"asc signing",
+}
+
+func isProvisioningCommandPath(path string) bool {
+	for _, group := range provisioningCommandGroups {
+		if path == group || strings.HasPrefix(path, group+" ") {
+			return true
+		}
+	}
+	return false
+}
+
 func Classify(err error) ClassifiedError {
+	return classify("", err)
+}
+
+func classify(path string, err error) ClassifiedError {
 	if err == nil {
 		return ClassifiedError{}
 	}
@@ -160,9 +195,13 @@ func Classify(err error) ClassifiedError {
 	}
 
 	if errors.Is(err, asc.ErrForbidden) {
+		hint := forbiddenRoleHint(path)
+		if hint == "" {
+			hint = genericForbiddenHint
+		}
 		return ClassifiedError{
 			Message: err.Error(),
-			Hint:    "Check that your API key has the right role/permissions for this operation in App Store Connect.",
+			Hint:    hint,
 		}
 	}
 
@@ -373,6 +412,8 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 			if strings.Contains(entry.Detail, "Too many filters for this type. Only 1 supported.") {
 				return "Use one value for the rejected filter. For --app-platform and --device-platform, pass one platform each and run separate requests for additional platforms."
 			}
+		case "asc analytics sales":
+			return "Verify --vendor, --type, --subtype, --frequency, and --date match an active App Store Connect sales report (new INSTALLS reports were discontinued; see asc analytics sales --help)."
 		case "asc bundle-ids list":
 			if strings.Contains(entry.Detail, "'app' does not exist") {
 				return appLookup
@@ -414,7 +455,13 @@ func JSONRecoveryHint(path string, err error) string {
 	case status == http.StatusUnauthorized:
 		return unauthorizedHint
 	case status == http.StatusForbidden:
-		return asc.RequiredAgreementRecoveryHint(err)
+		if hint := asc.RequiredAgreementRecoveryHint(err); hint != "" {
+			return hint
+		}
+		if containsPrivacyError(err) || strings.TrimSpace(apiErr.Remediation) != "" {
+			return ""
+		}
+		return forbiddenRoleHint(path)
 	case status == http.StatusConflict:
 		return conflictNextStep(path, err)
 	case status == http.StatusGone:
@@ -435,8 +482,8 @@ func FormatStderr(err error) string {
 // path, such as "asc review items add". An HTTP 409 that gets no other hint
 // gets that command's conflictNextSteps entry.
 func FormatCommandStderr(path string, err error) string {
-	ce := Classify(err)
-	if ce.Hint == "" && (strings.HasPrefix(path, "asc bundle-ids ") || strings.HasPrefix(path, "asc testflight ")) {
+	ce := classify(path, err)
+	if ce.Hint == "" {
 		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
 			ce.Hint = rejectedReadSelectorHint(path, apiErr)
 		}

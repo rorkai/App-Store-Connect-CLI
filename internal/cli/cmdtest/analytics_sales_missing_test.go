@@ -14,6 +14,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestAnalyticsSalesAllowMissingReturnsStructuredResultWithoutFile(t *testing.T) {
@@ -95,11 +96,28 @@ func TestAnalyticsSalesMissingReportFailsByDefault(t *testing.T) {
 	if runErr == nil || !strings.Contains(runErr.Error(), "There were no sales for the date specified") {
 		t.Fatalf("run error = %v, want missing-report API error", runErr)
 	}
+	if diag, ok := shared.DiagnosticFromError(runErr); !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != "" {
+		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found with empty parameter on zero sales", diag, ok)
+	}
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
 	if _, err := os.Stat(outputPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("output file stat error = %v, want not-exist", err)
+	}
+
+	_, _, futureErr := runRootWithDeps(t, client,
+		"analytics", "sales",
+		"--vendor", "12345678",
+		"--type", "SALES",
+		"--subtype", "SUMMARY",
+		"--frequency", "DAILY",
+		"--date", "2099-01-01",
+		"--output", filepath.Join(t.TempDir(), "future.tsv.gz"),
+		"--output-format", "json",
+	)
+	if diag, ok := shared.DiagnosticFromError(futureErr); !ok || diag.Code != shared.DiagnosticResourceNotFound || diag.Parameter != "--date" {
+		t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on --date for unpublished period", diag, ok)
 	}
 }
 

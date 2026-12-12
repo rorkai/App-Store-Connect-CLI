@@ -81,23 +81,54 @@ Examples:
 			}
 			salesType, err := normalizeSalesReportType(*reportType)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("analytics sales: %v", err))
+				return salesUsageError(
+					d,
+					shared.DiagnosticInvalidInput,
+					"--type",
+					err,
+					err.Error()+". Run asc analytics sales --help for combinations.",
+				)
 			}
 			subType, err := normalizeSalesReportSubType(*reportSubType)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("analytics sales: %v", err))
+				return salesUsageError(
+					d,
+					shared.DiagnosticInvalidInput,
+					"--subtype",
+					err,
+					err.Error()+". Run asc analytics sales --help for combinations.",
+				)
 			}
 			freq, err := normalizeSalesReportFrequency(*frequency)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("analytics sales: %v", err))
+				return salesUsageError(
+					d,
+					shared.DiagnosticInvalidInput,
+					"--frequency",
+					err,
+					err.Error()+". Run asc analytics sales --help for combinations.",
+				)
 			}
 			reportDate, err := normalizeReportDate(*date, freq)
 			if err != nil {
-				return d.UsageError(fmt.Sprintf("analytics sales: %v", err))
+				dateCode := shared.DiagnosticInvalidInput
+				dateHint := "Pass --date formatted for --frequency: YYYY-MM-DD for DAILY or WEEKLY (WEEKLY dates must fall on Monday or Sunday), YYYY-MM or YYYY-MM-DD for MONTHLY, or YYYY or YYYY-MM-DD for YEARLY."
+				if strings.TrimSpace(*date) == "" {
+					dateCode = shared.DiagnosticRequiredInputMissing
+					dateHint = "Pass --date matching --frequency (required for WEEKLY, MONTHLY, and YEARLY reports)."
+				}
+				return salesUsageError(d, dateCode, "--date", err, dateHint)
 			}
 			reportVersion, err := normalizeSalesReportVersion(*version, salesType, subType, freq)
 			if err != nil {
-				return shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
+				usageErr := shared.NewErrorWithCause(d.UsageError(fmt.Sprintf("analytics sales: %v", err)), err)
+				if SalesReportVersionHint(err) == "" {
+					return shared.WithJSONRecoveryHint(
+						usageErr,
+						"Unsupported --type, --subtype, and --frequency combination. Run asc analytics sales --help for supported combinations (for example --type SALES --subtype SUMMARY --frequency DAILY).",
+					)
+				}
+				return usageErr
 			}
 			if salesType == asc.SalesReportTypeInstalls {
 				fmt.Fprintln(d.IO.ErrOut, "Warning: the INSTALLS report type is deprecated. Apple stopped generating new INSTALLS reports on November 4, 2026; reports generated before then can still be downloaded.")
@@ -147,13 +178,22 @@ Examples:
 					}
 					now := d.Now()
 					_, publishedAt := salesReportPeriod(freq, reportDate, now)
-					return &shared.HintedError{
-						Err: salesReportUnavailableError{
-							error:   err,
-							noSales: !now.Before(publishedAt) && isNoSalesAPIError(err),
-						},
-						Hint: missingSalesReportHint(err, retry, reportDate, now),
+					noSales := !now.Before(publishedAt) && isNoSalesAPIError(err)
+					dateParam := ""
+					if !noSales && strings.TrimSpace(*date) != "" {
+						dateParam = "--date"
 					}
+					return shared.WithDiagnostic(
+						&shared.HintedError{
+							Err: salesReportUnavailableError{
+								error:   err,
+								noSales: noSales,
+							},
+							Hint: missingSalesReportHint(err, retry, reportDate, now),
+						},
+						shared.DiagnosticResourceNotFound,
+						dateParam,
+					)
 				}
 				return err
 			}
@@ -183,6 +223,17 @@ Examples:
 			return d.PrintOutput(result, *outputFlags.OutputFormat, *outputFlags.Pretty)
 		},
 	}
+}
+
+func salesUsageError(d *shared.Deps, code shared.DiagnosticCode, param string, err error, hint string) error {
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.UsageError(fmt.Sprintf("analytics sales: %v", err)),
+			hint,
+		),
+		code,
+		param,
+	)
 }
 
 func isNoSalesAPIError(err error) bool {
