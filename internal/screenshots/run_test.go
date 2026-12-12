@@ -202,7 +202,7 @@ func TestRunPlanDoesNotSleepAfterFinalScreenshot(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	bin := t.TempDir()
 	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
- echo '{"devices":{"runtime":[{"udid":"SIM-1","state":"Booted","isAvailable":true}]}}'
+ echo '{"devices":{"runtime":[{"udid":"SIM-1","name":"iPhone","state":"Booted","isAvailable":true}]}}'
  `)
 	writeMinimalPNG(t, filepath.Join(bin, "fixture.png"), 10, 10)
 	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
