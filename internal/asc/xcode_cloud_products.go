@@ -538,21 +538,8 @@ func (c *Client) UpdateCiWorkflow(ctx context.Context, workflowID string, payloa
 }
 
 // GetCiWorkflowRepository retrieves the repository for a CI workflow.
-func (c *Client) GetCiWorkflowRepository(ctx context.Context, workflowID string) (*ScmRepositoryResource, error) {
-	path := fmt.Sprintf("/v1/ciWorkflows/%s/repository", workflowID)
-	data, err := c.do(ctx, "GET", path, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var response struct {
-		Data ScmRepositoryResource `json:"data"`
-	}
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
-	}
-
-	return &response.Data, nil
+func (c *Client) GetCiWorkflowRepository(ctx context.Context, workflowID string) (*ScmRepositoryResponse, error) {
+	return getJSON[ScmRepositoryResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/ciWorkflows/%s/repository", workflowID)})
 }
 
 // ResolveCiProductForApp finds the CI product for a given app ID.

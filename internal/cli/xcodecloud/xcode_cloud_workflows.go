@@ -146,11 +146,7 @@ Examples:
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			repo, err := client.GetCiWorkflowRepository(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			return &asc.ScmRepositoriesResponse{Data: []asc.ScmRepositoryResource{*repo}}, nil
+			return repositoryListOutput(client.GetCiWorkflowRepository(ctx, id))
 		},
 	})
 }

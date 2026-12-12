@@ -217,7 +217,7 @@ Examples:
 							return fmt.Errorf("xcode-cloud run: failed to get workflow repository: %w", err)
 						}
 
-						gitRef, err := client.ResolveGitReferenceByName(proofCtx, repo.ID, strings.TrimSpace(*branch))
+						gitRef, err := client.ResolveGitReferenceByName(proofCtx, repo.Data.ID, strings.TrimSpace(*branch))
 						if err != nil {
 							return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 						}
