@@ -16,6 +16,45 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
 
+func TestScreenshotUploadTelemetry(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_UPLOAD_LOCK", "0")
+	t.Setenv("ASC_APP_ID", "")
+	t.Chdir(t.TempDir())
+	file := writeCmdNotFoundTestPNG(t, t.TempDir(), "image.png")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/appStoreVersionLocalizations/loc/appScreenshotSets":
+			_, _ = fmt.Fprint(w, `{"data":[{"type":"appScreenshotSets","id":"set","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`)
+		case "GET /v1/appScreenshotSets/set/appScreenshots", "GET /v1/appScreenshotSets/set/relationships/appScreenshots":
+			_, _ = fmt.Fprint(w, `{"data":[]}`)
+		case "POST /v1/appScreenshots":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = fmt.Fprint(w, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict"}]}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client := newHTTPStatusTestClient(t, server.URL)
+	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+	original := emitTelemetry
+	t.Cleanup(func() { emitTelemetry = original })
+	var event telemetry.Event
+	emitTelemetry = func(name, version string, elapsed time.Duration, code int, facts telemetry.EventContext) {
+		event, _ = telemetry.BuildEventWithContext(name, version, elapsed, code, facts)
+	}
+	_, stderr := captureCommandOutput(t, func() {
+		if Run([]string{"screenshots", "upload", "--version-localization", "loc", "--path", file, "--device-type", "IPHONE_65"}, "1.2.3") == ExitSuccess {
+			t.Error("upload succeeded after reservation failed")
+		}
+	})
+	if event.UploadPhase == nil || *event.UploadPhase != "reserve" || event.UploadSizeBucket != nil || event.HTTPStatus == nil || *event.HTTPStatus != 409 {
+		t.Fatalf("expected reservation failure without a size, got %+v, stderr %q", event, stderr)
+	}
+}
+
 func TestVideoUploadTelemetry(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_UPLOAD_LOCK", "0")
