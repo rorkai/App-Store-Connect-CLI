@@ -13,22 +13,26 @@ import (
 type DiagnosticCode string
 
 const (
-	DiagnosticRequiredInputMissing    DiagnosticCode = "required_input_missing"
-	DiagnosticInvalidInput            DiagnosticCode = "invalid_input"
-	DiagnosticConflictingInput        DiagnosticCode = "conflicting_input"
-	DiagnosticFileNotFound            DiagnosticCode = "file_not_found"
-	DiagnosticFilePermissionDenied    DiagnosticCode = "file_permission_denied"
-	DiagnosticFilePermissionsInsecure DiagnosticCode = "file_permissions_insecure"
-	DiagnosticFileInvalidFormat       DiagnosticCode = "file_invalid_format"
-	DiagnosticKeyAlgorithmUnsupported DiagnosticCode = "key_algorithm_unsupported"
-	DiagnosticAuthenticationRejected  DiagnosticCode = "authentication_rejected"
-	DiagnosticResourceNotFound        DiagnosticCode = "resource_not_found"
-	DiagnosticResourceConflict        DiagnosticCode = "resource_conflict"
-	DiagnosticStateNotReady           DiagnosticCode = "state_not_ready"
-	DiagnosticDSYMNotReady            DiagnosticCode = "dsym_not_ready"
-	DiagnosticDependencyFailed        DiagnosticCode = "dependency_failed"
-	DiagnosticRequestFailed           DiagnosticCode = "request_failed"
-	DiagnosticInternalError           DiagnosticCode = "internal_error"
+	DiagnosticRequiredInputMissing       DiagnosticCode = "required_input_missing"
+	DiagnosticInvalidInput               DiagnosticCode = "invalid_input"
+	DiagnosticConflictingInput           DiagnosticCode = "conflicting_input"
+	DiagnosticPlatformWithLocalizationID DiagnosticCode = "platform_with_localization_id"
+	DiagnosticPlatformWithAppInfo        DiagnosticCode = "platform_with_app_info"
+	DiagnosticPlatformWithVersionID      DiagnosticCode = "platform_with_version_id"
+	DiagnosticConflictingPlatforms       DiagnosticCode = "conflicting_platforms"
+	DiagnosticFileNotFound               DiagnosticCode = "file_not_found"
+	DiagnosticFilePermissionDenied       DiagnosticCode = "file_permission_denied"
+	DiagnosticFilePermissionsInsecure    DiagnosticCode = "file_permissions_insecure"
+	DiagnosticFileInvalidFormat          DiagnosticCode = "file_invalid_format"
+	DiagnosticKeyAlgorithmUnsupported    DiagnosticCode = "key_algorithm_unsupported"
+	DiagnosticAuthenticationRejected     DiagnosticCode = "authentication_rejected"
+	DiagnosticResourceNotFound           DiagnosticCode = "resource_not_found"
+	DiagnosticResourceConflict           DiagnosticCode = "resource_conflict"
+	DiagnosticStateNotReady              DiagnosticCode = "state_not_ready"
+	DiagnosticDSYMNotReady               DiagnosticCode = "dsym_not_ready"
+	DiagnosticDependencyFailed           DiagnosticCode = "dependency_failed"
+	DiagnosticRequestFailed              DiagnosticCode = "request_failed"
+	DiagnosticInternalError              DiagnosticCode = "internal_error"
 )
 
 // Diagnostic carries structured failure metadata without changing the error's
@@ -132,10 +136,19 @@ func DiagnosticFromError(err error) (Diagnostic, bool) {
 	return diagnostic, true
 }
 
+func (code DiagnosticCode) ErrorType() DiagnosticCode {
+	switch code {
+	case DiagnosticPlatformWithLocalizationID, DiagnosticPlatformWithAppInfo, DiagnosticPlatformWithVersionID, DiagnosticConflictingPlatforms:
+		return DiagnosticConflictingInput
+	default:
+		return code
+	}
+}
+
 // IsKnownDiagnosticCode reports whether code belongs to the bounded public
 // diagnostic taxonomy.
 func IsKnownDiagnosticCode(code DiagnosticCode) bool {
-	switch code {
+	switch code.ErrorType() {
 	case DiagnosticRequiredInputMissing,
 		DiagnosticInvalidInput,
 		DiagnosticConflictingInput,

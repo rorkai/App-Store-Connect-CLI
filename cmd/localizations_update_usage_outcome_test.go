@@ -125,11 +125,19 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			wantParameter: "--locale",
 		},
 		{
+			name:          "platform with direct id",
+			args:          []string{"--id", "loc-1", "--platform", "IOS", "--description", "Text"},
+			wantStderr:    "Error: --id cannot be combined",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      "platform_with_localization_id",
+			wantParameter: "--platform",
+		},
+		{
 			name:          "conflicting platforms cannot select the last one",
 			args:          []string{"--app", "100000001", "--version", "1.2", "--platform", "IOS", "--platform", "MAC_OS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform has conflicting values",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "conflicting_platforms",
 			wantParameter: "--platform",
 		},
 		{
@@ -161,7 +169,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			args:          []string{"--type", "app-info", "--platform", "IOS", "--app", "app-1", "--locale", "en-US", "--name", "Name"},
 			wantStderr:    "Error: --platform requires --type version",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_app_info",
 			wantParameter: "--platform",
 		},
 		{
@@ -249,7 +257,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			args:          []string{"--version", "ver-1", "--platform", "IOS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform requires a version string with --app",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_version_id",
 			wantParameter: "--platform",
 		},
 		{
@@ -284,6 +292,13 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			event, ok := telemetry.BuildEventWithContext("asc localizations update", "1.2.3", 0, ExitUsage, gotContext)
+			if !ok || event.DiagnosticCode == nil {
+				t.Fatal("missing diagnostic in event")
+			}
+			if *event.DiagnosticCode != string(test.wantCode) {
+				t.Fatalf("wire diagnostic = %q, want %q", *event.DiagnosticCode, test.wantCode)
 			}
 			if gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
 				gotContext.ErrorKind != test.wantKind ||
