@@ -1267,8 +1267,8 @@ func TestExecuteAppScreenshotUploadSkipExistingRejectsAmbiguousRemoteChecksum(t 
 		SkipExisting:   true,
 		Access:         appStoreVersionScreenshotSetAccess,
 	}, "")
-	if err == nil {
-		t.Fatal("expected ambiguous remote checksum error")
+	if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticStateNotReady || !shared.IsValidationError(err) {
+		t.Fatalf("expected a state_not_ready validation error for ambiguous remote checksums, got %v", err)
 	}
 	errText := err.Error()
 	for _, want := range []string{
