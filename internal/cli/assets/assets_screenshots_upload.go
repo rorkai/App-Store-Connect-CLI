@@ -39,6 +39,8 @@ func validateScreenshotDimensions(files []string, displayType string) error {
 }
 
 func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, displayType string, files []string, skipExisting, replace, dryRun bool) (asc.AppScreenshotUploadResult, error) {
+	access := appStoreVersionScreenshotSetAccess
+	access.recheckCreateConflict = false
 	result, err := uploadScreenshotsWithConfig(ctx, screenshotUploadConfig[asc.AppScreenshotUploadResult]{
 		Deps:           d,
 		Client:         client,
@@ -51,7 +53,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		InspectCommand: screenshotInspectionCommand(localizationID),
 		RequestContext: d.Timeout,
 		UploadContext:  assetUploadContext(d),
-		Access:         appStoreVersionScreenshotSetAccess,
+		Access:         access,
 		BuildResult: func(localizationID string, set asc.Resource[asc.AppScreenshotSetAttributes], dryRun bool, results []asc.AssetUploadResultItem) asc.AppScreenshotUploadResult {
 			return buildAppScreenshotUploadResult(localizationID, set, dryRun, results)
 		},
