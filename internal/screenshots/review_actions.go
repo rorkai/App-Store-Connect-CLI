@@ -476,6 +476,9 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (*ReviewApprov
 		return nil, err
 	}
 
+	if sameMatrixPath(approvalPath, manifestPath) || sameMatrixPath(approvalPath, filepath.Join(outputDir, defaultReviewHTMLName)) {
+		return nil, errors.New("approval path conflicts with a review artifact")
+	}
 	manifest, err := LoadReviewManifest(manifestPath)
 	if err != nil {
 		return nil, err
