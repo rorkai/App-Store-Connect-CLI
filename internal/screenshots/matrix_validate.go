@@ -441,7 +441,7 @@ func resolveMatrixValidationPath(baseDir, path string) string {
 }
 
 func validateMatrixBaseScreenshots(base *Plan) error {
-	seen := make(map[string]struct{})
+	hasScreenshot := false
 	for i, step := range base.Steps {
 		if step.Action != ActionScreenshot {
 			continue
@@ -450,13 +450,9 @@ func validateMatrixBaseScreenshots(base *Plan) error {
 		if !isSafeMatrixPathComponent(name) {
 			return fmt.Errorf("base plan screenshot at steps[%d] has unsafe name %q", i+1, name)
 		}
-		nameKey := strings.ToLower(name)
-		if _, exists := seen[nameKey]; exists {
-			return fmt.Errorf("base plan screenshot name %q must be unique", name)
-		}
-		seen[nameKey] = struct{}{}
+		hasScreenshot = true
 	}
-	if len(seen) == 0 {
+	if !hasScreenshot {
 		return errors.New("base plan must contain at least one screenshot step")
 	}
 	if err := validateLiteralLaunchArguments(base.App.LaunchArguments); err != nil {

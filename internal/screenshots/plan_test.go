@@ -131,6 +131,15 @@ func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 	}
 }
 
+func TestLoadPlan_RejectsDuplicateScreenshotNames(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"home", " home ", "Home"} {
+		path := writePlanFile(t, fmt.Sprintf(`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"},{"action":"screenshot","name":%q}]}`, name))
+		_, err := LoadPlan(path)
+		assertValidationCode(t, err, PlanErrBadScreenshotName)
+	}
+}
+
 func TestLoadPlan_ScreenshotRequiresName(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
