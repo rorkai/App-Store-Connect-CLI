@@ -35,7 +35,7 @@ func assertMarkers(t *testing.T, index int, firstRun, todayOnVersion, onVersion,
 	t.Helper()
 	wire := spooledWire(t, index)
 	want := map[string]any{
-		"schema_version":          float64(10),
+		"schema_version":          float64(11),
 		"install_id":              nil,
 		"first_run":               firstRun,
 		"first_today_on_version":  todayOnVersion,

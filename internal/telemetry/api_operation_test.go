@@ -197,8 +197,8 @@ func TestBuildEventAPIOperationFields(t *testing.T) {
 			if !ok {
 				t.Fatal("BuildEventWithContext() returned no event")
 			}
-			if event.SchemaVersion != 10 {
-				t.Fatalf("SchemaVersion = %d, want 10", event.SchemaVersion)
+			if event.SchemaVersion != 11 {
+				t.Fatalf("SchemaVersion = %d, want 11", event.SchemaVersion)
 			}
 			if !reflect.DeepEqual(event.APIMethod, test.wantMethod) ||
 				!reflect.DeepEqual(event.APIPathTemplate, test.wantTemplate) ||
@@ -276,6 +276,40 @@ func TestBuildEventRecordsTheRejectedRequestOfAnyCommand(t *testing.T) {
 	event, ok := BuildEventWithContext("asc builds add-groups", "1.2.3", time.Second, 1, EventContext{APIErrorCode: "FORBIDDEN"})
 	if !ok || event.APIErrorCode != nil {
 		t.Fatalf("a failure without a rejected request carries api_error_code %q", *event.APIErrorCode)
+	}
+}
+
+func TestBuildEventAPIErrorAttribute(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	for _, test := range []struct {
+		method, path, pointer, want string
+	}{
+		{"POST", "/v1/ciWorkflows", "/data/attributes/description", `"description"`},
+		{"PATCH", "/v1/ciWorkflows/SECRET", "/data/attributes/actions/0/SECRET", `"actions"`},
+		{"POST", "/v1/ciWorkflows", "/data/attributes/bundleId", `"other"`},
+		{"POST", "/v1/ciWorkflows", "/data/attributes/SECRET", `"other"`},
+		{"POST", "/v1/ciWorkflows", "/data/relationships/SECRET", "null"},
+		{"POST", "/v1/ciWorkflows", "", "null"},
+	} {
+		event, ok := BuildEventWithContext("asc api", "1.2.3", 0, 5, EventContext{
+			APIMethod: test.method, APIPath: test.path, APIErrorPointer: test.pointer, APIErrorCode: "ENTITY_ERROR.ATTRIBUTE.INVALID",
+		})
+		if !ok {
+			t.Fatal("expected event for failed request")
+		}
+		payload, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(payload, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if string(fields["api_error_attribute"]) != test.want || strings.Contains(string(payload), "SECRET") {
+			t.Errorf("pointer %q: want attribute %s without raw data, got %s", test.pointer, test.want, payload)
+		}
 	}
 }
 
