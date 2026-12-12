@@ -858,6 +858,17 @@ func TestValidateMatrixFrameMappingForSimulatorUsesActualFamily(t *testing.T) {
 	}
 }
 
+func TestMissingInventoryCommand(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{})
+	if !errors.Is(err, ErrXcrunNotFound) || result.Failed != 1 || result.Review == nil {
+		t.Fatalf("inventory failure: %+v %v", result, err)
+	}
+}
+
 func TestCheckMatrixDeviceRejectsOversizedInventory(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
