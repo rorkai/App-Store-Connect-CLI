@@ -107,9 +107,7 @@ func newWebAnalyticsOverviewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics overview", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "overview",
@@ -153,9 +151,7 @@ func newWebAnalyticsSubscriptionsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics subscriptions", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "subscriptions",
@@ -200,9 +196,7 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics metrics", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 	measures := fs.String("measures", "", "Comma-separated measure keys")
 	frequency := fs.String("frequency", "day", "Frequency: day, week, month")
 
@@ -268,9 +262,7 @@ func newWebAnalyticsRetentionCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics retention", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 	frequency := fs.String("frequency", "day", "Frequency: day, week, month")
 
 	return &ffcli.Command{
@@ -330,9 +322,7 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics cohorts", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 	measures := fs.String("measures", "", "Comma-separated cohort measure keys")
 	periods := fs.String("periods", "", "Comma-separated cohort periods (for example d1,d7,d35 or m1,m3,m6,m12)")
 	frequency := fs.String("frequency", "day", "Frequency: day, week, month")
@@ -402,16 +392,32 @@ func newWebAnalyticsCohortsCommand(d *shared.Deps) *ffcli.Command {
 	}
 }
 
+func bindAnalyticsQueryFlags(fs *flag.FlagSet) (appID, start, end *string) {
+	appID = fs.String("app", "", "App ID (required unless configured or set via ASC_APP_ID)")
+	start = fs.String("start", "", "Start date (YYYY-MM-DD, required)")
+	end = fs.String("end", "", "End date (YYYY-MM-DD, required)")
+	shared.SetCommandConstraints(fs, shared.CommandConstraints{
+		Rules: []shared.ConstraintRule{
+			{Kind: "required", Flags: []string{"--start"}},
+			{Kind: "required", Flags: []string{"--end"}},
+		},
+		DynamicRules: []string{"appIdFallback"},
+	})
+	return appID, start, end
+}
+
 func resolveAnalyticsQueryFlags(d *shared.Deps, appID, startDate, endDate string) (string, string, string, error) {
 	resolvedAppID := strings.TrimSpace(d.ResolveAppID(appID))
 	if resolvedAppID == "" {
-		return "", "", "", d.UsageError("--app is required")
+		return "", "", "", d.RequiredFlag("--app")
 	}
-	if err := validateDateFlag("--start", startDate); err != nil {
-		return "", "", "", d.UsageError(err.Error())
-	}
-	if err := validateDateFlag("--end", endDate); err != nil {
-		return "", "", "", d.UsageError(err.Error())
+	for _, date := range []struct{ flag, value string }{{"--start", startDate}, {"--end", endDate}} {
+		if strings.TrimSpace(date.value) == "" {
+			return "", "", "", d.RequiredFlag(date.flag)
+		}
+		if err := validateDateFlag(date.flag, date.value); err != nil {
+			return "", "", "", d.UsageError(err.Error())
+		}
 	}
 	startTime, _ := time.Parse("2006-01-02", strings.TrimSpace(startDate))
 	endTime, _ := time.Parse("2006-01-02", strings.TrimSpace(endDate))
