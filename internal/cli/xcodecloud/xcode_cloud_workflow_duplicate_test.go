@@ -57,10 +57,10 @@ func TestBuildCiWorkflowDuplicatePayloadOmitsNullFields(t *testing.T) {
     "id": "wf-source",
     "attributes": {
       "name": "Deploy",
-      "description": "",
+      "description": null,
       "actions": [{"name": "Archive", "actionType": "ARCHIVE", "destination": null, "testConfiguration": null, "scheme": "App", "platform": "IOS", "isRequiredToPass": true}],
       "isEnabled": true,
-      "clean": true,
+      "clean": null,
       "containerFilePath": "App.xcodeproj",
       "tagStartCondition": null,
       "branchStartCondition": {"source": {"patterns": [{"pattern": "main"}]}, "filesAndFoldersRule": null, "autoCancel": true}
@@ -100,7 +100,10 @@ func TestBuildCiWorkflowDuplicatePayloadOmitsNullFields(t *testing.T) {
 		t.Fatalf("expected null filesAndFoldersRule to be omitted, got %s", decoded.Data.Attributes["branchStartCondition"])
 	}
 	if string(decoded.Data.Attributes["description"]) != `""` {
-		t.Fatalf("expected empty description to be preserved, got %s", decoded.Data.Attributes["description"])
+		t.Errorf("expected null description to become an empty string, got %s", payload)
+	}
+	if string(decoded.Data.Attributes["clean"]) != "false" {
+		t.Errorf("expected null clean to become false, got %s", payload)
 	}
 }
 
