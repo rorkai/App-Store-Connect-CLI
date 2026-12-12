@@ -263,7 +263,7 @@ func buildReviewEntries(
 		screenshotID := strings.TrimSuffix(filepath.Base(framedPath), filepath.Ext(framedPath))
 		locale, device := inferLocaleAndDevice(relPath)
 
-		dimensions, err := asc.ReadImageDimensions(framedPath)
+		dimensions, err := reviewImageDimensions(framedPath)
 		if err != nil {
 			return nil, fmt.Errorf("read screenshot dimensions for %q: %w", framedPath, err)
 		}
@@ -293,6 +293,9 @@ func buildReviewEntries(
 				}
 			}
 			if rawPath != "" {
+				if _, err := reviewImageDimensions(rawPath); err != nil {
+					return nil, fmt.Errorf("read raw screenshot %q: %w", rawPath, err)
+				}
 				rawRelative, err = filepath.Rel(rawDir, rawPath)
 				if err != nil {
 					return nil, fmt.Errorf("resolve raw relative path: %w", err)
@@ -410,6 +413,15 @@ func rawIndexReviewKey(locale, device, screenshotID string) string {
 
 func rawIndexScreenshotKey(screenshotID string) string {
 	return "id|" + strings.TrimSpace(screenshotID)
+}
+
+func reviewImageDimensions(path string) (asc.ImageDimensions, error) {
+	file, err := rootfs.OpenFile(path)
+	if err != nil {
+		return asc.ImageDimensions{}, err
+	}
+	defer file.Close()
+	return readMatrixImageDimensions(file, path)
 }
 
 func matchingAppDisplayTypes(width, height int) []string {

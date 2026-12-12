@@ -114,7 +114,7 @@ type FrameResumeFingerprint struct {
 const (
 	// frameResumeSchema changes when framed output generation changes without
 	// a corresponding Koubou pin bump.
-	frameResumeSchema = "3"
+	frameResumeSchema = "4"
 )
 
 func FingerprintFrameResume(fp FrameResumeFingerprint) string {
