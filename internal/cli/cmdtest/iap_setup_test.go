@@ -2138,6 +2138,7 @@ func TestIAPSetupRerunCreatesOnlyMissingAvailability(t *testing.T) {
 }
 
 func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
+	description := strings.Repeat("界", 54) + "👩‍🚀"
 	for _, tc := range []struct {
 		name   string
 		mutate func(*iapSetupCatalogFake)
@@ -2153,14 +2154,14 @@ func TestIAPSetupRerunReusesAndVerifiesEquivalentValues(t *testing.T) {
 				t:             t,
 				iap:           &asc.InAppPurchaseV2Attributes{Name: "Coins", ProductID: "coins", InAppPurchaseType: "CONSUMABLE"},
 				versionID:     "ver-1",
-				localizations: []asc.InAppPurchaseLocalizationAttributes{{Locale: "en-US", Name: "Coins", Description: "A pile of coins"}},
+				localizations: []asc.InAppPurchaseLocalizationAttributes{{Locale: "en-US", Name: "Coins", Description: description}},
 			}
 			tc.mutate(fake)
 			asctest.SwapDefaultTransport(t, fake)
 
 			stdout, stderr, err := runCommand(t, []string{
 				"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins",
-				"--locale", tc.locale, "--display-name", "Coins", "--description", "A pile of coins", "--output", "json",
+				"--locale", tc.locale, "--display-name", "Coins", "--description", description, "--output", "json",
 			})
 			if err != nil {
 				t.Fatalf("run error: %v\nstdout=%s\nstderr=%s", err, stdout, stderr)
