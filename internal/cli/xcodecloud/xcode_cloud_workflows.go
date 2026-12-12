@@ -231,6 +231,9 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("xcode-cloud workflows update: %w", err)
 			}
+			if err := validateWorkflowUpdate(d, idValue, payload); err != nil {
+				return err
+			}
 
 			client, err := d.Client()
 			if err != nil {
