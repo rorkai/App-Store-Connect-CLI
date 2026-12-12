@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -534,12 +535,19 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 	return settled, nil
 }
 
+var errSkippedScreenshotMissing = errors.New("screenshot set changed during --skip-existing; inspect it before retrying")
+
 func syncSkippedScreenshotOrder(ctx context.Context, client *asc.Client, setID string, files []string, skippedResults, uploadedResults []asc.AssetUploadResultItem) ([]string, error) {
 	currentOrder, err := GetOrderedAppScreenshotIDs(ctx, client, setID)
 	if err != nil {
 		return nil, err
 	}
 
+	for _, skipped := range skippedResults {
+		if !slices.Contains(currentOrder, skipped.AssetID) {
+			return nil, errSkippedScreenshotMissing
+		}
+	}
 	orderedIDs := orderAssetIDsForLocalFiles(currentOrder, files, skippedResults, uploadedResults)
 	if sameAssetIDOrder(currentOrder, orderedIDs) {
 		return orderedIDs, nil
