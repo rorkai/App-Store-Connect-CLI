@@ -607,6 +607,12 @@ func TestRunPlanAppliesAndClearsStatusBarPreset(t *testing.T) {
 			},
 		},
 		{
+			name:      "partial preset and cleanup failures are both reported",
+			statusBar: "screenshot", steps: appSteps, failOn: "settings",
+			wantErr: "apply status bar preset", alsoErr: "clear status bar overrides",
+			wantCalls: []string{"settings status-bar preset screenshot --udid BOOTED-1", "settings status-bar clear --udid BOOTED-1"},
+		},
+		{
 			name:      "unknown preset fails validation before anything runs",
 			statusBar: "sunny",
 			steps:     appSteps,

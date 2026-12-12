@@ -133,13 +133,6 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 
 	if preset := plan.Defaults.StatusBar; preset != "" {
-		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", udid); err != nil {
-			err = fmt.Errorf("apply status bar preset %q: %w", preset, err)
-			if result.Location != nil {
-				return result, err
-			}
-			return nil, err
-		}
 		defer func() {
 			clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), matrixSubprocessTimeout)
 			defer cancel()
@@ -147,6 +140,13 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 				runErr = errors.Join(runErr, fmt.Errorf("clear status bar overrides: %w", clearErr))
 			}
 		}()
+		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", udid); err != nil {
+			err = fmt.Errorf("apply status bar preset %q: %w", preset, err)
+			if result.Location != nil {
+				return result, err
+			}
+			return nil, err
+		}
 	}
 
 	for i, step := range plan.Steps {
