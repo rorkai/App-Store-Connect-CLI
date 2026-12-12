@@ -376,3 +376,137 @@ func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestAnalyticsDownloadOutputDirDiagnosticsAndHints(t *testing.T) {
+	t.Run("existing output-dir", func(t *testing.T) {
+		existingDir := t.TempDir()
+		stdout, _, err := runAnalyticsCommand(t, []string{
+			"analytics", "download",
+			"--request-id", "11111111-1111-1111-1111-111111111111",
+			"--instance-id", "inst-1",
+			"--all-segments",
+			"--output-dir", existingDir,
+		})
+		if stdout != "" {
+			t.Fatalf("stdout = %q, want empty", stdout)
+		}
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticResourceConflict || diag.Parameter != "--output-dir" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want resource_conflict on --output-dir", diag, ok)
+		}
+		var hinted *shared.HintedError
+		if !errors.As(err, &hinted) || !strings.Contains(hinted.Hint, "--output-dir") || !strings.Contains(hinted.Hint, "--segment-id") {
+			t.Fatalf("expected HintedError naming --output-dir and --segment-id, got %+v", hinted)
+		}
+		if jsonHint := shared.JSONRecoveryHint(err); !strings.Contains(jsonHint, "--output-dir") || !strings.Contains(jsonHint, "--segment-id") {
+			t.Fatalf("JSONRecoveryHint = %q, want --output-dir and --segment-id", jsonHint)
+		}
+	})
+
+	t.Run("missing parent output-dir", func(t *testing.T) {
+		missingParent := filepath.Join(t.TempDir(), "missing", "out")
+		_, _, err := runAnalyticsCommand(t, []string{
+			"analytics", "download",
+			"--request-id", "11111111-1111-1111-1111-111111111111",
+			"--instance-id", "inst-1",
+			"--all-segments",
+			"--output-dir", missingParent,
+		})
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticFileNotFound || diag.Parameter != "--output-dir" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want file_not_found on --output-dir", diag, ok)
+		}
+		if jsonHint := shared.JSONRecoveryHint(err); !strings.Contains(jsonHint, "--output-dir") || !strings.Contains(jsonHint, "parent directory") {
+			t.Fatalf("JSONRecoveryHint = %q, want parent directory guidance", jsonHint)
+		}
+	})
+
+	t.Run("output-dir requires all-segments", func(t *testing.T) {
+		_, _, err := runAnalyticsCommand(t, []string{
+			"analytics", "download",
+			"--request-id", "11111111-1111-1111-1111-111111111111",
+			"--instance-id", "inst-1",
+			"--output-dir", filepath.Join(t.TempDir(), "out"),
+		})
+		if !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("error = %v, want flag.ErrHelp", err)
+		}
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--output-dir" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want invalid_input on --output-dir", diag, ok)
+		}
+		if jsonHint := shared.JSONRecoveryHint(err); !strings.Contains(jsonHint, "--all-segments") {
+			t.Fatalf("JSONRecoveryHint = %q, want --all-segments", jsonHint)
+		}
+	})
+}
+
+func TestAnalyticsSalesValidationDiagnostics(t *testing.T) {
+	t.Setenv("ASC_VENDOR_NUMBER", "")
+	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantCode  shared.DiagnosticCode
+		wantParam string
+		wantHint  string
+	}{
+		{
+			name:      "invalid type",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "BOGUS", "--subtype", "SUMMARY", "--frequency", "DAILY"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--type",
+			wantHint:  "--type",
+		},
+		{
+			name:      "invalid subtype",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "BOGUS", "--frequency", "DAILY"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--subtype",
+			wantHint:  "--subtype",
+		},
+		{
+			name:      "invalid frequency",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "HOURLY"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--frequency",
+			wantHint:  "--frequency",
+		},
+		{
+			name:      "missing weekly date",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "WEEKLY"},
+			wantCode:  shared.DiagnosticRequiredInputMissing,
+			wantParam: "--date",
+			wantHint:  "--date",
+		},
+		{
+			name:      "invalid weekly weekday",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "WEEKLY", "--date", "2026-12-10"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--date",
+			wantHint:  "Monday or Sunday",
+		},
+		{
+			name:      "invalid monthly date",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "MONTHLY", "--date", "2026"},
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--date",
+			wantHint:  "YYYY-MM or YYYY-MM-DD for MONTHLY",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := runAnalyticsCommand(t, tc.args)
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want flag.ErrHelp", err)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != tc.wantCode || diag.Parameter != tc.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diag, ok, tc.wantCode, tc.wantParam)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, tc.wantHint) {
+				t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, tc.wantHint)
+			}
+		})
+	}
+}
