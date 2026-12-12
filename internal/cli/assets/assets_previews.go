@@ -267,7 +267,7 @@ Examples:
 				return nil
 			}
 
-			ctx = withPreviewNoWait(ctx, *noWait)
+			ctx = context.WithValue(ctx, previewUploadModeKey{}, previewUploadMode{noWait: *noWait, posterFrame: frameTimeCode != ""})
 			result, err := uploadPreviews(ctx, d, client, locID, previewType, files, *skipExisting, *replace, *dryRun, frameTimeCode)
 			if hasAppPreviewUploadResultOutput(result) {
 				if printErr := d.PrintOutput(&result, *output.Output, *output.Pretty); printErr != nil {
@@ -891,15 +891,11 @@ func ensurePreviewSet(ctx context.Context, client *asc.Client, localizationID, p
 	return created.Data, nil
 }
 
-type previewNoWaitKey struct{}
+type previewUploadModeKey struct{}
 
-func withPreviewNoWait(ctx context.Context, noWait bool) context.Context {
-	return context.WithValue(ctx, previewNoWaitKey{}, noWait)
-}
-
-func previewNoWaitFromContext(ctx context.Context) bool {
-	value, _ := ctx.Value(previewNoWaitKey{}).(bool)
-	return value
+type previewUploadMode struct {
+	noWait      bool
+	posterFrame bool
 }
 
 func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
@@ -1008,7 +1004,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 	if commitErr != nil && state == "COMPLETE" {
 		return result, nil
 	}
-	if previewNoWaitFromContext(ctx) {
+	mode, _ := ctx.Value(previewUploadModeKey{}).(previewUploadMode)
+	if mode.noWait {
 		if state == "" {
 			fetched, err := client.GetAppPreview(ctx, created.Data.ID)
 			if err != nil {
@@ -1031,7 +1028,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, nil
 	}
 
-	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID)
+	checkVideoFailure := commitErr != nil && !mode.posterFrame
+	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID, checkVideoFailure)
 	if waitedState != "" {
 		result.State = waitedState
 	}
@@ -1457,13 +1455,18 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 	return filtered, skipped, nil
 }
 
-func waitForPreviewDelivery(ctx context.Context, client *asc.Client, previewID string) (string, error) {
+func waitForPreviewDelivery(ctx context.Context, client *asc.Client, previewID string, checkVideoFailure bool) (string, error) {
 	return waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		resp, err := client.GetAppPreview(ctx, previewID)
 		if err != nil {
 			return nil, err
 		}
-		return resp.Data.Attributes.AssetDeliveryState, nil
+		delivery := resp.Data.Attributes.AssetDeliveryState
+		state, details := previewDeliveryState(resp.Data.Attributes)
+		if delivery == nil || strings.TrimSpace(delivery.State) == "" || (checkVideoFailure && state == "FAILED") {
+			return &asc.AssetDeliveryState{State: state, Errors: details}, nil
+		}
+		return delivery, nil
 	})
 }
 
