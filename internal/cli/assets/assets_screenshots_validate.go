@@ -135,7 +135,7 @@ func validateScreenshotAssets(d *shared.Deps, pathValue, displayType string) (*s
 		result.APIDisplayType = apiDisplayType
 	}
 
-	paths, skipped, err := collectScreenshotPaths(d.OSPath(rawPath))
+	paths, skipped, _, err := collectScreenshotPaths(d.OSPath(rawPath))
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +286,8 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 	}
 }
 
+const screenshotValidateHint = " Run asc screenshots validate --path SCREENSHOT_PATH --device-type DEVICE_TYPE for the full report."
+
 // screenshotFilesError turns the error issues from checkScreenshotFiles into
 // the error an upload returns before reserving anything.
 func screenshotFilesError(result *screenshotValidateResult) error {
@@ -319,7 +321,7 @@ func screenshotFilesError(result *screenshotValidateResult) error {
 	if len(messages) > 1 {
 		err = fmt.Errorf("%d screenshot problems; run asc screenshots validate for the full report:\n  %s", len(messages), strings.Join(messages, "\n  "))
 	}
-	return shared.WithJSONRecoveryHint(markMediaInput(err, diagnostic), hint+" Run asc screenshots validate --path SCREENSHOT_PATH --device-type DEVICE_TYPE for the full report.")
+	return shared.WithJSONRecoveryHint(markMediaInput(err, diagnostic), hint+screenshotValidateHint)
 }
 
 // screenshotImageFormatIssue runs the encoded-format and alpha check that
