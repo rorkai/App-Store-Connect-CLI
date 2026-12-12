@@ -21,8 +21,7 @@ func TestApprovalExpiresOnImageReplacement(t *testing.T) {
 	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
 	path := filepath.Join(req.FramedDir, "home.png")
 	writeReviewImage(t, path, 10, 10)
-	result, err := GenerateReview(t.Context(), req)
-	if err != nil {
+	if _, err := GenerateReview(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
 	approve := ReviewApproveRequest{OutputDir: req.OutputDir, ScreenshotID: "home"}
@@ -33,7 +32,7 @@ func TestApprovalExpiresOnImageReplacement(t *testing.T) {
 	if _, err := ApproveReview(t.Context(), approve); err == nil {
 		t.Error("accepted outdated manifest")
 	}
-	result, err = GenerateReview(t.Context(), req)
+	result, err := GenerateReview(t.Context(), req)
 	if err != nil || result.Approved != 0 {
 		t.Fatalf("replacement kept approval: %+v %v", result, err)
 	}
