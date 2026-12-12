@@ -145,6 +145,27 @@ func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
 	}
 }
 
+func TestRunAppsInfoVersionPlatformJSONHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"view", "--app", "100000001", "--version", "1.2.3"},
+		{"edit", "--app", "100000001", "--version", "1.2.3", "--platform", "IOS,MAC_OS", "--dry-run"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "apps", "info"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "--platform") || !strings.Contains(hint, "--version") {
+			t.Errorf("%v: missing platform guidance in %q", args, hint)
+		}
+	}
+}
+
 func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_VENDOR_NUMBER", "")
