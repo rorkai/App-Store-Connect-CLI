@@ -249,7 +249,7 @@ Examples:
 					return fmt.Errorf("localizations list: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 
 				nextValue := strings.TrimSpace(*next)
@@ -368,7 +368,7 @@ Examples:
 					return fmt.Errorf("localizations list: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
