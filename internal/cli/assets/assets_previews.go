@@ -2,11 +2,13 @@ package assets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"mime"
+	"net/http"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -918,6 +920,33 @@ func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDe
 	return "", nil
 }
 
+func canCheckPreviewCommit(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 ||
+			(apiErr.StatusCode == http.StatusConflict && len(apiErr.AllCodes) == 1 && apiErr.AllCodes[0] == "STATE_ERROR")
+	}
+	_, invalidJSON := errors.AsType[*json.SyntaxError](err)
+	_, invalidType := errors.AsType[*json.UnmarshalTypeError](err)
+	return invalidJSON || invalidType || asc.IsResponseBodyReadError(err) || shared.IsTransientMutationError(ctx, err)
+}
+
+func readCommittedPreview(ctx context.Context, client *asc.Client, id, checksum string, commitErr error) *asc.AppPreviewResponse {
+	if ctx.Err() != nil || id == "" || !canCheckPreviewCommit(ctx, commitErr) {
+		return nil
+	}
+	current, err := client.GetAppPreview(ctx, id)
+	if err != nil || current.Data.Type != asc.ResourceTypeAppPreviews || current.Data.ID != id ||
+		!strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
+		return nil
+	}
+	state, _ := previewDeliveryState(current.Data.Attributes)
+	switch state {
+	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+		return current
+	}
+	return nil
+}
+
 func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
 	if err := asc.ValidateImageFile(filePath); err != nil {
 		return asc.AssetUploadResultItem{}, err
@@ -965,13 +994,19 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, asc.WithUploadPhase(asc.UploadPhaseTransfer, fmt.Errorf("transfer preview %s: %w", created.Data.ID, err))
 	}
 
-	updated, err := client.UpdateAppPreview(ctx, created.Data.ID, true, checksum.Hash)
-	if err != nil {
-		return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("commit preview %s: %w", created.Data.ID, err))
+	updated, commitErr := client.UpdateAppPreview(ctx, created.Data.ID, true, checksum.Hash)
+	if commitErr != nil {
+		updated = readCommittedPreview(ctx, client, created.Data.ID, checksum.Hash, commitErr)
+		if updated == nil {
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("commit preview %s: %w", created.Data.ID, commitErr))
+		}
 	}
 	state, stateErrs := previewDeliveryState(updated.Data.Attributes)
 	if state != "" {
 		result.State = state
+	}
+	if commitErr != nil && state == "COMPLETE" {
+		return result, nil
 	}
 	if previewNoWaitFromContext(ctx) {
 		if state == "" {
