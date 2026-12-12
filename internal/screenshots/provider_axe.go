@@ -24,10 +24,15 @@ func (p *AXeProvider) Capture(ctx context.Context, req CaptureRequest) (string, 
 }
 
 func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
+	pngPath := filepath.Join(req.OutputDir, req.Name+".png")
+	cmd := exec.CommandContext(ctx, "axe", "screenshot", "--output", pngPath, "--udid", req.UDID)
 	bundleID := strings.TrimSpace(req.BundleID)
 	if bundleID != "" {
 		if err := validateScreenshotBundleID(bundleID); err != nil {
 			return "", err
+		}
+		if cmd.Err != nil {
+			return "", fmt.Errorf("%w for screenshot capture; install axe and add it to PATH: %w", ErrAXeRequired, cmd.Err)
 		}
 		launchCmd := exec.CommandContext(ctx, "xcrun", "simctl", "launch", req.UDID, bundleID)
 		launchCmd.Env = sanitizedScreenshotChildEnv()
@@ -37,8 +42,6 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 		}
 	}
 
-	pngPath := filepath.Join(req.OutputDir, req.Name+".png")
-	cmd := exec.CommandContext(ctx, "axe", "screenshot", "--output", pngPath, "--udid", req.UDID)
 	cmd.Env = sanitizedScreenshotChildEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
