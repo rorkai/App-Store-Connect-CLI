@@ -341,6 +341,27 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 		notWant     []string
 	}{
 		{
+			name:        "localization invalid characters",
+			commandPath: "asc localizations update",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS","title":"Invalid attribute","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "unsupported characters"},
+			notWant:     []string{"asc versions view"},
+		},
+		{
+			name:        "localization too long",
+			commandPath: "asc localizations update",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG","title":"Invalid attribute","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "Shorten"},
+			notWant:     []string{"asc versions view"},
+		},
+		{
+			name:        "localization too short",
+			commandPath: "asc localizations update",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT","title":"Invalid attribute","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "Expand"},
+			notWant:     []string{"asc versions view"},
+		},
+		{
 			name:        "testflight testers invite no installable builds",
 			commandPath: "asc testflight testers invite",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR.TESTER_INVITE.NO_INSTALLABLE_BUILDS","title":"Tester invite cannot be sent","detail":"Apple conflict detail."}]}`,

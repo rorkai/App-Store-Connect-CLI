@@ -284,11 +284,16 @@ const (
 // conflictCodeNextSteps replaces a command's conflictNextSteps entry when
 // Apple's 409 carries an error code whose recovery differs from the usual one.
 var conflictCodeNextSteps = map[string]map[string]string{
-	"asc apps rename":          {nameTakenCode: nameTakenNextStep},
-	"asc app-setup info set":   {nameTakenCode: nameTakenNextStep},
-	"asc localizations update": {nameTakenCode: nameTakenNextStep},
-	"asc metadata push":        {nameTakenCode: metadataNameTakenNextStep},
-	"asc metadata apply":       {nameTakenCode: metadataNameTakenNextStep},
+	"asc apps rename":        {nameTakenCode: nameTakenNextStep},
+	"asc app-setup info set": {nameTakenCode: nameTakenNextStep},
+	"asc localizations update": {
+		nameTakenCode: nameTakenNextStep,
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS": "Apple rejected unsupported characters in the localization. Check the edited fields for pasted formatting or control characters and correct the text before retrying.",
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_LONG":           "Shorten the rejected localization field before retrying. Check its character limit for the selected locale.",
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.TOO_SHORT":          "Expand the rejected localization field before retrying. To remove a value, check asc localizations update --help for a supported --clear-* flag.",
+	},
+	"asc metadata push":  {nameTakenCode: metadataNameTakenNextStep},
+	"asc metadata apply": {nameTakenCode: metadataNameTakenNextStep},
 	"asc iap review-screenshots create": {
 		"ENTITY_ERROR.MEDIA_ASSET_CREATION_NOT_ALLOWED": iapReviewScreenshotCreateConflictHint,
 	},
