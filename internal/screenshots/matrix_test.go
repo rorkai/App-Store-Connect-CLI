@@ -2522,21 +2522,48 @@ func TestRunMatrix_CanceledOutputLockMarksCellsCanceled(t *testing.T) {
 
 func TestMatrixIncompatibleAXe(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
-	dir := t.TempDir()
-	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+	tests := []struct {
+		name         string
+		basePlanJSON string
+		wantAttempts int
+	}{
+		{
+			name:         "screenshot step",
+			basePlanJSON: `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`,
+			wantAttempts: 1,
+		},
+		{
+			name:         "tap before screenshot",
+			basePlanJSON: `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"tap","label":"Next"},{"action":"screenshot","name":"home"}]}`,
+			wantAttempts: 1,
+		},
+		{
+			name:         "status bar preset",
+			basePlanJSON: `{"app":{"bundle_id":"com.example.app"},"defaults":{"status_bar":"screenshot"},"steps":[{"action":"screenshot","name":"home"}]}`,
+			wantAttempts: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
  case "$2" in
  list) echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
  ui) echo light;;
  esac`)
-	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+			writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ]; then echo '2.0.0'; exit 0; fi
  echo 'Failed to load essential private frameworks: SimulatorKit.framework missing' >&2
  exit 1`)
-	t.Setenv("PATH", dir)
-	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
-	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
-	result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{MaxAttempts: 3})
-	if err == nil || result.Cells[0].Attempts != 1 || result.Cells[0].FailureCode != "axe_incompatible" {
-		t.Fatalf("failure: %+v %v", result.Cells[0], err)
+			t.Setenv("PATH", dir)
+			writeMatrixTestFile(t, filepath.Join(dir, "base.json"), tc.basePlanJSON)
+			plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+			result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{MaxAttempts: 3})
+			if err == nil || result == nil || len(result.Cells) == 0 || result.Cells[0].Status != MatrixCellFailed || result.Cells[0].Attempts != tc.wantAttempts || result.Cells[0].FailureCode != "axe_incompatible" {
+				t.Fatalf("failure: %+v %v", result, err)
+			}
+		})
 	}
 }
 

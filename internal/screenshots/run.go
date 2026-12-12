@@ -478,6 +478,9 @@ func runExternalOutput(ctx context.Context, name string, args ...string) (string
 				}
 			}
 		}
+		if name == "axe" && isAXeFrameworkLoadError(output) {
+			return "", errAXeFrameworks
+		}
 		if output == "" {
 			return "", fmt.Errorf("%s: %w", name, err)
 		}
