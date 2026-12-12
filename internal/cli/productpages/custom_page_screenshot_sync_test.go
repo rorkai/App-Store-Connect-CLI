@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -135,7 +136,7 @@ func TestCustomPageScreenshotIncrementalSync(t *testing.T) {
 					}
 					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"new","attributes":{"uploaded":true}}}`)
 				case req.Method == "GET" && path == "/v1/appScreenshots/new":
-					return customPageJSONResponse(200, `{"data":{"type":"appScreenshots","id":"new","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+					return customPageJSONResponse(200, asctest.CompletedScreenshot(t, "new", added))
 				case req.Method == "PATCH" && path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 					var body asc.RelationshipRequest
 					if err := json.NewDecoder(req.Body).Decode(&body); err != nil {

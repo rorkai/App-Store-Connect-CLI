@@ -179,7 +179,7 @@ func reconcilePendingScreenshotAsset(ctx context.Context, stderr io.Writer, clie
 			if err := validatePendingScreenshotChecksum(sourceRootPath, pending); err != nil {
 				return asc.AssetUploadResultItem{}, pending, err
 			}
-			state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending, true)
+			state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
 			return finishPendingScreenshotDelivery(ctx, pending, state, err)
 		}
 

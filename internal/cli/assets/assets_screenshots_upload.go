@@ -716,7 +716,7 @@ func uploadScreenshotAssetFromFile(ctx context.Context, stderr io.Writer, client
 	}
 	pending.State = "UPLOADED"
 
-	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending, false)
+	state, err := commitAndWaitForScreenshotDelivery(ctx, stderr, client, pending)
 	if strings.TrimSpace(state) != "" {
 		pending.State = strings.ToUpper(strings.TrimSpace(state))
 	}
@@ -749,7 +749,7 @@ func validateOpenedScreenshotFileFormat(filePath string, file *os.File) error {
 	return nil
 }
 
-func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset, verifyChecksum bool) (string, error) {
+func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset) (string, error) {
 	updated, err := commitScopedAppScreenshot(ctx, client, pending.AssetID, pending.Checksum)
 	if err != nil {
 		if !asc.IsScreenshotCommitResponseError(err) || ctx.Err() != nil {
@@ -774,18 +774,13 @@ func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, c
 			return state, nil
 		}
 		updated = remote
-		verifyChecksum = true
 	}
 
 	state := "UPLOAD_COMPLETE"
 	if delivery := updated.Data.Attributes.AssetDeliveryState; delivery != nil && strings.TrimSpace(delivery.State) != "" {
 		state = strings.ToUpper(strings.TrimSpace(delivery.State))
 	}
-	var expectedChecksum string
-	if verifyChecksum {
-		expectedChecksum = pending.Checksum
-	}
-	settledState, err := waitForScreenshotDelivery(ctx, stderr, client, pending.AssetID, expectedChecksum)
+	settledState, err := waitForScreenshotDelivery(ctx, stderr, client, pending.AssetID, pending.Checksum)
 	if strings.TrimSpace(settledState) != "" {
 		return settledState, err
 	}

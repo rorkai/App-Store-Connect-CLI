@@ -122,6 +122,7 @@ func testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 	firstSize := cmdtestFileSize(t, first)
 	secondSize := cmdtestFileSize(t, second)
 	thirdSize := cmdtestFileSize(t, third)
+	filesByID := map[string]string{"new-1": first, "new-2": second, "new-3": third}
 
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() {
@@ -147,7 +148,7 @@ func testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 			}
 			if req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
 				for _, item := range items {
-					item["attributes"] = map[string]any{"sourceFileChecksum": "settled", "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
+					item["attributes"] = map[string]any{"sourceFileChecksum": asctest.FileMD5(t, filesByID[item["id"].(string)]), "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
 				}
 			}
 			payload, err := json.Marshal(map[string]any{"data": items})
@@ -181,7 +182,7 @@ func testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 			return screenshotsUploadJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"uploaded":true}}}`, id))
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			return screenshotsUploadJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`, id))
+			return screenshotsUploadJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, filesByID[id]))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			relationshipPatchCount++
 			body, readErr := io.ReadAll(req.Body)
@@ -460,9 +461,9 @@ func TestRunScreenshotsUploadFanoutPrintsPartialResultsOnLocaleFailure(t *testin
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-fr-1":
 			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-fr-1","attributes":{"uploaded":true}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-en-1":
-			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-en-1","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			return screenshotsUploadJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, "new-en-1", enFile))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-fr-1":
-			return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-fr-1","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			return screenshotsUploadJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, "new-fr-1", frFirst))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-en/relationships/appScreenshots":
 			body, readErr := io.ReadAll(req.Body)
 			if readErr != nil {

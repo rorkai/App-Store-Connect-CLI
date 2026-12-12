@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestRunProductPagesExperimentTreatmentLocalizationScreenshotSetsUsageErrors(t *testing.T) {
@@ -135,7 +136,7 @@ func TestProductPagesExperimentTreatmentLocalizationScreenshotSetsUploadSuccessJ
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/shot-1":
 			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"uploaded":true}}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/shot-1":
-			return jsonHTTPResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"shot-1","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`), nil
+			return jsonHTTPResponse(http.StatusOK, asctest.CompletedScreenshot(t, "shot-1", filePath)), nil
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			return jsonHTTPResponse(http.StatusNoContent, ""), nil
 		default:
