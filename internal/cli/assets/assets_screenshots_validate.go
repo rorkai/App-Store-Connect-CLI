@@ -135,7 +135,7 @@ func validateScreenshotAssets(d *shared.Deps, pathValue, displayType string) (*s
 		result.APIDisplayType = apiDisplayType
 	}
 
-	paths, skipped, err := collectScreenshotPaths(d.OSPath(rawPath))
+	paths, skipped, _, err := collectScreenshotPaths(d.OSPath(rawPath))
 	if err != nil {
 		return nil, err
 	}
@@ -286,11 +286,14 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 	}
 }
 
+const screenshotValidateHint = " Run asc screenshots validate --path SCREENSHOT_PATH --device-type DEVICE_TYPE for the full report."
+
 // screenshotFilesError turns the error issues from checkScreenshotFiles into
 // the error an upload returns before reserving anything.
 func screenshotFilesError(result *screenshotValidateResult) error {
 	messages := make([]string, 0, result.ErrorCount)
 	var diagnostic shared.DiagnosticCode
+	var hint string
 	for _, issue := range result.Issues {
 		if issue.Severity != screenshotValidateSeverityError {
 			continue
@@ -298,18 +301,27 @@ func screenshotFilesError(result *screenshotValidateResult) error {
 		messages = append(messages, issue.Message)
 		if diagnostic == "" {
 			diagnostic = shared.DiagnosticFileInvalidFormat
-			if issue.Code == "dimension_mismatch" {
+			switch issue.Code {
+			case "dimension_mismatch":
 				diagnostic = shared.DiagnosticInvalidInput
+				hint = "Check the required dimensions with asc screenshots sizes --display-type DEVICE_TYPE."
+			case "format_mismatch":
+				hint = "Match the file extension to the encoded image format."
+			case "alpha_channel", "duplicate_content":
+				hint = issue.Remediation
+			default:
+				hint = "Use a readable PNG or JPEG screenshot."
 			}
 		}
 	}
 	if len(messages) == 0 {
 		return nil
 	}
-	if len(messages) == 1 {
-		return markMediaInput(errors.New(messages[0]), diagnostic)
+	err := errors.New(messages[0])
+	if len(messages) > 1 {
+		err = fmt.Errorf("%d screenshot problems; run asc screenshots validate for the full report:\n  %s", len(messages), strings.Join(messages, "\n  "))
 	}
-	return markMediaInput(fmt.Errorf("%d screenshot problems; run asc screenshots validate for the full report:\n  %s", len(messages), strings.Join(messages, "\n  ")), diagnostic)
+	return shared.WithJSONRecoveryHint(markMediaInput(err, diagnostic), hint+screenshotValidateHint)
 }
 
 // screenshotImageFormatIssue runs the encoded-format and alpha check that

@@ -49,8 +49,9 @@ type ScreenshotSetCreateFunc func(context.Context, *asc.Client, string, string) 
 
 // ScreenshotSetAccess contains the list/create hooks for a screenshot-set owner.
 type ScreenshotSetAccess struct {
-	List   ScreenshotSetListFunc
-	Create ScreenshotSetCreateFunc
+	List                  ScreenshotSetListFunc
+	Create                ScreenshotSetCreateFunc
+	recheckCreateConflict bool
 }
 
 // ScreenshotSetUploadOptions configures the shared screenshot upload path for
@@ -180,6 +181,7 @@ func withVersionLocalizationNotFoundRecovery(ctx context.Context, err error) err
 }
 
 var appStoreVersionScreenshotSetAccess = ScreenshotSetAccess{
+	recheckCreateConflict: true,
 	List: func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
 		resp, err := getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
 		return resp, withVersionLocalizationNotFoundRecovery(ctx, err)
@@ -590,6 +592,10 @@ func screenshotVersionLocalizationLocales(localizations []asc.Resource[asc.AppSt
 }
 
 func screenshotUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
+	if parameter == "--device-type" {
+		const hint = "Run asc screenshots sizes --all and pass the matching display type with --device-type."
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message+". "+hint), code, parameter), hint)
+	}
 	return shared.WithDiagnostic(d.UsageError(message), code, parameter)
 }
 
@@ -1111,8 +1117,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, shared.MissingRequiredUsageError("")
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, or --platform")
-		return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization")
+		hint := "With --version-localization, omit --app, --version, --version-id and --platform."
+		if opts.Replace {
+			hint = "With --version-localization and --replace, keep --app and omit --version, --version-id and --platform."
+		}
+		hint += " To select by version instead, replace --version-localization with --app and either --version or --version-id."
+		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticConflictingInput, "--version-localization"), hint)
 	}
 
 	if locID == "" {
@@ -1142,7 +1152,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	deviceValue := strings.TrimSpace(opts.DeviceType)
 	if deviceValue == "" {
-		return nil, d.RequiredFlag("--device-type")
+		return nil, screenshotUsageError(d, "--device-type is required", shared.DiagnosticRequiredInputMissing, "--device-type")
 	}
 	if opts.SkipExisting && opts.Replace {
 		return nil, mediaUploadModeConflict(d)

@@ -416,6 +416,15 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			timeoutCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if inputSet {
+				if outputInfo, statErr := os.Stat(outPath); statErr == nil {
+					inputInfo, inputErr := os.Stat(absInput)
+					if inputErr == nil && os.SameFile(inputInfo, outputInfo) {
+						return shared.NewValidationError(fmt.Errorf("frame output must differ from input"))
+					}
+				}
+			}
+
 			request := screenshots.FrameRequest{
 				InputPath:  absInput,
 				OutputPath: outPath,
