@@ -163,7 +163,8 @@ func (processStderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }
 // and request timeouts also cover that copy, so the short request budget aborts
 // a large report mid-transfer. Downloads use d's upload budget.
 func (d *Deps) DownloadTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
-	return d.UploadTimeout(ctx)
+	downloadCtx, cancel := d.UploadTimeout(ctx)
+	return asc.WithDownloadDeadline(downloadCtx), cancel
 }
 
 // ResolvedTimeout is ContextWithResolvedTimeout on d.

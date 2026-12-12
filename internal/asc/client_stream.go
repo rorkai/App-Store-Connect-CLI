@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+type downloadDeadlineKey struct{}
+
+func WithDownloadDeadline(ctx context.Context) context.Context {
+	return context.WithValue(ctx, downloadDeadlineKey{}, true)
+}
+
 // doStreamingRequest sends a request whose response body is consumed by the
 // caller. Client.Timeout covers the whole exchange, including that body copy.
 // The derived context preserves the caller's earlier cancellation or deadline
@@ -26,7 +32,11 @@ func doStreamingRequest(client *http.Client, req *http.Request) (*http.Response,
 		return streaming.Do(req)
 	}
 
-	if deadline, ok := req.Context().Deadline(); !ok || time.Until(deadline) <= timeout {
+	remaining, bounded := requestTimeoutBudget(req.Context())
+	if bounded && req.Context().Value(downloadDeadlineKey{}) != nil {
+		timeout = ResolveTimeoutWithDefault(remaining)
+	}
+	if !bounded || remaining <= timeout {
 		return doStreamingWithExchangeTimeout(&streaming, req, timeout)
 	}
 

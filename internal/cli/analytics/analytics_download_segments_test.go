@@ -5,15 +5,54 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/secureopen"
 )
+
+func TestAnalyticsDownloadSegmentHeaderDeadline(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "1m")
+	segment := compareGzipFixture(t, "Date\tCount\n2026-01-01\t1\n")
+	for _, timeout := range []string{"", "30s"} {
+		t.Run("ASC_TIMEOUT="+timeout, func(t *testing.T) {
+			t.Setenv("ASC_TIMEOUT", timeout)
+			client := newCompareTransportClient(t, compareRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				select {
+				case <-req.Context().Done():
+					return nil, req.Context().Err()
+				case <-time.After(31 * time.Second):
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(segment))}, nil
+				}
+			}))
+			path := filepath.Join(t.TempDir(), "segment.gz")
+			synctest.Test(t, func(t *testing.T) {
+				_, err := downloadAnalyticsReportToFile(t.Context(), shared.DefaultDeps(), client, "https://mzstatic.com/segment.gz", path)
+				if timeout != "" {
+					if !errors.Is(err, context.DeadlineExceeded) {
+						t.Fatalf("expected explicit header timeout, got %v", err)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, segment) {
+					t.Fatalf("downloaded %d bytes, want %d matching bytes, err %v", len(got), len(segment), err)
+				}
+			})
+		})
+	}
+}
 
 func TestDownloadAnalyticsInstanceWithoutNoReplaceRename(t *testing.T) {
 	previous := renameNoReplaceInRoot

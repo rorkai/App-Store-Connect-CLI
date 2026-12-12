@@ -200,7 +200,7 @@ func openDoctorLogBundle(ctx context.Context, client *asc.Client, artifactID str
 	if downloadURL == "" {
 		return nil, fmt.Errorf("artifact has no download URL")
 	}
-	download, err := client.DownloadCiArtifact(ctx, downloadURL)
+	download, err := client.DownloadCiArtifact(asc.WithDownloadDeadline(ctx), downloadURL)
 	if err != nil {
 		return nil, fmt.Errorf("download artifact: %w", err)
 	}
