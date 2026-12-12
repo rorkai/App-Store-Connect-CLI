@@ -70,7 +70,7 @@ func buildCiWorkflowDuplicatePayload(source json.RawMessage, opts ciWorkflowDupl
 			return nil, fmt.Errorf("failed to encode --description: %w", err)
 		}
 		attributes["description"] = description
-	} else if len(attributes["description"]) == 0 {
+	} else if isEmptyJSON(attributes["description"]) {
 		attributes["description"] = json.RawMessage(`""`)
 	}
 
@@ -79,7 +79,7 @@ func buildCiWorkflowDuplicatePayload(source json.RawMessage, opts ciWorkflowDupl
 	} else {
 		attributes["isEnabled"] = json.RawMessage("false")
 	}
-	if len(attributes["clean"]) == 0 {
+	if isEmptyJSON(attributes["clean"]) {
 		attributes["clean"] = json.RawMessage("false")
 	}
 
