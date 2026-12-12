@@ -243,6 +243,7 @@ Examples:
 // newWinBackOffersCreateCommand returns the win-back offers create subcommand.
 func newWinBackOffersCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("create", flag.ExitOnError)
+	dryRun := fs.Bool("dry-run", false, "Preview the offer locally without looking up the subscription or contacting Apple")
 
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env; required when --subscription-id uses a product ID or name)")
@@ -486,14 +487,37 @@ Examples:
 				endDateValue = &normalizedEndDate
 			}
 
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("win-back-offers create: %w", err)
-			}
-
 			appSelector := d.ResolveAppSelector(strings.TrimSpace(*appID))
 			if err := d.RequireAppForStableSelector(appSelector.Value, subscription, "--subscription-id"); err != nil {
 				return err
+			}
+			attrs := asc.WinBackOfferCreateAttributes{
+				ReferenceName: name,
+				OfferID:       offer,
+				Duration:      durationValue,
+				OfferMode:     offerModeValue,
+				PeriodCount:   periodCount.value,
+				CustomerEligibilityPaidSubscriptionDurationInMonths: eligibilityPaidMonths.value,
+				CustomerEligibilityTimeSinceLastSubscribedInMonths:  rangeValue,
+				CustomerEligibilityWaitBetweenOffersInMonths:        waitBetween,
+				StartDate:                  normalizedStartDate,
+				EndDate:                    endDateValue,
+				Priority:                   priorityValue,
+				PromotionIntent:            promotionIntentValue,
+				TargetSubscriptionPlanType: planType,
+			}
+			if *dryRun {
+				return d.PrintOutput(&asc.WinBackOfferCreatePreview{
+					DryRun:               true,
+					SubscriptionSelector: subscription,
+					Attributes:           attrs,
+					Prices:               includedPrices,
+				}, *output.Output, *output.Pretty)
+			}
+
+			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("win-back-offers create: %w", err)
 			}
 			resolveCtx, resolveCancel := d.Timeout(ctx)
 			subscription, err = shared.ResolveSubscriptionIDWithAppSelector(resolveCtx, client, appSelector, subscription)
@@ -507,22 +531,8 @@ Examples:
 
 			req := asc.WinBackOfferCreateRequest{
 				Data: asc.WinBackOfferCreateData{
-					Type: asc.ResourceTypeWinBackOffers,
-					Attributes: asc.WinBackOfferCreateAttributes{
-						ReferenceName: name,
-						OfferID:       offer,
-						Duration:      durationValue,
-						OfferMode:     offerModeValue,
-						PeriodCount:   periodCount.value,
-						CustomerEligibilityPaidSubscriptionDurationInMonths: eligibilityPaidMonths.value,
-						CustomerEligibilityTimeSinceLastSubscribedInMonths:  rangeValue,
-						CustomerEligibilityWaitBetweenOffersInMonths:        waitBetween,
-						StartDate:                  normalizedStartDate,
-						EndDate:                    endDateValue,
-						Priority:                   priorityValue,
-						PromotionIntent:            promotionIntentValue,
-						TargetSubscriptionPlanType: planType,
-					},
+					Type:       asc.ResourceTypeWinBackOffers,
+					Attributes: attrs,
 					Relationships: asc.WinBackOfferCreateRelationships{
 						Subscription: asc.Relationship{
 							Data: asc.ResourceData{

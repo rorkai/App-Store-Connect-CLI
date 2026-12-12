@@ -117,6 +117,18 @@ func TestLoadPlan_TapRequiresTarget(t *testing.T) {
 	assertValidationCode(t, err, PlanErrTapMissingTarget)
 }
 
+func TestLoadPlan_RejectsAmbiguousTapTargets(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"tap", "long_press"} {
+		for _, target := range []string{`"label":"Home","id":"other"`, `"label":"Home","x":0`, `"id":"button","x":1,"y":2`, `"x":-1,"y":2`} {
+			path := writePlanFile(t, fmt.Sprintf(`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":%q,%s}]}`, action, target))
+			if _, err := LoadPlan(path); err == nil {
+				t.Errorf("%s accepted %s", action, target)
+			}
+		}
+	}
+}
+
 func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
@@ -128,6 +140,19 @@ func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 	_, err := LoadPlan(path)
 	if err != nil {
 		t.Fatalf("expected zero coordinates to be valid, got error: %v", err)
+	}
+}
+
+func TestLoadPlan_OutputPaths(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		`{"app":{"bundle_id":"com.example.app","output_dir":"dir\u0000bad"},"steps":[{"action":"launch"}]}`,
+		`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"Café"},{"action":"screenshot","name":"Cafe\u0301"}]}`,
+		fmt.Sprintf(`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"%0252d"}]}`, 1),
+	} {
+		if _, err := LoadPlan(writePlanFile(t, input)); err == nil {
+			t.Errorf("accepted %s", input)
+		}
 	}
 }
 
@@ -177,6 +202,20 @@ func TestLoadPlan_WaitForRequiresMatcher(t *testing.T) {
 		t.Fatal("expected error for wait_for without matcher")
 	}
 	assertValidationCode(t, err, PlanErrWaitForMissingBy)
+}
+
+func TestLoadPlan_RejectsDurationOverflow(t *testing.T) {
+	t.Parallel()
+	for _, fields := range []string{
+		`"steps":[{"action":"wait","duration_ms":9223372036855}]`,
+		`"steps":[{"action":"wait_for","label":"A","timeout_ms":9223372036855}]`,
+		`"steps":[{"action":"wait_for","label":"A","poll_interval_ms":9223372036855}]`,
+		`"defaults":{"post_action_delay_ms":9223372036855},"steps":[{"action":"launch"}]`,
+	} {
+		if _, err := LoadPlan(writePlanFile(t, `{"app":{"bundle_id":"com.example.app"},`+fields+"}")); err == nil {
+			t.Errorf("accepted %s", fields)
+		}
+	}
 }
 
 func TestLoadPlan_WaitForNegativePollInterval(t *testing.T) {
@@ -332,6 +371,24 @@ func assertValidationCode(t *testing.T, err error, code PlanValidationCode) {
 
 func intPtr(value int) *int {
 	return &value
+}
+
+func TestLoadPlan_RejectsRepeatedFields(t *testing.T) {
+	t.Parallel()
+	for _, data := range []string{
+		`{"app":{"bundle_id":"com.example.a","bundle_id":"com.example.b"},"steps":[{"action":"launch"}]}`,
+		`{"app":{"bundle_id":"com.example.a"},"steps":[{"action":"launch","ACTION":"launch"}]}`,
+	} {
+		path := writePlanFile(t, data)
+		for _, load := range []func(string) (*Plan, error){LoadPlan, LoadPlanStrict} {
+			if _, err := load(path); err == nil {
+				t.Errorf("accepted duplicate in %s", data)
+			}
+		}
+		if _, err := loadMatrixBasePlan(filepath.Join(filepath.Dir(path), "matrix.json"), &MatrixPlan{BasePlan: filepath.Base(path)}); err == nil {
+			t.Errorf("accepted duplicate matrix base field in %s", data)
+		}
+	}
 }
 
 func TestLoadPlan_UnknownFieldsRemainCompatible(t *testing.T) {

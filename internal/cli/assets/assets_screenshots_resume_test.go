@@ -21,6 +21,34 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
+func TestScreenshotResumeInputDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload string
+		code          shared.DiagnosticCode
+	}{
+		{"missing", "", shared.DiagnosticFileNotFound},
+		{"malformed", "{", shared.DiagnosticFileInvalidFormat},
+		{"wrong type", `{"pendingFiles":123}`, shared.DiagnosticFileInvalidFormat},
+		{"missing set", "{}", shared.DiagnosticFileInvalidFormat},
+		{"nothing to resume", `{"setId":"set-1"}`, shared.DiagnosticInvalidInput},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "receipt.json")
+			if tc.payload != "" {
+				if err := os.WriteFile(path, []byte(tc.payload), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), nil, path, screenshotResumeTarget{}, nil)
+			diag, ok := shared.DiagnosticFromError(err)
+			hint := shared.JSONRecoveryHint(err)
+			if !shared.IsValidationError(err) || !ok || diag.Code != tc.code || diag.Parameter != "--resume" || !strings.Contains(hint, "failureArtifactPath") || strings.Contains(hint, path) {
+				t.Fatalf("resume error %v, diagnostic %+v, hint %q", err, diag, hint)
+			}
+		})
+	}
+}
+
 func TestExecuteAppScreenshotUploadDryRunValidatesSourceRootBeforePreview(t *testing.T) {
 	rootDir := t.TempDir()
 	outsideDir := t.TempDir()
@@ -198,7 +226,8 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 	})
 
 	client := newAssetsUploadTestClient(t)
-	result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+	cfg := screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+		DryRun:         true,
 		Deps:           newAssetsUploadTestDeps(),
 		Client:         client,
 		LocalizationID: "LOC_123",
@@ -208,7 +237,19 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 		RequestContext: contextWithAssetUploadTimeout,
 		UploadContext:  contextWithAssetUploadTimeout,
 		Access:         appStoreVersionScreenshotSetAccess,
-	}, "")
+	}
+	preview, err := executeAppScreenshotUpload(t.Context(), cfg, "")
+	if err != nil || len(preview.Results) != 1 || preview.Results[0].State != "skipped" {
+		t.Fatalf("want preview with unchanged order, got %+v, err=%v", preview, err)
+	}
+	mixed := cfg
+	mixed.Files = []string{writeAssetsTestPNGWithSize(t, filepath.Dir(filePath), "00-first.png", 9, 8), filePath}
+	preview, err = executeAppScreenshotUpload(t.Context(), mixed, "")
+	if err != nil || preview.Skipped != 1 || len(preview.Results) != 2 || preview.Results[0].State != "would-upload" || preview.Results[1].State != "would-reorder" {
+		t.Fatalf("want preview of insertion before skipped file, got %+v, err=%v", preview, err)
+	}
+	cfg.DryRun = false
+	result, err := executeAppScreenshotUpload(t.Context(), cfg, "")
 	if err != nil {
 		t.Fatalf("executeAppScreenshotUpload() error: %v", err)
 	}
@@ -227,10 +268,48 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 	}
 }
 
+func TestResumeAppScreenshotUploadRejectsInvalidPendingPixelsBeforeLock(t *testing.T) {
+	dir := t.TempDir()
+	valid := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
+	small := writeAssetsTestPNG(t, dir, "small.png")
+	truncated := writeAssetsTestPNGWithSize(t, dir, "truncated.png", 1242, 2688)
+	if err := os.Truncate(truncated, 56); err != nil {
+		t.Fatal(err)
+	}
+	duplicate := filepath.Join(dir, "copy.png")
+	data, err := os.ReadFile(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(duplicate, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ file, want string }{
+		{small, "unsupported size"}, {truncated, "decode image pixels"}, {duplicate, "identical"},
+	} {
+		t.Run(filepath.Base(tc.file), func(t *testing.T) {
+			d := newAssetsUploadTestDeps()
+			path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "failure.json"), screenshotUploadFailureArtifact{
+				VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1",
+				RootPath: dir, PendingFiles: []string{valid, tc.file},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = resumeAppScreenshotUpload(t.Context(), d, nil, path, assetsScreenshotResumeTarget(), func(context.Context) (func(), error) {
+				return nil, errors.New("reached upload lock")
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), filepath.Base(tc.file)) {
+				t.Fatalf("want validation error for %s containing %q, got %v", tc.file, tc.want, err)
+			}
+		})
+	}
+}
+
 func TestResumeAppScreenshotUploadReplacesResolvedFailures(t *testing.T) {
 	workDir := t.TempDir()
-	fileB := writeAssetsTestPNG(t, workDir, "02-settings.png")
-	fileC := writeAssetsTestPNG(t, workDir, "03-profile.png")
+	fileB := writeAssetsTestPNGWithSize(t, workDir, "02-settings.png", 1242, 2688)
+	fileC := writeAssetsTestPNGWithSize(t, workDir, "03-profile.png", 1242, 2688)
 
 	artifactPath := filepath.Join(workDir, "resume-artifact.json")
 	_, err := persistScreenshotUploadFailureArtifact(newAssetsUploadTestDeps(), artifactPath, screenshotUploadFailureArtifact{
@@ -444,7 +523,7 @@ func TestExecuteAppScreenshotUploadSurfacesCleanupFailures(t *testing.T) {
 
 func TestResumeAppScreenshotUploadReusesCreatedAssetAfterCommitFailure(t *testing.T) {
 	workDir := t.TempDir()
-	filePath := writeAssetsTestPNG(t, workDir, "01-home.png")
+	filePath := writeAssetsTestPNGWithSize(t, workDir, "01-home.png", 1242, 2688)
 	fileSizeBytes := fileSize(t, filePath)
 	checksum, checksumErr := computeFileChecksum(filePath)
 	if checksumErr != nil {
@@ -620,7 +699,7 @@ func TestResumeAppScreenshotUploadRejectsChecksumMismatchForCompletedReservation
 func assertScreenshotResumeRejectsChecksumMismatch(t *testing.T, changeLocal, checksumPending bool, wantError string) {
 	t.Helper()
 	workDir := t.TempDir()
-	filePath := writeAssetsTestPNG(t, workDir, "01-home.png")
+	filePath := writeAssetsTestPNGWithSize(t, workDir, "01-home.png", 1242, 2688)
 	checksum, err := computeFileChecksum(filePath)
 	if err != nil {
 		t.Fatalf("computeFileChecksum() error: %v", err)
@@ -645,7 +724,7 @@ func assertScreenshotResumeRejectsChecksumMismatch(t *testing.T, changeLocal, ch
 		t.Fatalf("persistScreenshotUploadFailureArtifact() error: %v", err)
 	}
 	if changeLocal {
-		writeAssetsTestPNGWithSize(t, workDir, filepath.Base(filePath), 9, 8)
+		writeAssetsTestPNGWithSize(t, workDir, filepath.Base(filePath), 1284, 2778)
 	}
 	const otherChecksum = "0123456789abcdef0123456789abcdef"
 	detailReads := 0
@@ -776,10 +855,10 @@ func TestResumeScreenshotsRefusesDestructivePendingRecovery(t *testing.T) {
 				}
 				writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"untrusted-asset","attributes":{"assetDeliveryState":{"state":%q}}}}`, state))
 			}))
-			progress, err := resumeScreenshotsWithOrderState(context.Background(), nil, shared.ContextWithTimeout,
+			progress, err := resumeScreenshotsWithOrderStateWithOpenedFiles(context.Background(), nil, shared.ContextWithTimeout,
 				client, "set-1", nil, []string{filePath}, []screenshotPendingAsset{{
 					FileName: filepath.Base(filePath), FilePath: filePath, AssetID: "untrusted-asset", State: "AWAITING_UPLOAD",
-				}}, filepath.Dir(filePath), true, true)
+				}}, filepath.Dir(filePath), true, true, nil)
 			if err == nil || !strings.Contains(err.Error(), "receipts do not authorize screenshot deletion") || reads != 1 || writes != 0 {
 				t.Fatalf("error=%v reads=%d writes=%d", err, reads, writes)
 			}
@@ -802,7 +881,7 @@ func TestResumeScreenshotsDoesNotCreateWhenPendingLookupFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			file := writeAssetsTestPNG(t, dir, "home.png")
+			file := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
 			pending := screenshotPendingAsset{FilePath: file, FileName: "home.png", AssetID: "pending-1", State: "UPLOAD_COMPLETE"}
 			d := newAssetsUploadTestDeps()
 			path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
@@ -998,7 +1077,7 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 		RootPath:              missingRoot,
 		SetID:                 "set-1",
 		Files:                 []string{filepath.Join(missingRoot, "01-home.png")},
-		OrderedIDs:            []string{"new-1"},
+		OrderedIDs:            []string{"existing-1", "new-1"},
 		Results: []asc.AssetUploadResultItem{{
 			FileName: "01-home.png",
 			FilePath: filepath.Join(missingRoot, "01-home.png"),
@@ -1013,8 +1092,8 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 	}
 
 	patched := false
+	members := []string{"existing-1", "new-1"}
 	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		members := []string{"new-1"}
 		if payload, ok := screenshotResumeScopeTestPayload(t, req, members); ok {
 			writeAssetsTestJSON(w, http.StatusOK, payload)
 			return
@@ -1030,8 +1109,12 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 	if err != nil {
 		t.Fatalf("resumeAppScreenshotUpload() error: %v", err)
 	}
-	if !patched {
-		t.Fatal("expected ordering retry")
+	if patched {
+		t.Fatal("matching order was patched again")
+	}
+	members = []string{"new-1", "existing-1"}
+	if _, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), client, artifactPath, assetsScreenshotResumeTarget(), nil); err != nil || !patched {
+		t.Fatalf("reversed order must be corrected, patched=%v err=%v", patched, err)
 	}
 	if len(result.Results) != 1 || result.Results[0].AssetID != "new-1" {
 		t.Fatalf("expected preserved completed result, got %#v", result.Results)
@@ -1114,7 +1197,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncFailurePersistsLocalOrder(t *
 	artifactPath := filepath.Join(workDir, "failure-artifact.json")
 
 	origTransport := http.DefaultTransport
-	relationshipPatchCount := 0
+	committed := false
 	http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
@@ -1122,19 +1205,26 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncFailurePersistsLocalOrder(t *
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
 			return assetsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"02-existing.png","fileSize":100,"sourceFileChecksum":"%s"}}],"links":{}}`, existingChecksum))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			if !committed {
+				return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-1"}],"links":{}}`)
+			}
 			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-1"},{"type":"appScreenshots","id":"new-1"}],"links":{}}`)
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
 			return assetsJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, newSizeBytes))
 		case req.Method == http.MethodPut && req.URL.Host == "upload.example":
 			return assetsJSONResponse(http.StatusOK, `{}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-1":
+			committed = true
 			return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploaded":true}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-1":
 			return assetsJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, "new-1", newPath))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
-			relationshipPatchCount++
-			if relationshipPatchCount == 1 {
-				return assetsJSONResponse(http.StatusOK, `{}`)
+			var order asc.RelationshipRequest
+			if err := json.NewDecoder(req.Body).Decode(&order); err != nil {
+				t.Fatal(err)
+			}
+			if len(order.Data) != 2 || order.Data[0].ID != "new-1" || order.Data[1].ID != "existing-1" {
+				t.Fatalf("unexpected intermediate order: %+v", order.Data)
 			}
 			return assetsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"INTERNAL_ERROR","detail":"reorder failed"}]}`)
 		default:
@@ -1183,7 +1273,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncFailurePersistsLocalOrder(t *
 func TestResumeAppScreenshotUploadSkipExistingPreservesPendingLocalOrder(t *testing.T) {
 	workDir := t.TempDir()
 	newPath := writeAssetsTestPNGWithSize(t, workDir, "01-new.png", 9, 8)
-	pendingPath := writeAssetsTestPNGWithSize(t, workDir, "02-pending.png", 10, 8)
+	pendingPath := writeAssetsTestPNGWithSize(t, workDir, "02-pending.png", 1242, 2688)
 	existingPath := writeAssetsTestPNG(t, workDir, "03-existing.png")
 	pendingSizeBytes := fileSize(t, pendingPath)
 	artifactPath := filepath.Join(workDir, "failure-artifact.json")
@@ -1265,6 +1355,45 @@ func TestResumeAppScreenshotUploadSkipExistingPreservesPendingLocalOrder(t *test
 	wantFinalOrder := []string{"new-1", "pending-1", "existing-1", "unrelated-1"}
 	if got := relationshipPatches[len(relationshipPatches)-1]; !reflect.DeepEqual(got, wantFinalOrder) {
 		t.Fatalf("final relationship order = %v, want %v", got, wantFinalOrder)
+	}
+}
+
+func TestResumeAppScreenshotUploadSkipExistingRechecksPendingFile(t *testing.T) {
+	dir := t.TempDir()
+	file := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
+	d := newAssetsUploadTestDeps()
+	path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+		VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1", SkipExisting: true,
+		RootPath: dir, Files: []string{file}, PendingFiles: []string{file},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, members := range [][]string{{"landed"}, {"landed", "copy"}} {
+		writes := 0
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" {
+				writes++
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			payload, ok := screenshotResumeScopeTestPayloadWithFiles(t, r, members, map[string]string{"landed": file, "copy": file})
+			if !ok {
+				t.Fatalf("unexpected request: %s", r.URL.Path)
+			}
+			writeAssetsTestJSON(w, http.StatusOK, payload)
+		}))
+		result, err := resumeAppScreenshotUpload(t.Context(), d, client, path, assetsScreenshotResumeTarget(), nil)
+		if writes != 0 {
+			t.Fatalf("resume attempted %d writes for a matching pending file", writes)
+		}
+		if len(members) > 1 {
+			if err == nil || !strings.Contains(err.Error(), "multiple remote screenshots") {
+				t.Fatalf("expected ambiguous checksum error, got %v", err)
+			}
+		} else if err != nil || result.Uploaded != 0 || result.Skipped != 1 || len(result.Results) != 1 || result.Results[0].AssetID != "landed" {
+			t.Fatalf("expected one skipped match, got %+v, err=%v", result, err)
+		}
 	}
 }
 
@@ -1361,7 +1490,7 @@ func TestPersistScreenshotUploadFailureArtifactNormalizesPendingPathsForResume(t
 	})
 
 	relativeFile := filepath.Join("screenshots", "02-settings.png")
-	absoluteFile := writeAssetsTestPNG(t, screenshotsDir, "02-settings.png")
+	absoluteFile := writeAssetsTestPNGWithSize(t, screenshotsDir, "02-settings.png", 1242, 2688)
 	artifactPath := filepath.Join(workDir, "resume-artifact.json")
 	expectedPendingPath, err := filepath.Abs(relativeFile)
 	if err != nil {

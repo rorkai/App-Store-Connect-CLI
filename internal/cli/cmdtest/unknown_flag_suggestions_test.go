@@ -53,9 +53,9 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 			deps: true,
 		},
 		{
-			name: "profiles list --bundle-id",
-			args: []string{"profiles", "list", "--bundle-id", "PRIVATE_VALUE"},
-			want: "Error: unknown flag `--bundle-id` for `asc profiles list`\n" +
+			name: "profiles list --profile-id",
+			args: []string{"profiles", "list", "--profile-id", "PRIVATE_VALUE"},
+			want: "Error: unknown flag `--profile-id` for `asc profiles list`\n" +
 				"Try:\n  --id\n" +
 				"For help:\n  asc profiles list --help\n",
 		},
@@ -105,8 +105,8 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 		},
 		{
 			name: "no comparable flag leaves the Try block out",
-			args: []string{"categories", "list", "--app", "PRIVATE_VALUE"},
-			want: "Error: unknown flag `--app` for `asc categories list`\n" +
+			args: []string{"categories", "list", "--unrelated", "PRIVATE_VALUE"},
+			want: "Error: unknown flag `--unrelated` for `asc categories list`\n" +
 				"For help:\n  asc categories list --help\n",
 		},
 	}

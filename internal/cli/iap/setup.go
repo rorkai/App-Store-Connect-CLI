@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clipperhouse/displaywidth"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -19,6 +20,8 @@ import (
 )
 
 const (
+	iapSetupDescriptionMaxLength = 55
+
 	iapSetupStepCreateIAP           = "create_iap"
 	iapSetupStepCreateVersion       = "create_version"
 	iapSetupStepCreateLocalization  = "create_localization"
@@ -167,7 +170,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", "Description for the first localization")
+	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", iapSetupDescriptionMaxLength))
 
 	baseTerritory := fs.String("base-territory", "", "Base territory input for the initial price schedule (accepts alpha-2, alpha-3, or exact English country name)")
 	pricePointID := fs.String("price-point-id", "", "Explicit price point ID for the initial price schedule")
@@ -180,6 +183,9 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, shared.CommandConstraints{Rules: []shared.ConstraintRule{{
+		Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(iapSetupDescriptionMaxLength), Unit: "graphemeClusters", TrimSpace: true,
+	}}})
 
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("name"))
@@ -300,6 +306,12 @@ Examples:
 				}
 				if opts.DisplayName == "" {
 					return d.UsageError("--display-name is required when localization flags are provided")
+				}
+				characters := displaywidth.StringGraphemes(opts.Description)
+				for count := 1; characters.Next(); count++ {
+					if count > iapSetupDescriptionMaxLength {
+						return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapSetupDescriptionMaxLength), "--description", iapSetupDescriptionMaxLength)
+					}
 				}
 			}
 

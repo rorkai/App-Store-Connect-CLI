@@ -65,6 +65,9 @@ func ExitCodeFromError(err error) int {
 	if errors.Is(err, readonly.ErrRefused) {
 		return ExitReadOnly
 	}
+	if _, ok := errors.AsType[*shared.AvailabilityUpdateError](err); ok {
+		return ExitError
+	}
 
 	// Well-known error types
 	if errors.Is(err, shared.ErrMissingAuth) ||

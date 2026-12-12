@@ -73,6 +73,9 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 	for _, step := range plan.Steps {
 		if plan.Defaults.StatusBar != "" || plan.Defaults.Location != nil || StepAction(strings.TrimSpace(strings.ToLower(string(step.Action)))) != ActionWait {
+			if rootedOutput != nil && !strings.EqualFold(udid, "booted") && plan.matrixTargetVerified {
+				break
+			}
 			resolved, err := resolveSimulatorUDID(ctx, udid)
 			if err != nil {
 				return nil, err
@@ -130,13 +133,6 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 
 	if preset := plan.Defaults.StatusBar; preset != "" {
-		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", udid); err != nil {
-			err = fmt.Errorf("apply status bar preset %q: %w", preset, err)
-			if result.Location != nil {
-				return result, err
-			}
-			return nil, err
-		}
 		defer func() {
 			clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), matrixSubprocessTimeout)
 			defer cancel()
@@ -144,6 +140,13 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 				runErr = errors.Join(runErr, fmt.Errorf("clear status bar overrides: %w", clearErr))
 			}
 		}()
+		if err := runExternal(ctx, "axe", "settings", "status-bar", "preset", preset, "--udid", udid); err != nil {
+			err = fmt.Errorf("apply status bar preset %q: %w", preset, err)
+			if result.Location != nil {
+				return result, err
+			}
+			return nil, err
+		}
 	}
 
 	for i, step := range plan.Steps {
@@ -156,6 +159,13 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 		}
 
 		if err := runStep(ctx, action, step, plan.App.BundleID, plan.App.LaunchArguments, terminateRunningProcess, udid, absOutputDir, rootedOutput); err != nil {
+			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+				tool := "axe"
+				if action == ActionLaunch {
+					tool = "xcrun"
+				}
+				err = fmt.Errorf("%s: %w", tool, exitErr)
+			}
 			stepResult.Status = "error"
 			stepResult.Error = err.Error()
 			stepResult.DurationMS = time.Since(start).Milliseconds()
@@ -171,6 +181,9 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 		stepResult.DurationMS = time.Since(start).Milliseconds()
 		result.Steps = append(result.Steps, stepResult)
 
+		if action == ActionScreenshot && i == len(plan.Steps)-1 {
+			break
+		}
 		if plan.Defaults.PostActionDelayMS > 0 && action != ActionWait && action != ActionWaitFor {
 			delay := time.Duration(plan.Defaults.PostActionDelayMS) * time.Millisecond
 			if err := waitContext(ctx, delay); err != nil {
@@ -440,8 +453,12 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = sanitizedScreenshotChildEnv()
+	cmd.WaitDelay = 50 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		output := strings.TrimSpace(string(out))
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

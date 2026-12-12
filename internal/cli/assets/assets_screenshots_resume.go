@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -197,7 +198,10 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 		return strings.EqualFold(strings.TrimSpace(asset.State), "FAILED")
 	})
 	hint := "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
-	if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
+	if errors.Is(cause, errSkippedScreenshotMissing) {
+		hint = screenshotSetInspectionRecovery
+		fmt.Fprintln(d.IO.ErrOut, "Hint:", hint)
+	} else if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
 		hint = screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
 	} else if quotedPath, ok := shared.ShellQuote(result.FailureArtifactPath); ok {
@@ -294,12 +298,35 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	orderedIDs := make([]string, 0)
-	if !created && !cfg.DryRun && set.ID != "" && len(files) > 0 {
+	previewOrder := cfg.DryRun && len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1
+	if previewOrder || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
 		orderCtx, orderCancel := cfg.UploadContext(ctx)
 		orderedIDs, err = GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
 		orderCancel()
 		if err != nil {
 			return screenshotUploadPreparedState{}, err
+		}
+	}
+
+	if previewOrder {
+		position := 0
+		for _, path := range cfg.Files {
+			if slices.Contains(files, path) {
+				position++
+				continue
+			}
+			i := slices.IndexFunc(skippedResults, func(item asc.AssetUploadResultItem) bool { return item.FilePath == path })
+			if i < 0 {
+				continue
+			}
+			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
+			if current < 0 {
+				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(errSkippedScreenshotMissing, screenshotSetInspectionRecovery)
+			}
+			if current != position {
+				skippedResults[i].State = "would-reorder"
+			}
+			position++
 		}
 	}
 
@@ -349,8 +376,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	uploadCtx, cancel := cfg.UploadContext(withAssetUploadWork(ctx, prepared.Files))
 	defer cancel()
 
-	progress, uploadErr := uploadScreenshotsWithOrderState(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, prepared.Set.ID, prepared.OrderedIDs, prepared.Files, cfg.RootPath, false, true)
-	if uploadErr == nil && cfg.SkipExisting && len(prepared.SkippedResults) > 0 {
+	syncSkipped := cfg.SkipExisting && len(prepared.SkippedResults) > 0
+	progress, uploadErr := uploadScreenshotsWithOrderState(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, prepared.Set.ID, prepared.OrderedIDs, prepared.Files, cfg.RootPath, false, !syncSkipped)
+	if uploadErr == nil && syncSkipped {
 		desiredIDs, err := syncSkippedScreenshotOrder(uploadCtx, cfg.Client, prepared.Set.ID, cfg.Files, prepared.SkippedResults, progress.Results)
 		if err != nil {
 			if len(desiredIDs) > 0 {
@@ -418,6 +446,14 @@ func screenshotUploadArtifactWriteError(uploadErr, artifactErr error) error {
 	return errors.Join(uploadErr, fmt.Errorf("write screenshot upload failure artifact: %w", artifactErr))
 }
 
+func screenshotResumeInputError(err error) error {
+	err = shared.ClassifyLocalFileError(err, "--resume", shared.DiagnosticFileInvalidFormat)
+	if !shared.IsValidationError(err) {
+		return err
+	}
+	return shared.WithJSONRecoveryHint(err, "Find failureArtifactPath in the failed upload result. Pass that unmodified JSON file to --resume.")
+}
+
 // resumeAppScreenshotUpload validates the failure artifact and its pending
 // files, then takes the upload lock with acquireUploadLock (nil skips it)
 // before resuming.
@@ -425,14 +461,16 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	ctx = context.WithValue(ctx, screenshotResumeKey{}, true)
 	artifact, err := loadScreenshotUploadFailureArtifact(d, artifactPath)
 	if err != nil {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("load resume artifact: %w", err)
+		return asc.AppScreenshotUploadResult{}, screenshotResumeInputError(fmt.Errorf("load resume artifact: %w", err))
 	}
 	if strings.TrimSpace(artifact.SetID) == "" {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("resume artifact %q is missing setId", artifactPath)
+		return asc.AppScreenshotUploadResult{}, screenshotResumeInputError(fmt.Errorf("resume artifact %q is missing setId", artifactPath))
 	}
 	canRetrySkippedOrdering := (artifact.SkipExisting && len(artifact.Results) > 0 || artifact.Replacement != nil) && len(artifact.Files) > 0
 	if len(artifact.PendingFiles) == 0 && len(artifact.OrderedIDs) == 0 && len(artifact.CleanupFailures) == 0 && !canRetrySkippedOrdering {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("resume artifact %q has no pending files or ordering work", artifactPath)
+		err := fmt.Errorf("resume artifact %q has no pending files or ordering work", artifactPath)
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--resume")
+		return asc.AppScreenshotUploadResult{}, shared.WithJSONRecoveryHint(err, "This file has no work to resume. Check the current set with asc screenshots list and verify the failureArtifactPath before retrying.")
 	}
 	syncAfterUpload := !artifact.SkipExisting || len(artifact.Files) == 0
 	sourceRootPath := strings.TrimSpace(artifact.RootPath)
@@ -442,9 +480,11 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 			return asc.AppScreenshotUploadResult{}, fmt.Errorf("resolve resume source root: %w", err)
 		}
 	}
-	if err := validateResumedScreenshotFiles(sourceRootPath, artifact.PendingFiles); err != nil {
+	opened, err := openResumedScreenshotFiles(sourceRootPath, target.DisplayType, artifact.PendingFiles)
+	if err != nil {
 		return asc.AppScreenshotUploadResult{}, shared.NewValidationError(err)
 	}
+	defer closeOpenedScreenshotFiles(opened)
 	if acquireUploadLock != nil {
 		release, err := acquireUploadLock(ctx)
 		if err != nil {
@@ -478,7 +518,7 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	uploadCtx, cancel := ContextWithAssetUploadTimeoutWith(withAssetUploadWork(ctx, artifact.PendingFiles), d)
 	defer cancel()
 
-	progress, uploadErr := resumeScreenshotsWithOrderState(uploadCtx, d.IO.ErrOut, d.Timeout, client, artifact.SetID, artifact.OrderedIDs, artifact.PendingFiles, artifact.PendingAssets, sourceRootPath, true, syncAfterUpload)
+	progress, uploadErr := resumeScreenshotsWithOrderStateWithOpenedFiles(uploadCtx, d.IO.ErrOut, d.Timeout, client, artifact.SetID, artifact.OrderedIDs, artifact.PendingFiles, artifact.PendingAssets, sourceRootPath, true, syncAfterUpload, opened)
 
 	result := asc.AppScreenshotUploadResult{
 		VersionLocalizationID: artifact.VersionLocalizationID,
@@ -654,56 +694,32 @@ func normalizeScreenshotUploadFailureArtifactPaths(d *shared.Deps, artifact scre
 	return artifact, nil
 }
 
-// validateResumedScreenshotFiles preflights the files a resume will upload,
-// before the first reservation, so an artifact written by an older build or a
-// pending file replaced on disk after the original failure cannot deliver an
-// asset the upload paths already reject.
-//
-// A single in-flight pending asset must match the first pending file, so the
-// pending file list covers everything the resume reads. Only the format check
-// runs here: it needs nothing but the bytes and the file name, so it holds for
-// every artifact regardless of what the payload records. Sizes stay the
-// business of the run that wrote the artifact, which validated them against
-// the display type it had; re-deciding them here would reject artifacts that
-// were valid when written.
-func validateResumedScreenshotFiles(sourceRootPath string, pendingFiles []string) error {
-	if len(pendingFiles) == 0 {
-		return nil
+func openResumedScreenshotFiles(root, displayType string, paths []string) (openedScreenshotFiles, error) {
+	if len(paths) > appScreenshotSetMaxScreenshots {
+		return nil, fmt.Errorf("resume exceeds the limit of %d screenshots per set", appScreenshotSetMaxScreenshots)
 	}
-
-	// The upload opens pending files through the operator-selected root, so the
-	// preflight reads them the same way: containment and open stay one
-	// operation, and a path swapped after the root was resolved cannot send
-	// this read outside it.
-	root, err := rootfs.New(sourceRootPath)
+	opened, err := openAndValidateScreenshotFiles(root, displayType, paths)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer root.Close()
-
-	for _, pendingFile := range pendingFiles {
-		trimmed := strings.TrimSpace(pendingFile)
-		if trimmed == "" {
-			continue
-		}
-		path, err := filepath.Abs(trimmed)
+	seen := make(map[screenshotPixelDigest]string, len(paths))
+	for _, path := range paths {
+		file := openedScreenshotFileForPath(opened, path)
+		img, _, err := image.Decode(file)
 		if err != nil {
-			return err
+			closeOpenedScreenshotFiles(opened)
+			return nil, fmt.Errorf("decode image pixels for %q: %w", path, err)
 		}
-		if err := validateResumedScreenshotFileFormat(root, path); err != nil {
-			return err
+		if len(paths) > 1 {
+			digest := screenshotPixelDigestFromImage(img)
+			if original, ok := seen[digest]; ok {
+				closeOpenedScreenshotFiles(opened)
+				return nil, fmt.Errorf("screenshot %q has decoded pixels identical to %q", filepath.Base(path), filepath.Base(original))
+			}
+			seen[digest] = path
 		}
 	}
-	return nil
-}
-
-func validateResumedScreenshotFileFormat(root rootfs.Root, path string) error {
-	file, err := root.OpenFile(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return validateOpenedScreenshotFileFormat(path, file)
+	return opened, nil
 }
 
 func screenshotArtifactNeedsSourceFiles(artifact screenshotUploadFailureArtifact) bool {

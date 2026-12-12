@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -191,6 +192,81 @@ func TestRunTelemetryClassificationScreenshotsInputs(t *testing.T) {
 		}
 		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--path")
 	})
+}
+
+func TestRunSubscriptionImportMissingCSV(t *testing.T) {
+	for _, command := range []string{"pricing prices", "offers introductory"} {
+		t.Run(command, func(t *testing.T) {
+			resetReportFlags(t)
+			dir := t.TempDir()
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(dir, "config.json"))
+			args := strings.Fields("--error-format=json subscriptions " + command + " import")
+			exit, event := captureOutcomeTelemetry(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				Run(append(args, "--subscription-id", "123", "--input", filepath.Join(dir, "missing.csv"), "--dry-run"), "test")
+			})
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" ||
+				envelope.Error.Type != "file_not_found" || !strings.Contains(envelope.Error.Hint, "--input") || strings.Contains(stderr, "missing.csv") {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			assertOutcome(t, *exit, *event, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticFileNotFound, "--input")
+		})
+	}
+}
+
+func TestRunAvailabilityEditAgreement(t *testing.T) {
+	for _, verified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("verified=%t", verified), func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			const code = "FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED"
+			var patches atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/app-1/appAvailabilityV2":
+					fmt.Fprint(w, `{"data":{"type":"appAvailabilities","id":"avail-1"}}`)
+				case "GET /v2/appAvailabilities/avail-1/territoryAvailabilities":
+					fmt.Fprintf(w, `{"data":[{"type":"territoryAvailabilities","id":"ta-1","attributes":{"available":%t},"relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}],"links":{}}`, verified && patches.Load() > 0)
+				case "PATCH /v1/territoryAvailabilities/ta-1":
+					patches.Add(1)
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprintf(w, `{"errors":[{"status":"403","code":%q,"title":"Forbidden","detail":"private-detail"}]}`, code)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			client := newHTTPStatusTestClient(t, server.URL)
+			t.Cleanup(shared.SetAvailabilityClientFactory(func() (*asc.Client, error) { return client, nil }))
+			exit, event := captureOutcomeTelemetry(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				Run([]string{"--error-format=json", "pricing", "availability", "edit", "--app", "app-1", "--available", "true", "--territory", "USA"}, "test")
+			})
+			if patches.Load() != 1 {
+				t.Fatalf("PATCH count = %d", patches.Load())
+			}
+			if verified {
+				if *exit != ExitSuccess || stdout == "" || stderr != "" {
+					t.Fatalf("verified edit: exit=%d stdout=%q stderr=%q", *exit, stdout, stderr)
+				}
+				return
+			}
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("invalid JSON error: %v, stderr=%q", err, stderr)
+			}
+			if stdout != "" || envelope.Error.ExitCode != ExitError || envelope.Error.HTTPStatus != http.StatusForbidden ||
+				!strings.Contains(envelope.Error.Hint, "Account Holder") || !strings.Contains(envelope.Error.Hint, "appstoreconnect.apple.com/agreements") || strings.Contains(stderr, "private-detail") {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			if *exit != ExitError || event.OutcomeKind != telemetry.OutcomeAuthError || event.APIErrorCode != code || event.APIMethod != http.MethodPatch || event.APIPath != "/v1/territoryAvailabilities/ta-1" {
+				t.Errorf("exit=%d event=%+v", *exit, *event)
+			}
+		})
+	}
 }
 
 func TestRunAvailabilityEditPreflight(t *testing.T) {

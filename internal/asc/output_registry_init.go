@@ -304,6 +304,7 @@ func registerAllOutputRenderers() {
 	registerRowsWithSingleToListAdapter[*SubscriptionOfferCodeCustomCodeResponse](offerCodeCustomCodesRows)
 	registerRowsWithSingleResourceAdapter(subscriptionOfferCodesRows)
 	registerRowsWithSingleResourceAdapter(winBackOffersRows)
+	registerRows(winBackOfferCreatePreviewRows)
 	registerRowsErr(winBackOfferPricesRows)
 	registerRowsWithSingleResourceAdapter(retentionOffersRows)
 	registerRowsErr(retentionOfferPricesRows)

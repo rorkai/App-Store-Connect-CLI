@@ -63,6 +63,14 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			wantParameter: "--build-id",
 		},
 		{
+			name:          "review submissions get",
+			args:          []string{"review", "submissions-get", "--id", "submission-1"},
+			path:          "/v1/reviewSubmissions/submission-1",
+			missingType:   "reviewSubmissions",
+			wantHint:      "Hint: --id takes a review submission ID. Find it with asc review submissions list --app APP_ID --paginate --output json and use the matching data[].id.\n",
+			wantParameter: "--id",
+		},
+		{
 			name:          "testflight crashes log",
 			args:          []string{"testflight", "crashes", "log", "--submission-id", "submission-1"},
 			path:          "/v1/betaFeedbackCrashSubmissions/submission-1/crashLog",

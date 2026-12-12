@@ -57,7 +57,7 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 		default:
 			hint = "The status check timed out. Check --timeout and ASC_TIMEOUT."
 		}
-	case errfmt.IsNetworkFailure(err):
+	case errfmt.IsNetworkFailure(err), asc.IsResponseBodyReadError(err):
 		hint = "Check your network connection and proxy settings (HTTPS_PROXY)."
 	default:
 		return err

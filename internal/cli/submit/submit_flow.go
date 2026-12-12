@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -531,9 +532,20 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	unnamedFinal := filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys)
 	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, unnamedFinal, false)
 
-	submitResp, err := client.SubmitReviewSubmission(submitCtx, submissionIDToSubmit)
+	dispatched := false
+	finalCtx := asc.WithMutationDispatchObserver(submitCtx, func() { dispatched = true })
+	submitResp, err := client.SubmitReviewSubmission(finalCtx, submissionIDToSubmit)
 	if err != nil {
-		if hasSubscriptions && reviewSubmissionRejected(err) && (len(runAddedItems) > 0 || draftChoice.Created) {
+		if !dispatched || !reviewSubmissionRejected(err) {
+			if submissionIDToSubmit == createdSubmissionID {
+				emit(shared.SanitizeTerminal(fmt.Sprintf("Preserved newly created review submission %s and its items.", submissionIDToSubmit)))
+			}
+			if dispatched {
+				err = unconfirmedReviewSubmitError(err, submissionIDToSubmit)
+			}
+			return result, fmt.Errorf("submit review: %w", err)
+		}
+		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
 			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
 		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
@@ -548,13 +560,27 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	return result, nil
 }
 
-// reviewSubmissionRejected reports whether App Store Connect answered the
-// submit with a client error, so the submission is known to be unsubmitted.
-// After a timeout, transport error or 5xx the submit may have gone through,
-// and undoing it could pull a live submission from review.
+var ErrReviewSubmitOutcomeUnknown = errors.New("could not confirm whether App Store Connect accepted the review submission")
+
+func unconfirmedReviewSubmitError(err error, submissionID string) error {
+	const hint = "Before retrying, check the state and items with asc review submissions-get --id SUBMISSION_ID --include items,appStoreVersionForReview. If the state is unclear, wait and check again."
+	text := hint
+	if id, ok := shared.ShellQuote(submissionID); ok {
+		text = strings.Replace(hint, "SUBMISSION_ID", id, 1)
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{
+		Err:  fmt.Errorf("%w: %w", ErrReviewSubmitOutcomeUnknown, err),
+		Hint: text,
+	}, hint+" Find the ID with asc review submissions-list --app APP_ID --paginate.")
+}
+
 func reviewSubmissionRejected(err error) bool {
-	var apiErr *asc.APIError
-	return errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok {
+		return false
+	}
+	status := apiErr.HTTPStatusCode()
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
 }
 
 func refreshPlannedItemsForRecoveredDraft(

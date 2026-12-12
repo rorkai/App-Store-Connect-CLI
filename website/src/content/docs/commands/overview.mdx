@@ -40,7 +40,7 @@ Each rule names canonical flags, including the `--` prefix:
 | `anyOf` | At least one `flags` value must be nonblank, or one `providedFlags` flag must be explicitly supplied, even with an empty value. |
 | `conflicts` | When `whenNonEmpty` is nonblank, none of `flags` may be explicitly supplied, including an explicit zero or false. |
 | `integerRange` | The value must be between inclusive `minimum` and `maximum`; pagination accepts zero as unset. |
-| `maxLength` | The trimmed value must fit `maximum`, measured in `unit` (`unicodeCodePoints`). |
+| `maxLength` | Count the trimmed value in `unit` (`unicodeCodePoints` or `graphemeClusters`). The result must be at most `maximum`. |
 | `values` | The value must be in `values` after the declared trimming, case folding, `aliases`, and `emptyValue` normalization. |
 | `requiresValue` | When `whenTrue` is true, the normalized flag value must be in `values`. |
 

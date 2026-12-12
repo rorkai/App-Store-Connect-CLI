@@ -20,6 +20,8 @@ concurrency:
   group: release-cli-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
   cancel-in-progress: false
 
+cache-mode: none
+
 jobs:
   repair-notarization:
     if: github.event_name == 'workflow_dispatch' && inputs.notarize_existing

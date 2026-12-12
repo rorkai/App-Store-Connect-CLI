@@ -49,7 +49,7 @@ func TestScreenshotsUploadRejectsMixingDirectAndAppScopedSelectors(t *testing.T)
 	if !errors.Is(runErr, flag.ErrHelp) {
 		t.Fatalf("expected flag.ErrHelp, got %v", runErr)
 	}
-	if !strings.Contains(stderr, "Error: --version-localization cannot be combined with --app, --version, --version-id, or --platform") {
+	if !strings.Contains(stderr, "--version-localization, omit --app") {
 		t.Fatalf("expected direct/app-scoped selector conflict error, got %q", stderr)
 	}
 }

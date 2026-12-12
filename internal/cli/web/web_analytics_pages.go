@@ -55,9 +55,7 @@ func newWebAnalyticsSourcesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics sources", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "sources",
@@ -133,9 +131,7 @@ func newWebAnalyticsInAppEventsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics in-app-events", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Requested start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "Requested end date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "in-app-events",
@@ -208,9 +204,7 @@ func newWebAnalyticsCampaignsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics campaigns", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "campaigns",
@@ -252,9 +246,7 @@ func newWebAnalyticsSalesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("web analytics sales", flag.ExitOnError)
 	sessionFlags := bindWebSessionFlags(fs)
 	output := d.BindOutputFlags(fs)
-	appID := fs.String("app", "", "App ID")
-	start := fs.String("start", "", "Start date (YYYY-MM-DD)")
-	end := fs.String("end", "", "End date (YYYY-MM-DD)")
+	appID, start, end := bindAnalyticsQueryFlags(fs)
 
 	return &ffcli.Command{
 		Name:       "sales",

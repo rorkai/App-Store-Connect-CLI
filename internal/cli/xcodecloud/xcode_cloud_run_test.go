@@ -13,6 +13,48 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+func TestXcodeCloudRunAdvisoryStartConditions(t *testing.T) {
+	for _, tc := range []struct {
+		name, attributes, kind string
+		deactivated, mismatch  bool
+	}{
+		{"deactivated and unmatched", `,"isEnabled":false,"manualBranchStartCondition":{"source":{"patterns":[{"pattern":"release","isPrefix":false}]}}`, "BRANCH", true, true},
+		{"missing status", "", "BRANCH", false, false},
+		{"prefix match", `,"isEnabled":true,"manualBranchStartCondition":{"source":{"patterns":[{"pattern":"ma","isPrefix":true}]}}`, "BRANCH", false, false},
+		{"tag mismatch", `,"isEnabled":null,"manualTagStartCondition":{"source":{"patterns":[{"pattern":"v","isPrefix":true}]}}`, "TAG", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/ciProducts", "filter[app]=123456789", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"ciProducts","id":"prod-1"}]}`))
+			reg.Register(asctest.GET("/v1/ciProducts/prod-1/workflows", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"ciWorkflows","id":"wf-1","attributes":{"name":"CI"`+tc.attributes+`}}]}`))
+			reg.Register(asctest.GET("/v1/ciWorkflows/wf-1/repository"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"scmRepositories","id":"repo-1"}}`))
+			reg.Register(asctest.GET("/v1/scmRepositories/repo-1/gitReferences", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","kind":"`+tc.kind+`"}}]}`))
+			reg.Register(asctest.POST("/v1/ciBuildRuns").JSONBody(`{"data":{"type":"ciBuildRuns","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}},"sourceBranchOrTag":{"data":{"type":"scmGitReferences","id":"ref-1"}}}}}`),
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
+			client := newDoctorLogTestClient(t, reg)
+			var out, stderr bytes.Buffer
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			d.IO.Out, d.IO.ErrOut = &out, &stderr
+			cmd := newXcodeCloudRunCommand(d)
+			if err := cmd.Parse([]string{"--app", "123456789", "--workflow", "CI", "--branch", "main", "--output", "json"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Run(context.Background()); err != nil || !strings.Contains(out.String(), `"buildRunId":"run-1"`) {
+				t.Fatalf("run failed: %v, output %q", err, out.String())
+			}
+			if strings.Contains(stderr.String(), "workflow is deactivated") != tc.deactivated ||
+				strings.Contains(stderr.String(), "does not match") != tc.mismatch {
+				t.Fatalf("unexpected trigger advice %q", stderr.String())
+			}
+		})
+	}
+}
+
 func TestXcodeCloudRerunRequiresMatchingSource(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -98,15 +140,17 @@ func TestXcodeCloudRunRecoversWithoutRetriggering(t *testing.T) {
 
 func TestXcodeCloudRunConflictRecovery(t *testing.T) {
 	for _, tc := range []struct {
-		flag, id, lookup, code string
+		flag, id, lookup, code, pointer, parameter string
 	}{
-		{"--git-reference-id", "ref-1", "scm git-references view --id", "ENTITY_ERROR.ATTRIBUTE.INVALID"},
-		{"--pull-request-id", "pr-1", "scm pull-requests view --id", "STATE_ERROR"},
-		{"--source-run-id", "run-1", "status --run-id", "STATE_ERROR"},
+		{"--git-reference-id", "ref-1", "scm git-references view --id", "ENTITY_ERROR.ATTRIBUTE.INVALID", "/data/attributes/clean", "--clean"},
+		{"--git-reference-id", "ref-1", "scm git-references view --id", "STATE_ERROR", "/data/relationships/workflow/data/id", "--workflow-id"},
+		{"--git-reference-id", "ref-1", "scm git-references view --id", "STATE_ERROR", "/data/relationships/workflow/data/id/extra", "--git-reference-id"},
+		{"--pull-request-id", "pr-1", "scm pull-requests view --id", "STATE_ERROR", "", "--pull-request-id"},
+		{"--source-run-id", "run-1", "status --run-id", "STATE_ERROR", "/data/relationships/workflow", "--source-run-id"},
 	} {
 		t.Run(tc.flag, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
-			args := []string{tc.flag, tc.id}
+			args := []string{tc.flag, tc.id, "--clean"}
 			if tc.flag == "--source-run-id" {
 				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1", "fields[ciBuildRuns]=workflow", "include=workflow"),
 					asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}}}}}`))
@@ -114,7 +158,7 @@ func TestXcodeCloudRunConflictRecovery(t *testing.T) {
 				args = append(args, "--workflow-id", "wf-1")
 			}
 			reg.Register(asctest.POST("/v1/ciBuildRuns"), asctest.JSON(http.StatusConflict,
-				`{"errors":[{"status":"409","code":"`+tc.code+`","title":"Conflict","detail":"Rejected example source"}]}`))
+				`{"errors":[{"status":"409","code":"`+tc.code+`","title":"Conflict","detail":"Rejected example source","source":{"pointer":"`+tc.pointer+`"}}]}`))
 			client := newDoctorLogTestClient(t, reg)
 			d := shared.DefaultDeps()
 			d.Client = func() (*asc.Client, error) { return client, nil }
@@ -125,6 +169,10 @@ func TestXcodeCloudRunConflictRecovery(t *testing.T) {
 			err := cmd.Run(context.Background())
 			if !errors.Is(err, asc.ErrConflict) || !strings.Contains(err.Error(), "Rejected example source") {
 				t.Fatalf("lost conflict detail: %v", err)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != shared.DiagnosticResourceConflict || diagnostic.Parameter != tc.parameter {
+				t.Fatalf("conflict diagnostic = %+v, want resource conflict on %s", diagnostic, tc.parameter)
 			}
 			hinted, ok := errors.AsType[*shared.HintedError](err)
 			if !ok || !strings.Contains(hinted.Hint, "workflows view --id wf-1") || !strings.Contains(hinted.Hint, tc.lookup+" "+tc.id) {

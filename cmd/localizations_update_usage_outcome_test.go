@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +14,45 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
+
+func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
+	for _, tc := range []struct {
+		scope, flags, path, lookup string
+	}{
+		{"version", "--version version-1 --description Example", "/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "asc localizations list --version VERSION_ID --app APP_ID"},
+		{"app-info", "--type app-info --app 123 --app-info info-1 --subtitle Example", "/v1/appInfos/info-1/appInfoLocalizations", "asc localizations list --app APP_ID --type app-info --app-info APP_INFO_ID"},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appInfos/info-1":
+					fmt.Fprint(w, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"123"}}}}}`)
+				case "GET " + tc.path:
+					fmt.Fprint(w, `{"data":[],"links":{}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			useOutcomeTestClient(t, server.URL)
+			exit, event := captureOutcomeTelemetry(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				Run(strings.Fields("--error-format=json localizations update --locale fr-FR "+tc.flags), "test")
+			})
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" || envelope.Error.Type != "resource_not_found" ||
+				!strings.Contains(envelope.Error.Hint, tc.lookup) || strings.Contains(stderr, "fr-FR") {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			assertOutcome(t, *exit, *event, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceNotFound, "--locale")
+		})
+	}
+}
 
 func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 	resetReportFlags(t)
@@ -83,11 +125,19 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			wantParameter: "--locale",
 		},
 		{
+			name:          "platform with direct id",
+			args:          []string{"--id", "loc-1", "--platform", "IOS", "--description", "Text"},
+			wantStderr:    "Error: --id cannot be combined",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      "platform_with_localization_id",
+			wantParameter: "--platform",
+		},
+		{
 			name:          "conflicting platforms cannot select the last one",
 			args:          []string{"--app", "100000001", "--version", "1.2", "--platform", "IOS", "--platform", "MAC_OS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform has conflicting values",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "conflicting_platforms",
 			wantParameter: "--platform",
 		},
 		{
@@ -119,7 +169,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			args:          []string{"--type", "app-info", "--platform", "IOS", "--app", "app-1", "--locale", "en-US", "--name", "Name"},
 			wantStderr:    "Error: --platform requires --type version",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_app_info",
 			wantParameter: "--platform",
 		},
 		{
@@ -207,7 +257,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			args:          []string{"--version", "ver-1", "--platform", "IOS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform requires a version string with --app",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_version_id",
 			wantParameter: "--platform",
 		},
 		{
@@ -242,6 +292,13 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			event, ok := telemetry.BuildEventWithContext("asc localizations update", "1.2.3", 0, ExitUsage, gotContext)
+			if !ok || event.DiagnosticCode == nil {
+				t.Fatal("missing diagnostic in event")
+			}
+			if *event.DiagnosticCode != string(test.wantCode) {
+				t.Fatalf("wire diagnostic = %q, want %q", *event.DiagnosticCode, test.wantCode)
 			}
 			if gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
 				gotContext.ErrorKind != test.wantKind ||

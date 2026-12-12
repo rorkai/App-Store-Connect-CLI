@@ -165,6 +165,6 @@ func TestBetaGroupsListSortAndNameRejectedWithBuildID(t *testing.T) {
 		{"testflight", "groups", "list", "--build-id", "build-1", "--name", "Beta Testers"},
 	}
 	for _, args := range tests {
-		assertUsageExitWithDeps(t, nil, args, "Error: --name and --sort cannot be used with --build-id")
+		assertUsageExitWithDeps(t, nil, args, "Error: "+args[5]+" cannot be used with --build-id")
 	}
 }

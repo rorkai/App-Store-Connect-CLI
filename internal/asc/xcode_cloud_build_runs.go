@@ -43,6 +43,17 @@ type CiBuildRunAttributes struct {
 	CompletionStatus   CiBuildRunCompletionStatus  `json:"completionStatus,omitempty"`
 	StartReason        string                      `json:"startReason,omitempty"`
 	CancelReason       string                      `json:"cancelReason,omitempty"`
+	api                apiAttributes
+}
+
+func (a *CiBuildRunAttributes) UnmarshalJSON(data []byte) error {
+	type alias CiBuildRunAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a CiBuildRunAttributes) MarshalJSON() ([]byte, error) {
+	type alias CiBuildRunAttributes
+	return a.api.marshal(alias(a))
 }
 
 // CiGitRefInfo describes git reference information.
@@ -68,15 +79,22 @@ type CiIssueCounts struct {
 	Warnings         int `json:"warnings,omitempty"`
 }
 
+// CiBuildRunBuildsRelationship distinguishes links alone from an explicit empty build list.
+type CiBuildRunBuildsRelationship struct {
+	Data  []ResourceData  `json:"data,omitzero"`
+	Links json.RawMessage `json:"links,omitempty"`
+	Meta  json.RawMessage `json:"meta,omitempty"`
+}
+
 // CiBuildRunRelationships describes relationships for a CI build run.
 type CiBuildRunRelationships struct {
-	Builds            *RelationshipList        `json:"builds,omitempty"`
-	Workflow          *Relationship            `json:"workflow,omitempty"`
-	Product           *Relationship            `json:"product,omitempty"`
-	SourceBranchOrTag *Relationship            `json:"sourceBranchOrTag,omitempty"`
-	DestinationBranch *Relationship            `json:"destinationBranch,omitempty"`
-	Actions           *CiRelationshipLinksOnly `json:"actions,omitempty"`
-	PullRequest       *Relationship            `json:"pullRequest,omitempty"`
+	Builds            *CiBuildRunBuildsRelationship `json:"builds,omitempty"`
+	Workflow          *Relationship                 `json:"workflow,omitempty"`
+	Product           *Relationship                 `json:"product,omitempty"`
+	SourceBranchOrTag *Relationship                 `json:"sourceBranchOrTag,omitempty"`
+	DestinationBranch *Relationship                 `json:"destinationBranch,omitempty"`
+	Actions           *CiRelationshipLinksOnly      `json:"actions,omitempty"`
+	PullRequest       *Relationship                 `json:"pullRequest,omitempty"`
 }
 
 // CiBuildRunResource represents a CI build run resource.
@@ -85,12 +103,15 @@ type CiBuildRunResource struct {
 	ID            string                   `json:"id"`
 	Attributes    CiBuildRunAttributes     `json:"attributes"`
 	Relationships *CiBuildRunRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage          `json:"links,omitempty"`
 }
 
 // CiBuildRunsResponse is the response from CI build runs endpoints.
 type CiBuildRunsResponse struct {
-	Data  []CiBuildRunResource `json:"data"`
-	Links Links                `json:"links"`
+	Data     []CiBuildRunResource `json:"data"`
+	Links    Links                `json:"links"`
+	Included json.RawMessage      `json:"included,omitempty"`
+	Meta     json.RawMessage      `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -105,8 +126,9 @@ func (r *CiBuildRunsResponse) GetData() any {
 
 // CiBuildRunResponse is the response from CI build run detail/create endpoints.
 type CiBuildRunResponse struct {
-	Data  CiBuildRunResource `json:"data"`
-	Links Links              `json:"links"`
+	Data     CiBuildRunResource `json:"data"`
+	Links    Links              `json:"links"`
+	Included json.RawMessage    `json:"included,omitempty"`
 }
 
 // Query types for Xcode Cloud endpoints

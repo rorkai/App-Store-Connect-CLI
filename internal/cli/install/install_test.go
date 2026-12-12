@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -616,6 +617,23 @@ func TestInstallSkillsFailsWhenGitMissing(t *testing.T) {
 	if !strings.Contains(err.Error(), skillsSourceCommit) {
 		t.Fatalf("error does not name pinned commit: %v", err)
 	}
+}
+
+func TestCheckoutPinnedSkillsRetainsGitDeadline(t *testing.T) {
+	preserveInstallerGlobals(t)
+	exit := errors.New("git terminated")
+	runGitCommand = func(ctx context.Context, _ string, _ []string, _ string, _ ...string) error {
+		<-ctx.Done()
+		return exit
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		err := checkoutPinnedSkills(ctx, "git", gitIsolationPaths{})
+		if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, exit) {
+			t.Fatalf("expected the deadline and git failure, got %v", err)
+		}
+	})
 }
 
 func TestCheckoutPinnedSkillsUsesOnlyExactSourceAndIsolatedGitState(t *testing.T) {

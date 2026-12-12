@@ -115,7 +115,7 @@ func runListCommand(ctx context.Context, d *shared.Deps, config shared.ListComma
 		return fmt.Errorf("%s: %w", prefix, err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	opts := []asc.FeedbackOption{

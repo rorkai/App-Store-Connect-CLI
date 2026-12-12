@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -32,6 +33,17 @@ type CiBuildActionAttributes struct {
 	FinishedDate      string                      `json:"finishedDate,omitempty"`
 	IssueCounts       *CiIssueCounts              `json:"issueCounts,omitempty"`
 	IsRequiredToPass  *bool                       `json:"isRequiredToPass,omitempty"`
+	api               apiAttributes
+}
+
+func (a *CiBuildActionAttributes) UnmarshalJSON(data []byte) error {
+	type alias CiBuildActionAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a CiBuildActionAttributes) MarshalJSON() ([]byte, error) {
+	type alias CiBuildActionAttributes
+	return a.api.marshal(alias(a))
 }
 
 // CiBuildActionRelationships describes relationships for a CI build action.
@@ -48,12 +60,15 @@ type CiBuildActionResource struct {
 	ID            string                      `json:"id"`
 	Attributes    CiBuildActionAttributes     `json:"attributes"`
 	Relationships *CiBuildActionRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage             `json:"links,omitempty"`
 }
 
 // CiBuildActionsResponse is the response from CI build actions endpoints.
 type CiBuildActionsResponse struct {
-	Data  []CiBuildActionResource `json:"data"`
-	Links Links                   `json:"links"`
+	Data     []CiBuildActionResource `json:"data"`
+	Links    Links                   `json:"links"`
+	Meta     json.RawMessage         `json:"meta,omitempty"`
+	Included json.RawMessage         `json:"included,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -68,8 +83,9 @@ func (r *CiBuildActionsResponse) GetData() any {
 
 // CiBuildActionResponse is the response from CI build action detail endpoints.
 type CiBuildActionResponse struct {
-	Data  CiBuildActionResource `json:"data"`
-	Links Links                 `json:"links"`
+	Data     CiBuildActionResource `json:"data"`
+	Links    Links                 `json:"links"`
+	Included json.RawMessage       `json:"included,omitempty"`
 }
 
 // CiArtifactResource represents a CI artifact resource.
@@ -77,12 +93,47 @@ type CiArtifactResource struct {
 	Type       ResourceType         `json:"type"`
 	ID         string               `json:"id"`
 	Attributes CiArtifactAttributes `json:"attributes"`
+	Links      json.RawMessage      `json:"links,omitempty"`
+	api        apiAttributes
+}
+
+func (r *CiArtifactResource) UnmarshalJSON(data []byte) error {
+	type alias CiArtifactResource
+	var decoded struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Attributes != nil {
+		if err := unmarshalAPIAttributes(decoded.Attributes, &decoded.alias.Attributes, &decoded.api); err != nil {
+			return err
+		}
+	}
+	*r = CiArtifactResource(decoded.alias)
+	return nil
+}
+
+func (r CiArtifactResource) MarshalJSON() ([]byte, error) {
+	type alias CiArtifactResource
+	attributes, err := r.api.marshal(r.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}{alias(r), attributes})
 }
 
 // CiArtifactsResponse is the response from CI artifacts endpoints.
 type CiArtifactsResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiArtifactResource `json:"data"`
 	Links Links                `json:"links"`
+	Meta  json.RawMessage      `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -118,6 +169,17 @@ type CiTestResultAttributes struct {
 	FileSource             *FileLocation             `json:"fileSource,omitempty"`
 	Message                string                    `json:"message,omitempty"`
 	DestinationTestResults []CiTestDestinationResult `json:"destinationTestResults,omitempty"`
+	api                    apiAttributes
+}
+
+func (a *CiTestResultAttributes) UnmarshalJSON(data []byte) error {
+	type alias CiTestResultAttributes
+	return unmarshalAPIAttributes(data, (*alias)(a), &a.api)
+}
+
+func (a CiTestResultAttributes) MarshalJSON() ([]byte, error) {
+	type alias CiTestResultAttributes
+	return a.api.marshal(alias(a))
 }
 
 // CiTestResultResource represents a CI test result resource.
@@ -125,12 +187,16 @@ type CiTestResultResource struct {
 	Type       ResourceType           `json:"type"`
 	ID         string                 `json:"id"`
 	Attributes CiTestResultAttributes `json:"attributes"`
+	Links      json.RawMessage        `json:"links,omitempty"`
 }
 
 // CiTestResultsResponse is the response from CI test results endpoints.
 type CiTestResultsResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiTestResultResource `json:"data"`
 	Links Links                  `json:"links"`
+	Meta  json.RawMessage        `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -154,12 +220,47 @@ type CiIssueResource struct {
 	Type       ResourceType      `json:"type"`
 	ID         string            `json:"id"`
 	Attributes CiIssueAttributes `json:"attributes"`
+	Links      json.RawMessage   `json:"links,omitempty"`
+	api        apiAttributes
+}
+
+func (r *CiIssueResource) UnmarshalJSON(data []byte) error {
+	type alias CiIssueResource
+	var decoded struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Attributes != nil {
+		if err := unmarshalAPIAttributes(decoded.Attributes, &decoded.alias.Attributes, &decoded.api); err != nil {
+			return err
+		}
+	}
+	*r = CiIssueResource(decoded.alias)
+	return nil
+}
+
+func (r CiIssueResource) MarshalJSON() ([]byte, error) {
+	type alias CiIssueResource
+	attributes, err := r.api.marshal(r.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}{alias(r), attributes})
 }
 
 // CiIssuesResponse is the response from CI issues endpoints.
 type CiIssuesResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiIssueResource `json:"data"`
 	Links Links             `json:"links"`
+	Meta  json.RawMessage   `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.

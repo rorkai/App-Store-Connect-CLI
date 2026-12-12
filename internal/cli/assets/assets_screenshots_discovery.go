@@ -21,12 +21,22 @@ import (
 // the names of the directory entries it skipped because they are not
 // screenshot images.
 func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []string, error) {
-	files, skipped, err := collectScreenshotPaths(path)
+	files, skipped, hasSubdirs, err := collectScreenshotPaths(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = shared.WithJSONRecoveryHint(err, "Check that --path exists and points to the intended file or directory."+screenshotValidateHint)
+		}
 		return nil, nil, err
 	}
 	if len(files) == 0 {
-		return nil, nil, markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
+		hint := "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
+		if hasSubdirs {
+			hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
+		} else if len(skipped) > 0 {
+			hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
+		}
+		err := markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
+		return nil, nil, shared.WithJSONRecoveryHint(err, hint+screenshotValidateHint)
 	}
 
 	files, err = limitScreenshotUploadFiles(files, maxScreenshots, path)
@@ -48,13 +58,13 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 // mockup was rendered from or the .DS_Store Finder leaves, are returned by name
 // in skipped. A hidden image stays in files, so its hidden_file warning and
 // checks still apply.
-func collectScreenshotPaths(path string) (files, skipped []string, err error) {
-	paths, err := collectAssetPaths(path)
+func collectScreenshotPaths(path string) (files, skipped []string, hasSubdirs bool, err error) {
+	paths, hasSubdirs, err := collectAssetPaths(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if info, statErr := os.Lstat(path); statErr != nil || !info.IsDir() {
-		return paths, nil, nil
+		return paths, nil, false, nil
 	}
 	files = make([]string, 0, len(paths))
 	for _, filePath := range paths {
@@ -65,7 +75,7 @@ func collectScreenshotPaths(path string) (files, skipped []string, err error) {
 		}
 		skipped = append(skipped, name)
 	}
-	return files, skipped, nil
+	return files, skipped, hasSubdirs, nil
 }
 
 func noScreenshotFilesError(path string, skipped []string) error {
@@ -484,6 +494,9 @@ func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = shared.WithJSONRecoveryHint(err, "Check that --path exists and contains one directory per locale, such as en-US.")
+		}
 		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
@@ -566,8 +579,9 @@ type screenshotMatchWalkOptions struct {
 	onMatch            func(path string) error
 }
 
-func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) error {
-	return filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
+func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) (bool, error) {
+	sawCandidate := false
+	err := filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -594,12 +608,7 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		if !info.Mode().IsRegular() || !isSupportedScreenshotUploadFile(path) {
 			return nil
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			if opts.ignoreInvalidFiles {
-				return nil
-			}
-			return err
-		}
+		sawCandidate = true
 		isMatch, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			if opts.ignoreInvalidFiles {
@@ -615,6 +624,15 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		}
 		return nil
 	})
+	return sawCandidate, err
+}
+
+func noMatchingScreenshotFilesError(rootPath, displayType string, sawCandidate bool) error {
+	err := fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+	if !sawCandidate {
+		return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticFileNotFound), "Add PNG or JPEG screenshots to the locale directory under --path.")
+	}
+	return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticInvalidInput), "Check the required dimensions with asc screenshots sizes --display-type DEVICE_TYPE."+screenshotValidateHint)
 }
 
 func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, maxScreenshots int) ([]string, error) {
@@ -623,7 +641,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 	}
 
 	files := make([]string, 0)
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	sawCandidate, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		onMatch: func(path string) error {
 			files = append(files, path)
 			return nil
@@ -633,7 +651,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, sawCandidate)
 	}
 	sort.Strings(files)
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
@@ -653,9 +671,6 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		if len(files) >= maxScreenshots {
 			break
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			return nil, err
-		}
 		matches, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			return nil, err
@@ -665,7 +680,7 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, len(candidates) > 0)
 	}
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
 		return nil, err
@@ -728,7 +743,7 @@ func collectSupportedScreenshotCandidateFiles(rootPath string) ([]string, error)
 
 func directoryContainsMatchingScreenshotFiles(rootPath, displayType string) (bool, error) {
 	found := false
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	_, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		ignoreInvalidFiles: true,
 		ignoreSymlinks:     true,
 		onMatch: func(path string) error {
@@ -790,7 +805,10 @@ func screenshotMatchesDisplayType(path, displayType string) (bool, error) {
 
 	dims, err := asc.ReadImageDimensions(path)
 	if err != nil {
-		return false, err
+		if code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat); ok && code == shared.DiagnosticFileInvalidFormat {
+			err = shared.WithJSONRecoveryHint(err, "Use a readable PNG or JPEG screenshot."+screenshotValidateHint)
+		}
+		return false, markMediaInput(err, shared.DiagnosticFileInvalidFormat)
 	}
 
 	for _, dim := range allowed {

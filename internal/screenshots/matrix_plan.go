@@ -227,21 +227,14 @@ func loadMatrixBasePlan(matrixPath string, matrixPlan *MatrixPlan) (*Plan, error
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPlanRead, err)
 	}
-	var plan Plan
-	data = jsonc.ToJSON(data)
-	if err := json.Unmarshal(data, &plan); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
-	}
-	// Keep the existing base-plan compatibility contract: omitted version
-	// fields are treated as v1. The matrix envelope itself remains strict and
-	// must explicitly declare version 1.
-	if plan.Version == 0 {
-		plan.Version = 1
-	}
-	if err := validatePlan(&plan); err != nil {
+	plan, err := decodePlan(jsonc.ToJSON(data))
+	if err != nil {
 		return nil, err
 	}
-	return &plan, nil
+	if err := validatePlan(plan); err != nil {
+		return nil, err
+	}
+	return plan, nil
 }
 
 func expandMatrix(plan *MatrixPlan, base *Plan, outputBaseDir string) ([]MatrixCell, error) {

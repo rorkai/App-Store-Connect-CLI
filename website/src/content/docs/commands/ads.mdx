@@ -333,7 +333,8 @@ asc ads budget-orders delete --budget-order "budget-id" --confirm
 
 Platform reports use a required JSON body. Dates belong in the nested
 `timeRange` object, and page controls use `pageSize`. Campaign and ad-group IDs
-go in `filters`:
+go in `filters`. App ad-group, ad, keyword and search-term reports require a
+`campaignId` filter. Use a campaign ID from `asc ads campaigns find`.
 
 ```json title="report.json"
 {

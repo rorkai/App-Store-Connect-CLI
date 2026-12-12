@@ -341,7 +341,7 @@ func newSubscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 	fields := fs.String("fields", "", "Subscription fields (requires --group-id): "+strings.Join(subscriptionFieldsList(), ", "))
 	versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 	relatedFields := bindSubscriptionRelatedFieldFlags(fs)
-	include := fs.String("include", "", "Include relationships (comma-separated): "+strings.Join(subscriptionIncludeList(), ", "))
+	include := fs.String("include", "", "Include relationships (comma-separated, requires --group-id): "+strings.Join(subscriptionIncludeList(), ", "))
 	versionsLimit := fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 	shared.BindFlagAlias(fs, "version-limit", "versions-limit")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -368,7 +368,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			conflicts := append([]string{"app", "fields", "version-fields", "include", "versions-limit", "limit"}, subscriptionRelatedFieldFlagNames()...)
+			groupFlags := append([]string{"fields", "version-fields", "include", "versions-limit"}, subscriptionRelatedFieldFlagNames()...)
+			conflicts := append([]string{"app"}, groupFlags...)
 			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions list", 200, conflicts...); err != nil {
 				return err
 			}
@@ -406,8 +407,17 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || shared.FlagProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
-				return d.UsageError("--fields, --version-fields, --include, --versions-limit, and included resource field flags require --group-id")
+			if resolvedAppID != "" {
+				var selected []string
+				for _, name := range groupFlags {
+					if f := fs.Lookup(name); f.Value.String() != f.DefValue {
+						selected = append(selected, "--"+name)
+					}
+				}
+				if len(selected) > 0 {
+					hint := "Selections with " + strings.Join(selected, ", ") + " require --group-id instead of --app. Find groups with asc subscriptions groups list --app APP_ID --paginate."
+					return shared.WithJSONRecoveryHint(d.UsageError(hint), hint)
+				}
 			}
 
 			client, err := d.Client()
@@ -415,7 +425,7 @@ Examples:
 				return fmt.Errorf("subscriptions list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -1091,7 +1101,7 @@ Examples:
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			nextURL := strings.TrimSpace(*next)
@@ -1906,6 +1916,7 @@ Examples:
 // newSubscriptionsAvailabilityViewCommand returns the availability view subcommand.
 func newSubscriptionsAvailabilityViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("availability view", flag.ExitOnError)
+	include := fs.String("include", "", "Include related resources: availableTerritories")
 
 	availabilityID := shared.BindResourceIDFlag(fs, "availability-id", "subscriptionAvailabilities", "Subscription availability ID")
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
@@ -1914,13 +1925,16 @@ func newSubscriptionsAvailabilityViewCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "view",
-		ShortUsage: "asc subscriptions pricing availability view --availability-id \"AVAILABILITY_ID\"",
+		ShortUsage: "asc subscriptions pricing availability view (--availability-id AVAILABILITY_ID | --subscription-id SUB_ID) [flags]",
 		ShortHelp:  "View subscription availability by ID or subscription.",
 		LongHelp: `View subscription availability by ID or subscription.
 
+Apple may include only part of the territory list. For every territory, run:
+  asc subscriptions pricing availability available-territories --subscription-id "SUB_ID" --paginate
+
 Examples:
   asc subscriptions pricing availability view --availability-id "AVAILABILITY_ID"
-  asc subscriptions pricing availability view --subscription-id "SUB_ID"`,
+  asc subscriptions pricing availability view --subscription-id "SUB_ID" --include availableTerritories`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -1934,6 +1948,11 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --availability-id and --subscription-id are mutually exclusive")
 				return flag.ErrHelp
 			}
+			values, err := normalizeSelectionFlag(d, fs, *include, "--include", []string{"availableTerritories"})
+			if err != nil {
+				return err
+			}
+			option := asc.WithSubscriptionAvailabilityInclude(values)
 
 			client, err := d.Client()
 			if err != nil {
@@ -1944,7 +1963,7 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue)
+				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
 				}
@@ -1959,7 +1978,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue)
+			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
 			}

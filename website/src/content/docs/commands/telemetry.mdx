@@ -55,7 +55,9 @@ is not in the CLI's embedded API schema), and the names of the query
 parameters; never their values, identifiers, headers, or bodies. When any
 command fails because App Store Connect rejected a request, the payload
 includes that request's method and path template and the error code Apple
-returned, never the error message. When a request to the App Store Connect API
+returned. If the first error points to an attribute, telemetry includes its
+public request field name or `other`. It never sends the pointer, field value,
+or error message. When a request to the App Store Connect API
 gets no answer, the payload includes its method and path template.
 
 As with any HTTPS service, the collector sees the connection address. For
@@ -134,7 +136,7 @@ The CLI sends a single best-effort JSON event after command completion:
 ```json
 {
   "event_id": "2d2f86dd-6d75-4a6f-b97f-a6ce15d4bc79",
-  "schema_version": 10,
+  "schema_version": 11,
   "asc_version": "1.13.0",
   "os": "darwin",
   "arch": "arm64",
@@ -160,6 +162,7 @@ The CLI sends a single best-effort JSON event after command completion:
   "api_path_template": null,
   "api_query_params": null,
   "api_error_code": null,
+  "api_error_attribute": null,
   "upload_phase": null,
   "upload_size_bucket": null,
   "first_run": true,
@@ -221,11 +224,23 @@ which records its own request as before, a run that succeeds, or fails without
 one of those requests, sends `api_method`, `api_path_template`, and
 `api_error_code` as `null`.
 
-Only `asc asset-library videos upload` and `asc video-previews upload` use the
-two video fields introduced in schema v7. Both are `null` on other commands.
+Schema v11 adds `api_error_attribute`. When the first App Store Connect error
+has a code and its pointer names a field under `/data/attributes/`, the CLI
+checks that top-level field against the request schema for the method and
+path. For example, `/data/attributes/actions/0/scheme` on a workflow creation
+records `actions`. An unrecognized field becomes `other`. All other events
+carry `null`, including errors without an attribute pointer.
+
+The two upload fields introduced in schema v7 apply to `asc asset-library videos upload`
+and `asc video-previews upload`. `asc builds upload` can also
+report a failed step. Its size bucket is always `null`. Both fields are `null`
+on other commands.
 
 - `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
   or `processing`. It is `null` on success or when no upload step failed.
+  For builds these steps cover reserving the upload and file, transferring
+  and verifying the bytes, confirming the commit, and checking build status.
+  Selecting the app and writing test notes are outside these steps.
 - `upload_size_bucket` gives the size range of the video that failed or of
   a single successful upload. It is `null` for successful batches, failures
   outside those steps, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
@@ -268,10 +283,16 @@ are derived inside the CLI and never contain stderr, error text, flag values,
 or positional values. `failure_parameter` is limited to a sanitized public
 long flag name such as `--app`. `diagnostic_code` is limited to the CLI's
 low-cardinality allowlist, such as `required_input_missing`,
-`file_invalid_format`, or `dsym_not_ready`. When a web command needs
-`--apple-id`, `web_session_missing` means it found no default session and
-`web_session_ambiguous` means several cached sessions were available with
-no default. Neither code includes email addresses or session contents.
+`file_invalid_format`, or `dsym_not_ready`. For localization commands, the codes
+`platform_with_localization_id`, `platform_with_app_info`,
+`platform_with_version_id`, and `conflicting_platforms` distinguish incompatible
+selectors without recording their values. The JSON error type for these
+cases stays `conflicting_input`.
+
+When a web command needs `--apple-id`, `web_session_missing` means the CLI
+found no default session. `web_session_ambiguous` means several cached
+sessions were available without a default. Neither code includes email
+addresses or session contents.
 
 `outcome_kind` separates success, expected negative validation results, usage errors,
 authentication and API failures, transport failures, cancellations, and

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,47 @@ func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
 				t.Fatalf("missing upload-mode guidance: %q", hint)
 			}
 		})
+	}
+}
+
+func TestRunSchemaOutputJSONHint(t *testing.T) {
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"--output", "DO_NOT_PRINT", "apps"},
+		{"apps", "--output=DO_NOT_PRINT"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "schema"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || strings.Contains(stderr.String(), "DO_NOT_PRINT") {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "omit --output") || !strings.Contains(hint, "--pretty") {
+			t.Errorf("%v: missing schema output guidance in %q", args, hint)
+		}
+	}
+}
+
+func TestRunAppsInfoVersionPlatformJSONHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"view", "--app", "100000001", "--version", "1.2.3"},
+		{"edit", "--app", "100000001", "--version", "1.2.3", "--platform", "IOS,MAC_OS", "--dry-run"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "apps", "info"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "--platform") || !strings.Contains(hint, "--version") {
+			t.Errorf("%v: missing platform guidance in %q", args, hint)
+		}
 	}
 }
 
@@ -471,21 +513,51 @@ func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
 	}
 }
 
+func TestRunScreenshotsListPaginationJSONHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	d := shared.DefaultDeps()
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+	args := []string{"--error-format=json", "screenshots", "list", "--version", "version-1", "--paginate"}
+	code := RunWithDeps(args, "test", d)
+	var result struct{ Error jsonError }
+	if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "usage_error" || result.Error.ExitCode != ExitUsage {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	hint := result.Error.Hint
+	if !strings.Contains(hint, "--paginate") || !strings.Contains(hint, "--set-id") || strings.Contains(hint, "--fields") || strings.Contains(hint, "--limit") || strings.Contains(hint, "version-1") {
+		t.Fatalf("unexpected pagination guidance: %q", hint)
+	}
+}
+
 func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	base := []string{"--error-format=json", "screenshots", "upload", "--path", "./shots", "--device-type", "IPHONE_65"}
+	base := []string{"--error-format=json", "screenshots", "upload"}
 	for _, tc := range []struct {
 		name      string
 		args      []string
 		kind      string
 		wantHints []string
 	}{
+		{"missing device", []string{"--version-localization", "LOC_ID", "--path", "./shots"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"unsupported device", []string{"--version-localization", "LOC_ID", "--path", "./shots", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}},
+		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}},
 		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
 		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}},
+		{"multiple locales", []string{"--app", "100", "--version", "1.2", "--locale", "en-US,fr-FR"}, "invalid_input", []string{"--locale", "--path", "subdirectories"}},
+		{"invalid locale", []string{"--app", "100", "--version", "1.2", "--locale", "invalid"}, "invalid_input", []string{"--locale", "en-US"}},
+		{"missing version", []string{"--app", "100", "--locale", "en-US"}, "required_input_missing", []string{"--version ", "--version-id"}},
+		{"both version selectors", []string{"--app", "100", "--version", "1.2", "--version-id", "VERSION_ID"}, "conflicting_input", []string{"--version ", "--version-id"}},
 		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
+		{"replace version without app", []string{"--version", "1.2", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
+		{"replace locale without app", []string{"--locale", "en-US", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
 		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}},
 		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}},
 	} {
@@ -494,6 +566,9 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			args := append(append([]string{}, base...), tc.args...)
+			if !slices.Contains(args, "--resume") && !slices.Contains(args, "--path") {
+				args = append(args, "--path", "./shots", "--device-type", "IPHONE_65")
+			}
 			if got := RunWithDeps(args, "test-version", d); got != ExitUsage {
 				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
 			}
@@ -511,7 +586,7 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 					t.Fatalf("hint = %q, want it to contain %q", envelope.Error.Hint, want)
 				}
 			}
-			if strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
+			if stdout.Len() != 0 || strings.Contains(stderr.String(), "UNKNOWN_DEVICE") || strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
 				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
 			}
 		})

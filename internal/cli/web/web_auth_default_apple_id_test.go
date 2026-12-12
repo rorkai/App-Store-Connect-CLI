@@ -216,6 +216,9 @@ func TestResolveSessionWithoutCachedSessionsReportsMissingWebSession(t *testing.
 	if !ok || diagnostic.Code != "web_session_missing" || diagnostic.Parameter != "--apple-id" {
 		t.Fatalf("diagnostic = %+v (found=%v), want web_session_missing --apple-id", diagnostic, ok)
 	}
+	if got := diagnostic.Code.ErrorType(); got != shared.DiagnosticRequiredInputMissing {
+		t.Fatalf("error type = %q, want required_input_missing", got)
+	}
 	if got := shared.ClassifyUsageError(err); got != shared.UsageErrorMissingRequired {
 		t.Fatalf("usage classification = %q, want %q", got, shared.UsageErrorMissingRequired)
 	}
@@ -323,6 +326,9 @@ func TestResolveSessionWithMultipleCachedSessionsListsAppleIDs(t *testing.T) {
 	diagnostic, ok := shared.DiagnosticFromError(err)
 	if !ok || diagnostic.Code != "web_session_ambiguous" || diagnostic.Parameter != "--apple-id" {
 		t.Fatalf("diagnostic = %+v (found=%v), want web_session_ambiguous --apple-id", diagnostic, ok)
+	}
+	if got := diagnostic.Code.ErrorType(); got != shared.DiagnosticRequiredInputMissing {
+		t.Fatalf("error type = %q, want required_input_missing", got)
 	}
 	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--apple-id EMAIL") || !strings.Contains(hint, "ASC_WEB_APPLE_ID") || strings.Contains(hint, "@") {
 		t.Fatalf("JSON hint = %q, want session selectors without cached addresses", hint)

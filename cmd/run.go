@@ -14,8 +14,10 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
@@ -418,16 +420,16 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	defer restoreKeychainInteraction()
 	start := d.Now()
 	commandCtx, apiOperation := shared.WithAPIOperationRecord(runCtx)
-	commandCtx, videos := telemetry.WithVideoUploadRecord(commandCtx, commandName)
+	commandCtx, uploads := telemetry.WithMediaUploadRecord(commandCtx, commandName)
 	runErr := root.Run(commandCtx)
 	elapsed := d.Now().Sub(start)
-	if videos != nil {
-		videos.FailedPhase = string(asc.UploadPhaseOf(runErr))
+	if uploads != nil {
+		uploads.FailedPhase = string(asc.UploadPhaseOf(runErr))
 	}
 	restoreRunUsageOutput()
 
 	emit := func(code int, event telemetry.EventContext) {
-		event.VideoUpload = videos
+		event.MediaUpload = uploads
 		emitTelemetry(commandName, versionInfo, elapsed, code, withAPIOperation(event, apiOperation))
 	}
 
@@ -1106,11 +1108,38 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
+	if path, ok := strings.CutPrefix(commandName, "asc ads "); ok {
+		if flagName == "id" && strings.HasSuffix(path, " view") {
+			if spec, found := appleads.PlatformEndpointByCommandPath(strings.Fields(path)...); found && len(spec.PathParams) == 1 {
+				return "Pass the resource ID with --" + spec.PathParams[0].Flag + "."
+			}
+		}
+		if strings.HasPrefix(path, "reports apps ") {
+			switch flagName {
+			case "campaign", "campaign-id":
+				return "Put campaignId in the filters array of the JSON report passed to --file. See " + commandName + " --help."
+			case "start", "start-date", "end", "end-date":
+				return "Set timeRange.start and timeRange.end in the JSON report passed to --file. See " + commandName + " --help."
+			}
+		}
+	}
 	switch {
+	case commandName == "asc apps view" && flagName == "version":
+		return "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID."
+	case commandName == "asc apps list" && (flagName == "app" || flagName == "id" || flagName == "app-id"):
+		return "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
+	case commandName == "asc profiles list" && flagName == "bundle-id":
+		return "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	case commandName == "asc builds wait" && flagName == "include":
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
 	case commandName == "asc testflight review view" && flagName == "build-id":
 		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	case commandName == "asc reviews response view" && flagName == "review-id":
+		return "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID."
+	case commandName == "asc reviews ratings" && flagName == "territory":
+		return "Select a storefront with a two-letter country code, for example --country us."
+	case commandName == "asc reviews list" && flagName == "country":
+		return "Filter reviews by App Store territory, for example --territory USA."
 	case commandName == "asc review submit" && flagName == "submission":
 		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
 	case commandName == "asc review attachments-upload" && flagName == "version-id":
@@ -1137,6 +1166,10 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact."
 	case commandName == "asc testflight app-localizations update" && flagName == "app":
 		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
+	case commandName == "asc categories list" && flagName == "app":
+		return "To list the whole catalog, omit --app. For an app's categories, use asc apps info relationships view --app APP_ID. If multiple records match, select one with --info-id APP_INFO_ID."
+	case commandName == "asc categories list" && flagName == "platform":
+		return "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform."
 	case commandName == "asc categories view" && flagName == "app":
 		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
 	case commandName == "asc builds info" && flagName == "version-id":
@@ -1159,6 +1192,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table."
 	case commandName == "asc metadata plan" && flagName == "dry-run":
 		return "Omit --dry-run: asc metadata plan never writes changes to App Store Connect."
+	case commandName == "asc schema" && flagName == "output":
+		return schema.OutputFlagHint
 	case commandName == "asc screenshots upload" && flagName == "set-id":
 		return "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE."
 	case commandName == "asc versions update" && flagName == "platform":

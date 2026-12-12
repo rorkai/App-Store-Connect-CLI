@@ -1,11 +1,39 @@
 package shots
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
 )
+
+func TestResumeHitDoesNotOpenProtectedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "source.png"), filepath.Join(dir, "output.png")
+	for _, path := range []string{in, out} {
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest, err := screenshots.HashFile(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := frameRenderSettings{}
+	state := screenshots.FrameResumeState{Files: map[string]screenshots.FrameResumeEntry{out: {Fingerprint: frameResumeFingerprint(digest, settings, nil), OutputHash: digest}}}
+	store := &frameResumeStore{state: &state}
+	open := func(context.Context) (*screenshots.FrameInputSnapshot, error) {
+		t.Fatal("unexpected snapshot on resume hit")
+		return nil, nil
+	}
+	result, err := frameSnapshot(t.Context(), open, screenshots.FrameRequest{InputPath: in, OutputPath: out}, settings, store, nil)
+	if err != nil || !result.Skipped {
+		t.Fatalf("resume hit: %+v %v", result, err)
+	}
+}
 
 func TestResolveOutputPath_ConfigModeDefaultsToScreenshotName(t *testing.T) {
 	outputDir := t.TempDir()

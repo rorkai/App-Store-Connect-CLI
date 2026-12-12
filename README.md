@@ -232,9 +232,11 @@ method, the request path with every identifier replaced by `{id}` (or `other`
 when the path is not in the CLI's embedded API schema), and the names of the
 query parameters; never their values, identifiers, headers, or bodies. When any
 command fails because App Store Connect rejected a request, it includes that
-request's method and path template and the error code Apple returned, never the
-error message. Video uploads can include a file size range and the step that
-failed, never the file name or exact byte count.
+request's method, path template, and error code. If the first error points to
+an attribute, telemetry includes its public request field name or `other`.
+It never includes the pointer or field value. Video uploads can include a file size range and the step that
+failed, never the file name or exact byte count. Build uploads can include the
+failed step only, with no file size.
 It does **not** include raw arguments, stderr, error messages, flag values, response
 bodies, credentials, private keys, Apple account, team, or issuer IDs, app or
 bundle IDs, usernames, hostnames, repository names, or file paths.

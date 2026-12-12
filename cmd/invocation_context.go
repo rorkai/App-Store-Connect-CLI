@@ -787,7 +787,7 @@ func validationFailureContext(analysis invocationAnalysis, err error) telemetry.
 		kind = telemetry.ErrorKindInvalidValue
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		switch diagnostic.Code {
+		switch diagnostic.Code.ErrorType() {
 		case shared.DiagnosticRequiredInputMissing:
 			kind = telemetry.ErrorKindMissingRequired
 		case shared.DiagnosticInvalidInput, shared.DiagnosticConflictingInput:
@@ -834,6 +834,7 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		eventContext.APIMethod, eventContext.APIPath = apiErr.RejectedRequest()
 		if len(apiErr.Entries) > 0 {
 			eventContext.APIErrorCode = apiErr.Code
+			eventContext.APIErrorPointer = apiErr.Entries[0].Pointer
 		}
 	} else if adsErr, ok := errors.AsType[*appleads.APIError](err); ok {
 		eventContext.APIMethod, eventContext.APIErrorCode = adsErr.RejectedRequest()

@@ -163,7 +163,7 @@ Examples:
 				return fmt.Errorf("analytics requests: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			var response *asc.AnalyticsReportRequestsResponse

@@ -173,13 +173,15 @@ func (c *Client) GetSubscriptionRetentionOffersRelationships(ctx context.Context
 }
 
 // GetSubscriptionAvailabilityForSubscription sends GET /v1/subscriptions/{id}/subscriptionAvailability (subscriptions_subscriptionAvailability_getToOneRelated).
-func (c *Client) GetSubscriptionAvailabilityForSubscription(ctx context.Context, subID string) (*SubscriptionAvailabilityResponse, error) {
+func (c *Client) GetSubscriptionAvailabilityForSubscription(ctx context.Context, subID string, opts ...SubscriptionAvailabilityOption) (*SubscriptionAvailabilityResponse, error) {
 	subID = strings.TrimSpace(subID)
 	if subID == "" {
 		return nil, fmt.Errorf("subscription ID is required")
 	}
+	query := applyOptions(opts)
 	return getJSON[SubscriptionAvailabilityResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/subscriptions/%s/subscriptionAvailability", subID),
+		Path:  fmt.Sprintf("/v1/subscriptions/%s/subscriptionAvailability", subID),
+		Query: buildSubscriptionAvailabilityQuery(query),
 	})
 }
 

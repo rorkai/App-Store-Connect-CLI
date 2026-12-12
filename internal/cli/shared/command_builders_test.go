@@ -5,11 +5,14 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -307,6 +310,49 @@ func newBuilderTestDeps(stdout, stderr *bytes.Buffer) *Deps {
 			return context.WithCancel(ctx)
 		},
 		LookupEnv: os.LookupEnv,
+	}
+}
+
+func TestPaginatedListRequestTimeout(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	for _, timeout := range []string{"", "30s"} {
+		t.Run("ASC_TIMEOUT="+timeout, func(t *testing.T) {
+			t.Setenv("ASC_TIMEOUT", timeout)
+			synctest.Test(t, func(t *testing.T) {
+				client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+					select {
+					case <-req.Context().Done():
+						return nil, req.Context().Err()
+					case <-time.After(16 * time.Second):
+					}
+					if req.URL.Query().Get("cursor") == "next" {
+						return appResolutionJSONResponse(`{"data":[{"type":"apps","id":"second"}]}`)
+					}
+					return appResolutionJSONResponse(`{"data":[{"type":"apps","id":"first"}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/apps?cursor=next"}}`)
+				})
+				var out bytes.Buffer
+				d := DefaultDeps()
+				d.IO = &IO{Out: &out, ErrOut: &bytes.Buffer{}}
+				d.Client = func() (*asc.Client, error) { return client, nil }
+				cmd := BuildPaginatedListCommand(PaginatedListCommandConfig{
+					Deps: d, Name: "list", ShortUsage: "asc apps list", TopLevel: true,
+					FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
+						return client.GetApps(ctx, asc.Limit[asc.AppsOption](limit), asc.NextURL[asc.AppsOption](next))
+					},
+				})
+				err := cmd.ParseAndRun(t.Context(), []string{"--paginate", "--output", "json"})
+				if timeout != "" {
+					if !errors.Is(err, context.DeadlineExceeded) || out.Len() != 0 {
+						t.Fatalf("expected command timeout without partial output, got %v, %q", err, out.String())
+					}
+					return
+				}
+				if err != nil || !strings.Contains(out.String(), "first") || !strings.Contains(out.String(), "second") {
+					t.Fatalf("expected both pages, got %v, %q", err, out.String())
+				}
+			})
+		})
 	}
 }
 

@@ -177,6 +177,25 @@ func TestPlatformReportsOptimizationStarterPayloads(t *testing.T) {
 	}
 }
 
+func TestAppReportExamplesScopeCampaignChildren(t *testing.T) {
+	for _, resource := range []string{"ad-groups", "ads", "keywords", "search-terms"} {
+		spec, _ := PlatformEndpointByCommandPath("reports", "apps", resource)
+		var request struct {
+			Filters []struct {
+				Field    string
+				Operator string
+				Value    []string
+			}
+		}
+		if err := json.Unmarshal([]byte(spec.BodyExample), &request); err != nil {
+			t.Fatal(err)
+		}
+		if len(request.Filters) != 1 || request.Filters[0].Field != "campaignId" || request.Filters[0].Operator != "EQUALS" || len(request.Filters[0].Value) != 1 {
+			t.Errorf("%s report example needs a campaignId filter", resource)
+		}
+	}
+}
+
 func TestInsightStarterPayloadsUseUTCTimeZone(t *testing.T) {
 	paths := [][]string{
 		{"insights", "impression-share", "find"},

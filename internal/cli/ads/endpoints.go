@@ -428,7 +428,7 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		return err
 	}
 	if err := validateEndpointBody(spec, body, flags.confirm != nil && *flags.confirm); err != nil {
-		return d.UsageError(err.Error())
+		return shared.WithJSONRecoveryHint(d.UsageError(err.Error()), shared.JSONRecoveryHint(err))
 	}
 
 	client, adAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, flags.common, spec.Context)
@@ -675,6 +675,9 @@ func readBody(d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValu
 	}
 	fileValue := value(flags.file)
 	if fileValue == "" {
+		if spec.Name == "platform-query-assets" {
+			return json.RawMessage(`{}`), nil
+		}
 		if spec.BodyOptional && !spec.CLIRequiresBody {
 			return nil, nil
 		}
@@ -732,7 +735,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	switch spec.Name {
 	case "platform-query-keywords", "platform-query-negative-keywords":
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
-			return err
+			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
 		}
 	}
 	if spec.Name != "platform-create-ad-account" && spec.Name != "platform-update-ad-account" {
@@ -898,7 +901,8 @@ func validatePlatformQueryMigration(spec appleads.EndpointSpec, body json.RawMes
 		}
 	}
 	if len(migrations) > 0 {
-		return fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", strings.Join(migrations, "; "))
+		hint := strings.Join(migrations, "; ")
+		return shared.WithJSONRecoveryHint(fmt.Errorf("platform API v1 query payload uses legacy v5 fields: %s", hint), "Update the JSON in --file: "+hint)
 	}
 	return nil
 }

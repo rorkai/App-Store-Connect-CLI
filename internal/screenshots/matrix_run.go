@@ -160,6 +160,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	deviceFailures := make(map[string]matrixDeviceFailure)
 	var preflightErr error
 	if deps.CheckDevice == nil && useDefaultDeviceCheck {
+		deps.inventoryValidUntil = time.Now().Add(5 * time.Second)
 		deviceFailures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
 	} else if deps.CheckDevice != nil {
 		for _, device := range matrixPlan.Devices {
@@ -427,46 +428,67 @@ func resolveMatrixExecution(execution MatrixExecution, options MatrixOptions) (i
 }
 
 func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures map[string]matrixDeviceFailure, base *Plan, matrixPlan *MatrixPlan, concurrency, attempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, result *MatrixResult) error {
-	jobs := make(chan int)
+	var queues [][]int
+	bySimulator := make(map[string]int)
+	for index, cell := range cells {
+		if _, failed := deviceFailures[cell.Device]; failed {
+			continue
+		}
+		key := normalizeMatrixUDID(cell.UDID)
+		queue, ok := bySimulator[key]
+		if !ok {
+			queue = len(queues)
+			bySimulator[key] = queue
+			queues = append(queues, nil)
+		}
+		queues[queue] = append(queues[queue], index)
+	}
+	type queue struct {
+		pending []int
+		guard   matrixSimulatorGuard
+	}
+	jobs := make(chan *queue, len(queues))
+	for _, indices := range queues {
+		jobs <- &queue{pending: indices}
+	}
 	var workers sync.WaitGroup
-	guards := make(map[string]*matrixSimulatorGuard)
-	for _, cell := range cells {
-		guardKey := normalizeMatrixUDID(cell.UDID)
-		if _, ok := guards[guardKey]; !ok {
-			guards[guardKey] = &matrixSimulatorGuard{}
-		}
-	}
-	workerCount := concurrency
-	if workerCount > len(cells) {
-		workerCount = len(cells)
-	}
-	if workerCount == 0 {
-		return nil
-	}
-	for worker := 0; worker < workerCount; worker++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for index := range jobs {
-				if _, failed := deviceFailures[cells[index].Device]; failed {
-					continue
+	for range min(concurrency, len(queues)) {
+		workers.Go(func() {
+			skipped := 0
+			for ctx.Err() == nil {
+				var q *queue
+				select {
+				case q = <-jobs:
+				default:
+					return
 				}
-				cellResult := executeMatrixCell(ctx, cells[index], base, matrixPlan, attempts, backoff, deps, outputRoots, guards[normalizeMatrixUDID(cells[index].UDID)])
-				result.Cells[index] = cellResult
+				for len(q.pending) > 0 && ctx.Err() == nil {
+					index := q.pending[0]
+					cell := cells[index]
+					if len(jobs) == 0 {
+						result.Cells[index] = executeMatrixCell(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard)
+					} else {
+						started := time.Now()
+						release, err := acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(cell.UDID), false)
+						if errors.Is(err, errMatrixLockBusy) {
+							jobs <- q
+							skipped++
+							if skipped >= len(jobs) {
+								if waitContext(ctx, matrixReviewLockPollInterval) != nil {
+									return
+								}
+								skipped = 0
+							}
+							break
+						}
+						result.Cells[index] = runMatrixCellAfterLock(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard, started, release, err)
+					}
+					skipped = 0
+					q.pending = q.pending[1:]
+				}
 			}
-		}()
+		})
 	}
-	for index := range cells {
-		select {
-		case jobs <- index:
-		case <-ctx.Done():
-			break
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	close(jobs)
 	workers.Wait()
 	if ctx.Err() != nil {
 		canceledCells := false
