@@ -372,6 +372,8 @@ type ReviewApproveResult struct {
 	Matched       int      `json:"matched"`
 	Added         int      `json:"added"`
 	TotalApproved int      `json:"total_approved"`
+	Stale         int      `json:"stale,omitempty"`
+	Unmatched     int      `json:"unmatched,omitempty"`
 	Keys          []string `json:"keys,omitempty"`
 }
 
@@ -484,6 +486,9 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 		return nil, err
 	}
 
+	if strings.TrimSpace(req.ApprovalPath) == "" && manifest.ApprovalPath != "" && !sameMatrixPath(manifest.ApprovalPath, approvalPath) {
+		return nil, errors.New("manifest uses a different approval file; specify --approval-path explicitly")
+	}
 	selectedKeys, err := selectApprovalKeys(manifest, req)
 	if err != nil {
 		return nil, err
@@ -532,13 +537,14 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewAppr
 	if err := saveReviewApprovals(approvalPath, approvals, hashes); err != nil {
 		return nil, err
 	}
+	total, stale, unmatched := countApproved(approvals, hashes, entries)
 	return &ReviewApproveResult{
 		ManifestPath:  manifestPath,
 		ApprovalPath:  approvalPath,
 		Matched:       len(selectedKeys),
 		Added:         added,
-		TotalApproved: countApproved(approvals),
-		Keys:          selectedKeys,
+		TotalApproved: total, Stale: stale, Unmatched: unmatched,
+		Keys: selectedKeys,
 	}, nil
 }
 
@@ -655,14 +661,22 @@ func matchesLocaleDeviceFilters(entry ReviewEntry, locale, device string) bool {
 	return true
 }
 
-func countApproved(approvals map[string]bool) int {
-	total := 0
-	for _, approved := range approvals {
-		if approved {
+func countApproved(approvals map[string]bool, hashes map[string]string, entries map[string]ReviewEntry) (total, stale, unmatched int) {
+	for key, approved := range approvals {
+		if !approved {
+			continue
+		}
+		entry, ok := entries[key]
+		switch {
+		case !ok:
+			unmatched++
+		case hashes[key] != "" && hashes[key] != entry.FramedHash:
+			stale++
+		default:
 			total++
 		}
 	}
-	return total
+	return total, stale, unmatched
 }
 
 func openPathInBrowser(path string) error {
