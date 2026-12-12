@@ -159,6 +159,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	}
 	deviceFailures := make(map[string]matrixDeviceFailure)
 	var preflightErr error
+	discoveryStarted := ctx.Err() == nil
 	if deps.CheckDevice == nil && useDefaultDeviceCheck {
 		deps.inventoryValidUntil = time.Now().Add(5 * time.Second)
 		deviceFailures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
@@ -272,7 +273,13 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 				if matrixPlan.Output.Frame.Enabled {
 					targets = append(targets, matrixOutputLockTarget{root: outputRoots.framed, opened: framedOpened})
 				}
-				releaseOutputLocks, outputLockErr = acquireMatrixOutputLocksForRoots(ctx, targets)
+				lockCtx := ctx
+				if discoveryStarted && isMatrixContextTermination(preflightErr) {
+					var cancel context.CancelFunc
+					lockCtx, cancel = matrixReviewLockContext(ctx)
+					defer cancel()
+				}
+				releaseOutputLocks, outputLockErr = acquireMatrixOutputLocksForRoots(lockCtx, targets)
 				if outputLockErr != nil {
 					releaseOutputLocks = nil
 				} else if matrixOutputLocksAcquiredForTest != nil {
