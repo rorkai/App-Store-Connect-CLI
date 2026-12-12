@@ -175,6 +175,53 @@ func TestRunBuildsUploadAppleSideFailureOutcomes(t *testing.T) {
 	}
 }
 
+func TestRunBuildsUploadTransportRecovery(t *testing.T) {
+	pkg := filepath.Join(t.TempDir(), "sample.pkg")
+	if err := os.WriteFile(pkg, []byte("demo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method string
+		want   []string
+	}{
+		{"POST", []string{"reservation", "asc builds uploads list"}},
+		{"PUT", []string{"transfer", "ASC_UPLOAD_TIMEOUT"}},
+		{"PATCH", []string{"commit could not be confirmed", "asc builds uploads list"}},
+		{"GET", []string{"status check", "asc builds uploads list"}},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			outcome := setupBuildFailureOutcomeTest(t, func(req *http.Request) (*http.Response, error) {
+				if req.Method == tc.method {
+					if req.Method == "GET" {
+						return nil, io.ErrClosedPipe
+					}
+					return nil, context.DeadlineExceeded
+				}
+				switch req.Method + " " + req.URL.Path {
+				case "POST /v1/buildUploads":
+					return buildFailureJSONResponse(http.StatusCreated, `{"data":{"type":"buildUploads","id":"upload-1"}}`)
+				case "POST /v1/buildUploadFiles":
+					return buildFailureJSONResponse(http.StatusCreated, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part?signature=secret","length":4,"offset":0}]}}}`)
+				case "PUT /part":
+					return buildFailureJSONResponse(http.StatusOK, "")
+				case "PATCH /v1/buildUploadFiles/file-1":
+					return buildFailureJSONResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
+				case "GET /v1/buildUploads/upload-1":
+					return buildFailureJSONResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"state":{"state":"AWAITING_UPLOAD"}}}}`)
+				default:
+					t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+					return nil, io.ErrUnexpectedEOF
+				}
+			})
+			args := []string{"builds", "upload", "--app", "123456789", "--pkg", pkg, "--version", "1.0", "--build-number", "42", "--wait"}
+			checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitError, "command_failed", 0, tc.want, []string{"123456789", "upload-1", "file-1", "sample.pkg", "upload.example.com", "secret"})
+			if outcome.context.OutcomeKind != telemetry.OutcomeTransportError {
+				t.Fatalf("outcome = %s", outcome.context.OutcomeKind)
+			}
+		})
+	}
+}
+
 func TestRunPublishTestFlightUnknownGroupIsResourceNotFound(t *testing.T) {
 	outcome := setupBuildFailureOutcomeTest(t, func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789/betaGroups" {

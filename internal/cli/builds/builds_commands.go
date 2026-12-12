@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 const (
@@ -22,6 +23,18 @@ const (
 )
 
 const buildsUploadDryRunReservesWarning = "Warning: builds upload --dry-run reserves an upload in App Store Connect (POST /v1/buildUploads and /v1/buildUploadFiles) without sending the file. Use --reserve-only to reserve an upload without this warning."
+
+const (
+	buildUploadLookup     = "asc builds uploads list --app APP_ID --cf-bundle-version BUILD_NUMBER --cf-bundle-short-version VERSION --platform PLATFORM"
+	buildUploadStatusHint = "The status check failed after the commit request. Inspect the upload with " + buildUploadLookup + " before uploading again."
+)
+
+func buildUploadError(err error, hint string) error {
+	if errors.Is(err, context.DeadlineExceeded) || errfmt.IsNetworkFailure(err) {
+		err = shared.WithJSONRecoveryHint(err, hint)
+	}
+	return fmt.Errorf("builds upload: %w", err)
+}
 
 // newBuildsUploadCommand returns a command to upload a build
 func newBuildsUploadCommand(d *shared.Deps) *ffcli.Command {
@@ -341,7 +354,7 @@ Examples:
 						return landedErr
 					}
 				}
-				return fmt.Errorf("builds upload: %w", err)
+				return buildUploadError(err, "The upload reservation could not be confirmed. Check "+buildUploadLookup+" before reserving again.")
 			}
 
 			outputOperations := fileResp.Data.Attributes.UploadOperations
@@ -374,7 +387,7 @@ Examples:
 				err = asc.ExecuteUploadOperationsFromFile(uploadCtx, artifactFile, fileResp.Data.Attributes.UploadOperations, uploadOpts...)
 				uploadCancel()
 				if err != nil {
-					return fmt.Errorf("builds upload: upload failed: %w", err)
+					return buildUploadError(fmt.Errorf("upload failed: %w", err), "The file transfer stopped before commit. Check the connection and ASC_UPLOAD_TIMEOUT before retrying.")
 				}
 
 				var verifiedChecksums *asc.Checksums
@@ -398,7 +411,7 @@ Examples:
 				commitResp, err := shared.CommitBuildUploadFile(commitCtx, client, uploadResp.Data.ID, fileResp.Data.ID, verifiedChecksums)
 				commitCancel()
 				if err != nil {
-					return fmt.Errorf("builds upload: %w", err)
+					return buildUploadError(err, "The file transfer finished but the upload commit could not be confirmed. Check "+buildUploadLookup+" before uploading again.")
 				}
 
 				if commitResp != nil && commitResp.Data.Attributes.Uploaded != nil {
@@ -418,7 +431,7 @@ Examples:
 					fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumberValue, versionValue)
 					buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, resolvedAppID, uploadResp.Data.ID, versionValue, buildNumberValue, string(platformValue), *pollInterval)
 					if err != nil {
-						return fmt.Errorf("builds upload: %w", err)
+						return buildUploadError(err, buildUploadStatusHint)
 					}
 					if buildResp == nil {
 						return fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue)
@@ -436,14 +449,14 @@ Examples:
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
 						if _, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval); err != nil {
-							return fmt.Errorf("builds upload: %w", err)
+							return buildUploadError(err, buildUploadStatusHint)
 						}
 					}
 				} else if *verifyTimeout > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Verifying initial App Store Connect processing for up to %s...\n", verifyTimeout.String())
 					buildID, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
 					if err != nil {
-						return fmt.Errorf("builds upload: %w", err)
+						return buildUploadError(err, buildUploadStatusHint)
 					}
 					if buildID != "" {
 						result.BuildID = buildID
