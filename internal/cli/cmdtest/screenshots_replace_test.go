@@ -148,6 +148,9 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 				t.Fatalf("stderr=%q, want %q", stderr, tc.wantError)
 			}
 			if code == 0 {
+				if inventoryReads != 2 || providerRequests != 10 {
+					t.Fatalf("unchanged replacement used %d requests for %d inventories, want 10 requests for initial and final inventories", providerRequests, inventoryReads)
+				}
 				var result asc.AppScreenshotUploadResult
 				if err := json.Unmarshal([]byte(stdout), &result); err != nil {
 					t.Fatal(err)
