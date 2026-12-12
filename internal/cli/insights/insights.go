@@ -121,10 +121,13 @@ Examples:
 				return fmt.Errorf("insights weekly: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
+			if sourceName == sourceSales || d.ResolveTimeout(shared.RequestTimeoutSetting, 0) > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = d.Timeout(ctx)
+				defer cancel()
+			}
 
-			resp, err := collectWeeklyInsights(requestCtx, client, d.Now, resolvedAppID, sourceName, resolvedVendor, weekStart, *byCurrency)
+			resp, err := collectWeeklyInsights(ctx, d, client, resolvedAppID, sourceName, resolvedVendor, weekStart, *byCurrency)
 			if err != nil {
 				return fmt.Errorf("insights weekly: %w", err)
 			}
@@ -503,7 +506,7 @@ type SalesScope struct {
 
 type salesScope = SalesScope
 
-func collectWeeklyInsights(ctx context.Context, client *asc.Client, now func() time.Time, appID, sourceName, vendor string, weekStart time.Time, byCurrency bool) (*weeklyInsightsResponse, error) {
+func collectWeeklyInsights(ctx context.Context, d *shared.Deps, client *asc.Client, appID, sourceName, vendor string, weekStart time.Time, byCurrency bool) (*weeklyInsightsResponse, error) {
 	thisWeek := weekWindowFromStart(weekStart)
 	previousWeek := weekWindowFromStart(weekStart.AddDate(0, 0, -7))
 
@@ -520,7 +523,7 @@ func collectWeeklyInsights(ctx context.Context, client *asc.Client, now func() t
 			Start: previousWeek.start.Format("2006-01-02"),
 			End:   previousWeek.end.Format("2006-01-02"),
 		},
-		GeneratedAt: now().UTC().Format(time.RFC3339),
+		GeneratedAt: d.Now().UTC().Format(time.RFC3339),
 	}
 
 	switch sourceName {
@@ -536,7 +539,7 @@ func collectWeeklyInsights(ctx context.Context, client *asc.Client, now func() t
 		resp.Source.AppSKU = scope.AppSKU
 		resp.Metrics = collectSalesMetrics(reports[0], reportErrs[0], reports[1], reportErrs[1], byCurrency)
 	case sourceAnalytics:
-		metrics, requestsScanned, err := collectAnalyticsMetrics(ctx, client, appID, thisWeek, previousWeek)
+		metrics, requestsScanned, err := collectAnalyticsMetrics(ctx, d, client, appID, thisWeek, previousWeek)
 		if err != nil {
 			return nil, err
 		}
@@ -1068,8 +1071,8 @@ func isRenewalSubscriptionState(value string) bool {
 	return strings.Contains(normalized, "renew")
 }
 
-func collectAnalyticsMetrics(ctx context.Context, client *asc.Client, appID string, thisWeek, previousWeek reportWeekWindow) ([]weeklyMetric, int, error) {
-	requestsResp, err := fetchAllAnalyticsReportRequests(ctx, client, appID)
+func collectAnalyticsMetrics(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, thisWeek, previousWeek reportWeekWindow) ([]weeklyMetric, int, error) {
+	requestsResp, err := fetchAllAnalyticsReportRequests(ctx, d, client, appID)
 	if err != nil {
 		if isLikelyForbidden(err) {
 			return analyticsUnavailableMetrics("analytics source is not permitted for the current API key"), 0, nil
@@ -1101,7 +1104,7 @@ func collectAnalyticsMetrics(ctx context.Context, client *asc.Client, appID stri
 	processingDates := weekWindowProcessingDates(thisWeek, previousWeek)
 
 	for _, request := range activeRequests {
-		reportsResp, reportsErr := fetchAllAnalyticsReports(ctx, client, request.ID)
+		reportsResp, reportsErr := fetchAllAnalyticsReports(ctx, d, client, request.ID)
 		if reportsErr != nil {
 			if isLikelyForbidden(reportsErr) {
 				return analyticsUnavailableMetrics("analytics report metadata endpoints are not permitted for the current API key"), requestCount, nil
@@ -1114,6 +1117,7 @@ func collectAnalyticsMetrics(ctx context.Context, client *asc.Client, appID stri
 
 		reportInstances, instancesErr := fetchAnalyticsReportsInstances(
 			ctx,
+			d,
 			client,
 			reportsResp.Data,
 			asc.WithAnalyticsReportInstancesProcessingDates(processingDates),
@@ -1156,14 +1160,20 @@ func collectAnalyticsMetrics(ctx context.Context, client *asc.Client, appID stri
 	return metrics, requestCount, nil
 }
 
-func fetchAllAnalyticsReportRequests(ctx context.Context, client *asc.Client, appID string) (*asc.AnalyticsReportRequestsResponse, error) {
-	first, err := client.GetAnalyticsReportRequests(ctx, appID, asc.Limit[asc.AnalyticsReportRequestsOption](200))
+func readAnalyticsPage[T, O any](ctx context.Context, d *shared.Deps, get func(context.Context, string, ...O) (*T, error), id string, opts ...O) (*T, error) {
+	requestCtx, cancel := d.Timeout(ctx)
+	defer cancel()
+	return get(requestCtx, id, opts...)
+}
+
+func fetchAllAnalyticsReportRequests(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (*asc.AnalyticsReportRequestsResponse, error) {
+	first, err := readAnalyticsPage(ctx, d, client.GetAnalyticsReportRequests, appID, asc.Limit[asc.AnalyticsReportRequestsOption](200))
 	if err != nil {
 		return nil, err
 	}
 
 	paginated, err := asc.PaginateAll(ctx, first, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return client.GetAnalyticsReportRequests(ctx, appID, asc.NextURL[asc.AnalyticsReportRequestsOption](nextURL))
+		return readAnalyticsPage(ctx, d, client.GetAnalyticsReportRequests, appID, asc.NextURL[asc.AnalyticsReportRequestsOption](nextURL))
 	})
 	if err != nil {
 		return nil, err
@@ -1175,14 +1185,14 @@ func fetchAllAnalyticsReportRequests(ctx context.Context, client *asc.Client, ap
 	return requests, nil
 }
 
-func fetchAllAnalyticsReports(ctx context.Context, client *asc.Client, requestID string) (*asc.AnalyticsReportsResponse, error) {
-	first, err := client.GetAnalyticsReports(ctx, requestID, asc.Limit[asc.AnalyticsReportsOption](200))
+func fetchAllAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Client, requestID string) (*asc.AnalyticsReportsResponse, error) {
+	first, err := readAnalyticsPage(ctx, d, client.GetAnalyticsReports, requestID, asc.Limit[asc.AnalyticsReportsOption](200))
 	if err != nil {
 		return nil, err
 	}
 
 	paginated, err := asc.PaginateAll(ctx, first, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return client.GetAnalyticsReports(ctx, requestID, asc.NextURL[asc.AnalyticsReportsOption](nextURL))
+		return readAnalyticsPage(ctx, d, client.GetAnalyticsReports, requestID, asc.NextURL[asc.AnalyticsReportsOption](nextURL))
 	})
 	if err != nil {
 		return nil, err
@@ -1216,6 +1226,7 @@ func weekWindowProcessingDates(windows ...reportWeekWindow) []string {
 // bounded pool. The first error in report order wins, matching a serial walk.
 func fetchAnalyticsReportsInstances(
 	ctx context.Context,
+	d *shared.Deps,
 	client *asc.Client,
 	reports []asc.Resource[asc.AnalyticsReportAttributes],
 	opts ...asc.AnalyticsReportInstancesOption,
@@ -1249,7 +1260,7 @@ func fetchAnalyticsReportsInstances(
 					results[index] <- result{err: err}
 					continue
 				}
-				instances, err := fetchAnalyticsReportInstances(workCtx, client, reports[index].ID, opts...)
+				instances, err := fetchAnalyticsReportInstances(workCtx, d, client, reports[index].ID, opts...)
 				results[index] <- result{instances: instances, err: err}
 			}
 		})
@@ -1270,6 +1281,7 @@ func fetchAnalyticsReportsInstances(
 // weekly counts are not truncated when daily and weekly instances share pages.
 func fetchAnalyticsReportInstances(
 	ctx context.Context,
+	d *shared.Deps,
 	client *asc.Client,
 	reportID string,
 	opts ...asc.AnalyticsReportInstancesOption,
@@ -1289,14 +1301,14 @@ func fetchAnalyticsReportInstances(
 			pageOpts := make([]asc.AnalyticsReportInstancesOption, 0, len(opts)+1)
 			pageOpts = append(pageOpts, asc.Limit[asc.AnalyticsReportInstancesOption](analyticsInstancePageLimit))
 			pageOpts = append(pageOpts, opts...)
-			resp, err = client.GetAnalyticsReportInstances(ctx, reportID, pageOpts...)
+			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, pageOpts...)
 		} else {
 			identity := asc.PaginationURLIdentity(next)
 			if _, repeated := seen[identity]; repeated {
 				return nil, fmt.Errorf("insights: detected repeated analytics report instance pagination URL")
 			}
 			seen[identity] = struct{}{}
-			resp, err = client.GetAnalyticsReportInstances(ctx, reportID, asc.NextURL[asc.AnalyticsReportInstancesOption](next))
+			resp, err = readAnalyticsPage(ctx, d, client.GetAnalyticsReportInstances, reportID, asc.NextURL[asc.AnalyticsReportInstancesOption](next))
 		}
 		if err != nil {
 			return nil, err
