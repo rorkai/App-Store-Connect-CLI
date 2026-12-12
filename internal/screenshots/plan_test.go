@@ -13,7 +13,7 @@ func TestLoadPlan_Valid(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
   "version": 1,
-  "app": { "bundle_id": "com.example.app", "udid": "booted", "output_dir": "./screenshots/raw" },
+  "app": { "bundle_id": " com.example.app ", "udid": "booted", "output_dir": "./screenshots/raw" },
   "steps": [
     { "action": "launch" },
     { "action": "wait", "duration_ms": 1 },
