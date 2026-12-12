@@ -919,7 +919,7 @@ func loginWithOptionalTwoFactorUsing(ctx context.Context, d *shared.Deps, progre
 			}
 			if twoFactorPreference.Delivery != appleauth.TwoFactorMethodSecurityKey {
 				err := errors.New("security key required by Apple; retry with --two-factor-method security-key")
-				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "")
+				return nil, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--two-factor-method")
 			}
 			if operatorStderr != nil {
 				_, _ = fmt.Fprintln(operatorStderr, "Touch your security key to complete Apple sign-in.")
