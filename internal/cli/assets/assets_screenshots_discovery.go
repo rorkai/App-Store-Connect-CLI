@@ -579,8 +579,9 @@ type screenshotMatchWalkOptions struct {
 	onMatch            func(path string) error
 }
 
-func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) error {
-	return filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
+func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) (bool, error) {
+	sawCandidate := false
+	err := filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -607,12 +608,7 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		if !info.Mode().IsRegular() || !isSupportedScreenshotUploadFile(path) {
 			return nil
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			if opts.ignoreInvalidFiles {
-				return nil
-			}
-			return err
-		}
+		sawCandidate = true
 		isMatch, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			if opts.ignoreInvalidFiles {
@@ -628,6 +624,15 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		}
 		return nil
 	})
+	return sawCandidate, err
+}
+
+func noMatchingScreenshotFilesError(rootPath, displayType string, sawCandidate bool) error {
+	err := fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+	if !sawCandidate {
+		return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticFileNotFound), "Add PNG or JPEG screenshots to the locale directory under --path.")
+	}
+	return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticInvalidInput), "Check the required dimensions with asc screenshots sizes --display-type DEVICE_TYPE."+screenshotValidateHint)
 }
 
 func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, maxScreenshots int) ([]string, error) {
@@ -636,7 +641,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 	}
 
 	files := make([]string, 0)
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	sawCandidate, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		onMatch: func(path string) error {
 			files = append(files, path)
 			return nil
@@ -646,7 +651,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, sawCandidate)
 	}
 	sort.Strings(files)
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
@@ -666,9 +671,6 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		if len(files) >= maxScreenshots {
 			break
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			return nil, err
-		}
 		matches, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			return nil, err
@@ -678,7 +680,7 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, len(candidates) > 0)
 	}
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
 		return nil, err
@@ -741,7 +743,7 @@ func collectSupportedScreenshotCandidateFiles(rootPath string) ([]string, error)
 
 func directoryContainsMatchingScreenshotFiles(rootPath, displayType string) (bool, error) {
 	found := false
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	_, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		ignoreInvalidFiles: true,
 		ignoreSymlinks:     true,
 		onMatch: func(path string) error {
@@ -803,7 +805,10 @@ func screenshotMatchesDisplayType(path, displayType string) (bool, error) {
 
 	dims, err := asc.ReadImageDimensions(path)
 	if err != nil {
-		return false, err
+		if code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat); ok && code == shared.DiagnosticFileInvalidFormat {
+			err = shared.WithJSONRecoveryHint(err, "Use a readable PNG or JPEG screenshot."+screenshotValidateHint)
+		}
+		return false, markMediaInput(err, shared.DiagnosticFileInvalidFormat)
 	}
 
 	for _, dim := range allowed {
