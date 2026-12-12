@@ -105,8 +105,8 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 		},
 		{
 			name: "no comparable flag leaves the Try block out",
-			args: []string{"categories", "list", "--app", "PRIVATE_VALUE"},
-			want: "Error: unknown flag `--app` for `asc categories list`\n" +
+			args: []string{"categories", "list", "--unrelated", "PRIVATE_VALUE"},
+			want: "Error: unknown flag `--unrelated` for `asc categories list`\n" +
 				"For help:\n  asc categories list --help\n",
 		},
 	}
