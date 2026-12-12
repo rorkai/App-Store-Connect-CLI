@@ -138,16 +138,6 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
 				return err
 			}
-			if shared.FlagProvided(fs, "app-info") && strings.TrimSpace(*appInfoID) == "" {
-				const hint = "Pass an app info ID from asc apps info list --app APP_ID --output json, or omit --app-info to select it automatically."
-				err := shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--app-info must not be empty"), hint),
-					shared.DiagnosticInvalidInput,
-					"--app-info",
-				)
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-				return err
-			}
 			appInfoFieldsProvided := false
 			includeProvided := false
 			fs.Visit(func(f *flag.Flag) {
@@ -416,14 +406,14 @@ Examples:
 					if appInfo != "" && appInfo != nextInfoID {
 						return d.UsageErrorf("localizations list: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
-					appInfo, err = resolveLocalizationsAppInfoID(requestCtx, d, client, "localizations list", resolvedAppID, appInfo, nextInfoID, nextValue)
+					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {
-						return err
+						return fmt.Errorf("localizations list: %w", err)
 					}
 				} else {
-					appInfo, err = resolveLocalizationsAppInfoID(requestCtx, d, client, "localizations list", resolvedAppID, appInfo, appInfo, "")
+					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, appInfo, "--app-info")
 					if err != nil {
-						return err
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: %w", err), *appInfoID)
 					}
 				}
 
@@ -755,14 +745,14 @@ Examples:
 					if appInfo != "" && appInfo != nextInfoID {
 						return d.UsageErrorf("localizations download: --app-info %q does not match the --next target %q", appInfo, nextInfoID)
 					}
-					appInfo, err = resolveLocalizationsAppInfoID(requestCtx, d, client, "localizations download", resolvedAppID, appInfo, nextInfoID, nextValue)
+					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, nextInfoID, "--app-info")
 					if err != nil {
-						return err
+						return fmt.Errorf("localizations download: %w", err)
 					}
 				} else {
-					appInfo, err = resolveLocalizationsAppInfoID(requestCtx, d, client, "localizations download", resolvedAppID, appInfo, appInfo, "")
+					appInfo, err = d.ResolveAppInfoIDWithFlag(requestCtx, client, resolvedAppID, appInfo, "--app-info")
 					if err != nil {
-						return err
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations download: %w", err), *appInfoID)
 					}
 				}
 
@@ -964,10 +954,7 @@ Examples:
 					return d.ResolveOwnedAppInfoID(resolveCtx, client, resolvedAppID, strings.TrimSpace(*appInfoID))
 				})
 				if err != nil {
-					if asc.IsNotFound(err) && strings.TrimSpace(*appInfoID) != "" {
-						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations upload: %w", err))
-					}
-					return fmt.Errorf("localizations upload: %w", err)
+					return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations upload: %w", err), *appInfoID)
 				}
 
 				results, err := shared.UploadAppInfoLocalizations(ctx, client, appInfo, valuesByLocale, *dryRun)
@@ -1133,50 +1120,10 @@ func ValidateVersionIDForUpload(d *shared.Deps, version string) error {
 	return nil
 }
 
-func resolveLocalizationsAppInfoID(
-	ctx context.Context,
-	d *shared.Deps,
-	client *asc.Client,
-	commandName, appID, explicitAppInfo, targetAppInfo, nextValue string,
-) (string, error) {
-	resolved, err := d.ResolveAppInfoIDWithFlag(ctx, client, appID, targetAppInfo, "--app-info")
-	if err == nil {
-		return resolved, nil
+func withAppInfoIDNotFoundRecovery(err error, appInfoID string) error {
+	if strings.TrimSpace(appInfoID) == "" {
+		return err
 	}
-	if ambiguous, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok {
-		param := strings.TrimSpace(ambiguous.Flag)
-		if param == "" {
-			param = "--app-info"
-		}
-		return "", shared.WithDiagnostic(
-			d.AmbiguousUsageErrorWithKind(err, shared.UsageErrorMissingRequired),
-			shared.DiagnosticRequiredInputMissing,
-			param,
-		)
-	}
-	wrapped := fmt.Errorf("%s: %w", commandName, err)
-	if asc.IsNotFound(err) {
-		switch {
-		case strings.TrimSpace(explicitAppInfo) != "":
-			return "", withAppInfoIDNotFoundRecovery(wrapped)
-		case strings.TrimSpace(nextValue) != "":
-			return "", shared.WithNotFoundRecovery(
-				wrapped,
-				"--next",
-				fmt.Sprintf("The app info in --next was not found. Re-run asc %s --app APP_ID --type app-info without --next.", commandName),
-			)
-		default:
-			return "", shared.WithNotFoundRecovery(
-				wrapped,
-				"--app",
-				"--app takes the app's numeric ID, bundle ID or exact name. List your apps with asc apps list --output json and use a data[].id.",
-			)
-		}
-	}
-	return "", wrapped
-}
-
-func withAppInfoIDNotFoundRecovery(err error) error {
 	return shared.WithNotFoundRecovery(
 		err,
 		"--app-info",
