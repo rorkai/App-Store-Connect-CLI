@@ -40,12 +40,14 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 
 Apple enforces batch sizes server-side: production batches must be
 500–25,000 codes, and SANDBOX batches 10–10,000.
+Choose a future expiration date within six months. Use --output-format json
+for the batch details and --output PATH to save the codes.
 
 Examples:
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01"
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01" --output "./offer-codes.txt"
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-02-01" --output "./offer-urls.txt" --redeem-url --app "APP_ID"
-  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "2026-02-01" --environment SANDBOX`,
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD" --output "./offer-codes.txt"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD" --output "./offer-urls.txt" --redeem-url --app "APP_ID"
+  asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "YYYY-MM-DD" --environment SANDBOX`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
