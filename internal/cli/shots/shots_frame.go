@@ -200,7 +200,11 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 				return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--parallel-workers must be between 1 and %d", maxWorkers)), shared.DiagnosticInvalidInput, "--parallel-workers")
 			}
 			if inputDirSet && (strings.TrimSpace(*outputPath) != "" || strings.TrimSpace(*name) != "") {
-				return shared.WithDiagnostic(d.UsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, "--input-dir")
+				parameter := "--output-path"
+				if strings.TrimSpace(*outputPath) == "" {
+					parameter = "--name"
+				}
+				return shared.WithDiagnostic(d.UsageError("--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir"), shared.DiagnosticConflictingInput, parameter)
 			}
 			if !*watch {
 				switch {

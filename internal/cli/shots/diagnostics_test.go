@@ -178,6 +178,20 @@ func TestShotsValidationDiagnostics(t *testing.T) {
 			wantParameter: "--input-dir",
 		},
 		{
+			name: "frame input dir with a single output path",
+			command: func(d *shared.Deps) interface {
+				ParseAndRun(context.Context, []string) error
+			} {
+				return NewShotsFrameCommand(d)
+			},
+			args:          []string{"--input-dir", "shots", "--output-path", "out.png"},
+			wantError:     "--output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir",
+			wantStderr:    "Error: --output-path and --name cannot be used with --input-dir; outputs are named <input>-<device>.png in --output-dir\n",
+			wantUsage:     true,
+			wantCode:      shared.DiagnosticConflictingInput,
+			wantParameter: "--output-path",
+		},
+		{
 			name: "frame name with path separators",
 			command: func(d *shared.Deps) interface {
 				ParseAndRun(context.Context, []string) error
