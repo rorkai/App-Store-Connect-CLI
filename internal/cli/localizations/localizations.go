@@ -109,34 +109,25 @@ Examples:
 
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
 			if err != nil {
-				const hint = "Pass --type version for version metadata or --type app-info for app info metadata."
-				err := shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageErrorf("localizations list: %v", err), hint),
+				return printRecoveryHint(d, shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageErrorf("localizations list: %v", err), "Pass --type version or --type app-info."),
 					shared.DiagnosticInvalidInput,
 					"--type",
-				)
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-				return err
+				))
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
-				const hint = "Pass --type version with --version, or use --app APP_ID and optional --app-info APP_INFO_ID with --type app-info."
-				err := shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--version requires --type version"), hint),
+				return printRecoveryHint(d, shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--version requires --type version"), "Pass --type version with --version, or use --app and optional --app-info with --type app-info."),
 					shared.DiagnosticConflictingInput,
 					"--version",
-				)
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-				return err
+				))
 			}
 			if normalizedType == shared.LocalizationTypeVersion && shared.FlagProvided(fs, "app-info") {
-				const hint = "Pass --type app-info (for example: asc localizations list --app APP_ID --type app-info --app-info APP_INFO_ID), or omit --app-info to list version localizations."
-				err := shared.WithDiagnostic(
-					shared.WithJSONRecoveryHint(d.UsageError("--app-info requires --type app-info"), hint),
+				return printRecoveryHint(d, shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(d.UsageError("--app-info requires --type app-info"), "Pass --type app-info (with --app APP_ID) to list app-info localizations, or omit --app-info to list version localizations."),
 					shared.DiagnosticConflictingInput,
 					"--app-info",
-				)
-				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
-				return err
+				))
 			}
 			appInfoFieldsProvided := false
 			includeProvided := false
@@ -1132,4 +1123,9 @@ func withVersionIDNotFoundRecovery(err error, versionID string) error {
 		"--version",
 		"--version takes an App Store version ID (or a version string like 1.2.3 with --app). List version IDs with asc versions list --app APP_ID --output json.",
 	)
+}
+
+func printRecoveryHint(d *shared.Deps, err error) error {
+	fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", shared.JSONRecoveryHint(err))
+	return err
 }
