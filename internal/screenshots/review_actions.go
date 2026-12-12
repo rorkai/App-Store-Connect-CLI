@@ -549,6 +549,9 @@ func selectApprovalKeys(manifest *ReviewManifest, req ReviewApproveRequest) ([]s
 	filterOnlySelection := !req.AllReady && len(keySet) == 0 && idFilter == "" && (localeFilter != "" || deviceFilter != "")
 	entryByKey := make(map[string]ReviewEntry, len(manifest.Entries))
 	for _, entry := range manifest.Entries {
+		if _, exists := entryByKey[entry.Key]; exists {
+			return nil, fmt.Errorf("ambiguous review key %q, regenerate the manifest", entry.Key)
+		}
 		entryByKey[entry.Key] = entry
 	}
 
