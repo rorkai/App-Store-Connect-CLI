@@ -51,12 +51,18 @@ func TestAdsAuthNetworkValidationUsesPlatformV1(t *testing.T) {
 	if err != nil || stderr != "" {
 		t.Fatalf("network login stderr=%q error=%v", stderr, err)
 	}
-	_, stderr, err = runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "status", "--validate", "--output", "json")
+	stdout, stderr, err := runRootWithHTTPTransport(t, nil, transport, "ads", "auth", "status", "--validate", "--output", "json")
 	if err != nil || stderr != "" {
 		t.Fatalf("validated status stderr=%q error=%v", stderr, err)
 	}
 	if seenMe != 2 {
 		t.Fatalf("v1 me requests = %d, want login and status validation", seenMe)
+	}
+	var status struct {
+		Credentials []struct{ Validated bool }
+	}
+	if err := json.Unmarshal([]byte(stdout), &status); err != nil || len(status.Credentials) != 1 || !status.Credentials[0].Validated {
+		t.Fatalf("expected successful validation in %s", stdout)
 	}
 }
 
@@ -105,6 +111,7 @@ func TestAdsAuthEvalWorkflow(t *testing.T) {
 			ClientID    string `json:"client_id"`
 			OrgID       string `json:"org_id"`
 			AdAccountID string `json:"ad_account_id"`
+			Validated   bool   `json:"validated"`
 			Default     bool   `json:"default"`
 			Source      string `json:"source"`
 		} `json:"credentials"`
@@ -116,6 +123,9 @@ func TestAdsAuthEvalWorkflow(t *testing.T) {
 		t.Fatalf("status = %+v, want one config credential", status)
 	}
 	got := status.Credentials[0]
+	if got.Validated {
+		t.Fatal("status reported a successful validation without --validate")
+	}
 	if got.Name != "Marketing" || got.ClientID != "SEARCHADS.CLIENT" || got.OrgID != "987654" || got.AdAccountID != "876543" || !got.Default || got.Source != "config" {
 		t.Fatalf("credential = %+v, want stored Marketing profile", got)
 	}
