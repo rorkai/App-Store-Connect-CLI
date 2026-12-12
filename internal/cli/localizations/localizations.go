@@ -166,7 +166,7 @@ Examples:
 				if versionValue != "" && !versionIsString {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(d.UsageError("--platform only applies when --version is omitted or is a version string with --app"), "Omit --platform when passing a version ID, or pass --app APP_ID with an optional version string and --platform."),
-						shared.DiagnosticConflictingInput,
+						shared.DiagnosticPlatformWithVersionID,
 						"--platform",
 					)
 				}
