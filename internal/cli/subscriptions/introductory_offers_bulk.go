@@ -74,7 +74,7 @@ func validateBulkWorkers(d *shared.Deps, fs *flag.FlagSet, workers int, continue
 		return shared.WithDiagnostic(d.UsageError(fmt.Sprintf("--workers must be between 1 and %d", asc.BulkMutatingRequestLimit)), shared.DiagnosticInvalidInput, "--workers")
 	}
 	if !continueOnError && workers > 1 && shared.FlagProvided(fs, "workers") {
-		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--workers")
+		return shared.WithDiagnostic(d.UsageError("--workers cannot exceed 1 with --continue-on-error=false"), shared.DiagnosticConflictingInput, "--continue-on-error")
 	}
 	return nil
 }

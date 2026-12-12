@@ -960,16 +960,19 @@ func TestIntroductoryCreateRejectsConflictingWorkers(t *testing.T) {
 		name       string
 		args       []string
 		wantSubstr string
+		wantParam  string
 	}{
 		{
 			name:       "workers without all-territories",
 			args:       []string{"--territory", "USA", "--workers", "4"},
 			wantSubstr: "--workers requires --all-territories",
+			wantParam:  "--workers",
 		},
 		{
 			name:       "explicit workers with continue-on-error false",
 			args:       []string{"--all-territories", "--workers", "4", "--continue-on-error=false"},
 			wantSubstr: "--workers cannot exceed 1 with --continue-on-error=false",
+			wantParam:  "--continue-on-error",
 		},
 	}
 
@@ -983,8 +986,8 @@ func TestIntroductoryCreateRejectsConflictingWorkers(t *testing.T) {
 			err := cmd.Exec(context.Background(), nil)
 			assertUsageError(t, err, stderr.String(), tc.wantSubstr)
 			diag, ok := shared.DiagnosticFromError(err)
-			if !ok || diag.Code != shared.DiagnosticConflictingInput || diag.Parameter != "--workers" {
-				t.Fatalf("diagnostic = %+v (ok=%t), want %q on --workers", diag, ok, shared.DiagnosticConflictingInput)
+			if !ok || diag.Code != shared.DiagnosticConflictingInput || diag.Parameter != tc.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%t), want %q on %s", diag, ok, shared.DiagnosticConflictingInput, tc.wantParam)
 			}
 		})
 	}

@@ -223,7 +223,7 @@ func TestPricesDeleteValidationErrors(t *testing.T) {
 			args:      []string{"--subscription-id", "sub-1", "--all-territories", "--workers", "4", "--continue-on-error=false", "--confirm"},
 			wantErr:   "--workers cannot exceed 1 with --continue-on-error=false",
 			wantCode:  shared.DiagnosticConflictingInput,
-			wantParam: "--workers",
+			wantParam: "--continue-on-error",
 		},
 		{
 			name:     "missing territory and all-territories",
