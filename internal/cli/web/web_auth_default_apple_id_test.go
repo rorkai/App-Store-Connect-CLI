@@ -324,6 +324,9 @@ func TestResolveSessionWithMultipleCachedSessionsListsAppleIDs(t *testing.T) {
 	if !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != "--apple-id" {
 		t.Fatalf("diagnostic = %+v (found=%v), want required_input_missing --apple-id", diagnostic, ok)
 	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--apple-id EMAIL") || !strings.Contains(hint, "ASC_WEB_APPLE_ID") || strings.Contains(hint, "@") {
+		t.Fatalf("JSON hint = %q, want session selectors without cached addresses", hint)
+	}
 	// The usage error is the only line: no cached-session notice.
 	if got, want := stderr.String(), "Error: --apple-id is required: multiple cached web sessions are available (amy@example.com, zed@example.com); pass --apple-id to choose one\n"; got != want {
 		t.Fatalf("stderr = %q, want %q", got, want)
