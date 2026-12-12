@@ -95,6 +95,9 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			break
 		}
 		deps.emitProgress(MatrixProgressEvent{Event: "attempt_started", CellID: cell.ID, Attempt: attempt})
+		if attempt > 1 {
+			deps.inventoryValidUntil = time.Time{}
+		}
 		attemptResult, attemptErr := executeMatrixCellAttempt(ctx, cell, base, matrixPlan, deps, outputRoots)
 		result.Steps = attemptResult.Steps
 		if attemptResult.Location != nil {
@@ -259,6 +262,7 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 		return matrixAttemptResult{FailureStage: "execution", FailureCode: "plan_clone_failed", Error: "base plan could not be prepared"}, err
 	}
 	plan.App.UDID = cell.UDID
+	plan.matrixTargetVerified = time.Now().Before(deps.inventoryValidUntil)
 	plan.Defaults.StatusBar = ""
 	if planUsesRootedOutput {
 		plan.App.OutputDir = planOutputRoot.Path()
