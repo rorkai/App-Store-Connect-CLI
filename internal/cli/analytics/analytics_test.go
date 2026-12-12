@@ -344,9 +344,10 @@ func TestAnalyticsViewValidationErrors(t *testing.T) {
 
 func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 	tests := []struct {
-		name    string
-		args    []string
-		wantErr string
+		name      string
+		args      []string
+		wantErr   string
+		wantParam string
 	}{
 		{
 			name:    "missing request id",
@@ -358,6 +359,18 @@ func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 			args:    []string{"analytics", "download", "--request-id", "11111111-1111-1111-1111-111111111111"},
 			wantErr: "--instance-id is required",
 		},
+		{
+			name:      "output with report lookup",
+			args:      []string{"analytics", "download", "--report", "Example", "--output", "result.gz"},
+			wantErr:   "--report cannot be combined with --output",
+			wantParam: "--report",
+		},
+		{
+			name:      "output with all segments",
+			args:      []string{"analytics", "download", "--request-id", "11111111-1111-1111-1111-111111111111", "--instance-id", "instance-1", "--all-segments", "--output", "result.gz"},
+			wantErr:   "--all-segments cannot be combined with --output",
+			wantParam: "--output",
+		},
 	}
 
 	for _, test := range tests {
@@ -367,6 +380,11 @@ func TestAnalyticsDownloadValidationErrors(t *testing.T) {
 				t.Fatalf("expected ErrHelp, got %v", err)
 			}
 
+			if test.wantParam != "" {
+				if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != test.wantParam {
+					t.Fatalf("diagnostic = %+v, want conflict on %s", diagnostic, test.wantParam)
+				}
+			}
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}

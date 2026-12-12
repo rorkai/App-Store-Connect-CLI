@@ -42,7 +42,11 @@ func analyticsResolveRequested(d *shared.Deps, fs *flag.FlagSet) (bool, error) {
 	for _, name := range analyticsInstanceIDs {
 		if provided[name] {
 			err := d.UsageErrorf("--%s cannot be combined with --%s", analyticsResolveFlags[resolving], name)
-			return true, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--"+name)
+			parameter := name
+			if name == "output" {
+				parameter = analyticsResolveFlags[resolving]
+			}
+			return true, shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--"+parameter)
 		}
 	}
 	return true, nil
