@@ -158,7 +158,7 @@ Examples:
 			if platform.provided {
 				if normalizedType != shared.LocalizationTypeVersion {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), "Pass --type version with --platform, or omit --platform for --type app-info."),
+						shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint),
 						shared.DiagnosticConflictingInput,
 						"--platform",
 					)
@@ -182,7 +182,7 @@ Examples:
 				value, err := shared.NormalizeAppStoreVersionPlatform(platform.value)
 				if err != nil {
 					return shared.WithDiagnostic(
-						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass IOS, MAC_OS, TV_OS, or VISION_OS for --platform."),
+						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), platformValuesHint),
 						shared.DiagnosticInvalidInput,
 						"--platform",
 					)
@@ -992,6 +992,11 @@ func sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale map[string]
 	return false
 }
 
+const (
+	platformValuesHint  = "Pass IOS, MAC_OS, TV_OS, or VISION_OS for --platform."
+	appInfoPlatformHint = "Omit --platform for --type app-info, or use --type version to select a version by platform."
+)
+
 type localizationPlatformFlag struct {
 	value              string
 	provided, conflict bool
@@ -1028,11 +1033,12 @@ func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platfo
 		return "", nil
 	}
 	if !isVersionString {
-		return "", shared.WithDiagnostic(d.UsageError("--platform requires a version string with --app; a version ID already names one platform, so drop --platform"), shared.DiagnosticConflictingInput, "--platform")
+		err := shared.WithJSONRecoveryHint(d.UsageError("--platform requires a version string with --app; a version ID already names one platform, so drop --platform"), "Omit --platform when using a version ID, or pass --app APP_ID and a version string with --platform.")
+		return "", shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
-		return "", shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--platform")
+		return "", shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(err.Error()), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
 	}
 	return normalized, nil
 }
