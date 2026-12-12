@@ -1011,7 +1011,7 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 		RootPath:              missingRoot,
 		SetID:                 "set-1",
 		Files:                 []string{filepath.Join(missingRoot, "01-home.png")},
-		OrderedIDs:            []string{"new-1"},
+		OrderedIDs:            []string{"existing-1", "new-1"},
 		Results: []asc.AssetUploadResultItem{{
 			FileName: "01-home.png",
 			FilePath: filepath.Join(missingRoot, "01-home.png"),
@@ -1026,8 +1026,8 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 	}
 
 	patched := false
+	members := []string{"existing-1", "new-1"}
 	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		members := []string{"new-1"}
 		if payload, ok := screenshotResumeScopeTestPayload(t, req, members); ok {
 			writeAssetsTestJSON(w, http.StatusOK, payload)
 			return
@@ -1043,8 +1043,12 @@ func TestResumeAppScreenshotUploadOrderingOnlyDoesNotRequireSourceRoot(t *testin
 	if err != nil {
 		t.Fatalf("resumeAppScreenshotUpload() error: %v", err)
 	}
-	if !patched {
-		t.Fatal("expected ordering retry")
+	if patched {
+		t.Fatal("matching order was patched again")
+	}
+	members = []string{"new-1", "existing-1"}
+	if _, err := resumeAppScreenshotUpload(t.Context(), newAssetsUploadTestDeps(), client, artifactPath, assetsScreenshotResumeTarget(), nil); err != nil || !patched {
+		t.Fatalf("reversed order must be corrected, patched=%v err=%v", patched, err)
 	}
 	if len(result.Results) != 1 || result.Results[0].AssetID != "new-1" {
 		t.Fatalf("expected preserved completed result, got %#v", result.Results)

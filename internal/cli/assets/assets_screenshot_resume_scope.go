@@ -25,6 +25,7 @@ type screenshotResumeScope struct {
 	config                screenshotUploadConfig[asc.AppScreenshotUploadResult]
 	setID                 string
 	members               map[string]bool
+	verifiedOrder         []string
 	unobservedReservation string
 }
 
@@ -131,6 +132,7 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 			return false, false, nil
 		}
 		scope.unobservedReservation = ""
+		scope.verifiedOrder = order
 		return true, true, nil
 	})
 	return err
