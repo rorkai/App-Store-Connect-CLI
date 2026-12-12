@@ -45,7 +45,7 @@ func SelectPPPCurrentPrices(prices []ResolvedPriceRow, territories []string, at 
 	for _, territory := range territories {
 		row, ok := pppPriceAt(prices, territory, at)
 		if !ok {
-			return nil, fmt.Errorf("requested territory %s has no current price", territory)
+			return nil, WithDiagnostic(NewValidationError(fmt.Errorf("requested territory %s has no current price", territory)), DiagnosticStateNotReady, "--territory")
 		}
 		selected = append(selected, row)
 	}
