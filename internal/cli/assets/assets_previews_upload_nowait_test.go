@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -74,11 +75,28 @@ func TestAssetsPreviewsUploadCommandNoWaitFlagConflicts(t *testing.T) {
 func TestAssetsPreviewsUploadCommandNoWaitStateResolution(t *testing.T) {
 	tests := []struct {
 		name         string
+		patchStatus  int
 		patchBody    string
 		getBody      string
 		wantGetCalls int
 		wantState    string
 	}{
+		{
+			name:         "conflict after matching preview was committed",
+			patchStatus:  http.StatusConflict,
+			patchBody:    `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Invalid state","detail":"Already uploaded"}]}`,
+			getBody:      `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"sourceFileChecksum":"eaf168573c1b42c40001436e7cd2f1d5","videoDeliveryState":{"state":"PROCESSING"}}}}`,
+			wantGetCalls: 1,
+			wantState:    "PROCESSING",
+		},
+		{
+			name:         "commit response cut short after upload",
+			patchStatus:  http.StatusOK,
+			patchBody:    `{"data":`,
+			getBody:      `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"sourceFileChecksum":"eaf168573c1b42c40001436e7cd2f1d5","videoDeliveryState":{"state":"COMPLETE"}}}}`,
+			wantGetCalls: 1,
+			wantState:    "COMPLETE",
+		},
 		{
 			name:         "prefers videoDeliveryState over assetDeliveryState",
 			patchBody:    `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","videoDeliveryState":{"state":"PROCESSING"},"assetDeliveryState":{"state":"AWAITING_UPLOAD"}}}}`,
@@ -120,7 +138,7 @@ func TestAssetsPreviewsUploadCommandNoWaitStateResolution(t *testing.T) {
 			}))
 			defer uploadServer.Close()
 
-			getCalls := 0
+			getCalls, patchCalls := 0, 0
 			client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case r.Method == http.MethodGet && r.URL.Path == "/v1/appStoreVersionLocalizations/LOC_ID/appPreviewSets":
@@ -130,7 +148,8 @@ func TestAssetsPreviewsUploadCommandNoWaitStateResolution(t *testing.T) {
 				case r.Method == http.MethodPost && r.URL.Path == "/v1/appPreviews":
 					writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"AWAITING_UPLOAD"},"uploadOperations":[{"method":"PUT","url":%q,"offset":0,"length":%d}]}}}`, uploadServer.URL+"/part", len(content)))
 				case r.Method == http.MethodPatch && r.URL.Path == "/v1/appPreviews/preview-1":
-					writeAssetsTestJSON(w, http.StatusOK, tc.patchBody)
+					patchCalls++
+					writeAssetsTestJSON(w, cmp.Or(tc.patchStatus, http.StatusOK), tc.patchBody)
 				case r.Method == http.MethodGet && r.URL.Path == "/v1/appPreviews/preview-1":
 					getCalls++
 					if tc.getBody == "" {
@@ -162,6 +181,9 @@ func TestAssetsPreviewsUploadCommandNoWaitStateResolution(t *testing.T) {
 			if err := cmd.Exec(context.Background(), cmd.FlagSet.Args()); err != nil {
 				t.Fatalf("Exec() error = %v, stderr = %q", err, stderr.String())
 			}
+			if patchCalls != 1 {
+				t.Fatalf("commit calls = %d, want 1", patchCalls)
+			}
 			if getCalls != tc.wantGetCalls {
 				t.Fatalf("GET /v1/appPreviews/preview-1 calls = %d, want %d", getCalls, tc.wantGetCalls)
 			}
@@ -181,12 +203,21 @@ func TestAssetsPreviewsUploadCommandNoWaitStateResolution(t *testing.T) {
 
 func TestAssetsPreviewsUploadCommandNoWaitCommitFailuresRollback(t *testing.T) {
 	tests := []struct {
-		name      string
-		patchBody string
-		getBody   string
-		wantErr   string
-		wantPhase asc.UploadPhase
+		name        string
+		patchStatus int
+		patchBody   string
+		getBody     string
+		wantErr     string
+		wantPhase   asc.UploadPhase
 	}{
+		{
+			name:        "state conflict with different checksum",
+			patchStatus: http.StatusConflict,
+			patchBody:   `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Invalid state","detail":"Cannot commit preview"}]}`,
+			getBody:     `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"sourceFileChecksum":"d41d8cd98f00b204e9800998ecf8427e","videoDeliveryState":{"state":"COMPLETE"}}}}`,
+			wantErr:     "Cannot commit preview",
+			wantPhase:   asc.UploadPhaseCommit,
+		},
 		{
 			name:      "videoDeliveryState FAILED",
 			patchBody: `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"bad codec"}]},"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`,
@@ -239,7 +270,7 @@ func TestAssetsPreviewsUploadCommandNoWaitCommitFailuresRollback(t *testing.T) {
 				case r.Method == http.MethodPost && r.URL.Path == "/v1/appPreviews":
 					writeAssetsTestJSON(w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appPreviews","id":"preview-1","attributes":{"fileName":"preview.mov","assetDeliveryState":{"state":"AWAITING_UPLOAD"},"uploadOperations":[{"method":"PUT","url":%q,"offset":0,"length":%d}]}}}`, uploadServer.URL+"/part", len(content)))
 				case r.Method == http.MethodPatch && r.URL.Path == "/v1/appPreviews/preview-1":
-					writeAssetsTestJSON(w, http.StatusOK, tc.patchBody)
+					writeAssetsTestJSON(w, cmp.Or(tc.patchStatus, http.StatusOK), tc.patchBody)
 				case r.Method == http.MethodGet && r.URL.Path == "/v1/appPreviews/preview-1":
 					writeAssetsTestJSON(w, http.StatusOK, tc.getBody)
 				case r.Method == http.MethodDelete && r.URL.Path == "/v1/appPreviews/preview-1":
