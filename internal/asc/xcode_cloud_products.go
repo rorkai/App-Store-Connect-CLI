@@ -335,6 +335,11 @@ func (r CiWorkflowResource) MarshalJSON() ([]byte, error) {
 	}{alias(r), attributes})
 }
 
+// IsDeactivated reports only an explicit false. Sparse workflows may omit isEnabled.
+func (r *CiWorkflowResource) IsDeactivated() bool {
+	return string(r.api.original["isEnabled"]) == "false"
+}
+
 // CiWorkflowsResponse is the response from CI workflows endpoints.
 type CiWorkflowsResponse struct {
 	Data     []CiWorkflowResource `json:"data"`

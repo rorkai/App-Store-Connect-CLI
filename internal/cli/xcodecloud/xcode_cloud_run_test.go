@@ -13,6 +13,48 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+func TestXcodeCloudRunAdvisoryStartConditions(t *testing.T) {
+	for _, tc := range []struct {
+		name, attributes, kind string
+		deactivated, mismatch  bool
+	}{
+		{"deactivated and unmatched", `,"isEnabled":false,"manualBranchStartCondition":{"source":{"patterns":[{"pattern":"release","isPrefix":false}]}}`, "BRANCH", true, true},
+		{"missing status", "", "BRANCH", false, false},
+		{"prefix match", `,"isEnabled":true,"manualBranchStartCondition":{"source":{"patterns":[{"pattern":"ma","isPrefix":true}]}}`, "BRANCH", false, false},
+		{"tag mismatch", `,"isEnabled":null,"manualTagStartCondition":{"source":{"patterns":[{"pattern":"v","isPrefix":true}]}}`, "TAG", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/ciProducts", "filter[app]=123456789", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"ciProducts","id":"prod-1"}]}`))
+			reg.Register(asctest.GET("/v1/ciProducts/prod-1/workflows", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"ciWorkflows","id":"wf-1","attributes":{"name":"CI"`+tc.attributes+`}}]}`))
+			reg.Register(asctest.GET("/v1/ciWorkflows/wf-1/repository"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"scmRepositories","id":"repo-1"}}`))
+			reg.Register(asctest.GET("/v1/scmRepositories/repo-1/gitReferences", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"main","kind":"`+tc.kind+`"}}]}`))
+			reg.Register(asctest.POST("/v1/ciBuildRuns").JSONBody(`{"data":{"type":"ciBuildRuns","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}},"sourceBranchOrTag":{"data":{"type":"scmGitReferences","id":"ref-1"}}}}}`),
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"ciBuildRuns","id":"run-1"}}`))
+			client := newDoctorLogTestClient(t, reg)
+			var out, stderr bytes.Buffer
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			d.IO.Out, d.IO.ErrOut = &out, &stderr
+			cmd := newXcodeCloudRunCommand(d)
+			if err := cmd.Parse([]string{"--app", "123456789", "--workflow", "CI", "--branch", "main", "--output", "json"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Run(context.Background()); err != nil || !strings.Contains(out.String(), `"buildRunId":"run-1"`) {
+				t.Fatalf("run failed: %v, output %q", err, out.String())
+			}
+			if strings.Contains(stderr.String(), "workflow is deactivated") != tc.deactivated ||
+				strings.Contains(stderr.String(), "does not match") != tc.mismatch {
+				t.Fatalf("unexpected trigger advice %q", stderr.String())
+			}
+		})
+	}
+}
+
 func TestXcodeCloudRerunRequiresMatchingSource(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
