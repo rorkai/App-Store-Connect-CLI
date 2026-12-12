@@ -196,7 +196,8 @@ func validatePlan(plan *Plan) error {
 			fmt.Sprintf("unsupported plan version %d (expected 1)", plan.Version),
 		)
 	}
-	if strings.TrimSpace(plan.App.BundleID) == "" {
+	plan.App.BundleID = strings.TrimSpace(plan.App.BundleID)
+	if plan.App.BundleID == "" {
 		return newPlanValidationError(PlanErrMissingBundleID, 0, "app.bundle_id is required")
 	}
 	if err := validateScreenshotBundleID(plan.App.BundleID); err != nil {
