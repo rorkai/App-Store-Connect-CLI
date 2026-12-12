@@ -220,6 +220,11 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		want  []string
 	}{
 		{
+			args:  []string{"bundle-ids", "capabilities", "view"},
+			group: "asc bundle-ids capabilities",
+			want:  []string{"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
+		},
+		{
 			args:  []string{"builds", "release-notes"},
 			group: "asc builds",
 			want:  []string{"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
@@ -595,6 +600,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc auth",
 		"asc builds",
 		"asc builds test-notes",
+		"asc bundle-ids capabilities",
 		"asc iap",
 		"asc iap pricing availability",
 		"asc localizations",
