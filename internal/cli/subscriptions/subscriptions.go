@@ -341,7 +341,7 @@ func newSubscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 	fields := fs.String("fields", "", "Subscription fields (requires --group-id): "+strings.Join(subscriptionFieldsList(), ", "))
 	versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 	relatedFields := bindSubscriptionRelatedFieldFlags(fs)
-	include := fs.String("include", "", "Include relationships (comma-separated): "+strings.Join(subscriptionIncludeList(), ", "))
+	include := fs.String("include", "", "Include relationships (comma-separated, requires --group-id): "+strings.Join(subscriptionIncludeList(), ", "))
 	versionsLimit := fs.Int("versions-limit", 0, "Maximum included versions (1-50)")
 	shared.BindFlagAlias(fs, "version-limit", "versions-limit")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
@@ -368,7 +368,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			conflicts := append([]string{"app", "fields", "version-fields", "include", "versions-limit", "limit"}, subscriptionRelatedFieldFlagNames()...)
+			groupFlags := append([]string{"fields", "version-fields", "include", "versions-limit"}, subscriptionRelatedFieldFlagNames()...)
+			conflicts := append([]string{"app"}, groupFlags...)
 			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions list", 200, conflicts...); err != nil {
 				return err
 			}
@@ -406,8 +407,17 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if resolvedAppID != "" && (strings.TrimSpace(*fields) != "" || strings.TrimSpace(*versionFields) != "" || strings.TrimSpace(*include) != "" || *versionsLimit != 0 || shared.FlagProvided(fs, subscriptionRelatedFieldFlagNames()...)) {
-				return d.UsageError("--fields, --version-fields, --include, --versions-limit, and included resource field flags require --group-id")
+			if resolvedAppID != "" {
+				var selected []string
+				for _, name := range groupFlags {
+					if f := fs.Lookup(name); f.Value.String() != f.DefValue {
+						selected = append(selected, "--"+name)
+					}
+				}
+				if len(selected) > 0 {
+					hint := "Selections with " + strings.Join(selected, ", ") + " require --group-id instead of --app. Find groups with asc subscriptions groups list --app APP_ID --paginate."
+					return shared.WithJSONRecoveryHint(d.UsageError(hint), hint)
+				}
 			}
 
 			client, err := d.Client()
