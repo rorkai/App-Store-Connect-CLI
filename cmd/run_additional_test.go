@@ -1775,6 +1775,16 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--version-id VERSION_ID", "asc versions list --app APP_ID --platform PLATFORM --output json", "omit --platform"},
 		},
 		{
+			name: "apps list app",
+			args: []string{"apps", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc apps view --id APP_ID", "asc apps list --bundle-id BUNDLE_ID"},
+		},
+		{
+			name: "apps list id",
+			args: []string{"apps", "list", "--id", "DO_NOT_PRINT"},
+			want: []string{"asc apps view --id APP_ID", "asc apps list --bundle-id BUNDLE_ID"},
+		},
+		{
 			name: "apps info edit privacy policy url",
 			args: []string{"apps", "info", "edit", "--app", "123456789", "--locale", "en-US", "--privacy-policy-url", "DO_NOT_PRINT"},
 			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},

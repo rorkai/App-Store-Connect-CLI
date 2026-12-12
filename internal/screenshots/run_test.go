@@ -208,6 +208,28 @@ func TestRunPlanUsesDefaultOutputDirForWhitespaceOnly(t *testing.T) {
 	}
 }
 
+func TestRunPlanDoesNotSleepAfterFinalScreenshot(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
+ echo '{"devices":{"runtime":[{"udid":"SIM-1","name":"iPhone","state":"Booted","isAvailable":true}]}}'
+ `)
+	writeMinimalPNG(t, filepath.Join(bin, "fixture.png"), 10, 10)
+	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
+ /bin/cp "$FIXTURE" "$3"
+ `)
+	t.Setenv("PATH", bin)
+	t.Setenv("FIXTURE", filepath.Join(bin, "fixture.png"))
+	name := "home"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := RunPlan(ctx, &Plan{Version: 1, App: PlanApp{BundleID: "com.example.app", OutputDir: t.TempDir()}, Defaults: PlanDefaults{PostActionDelayMS: 60000}, Steps: []PlanStep{{Action: ActionScreenshot, Name: &name}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunPlan_ScreenshotStepsDoNotRelaunchApp(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()

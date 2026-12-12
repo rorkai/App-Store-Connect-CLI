@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	reviewDetailSelectorRule             = "Do not combine --id with --version-id or --app."
 	reviewDetailDemoAccountNameUsage     = "Demo account name when demo credentials are required"
 	reviewDetailDemoAccountPasswordUsage = "Demo account password when demo credentials are required; 100 characters or fewer"
 	reviewDetailDemoAccountRequiredUsage = "Set true only when App Review needs demo credentials; leave false when reviewer guidance in --notes is enough"
@@ -34,6 +35,11 @@ func reviewDetailsReadContext(ctx context.Context, appSelector shared.AppSelecto
 		return ctx
 	}
 	return asc.WithNoRedirectReads(ctx)
+}
+
+func reviewDetailSelectorConflict(d *shared.Deps, message, parameter string) error {
+	err := shared.WithDiagnostic(d.UsageError(message), shared.DiagnosticConflictingInput, parameter)
+	return shared.WithJSONRecoveryHint(err, reviewDetailSelectorRule+" To select a version, pass --version-id with optional --app.")
 }
 
 func newReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
@@ -53,6 +59,7 @@ func newReviewDetailsGetCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Get an App Store review detail by ID, by its App Store version, or for an
 app's editable version (its live version when none is editable).
 
+` + reviewDetailSelectorRule + `
 The app selected by --app, ASC_APP_ID, or saved config scopes review detail
 reads. For a standalone --id, set ASC_APP_ID= and omit --app.
 
@@ -75,10 +82,10 @@ Examples:
 				return shared.MissingRequiredUsageError("--id")
 			}
 			if detailValue != "" && versionValue != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+				return reviewDetailSelectorConflict(d, "--id and --version-id are mutually exclusive", "--version-id")
 			}
 			if detailValue != "" && explicitAppValue != "" {
-				return shared.WithDiagnostic(d.UsageError("--app selects the review detail through the app's version; pass --app with or without --version-id, not with --id"), shared.DiagnosticConflictingInput, "--app")
+				return reviewDetailSelectorConflict(d, "--app selects the review detail through the app's version; pass --app with or without --version-id, not with --id", "--app")
 			}
 			if platformValue != "" {
 				if explicitAppValue == "" || versionValue != "" {
@@ -527,6 +534,7 @@ func newReviewDetailsUpdateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Update App Store review details.",
 		LongHelp: `Update App Store review details.
 
+` + reviewDetailSelectorRule + `
 When --app, ASC_APP_ID, or saved config selects an app, the detail or version
 must belong to it. For a standalone --id, set ASC_APP_ID= and omit --app.
 
@@ -552,10 +560,10 @@ Examples:
 				return shared.MissingRequiredUsageError("--id")
 			}
 			if detailValue != "" && versionValue != "" {
-				return shared.WithDiagnostic(d.UsageError("--id and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
+				return reviewDetailSelectorConflict(d, "--id and --version-id are mutually exclusive", "--version-id")
 			}
 			if detailValue != "" && explicitAppValue != "" {
-				return shared.WithDiagnostic(d.UsageError("--app scopes --version-id; pass --app with --version-id, not with --id"), shared.DiagnosticConflictingInput, "--app")
+				return reviewDetailSelectorConflict(d, "--app scopes --version-id; pass --app with --version-id, not with --id", "--app")
 			}
 			visited := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) {

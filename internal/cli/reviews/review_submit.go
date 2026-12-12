@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"strconv"
@@ -264,6 +265,9 @@ Examples:
 			result, err := submitOnce(false)
 			if err != nil {
 				err = fmt.Errorf("review submit: %w", err)
+				if errors.Is(err, submitcli.ErrReviewSubmitOutcomeUnknown) {
+					return err
+				}
 			}
 			holderCtx, holderCancel := d.Timeout(ctx)
 			holder, holderErr := submitcli.SubmissionHoldingVersion(holderCtx, client, err, resolvedAppID, effectivePlatform, resolvedVersionID)
@@ -291,6 +295,9 @@ Examples:
 				}
 				result, err = submitOnce(true)
 				if err != nil {
+					if errors.Is(err, submitcli.ErrReviewSubmitOutcomeUnknown) {
+						return fmt.Errorf("review submit: canceled review submission %s: %w", holder.ID, err)
+					}
 					return fmt.Errorf("review submit: canceled review submission %s, but the version was not submitted again; rerun this command once the cause is fixed: %w", holder.ID, err)
 				}
 				result.ReplacedSubmissionID = holder.ID

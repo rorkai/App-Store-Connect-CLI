@@ -146,6 +146,9 @@ func testRunScreenshotsUploadWritesFailureArtifactAndResumeCompletes(t *testing.
 			for index := 0; index < resumeCreates; index++ {
 				items = append(items, map[string]any{"type": "appScreenshots", "id": fmt.Sprintf("new-%d", index+2)})
 			}
+			if len(items) == 3 {
+				items[1], items[2] = items[2], items[1]
+			}
 			if req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
 				for _, item := range items {
 					item["attributes"] = map[string]any{"sourceFileChecksum": asctest.FileMD5(t, filesByID[item["id"].(string)]), "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
@@ -618,7 +621,7 @@ func TestRunScreenshotsResumeKeepsLiteralFailureArtifactPath(t *testing.T) {
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			t.Setenv("ASC_APP_ID", "")
 			path := filepath.Join(t.TempDir(), name)
-			artifact := `{"versionLocalizationId":"LOC_123","displayType":"APP_IPHONE_65","setId":"SET_123","orderedIds":["SHOT_BAD"]}`
+			artifact := `{"versionLocalizationId":"LOC_123","displayType":"APP_IPHONE_65","setId":"SET_123","orderedIds":["SHOT_FIRST","SHOT_BAD"]}`
 			if err := os.WriteFile(path, []byte(artifact), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -627,8 +630,8 @@ func TestRunScreenshotsResumeKeepsLiteralFailureArtifactPath(t *testing.T) {
 			installScreenshotReplacementOwnershipFixture(t)
 			for range 2 {
 				reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"SET_123","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}]}`))
-				reg.Register(asctest.GET("/v1/appScreenshotSets/SET_123/appScreenshots"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"SHOT_BAD"}]}`))
-				reg.Register(asctest.GET("/v1/appScreenshotSets/SET_123/relationships/appScreenshots", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"SHOT_BAD"}]}`))
+				reg.Register(asctest.GET("/v1/appScreenshotSets/SET_123/appScreenshots"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"SHOT_BAD"},{"type":"appScreenshots","id":"SHOT_FIRST"}]}`))
+				reg.Register(asctest.GET("/v1/appScreenshotSets/SET_123/relationships/appScreenshots", "limit=200"), asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"SHOT_BAD"},{"type":"appScreenshots","id":"SHOT_FIRST"}]}`))
 			}
 			reg.Register(asctest.PATCH("/v1/appScreenshotSets/SET_123/relationships/appScreenshots"),
 				asctest.JSON(http.StatusBadRequest, `{"errors":[{"status":"400","code":"BAD_REQUEST","detail":"ordering failed"}]}`))
