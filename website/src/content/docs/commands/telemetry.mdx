@@ -289,6 +289,11 @@ low-cardinality allowlist, such as `required_input_missing`,
 selectors without recording their values. The JSON error type for these
 cases stays `conflicting_input`.
 
+When a web command needs `--apple-id`, `web_session_missing` means the CLI
+found no default session. `web_session_ambiguous` means several cached
+sessions were available without a default. Neither code includes email
+addresses or session contents.
+
 `outcome_kind` separates success, expected negative validation results, usage errors,
 authentication and API failures, transport failures, cancellations, and
 internal errors. `http_status` contains a number from 400 through 599 only when

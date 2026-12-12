@@ -14,6 +14,8 @@ type DiagnosticCode string
 
 const (
 	DiagnosticRequiredInputMissing       DiagnosticCode = "required_input_missing"
+	DiagnosticWebSessionMissing          DiagnosticCode = "web_session_missing"
+	DiagnosticWebSessionAmbiguous        DiagnosticCode = "web_session_ambiguous"
 	DiagnosticInvalidInput               DiagnosticCode = "invalid_input"
 	DiagnosticConflictingInput           DiagnosticCode = "conflicting_input"
 	DiagnosticPlatformWithLocalizationID DiagnosticCode = "platform_with_localization_id"
@@ -138,6 +140,8 @@ func DiagnosticFromError(err error) (Diagnostic, bool) {
 
 func (code DiagnosticCode) ErrorType() DiagnosticCode {
 	switch code {
+	case DiagnosticWebSessionMissing, DiagnosticWebSessionAmbiguous:
+		return DiagnosticRequiredInputMissing
 	case DiagnosticPlatformWithLocalizationID, DiagnosticPlatformWithAppInfo, DiagnosticPlatformWithVersionID, DiagnosticConflictingPlatforms:
 		return DiagnosticConflictingInput
 	default:

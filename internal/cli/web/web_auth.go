@@ -630,8 +630,7 @@ func publicAPIAlternativeFromContext(ctx context.Context) string {
 // session and no way to sign in without a terminal. appleID names the selected
 // account, if any. Without one the error also carries errNoCachedWebSession so
 // command-specific session diagnostics can tell a missing session from an
-// expired one, and the required_input_missing --apple-id diagnostic the usage
-// error it replaced reported. alternative, when set, is appended to the hint.
+// expired one. alternative, when set, is appended to the hint.
 func newMissingWebSessionError(appleID, alternative string) error {
 	hint := fmt.Sprintf(
 		"asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run 'asc web auth login --apple-id EMAIL' in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs %s and %s, plus --apple-id or %s.",
@@ -655,7 +654,7 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 	err := &shared.MissingWebSessionError{Message: message, Hint: hint}
 	if trimmedAppleID == "" {
 		return shared.NewErrorWithCause(
-			shared.WithDiagnostic(err, shared.DiagnosticRequiredInputMissing, "--apple-id"),
+			shared.WithDiagnostic(err, shared.DiagnosticWebSessionMissing, "--apple-id"),
 			errNoCachedWebSession,
 		)
 	}
@@ -678,7 +677,7 @@ func missingAppleIDUsageError(d *shared.Deps) error {
 	return shared.NewErrorWithCause(
 		shared.WithDiagnostic(
 			d.UsageError("--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"),
-			shared.DiagnosticRequiredInputMissing,
+			shared.DiagnosticWebSessionMissing,
 			"--apple-id",
 		),
 		errNoCachedWebSession,
@@ -690,7 +689,7 @@ func missingAppleIDUsageError(d *shared.Deps) error {
 func ambiguousAppleIDUsageError(d *shared.Deps, appleIDs []string) error {
 	err := shared.WithDiagnostic(
 		d.UsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
-		shared.DiagnosticRequiredInputMissing,
+		shared.DiagnosticWebSessionAmbiguous,
 		"--apple-id",
 	)
 	return shared.WithJSONRecoveryHint(err, "Multiple web sessions are cached. Pass --apple-id EMAIL or set ASC_WEB_APPLE_ID to choose one.")
