@@ -64,6 +64,30 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			wantParameter: "--app",
 		},
 		{
+			name:          "manual prices",
+			args:          []string{"pricing", "schedule", "manual-prices", "--schedule", "schedule-1"},
+			path:          "/v1/appPriceSchedules/schedule-1/manualPrices",
+			missingType:   "appPriceSchedules",
+			wantHint:      "Hint: Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.\n",
+			wantParameter: "--schedule",
+		},
+		{
+			name:          "automatic prices paginated",
+			args:          []string{"pricing", "schedule", "automatic-prices", "--schedule", "schedule-1", "--paginate"},
+			path:          "/v1/appPriceSchedules/schedule-1/automaticPrices",
+			missingType:   "appPriceSchedules",
+			wantHint:      "Hint: Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.\n",
+			wantParameter: "--schedule",
+		},
+		{
+			name:          "manual prices resolved",
+			args:          []string{"pricing", "schedule", "manual-prices", "--schedule", "schedule-1", "--resolved"},
+			path:          "/v1/appPriceSchedules/schedule-1/manualPrices",
+			missingType:   "appPriceSchedules",
+			wantHint:      "Hint: Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.\n",
+			wantParameter: "--schedule",
+		},
+		{
 			name:          "builds add-groups",
 			args:          []string{"builds", "add-groups", "--build-id", "42", "--group", "group-1"},
 			path:          "/v1/builds/42/app",
@@ -152,6 +176,30 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestResolvedPriceCursorNotFound(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	const path = "/v1/appPriceSchedules/schedule-1/manualPrices"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodGet || req.URL.Path != path {
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if req.URL.Query().Get("cursor") == "" {
+			fmt.Fprintf(w, `{"data":[],"links":{"next":"%s?cursor=second"}}`, path)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
+	}))
+	defer server.Close()
+	client := newHTTPStatusTestClient(t, server.URL)
+	d := shared.DefaultDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	args := []string{"pricing", "schedule", "manual-prices", "--schedule", "schedule-1", "--resolved"}
+	checkRunJSONRuntimeHint(t, d, args, ExitNotFound, "resource_not_found", http.StatusNotFound, nil, []string{"--schedule", "pricing schedule view"})
 }
 
 func writeCmdNotFoundTestPNG(t *testing.T, dir, name string) string {

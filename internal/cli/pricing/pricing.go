@@ -496,9 +496,19 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			scheduleReadError := func(err error) error {
+				if strings.TrimSpace(*next) != "" {
+					return err
+				}
+				return shared.WithNotFoundRecovery(err, "--schedule", "Check the price schedule with asc pricing schedule view --app APP_ID --output json and pass its data.id to --schedule.")
+			}
+
 			if *resolved {
 				resp, err := fetchResolvedAppSchedulePrices(requestCtx, client, trimmedScheduleID, kind, *limit, *next, d.Now(), false)
 				if err != nil {
+					if _, firstPage := errors.AsType[initialSchedulePriceError](err); firstPage {
+						err = scheduleReadError(err)
+					}
 					return fmt.Errorf("%s: failed to resolve: %w", cmdPath, err)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
@@ -513,7 +523,7 @@ Examples:
 				paginateOpts := append(opts, asc.Limit[asc.AppPriceSchedulePricesOption](200))
 				firstPage, err := fetch(client, requestCtx, trimmedScheduleID, paginateOpts...)
 				if err != nil {
-					return fmt.Errorf("%s: %w", cmdPath, err)
+					return fmt.Errorf("%s: %w", cmdPath, scheduleReadError(err))
 				}
 
 				resp, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
@@ -528,7 +538,7 @@ Examples:
 
 			resp, err := fetch(client, requestCtx, trimmedScheduleID, opts...)
 			if err != nil {
-				return fmt.Errorf("%s: %w", cmdPath, err)
+				return fmt.Errorf("%s: %w", cmdPath, scheduleReadError(err))
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
