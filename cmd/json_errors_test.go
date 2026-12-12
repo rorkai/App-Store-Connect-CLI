@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,27 @@ func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
 				t.Fatalf("missing upload-mode guidance: %q", hint)
 			}
 		})
+	}
+}
+
+func TestRunAppsInfoVersionPlatformJSONHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"view", "--app", "100000001", "--version", "1.2.3"},
+		{"edit", "--app", "100000001", "--version", "1.2.3", "--platform", "IOS,MAC_OS", "--dry-run"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "apps", "info"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "--platform") || !strings.Contains(hint, "--version") {
+			t.Errorf("%v: missing platform guidance in %q", args, hint)
+		}
 	}
 }
 
@@ -476,13 +498,19 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	base := []string{"--error-format=json", "screenshots", "upload", "--path", "./shots", "--device-type", "IPHONE_65"}
+	base := []string{"--error-format=json", "screenshots", "upload"}
 	for _, tc := range []struct {
 		name      string
 		args      []string
 		kind      string
 		wantHints []string
 	}{
+		{"missing device", []string{"--version-localization", "LOC_ID", "--path", "./shots"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"unsupported device", []string{"--version-localization", "LOC_ID", "--path", "./shots", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}},
+		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}},
 		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
 		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}},
 		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
@@ -494,6 +522,9 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			args := append(append([]string{}, base...), tc.args...)
+			if !slices.Contains(args, "--resume") && !slices.Contains(args, "--path") {
+				args = append(args, "--path", "./shots", "--device-type", "IPHONE_65")
+			}
 			if got := RunWithDeps(args, "test-version", d); got != ExitUsage {
 				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
 			}
@@ -511,7 +542,7 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 					t.Fatalf("hint = %q, want it to contain %q", envelope.Error.Hint, want)
 				}
 			}
-			if strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
+			if stdout.Len() != 0 || strings.Contains(stderr.String(), "UNKNOWN_DEVICE") || strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
 				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
 			}
 		})

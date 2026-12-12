@@ -416,6 +416,15 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			timeoutCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if inputSet {
+				if outputInfo, statErr := os.Stat(outPath); statErr == nil {
+					inputInfo, inputErr := os.Stat(absInput)
+					if inputErr == nil && os.SameFile(inputInfo, outputInfo) {
+						return shared.NewValidationError(fmt.Errorf("frame output must differ from input"))
+					}
+				}
+			}
+
 			request := screenshots.FrameRequest{
 				InputPath:  absInput,
 				OutputPath: outPath,
@@ -428,6 +437,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 
 			if *resume && inputSet {
+				settings.renderer = screenshots.FrameRendererVersion(timeoutCtx)
 				root, err := frameResumeRoot(d)
 				if err != nil {
 					return err
@@ -490,6 +500,7 @@ func classifyFrameError(err error) error {
 // frameRenderSettings are the render inputs shared by every framed file in
 // one invocation. Per-file overlays are resolved by canvasFor.
 type frameRenderSettings struct {
+	renderer        string
 	deps            *shared.Deps
 	device          screenshots.FrameDevice
 	frameColor      string
@@ -686,6 +697,7 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 
 func frameResumeFingerprint(sourceHash string, settings frameRenderSettings, canvas *screenshots.CanvasOptions) string {
 	fp := screenshots.FrameResumeFingerprint{
+		Renderer:    settings.renderer,
 		SourceHash:  sourceHash,
 		Device:      string(settings.device),
 		OverlayHash: settings.overlayHash,

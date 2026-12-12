@@ -95,6 +95,7 @@ func SaveFrameResumeState(root rootfs.Root, name string, state FrameResumeState)
 
 // FrameResumeFingerprint is the render-affecting resume key.
 type FrameResumeFingerprint struct {
+	Renderer      string
 	SourceHash    string
 	Device        string
 	Title         string
@@ -117,10 +118,22 @@ const (
 	frameResumeSchema = "3"
 )
 
+func FrameRendererVersion(ctx context.Context) string {
+	if _, err := ensurePinnedKoubouVersion(ctx, compatibleKoubouVersion); err != nil {
+		return "unavailable"
+	}
+	koubouVersionCacheMu.Lock()
+	defer koubouVersionCacheMu.Unlock()
+	return cachedKoubouVersion
+}
+
 func FingerprintFrameResume(fp FrameResumeFingerprint) string {
+	if fp.Renderer == "" {
+		fp.Renderer = pinnedKoubouVersion
+	}
 	fields := []string{
 		frameResumeSchema,
-		pinnedKoubouVersion,
+		fp.Renderer,
 		fp.SourceHash,
 		fp.Device,
 		fp.Title,

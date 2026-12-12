@@ -195,6 +195,7 @@ func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
+			shared.BindFlagAlias(fs, "id", "version-id")
 			include := fs.String("include", "", "Include relationships: subscriptionGroup,localizations")
 			fields := fs.String("fields", "", "Version fields: version,state,subscriptionGroup,localizations")
 			groupFields := fs.String("group-fields", "", "Included group fields (comma-separated)")

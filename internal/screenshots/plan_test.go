@@ -131,6 +131,19 @@ func TestLoadPlan_TapZeroCoordinatesAreValid(t *testing.T) {
 	}
 }
 
+func TestLoadPlan_OutputPaths(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		`{"app":{"bundle_id":"com.example.app","output_dir":"dir\u0000bad"},"steps":[{"action":"launch"}]}`,
+		`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"Café"},{"action":"screenshot","name":"Cafe\u0301"}]}`,
+		fmt.Sprintf(`{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"%0252d"}]}`, 1),
+	} {
+		if _, err := LoadPlan(writePlanFile(t, input)); err == nil {
+			t.Errorf("accepted %s", input)
+		}
+	}
+}
+
 func TestLoadPlan_RejectsDuplicateScreenshotNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"home", " home ", "Home"} {

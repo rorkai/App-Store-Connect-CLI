@@ -73,6 +73,9 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 	for _, step := range plan.Steps {
 		if plan.Defaults.StatusBar != "" || plan.Defaults.Location != nil || StepAction(strings.TrimSpace(strings.ToLower(string(step.Action)))) != ActionWait {
+			if rootedOutput != nil && !strings.EqualFold(udid, "booted") && plan.matrixTargetVerified {
+				break
+			}
 			resolved, err := resolveSimulatorUDID(ctx, udid)
 			if err != nil {
 				return nil, err
@@ -440,8 +443,12 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = sanitizedScreenshotChildEnv()
+	cmd.WaitDelay = 50 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		output := strings.TrimSpace(string(out))
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/tidwall/jsonc"
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -101,7 +104,8 @@ type Plan struct {
 	Defaults PlanDefaults `json:"defaults,omitempty"`
 	Steps    []PlanStep   `json:"steps"`
 
-	failureTarget *failureScreenshotTarget
+	failureTarget        *failureScreenshotTarget
+	matrixTargetVerified bool
 }
 
 // PlanApp contains app/simulator defaults for a run.
@@ -208,6 +212,9 @@ func validatePlan(plan *Plan) error {
 	}
 	if err := validateScreenshotBundleID(plan.App.BundleID); err != nil {
 		return newPlanValidationError(PlanErrInvalidBundleID, 0, err.Error())
+	}
+	if strings.IndexByte(plan.App.OutputDir, 0) >= 0 {
+		return newPlanValidationError(PlanErrInvalidArgument, 0, "app.output_dir must not contain a NUL byte")
 	}
 	if len(plan.Steps) == 0 {
 		return newPlanValidationError(PlanErrMissingSteps, 0, "at least one step is required")
@@ -377,7 +384,14 @@ func validatePlan(plan *Plan) error {
 			if err := validateScreenshotName(name); err != nil {
 				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] %v", idx, err))
 			}
-			key := strings.ToLower(name)
+			size := len(name + ".png")
+			if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+				size = len(utf16.Encode([]rune(name + ".png")))
+			}
+			if size > 255 {
+				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] screenshot filename exceeds the 255-unit limit including .png", idx))
+			}
+			key := strings.ToLower(norm.NFC.String(name))
 			if first, exists := screenshotNames[key]; exists {
 				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] screenshot name must be unique, already used by steps[%d]", idx, first))
 			}

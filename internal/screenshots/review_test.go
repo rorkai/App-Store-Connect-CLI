@@ -16,6 +16,40 @@ import (
 	"testing"
 )
 
+func TestReviewMatrixVariantIdentity(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	for _, appearance := range []string{"light", "dark"} {
+		for _, content := range []string{"new", "returning"} {
+			for _, dir := range []string{req.RawDir, req.FramedDir} {
+				writeReviewImage(t, filepath.Join(dir, "en-US", "phone", appearance, content, "home.png"), 10, 10)
+			}
+		}
+	}
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := LoadReviewManifest(result.ManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, entry := range manifest.Entries {
+		if entry.RawRelative != entry.FramedRelative || seen[entry.Key] {
+			t.Fatalf("wrong pairing or repeated key: %+v", entry)
+		}
+		seen[entry.Key] = true
+	}
+	if len(seen) != 4 {
+		t.Fatalf("got %d keys", len(seen))
+	}
+	legacy := &ReviewManifest{Entries: []ReviewEntry{{Key: "home"}, {Key: "home"}}}
+	if _, err := selectApprovalKeys(legacy, ReviewApproveRequest{Keys: []string{"home"}}); err == nil {
+		t.Fatal("ambiguous approval accepted")
+	}
+}
+
 func TestGenerateReview_WritesManifestAndHTML(t *testing.T) {
 	t.Parallel()
 	baseDir := t.TempDir()

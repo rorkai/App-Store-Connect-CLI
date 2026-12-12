@@ -251,6 +251,7 @@ func buildReviewEntries(
 	}
 
 	entries := make([]ReviewEntry, 0, len(framedFiles))
+	seen := make(map[string]bool)
 	for _, framedPath := range framedFiles {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -262,6 +263,12 @@ func buildReviewEntries(
 		}
 		screenshotID := strings.TrimSuffix(filepath.Base(framedPath), filepath.Ext(framedPath))
 		locale, device := inferLocaleAndDevice(relPath)
+		identity := reviewImageID(relPath)
+		reviewKey := makeReviewKey(locale, device, identity)
+		if seen[reviewKey] {
+			return nil, fmt.Errorf("ambiguous framed screenshot key %q", reviewKey)
+		}
+		seen[reviewKey] = true
 
 		dimensions, err := asc.ReadImageDimensions(framedPath)
 		if err != nil {
@@ -273,8 +280,8 @@ func buildReviewEntries(
 		rawPath := ""
 		rawRelative := ""
 		if rawAvailable {
-			rawPath = rawIndex[rawIndexReviewKey(locale, device, screenshotID)]
-			if rawPath == "" {
+			rawPath = rawIndex[rawIndexReviewKey(locale, device, identity)]
+			if rawPath == "" && identity == screenshotID {
 				candidate := rawIndex[rawIndexScreenshotKey(screenshotID)]
 				if candidate != "" {
 					if locale == "" && device == "" {
@@ -300,7 +307,6 @@ func buildReviewEntries(
 			}
 		}
 
-		reviewKey := makeReviewKey(locale, device, screenshotID)
 		approved := approvals[reviewKey]
 		entry := ReviewEntry{
 			Key:               reviewKey,
@@ -395,9 +401,9 @@ func buildRawIndex(rawDir string, rawAvailable bool) (map[string]string, error) 
 			return nil, fmt.Errorf("resolve raw relative path: %w", relErr)
 		}
 		locale, device := inferLocaleAndDevice(relPath)
-		reviewKey := rawIndexReviewKey(locale, device, base)
+		reviewKey := rawIndexReviewKey(locale, device, reviewImageID(relPath))
 		if _, exists := index[reviewKey]; exists {
-			continue
+			return nil, fmt.Errorf("ambiguous raw screenshot key %q", reviewKey)
 		}
 		index[reviewKey] = rawPath
 	}
@@ -459,6 +465,14 @@ func approvalState(approved bool) string {
 		return "approved"
 	}
 	return "pending"
+}
+
+func reviewImageID(relative string) string {
+	parts := strings.Split(filepath.ToSlash(strings.TrimSuffix(relative, filepath.Ext(relative))), "/")
+	if len(parts) > 3 {
+		return strings.Join(parts[2:], "/")
+	}
+	return parts[len(parts)-1]
 }
 
 func inferLocaleAndDevice(relPath string) (string, string) {
