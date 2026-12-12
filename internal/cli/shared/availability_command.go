@@ -285,14 +285,6 @@ type availabilityUpdateSummary struct {
 	FailedTerritories         []string
 }
 
-type AvailabilityUpdateError struct {
-	summary string
-	cause   error
-}
-
-func (e *AvailabilityUpdateError) Error() string { return e.summary }
-func (e *AvailabilityUpdateError) Unwrap() error { return e.cause }
-
 func availabilityPreflightError(err error, code DiagnosticCode, flag, hint string) error {
 	refusal := &HintedError{Err: NewValidationError(err), Hint: hint}
 	return WithDiagnostic(WithJSONRecoveryHint(refusal, hint), code, flag)
@@ -438,7 +430,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			strings.Join(summary.FailedTerritories, ", "),
 			strings.Join(failureDetails, "; "),
 		)
-		failure := &AvailabilityUpdateError{summary: message}
+		failure := &BatchWriteError{summary: message}
 		for _, id := range summary.FailedTerritories {
 			if !asc.IsRequiredAgreementError(patchErrors[id]) {
 				return nil, summary, failure

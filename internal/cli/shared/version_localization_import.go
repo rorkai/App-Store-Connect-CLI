@@ -149,14 +149,15 @@ Examples:
 				Total:     len(plan),
 				Results:   make([]asc.LocalizationImportLocaleResult, 0, len(plan)),
 			}
-			refused := executeVersionLocalizationImport(ctx, d.Timeout, ops, id, plan, result)
+			cause := executeVersionLocalizationImport(ctx, d.Timeout, ops, id, plan, result)
 			if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 				return err
 			}
 			if result.Failed > 0 {
-				err := fmt.Errorf("%s: %d of %d locales failed", config.CommandPath, result.Failed, result.Total)
+				summary := fmt.Sprintf("%s: %d of %d locales failed", config.CommandPath, result.Failed, result.Total)
+				err := &BatchWriteError{summary: summary, cause: cause}
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return NewStderrReportedError(NewErrorWithCause(err, refused))
+				return NewStderrReportedError(err)
 			}
 			return nil
 		},
@@ -282,7 +283,7 @@ func planVersionLocalizationImport(desired, existing []VersionLocalization, fiel
 // executeVersionLocalizationImport writes each planned locale independently so
 // one rejected locale does not block the others; the receipt reports each one.
 func executeVersionLocalizationImport(ctx context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), ops VersionLocalizationImportOps, versionID string, plan []versionLocalizationImportStep, result *asc.LocalizationImportResult) error {
-	var refused error
+	var refused, failure error
 	for _, step := range plan {
 		entry := step.LocalizationImportLocaleResult
 		switch {
@@ -304,6 +305,7 @@ func executeVersionLocalizationImport(ctx context.Context, timeout func(context.
 			if err != nil {
 				entry.Status = "failed"
 				entry.Error = err.Error()
+				failure = err
 				refused = KeepReadOnlyRefusal(refused, err)
 				result.Failed++
 			} else {
@@ -312,6 +314,9 @@ func executeVersionLocalizationImport(ctx context.Context, timeout func(context.
 			}
 		}
 		result.Results = append(result.Results, entry)
+	}
+	if result.Failed == 1 {
+		return failure
 	}
 	return refused
 }

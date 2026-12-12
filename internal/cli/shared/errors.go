@@ -59,6 +59,14 @@ type validationError struct {
 	err error
 }
 
+type BatchWriteError struct {
+	summary string
+	cause   error
+}
+
+func (e *BatchWriteError) Error() string { return e.summary }
+func (e *BatchWriteError) Unwrap() error { return e.cause }
+
 type errorWithCause struct {
 	err   error
 	cause error
