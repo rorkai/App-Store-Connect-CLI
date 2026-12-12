@@ -24,7 +24,7 @@ func newLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID, or a version string with --app (for version localizations)")
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	var platform updatePlatformFlag
+	var platform localizationPlatformFlag
 	fs.Var(&platform, "platform", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
@@ -124,10 +124,8 @@ At least one field flag must be provided.`,
 			if err != nil {
 				return shared.WithDiagnostic(d.UsageErrorf("localizations update: %v", err), shared.DiagnosticInvalidInput, "--type")
 			}
-			if platform.conflict {
-				err := shared.WithJSONRecoveryHint(d.UsageError("--platform has conflicting values"),
-					"Pass a single --platform for the version to update.")
-				return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
+			if err := platform.checkConflict(d); err != nil {
+				return err
 			}
 			if platform.provided && platform.value == "" {
 				return shared.WithDiagnostic(d.UsageError("--platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
@@ -323,24 +321,6 @@ func idSelectorConflict(fs *flag.FlagSet) string {
 		}
 	}
 	return ""
-}
-
-type updatePlatformFlag struct {
-	value              string
-	provided, conflict bool
-}
-
-func (p *updatePlatformFlag) String() string { return p.value }
-func (p *updatePlatformFlag) Get() any       { return p.value }
-
-func (p *updatePlatformFlag) Set(raw string) error {
-	value := strings.ToUpper(strings.TrimSpace(raw))
-	if p.provided && value != p.value {
-		p.conflict = true
-	}
-	p.value = value
-	p.provided = true
-	return nil
 }
 
 var appInfoFieldNames = []string{

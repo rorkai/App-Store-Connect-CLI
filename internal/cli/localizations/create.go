@@ -18,7 +18,8 @@ func newLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID, or a version string with --app (required)")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
-	platform := fs.String("platform", "", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
+	var platform localizationPlatformFlag
+	fs.Var(&platform, "platform", "Platform for version strings: IOS, MAC_OS, TV_OS, VISION_OS")
 	locale := fs.String("locale", "", "Locale code to create (required; use canonical ASC values like en-US, ja, ar-SA, zh-Hans)")
 	description := fs.String("description", "", "App description")
 	keywords := fs.String("keywords", "", "Search keywords")
@@ -68,7 +69,10 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if shared.FlagProvided(fs, "platform") && strings.TrimSpace(*platform) == "" {
+			if err := platform.checkConflict(d); err != nil {
+				return err
+			}
+			if platform.provided && platform.value == "" {
 				return d.UsageError("--platform must not be empty")
 			}
 
@@ -77,7 +81,7 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 				return d.RequiredFlag("--version")
 			}
 
-			normalizedPlatform, err := normalizeLocalizationVersionSelector(d, vid, *appID, *platform)
+			normalizedPlatform, err := normalizeLocalizationVersionSelector(d, vid, *appID, platform.value)
 			if err != nil {
 				return err
 			}
