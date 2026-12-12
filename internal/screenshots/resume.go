@@ -46,7 +46,11 @@ func HashFile(ctx context.Context, path string) (digest string, returnErr error)
 	defer func() {
 		returnErr = errors.Join(returnErr, root.Close())
 	}()
-	artifact, err := inspectMatrixArtifactWithContext(ctx, root, root.Path(), filepath.Join(root.Path(), filepath.Base(absolute)))
+	return HashFrameInput(ctx, root, filepath.Base(absolute))
+}
+
+func HashFrameInput(ctx context.Context, root rootfs.Root, name string) (string, error) {
+	artifact, err := inspectMatrixArtifactWithContext(ctx, root, root.Path(), filepath.Join(root.Path(), name))
 	if err != nil {
 		return "", err
 	}
