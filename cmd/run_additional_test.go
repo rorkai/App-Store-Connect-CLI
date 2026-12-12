@@ -1584,6 +1584,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"Pass field flags directly", "--description", "--name"},
 		},
 		{
+			name: "localizations list version localization id",
+			args: []string{"localizations", "list", "--version-localization-id", "DO_NOT_PRINT"},
+			want: []string{"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID"},
+		},
+		{
 			name: "localizations update file",
 			args: []string{"localizations", "update", "--id", "loc-1", "--file", "DO_NOT_PRINT"},
 			want: []string{"asc localizations upload --version VERSION_ID --path FILE_OR_DIR", "asc metadata push --app APP_ID --version VERSION --dir ./metadata"},

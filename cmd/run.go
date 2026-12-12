@@ -1178,6 +1178,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc testflight notifications send does not accept --confirm; pass --build-id BUILD_ID directly."
 	case commandName == "asc localizations update" && (flagName == "file" || flagName == "path" || flagName == "dir"):
 		return "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
+	case commandName == "asc localizations list" && flagName == "version-localization-id":
+		return "Read one localization with asc localizations view --id LOCALIZATION_ID. To list all localizations for an App Store version, use asc localizations list --version VERSION_ID --paginate."
 	case commandName == "asc localizations update" && flagName == "title":
 		return "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates."
 	case commandName == "asc localizations update" && flagName == "release-notes":
