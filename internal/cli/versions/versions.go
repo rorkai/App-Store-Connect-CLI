@@ -473,6 +473,9 @@ equivalent to --include appStoreVersionSubmission.`,
 				versionResp, err = client.GetAppStoreVersion(requestCtx, trimmedID)
 			}
 			if err != nil {
+				if directIDRequested {
+					err = shared.WithAppStoreVersionIDRecovery(err)
+				}
 				return fmt.Errorf("versions view: %w", err)
 			}
 
@@ -1125,7 +1128,7 @@ Examples:
 				if !needsScope {
 					// Apple answers a missing build with 409, so a 404 here is
 					// the version.
-					err = shared.WithNotFoundRecovery(err, "--version-id", appStoreVersionIDNotFoundHint)
+					err = shared.WithAppStoreVersionIDRecovery(err)
 				}
 				return withAttachBuildConflictHint(requestCtx, client, resolvedVersionID, buildID, err)
 			}

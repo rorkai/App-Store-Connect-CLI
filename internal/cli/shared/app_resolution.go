@@ -10,6 +10,12 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/lazyregexp"
 )
 
+const AppStoreVersionIDNotFoundHint = `--version-id expects an App Store version ID, not an app ID (list them with: asc versions list --app "APP_ID")`
+
+func WithAppStoreVersionIDRecovery(err error) error {
+	return WithNotFoundRecovery(err, "--version-id", AppStoreVersionIDNotFoundHint)
+}
+
 var appStoreVersionStringPattern = &lazyregexp.Regexp{Expr: `^[0-9]+(\.[0-9]+)*$`}
 
 // IsAppStoreVersionString reports whether a selector is a numeric dotted version string.
