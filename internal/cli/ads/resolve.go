@@ -25,7 +25,7 @@ func resolvePlatformClientAndAdAccountID(ctx context.Context, d *shared.Deps, fl
 	_ = ctx
 	client, adAccountID, err := resolvePlatformClient(d, flags, contextKind)
 	if errors.Is(err, errAdAccountRequired) {
-		return nil, "", d.UsageError(err.Error())
+		return nil, "", shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Run asc ads auth discover with the same Ads profile and pass an accessible account ID with --ad-account.")
 	}
 	return client, adAccountID, err
 }

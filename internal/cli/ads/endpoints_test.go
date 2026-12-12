@@ -1167,6 +1167,10 @@ func TestNamedAdsProfileWithoutAdAccountDoesNotInheritAnotherProfileDefault(t *t
 	if err != nil || got != "" || source != "" {
 		t.Fatalf("profile-b ad account = %q source=%q error=%v, want no inherited account", got, source, err)
 	}
+	_, _, err = resolvePlatformClientAndAdAccountID(t.Context(), newAdsTestDeps(), commonFlags{AdsProfile: &profile}, appleads.ContextAdAccount)
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc ads auth discover") || !strings.Contains(hint, "--ad-account") || strings.Contains(hint, profile) {
+		t.Fatalf("expected account discovery without the profile name, got %q", hint)
+	}
 }
 
 func TestAdsAuthDiscoveryPreservesInt64Identifiers(t *testing.T) {
