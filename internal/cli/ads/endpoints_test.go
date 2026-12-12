@@ -1183,6 +1183,27 @@ func TestAdsAuthDiscoveryPreservesInt64Identifiers(t *testing.T) {
 	}
 }
 
+func TestPlatformAssetQueryDefaultBody(t *testing.T) {
+	spec, _ := appleads.PlatformEndpointByCommandPath("assets", "find")
+	d := newAdsTestDeps()
+	fs, flags := bindEndpointFlags(d, spec, "assets find")
+	body, err := readBody(d, spec, flags)
+	if err != nil || string(body) != "{}" {
+		t.Fatalf("default asset query = %s, error = %v, want empty JSON object", body, err)
+	}
+	file := filepath.Join(t.TempDir(), "query.json")
+	const query = `{"pagination":{"offset":0,"pageSize":1}}`
+	if err := os.WriteFile(file, []byte(query), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Set("file", file); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := readBody(d, spec, flags); err != nil || string(body) != query {
+		t.Fatalf("explicit asset query = %s, error = %v, want %s", body, err, query)
+	}
+}
+
 func TestPlatformOptionalBodyAndUnboundedLimit(t *testing.T) {
 	spec := appleads.EndpointSpec{
 		Name:         "platform-query",
