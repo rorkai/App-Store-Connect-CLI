@@ -296,7 +296,7 @@ Examples:
 				} else if nextValue == "" && resolvedAppID != "" && resolvedVersionID != "" && !versionIsString {
 					ownedVersion, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, resolvedVersionID, "")
 					if err != nil {
-						return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: verify version ownership: %w", err))
+						return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: verify version ownership: %w", err), resolvedVersionID)
 					}
 					resolvedVersionID = ownedVersion.ID
 				}
@@ -341,11 +341,7 @@ Examples:
 					paginateOpts := append(opts, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
 					firstPage, err := client.GetAppStoreVersionLocalizations(requestCtx, resolvedVersionID, paginateOpts...)
 					if err != nil {
-						wrapped := fmt.Errorf("localizations list: failed to fetch: %w", err)
-						if nextValue == "" && !versionIsString && resolvedVersionID != "" {
-							return withVersionIDNotFoundRecovery(wrapped)
-						}
-						return wrapped
+						return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *versionID)
 					}
 
 					// Fetch all remaining pages
@@ -365,11 +361,7 @@ Examples:
 
 				resp, err := client.GetAppStoreVersionLocalizations(requestCtx, resolvedVersionID, opts...)
 				if err != nil {
-					wrapped := fmt.Errorf("localizations list: failed to fetch: %w", err)
-					if nextValue == "" && !versionIsString && resolvedVersionID != "" {
-						return withVersionIDNotFoundRecovery(wrapped)
-					}
-					return wrapped
+					return withVersionIDNotFoundRecovery(fmt.Errorf("localizations list: failed to fetch: %w", err), *versionID)
 				}
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			case shared.LocalizationTypeAppInfo:
@@ -1095,7 +1087,7 @@ func resolveOwnedLocalizationVersionID(ctx context.Context, client *asc.Client, 
 		if diagnostic, ok := shared.DiagnosticFromError(err); ok && diagnostic.Parameter == "--version-id" {
 			err = shared.WithDiagnostic(err, diagnostic.Code, "--version")
 		}
-		return "", fmt.Errorf("verify version ownership: %w", withVersionIDNotFoundRecovery(err))
+		return "", fmt.Errorf("verify version ownership: %w", withVersionIDNotFoundRecovery(err, version))
 	}
 	return version, nil
 }
@@ -1131,7 +1123,10 @@ func withAppInfoIDNotFoundRecovery(err error, appInfoID string) error {
 	)
 }
 
-func withVersionIDNotFoundRecovery(err error) error {
+func withVersionIDNotFoundRecovery(err error, versionID string) error {
+	if strings.TrimSpace(versionID) == "" {
+		return err
+	}
 	return shared.WithNotFoundRecovery(
 		err,
 		"--version",
