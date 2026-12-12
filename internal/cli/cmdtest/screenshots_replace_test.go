@@ -147,6 +147,23 @@ func TestRunScreenshotsReplaceRetainsVerifiedFiles(t *testing.T) {
 			if tc.wantError != "" && !strings.Contains(stderr, tc.wantError) {
 				t.Fatalf("stderr=%q, want %q", stderr, tc.wantError)
 			}
+			if tc.stale {
+				var result asc.AppScreenshotUploadResult
+				if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+					t.Fatal(err)
+				}
+				if len(result.Failures) != 1 || result.Failures[0].FailedPhase != "inventory" || result.Failures[0].FileName != "" {
+					t.Fatalf("inventory check attributed to an unattempted deletion: %+v", result.Failures)
+				}
+				record, err := os.ReadFile(result.FailureArtifactPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var saved asc.AppScreenshotUploadResult
+				if err := json.Unmarshal(record, &saved); err != nil || !reflect.DeepEqual(saved.Failures, result.Failures) {
+					t.Fatalf("saved inventory failure differs from receipt: %+v, %v", saved.Failures, err)
+				}
+			}
 			if code == 0 {
 				if inventoryReads != 2 || providerRequests != 10 {
 					t.Fatalf("unchanged replacement used %d requests for %d inventories, want 10 requests for initial and final inventories", providerRequests, inventoryReads)
@@ -261,7 +278,7 @@ func TestRunScreenshotsReplaceRequiresFreshConfirmationAfterFailure(t *testing.T
 	}
 	if !slices.ContainsFunc(failed.Results, func(item asc.AssetUploadResultItem) bool {
 		return item.State == "deleted" && item.AssetID == "old-a"
-	}) || len(failed.Failures) != 1 || failed.Failures[0].FileName != "old-b.png" {
+	}) || len(failed.Failures) != 1 || failed.Failures[0].FileName != "old-b.png" || failed.Failures[0].FailedPhase != "delete" {
 		t.Fatalf("receipt did not distinguish completed and failed deletions: %+v", failed)
 	}
 	originalRecord, err := os.ReadFile(failed.FailureArtifactPath)
