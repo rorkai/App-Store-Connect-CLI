@@ -16,6 +16,8 @@ import (
 )
 
 func TestCommandInventoryConstraintsMatchRuntimeValidation(t *testing.T) {
+	iapArgs := []string{"--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins", "--locale", "en-US", "--display-name", "Coins", "--description"}
+
 	for _, tt := range []struct {
 		name, path, diagnostic string
 		args                   []string
@@ -29,6 +31,12 @@ func TestCommandInventoryConstraintsMatchRuntimeValidation(t *testing.T) {
 		{"update alternatives", "app-events localizations update", "at least one update flag is required", []string{"--localization-id", "localization"}, map[string]any{"kind": "anyOf", "flags": []string{"--name", "--short-description", "--long-description"}}, nil},
 		{"text length", "app-events localizations create", "--name must be at most 30 characters", []string{"--event-id", "event", "--locale", "en-US", "--name", strings.Repeat("n", 31)}, map[string]any{"kind": "maxLength", "flags": []string{"--name"}, "maximum": 30, "unit": "unicodeCodePoints", "trimSpace": true}, nil},
 		{"subscription description length", "subscriptions setup", "--description must be at most 55 characters", []string{"--group-id", "group", "--reference-name", "Pro", "--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--description", strings.Repeat("é", 56)}, map[string]any{"kind": "maxLength", "flags": []string{"--description"}, "maximum": 55, "unit": "unicodeCodePoints", "trimSpace": true}, []string{"--group-id", "group", "--reference-name", "Pro", "--product-id", "com.example.pro", "--subscription-period", "ONE_MONTH", "--locale", "en-US", "--display-name", "Pro", "--description", " " + strings.Repeat("é", 55) + " "}},
+		{
+			"in-app purchase description length", "iap setup", "--description must be at most 55 characters",
+			append(iapArgs, strings.Repeat("界", 56)),
+			map[string]any{"kind": "maxLength", "flags": []string{"--description"}, "maximum": 55, "unit": "graphemeClusters", "trimSpace": true},
+			append(iapArgs, " "+strings.Repeat("e\u0301", 54)+"👩‍🚀 "),
+		},
 		{"page limit", "app-events localizations list", "--limit must be between 1 and 200", []string{"--event-id", "event", "--limit", "201"}, map[string]any{"kind": "integerRange", "flags": []string{"--limit"}, "minimum": 0, "maximum": 200}, nil},
 		{"output values", "app-events localizations view", "--output must be one of: json, table, markdown", []string{"--localization-id", "localization", "--output", "yaml"}, map[string]any{"kind": "values", "flags": []string{"--output"}, "values": []string{"json", "table", "markdown"}, "aliases": map[string]string{"md": "markdown"}, "caseInsensitive": true, "trimSpace": true, "emptyValue": "json"}, nil},
 		{"pretty output", "app-events localizations view", "--pretty is only valid with JSON output", []string{"--localization-id", "localization", "--output", "table", "--pretty"}, map[string]any{"kind": "requiresValue", "flags": []string{"--output"}, "values": []string{"json"}, "whenTrue": "--pretty"}, nil},
