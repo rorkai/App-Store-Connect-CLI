@@ -170,6 +170,8 @@ func (c *Client) GetAllRatings(
 		retryDelayStopErr  error
 		httpFailureCount   int
 		httpFailures       = make(map[int]error)
+		lookupFailure      error
+		failedCountry      string
 		results            []*AppRatings
 		appName            string
 		appIDInt           int64
@@ -232,15 +234,17 @@ func (c *Client) GetAllRatings(
 					})
 					return
 				}
+				mu.Lock()
 				if errors.As(err, &statusError) {
-					mu.Lock()
 					httpFailureCount++
 					status := statusError.HTTPStatusCode()
 					if _, exists := httpFailures[status]; !exists {
 						httpFailures[status] = err
 					}
-					mu.Unlock()
+				} else if !errors.Is(err, asc.ErrNotFound) && (lookupFailure == nil || country < failedCountry) {
+					lookupFailure, failedCountry = err, country
 				}
+				mu.Unlock()
 				return
 			}
 
@@ -281,7 +285,10 @@ func (c *Client) GetAllRatings(
 			return nil, &allRatingsLookupError{appID: appID, cause: preferredRatingsHTTPError(httpFailures)}
 		}
 		if err := preferredRatingsHTTPError(httpFailures); err != nil {
-			return nil, fmt.Errorf("could not determine storefront availability for app %s: %w", appID, err)
+			lookupFailure = err
+		}
+		if lookupFailure != nil {
+			return nil, fmt.Errorf("could not determine storefront availability for app %s: %w", appID, lookupFailure)
 		}
 		return nil, &notFoundError{message: "app not found in any country: " + appID}
 	}
