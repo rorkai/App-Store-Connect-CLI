@@ -92,6 +92,12 @@ var commandPathAliases = map[string]map[string][]string{
 	},
 }
 
+var helpTopicAliases = map[string][]string{
+	"asc age-rating set":     {"age-rating", "edit"},
+	"asc review attachments": {"review", "attachments-list"},
+	"asc screenshots sets":   {"localizations", "screenshot-sets"},
+}
+
 // rootHelpToken is the `git help <command>` spelling of `<command> --help`.
 const rootHelpToken = "help"
 
@@ -207,7 +213,13 @@ walk:
 				continue
 			}
 		}
-		if target, ok := commandPathAliases[strings.Join(path, " ")][strings.ToLower(token)]; ok && contiguous {
+		group, child := strings.Join(path, " "), strings.ToLower(token)
+		target := commandPathAliases[group][child]
+		suffix := resolved[index+1:]
+		if target == nil && (isTerminalRecoveryHelpSuffix(suffix) || (help && len(suffix) == 0)) {
+			target = helpTopicAliases[group+" "+child]
+		}
+		if target != nil && contiguous {
 			start := index
 			if pathStart >= 0 {
 				start = pathStart
