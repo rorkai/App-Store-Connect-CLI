@@ -129,6 +129,8 @@ func (r CiArtifactResource) MarshalJSON() ([]byte, error) {
 
 // CiArtifactsResponse is the response from CI artifacts endpoints.
 type CiArtifactsResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiArtifactResource `json:"data"`
 	Links Links                `json:"links"`
 	Meta  json.RawMessage      `json:"meta,omitempty"`
@@ -190,6 +192,8 @@ type CiTestResultResource struct {
 
 // CiTestResultsResponse is the response from CI test results endpoints.
 type CiTestResultsResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiTestResultResource `json:"data"`
 	Links Links                  `json:"links"`
 	Meta  json.RawMessage        `json:"meta,omitempty"`
@@ -252,6 +256,8 @@ func (r CiIssueResource) MarshalJSON() ([]byte, error) {
 
 // CiIssuesResponse is the response from CI issues endpoints.
 type CiIssuesResponse struct {
+	Partial bool `json:"partial,omitempty"` // Only for incomplete run aggregates.
+
 	Data  []CiIssueResource `json:"data"`
 	Links Links             `json:"links"`
 	Meta  json.RawMessage   `json:"meta,omitempty"`

@@ -407,6 +407,11 @@ func matchingBuildActionIDsByType(actions []asc.CiBuildActionResource, actionTyp
 	return ids
 }
 
+// A next link belongs to one action and cannot resume a combined run list.
+func warnPartialRunList(d *shared.Deps) {
+	fmt.Fprintln(d.IO.ErrOut, "Warning: this build run may have more results. Use --paginate to list all results.")
+}
+
 func aggregateXcodeCloudIssuesFromRun(ctx context.Context, d *shared.Deps, client *asc.Client, runID string, limit int, paginate bool) (asc.PaginatedResponse, error) {
 	actions, err := listBuildActionsForRun(ctx, d, client, runID)
 	if err != nil {
@@ -415,7 +420,7 @@ func aggregateXcodeCloudIssuesFromRun(ctx context.Context, d *shared.Deps, clien
 
 	combined := &asc.CiIssuesResponse{Data: make([]asc.CiIssueResource, 0)}
 	remaining := limit
-	for _, action := range actions {
+	for i, action := range actions {
 		actionID := strings.TrimSpace(action.ID)
 		if actionID == "" {
 			continue
@@ -439,8 +444,10 @@ func aggregateXcodeCloudIssuesFromRun(ctx context.Context, d *shared.Deps, clien
 			resp = allPages.(*asc.CiIssuesResponse)
 		}
 
+		combined.Partial = combined.Partial || resp.Links.Next != ""
 		combined.Data = append(combined.Data, resp.Data...)
 		if !paginate && limit > 0 && len(combined.Data) >= limit {
+			combined.Partial = combined.Partial || len(combined.Data) > limit || i+1 < len(actions)
 			combined.Data = combined.Data[:limit]
 			break
 		}
@@ -449,6 +456,9 @@ func aggregateXcodeCloudIssuesFromRun(ctx context.Context, d *shared.Deps, clien
 		}
 	}
 
+	if combined.Partial {
+		warnPartialRunList(d)
+	}
 	return combined, nil
 }
 
@@ -465,7 +475,7 @@ func aggregateXcodeCloudTestResultsFromRun(ctx context.Context, d *shared.Deps, 
 
 	combined := &asc.CiTestResultsResponse{Data: make([]asc.CiTestResultResource, 0)}
 	remaining := limit
-	for _, actionID := range testActionIDs {
+	for i, actionID := range testActionIDs {
 		pageLimit := remaining
 		if paginate {
 			pageLimit = 200
@@ -484,8 +494,10 @@ func aggregateXcodeCloudTestResultsFromRun(ctx context.Context, d *shared.Deps, 
 			resp = allPages.(*asc.CiTestResultsResponse)
 		}
 
+		combined.Partial = combined.Partial || resp.Links.Next != ""
 		combined.Data = append(combined.Data, resp.Data...)
 		if !paginate && limit > 0 && len(combined.Data) >= limit {
+			combined.Partial = combined.Partial || len(combined.Data) > limit || i+1 < len(testActionIDs)
 			combined.Data = combined.Data[:limit]
 			break
 		}
@@ -494,6 +506,9 @@ func aggregateXcodeCloudTestResultsFromRun(ctx context.Context, d *shared.Deps, 
 		}
 	}
 
+	if combined.Partial {
+		warnPartialRunList(d)
+	}
 	return combined, nil
 }
 
@@ -505,7 +520,7 @@ func aggregateXcodeCloudArtifactsFromRun(ctx context.Context, d *shared.Deps, cl
 
 	combined := &asc.CiArtifactsResponse{Data: make([]asc.CiArtifactResource, 0)}
 	remaining := limit
-	for _, action := range actions {
+	for i, action := range actions {
 		actionID := strings.TrimSpace(action.ID)
 		if actionID == "" {
 			continue
@@ -529,8 +544,10 @@ func aggregateXcodeCloudArtifactsFromRun(ctx context.Context, d *shared.Deps, cl
 			resp = allPages.(*asc.CiArtifactsResponse)
 		}
 
+		combined.Partial = combined.Partial || resp.Links.Next != ""
 		combined.Data = append(combined.Data, resp.Data...)
 		if !paginate && limit > 0 && len(combined.Data) >= limit {
+			combined.Partial = combined.Partial || len(combined.Data) > limit || i+1 < len(actions)
 			combined.Data = combined.Data[:limit]
 			break
 		}
@@ -539,5 +556,8 @@ func aggregateXcodeCloudArtifactsFromRun(ctx context.Context, d *shared.Deps, cl
 		}
 	}
 
+	if combined.Partial {
+		warnPartialRunList(d)
+	}
 	return combined, nil
 }
