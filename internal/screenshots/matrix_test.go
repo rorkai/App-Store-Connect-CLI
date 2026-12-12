@@ -2929,6 +2929,18 @@ func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
 	}
 }
 
+func TestMatrixCancelDuringDiscovery(t *testing.T) {
+	dir := t.TempDir()
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result, err := RunMatrixWithDependencies(ctx, filepath.Join(dir, "matrix.json"), plan, MatrixOptions{}, MatrixDependencies{CheckDevice: func(ctx context.Context, _ MatrixDevice) error { cancel(); return ctx.Err() }})
+	if !errors.Is(err, context.Canceled) || result.Review == nil || result.Review.Canceled != 1 {
+		t.Fatalf("canceled review: %+v %v", result, err)
+	}
+}
+
 func TestRunMatrix_InventoryCancellationMarksAllCellsCanceled(t *testing.T) {
 	tests := []struct {
 		name       string
