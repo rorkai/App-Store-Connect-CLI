@@ -484,7 +484,7 @@ func TestRenderReviewHTMLEscapesManifestAndPaths(t *testing.T) {
 			payload := `"<script>` + marker + `</script>'&+` + "\x00"
 			want := expectation{marker, "&#34;&lt;script&gt;" + marker + "&lt;/script&gt;&#39;&amp;&#43;�", 1}
 			switch field {
-			case "ReviewManifest.ApprovalPath", "ReviewManifest.Entries[0].Key", "ReviewManifest.Entries[0].ApprovalState":
+			case "ReviewManifest.ApprovalPath", "ReviewManifest.Entries[0].Key", "ReviewManifest.Entries[0].ApprovalState", "ReviewManifest.Entries[0].FramedHash":
 				want.count = 0 // JSON manifest metadata.
 			case "ReviewManifest.Entries[0].Status":
 				want.count = 0 // Only recognized status literals are rendered.

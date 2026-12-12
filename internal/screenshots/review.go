@@ -55,6 +55,7 @@ type ReviewEntry struct {
 	Locale            string   `json:"locale,omitempty"`
 	Device            string   `json:"device,omitempty"`
 	FramedPath        string   `json:"framed_path"`
+	FramedHash        string   `json:"framed_sha256,omitempty"`
 	FramedRelative    string   `json:"framed_relative_path"`
 	RawPath           string   `json:"raw_path,omitempty"`
 	RawRelative       string   `json:"raw_relative_path,omitempty"`
@@ -141,7 +142,8 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if !filepath.IsAbs(approvalPath) {
 		approvalPath = filepath.Join(absOutputDir, approvalPath)
 	}
-	approvals, err := loadApprovals(approvalPath)
+	hashes := make(map[string]string)
+	approvals, err := readReviewApprovals(approvalPath, hashes)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +166,7 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if err != nil {
 		return nil, err
 	}
-	entries, err := buildReviewEntries(ctx, absFramedDir, absRawDir, rawAvailable, rawIndex, approvals)
+	entries, err := buildReviewEntries(ctx, absFramedDir, absRawDir, rawAvailable, rawIndex, approvals, hashes)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +245,7 @@ func buildReviewEntries(
 	rawDir string,
 	rawAvailable bool,
 	rawIndex map[string]string,
-	approvals map[string]bool,
+	approvals map[string]bool, hashes map[string]string,
 ) ([]ReviewEntry, error) {
 	framedFiles, err := collectImageFiles(framedDir)
 	if err != nil {
@@ -307,13 +309,17 @@ func buildReviewEntries(
 			}
 		}
 
-		approved := approvals[reviewKey]
+		digest, err := HashFile(ctx, framedPath)
+		if err != nil {
+			return nil, fmt.Errorf("hash framed screenshot: %w", err)
+		}
+		approved := approvals[reviewKey] && (hashes[reviewKey] == "" || hashes[reviewKey] == digest)
 		entry := ReviewEntry{
-			Key:               reviewKey,
-			ScreenshotID:      screenshotID,
-			Locale:            locale,
-			Device:            device,
-			FramedPath:        framedPath,
+			Key:          reviewKey,
+			ScreenshotID: screenshotID,
+			Locale:       locale,
+			Device:       device,
+			FramedPath:   framedPath, FramedHash: digest,
 			FramedRelative:    filepath.ToSlash(relPath),
 			RawPath:           rawPath,
 			RawRelative:       filepath.ToSlash(rawRelative),
@@ -528,6 +534,10 @@ func isImageFile(path string) bool {
 }
 
 func loadApprovals(path string) (map[string]bool, error) {
+	return readReviewApprovals(path, nil)
+}
+
+func readReviewApprovals(path string, hashes map[string]string) (map[string]bool, error) {
 	approvals := make(map[string]bool)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -559,9 +569,15 @@ func loadApprovals(path string) (map[string]bool, error) {
 	}
 
 	var wrapped struct {
-		Approved []string `json:"approved"`
+		Hashes   map[string]string `json:"framed_sha256,omitempty"`
+		Approved []string          `json:"approved"`
 	}
 	if err := json.Unmarshal(data, &wrapped); err == nil {
+		if hashes != nil {
+			for key, hash := range wrapped.Hashes {
+				hashes[key] = hash
+			}
+		}
 		for _, key := range wrapped.Approved {
 			key = strings.TrimSpace(key)
 			if key != "" {
@@ -574,6 +590,49 @@ func loadApprovals(path string) (map[string]bool, error) {
 	return nil, fmt.Errorf("parse approvals file %q: expected map[string]bool, []string, or {\"approved\":[]}", path)
 }
 
+func (entry ReviewEntry) verifyImage(ctx context.Context, expected string) error {
+	if expected == "" {
+		return nil
+	}
+	if entry.FramedHash == expected {
+		digest, err := HashFile(ctx, entry.FramedPath)
+		if err != nil {
+			return err
+		}
+		if digest == expected {
+			return nil
+		}
+	}
+	return fmt.Errorf("screenshot %q changed, regenerate review and approve it again", entry.Key)
+}
+
+func VerifiedReviewApprovals(ctx context.Context, path string, manifest *ReviewManifest) (map[string]bool, error) {
+	hashes := make(map[string]string)
+	keys, err := readReviewApprovals(path, hashes)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	for _, entry := range manifest.Entries {
+		key := strings.TrimSpace(entry.Key)
+		if !keys[key] {
+			continue
+		}
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate approved key %q, regenerate review", key)
+		}
+		seen[key] = true
+		expected := hashes[key]
+		if expected == "" {
+			expected = entry.FramedHash
+		}
+		if err := entry.verifyImage(ctx, expected); err != nil {
+			return nil, err
+		}
+	}
+	return keys, nil
+}
+
 // LoadApprovals reads approved review keys from disk.
 func LoadApprovals(path string) (map[string]bool, error) {
 	return loadApprovals(path)
@@ -581,6 +640,10 @@ func LoadApprovals(path string) (map[string]bool, error) {
 
 // SaveApprovals writes approved keys to disk in a stable JSON format.
 func SaveApprovals(path string, approvals map[string]bool) error {
+	return saveReviewApprovals(path, approvals, nil)
+}
+
+func saveReviewApprovals(path string, approvals map[string]bool, hashes map[string]string) error {
 	keys := make([]string, 0, len(approvals))
 	for key, approved := range approvals {
 		if !approved {
@@ -595,9 +658,10 @@ func SaveApprovals(path string, approvals map[string]bool) error {
 	sort.Strings(keys)
 
 	payload := struct {
-		Approved []string `json:"approved"`
+		Hashes   map[string]string `json:"framed_sha256,omitempty"`
+		Approved []string          `json:"approved"`
 	}{
-		Approved: keys,
+		Approved: keys, Hashes: hashes,
 	}
 
 	data, err := json.MarshalIndent(payload, "", "  ")
