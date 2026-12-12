@@ -220,7 +220,7 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 			name:       "different values are kept",
 			existing:   `{"name":"Local edit"}`,
 			wantErr:    true,
-			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO\nPush local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values.\n",
+			wantStderr: "Error: refusing to overwrite 1 file that differs from App Store Connect: APPINFO\nHint: Push local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values.\n",
 			wantFile:   `{"name":"Local edit"}`,
 		},
 		{
@@ -264,14 +264,25 @@ func TestMetadataPullExistingFiles(t *testing.T) {
 			stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), args...)
 
 			if test.wantErr {
-				if runErr == nil || errors.Is(runErr, flag.ErrHelp) || !shared.IsReportedUsageError(runErr) {
-					t.Fatalf("expected reported usage error without ErrHelp, got %v", runErr)
+				if runErr == nil || errors.Is(runErr, flag.ErrHelp) || !shared.IsValidationError(runErr) || shared.IsReportedUsageError(runErr) {
+					t.Fatalf("expected validation error without ErrHelp or ReportedUsageError, got %v", runErr)
 				}
-				if stdout != "" {
-					t.Fatalf("expected empty stdout, got %q", stdout)
+				if diag, ok := shared.DiagnosticFromError(runErr); !ok || diag.Code != shared.DiagnosticStateNotReady {
+					t.Fatalf("DiagnosticFromError() = (%+v, %v), want %q", diag, ok, shared.DiagnosticStateNotReady)
 				}
-				if want := strings.ReplaceAll(test.wantStderr, "APPINFO", existingPath); stderr != want {
-					t.Fatalf("stderr = %q, want %q", stderr, want)
+				if stdout != "" || stderr != "" {
+					t.Fatalf("expected empty stdout and direct stderr, got stdout=%q stderr=%q", stdout, stderr)
+				}
+				var hinted *shared.HintedError
+				if !errors.As(runErr, &hinted) {
+					t.Fatalf("expected HintedError, got %T (%v)", runErr, runErr)
+				}
+				if gotHint := shared.JSONRecoveryHint(runErr); gotHint != hinted.Hint {
+					t.Fatalf("JSONRecoveryHint() = %q, want %q", gotHint, hinted.Hint)
+				}
+				got := "Error: " + runErr.Error() + "\nHint: " + hinted.Hint + "\n"
+				if want := strings.ReplaceAll(test.wantStderr, "APPINFO", existingPath); got != want {
+					t.Fatalf("formatted error = %q, want %q", got, want)
 				}
 				if _, err := os.Stat(versionPath); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("expected no files written on refusal, stat %s: %v", versionPath, err)

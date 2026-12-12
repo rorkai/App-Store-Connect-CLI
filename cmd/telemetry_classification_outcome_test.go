@@ -493,14 +493,45 @@ func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {
 		gotExit, gotContext := captureOutcomeTelemetry(t)
 
 		stdout, stderr := captureCommandOutput(t, func() {
-			if code := Run([]string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", metaDir}, "7.14.0"); code != ExitUsage {
-				t.Fatalf("exit code = %d, want %d", code, ExitUsage)
+			if code := Run([]string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", metaDir}, "7.14.0"); code != ExitError {
+				t.Fatalf("exit code = %d, want %d", code, ExitError)
 			}
 		})
-		if stdout != "" || !strings.Contains(stderr, "refusing to overwrite") {
+		if stdout != "" || !strings.Contains(stderr, "Error: refusing to overwrite") || !strings.Contains(stderr, "Hint: Push local edits first with `asc metadata push`") {
 			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 		}
-		assertOutcome(t, *gotExit, *gotContext, ExitUsage, telemetry.OutcomeUsageError, shared.DiagnosticStateNotReady, "")
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")
+
+		resetReportFlags(t)
+		jsonStdout, jsonStderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"--error-format", "json", "metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", metaDir}, "7.14.0"); code != ExitError {
+				t.Fatalf("json exit code = %d, want %d", code, ExitError)
+			}
+		})
+		if jsonStdout != "" {
+			t.Fatalf("json stdout = %q, want empty", jsonStdout)
+		}
+		var envelope struct {
+			Error struct {
+				Type     string `json:"type"`
+				ExitCode int    `json:"exit_code"`
+				Message  string `json:"message"`
+				Hint     string `json:"hint"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(jsonStderr), &envelope); err != nil {
+			t.Fatalf("decode json stderr %q: %v", jsonStderr, err)
+		}
+		if envelope.Error.Type != string(shared.DiagnosticStateNotReady) || envelope.Error.ExitCode != ExitError {
+			t.Fatalf("json envelope = %+v, want type=%q exit=%d", envelope.Error, shared.DiagnosticStateNotReady, ExitError)
+		}
+		if !strings.Contains(envelope.Error.Hint, "asc metadata push") || !strings.Contains(envelope.Error.Hint, "--force") {
+			t.Fatalf("json hint = %q, want push and --force guidance", envelope.Error.Hint)
+		}
+		if strings.Contains(jsonStderr, metaDir) {
+			t.Fatalf("json stderr leaked local path %q: %q", metaDir, jsonStderr)
+		}
+		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticStateNotReady, "")
 	})
 }
 

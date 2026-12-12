@@ -149,7 +149,14 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				return shared.WithJSONRecoveryHint(shared.NewValidationReportedError(fmt.Errorf("metadata validate: found %d error(s)", result.ErrorCount)), metadataValidateReportJSONHint)
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(
+						shared.NewValidationReportedError(fmt.Errorf("metadata validate: found %d error(s)", result.ErrorCount)),
+						metadataValidateReportJSONHint,
+					),
+					shared.DiagnosticStateNotReady,
+					"",
+				)
 			}
 			return nil
 		},

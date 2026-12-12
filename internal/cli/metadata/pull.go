@@ -302,7 +302,7 @@ Examples:
 			}
 
 			if !*force {
-				if err := ensureNoExistingPullTargets(d, plans, differingAssets); err != nil {
+				if err := ensureNoExistingPullTargets(plans, differingAssets); err != nil {
 					return err
 				}
 			}
@@ -370,12 +370,14 @@ Examples:
 	}
 }
 
+const metadataPullExistingTargetsHint = "Push local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values."
+
 // ensureNoExistingPullTargets refuses to replace a file whose JSON values
 // differ from what pull would write. A file that already holds the same values
 // is an earlier pull's output, or an edit pushed since, so refreshing it loses
 // nothing; a re-pull into the same --dir then needs no --force. differingAssets
 // are the App Clip and preview files the asset export already refused.
-func ensureNoExistingPullTargets(d *shared.Deps, plans []WritePlan, differingAssets []string) error {
+func ensureNoExistingPullTargets(plans []WritePlan, differingAssets []string) error {
 	var differing []string
 	for _, plan := range plans {
 		info, err := os.Lstat(plan.Path)
@@ -404,13 +406,10 @@ func ensureNoExistingPullTargets(d *shared.Deps, plans []WritePlan, differingAss
 	if len(differing) > 1 {
 		noun = fmt.Sprintf("%d files that differ", len(differing))
 	}
-	message := fmt.Sprintf(
-		"refusing to overwrite %s from App Store Connect: %s\nPush local edits first with `asc metadata push`, or rerun with --force to replace them with the App Store Connect values.",
-		noun, strings.Join(differing, ", "),
-	)
-	fmt.Fprintf(d.IO.ErrOut, "Error: %s\n", message)
+	message := fmt.Sprintf("refusing to overwrite %s from App Store Connect: %s", noun, strings.Join(differing, ", "))
+	refusal := shared.NewValidationError(errors.New(message))
 	return shared.WithDiagnostic(
-		shared.NewReportedUsageError(shared.UsageErrorOther, message),
+		shared.WithJSONRecoveryHint(&shared.HintedError{Err: refusal, Hint: metadataPullExistingTargetsHint}, metadataPullExistingTargetsHint),
 		shared.DiagnosticStateNotReady,
 		"",
 	)

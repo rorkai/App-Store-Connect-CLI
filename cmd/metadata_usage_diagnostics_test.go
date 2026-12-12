@@ -419,7 +419,7 @@ func TestRunMetadataLocalizationAndVersionDiagnosticsJSONAndText(t *testing.T) {
 		}
 		runCase(t,
 			[]string{"metadata", "validate", "--dir", dir},
-			ExitError, "command_failed", "",
+			ExitError, "state_not_ready", "",
 			"", "stdout",
 		)
 	})
