@@ -267,10 +267,13 @@ func SetOrderedAppScreenshots(ctx context.Context, client *asc.Client, setID str
 	if client == nil {
 		return fmt.Errorf("client is required")
 	}
-	_, unlock, err := lockScreenshotResumeScope(ctx, client, setID, "", append([]string{}, orderedIDs...))
+	scope, unlock, err := lockScreenshotResumeScope(ctx, client, setID, "", append([]string{}, orderedIDs...))
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	if scope != nil && sameAssetIDOrder(scope.verifiedOrder, orderedIDs) {
+		return nil
+	}
 	return client.UpdateAppScreenshotSetAppScreenshotsRelationship(ctx, setID, normalizeAssetIDs(orderedIDs))
 }
