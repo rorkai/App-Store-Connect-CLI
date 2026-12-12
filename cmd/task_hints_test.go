@@ -86,10 +86,12 @@ func TestRun_UnknownChildAppendsCuratedTaskHints(t *testing.T) {
 func TestUnknownChildTaskHintsCoverTheDocumentedGroups(t *testing.T) {
 	wantGroups := []string{
 		"asc apps",
+		"asc apps info",
 		"asc auth",
 		"asc builds",
 		"asc iap",
 		"asc localizations",
+		"asc pricing",
 		"asc pricing schedule",
 		"asc review",
 		"asc screenshots",

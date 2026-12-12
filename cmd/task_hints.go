@@ -38,6 +38,12 @@ var unknownChildTaskHints = map[string][]taskHint{
 		{task: "view one app", command: "asc apps view --id APP_ID"},
 		{task: "view app metadata", command: "asc apps info view --app APP_ID"},
 	},
+	"asc apps info": {
+		{task: "view app metadata", command: "asc apps info view --app APP_ID"},
+		{task: "list app infos", command: "asc apps info list --app APP_ID"},
+		{task: "edit version metadata", command: "asc apps info edit --app APP_ID --locale LOCALE --description DESCRIPTION"},
+		{task: "view categories", command: "asc apps info relationships view --app APP_ID"},
+	},
 	"asc auth": {
 		{task: "check credentials", command: "asc auth status"},
 		{task: "diagnose problems", command: "asc auth doctor"},
@@ -66,6 +72,12 @@ var unknownChildTaskHints = map[string][]taskHint{
 		{task: "view a localization", command: "asc localizations view --id LOCALIZATION_ID"},
 		{task: "update a localization", command: "asc localizations update --version VERSION_ID --locale LOCALE --description DESCRIPTION"},
 		{task: "list screenshot sets", command: "asc localizations screenshot-sets list --localization-id LOCALIZATION_ID"},
+	},
+	"asc pricing": {
+		{task: "view current price", command: "asc pricing current --app APP_ID"},
+		{task: "view price schedule", command: "asc pricing schedule view --app APP_ID"},
+		{task: "view availability", command: "asc pricing availability view --app APP_ID"},
+		{task: "list territories", command: "asc pricing territories list"},
 	},
 	"asc pricing schedule": {
 		{task: "view price schedule", command: "asc pricing schedule view --app APP_ID"},
