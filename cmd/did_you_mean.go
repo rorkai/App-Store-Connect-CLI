@@ -174,6 +174,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc builds test-notes create --build-id BUILD_ID --locale LOCALE --whats-new TEXT",
 		},
 	},
+	"asc bundle-ids profiles": {
+		"view": {"asc bundle-ids profiles list --id BUNDLE_ID", "asc profiles view --id PROFILE_ID"},
+	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
 		"images": {

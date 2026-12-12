@@ -1107,6 +1107,8 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
 	switch {
+	case commandName == "asc profiles list" && flagName == "bundle-id":
+		return "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	case commandName == "asc builds wait" && flagName == "include":
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
 	case commandName == "asc testflight review view" && flagName == "build-id":
