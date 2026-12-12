@@ -299,12 +299,48 @@ type CiWorkflowResource struct {
 	ID            string                   `json:"id"`
 	Attributes    CiWorkflowAttributes     `json:"attributes"`
 	Relationships *CiWorkflowRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage          `json:"links,omitempty"`
+	api           apiAttributes
+}
+
+// CiWorkflowAttributes is generated. Keep the original attributes on the
+// resource so nested false, zero and null values survive JSON output.
+func (r *CiWorkflowResource) UnmarshalJSON(data []byte) error {
+	type alias CiWorkflowResource
+	var decoded struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Attributes != nil {
+		if err := unmarshalAPIAttributes(decoded.Attributes, &decoded.alias.Attributes, &decoded.api); err != nil {
+			return err
+		}
+	}
+	*r = CiWorkflowResource(decoded.alias)
+	return nil
+}
+
+func (r CiWorkflowResource) MarshalJSON() ([]byte, error) {
+	type alias CiWorkflowResource
+	attributes, err := r.api.marshal(r.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}{alias(r), attributes})
 }
 
 // CiWorkflowsResponse is the response from CI workflows endpoints.
 type CiWorkflowsResponse struct {
-	Data  []CiWorkflowResource `json:"data"`
-	Links Links                `json:"links"`
+	Data     []CiWorkflowResource `json:"data"`
+	Links    Links                `json:"links"`
+	Included json.RawMessage      `json:"included,omitempty"`
+	Meta     json.RawMessage      `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -319,8 +355,9 @@ func (r *CiWorkflowsResponse) GetData() any {
 
 // CiWorkflowResponse is the response from CI workflow detail endpoints.
 type CiWorkflowResponse struct {
-	Data  CiWorkflowResource `json:"data"`
-	Links Links              `json:"links"`
+	Data     CiWorkflowResource `json:"data"`
+	Links    Links              `json:"links"`
+	Included json.RawMessage    `json:"included,omitempty"`
 }
 
 type ciProductsQuery struct {

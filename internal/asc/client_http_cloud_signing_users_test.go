@@ -98,12 +98,17 @@ func TestGetCiProduct(t *testing.T) {
 }
 
 func TestGetCiWorkflow(t *testing.T) {
-	response := jsonResponse(http.StatusOK, `{
+	const body = `{
+		"links": {"self": "https://api.appstoreconnect.apple.com/v1/ciWorkflows/wf-1"},
 		"data": {
 			"type": "ciWorkflows",
 			"id": "wf-1",
+			"links": {"self": "https://api.appstoreconnect.apple.com/v1/ciWorkflows/wf-1"},
 			"attributes": {
+				"isLockedForEditing": false,
+				"description": null,
 				"branchStartCondition": {
+					"source": {"isAllMatch": false},
 					"filesAndFoldersRule": {
 						"mode": "START_IF_ANY_FILE_MATCHES",
 						"matchers": [{"directory": "Sources", "fileExtension": "swift", "fileName": "App.swift"}]
@@ -138,7 +143,7 @@ func TestGetCiWorkflow(t *testing.T) {
 				}
 			}
 		}
-	}`)
+	}`
 	client := newTestClient(t, func(req *http.Request) {
 		if req.Method != http.MethodGet {
 			t.Fatalf("expected GET, got %s", req.Method)
@@ -147,7 +152,7 @@ func TestGetCiWorkflow(t *testing.T) {
 			t.Fatalf("expected path /v1/ciWorkflows/wf-1, got %s", req.URL.Path)
 		}
 		assertAuthorized(t, req)
-	}, response)
+	}, jsonResponse(http.StatusOK, body))
 
 	got, err := client.GetCiWorkflow(context.Background(), "wf-1")
 	if err != nil {
@@ -178,8 +183,8 @@ func TestGetCiWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("json.Marshal() error: %v", err)
 	}
-	if strings.Contains(string(encoded), `"data":{"type":"","id":""}`) {
-		t.Fatalf("workflow response invented empty relationship data: %s", encoded)
+	if !jsonEqual(encoded, []byte(body)) {
+		t.Fatalf("workflow response changed: %s", encoded)
 	}
 }
 
