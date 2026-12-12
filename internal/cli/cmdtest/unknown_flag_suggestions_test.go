@@ -33,7 +33,7 @@ func TestUnknownFlagSuggestsTheIntendedFlag(t *testing.T) {
 			name: "builds groups list --app",
 			args: []string{"builds", "groups", "list", "--app", "PRIVATE_VALUE"},
 			want: "Error: unknown flag `--app` for `asc builds groups list`\n" +
-				"Try:\n  --build-id\n" +
+				"List the app's groups with asc testflight groups list --app APP_ID. For one build, use asc builds groups list --build-id BUILD_ID. Find build IDs with asc builds list --app APP_ID.\n" +
 				"For help:\n  asc builds groups list --help\n",
 			deps: true,
 		},
