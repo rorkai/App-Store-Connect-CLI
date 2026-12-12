@@ -457,7 +457,7 @@ func OpenReview(ctx context.Context, req ReviewOpenRequest) (*ReviewOpenResult, 
 }
 
 // ApproveReview writes/updates approval keys for review entries.
-func ApproveReview(ctx context.Context, req ReviewApproveRequest) (*ReviewApproveResult, error) {
+func ApproveReview(ctx context.Context, req ReviewApproveRequest) (_ *ReviewApproveResult, retErr error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -484,6 +484,19 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (*ReviewApprov
 	if err != nil {
 		return nil, err
 	}
+	root, err := rootfs.New(filepath.Dir(approvalPath))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".", 0o755); err != nil {
+		return nil, err
+	}
+	release, err := acquireMatrixReviewLock(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("lock approvals directory: %w", err)
+	}
+	defer func() { retErr = errors.Join(retErr, release()) }()
 	hashes := make(map[string]string)
 	approvals, err := readReviewApprovals(approvalPath, hashes)
 	if err != nil {
