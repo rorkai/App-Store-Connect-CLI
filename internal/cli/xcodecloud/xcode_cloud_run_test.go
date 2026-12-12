@@ -95,3 +95,46 @@ func TestXcodeCloudRunRecoversWithoutRetriggering(t *testing.T) {
 		})
 	}
 }
+
+func TestXcodeCloudRunConflictRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		flag, id, lookup, code string
+	}{
+		{"--git-reference-id", "ref-1", "scm git-references view --id", "ENTITY_ERROR.ATTRIBUTE.INVALID"},
+		{"--pull-request-id", "pr-1", "scm pull-requests view --id", "STATE_ERROR"},
+		{"--source-run-id", "run-1", "status --run-id", "STATE_ERROR"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			args := []string{tc.flag, tc.id}
+			if tc.flag == "--source-run-id" {
+				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1", "fields[ciBuildRuns]=workflow", "include=workflow"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"run-1","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}}}}}`))
+			} else {
+				args = append(args, "--workflow-id", "wf-1")
+			}
+			reg.Register(asctest.POST("/v1/ciBuildRuns"), asctest.JSON(http.StatusConflict,
+				`{"errors":[{"status":"409","code":"`+tc.code+`","title":"Conflict","detail":"Rejected example source"}]}`))
+			client := newDoctorLogTestClient(t, reg)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			cmd := newXcodeCloudRunCommand(d)
+			if err := cmd.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Run(context.Background())
+			if !errors.Is(err, asc.ErrConflict) || !strings.Contains(err.Error(), "Rejected example source") {
+				t.Fatalf("lost conflict detail: %v", err)
+			}
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !ok || !strings.Contains(hinted.Hint, "workflows view --id wf-1") || !strings.Contains(hinted.Hint, tc.lookup+" "+tc.id) {
+				t.Fatalf("missing workflow or source lookup: %+v", hinted)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, tc.lookup) || !strings.Contains(hint, "workflows view --id WORKFLOW_ID") ||
+				strings.Contains(hint, tc.id) || strings.Contains(hint, "wf-1") || strings.Contains(hint, "Rejected example source") {
+				t.Fatalf("JSON hint = %q", hint)
+			}
+		})
+	}
+}

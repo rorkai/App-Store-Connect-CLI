@@ -296,7 +296,11 @@ Examples:
 			resp, err := client.CreateCiBuildRun(triggerCtx, req)
 			if err != nil {
 				if !dispatched || triggerRejected(err) {
-					return fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
+					err = fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
+					if dispatched {
+						return triggerConflictRecovery(err, resolvedWorkflowID, relationships)
+					}
+					return err
 				}
 				return buildRunRecovery(fmt.Errorf("xcode-cloud run: trigger outcome unknown: %w", err), resolvedWorkflowID, "")
 			}
