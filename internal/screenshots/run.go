@@ -118,6 +118,12 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 		Steps:     make([]RunStepResult, 0, len(plan.Steps)),
 	}
 	terminateRunningProcess := plan.App.terminateRunningProcess
+	for _, arg := range plan.App.LaunchArguments {
+		if isLocaleLaunchArgument(arg) {
+			terminateRunningProcess = true
+			break
+		}
+	}
 
 	if location := plan.Defaults.Location; location != nil {
 		coordinate := formatFloat(*location.Latitude) + "," + formatFloat(*location.Longitude)
@@ -522,4 +528,9 @@ func floatValue(value *float64) float64 {
 		return 0
 	}
 	return *value
+}
+
+func isLocaleLaunchArgument(arg string) bool {
+	name, _, _ := strings.Cut(arg, "=")
+	return name == "-AppleLocale" || name == "-AppleLanguages"
 }
