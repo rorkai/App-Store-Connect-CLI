@@ -26,6 +26,7 @@ func TestCustomPageScreenshotPlan(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, layout, state, wantError                                                                                string
+		wantDiagnostic                                                                                                shared.DiagnosticCode
 		wrongOwner, ambiguous, missingLocale, symlink, foreignNext, pagedVersions, duplicate, alias, table, phoneOnly bool
 	}{
 		{name: "locale-first", layout: "locale", state: "PREPARE_FOR_SUBMISSION"},
@@ -38,9 +39,9 @@ func TestCustomPageScreenshotPlan(t *testing.T) {
 		{name: "foreign continuation", foreignNext: true, wantError: "pagination"},
 		{name: "duplicate content", layout: "locale", state: "PREPARE_FOR_SUBMISSION", duplicate: true, wantError: "decoded pixels identical"},
 		{name: "duplicate locale aliases", layout: "locale", state: "PREPARE_FOR_SUBMISSION", alias: true, wantError: "duplicate locale"},
-		{name: "wrong app before local path", wrongOwner: true, wantError: "does not belong to app"},
-		{name: "ambiguous draft before local path", state: "PREPARE_FOR_SUBMISSION", ambiguous: true, wantError: "exactly one editable custom page version"},
-		{name: "approved before local path", state: "APPROVED", wantError: "exactly one editable custom page version"},
+		{name: "wrong app before local path", wrongOwner: true, wantError: "does not belong to app", wantDiagnostic: shared.DiagnosticResourceNotFound},
+		{name: "ambiguous draft before local path", state: "PREPARE_FOR_SUBMISSION", ambiguous: true, wantError: "exactly one editable custom page version", wantDiagnostic: shared.DiagnosticResourceConflict},
+		{name: "approved before local path", state: "APPROVED", wantError: "exactly one editable custom page version", wantDiagnostic: shared.DiagnosticResourceConflict},
 		{name: "symlink", layout: "locale", state: "PREPARE_FOR_SUBMISSION", symlink: true, wantError: "symlink"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -150,6 +151,17 @@ func TestCustomPageScreenshotPlan(t *testing.T) {
 			if tc.wantError != "" {
 				if err == nil || !strings.Contains(err.Error()+stderr.String(), tc.wantError) {
 					t.Fatalf("error=%v stderr=%s, want=%q", err, stderr.String(), tc.wantError)
+				}
+				if tc.wantDiagnostic != "" {
+					diag, ok := shared.DiagnosticFromError(err)
+					hint := shared.JSONRecoveryHint(err)
+					lookup := "asc product-pages custom-pages versions list --custom-page-id"
+					if tc.wrongOwner {
+						lookup = "asc product-pages custom-pages list --app"
+					}
+					if !ok || diag.Code != tc.wantDiagnostic || diag.Parameter != "--custom-page-id" || !strings.Contains(hint, lookup) || strings.Contains(hint, "page-1") {
+						t.Errorf("diagnostic=%+v hint=%q, want %s with a safe lookup", diag, hint, tc.wantDiagnostic)
+					}
 				}
 				return
 			}
