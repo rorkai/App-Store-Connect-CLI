@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +14,45 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 )
+
+func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
+	for _, tc := range []struct {
+		scope, flags, path, lookup string
+	}{
+		{"version", "--version version-1 --description Example", "/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "asc localizations list --version"},
+		{"app-info", "--type app-info --app 100000001 --app-info info-1 --subtitle Example", "/v1/appInfos/info-1/appInfoLocalizations", "asc localizations list --app"},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/appInfos/info-1":
+					fmt.Fprint(w, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`)
+				case "GET " + tc.path:
+					fmt.Fprint(w, `{"data":[],"links":{}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			useOutcomeTestClient(t, server.URL)
+			exit, event := captureOutcomeTelemetry(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				Run(strings.Fields("--error-format=json localizations update --locale fr-FR "+tc.flags), "test")
+			})
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" || envelope.Error.Type != "resource_not_found" ||
+				!strings.Contains(envelope.Error.Hint, tc.lookup) || strings.Contains(stderr, "fr-FR") {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			assertOutcome(t, *exit, *event, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticResourceNotFound, "--locale")
+		})
+	}
+}
 
 func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 	resetReportFlags(t)
