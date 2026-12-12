@@ -330,6 +330,33 @@ func TestLoadReviewBatchTargetsAcceptsAllSpaceFilename(t *testing.T) {
 	}
 }
 
+func TestRespondBatchRetainsDeadlineAfterPartialSuccess(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("replies.json", []byte(`{"replies":[{"response":"Thanks","reviewIds":["one","two"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	posts := 0
+	client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet {
+			return testJSONResponse(http.StatusOK, `{"data":[{"type":"customerReviews","id":"one"},{"type":"customerReviews","id":"two"}]}`), nil
+		}
+		posts++
+		if posts == 1 {
+			return testJSONResponse(http.StatusCreated, `{"data":{"type":"customerReviewResponses","id":"response-1"}}`), nil
+		}
+		return nil, context.DeadlineExceeded
+	}))
+	d, out, _ := newReviewTestDeps(func() (*asc.Client, error) { return client, nil })
+	err := newReviewsRespondBatchCommand(d).ParseAndRun(t.Context(), []string{"--app", "app-1", "--file", "replies.json", "--confirm", "--output", "json"})
+	var receipt reviewBatchResult
+	if decodeErr := json.Unmarshal(out.Bytes(), &receipt); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if posts != 2 || receipt.Summary.Created != 1 || receipt.Summary.Failed != 1 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("posts %d, summary %+v, error %v, want one success followed by one deadline", posts, receipt.Summary, err)
+	}
+}
+
 func TestFetchReviewBatchReviewInfoRejectsRepeatedPaginationURL(t *testing.T) {
 	requests := 0
 	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
