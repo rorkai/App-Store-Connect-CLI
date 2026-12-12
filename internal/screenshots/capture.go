@@ -36,7 +36,7 @@ func Capture(ctx context.Context, req CaptureRequest) (*CaptureResult, error) {
 
 // CaptureWithProvider runs the given provider (or selects by req.Provider if nil) and validates the output file.
 // Used for testing with a mock provider.
-func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (*CaptureResult, error) {
+func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (res *CaptureResult, retErr error) {
 	req.Provider = strings.TrimSpace(strings.ToLower(req.Provider))
 	req.Name = strings.TrimSpace(req.Name)
 	if err := validateCaptureDestination(req.Name, req.OutputDir); err != nil {
@@ -51,6 +51,13 @@ func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (*
 		req.UDID, err = req.simulatorUDID(ctx)
 		if err != nil {
 			return nil, err
+		}
+		if !req.simulatorResolved {
+			release, lockErr := acquireMatrixSimulatorLock(ctx, req.UDID)
+			if lockErr != nil {
+				return nil, lockErr
+			}
+			defer func() { retErr = errors.Join(retErr, release()) }()
 		}
 		root, err := rootfs.NewExisting(req.OutputDir)
 		if err != nil {

@@ -81,6 +81,13 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 				return nil, err
 			}
 			udid = resolved
+			if rootedOutput == nil {
+				release, lockErr := acquireMatrixSimulatorLock(ctx, udid)
+				if lockErr != nil {
+					return nil, lockErr
+				}
+				defer func() { runErr = errors.Join(runErr, release()) }()
+			}
 			break
 		}
 	}
