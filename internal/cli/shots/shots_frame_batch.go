@@ -143,8 +143,9 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 			if loadErr != nil {
 				return fmt.Errorf("screenshots frame: read resume state: %w", loadErr)
 			}
-			render(&frameResumeStore{state: &state, root: root})
-			return nil
+			store := &frameResumeStore{state: &state, root: root, inputRoot: &inputRoot}
+			render(store)
+			return store.flush()
 		})
 		if err != nil {
 			return err
