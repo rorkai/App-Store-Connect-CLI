@@ -580,6 +580,11 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 		want string
 	}{
 		{
+			name: "territory availability accepts either availability or app IDs",
+			args: []string{"pricing", "availability", "territory-availabilities", "--id", "AVAILABILITY_ID"},
+			want: "  --availability\n  --app\n",
+		},
+		{
 			name: "pricing availability create territories maps to territory",
 			args: []string{"pricing", "availability", "create", "--app", "1234567890", "--territories", "USA"},
 			want: "  --territory\n",
