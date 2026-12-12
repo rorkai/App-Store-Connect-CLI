@@ -1196,3 +1196,63 @@ func TestSubmitResolvedVersionStopsWhenUnresolvedQueryFails(t *testing.T) {
 		t.Fatalf("expected no request after the failed query, got %v", otherRequests)
 	}
 }
+
+func TestSubmitResolvedVersionChecksLostSubmissionBeforeRetry(t *testing.T) {
+	var writes []string
+	var items []string
+	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		const draft = `{"data":{"type":"reviewSubmissions","id":"draft-local","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`
+		if req.Method != http.MethodGet {
+			writes = append(writes, req.Method+" "+req.URL.Path)
+		}
+		switch req.Method + " " + req.URL.Path {
+		case "GET /v1/apps/app-1/reviewSubmissions":
+			return submitJSONResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
+		case "GET /v1/apps/app-1/subscriptionGroups":
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Starter"}}],"links":{"self":"/v1/apps/app-1/subscriptionGroups"}}`)
+		case "GET /v1/subscriptionGroups/group-1/subscriptions":
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptions","id":"sub-1","attributes":{"name":"Monthly","productId":"com.example.monthly","state":"READY_TO_SUBMIT","groupLevel":1}}],"links":{"self":"/v1/subscriptionGroups/group-1/subscriptions"}}`)
+		case "GET /v1/subscriptionGroups/group-1/versions":
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionGroupVersions","id":"gv-1","attributes":{"version":1,"state":"APPROVED"}}],"links":{"self":"/v1/subscriptionGroups/group-1/versions"}}`)
+		case "GET /v1/subscriptions/sub-1/versions":
+			return submitJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionVersions","id":"sv-1","attributes":{"version":1,"state":"PREPARE_FOR_SUBMISSION"}}],"links":{"self":"/v1/subscriptions/sub-1/versions"}}`)
+		case "POST /v1/reviewSubmissions":
+			return submitJSONResponse(http.StatusCreated, draft)
+		case "GET /v1/reviewSubmissions/draft-local":
+			return submitJSONResponse(http.StatusOK, draft)
+		case "GET /v1/reviewSubmissions/draft-local/items":
+			return submitJSONResponse(http.StatusOK, `{"data":[`+strings.Join(items, ",")+`],"links":{"self":"/v1/reviewSubmissions/draft-local/items"}}`)
+		case "POST /v1/reviewSubmissionItems":
+			var payload struct {
+				Data struct{ Relationships json.RawMessage }
+			}
+			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+				return nil, err
+			}
+			item := fmt.Sprintf(`{"type":"reviewSubmissionItems","id":"item-%d","attributes":{"state":"READY_FOR_REVIEW"},"relationships":%s}`, len(items), payload.Data.Relationships)
+			items = append(items, item)
+			return submitJSONResponse(http.StatusCreated, `{"data":`+item+`}`)
+		case "PATCH /v1/reviewSubmissions/draft-local":
+			return submitJSONResponse(http.StatusRequestTimeout, `{"errors":[{"status":"408","code":"REQUEST_TIMEOUT","title":"Request timeout"}]}`)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL)
+		}
+	}))
+	result, err := SubmitResolvedVersionWith(context.Background(), shared.DefaultDeps(), client, SubmitResolvedVersionOptions{
+		AppID: "app-1", VersionID: "version-1", Platform: "IOS", SubscriptionIDs: []string{"sub-1"},
+	})
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusRequestTimeout || len(writes) != 4 || writes[3] != "PATCH /v1/reviewSubmissions/draft-local" {
+		t.Fatalf("expected 408 without rollback or replay, got %v, writes %v", err, writes)
+	}
+	if strings.Contains(strings.Join(result.Messages, " "), "Retry the command") {
+		t.Fatalf("unsafe retry guidance: %v", result.Messages)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, "asc review submissions-get --id draft-local") {
+		t.Fatalf("expected readback guidance for the staged submission, got %#v", hinted)
+	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc review submissions-get --id SUBMISSION_ID") || strings.Contains(hint, "draft-local") {
+		t.Fatalf("expected a redacted readback command, got %q", hint)
+	}
+}
