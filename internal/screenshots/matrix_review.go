@@ -890,19 +890,20 @@ func renderMatrixReviewHTML(manifest MatrixReviewManifest) string {
 
 func matrixReviewCellOutput(cell MatrixCellResult) asc.MatrixCellResult {
 	output := asc.MatrixCellResult{
-		ID:           cell.ID,
-		Device:       cell.Device,
-		Locale:       cell.Locale,
-		Appearance:   cell.Appearance,
-		Content:      cell.Content,
-		Status:       cell.Status,
-		Attempts:     cell.Attempts,
-		DurationMS:   cell.DurationMS,
-		Location:     cell.Location,
-		RawPaths:     append([]string(nil), cell.RawPaths...),
-		FramedPaths:  append([]string(nil), cell.FramedPaths...),
-		FailureStage: "",
-		FailureCode:  "",
+		ID:                  cell.ID,
+		Device:              cell.Device,
+		Locale:              cell.Locale,
+		Appearance:          cell.Appearance,
+		Content:             cell.Content,
+		Status:              cell.Status,
+		Attempts:            cell.Attempts,
+		DurationMS:          cell.DurationMS,
+		SimulatorLockWaitMS: cell.SimulatorLockWaitMS,
+		Location:            cell.Location,
+		RawPaths:            append([]string(nil), cell.RawPaths...),
+		FramedPaths:         append([]string(nil), cell.FramedPaths...),
+		FailureStage:        "",
+		FailureCode:         "",
 	}
 	output.FailureEvidence = append([]asc.ScreenshotFailureEvidence(nil), cell.FailureEvidence...)
 	for i := range output.FailureEvidence {

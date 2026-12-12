@@ -622,8 +622,10 @@ func executeMatrixCell(ctx context.Context, cell MatrixCell, base *Plan, matrixP
 	return runMatrixCellAfterLock(ctx, cell, base, matrixPlan, maxAttempts, backoff, deps, outputRoots, guard, started, release, lockErr)
 }
 
-func runMatrixCellAfterLock(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard, started time.Time, release func() error, lockErr error) MatrixCellResult {
-	result := newMatrixCellResult(cell)
+func runMatrixCellAfterLock(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard, started time.Time, release func() error, lockErr error) (result MatrixCellResult) {
+	wait := time.Since(started).Milliseconds()
+	defer func() { result.SimulatorLockWaitMS = wait }()
+	result = newMatrixCellResult(cell)
 	result.Status = MatrixCellFailed
 	if lockErr != nil {
 		if isMatrixContextTermination(lockErr) {

@@ -42,21 +42,22 @@ func matrixResultOutput(result *screenshots.MatrixResult) *asc.MatrixResult {
 
 func matrixCellOutput(cell screenshots.MatrixCellResult) asc.MatrixCellResult {
 	output := asc.MatrixCellResult{
-		ID:           cell.ID,
-		Device:       cell.Device,
-		Locale:       cell.Locale,
-		Appearance:   cell.Appearance,
-		Content:      cell.Content,
-		Status:       cell.Status,
-		Attempts:     cell.Attempts,
-		DurationMS:   cell.DurationMS,
-		Location:     cell.Location,
-		RawPaths:     append([]string(nil), cell.RawPaths...),
-		FramedPaths:  append([]string(nil), cell.FramedPaths...),
-		Screenshots:  make([]asc.MatrixScreenshotResult, len(cell.Screenshots)),
-		Steps:        make([]asc.MatrixStepResult, len(cell.Steps)),
-		FailureStage: cell.FailureStage,
-		FailureCode:  cell.FailureCode,
+		ID:                  cell.ID,
+		Device:              cell.Device,
+		Locale:              cell.Locale,
+		Appearance:          cell.Appearance,
+		Content:             cell.Content,
+		Status:              cell.Status,
+		Attempts:            cell.Attempts,
+		DurationMS:          cell.DurationMS,
+		SimulatorLockWaitMS: cell.SimulatorLockWaitMS,
+		Location:            cell.Location,
+		RawPaths:            append([]string(nil), cell.RawPaths...),
+		FramedPaths:         append([]string(nil), cell.FramedPaths...),
+		Screenshots:         make([]asc.MatrixScreenshotResult, len(cell.Screenshots)),
+		Steps:               make([]asc.MatrixStepResult, len(cell.Steps)),
+		FailureStage:        cell.FailureStage,
+		FailureCode:         cell.FailureCode,
 	}
 	output.FailureEvidence = append([]asc.ScreenshotFailureEvidence(nil), cell.FailureEvidence...)
 	for i, screenshot := range cell.Screenshots {
