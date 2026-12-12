@@ -351,6 +351,37 @@ func JSONBearerTokenRecoveryHint(err error) string {
 	return ""
 }
 
+func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
+	const appLookup = "Read the bundle ID without app in --include or --fields and omit --app-fields. Use its attributes.identifier with asc apps list --bundle-id IDENTIFIER."
+	if path == "asc bundle-ids app view" && apiErr.HTTPStatusCode() == http.StatusNotFound &&
+		strings.Contains(apiErr.Detail, "The relationship 'app' does not exist on resource 'bundleIds'") {
+		return "Run asc bundle-ids view --id BUNDLE_ID, then use data.attributes.identifier with asc apps list --bundle-id IDENTIFIER."
+	}
+	if apiErr.HTTPStatusCode() != http.StatusBadRequest {
+		return ""
+	}
+	entries := apiErr.Entries
+	if len(entries) == 0 {
+		entries = []asc.APIErrorEntry{{Code: apiErr.Code, Detail: apiErr.Detail}}
+	}
+	for _, entry := range entries {
+		if entry.Code != "PARAMETER_ERROR.INVALID" {
+			continue
+		}
+		switch path {
+		case "asc bundle-ids list":
+			if strings.Contains(entry.Detail, "'app' does not exist") {
+				return appLookup
+			}
+		case "asc apps", "asc apps list", "asc apps view", "asc apps info list", "asc apps info view", "asc localizations list", "asc xcode-cloud products list":
+			if strings.Contains(entry.Detail, "'kidsAgeBand' is not a valid field name") {
+				return "Remove kidsAgeBand from the app info fields. Read it with asc age-rating view --app-info-id ID."
+			}
+		}
+	}
+	return ""
+}
+
 func JSONRecoveryHint(path string, err error) string {
 	if hint := JSONBearerTokenRecoveryHint(err); hint != "" {
 		return hint
@@ -371,6 +402,9 @@ func JSONRecoveryHint(path string, err error) string {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok || apiErr == nil {
 		return ""
+	}
+	if hint := rejectedReadSelectorHint(path, apiErr); hint != "" {
+		return hint
 	}
 	switch status := apiErr.HTTPStatusCode(); {
 	case status == http.StatusUnauthorized:
@@ -398,6 +432,11 @@ func FormatStderr(err error) string {
 // gets that command's conflictNextSteps entry.
 func FormatCommandStderr(path string, err error) string {
 	ce := Classify(err)
+	if ce.Hint == "" && strings.HasPrefix(path, "asc bundle-ids ") {
+		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+			ce.Hint = rejectedReadSelectorHint(path, apiErr)
+		}
+	}
 	if ce.Hint == "" && errors.Is(err, asc.ErrConflict) {
 		ce.Hint = conflictNextStep(path, err)
 	}
