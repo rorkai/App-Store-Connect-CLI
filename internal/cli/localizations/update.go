@@ -636,7 +636,7 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		}
 		if localizationID == "" {
 			err := fmt.Errorf("localizations update: no existing localization found for locale %q", p.locale)
-			return missingUpdateLocale(err, "asc localizations list --version VERSION_ID")
+			return missingUpdateLocale(err, "asc localizations list --version VERSION_ID --app APP_ID")
 		}
 	} else if err := verifyVersionLocalizationOwner(requestCtx, d, client, p.appID, localizationID); err != nil {
 		return fmt.Errorf("localizations update: %w", err)

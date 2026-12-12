@@ -19,8 +19,8 @@ func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
 	for _, tc := range []struct {
 		scope, flags, path, lookup string
 	}{
-		{"version", "--version version-1 --description Example", "/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "asc localizations list --version"},
-		{"app-info", "--type app-info --app 100000001 --app-info info-1 --subtitle Example", "/v1/appInfos/info-1/appInfoLocalizations", "asc localizations list --app"},
+		{"version", "--version version-1 --description Example", "/v1/appStoreVersions/version-1/appStoreVersionLocalizations", "asc localizations list --version VERSION_ID --app APP_ID"},
+		{"app-info", "--type app-info --app 123 --app-info info-1 --subtitle Example", "/v1/appInfos/info-1/appInfoLocalizations", "asc localizations list --app APP_ID --type app-info --app-info APP_INFO_ID"},
 	} {
 		t.Run(tc.scope, func(t *testing.T) {
 			resetReportFlags(t)
@@ -30,7 +30,7 @@ func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				switch req.Method + " " + req.URL.Path {
 				case "GET /v1/appInfos/info-1":
-					fmt.Fprint(w, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"100000001"}}}}}`)
+					fmt.Fprint(w, `{"data":{"type":"appInfos","id":"info-1","relationships":{"app":{"data":{"type":"apps","id":"123"}}}}}`)
 				case "GET " + tc.path:
 					fmt.Fprint(w, `{"data":[],"links":{}}`)
 				default:
