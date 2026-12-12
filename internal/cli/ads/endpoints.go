@@ -684,11 +684,31 @@ func readBody(d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValu
 	if spec.BodyKind == appleads.BodyArray {
 		kind = shared.JSONPayloadArray
 	}
-	payload, err := d.ReadJSONFilePayloadKind(fileValue, kind)
+	payload, err := readAdsPayload(d, fileValue, kind)
 	if err != nil {
 		return nil, fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
 	}
 	return payload, nil
+}
+
+func readAdsPayload(d *shared.Deps, path string, kind shared.JSONPayloadKind) (json.RawMessage, error) {
+	payload, err := d.ReadJSONFilePayloadKind(path, kind)
+	if err == nil {
+		return payload, nil
+	}
+	err = shared.ClassifyLocalFileError(err, "--file", shared.DiagnosticFileInvalidFormat)
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	if !ok {
+		return nil, err
+	}
+	hint := "Check the --file path and read permissions."
+	if diagnostic.Code == shared.DiagnosticFileInvalidFormat {
+		hint = "Pass valid JSON with --file or pipe it to --file -."
+		if kind != shared.JSONPayloadAny {
+			hint = fmt.Sprintf("Pass a JSON %s with --file or pipe it to --file -.", kind)
+		}
+	}
+	return nil, shared.WithJSONRecoveryHint(err, hint)
 }
 
 func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, confirmed bool) error {

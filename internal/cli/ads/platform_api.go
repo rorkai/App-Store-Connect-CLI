@@ -90,7 +90,7 @@ Examples:
 			}
 			var payload json.RawMessage
 			if strings.TrimSpace(*file) != "" {
-				payload, err = d.ReadJSONFilePayloadKind(*file, shared.JSONPayloadAny)
+				payload, err = readAdsPayload(d, *file, shared.JSONPayloadAny)
 				if err != nil {
 					return fmt.Errorf("ads api request: %w", err)
 				}
