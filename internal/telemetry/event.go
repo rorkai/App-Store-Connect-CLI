@@ -47,9 +47,10 @@ type Event struct {
 	// APIErrorCode is set from schema v10 on, for a failure App Store Connect
 	// answered with an error code: that code when it has Apple's format, else
 	// "other". Never the message.
-	APIErrorCode     *string `json:"api_error_code,omitempty"`
-	UploadPhase      *string `json:"upload_phase,omitempty"`
-	UploadSizeBucket *string `json:"upload_size_bucket,omitempty"`
+	APIErrorCode      *string `json:"api_error_code,omitempty"`
+	APIErrorAttribute *string `json:"api_error_attribute,omitempty"`
+	UploadPhase       *string `json:"upload_phase,omitempty"`
+	UploadSizeBucket  *string `json:"upload_size_bucket,omitempty"`
 	// FirstRun is set from schema v8 on: true only on the first event of a
 	// new local installation, so new installs can be counted without an ID.
 	FirstRun *bool `json:"first_run,omitempty"`
@@ -94,6 +95,7 @@ const (
 	schemaVersionV8  uint8 = 8
 	schemaVersionV9  uint8 = 9
 	schemaVersionV10 uint8 = 10
+	schemaVersionV11 uint8 = 11
 )
 
 // attemptedChildWords holds every first- and second-level command name in the
@@ -164,8 +166,9 @@ type EventContext struct {
 	// APIErrorCode is the error code App Store Connect sent with the failure.
 	// BuildEventWithContext sends it only with the rejected request and only in
 	// Apple's format.
-	APIErrorCode string
-	VideoUpload  *VideoUploadRecord
+	APIErrorCode    string
+	APIErrorPointer string
+	VideoUpload     *VideoUploadRecord
 }
 
 // processSessionID groups events from one CLI process without linking separate
@@ -199,14 +202,17 @@ func BuildEventWithContext(
 	family := commandFamily(commandPath)
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
 	phase, sizeBucket := eventContext.VideoUpload.fields(commandPath, exitCode)
-	var apiErrorCode *string
+	var apiErrorCode, apiErrorAttribute *string
 	if exitCode != 0 && apiMethod != nil {
 		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
+		if apiErrorCode != nil {
+			apiErrorAttribute = classifyAPIErrorAttribute(*apiMethod, *apiPathTemplate, eventContext.APIErrorPointer)
+		}
 	}
 
 	return Event{
 		EventID:              uuid.NewString(),
-		SchemaVersion:        schemaVersionV10,
+		SchemaVersion:        schemaVersionV11,
 		ASCVersion:           strings.TrimSpace(version),
 		OS:                   runtime.GOOS,
 		Arch:                 runtime.GOARCH,
@@ -232,6 +238,7 @@ func BuildEventWithContext(
 		APIPathTemplate:      apiPathTemplate,
 		APIQueryParams:       apiQueryParams,
 		APIErrorCode:         apiErrorCode,
+		APIErrorAttribute:    apiErrorAttribute,
 		UploadPhase:          phase,
 		UploadSizeBucket:     sizeBucket,
 		FirstRun:             new(bool),
@@ -509,7 +516,11 @@ func (event Event) MarshalJSON() ([]byte, error) {
 			FirstOnVersion:       isTrue(event.FirstOnVersion),
 			FirstTodayForOutcome: isTrue(event.FirstTodayForOutcome),
 		})
-	case schemaVersionV10:
+	case schemaVersionV10, schemaVersionV11:
+		var attribute **string
+		if event.SchemaVersion == schemaVersionV11 {
+			attribute = &event.APIErrorAttribute
+		}
 		return json.Marshal(struct {
 			eventAlias
 			HTTPStatus           *int      `json:"http_status"`
@@ -519,6 +530,7 @@ func (event Event) MarshalJSON() ([]byte, error) {
 			APIPathTemplate      *string   `json:"api_path_template"`
 			APIQueryParams       *[]string `json:"api_query_params"`
 			APIErrorCode         *string   `json:"api_error_code"`
+			APIErrorAttribute    **string  `json:"api_error_attribute,omitempty"`
 			UploadPhase          *string   `json:"upload_phase"`
 			UploadSizeBucket     *string   `json:"upload_size_bucket"`
 			FirstRun             bool      `json:"first_run"`
@@ -534,6 +546,7 @@ func (event Event) MarshalJSON() ([]byte, error) {
 			APIPathTemplate:      event.APIPathTemplate,
 			APIQueryParams:       event.APIQueryParams,
 			APIErrorCode:         event.APIErrorCode,
+			APIErrorAttribute:    attribute,
 			UploadPhase:          event.UploadPhase,
 			UploadSizeBucket:     event.UploadSizeBucket,
 			FirstRun:             isTrue(event.FirstRun),
