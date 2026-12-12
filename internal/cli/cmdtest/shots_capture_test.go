@@ -2,6 +2,8 @@ package cmdtest
 
 import (
 	"encoding/json"
+	"errors"
+	"flag"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -150,5 +152,15 @@ exit 1
 	calls, err := os.ReadFile(callLog)
 	if err != nil || string(calls) != "xcrun simctl list devices --json\n" {
 		t.Fatalf("calls = %q, error = %v; want inventory only before rejection", calls, err)
+	}
+}
+
+func TestShotsCaptureReadinessRequiresAXe(t *testing.T) {
+	root, out, stderr := shotsRootWithDeps(t)
+	if err := root.Parse([]string{"screenshots", "capture", "--provider", "macos", "--bundle-id", "com.example.app", "--name", "home", "--wait-for-label", "Ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Run(t.Context()); !errors.Is(err, flag.ErrHelp) || out.Len() != 0 || !strings.Contains(stderr.String(), "--wait-for-label requires") {
+		t.Fatalf("invalid wait: %v %s", err, stderr)
 	}
 }
