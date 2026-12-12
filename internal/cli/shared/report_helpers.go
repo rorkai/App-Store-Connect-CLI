@@ -71,6 +71,14 @@ func ResolveReportOutputPaths(outputPath, defaultCompressed, decompressedExt str
 	return compressed, compressed + decompressedExt
 }
 
+func WithDownloadTimeoutHint(parent, download context.Context, err error) error {
+	if errors.Is(err, context.DeadlineExceeded) && errors.Is(download.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+		const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the download."
+		return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+	}
+	return err
+}
+
 func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func(context.Context, *asc.Client) (*asc.ReportDownload, error)) (int64, error) {
 	downloadTimeout := d.ResolveTimeout(UploadTimeoutSetting, asc.DefaultUploadTimeout)
 	headerTimeout := d.ResolveTimeout(RequestTimeoutSetting, downloadTimeout)
@@ -82,23 +90,15 @@ func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func
 	requestCtx, cancel := ContextWithTimeoutDuration(ctx, downloadTimeout)
 	defer cancel()
 
-	hintTimeout := func(err error) error {
-		if errors.Is(err, context.DeadlineExceeded) && errors.Is(requestCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-			const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the report download."
-			return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
-		}
-		return err
-	}
-
 	download, err := fetch(requestCtx, client)
 	if err != nil {
-		return 0, hintTimeout(fmt.Errorf("failed to download report: %w", err))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to download report: %w", err))
 	}
 	defer download.Body.Close()
 
 	size, err := d.WriteStreamToFile(path, download.Body)
 	if err != nil {
-		return 0, hintTimeout(fmt.Errorf("failed to write report: %w", err))
+		return 0, WithDownloadTimeoutHint(ctx, requestCtx, fmt.Errorf("failed to write report: %w", err))
 	}
 	return size, nil
 }

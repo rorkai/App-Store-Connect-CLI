@@ -42,7 +42,7 @@ Examples:
   asc performance download --diagnostic-id "SIGNATURE_ID" --output ./diagnostic.json --decompress`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
-		Exec: func(ctx context.Context, args []string) error {
+		Exec: func(ctx context.Context, args []string) (resultErr error) {
 			if err := d.RejectOutputFormatAsPath(*output, "--output-format"); err != nil {
 				return err
 			}
@@ -97,6 +97,9 @@ Examples:
 
 			requestCtx, cancel := d.DownloadTimeout(ctx)
 			defer cancel()
+			defer func() {
+				resultErr = shared.WithDownloadTimeoutHint(ctx, requestCtx, resultErr)
+			}()
 
 			switch {
 			case trimmedDiagnosticID != "":

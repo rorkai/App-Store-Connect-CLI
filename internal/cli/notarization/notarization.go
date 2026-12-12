@@ -1780,7 +1780,7 @@ Examples:
 
 			logJSON, err := client.DownloadNotarizationLog(downloadCtx, resp.Data.Attributes.DeveloperLogURL)
 			if err != nil {
-				return fmt.Errorf("notarization log: %w", err)
+				return shared.WithDownloadTimeoutHint(ctx, downloadCtx, fmt.Errorf("notarization log: %w", err))
 			}
 			if destination == nil {
 				return d.PrintOutput(json.RawMessage(logJSON), "json", *output.Pretty)
