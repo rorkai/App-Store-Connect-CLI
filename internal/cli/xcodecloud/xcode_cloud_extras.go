@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -388,6 +389,15 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 
 	appSelector := d.ResolveAppSelector(*flags.appID)
 	resolvedAppID := appSelector.Value
+	var localProductTypes []string
+	hideProductType := false
+	if next == "" && resolvedAppID != "" && len(productTypes) > 0 {
+		localProductTypes, productTypes = productTypes, nil
+		hideProductType = len(fields) > 0 && !slices.Contains(fields, "productType")
+		if hideProductType {
+			fields = append(fields, "productType")
+		}
+	}
 	buildOptions := func(appID string) []asc.CiProductsOption {
 		opts := []asc.CiProductsOption{
 			asc.WithCiProductsProductTypes(productTypes),
@@ -423,12 +433,20 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 		opts = buildOptions(resolvedAppID)
 	}
 
+	fetch := func(ctx context.Context, options ...asc.CiProductsOption) (*asc.CiProductsResponse, error) {
+		resp, err := client.GetCiProducts(ctx, options...)
+		if err == nil && len(localProductTypes) > 0 {
+			err = resp.FilterAppProduct(localProductTypes, hideProductType)
+		}
+		return resp, err
+	}
+	var resp *asc.CiProductsResponse
 	if *flags.paginate {
 		paginateOpts := append(opts, asc.Limit[asc.CiProductsOption](200))
 		paginatedResp, err := d.PaginateWithSpinner(
 			requestCtx,
 			func(ctx context.Context) (asc.PaginatedResponse, error) {
-				return client.GetCiProducts(ctx, paginateOpts...)
+				return fetch(ctx, paginateOpts...)
 			},
 			func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 				return client.GetCiProducts(ctx, asc.NextURL[asc.CiProductsOption](nextURL))
@@ -438,23 +456,18 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 			return fmt.Errorf("xcode-cloud products: %w", err)
 		}
 
-		resp, ok := paginatedResp.(*asc.CiProductsResponse)
+		var ok bool
+		resp, ok = paginatedResp.(*asc.CiProductsResponse)
 		if !ok {
 			return fmt.Errorf("xcode-cloud products: unexpected response type %T", paginatedResp)
 		}
-		if hydrateBundleIDs {
-			if err := hydrateCiProductBundleIDs(requestCtx, client, resp, include); err != nil {
-				return fmt.Errorf("xcode-cloud products: %w", err)
-			}
+	} else {
+		resp, err = fetch(requestCtx, opts...)
+		if err != nil {
+			return fmt.Errorf("xcode-cloud products: %w", err)
 		}
-
-		return d.PrintOutput(resp, *flags.output, *flags.pretty)
 	}
 
-	resp, err := client.GetCiProducts(requestCtx, opts...)
-	if err != nil {
-		return fmt.Errorf("xcode-cloud products: %w", err)
-	}
 	if hydrateBundleIDs {
 		if err := hydrateCiProductBundleIDs(requestCtx, client, resp, include); err != nil {
 			return fmt.Errorf("xcode-cloud products: %w", err)

@@ -96,7 +96,7 @@ func TestXcodeCloudProductsListQuerySurface(t *testing.T) {
 		if req.URL.Path != "/v1/ciProducts" {
 			t.Errorf("path = %q, want /v1/ciProducts", req.URL.Path)
 		}
-		writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-1"}],"links":{"next":""}}`)
+		writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-1","attributes":{"productType":"APP"}}],"links":{"next":""}}`)
 	})
 
 	stdout, stderr, err := runCiProductsListQuery(
@@ -124,7 +124,6 @@ func TestXcodeCloudProductsListQuerySurface(t *testing.T) {
 	got := captured.requests[0]
 	want := url.Values{
 		"filter[app]":                {"123456789"},
-		"filter[productType]":        {"APP,FRAMEWORK"},
 		"fields[ciProducts]":         {"name,productType,primaryRepositories,app,bundleId"},
 		"fields[apps]":               {"name,bundleId"},
 		"fields[bundleIds]":          {"identifier,platform"},
@@ -254,7 +253,6 @@ func TestXcodeCloudProductsListRejectsQueryFlagsCombinedWithNext(t *testing.T) {
 
 func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testing.T) {
 	firstQuery := url.Values{
-		"filter[app]":                {"123456789"},
 		"filter[productType]":        {"APP"},
 		"fields[ciProducts]":         {"name,primaryRepositories,app"},
 		"fields[apps]":               {"name"},
@@ -264,7 +262,6 @@ func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testi
 	}
 	nextQuery := url.Values{
 		"cursor":                     {"PAGE2"},
-		"filter[app]":                {"123456789"},
 		"filter[productType]":        {"APP"},
 		"fields[ciProducts]":         {"name,primaryRepositories,app"},
 		"fields[apps]":               {"name"},
@@ -298,7 +295,6 @@ func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testi
 		t,
 		captured,
 		"xcode-cloud", "products", "list",
-		"--app", "123456789",
 		"--product-type", "APP",
 		"--fields", "name,primaryRepositories",
 		"--app-fields", "name",

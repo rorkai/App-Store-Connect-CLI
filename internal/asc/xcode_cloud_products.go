@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -116,6 +117,30 @@ type CiProductsResponse struct {
 	Links    Links               `json:"links"`
 	Included json.RawMessage     `json:"included,omitempty"`
 	Meta     json.RawMessage     `json:"meta,omitempty"`
+}
+
+func (r *CiProductsResponse) FilterAppProduct(productTypes []string, hideProductType bool) error {
+	if len(r.Data) > 1 || r.Links.Next != "" {
+		return fmt.Errorf("received multiple products for a single app")
+	}
+	if len(r.Data) == 0 {
+		return nil
+	}
+	product := &r.Data[0]
+	if product.Attributes.ProductType == "" {
+		return fmt.Errorf("cannot filter the selected app because its product is missing productType")
+	}
+	if !slices.Contains(productTypes, product.Attributes.ProductType) {
+		r.Data = r.Data[:0]
+		r.Meta = adjustFilteredPagingMetadata(r.Meta, 0)
+		r.Included = nil
+		return nil
+	}
+	if hideProductType {
+		product.Attributes.ProductType = ""
+		product.attributesPresent = product.Attributes != (CiProductAttributes{})
+	}
+	return nil
 }
 
 // GetLinks returns the links field for pagination.
