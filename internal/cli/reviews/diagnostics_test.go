@@ -157,7 +157,21 @@ func TestReviewSubmitInputFailuresKeepStructuredDiagnostics(t *testing.T) {
 			args:       []string{"--app", "123456789", "--build-id", "BUILD_ID", "--version", "1.2.3", "--version-id", "VERSION_ID"},
 			wantStderr: "Error: --version and --version-id are mutually exclusive\n",
 			wantCode:   shared.DiagnosticConflictingInput,
-			wantParam:  "",
+			wantParam:  "--version-id",
+		},
+		{
+			name:       "conflicting build selectors",
+			args:       []string{"--app", "123456789", "--build-id", "BUILD_ID", "--latest", "--version", "1.2.3"},
+			wantStderr: "Error: --build-id, --build-number, and --latest are mutually exclusive\n",
+			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--latest",
+		},
+		{
+			name:       "replacement in dry run",
+			args:       []string{"--app", "123456789", "--build-id", "BUILD_ID", "--version", "1.2.3", "--dry-run", "--replace-in-review"},
+			wantStderr: "Error: --replace-in-review cannot be combined with --dry-run\n",
+			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--replace-in-review",
 		},
 		{
 			name:       "missing confirm",
