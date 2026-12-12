@@ -1800,6 +1800,24 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--version-localization LOCALIZATION_ID --device-type DEVICE_TYPE", "--app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE"},
 		},
 		{
+			name:    "phased release app",
+			args:    []string{"versions", "phased-release", "--app", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
+		},
+		{
+			name:    "phased release view app",
+			args:    []string{"versions", "phased-release", "view", "--app", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
+		},
+		{
+			name:    "phased release view id",
+			args:    []string{"versions", "phased-release", "view", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
+		},
+		{
 			name: "versions update platform",
 			args: []string{"versions", "update", "--version-id", "VER_1", "--platform", "DO_NOT_PRINT"},
 			want: []string{"--version-id VERSION_ID", "asc versions list --app APP_ID --platform PLATFORM --output json", "omit --platform"},

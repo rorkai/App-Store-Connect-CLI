@@ -1196,6 +1196,9 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return schema.OutputFlagHint
 	case commandName == "asc screenshots upload" && flagName == "set-id":
 		return "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE."
+	case commandName == "asc versions phased-release" && flagName == "app",
+		commandName == "asc versions phased-release view" && (flagName == "app" || flagName == "id"):
+		return "Find the App Store version ID with asc versions list --app APP_ID, then run asc versions phased-release view --version-id VERSION_ID."
 	case commandName == "asc versions update" && flagName == "platform":
 		return "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform."
 	case commandName == "asc apps info edit" && flagName == "privacy-policy-url":
