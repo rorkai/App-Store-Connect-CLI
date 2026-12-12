@@ -187,7 +187,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 			}
 		}
 	}
-	if preflightErr != nil {
+	if isMatrixContextTermination(preflightErr) {
 		markMatrixCellsCanceled(result)
 	} else {
 		for index, cell := range cells {

@@ -180,7 +180,7 @@ func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matri
 			}
 		}
 	}
-	return failures, nil
+	return failures, inventoryErr
 }
 
 func findMatrixSimulatorDevice(devices []matrixSimulatorDevice, udid string) (matrixSimulatorDevice, bool) {
