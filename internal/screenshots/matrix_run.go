@@ -443,33 +443,52 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 		}
 		queues[queue] = append(queues[queue], index)
 	}
-	jobs := make(chan []int)
+	type queue struct {
+		pending []int
+		guard   matrixSimulatorGuard
+	}
+	jobs := make(chan *queue, len(queues))
+	for _, indices := range queues {
+		jobs <- &queue{pending: indices}
+	}
 	var workers sync.WaitGroup
-	workerCount := min(concurrency, len(queues))
-	for worker := 0; worker < workerCount; worker++ {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			for queue := range jobs {
-				guard := &matrixSimulatorGuard{}
-				for _, index := range queue {
-					if ctx.Err() != nil {
-						return
+	for range min(concurrency, len(queues)) {
+		workers.Go(func() {
+			skipped := 0
+			for ctx.Err() == nil {
+				var q *queue
+				select {
+				case q = <-jobs:
+				default:
+					return
+				}
+				for len(q.pending) > 0 && ctx.Err() == nil {
+					index := q.pending[0]
+					cell := cells[index]
+					if len(jobs) == 0 {
+						result.Cells[index] = executeMatrixCell(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard)
+					} else {
+						started := time.Now()
+						release, err := acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(cell.UDID), false)
+						if errors.Is(err, errMatrixLockBusy) {
+							jobs <- q
+							skipped++
+							if skipped >= len(jobs) {
+								if waitContext(ctx, matrixReviewLockPollInterval) != nil {
+									return
+								}
+								skipped = 0
+							}
+							break
+						}
+						result.Cells[index] = runMatrixCellAfterLock(ctx, cell, base, matrixPlan, attempts, backoff, deps, outputRoots, &q.guard, started, release, err)
 					}
-					result.Cells[index] = executeMatrixCell(ctx, cells[index], base, matrixPlan, attempts, backoff, deps, outputRoots, guard)
+					skipped = 0
+					q.pending = q.pending[1:]
 				}
 			}
-		}()
+		})
 	}
-dispatch:
-	for _, queue := range queues {
-		select {
-		case jobs <- queue:
-		case <-ctx.Done():
-			break dispatch
-		}
-	}
-	close(jobs)
 	workers.Wait()
 	if ctx.Err() != nil {
 		canceledCells := false
