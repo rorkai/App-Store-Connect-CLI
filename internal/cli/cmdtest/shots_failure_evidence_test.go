@@ -105,6 +105,9 @@ exit 1
 				writeFile(t, planPath, string(data))
 			}
 			stdout, stderr, code := runWithDeps(t, nil, "screenshots", command, "--plan", planPath, "--output", "json")
+			if strings.Contains(stdout+stderr, "original typing failure") {
+				t.Fatal("child output escaped into the receipt or error")
+			}
 			var receipt struct {
 				FailureEvidence *evidence
 				Steps           []struct{ Error string }
@@ -125,7 +128,7 @@ exit 1
 			}
 			var items []evidence
 			if command == "run" {
-				if !strings.Contains(stderr, "step 2 (type): axe: exit status 7 (output: original typing failure)") || len(receipt.Steps) != 2 || receipt.Steps[1].Error != "axe: exit status 7 (output: original typing failure)" {
+				if !strings.Contains(stderr, "step 2 (type): axe: exit status 7") || len(receipt.Steps) != 2 || receipt.Steps[1].Error != "axe: exit status 7" {
 					t.Fatalf("original failure changed: stdout=%q stderr=%q", stdout, stderr)
 				}
 				if receipt.FailureEvidence != nil {
@@ -162,7 +165,7 @@ exit 1
 				t.Fatalf("evidence=%+v; want %d failed attempts", items, wantCount)
 			}
 			for i, item := range items {
-				wantStepError := "axe: exit status 7 (output: original typing failure)"
+				wantStepError := "axe: exit status 7"
 				if command == "matrix" {
 					wantStepError = "step execution failed"
 				}

@@ -42,8 +42,8 @@ fi
 		outputFailure bool
 		wantError     string
 	}{
-		{"execution", failingSteps, true, false, "step 2 (type): axe: exit status 7 (output: fixture typing failure)"},
-		{"output failure", failingSteps, true, true, "step 2 (type): axe: exit status 7 (output: fixture typing failure)"},
+		{"execution", failingSteps, true, false, "step 2 (type): axe: exit status 7"},
+		{"output failure", failingSteps, true, true, "step 2 (type): axe: exit status 7"},
 		{"validation", `[{"action":"tap","label":"Ready"},{"action":"type"}]`, false, false, "steps[2] type requires text"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -63,6 +63,9 @@ fi
 				"--output-dir", filepath.Join(t.TempDir(), "output"), "--output", "json",
 			}, "1.2.3", d)
 			stdout, stderr := stdoutBuf.String(), stderrBuf.String()
+			if strings.Contains(stdout+stderr, "fixture typing failure") {
+				t.Fatal("child output escaped into the receipt or error")
+			}
 			if code != rootcmd.ExitError || !strings.Contains(stderr, "Error: screenshots run: "+test.wantError) {
 				t.Fatalf("exit = %d, stderr = %q; want failure with %q", code, stderr, test.wantError)
 			}
@@ -88,7 +91,7 @@ fi
 			}
 			if len(result.Steps) != 2 || result.Steps[0].Index != 1 || result.Steps[0].Action != "tap" || result.Steps[0].Status != "ok" ||
 				result.Steps[1].Index != 2 || result.Steps[1].Action != "type" || result.Steps[1].Status != "error" ||
-				result.Steps[1].Error != "axe: exit status 7 (output: fixture typing failure)" {
+				result.Steps[1].Error != "axe: exit status 7" {
 				t.Fatalf("partial receipt steps = %+v, want completed tap and failed type with original cause", result.Steps)
 			}
 		})
