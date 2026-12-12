@@ -33,6 +33,7 @@ func newLocalizationsSupportedLocalesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("supported-locales", flag.ExitOnError)
 
 	versionID := shared.BindResourceIDFlag(fs, "version", "appStoreVersions", "App Store version ID (required)")
+	shared.BindFlagAlias(fs, "version-id", "version")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
