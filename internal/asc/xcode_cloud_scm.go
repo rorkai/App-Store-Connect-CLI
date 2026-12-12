@@ -17,15 +17,49 @@ type ScmProviderType struct {
 
 // ScmProviderResource represents an SCM provider resource.
 type ScmProviderResource struct {
-	Type       ResourceType          `json:"type"`
-	ID         string                `json:"id"`
-	Attributes ScmProviderAttributes `json:"attributes"`
+	Type          ResourceType          `json:"type"`
+	ID            string                `json:"id"`
+	Attributes    ScmProviderAttributes `json:"attributes"`
+	Links         json.RawMessage       `json:"links,omitempty"`
+	Relationships json.RawMessage       `json:"relationships,omitempty"`
+	api           apiAttributes
+}
+
+func (r *ScmProviderResource) UnmarshalJSON(data []byte) error {
+	type alias ScmProviderResource
+	var decoded struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Attributes != nil {
+		if err := unmarshalAPIAttributes(decoded.Attributes, &decoded.alias.Attributes, &decoded.api); err != nil {
+			return err
+		}
+	}
+	*r = ScmProviderResource(decoded.alias)
+	return nil
+}
+
+func (r ScmProviderResource) MarshalJSON() ([]byte, error) {
+	type alias ScmProviderResource
+	attributes, err := r.api.marshal(r.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}{alias(r), attributes})
 }
 
 // ScmProvidersResponse is the response from SCM providers endpoints.
 type ScmProvidersResponse struct {
 	Data  []ScmProviderResource `json:"data"`
 	Links Links                 `json:"links"`
+	Meta  json.RawMessage       `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
