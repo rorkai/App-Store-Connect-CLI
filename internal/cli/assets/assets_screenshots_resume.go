@@ -197,7 +197,10 @@ func screenshotUploadRetryError(d *shared.Deps, result asc.AppScreenshotUploadRe
 		return strings.EqualFold(strings.TrimSpace(asset.State), "FAILED")
 	})
 	hint := "Check the intended target independently. Read failureArtifactPath from stdout and run asc screenshots upload --resume FILE --app APP_ID --version-localization VERSION_LOCALIZATION_ID --device-type DEVICE_TYPE."
-	if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
+	if errors.Is(cause, errSkippedScreenshotMissing) {
+		hint = screenshotSetInspectionRecovery
+		fmt.Fprintln(d.IO.ErrOut, "Hint:", hint)
+	} else if progress.PendingDeletions > 0 || len(progress.CleanupFailures) > 0 || hasFailedAsset || errors.Is(cause, errScreenshotReceiptCannotDelete) {
 		hint = screenshotCleanupJSONHint(replace)
 		fmt.Fprintln(d.IO.ErrOut, "Hint:", screenshotCleanupHint(replace))
 	} else if quotedPath, ok := shared.ShellQuote(result.FailureArtifactPath); ok {
@@ -317,7 +320,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			}
 			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
 			if current < 0 {
-				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(fmt.Errorf("screenshot set changed during --skip-existing preview; inspect it before retrying"), screenshotSetInspectionRecovery)
+				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(errSkippedScreenshotMissing, screenshotSetInspectionRecovery)
 			}
 			if current != position {
 				skippedResults[i].State = "would-reorder"

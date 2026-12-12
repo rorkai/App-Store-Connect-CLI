@@ -1050,7 +1050,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 		t.Fatalf("expected a stale preview error without writes, got %v, patch=%v", err, relationshipPatchCalled)
 	}
 	cfg.DryRun = false
-	if _, err := executeAppScreenshotUpload(t.Context(), cfg, filepath.Join(dir, "stale.json")); err == nil || !strings.Contains(err.Error(), "--skip-existing") || relationshipPatchCalled {
+	if _, err := executeAppScreenshotUpload(t.Context(), cfg, filepath.Join(dir, "stale.json")); err == nil || !strings.Contains(err.Error(), "--skip-existing") || relationshipPatchCalled || !strings.Contains(shared.JSONRecoveryHint(err), "screenshots list") {
 		t.Fatalf("expected a stale order error without writes, got %v, patch=%v", err, relationshipPatchCalled)
 	}
 	missing = false
