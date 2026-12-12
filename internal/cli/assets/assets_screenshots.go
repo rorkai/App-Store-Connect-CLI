@@ -590,6 +590,10 @@ func screenshotVersionLocalizationLocales(localizations []asc.Resource[asc.AppSt
 }
 
 func screenshotUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
+	if parameter == "--device-type" {
+		const hint = "Run asc screenshots sizes --all and pass the matching display type with --device-type."
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message+". "+hint), code, parameter), hint)
+	}
 	return shared.WithDiagnostic(d.UsageError(message), code, parameter)
 }
 
@@ -1146,7 +1150,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	deviceValue := strings.TrimSpace(opts.DeviceType)
 	if deviceValue == "" {
-		return nil, d.RequiredFlag("--device-type")
+		return nil, screenshotUsageError(d, "--device-type is required", shared.DiagnosticRequiredInputMissing, "--device-type")
 	}
 	if opts.SkipExisting && opts.Replace {
 		return nil, mediaUploadModeConflict(d)
