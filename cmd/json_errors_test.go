@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -146,7 +147,7 @@ func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	for _, command := range [][]string{{"analytics", "sales"}, {"finance", "reports"}} {
 		t.Run(strings.Join(command, " "), func(t *testing.T) {
 			d := shared.DefaultDeps()
-			d.Client = func() (*asc.Client, error) {
+			d.ClientWithTimeout = func(time.Duration) (*asc.Client, error) {
 				t.Fatal("missing vendor must be rejected before creating an API client")
 				return nil, nil
 			}
