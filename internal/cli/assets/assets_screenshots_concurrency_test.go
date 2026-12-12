@@ -259,12 +259,15 @@ func TestSettleExistingScreenshotChecksumsRunsConcurrently(t *testing.T) {
 func TestPrepareAppScreenshotUploadCreationConflict(t *testing.T) {
 	const match = `{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}`
 	for _, tc := range []struct {
-		name, sets string
-		recover    bool
+		name, sets, code string
+		wantLists        int
+		recover          bool
 	}{
-		{"concurrent create", match, true},
-		{"no matching device", strings.Replace(match, "APP_IPHONE_65", "APP_IPHONE_67", 1), false},
-		{"ambiguous", match + "," + strings.Replace(match, "set-1", "set-2", 1), false},
+		{"concurrent create", match, "STATE_ERROR", 2, true},
+		{"unrelated conflict", match, "ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_STATE", 1, false},
+		{"no matching device", strings.Replace(match, "APP_IPHONE_65", "APP_IPHONE_67", 1), "STATE_ERROR", 2, false},
+		{"ambiguous", match + "," + strings.Replace(match, "set-1", "set-2", 1), "STATE_ERROR", 2, false},
+		{"wrong resource", strings.Replace(match, "appScreenshotSets", "appScreenshots", 1), "STATE_ERROR", 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var lists, creates, inventories int
@@ -279,7 +282,7 @@ func TestPrepareAppScreenshotUploadCreationConflict(t *testing.T) {
 					writeAssetsTestJSON(w, http.StatusOK, `{"data":[`+tc.sets+`]}`)
 				case "POST /v1/appScreenshotSets":
 					creates++
-					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict"}]}`)
+					writeAssetsTestJSON(w, http.StatusConflict, `{"errors":[{"status":"409","code":"`+tc.code+`","title":"Conflict"}]}`)
 				case "GET /v1/appScreenshotSets/set-1/appScreenshots", "GET /v1/appScreenshotSets/set-1/relationships/appScreenshots":
 					inventories++
 					writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing"}]}`)
@@ -291,7 +294,7 @@ func TestPrepareAppScreenshotUploadCreationConflict(t *testing.T) {
 				Deps: newAssetsUploadTestDeps(), Client: client, LocalizationID: "LOC", DisplayType: "APP_IPHONE_65",
 				Files: []string{"new.png"}, Access: appStoreVersionScreenshotSetAccess,
 			})
-			if creates != 1 || lists != 2 {
+			if creates != 1 || lists != tc.wantLists {
 				t.Fatalf("creation conflict: %d creates, %d lists, err=%v", creates, lists, err)
 			}
 			if tc.recover {
