@@ -349,8 +349,9 @@ func executeAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	uploadCtx, cancel := cfg.UploadContext(withAssetUploadWork(ctx, prepared.Files))
 	defer cancel()
 
-	progress, uploadErr := uploadScreenshotsWithOrderState(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, prepared.Set.ID, prepared.OrderedIDs, prepared.Files, cfg.RootPath, false, true)
-	if uploadErr == nil && cfg.SkipExisting && len(prepared.SkippedResults) > 0 {
+	syncSkipped := cfg.SkipExisting && len(prepared.SkippedResults) > 0
+	progress, uploadErr := uploadScreenshotsWithOrderState(uploadCtx, cfg.Deps.IO.ErrOut, cfg.RequestContext, cfg.Client, prepared.Set.ID, prepared.OrderedIDs, prepared.Files, cfg.RootPath, false, !syncSkipped)
+	if uploadErr == nil && syncSkipped {
 		desiredIDs, err := syncSkippedScreenshotOrder(uploadCtx, cfg.Client, prepared.Set.ID, cfg.Files, prepared.SkippedResults, progress.Results)
 		if err != nil {
 			if len(desiredIDs) > 0 {
