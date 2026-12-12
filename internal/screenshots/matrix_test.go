@@ -2520,6 +2520,26 @@ func TestRunMatrix_CanceledOutputLockMarksCellsCanceled(t *testing.T) {
 	}
 }
 
+func TestMatrixIncompatibleAXe(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ case "$2" in
+ list) echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac`)
+	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ echo 'Failed to load essential private frameworks: SimulatorKit.framework missing' >&2
+ exit 1`)
+	t.Setenv("PATH", dir)
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{MaxAttempts: 3})
+	if err == nil || result.Cells[0].Attempts != 1 || result.Cells[0].FailureCode != "axe_incompatible" {
+		t.Fatalf("failure: %+v %v", result.Cells[0], err)
+	}
+}
+
 func TestRunMatrix_RetriesExecutionButNotValidation(t *testing.T) {
 	dir := t.TempDir()
 	basePath := filepath.Join(dir, "base.json")
