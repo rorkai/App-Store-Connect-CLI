@@ -1111,8 +1111,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, shared.MissingRequiredUsageError("")
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, or --platform")
-		return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization")
+		hint := "With --version-localization, omit --app, --version, --version-id and --platform."
+		if opts.Replace {
+			hint = "With --version-localization and --replace, keep --app and omit --version, --version-id and --platform."
+		}
+		hint += " To select by version instead, replace --version-localization with --app and either --version or --version-id."
+		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticConflictingInput, "--version-localization"), hint)
 	}
 
 	if locID == "" {
