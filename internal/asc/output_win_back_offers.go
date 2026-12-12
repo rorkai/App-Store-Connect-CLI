@@ -6,6 +6,30 @@ import (
 	"strconv"
 )
 
+type WinBackOfferCreatePreview struct {
+	DryRun               bool                            `json:"dryRun"`
+	SubscriptionSelector string                          `json:"subscriptionSelector"`
+	Attributes           WinBackOfferCreateAttributes    `json:"attributes"`
+	Prices               []WinBackOfferPriceInlineCreate `json:"prices"`
+}
+
+func winBackOfferCreatePreviewRows(preview *WinBackOfferCreatePreview) ([]string, [][]string) {
+	headers := []string{"Dry Run", "Subscription", "Offer ID", "Mode", "Start Date", "Territory", "Price Point"}
+	rows := make([][]string, 0, len(preview.Prices))
+	for _, price := range preview.Prices {
+		rel := price.Relationships
+		if rel == nil {
+			continue
+		}
+		point := ""
+		if rel.SubscriptionPricePoint != nil {
+			point = rel.SubscriptionPricePoint.Data.ID
+		}
+		rows = append(rows, []string{strconv.FormatBool(preview.DryRun), preview.SubscriptionSelector, preview.Attributes.OfferID, string(preview.Attributes.OfferMode), preview.Attributes.StartDate, rel.Territory.Data.ID, point})
+	}
+	return headers, rows
+}
+
 func winBackOffersRows(resp *WinBackOffersResponse) ([]string, [][]string) {
 	headers := []string{"ID", "Reference Name", "Offer ID", "Duration", "Mode", "Periods", "Paid Months", "Last Subscribed", "Wait Months", "Start Date", "End Date", "Priority", "Promotion Intent", "Target Plan Type"}
 	rows := make([][]string, 0, len(resp.Data))
