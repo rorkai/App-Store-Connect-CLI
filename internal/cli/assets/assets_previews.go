@@ -2,11 +2,13 @@ package assets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"mime"
+	"net/http"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -265,7 +267,7 @@ Examples:
 				return nil
 			}
 
-			ctx = withPreviewNoWait(ctx, *noWait)
+			ctx = context.WithValue(ctx, previewUploadModeKey{}, previewUploadMode{noWait: *noWait, posterFrame: frameTimeCode != ""})
 			result, err := uploadPreviews(ctx, d, client, locID, previewType, files, *skipExisting, *replace, *dryRun, frameTimeCode)
 			if hasAppPreviewUploadResultOutput(result) {
 				if printErr := d.PrintOutput(&result, *output.Output, *output.Pretty); printErr != nil {
@@ -889,15 +891,11 @@ func ensurePreviewSet(ctx context.Context, client *asc.Client, localizationID, p
 	return created.Data, nil
 }
 
-type previewNoWaitKey struct{}
+type previewUploadModeKey struct{}
 
-func withPreviewNoWait(ctx context.Context, noWait bool) context.Context {
-	return context.WithValue(ctx, previewNoWaitKey{}, noWait)
-}
-
-func previewNoWaitFromContext(ctx context.Context) bool {
-	value, _ := ctx.Value(previewNoWaitKey{}).(bool)
-	return value
+type previewUploadMode struct {
+	noWait      bool
+	posterFrame bool
 }
 
 func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDetail) {
@@ -916,6 +914,33 @@ func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDe
 		}
 	}
 	return "", nil
+}
+
+func canCheckPreviewCommit(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 ||
+			(apiErr.StatusCode == http.StatusConflict && len(apiErr.AllCodes) == 1 && apiErr.AllCodes[0] == "STATE_ERROR")
+	}
+	_, invalidJSON := errors.AsType[*json.SyntaxError](err)
+	_, invalidType := errors.AsType[*json.UnmarshalTypeError](err)
+	return invalidJSON || invalidType || asc.IsResponseBodyReadError(err) || shared.IsTransientMutationError(ctx, err)
+}
+
+func readCommittedPreview(ctx context.Context, client *asc.Client, id, checksum string, commitErr error) *asc.AppPreviewResponse {
+	if ctx.Err() != nil || id == "" || !canCheckPreviewCommit(ctx, commitErr) {
+		return nil
+	}
+	current, err := client.GetAppPreview(ctx, id)
+	if err != nil || current.Data.Type != asc.ResourceTypeAppPreviews || current.Data.ID != id ||
+		!strings.EqualFold(current.Data.Attributes.SourceFileChecksum, checksum) {
+		return nil
+	}
+	state, _ := previewDeliveryState(current.Data.Attributes)
+	switch state {
+	case "UPLOAD_COMPLETE", "PROCESSING", "COMPLETE":
+		return current
+	}
+	return nil
 }
 
 func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath string) (asc.AssetUploadResultItem, error) {
@@ -965,15 +990,22 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, asc.WithUploadPhase(asc.UploadPhaseTransfer, fmt.Errorf("transfer preview %s: %w", created.Data.ID, err))
 	}
 
-	updated, err := client.UpdateAppPreview(ctx, created.Data.ID, true, checksum.Hash)
-	if err != nil {
-		return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("commit preview %s: %w", created.Data.ID, err))
+	updated, commitErr := client.UpdateAppPreview(ctx, created.Data.ID, true, checksum.Hash)
+	if commitErr != nil {
+		updated = readCommittedPreview(ctx, client, created.Data.ID, checksum.Hash, commitErr)
+		if updated == nil {
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("commit preview %s: %w", created.Data.ID, commitErr))
+		}
 	}
 	state, stateErrs := previewDeliveryState(updated.Data.Attributes)
 	if state != "" {
 		result.State = state
 	}
-	if previewNoWaitFromContext(ctx) {
+	if commitErr != nil && state == "COMPLETE" {
+		return result, nil
+	}
+	mode, _ := ctx.Value(previewUploadModeKey{}).(previewUploadMode)
+	if mode.noWait {
 		if state == "" {
 			fetched, err := client.GetAppPreview(ctx, created.Data.ID)
 			if err != nil {
@@ -996,7 +1028,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, nil
 	}
 
-	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID)
+	checkVideoFailure := commitErr != nil && !mode.posterFrame
+	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID, checkVideoFailure)
 	if waitedState != "" {
 		result.State = waitedState
 	}
@@ -1422,13 +1455,18 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 	return filtered, skipped, nil
 }
 
-func waitForPreviewDelivery(ctx context.Context, client *asc.Client, previewID string) (string, error) {
+func waitForPreviewDelivery(ctx context.Context, client *asc.Client, previewID string, checkVideoFailure bool) (string, error) {
 	return waitForAssetDeliveryState(ctx, previewID, func(ctx context.Context) (*asc.AssetDeliveryState, error) {
 		resp, err := client.GetAppPreview(ctx, previewID)
 		if err != nil {
 			return nil, err
 		}
-		return resp.Data.Attributes.AssetDeliveryState, nil
+		delivery := resp.Data.Attributes.AssetDeliveryState
+		state, details := previewDeliveryState(resp.Data.Attributes)
+		if delivery == nil || strings.TrimSpace(delivery.State) == "" || (checkVideoFailure && state == "FAILED") {
+			return &asc.AssetDeliveryState{State: state, Errors: details}, nil
+		}
+		return delivery, nil
 	})
 }
 
