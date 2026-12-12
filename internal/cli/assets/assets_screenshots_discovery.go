@@ -491,6 +491,11 @@ func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
 	return &depsCopy
 }
 
+func screenshotLocaleLayoutError(err error) error {
+	const hint = "For one locale, add --locale LOCALE and point --path at its file or directory. For several locales, use a directory with one folder per locale, such as en-US."
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path"), hint)
+}
+
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
@@ -503,7 +508,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("refusing to read symlink %q", rootPath)), shared.DiagnosticInvalidInput, "--path")
 	}
 	if !info.IsDir() {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
+		return nil, screenshotLocaleLayoutError(fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath))
 	}
 
 	entries, err := os.ReadDir(rootPath)
@@ -539,7 +544,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			if !hasMatchingFiles {
 				continue
 			}
-			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath)), shared.DiagnosticInvalidInput, "--path")
+			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath))
 		}
 		if !isKnownAppStoreLocalizationLocale(locale) {
 			hasMatchingFiles, matchErr := directoryContainsMatchingScreenshotFiles(entryPath, displayType)
@@ -564,7 +569,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 	}
 
 	if len(results) == 0 {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
+		return nil, screenshotLocaleLayoutError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath))
 	}
 
 	sort.Slice(results, func(i, j int) bool {
