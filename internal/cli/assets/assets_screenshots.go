@@ -1102,11 +1102,12 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint)
 		}
 		if strings.Contains(localeValue, ",") {
-			return nil, screenshotUsageError(d, "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories", shared.DiagnosticInvalidInput, "--locale")
+			const hint = "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories"
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticInvalidInput, "--locale"), hint)
 		}
 		canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 		if err != nil {
-			return nil, screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale")
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale"), "Pass one App Store localization code with --locale, for example en-US.")
 		}
 		localeValue = canonicalLocale
 	}
@@ -1131,13 +1132,14 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint)
 		}
+		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
-			return nil, shared.MissingRequiredUsageError("")
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), versionHint)
 		}
 		if versionValue != "" && versionIDValue != "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id")
+			return nil, shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
 		}
 	}
 
