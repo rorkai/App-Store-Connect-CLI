@@ -763,3 +763,28 @@ printf '%s\n' "${ASC_PRIVATE_KEY:-}" >> "$AXE_ENV_LOG"
 		t.Fatalf("axe calls = %q, want %q", got, want)
 	}
 }
+
+func TestStandaloneSimulatorOwnership(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	previous := matrixGlobalLockBaseDirForTest
+	matrixGlobalLockBaseDirForTest = filepath.Join(dir, "xcrun")
+	t.Cleanup(func() { matrixGlobalLockBaseDirForTest = previous })
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+if [ "$2" = list ]; then
+ echo '{"devices":{"runtime":[{"udid":"phone","name":"iPhone","state":"Booted","isAvailable":true}]}}'
+else
+ echo launch >> "$MARK"
+fi
+`)
+	writeExecutable(t, filepath.Join(dir, "axe"), "#!/bin/sh\nexit 1\n")
+	t.Setenv("PATH", dir)
+	mark := filepath.Join(dir, "launches")
+	t.Setenv("MARK", mark)
+	app := PlanApp{BundleID: "com.example.app", UDID: "phone", OutputDir: dir}
+	_, runErr := RunPlan(t.Context(), &Plan{Version: 1, App: app, Steps: []PlanStep{{Action: ActionLaunch}}})
+	_, captureErr := Capture(t.Context(), CaptureRequest{Provider: ProviderAXe, BundleID: app.BundleID, UDID: app.UDID, Name: "home", OutputDir: dir})
+	if _, err := os.Stat(mark); !os.IsNotExist(err) || runErr == nil || captureErr == nil {
+		t.Fatalf("unlocked launch: marker %v, run %v, capture %v", err, runErr, captureErr)
+	}
+}
