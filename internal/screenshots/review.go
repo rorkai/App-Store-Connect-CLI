@@ -306,11 +306,11 @@ func buildReviewEntries(
 					}
 				}
 			}
-			if rawPath == "" && strings.Count(filepath.ToSlash(relPath), "/") <= 2 {
+			if rawPath == "" {
 				for _, frame := range FrameDeviceValues() {
-					if source, ok := strings.CutSuffix(screenshotID, "-"+frame); ok && source != "" {
+					if source, ok := strings.CutSuffix(identity, "-"+frame); ok && source != "" && !strings.HasSuffix(source, "/") {
 						rawPath = rawIndex[rawIndexReviewKey(locale, device, source)]
-						if rawPath == "" {
+						if rawPath == "" && identity == screenshotID {
 							rawPath = rawIndex[rawIndexReviewKey("", "", source)]
 						}
 						break

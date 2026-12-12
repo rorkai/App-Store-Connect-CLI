@@ -278,21 +278,23 @@ func TestGenerateReview_MatchesRawByLocaleAndDevicePath(t *testing.T) {
 
 func TestReviewPairsGeneratedFrameSuffix(t *testing.T) {
 	t.Parallel()
-	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
-	name := "home-iphone-air.png"
-	writeReviewImage(t, filepath.Join(req.FramedDir, "en-US", name), 10, 10)
-	for _, raw := range []string{"home.png", name} {
-		writeReviewImage(t, filepath.Join(req.RawDir, "en-US", raw), 10, 10)
-		result, err := GenerateReview(t.Context(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		manifest, err := LoadReviewManifest(result.ManifestPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := manifest.Entries[0].RawRelative; got != "en-US/"+raw {
-			t.Fatalf("paired %q, want %q", got, raw)
+	for _, dir := range []string{"en-US", "en-US/phone/dark/new"} {
+		req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+		name := "home-iphone-air.png"
+		writeReviewImage(t, filepath.Join(req.FramedDir, dir, name), 10, 10)
+		for _, raw := range []string{"home.png", name} {
+			writeReviewImage(t, filepath.Join(req.RawDir, dir, raw), 10, 10)
+			result, err := GenerateReview(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := LoadReviewManifest(result.ManifestPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := manifest.Entries[0].RawRelative; got != dir+"/"+raw {
+				t.Fatalf("paired %q, want %q", got, raw)
+			}
 		}
 	}
 }
