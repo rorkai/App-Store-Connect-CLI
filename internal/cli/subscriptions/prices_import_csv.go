@@ -68,10 +68,19 @@ var subscriptionPricesImportKnownColumns = map[string]string{
 	"plan_type":              "plan_type",
 }
 
+func subscriptionImportCSVOpenError(err error) error {
+	code, ok := shared.LocalFileDiagnostic(err, "")
+	if !ok {
+		return err
+	}
+	hint := "Check that --input points to an existing CSV file you can read."
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), code, "--input"), hint)
+}
+
 func readSubscriptionPricesImportCSV(d *shared.Deps, path string) ([]subscriptionPriceImportCSVRow, error) {
 	file, err := shared.OpenExistingNoFollow(d.OSPath(path))
 	if err != nil {
-		return nil, err
+		return nil, subscriptionImportCSVOpenError(err)
 	}
 	defer file.Close()
 

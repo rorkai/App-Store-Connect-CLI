@@ -194,6 +194,27 @@ func TestRunTelemetryClassificationScreenshotsInputs(t *testing.T) {
 	})
 }
 
+func TestRunSubscriptionImportMissingCSV(t *testing.T) {
+	for _, command := range []string{"pricing prices", "offers introductory"} {
+		t.Run(command, func(t *testing.T) {
+			resetReportFlags(t)
+			dir := t.TempDir()
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(dir, "config.json"))
+			args := strings.Fields("--error-format=json subscriptions " + command + " import")
+			exit, event := captureOutcomeTelemetry(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				Run(append(args, "--subscription-id", "123", "--input", filepath.Join(dir, "missing.csv"), "--dry-run"), "test")
+			})
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil || stdout != "" ||
+				envelope.Error.Type != "file_not_found" || !strings.Contains(envelope.Error.Hint, "--input") || strings.Contains(stderr, "missing.csv") {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			assertOutcome(t, *exit, *event, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticFileNotFound, "--input")
+		})
+	}
+}
+
 func TestRunAvailabilityEditAgreement(t *testing.T) {
 	for _, verified := range []bool{false, true} {
 		t.Run(fmt.Sprintf("verified=%t", verified), func(t *testing.T) {
