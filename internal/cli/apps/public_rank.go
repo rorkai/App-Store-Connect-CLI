@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,15 @@ func newAppsPublicRankCommand(d *shared.Deps) *ffcli.Command {
 	platform := fs.String("platform", "", "Search platform: IOS or TV_OS")
 	country := fs.String("country", "us", "Storefront country code (ISO alpha-2, e.g. us, gb, de)")
 	output := d.BindOutputFlags(fs)
+	platforms := []string{string(itunes.PublicSearchPlatformIOS), string(itunes.PublicSearchPlatformTVOS)}
+	shared.SetCommandConstraints(fs, shared.CommandConstraints{
+		Rules: []shared.ConstraintRule{
+			{Kind: "required", Flags: []string{"--app"}},
+			{Kind: "required", Flags: []string{"--term"}},
+			{Kind: "required", Flags: []string{"--platform"}},
+			{Kind: "values", Flags: []string{"--platform"}, Values: platforms, CaseInsensitive: true, TrimSpace: true},
+		},
+	})
 
 	return &ffcli.Command{
 		Name:       "rank",
@@ -61,11 +71,16 @@ Examples:
 			if termValue == "" {
 				return d.RequiredFlag("--term")
 			}
-			platformValue, err := normalizePublicRankPlatform(*platform)
-			if err != nil {
-				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-				return flag.ErrHelp
+			normalizedPlatform := strings.ToUpper(strings.TrimSpace(*platform))
+			const platformHint = "Pass --platform IOS or --platform TV_OS."
+			if normalizedPlatform == "" {
+				return shared.WithJSONRecoveryHint(d.RequiredFlag("--platform"), platformHint)
 			}
+			if !slices.Contains(platforms, normalizedPlatform) {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --platform must be one of: "+strings.Join(platforms, ", "))
+				return shared.WithJSONRecoveryHint(shared.InvalidValueUsageError("--platform"), platformHint)
+			}
+			platformValue := itunes.PublicSearchPlatform(normalizedPlatform)
 			normalizedCountry, err := normalizePublicCountry(*country)
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
@@ -105,21 +120,6 @@ Examples:
 				return renderPublicRankMarkdown(d, payload)
 			})
 		},
-	}
-}
-
-func normalizePublicRankPlatform(value string) (itunes.PublicSearchPlatform, error) {
-	normalized := strings.ToUpper(strings.TrimSpace(value))
-	if normalized == "" {
-		return "", fmt.Errorf("--platform is required")
-	}
-	switch itunes.PublicSearchPlatform(normalized) {
-	case itunes.PublicSearchPlatformIOS:
-		return itunes.PublicSearchPlatformIOS, nil
-	case itunes.PublicSearchPlatformTVOS:
-		return itunes.PublicSearchPlatformTVOS, nil
-	default:
-		return "", fmt.Errorf("--platform must be one of: IOS, TV_OS")
 	}
 }
 
