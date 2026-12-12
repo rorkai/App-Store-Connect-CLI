@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func assetsScreenshotResumeTarget() screenshotResumeTarget {
@@ -11,6 +13,11 @@ func assetsScreenshotResumeTarget() screenshotResumeTarget {
 }
 
 func screenshotResumeScopeTestPayload(t *testing.T, req *http.Request, members []string) (string, bool) {
+	t.Helper()
+	return screenshotResumeScopeTestPayloadWithFiles(t, req, members, nil)
+}
+
+func screenshotResumeScopeTestPayloadWithFiles(t *testing.T, req *http.Request, members []string, files map[string]string) (string, bool) {
 	t.Helper()
 	if req.Method != http.MethodGet {
 		return "", false
@@ -31,7 +38,11 @@ func screenshotResumeScopeTestPayload(t *testing.T, req *http.Request, members [
 		for _, id := range members {
 			item := map[string]any{"type": "appScreenshots", "id": id}
 			if req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
-				item["attributes"] = map[string]any{"sourceFileChecksum": "settled", "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
+				checksum := "settled"
+				if path := files[id]; path != "" {
+					checksum = asctest.FileMD5(t, path)
+				}
+				item["attributes"] = map[string]any{"sourceFileChecksum": checksum, "assetDeliveryState": map[string]string{"state": "COMPLETE"}}
 			}
 			data = append(data, item)
 		}

@@ -57,7 +57,7 @@ func TestUploadScreenshots_ReordersPlannedFilesBeforeUntouchedRemoteExtras(t *te
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-settings":
 			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-settings","attributes":{"uploaded":true}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-settings":
-			return migrateJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-settings","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"sourceFileChecksum":"settled"}}}`)
+			return migrateJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, "new-settings", newFile))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			body, err := io.ReadAll(req.Body)
 			if err != nil {
@@ -169,7 +169,7 @@ func TestUploadScreenshots_UploadsSetConcurrentlyInPlanOrder(t *testing.T) {
 			return migrateJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"uploaded":true}}}`, id))
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			return migrateJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"sourceFileChecksum":"settled"}}}`, id))
+			return migrateJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, filepath.Join(dir, id+".png")))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			var payload asc.RelationshipRequest
 			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
@@ -260,7 +260,7 @@ func TestUploadScreenshots_FailedUploadDeletesLaterUploadsAndOmitsLaterSkips(t *
 			return migrateJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"uploaded":true}}}`, id))
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			return migrateJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"assetDeliveryState":{"state":"COMPLETE"},"sourceFileChecksum":"settled"}}}`, id))
+			return migrateJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, filepath.Join(dir, id+".png")))
 		case req.Method == http.MethodDelete && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			mu.Lock()
 			deleted = append(deleted, strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/"))

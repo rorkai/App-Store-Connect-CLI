@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestScreenshotUploadSurvivesTransientSettlementRead(t *testing.T) {
@@ -40,7 +41,7 @@ func TestScreenshotUploadSurvivesTransientSettlementRead(t *testing.T) {
 			if reads == 1 {
 				return nil, io.ErrUnexpectedEOF
 			}
-			return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"screenshot-1","attributes":{"sourceFileChecksum":"committed","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			return assetsJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, "screenshot-1", path))
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 		}
@@ -84,6 +85,8 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 		{name: "no wait", id: "screenshot-1", state: "UPLOAD_COMPLETE", noWait: true, wantState: "UPLOAD_COMPLETE"},
 		{name: "resume", id: "screenshot-1", state: "COMPLETE", checksum: checksum, resume: true, wantState: "COMPLETE"},
 		{name: "different checksum after recovery", id: "screenshot-1", state: "UPLOAD_COMPLETE", lateMismatch: true},
+		{name: "different checksum after fresh commit", id: "screenshot-1", state: "COMPLETE", readableCommit: true, lateMismatch: true},
+		{name: "different checksum without waiting", id: "screenshot-1", state: "UPLOAD_COMPLETE", readableCommit: true, lateMismatch: true, noWait: true},
 		{name: "different checksum after resume commit", id: "screenshot-1", state: "COMPLETE", resume: true, readableCommit: true, lateMismatch: true},
 		{name: "different checksum", id: "screenshot-1", state: "COMPLETE", checksum: "different"},
 		{name: "different asset", id: "screenshot-2", state: "COMPLETE", checksum: checksum},
@@ -114,7 +117,10 @@ func TestScreenshotUploadRecoversLostCommitResponse(t *testing.T) {
 					}
 					state, remoteChecksum := tc.state, tc.checksum
 					if tc.lateMismatch && (tc.readableCommit || len(methods) == 5) {
-						state, remoteChecksum = "COMPLETE", "0123456789abcdef0123456789abcdef"
+						remoteChecksum = "0123456789abcdef0123456789abcdef"
+						if !tc.noWait {
+							state = "COMPLETE"
+						}
 					}
 					return assetsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":%q,"attributes":{"sourceFileChecksum":%q,"assetDeliveryState":{"state":%q}}}}`, tc.id, remoteChecksum, state))
 				default:

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 const screenshotLocaleTestLocalizationsJSON = `{"data":[` +
@@ -93,7 +94,7 @@ func TestExecuteScreenshotUploadCommandLocaleReplaceTouchesOnlySelectedLocaleSet
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-en-1":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-en-1","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-en-1":
-			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-en-1","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			writeAssetsTestJSON(w, http.StatusOK, asctest.CompletedScreenshot(t, "new-en-1", filePath))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-en/relationships/appScreenshots":
 			data := make([]map[string]string, 0, len(order))
 			for _, id := range order {

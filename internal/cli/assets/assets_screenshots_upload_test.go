@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
@@ -209,7 +210,7 @@ func TestUploadScreenshotsSkipExistingStartsUploadTimeoutAfterChecksumFiltering(
 				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
 				return
 			}
-			writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"sourceFileChecksum":"settled-checksum","assetDeliveryState":{"state":"COMPLETE"}}}}`)
+			writeAssetsTestJSON(w, http.StatusOK, asctest.CompletedScreenshot(t, "new-1", filePath))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -1038,12 +1039,14 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 }
 
 func TestExecuteAppScreenshotUploadMaxScreenshotsAccountsForExistingRemoteScreenshots(t *testing.T) {
+	byID := make(map[string]string)
 	dir := t.TempDir()
 	files := make([]string, 0, appScreenshotSetMaxScreenshots)
 	sizes := make(map[string]int64, appScreenshotSetMaxScreenshots)
 	for i := 1; i <= appScreenshotSetMaxScreenshots; i++ {
 		filePath := writeAssetsTestPNG(t, dir, fmt.Sprintf("%02d-home.png", i))
 		files = append(files, filePath)
+		byID[fmt.Sprintf("new-%d", i)] = filePath
 		sizes[filepath.Base(filePath)] = fileSize(t, filePath)
 	}
 
@@ -1071,7 +1074,7 @@ func TestExecuteAppScreenshotUploadMaxScreenshotsAccountsForExistingRemoteScreen
 			return assetsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"uploaded":true}}}`, id))
 		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshots/"):
 			id := strings.TrimPrefix(req.URL.Path, "/v1/appScreenshots/")
-			return assetsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"%s","attributes":{"sourceFileChecksum":"settled","assetDeliveryState":{"state":"COMPLETE"}}}}`, id))
+			return assetsJSONResponse(http.StatusOK, asctest.CompletedScreenshot(t, id, byID[id]))
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			return assetsJSONResponse(http.StatusNoContent, "")
 		default:
