@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"slices"
@@ -469,9 +470,11 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 			return asc.AppScreenshotUploadResult{}, fmt.Errorf("resolve resume source root: %w", err)
 		}
 	}
-	if err := validateResumedScreenshotFiles(sourceRootPath, artifact.PendingFiles); err != nil {
+	opened, err := openResumedScreenshotFiles(sourceRootPath, target.DisplayType, artifact.PendingFiles)
+	if err != nil {
 		return asc.AppScreenshotUploadResult{}, shared.NewValidationError(err)
 	}
+	defer closeOpenedScreenshotFiles(opened)
 	if acquireUploadLock != nil {
 		release, err := acquireUploadLock(ctx)
 		if err != nil {
@@ -505,7 +508,7 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	uploadCtx, cancel := ContextWithAssetUploadTimeoutWith(withAssetUploadWork(ctx, artifact.PendingFiles), d)
 	defer cancel()
 
-	progress, uploadErr := resumeScreenshotsWithOrderState(uploadCtx, d.IO.ErrOut, d.Timeout, client, artifact.SetID, artifact.OrderedIDs, artifact.PendingFiles, artifact.PendingAssets, sourceRootPath, true, syncAfterUpload)
+	progress, uploadErr := resumeScreenshotsWithOrderStateWithOpenedFiles(uploadCtx, d.IO.ErrOut, d.Timeout, client, artifact.SetID, artifact.OrderedIDs, artifact.PendingFiles, artifact.PendingAssets, sourceRootPath, true, syncAfterUpload, opened)
 
 	result := asc.AppScreenshotUploadResult{
 		VersionLocalizationID: artifact.VersionLocalizationID,
@@ -681,56 +684,32 @@ func normalizeScreenshotUploadFailureArtifactPaths(d *shared.Deps, artifact scre
 	return artifact, nil
 }
 
-// validateResumedScreenshotFiles preflights the files a resume will upload,
-// before the first reservation, so an artifact written by an older build or a
-// pending file replaced on disk after the original failure cannot deliver an
-// asset the upload paths already reject.
-//
-// A single in-flight pending asset must match the first pending file, so the
-// pending file list covers everything the resume reads. Only the format check
-// runs here: it needs nothing but the bytes and the file name, so it holds for
-// every artifact regardless of what the payload records. Sizes stay the
-// business of the run that wrote the artifact, which validated them against
-// the display type it had; re-deciding them here would reject artifacts that
-// were valid when written.
-func validateResumedScreenshotFiles(sourceRootPath string, pendingFiles []string) error {
-	if len(pendingFiles) == 0 {
-		return nil
+func openResumedScreenshotFiles(root, displayType string, paths []string) (openedScreenshotFiles, error) {
+	if len(paths) > appScreenshotSetMaxScreenshots {
+		return nil, fmt.Errorf("resume exceeds the limit of %d screenshots per set", appScreenshotSetMaxScreenshots)
 	}
-
-	// The upload opens pending files through the operator-selected root, so the
-	// preflight reads them the same way: containment and open stay one
-	// operation, and a path swapped after the root was resolved cannot send
-	// this read outside it.
-	root, err := rootfs.New(sourceRootPath)
+	opened, err := openAndValidateScreenshotFiles(root, displayType, paths)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer root.Close()
-
-	for _, pendingFile := range pendingFiles {
-		trimmed := strings.TrimSpace(pendingFile)
-		if trimmed == "" {
-			continue
-		}
-		path, err := filepath.Abs(trimmed)
+	seen := make(map[screenshotPixelDigest]string, len(paths))
+	for _, path := range paths {
+		file := openedScreenshotFileForPath(opened, path)
+		img, _, err := image.Decode(file)
 		if err != nil {
-			return err
+			closeOpenedScreenshotFiles(opened)
+			return nil, fmt.Errorf("decode image pixels for %q: %w", path, err)
 		}
-		if err := validateResumedScreenshotFileFormat(root, path); err != nil {
-			return err
+		if len(paths) > 1 {
+			digest := screenshotPixelDigestFromImage(img)
+			if original, ok := seen[digest]; ok {
+				closeOpenedScreenshotFiles(opened)
+				return nil, fmt.Errorf("screenshot %q has decoded pixels identical to %q", filepath.Base(path), filepath.Base(original))
+			}
+			seen[digest] = path
 		}
 	}
-	return nil
-}
-
-func validateResumedScreenshotFileFormat(root rootfs.Root, path string) error {
-	file, err := root.OpenFile(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	return validateOpenedScreenshotFileFormat(path, file)
+	return opened, nil
 }
 
 func screenshotArtifactNeedsSourceFiles(artifact screenshotUploadFailureArtifact) bool {
