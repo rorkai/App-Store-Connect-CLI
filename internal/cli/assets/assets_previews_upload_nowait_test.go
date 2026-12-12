@@ -74,9 +74,11 @@ func TestAssetsPreviewsUploadCommandNoWaitFlagConflicts(t *testing.T) {
 
 func TestAssetsPreviewsUploadCommandStateResolution(t *testing.T) {
 	const processing = `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"sourceFileChecksum":"eaf168573c1b42c40001436e7cd2f1d5","videoDeliveryState":{"state":"PROCESSING"}}}}`
+	const failed = `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"bad codec"}]},"assetDeliveryState":{"state":"COMPLETE"}}}}`
 
 	tests := []struct {
 		name         string
+		wait         bool
 		patchStatus  int
 		patchBody    string
 		getBody      string
@@ -86,7 +88,24 @@ func TestAssetsPreviewsUploadCommandStateResolution(t *testing.T) {
 		wantState    string
 	}{
 		{
+			name:        "commit reports failed video despite completed asset",
+			wait:        true,
+			patchBody:   failed,
+			wantState:   "rolled-back",
+			wantFailure: "VIDEO_INVALID: bad codec",
+		},
+		{
+			name:         "video fails after successful commit and asset delivery",
+			wait:         true,
+			patchBody:    processing,
+			getBody:      failed,
+			wantGetCalls: 1,
+			wantState:    "rolled-back",
+			wantFailure:  "VIDEO_INVALID: bad codec",
+		},
+		{
 			name:         "recovered preview finishes with video delivery state alone",
+			wait:         true,
 			patchBody:    `{"data":`,
 			getBody:      processing,
 			pollBody:     `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"videoDeliveryState":{"state":"COMPLETE"}}}}`,
@@ -95,9 +114,10 @@ func TestAssetsPreviewsUploadCommandStateResolution(t *testing.T) {
 		},
 		{
 			name:         "recovered video fails after asset delivery",
+			wait:         true,
 			patchBody:    `{"data":`,
 			getBody:      processing,
-			pollBody:     `{"data":{"type":"appPreviews","id":"preview-1","attributes":{"videoDeliveryState":{"state":"FAILED","errors":[{"code":"VIDEO_INVALID","description":"bad codec"}]},"assetDeliveryState":{"state":"COMPLETE"}}}}`,
+			pollBody:     failed,
 			wantGetCalls: 2,
 			wantState:    "rolled-back",
 			wantFailure:  "VIDEO_INVALID: bad codec",
@@ -199,7 +219,7 @@ func TestAssetsPreviewsUploadCommandStateResolution(t *testing.T) {
 				"--version-localization", "LOC_ID",
 				"--path", filePath,
 				"--device-type", "IPHONE_65",
-				fmt.Sprintf("--no-wait=%t", tc.pollBody == ""),
+				fmt.Sprintf("--no-wait=%t", !tc.wait),
 				"--output", "json",
 			}); err != nil {
 				t.Fatalf("parse error: %v", err)
