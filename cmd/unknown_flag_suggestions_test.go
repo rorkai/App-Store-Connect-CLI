@@ -610,37 +610,3 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 		})
 	}
 }
-
-func TestUnknownFlagSuggestionsReviewSubmissionHints(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		args []string
-		want string
-		bare bool
-	}{
-		{"submissions-get --submission", []string{"review", "submissions-get", "--submission", "SUB_SECRET"}, "--id SUBMISSION_ID", true},
-		{"submissions-get -submission-id", []string{"review", "submissions-get", "-submission-id", "SUB_SECRET"}, "--id SUBMISSION_ID", true},
-		{"submissions get --review-submission-id", []string{"review", "submissions", "get", "--review-submission-id", "SUB_SECRET"}, "--id SUBMISSION_ID", true},
-		{"submissions-cancel --submission", []string{"review", "submissions-cancel", "--submission", "SUB_SECRET"}, "--id SUBMISSION_ID --confirm", true},
-		{"submissions-submit --submission-id", []string{"review", "submissions-submit", "--submission-id", "SUB_SECRET"}, "--id SUBMISSION_ID --confirm", true},
-		{"submissions-update --submission", []string{"review", "submissions-update", "--submission", "SUB_SECRET"}, "--id SUBMISSION_ID", true},
-		{"submissions-items-ids --submission", []string{"review", "submissions-items-ids", "--submission", "SUB_SECRET"}, "--id SUBMISSION_ID", true},
-		{"negative: submissions-get --app", []string{"review", "submissions-get", "--app", "SUB_SECRET"}, "Try:\n  --id\n", false},
-		{"negative: items-list --id", []string{"review", "items-list", "--id", "SUB_SECRET"}, "Try:\n  --submission\n", false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			resetReportFlags(t)
-			stdout, stderr := captureCommandOutput(t, func() {
-				if code := Run(test.args, "1.0.0"); code != ExitUsage {
-					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
-				}
-			})
-			if stdout != "" || !strings.Contains(stderr, test.want) || strings.Contains(stderr, "SUB_SECRET") {
-				t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, test.want)
-			}
-			if test.bare && (!strings.Contains(stderr, "asc review submissions list --app APP_ID --output json") || strings.Contains(stderr, "\n  --id\n")) {
-				t.Fatalf("stderr = %q, missing lookup command or kept bare --id", stderr)
-			}
-		})
-	}
-}

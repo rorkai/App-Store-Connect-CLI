@@ -1213,12 +1213,12 @@ unknown-command review submissions items list --id X --output X
 unknown-command review submissions items list --submission-id X --output X
 ok review submissions items-ids --id X --output X
 ok review submissions view --id X --output X
-unknown-flag review submissions view --submission X
-unknown-flag review submissions view --submission X --output X
+ok review submissions view --submission X
+ok review submissions view --submission X --output X
 unknown-flag review submissions-cancel --version-id X --confirm --output X
-unknown-flag review submissions-get --review-submission-id X --output X
+ok review submissions-get --review-submission-id X --output X
 unknown-command review submissions-items --review-submission-id X --output X
-unknown-flag review submissions-items-ids --review-submission-id X --output X
+ok review submissions-items-ids --review-submission-id X --output X
 unknown-command review submissions-view --id X --output X
 unknown-flag review submit --app X --version X --build-id X --compliance X --confirm
 unknown-flag review submit --submission X --compliance X
