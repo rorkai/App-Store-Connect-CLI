@@ -29,9 +29,17 @@ func TestRunListValidationErrorsAreUsageAndSkipASCClient(t *testing.T) {
 			name:               "screenshots localization selector conflict",
 			args:               []string{"screenshots", "list", "--version-localization", "loc-demo", "--app", "123456789"},
 			wantError:          "--version-localization cannot be combined with --app, --version, --version-id, --platform, or --locale",
-			wantParameter:      "--version-localization",
+			wantParameter:      "--app",
 			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
 			wantJSONHint:       []string{"--version-localization", "--version-id", "--app", "--version", "--locale"},
+		},
+		{
+			name:               "screenshot replacement with a redundant version",
+			args:               []string{"screenshots", "upload", "--version-localization", "loc-demo", "--app", "123456789", "--version", "1.2", "--replace"},
+			wantError:          "keep --app and omit --version",
+			wantParameter:      "--version",
+			wantDiagnosticCode: string(shared.DiagnosticConflictingInput),
+			wantJSONType:       "conflicting_input",
 		},
 		{
 			name:               "screenshots version selector conflict",

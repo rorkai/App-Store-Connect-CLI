@@ -466,6 +466,21 @@ type screenshotListCommandOptions struct {
 	Locale                string
 }
 
+func screenshotLocalizationConflictParameter(version, versionID, platform, locale string) string {
+	switch {
+	case version != "":
+		return "--version"
+	case versionID != "":
+		return "--version-localization"
+	case platform != "":
+		return "--platform"
+	case locale != "":
+		return "--locale"
+	default:
+		return "--app"
+	}
+}
+
 func executeScreenshotListCommand(ctx context.Context, opts screenshotListCommandOptions, d *shared.Deps) (*asc.AppScreenshotListResult, error) {
 	locID := strings.TrimSpace(opts.VersionLocalizationID)
 	appSelector := d.ResolveAppSelector(opts.AppID)
@@ -482,9 +497,10 @@ func executeScreenshotListCommand(ctx context.Context, opts screenshotListComman
 		return nil, shared.MissingRequiredUsageError("")
 	}
 	if locID != "" && versionModeRequested {
+		parameter := screenshotLocalizationConflictParameter(versionValue, versionIDValue, platformValue, localeValue)
 		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, --platform, or --locale")
 		return nil, &shared.HintedError{
-			Err:  shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization"),
+			Err:  shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, parameter),
 			Hint: "Choose one selector: --version-localization LOCALIZATION_ID, --version-id VERSION_ID, or --app APP_ID --version VERSION. Add --locale only to a version selector.",
 		}
 	}
@@ -1136,12 +1152,13 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, shared.MissingRequiredUsageError("")
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
+		parameter := screenshotLocalizationConflictParameter(versionValue, versionIDValue, platformValue, localeValue)
 		hint := "With --version-localization, omit --app, --version, --version-id and --platform."
 		if opts.Replace {
 			hint = "With --version-localization and --replace, keep --app and omit --version, --version-id and --platform."
 		}
 		hint += " To select by version instead, replace --version-localization with --app and either --version or --version-id."
-		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticConflictingInput, "--version-localization"), hint)
+		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticConflictingInput, parameter), hint)
 	}
 
 	if locID == "" {
