@@ -16,6 +16,32 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
+func TestApprovalExcludesStaleImages(t *testing.T) {
+	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	for _, tc := range []struct {
+		name, removed    string
+		stale, unmatched int
+	}{
+		{"a", "", 0, 0}, {"b", "", 1, 0}, {"c", "a", 1, 1},
+	} {
+		name := tc.name
+		if tc.removed != "" {
+			if err := os.Remove(filepath.Join(req.FramedDir, tc.removed+".png")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeReviewImage(t, filepath.Join(req.FramedDir, name+".png"), 10, 10)
+		if _, err := GenerateReview(t.Context(), req); err != nil {
+			t.Fatal(err)
+		}
+		result, err := ApproveReview(t.Context(), ReviewApproveRequest{OutputDir: req.OutputDir, ScreenshotID: name})
+		if err != nil || result.TotalApproved != 1 || result.Stale != tc.stale || result.Unmatched != tc.unmatched {
+			t.Fatalf("expected one current approval: %+v %v", result, err)
+		}
+		writeReviewImage(t, filepath.Join(req.FramedDir, name+".png"), 11, 10)
+	}
+}
+
 func TestApprovalExpiresOnImageReplacement(t *testing.T) {
 	t.Parallel()
 	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
