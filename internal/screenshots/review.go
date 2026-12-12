@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -254,6 +255,7 @@ func buildReviewEntries(
 
 	entries := make([]ReviewEntry, 0, len(framedFiles))
 	seen := make(map[string]bool)
+	verifiedRaw := make(map[string]matrixArtifactInfo)
 	for _, framedPath := range framedFiles {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -313,7 +315,7 @@ func buildReviewEntries(
 				}
 			}
 			if rawPath != "" {
-				if _, err := reviewImageDimensions(rawPath); err != nil {
+				if err := verifyReviewRaw(ctx, rawPath, verifiedRaw); err != nil {
 					return nil, fmt.Errorf("read raw screenshot %q: %w", rawPath, err)
 				}
 				rawRelative, err = filepath.Rel(rawDir, rawPath)
@@ -436,6 +438,36 @@ func rawIndexReviewKey(locale, device, screenshotID string) string {
 
 func rawIndexScreenshotKey(screenshotID string) string {
 	return "id|" + strings.TrimSpace(screenshotID)
+}
+
+func verifyReviewRaw(ctx context.Context, path string, verified map[string]matrixArtifactInfo) error {
+	file, err := rootfs.OpenFile(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	current, err := inspectMatrixFile(ctx, file)
+	if err != nil {
+		return err
+	}
+	if previous, ok := verified[path]; ok && previous.digest == current.digest {
+		return nil
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, err := readMatrixImageDimensions(file, path); err != nil {
+		return err
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if current.size != after.Size() || !current.identity.ModTime().Equal(after.ModTime()) {
+		return errors.New("raw image changed during review")
+	}
+	verified[path] = current
+	return nil
 }
 
 func reviewImageDimensions(path string) (asc.ImageDimensions, error) {

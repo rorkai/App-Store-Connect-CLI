@@ -102,6 +102,10 @@ func inspectMatrixArtifactWithContext(ctx context.Context, outputRoot rootfs.Roo
 		return matrixArtifactInfo{}, err
 	}
 	defer file.Close()
+	return inspectMatrixFile(ctx, file)
+}
+
+func inspectMatrixFile(ctx context.Context, file *os.File) (matrixArtifactInfo, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return matrixArtifactInfo{}, err
