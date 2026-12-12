@@ -968,7 +968,8 @@ func TestRun_MetadataValidateFindingsEmitExpectedNegative(t *testing.T) {
 		t.Fatalf("unexpected validation result: %+v", result)
 	}
 	if gotExitCode != ExitError || gotContext.FailureStage != telemetry.FailureStageValidation ||
-		gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative {
+		gotContext.OutcomeKind != telemetry.OutcomeExpectedNegative ||
+		gotContext.DiagnosticCode != string(shared.DiagnosticStateNotReady) {
 		t.Fatalf("unexpected telemetry: exit=%d context=%+v", gotExitCode, gotContext)
 	}
 }

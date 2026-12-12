@@ -173,15 +173,21 @@ func TestMetadataRepullWithMediaRefreshesUnchangedFilesAndRefusesEdits(t *testin
 		t.Fatal(err)
 	}
 	stdout, stderr, err := pull()
-	if err == nil || !shared.IsReportedUsageError(err) {
-		t.Fatalf("pull over an edited header image: want reported usage error, got %v", err)
+	if err == nil || !shared.IsValidationError(err) || shared.IsReportedUsageError(err) {
+		t.Fatalf("pull over an edited header image: want validation error, got %v", err)
 	}
-	if stdout != "" {
-		t.Fatalf("stdout = %q, want empty", stdout)
+	if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("DiagnosticFromError() = (%+v, %v), want %q", diag, ok, shared.DiagnosticStateNotReady)
 	}
-	want := "Error: refusing to overwrite 1 file that differs from App Store Connect: " + header + "\n"
-	if !strings.HasPrefix(stderr, want) {
-		t.Fatalf("stderr = %q, want prefix %q", stderr, want)
+	if stdout != "" || stderr != "" {
+		t.Fatalf("stdout=%q stderr=%q, want empty", stdout, stderr)
+	}
+	want := "refusing to overwrite 1 file that differs from App Store Connect: " + header
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("err.Error() = %q, want substring %q", err.Error(), want)
+	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--force") {
+		t.Fatalf("JSONRecoveryHint() = %q, want --force hint", hint)
 	}
 	if got, _ := os.ReadFile(header); string(got) != "local header" {
 		t.Fatalf("edited header image replaced: %q", got)
