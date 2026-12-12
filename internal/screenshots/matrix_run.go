@@ -57,14 +57,11 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	if err != nil {
 		return nil, newMatrixValidationError(fmt.Errorf("load base plan: %w", err))
 	}
-	if err := validateMatrixPlan(matrixPlan, base, baseDir); err != nil {
-		return nil, newMatrixValidationError(err)
-	}
-	concurrency, attempts, backoff, err := resolveMatrixExecution(matrixPlan.Execution, options)
+	cells, err := expandMatrix(matrixPlan, base, baseDir)
 	if err != nil {
 		return nil, newMatrixValidationError(err)
 	}
-	cells, err := expandMatrix(matrixPlan, base, baseDir)
+	concurrency, attempts, backoff, err := resolveMatrixExecution(matrixPlan.Execution, options)
 	if err != nil {
 		return nil, newMatrixValidationError(err)
 	}
