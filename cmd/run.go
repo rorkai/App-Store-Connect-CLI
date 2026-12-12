@@ -1143,6 +1143,10 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Beta app feedback email lives on TestFlight app localizations: run asc testflight app-localizations list --app APP_ID, then asc testflight app-localizations update --id LOCALIZATION_ID --feedback-email EMAIL (or asc testflight app-localizations create --app APP_ID --locale en-US --feedback-email EMAIL). Use --contact-email here for the beta review contact."
 	case commandName == "asc testflight app-localizations update" && flagName == "app":
 		return "Find the localization ID with asc testflight app-localizations list --app APP_ID --output json, then pass --id LOCALIZATION_ID (or create one with asc testflight app-localizations create --app APP_ID --locale LOCALE)."
+	case commandName == "asc categories list" && flagName == "app":
+		return "To list the whole catalog, omit --app. For an app's categories, use asc apps info relationships view --app APP_ID. If multiple records match, select one with --info-id APP_INFO_ID."
+	case commandName == "asc categories list" && flagName == "platform":
+		return "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform."
 	case commandName == "asc categories view" && flagName == "app":
 		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
 	case commandName == "asc builds info" && flagName == "version-id":
