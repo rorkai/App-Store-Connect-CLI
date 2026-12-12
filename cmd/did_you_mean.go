@@ -99,6 +99,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list": {"asc ads auth discover --output json"},
 	},
 	"asc age-rating": {
+		"list":   {"asc age-rating view --app APP_ID", "asc age-rating view --app-info-id APP_INFO_ID"},
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 		"update": {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 	},
@@ -132,10 +133,13 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"review-detail": {"asc review details-get --app APP_ID"},
 	},
 	"asc apps info": {
-		"localizations": {"asc localizations list --app APP_ID --type app-info"},
-		"categories":    {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
-		"category":      {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
-		"availability":  {"asc pricing availability view --app APP_ID"},
+		"localizations": {
+			"asc localizations list --app APP_ID --type app-info",
+			"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
+		},
+		"categories":   {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+		"category":     {"asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID --primary CATEGORY_ID"},
+		"availability": {"asc pricing availability view --app APP_ID"},
 	},
 	"asc apps info relationships": {
 		"set": {"asc categories set --app APP_ID --primary CATEGORY_ID"},
@@ -271,6 +275,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc pricing schedule": {
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 	},
+	"asc profiles local": {
+		"delete": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+		"remove": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+		"rm":     {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+	},
 	"asc review": {
 		"get":               {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
 		"view":              {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
@@ -380,6 +389,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"add":          {"asc testflight groups create --app APP_ID --name NAME", "asc testflight groups add-testers --group GROUP_ID --email EMAIL"},
 		"create-group": {"asc testflight groups create --app APP_ID --name NAME"},
 		"new":          {"asc testflight groups create --app APP_ID --name NAME"},
+		"update": {
+			"asc testflight groups edit --id GROUP_ID --name NAME",
+			"asc testflight groups edit --id GROUP_ID --feedback-enabled",
+		},
 		"invite": {
 			"asc testflight groups add-testers --group GROUP_ID --email EMAIL",
 			"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME",

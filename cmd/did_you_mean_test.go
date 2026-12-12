@@ -582,6 +582,29 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc subscriptions versions images",
 			want:  []string{"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH"},
 		},
+		{
+			args:  []string{"age-rating", "list"},
+			group: "asc age-rating",
+			want:  []string{"asc age-rating view --app APP_ID", "asc age-rating view --app-info-id APP_INFO_ID"},
+		},
+		{
+			args:  []string{"profiles", "local", "remove"},
+			group: "asc profiles local",
+			want:  []string{"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+		},
+		{
+			args:  []string{"testflight", "groups", "update"},
+			group: "asc testflight groups",
+			want:  []string{"asc testflight groups edit --id GROUP_ID --name NAME", "asc testflight groups edit --id GROUP_ID --feedback-enabled"},
+		},
+		{
+			args:  []string{"apps", "info", "localizations"},
+			group: "asc apps info",
+			want: []string{
+				"asc localizations list --app APP_ID --type app-info",
+				"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -634,6 +657,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc pricing",
 		"asc pricing availability",
 		"asc pricing schedule",
+		"asc profiles local",
 		"asc review",
 		"asc review details",
 		"asc review submissions",
