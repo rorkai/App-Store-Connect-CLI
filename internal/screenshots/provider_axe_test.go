@@ -11,8 +11,12 @@ import (
 )
 
 func TestAXeProvider_MissingBinary(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
+	launch := filepath.Join(binDir, "launch")
+	t.Setenv("LAUNCH_LOG", launch)
 	writeExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
+if [ "$2" = launch ]; then : > "$LAUNCH_LOG"; fi
 printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID-123","state":"Booted","isAvailable":true}]}}'
 `)
 	t.Setenv("PATH", binDir)
@@ -22,7 +26,11 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID-123","state":"Booted","i
 		UDID:      "SIM-UDID-123",
 		Name:      "home",
 		OutputDir: t.TempDir(),
+		BundleID:  "com.example.app",
 	})
+	if _, statErr := os.Stat(launch); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("expected no launch when AXe is missing, stat error = %v", statErr)
+	}
 	if err == nil {
 		t.Fatal("expected error when axe binary is missing")
 	}
