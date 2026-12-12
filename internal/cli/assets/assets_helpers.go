@@ -86,33 +86,34 @@ func CollectAssetFiles(path string) ([]string, error) {
 	return collectAssetFiles(path)
 }
 
-func collectAssetPaths(path string) ([]string, error) {
+func collectAssetPaths(path string) (files []string, hasSubdirs bool, err error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
+		return nil, false, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 	if !info.IsDir() {
-		return []string{path}, nil
+		return []string{path}, false, nil
 	}
 
 	entries, err := os.ReadDir(path)
 	if err != nil {
-		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
+		return nil, false, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 
-	files := make([]string, 0, len(entries))
+	files = make([]string, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() {
+			hasSubdirs = true
 			continue
 		}
 		files = append(files, filepath.Join(path, entry.Name()))
 	}
 	sort.Strings(files)
-	return files, nil
+	return files, hasSubdirs, nil
 }
 
 func collectAssetFiles(path string) ([]string, error) {
-	files, err := collectAssetPaths(path)
+	files, _, err := collectAssetPaths(path)
 	if err != nil {
 		return nil, err
 	}

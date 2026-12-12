@@ -21,12 +21,22 @@ import (
 // the names of the directory entries it skipped because they are not
 // screenshot images.
 func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []string, error) {
-	files, skipped, err := collectScreenshotPaths(path)
+	files, skipped, hasSubdirs, err := collectScreenshotPaths(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = shared.WithJSONRecoveryHint(err, "Check that --path exists and points to the intended file or directory."+screenshotValidateHint)
+		}
 		return nil, nil, err
 	}
 	if len(files) == 0 {
-		return nil, nil, markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
+		hint := "The directory is empty. Add PNG or JPEG screenshots or point --path at a screenshot."
+		if hasSubdirs {
+			hint = "Single-locale uploads do not scan subdirectories. Point --path directly at the folder containing the PNG or JPEG screenshots."
+		} else if len(skipped) > 0 {
+			hint = "Use screenshots with a .png, .jpg or .jpeg extension in the --path directory."
+		}
+		err := markMediaInput(noScreenshotFilesError(path, skipped), shared.DiagnosticFileNotFound)
+		return nil, nil, shared.WithJSONRecoveryHint(err, hint+screenshotValidateHint)
 	}
 
 	files, err = limitScreenshotUploadFiles(files, maxScreenshots, path)
@@ -48,13 +58,13 @@ func collectScreenshotUploadFiles(path string, maxScreenshots int) ([]string, []
 // mockup was rendered from or the .DS_Store Finder leaves, are returned by name
 // in skipped. A hidden image stays in files, so its hidden_file warning and
 // checks still apply.
-func collectScreenshotPaths(path string) (files, skipped []string, err error) {
-	paths, err := collectAssetPaths(path)
+func collectScreenshotPaths(path string) (files, skipped []string, hasSubdirs bool, err error) {
+	paths, hasSubdirs, err := collectAssetPaths(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if info, statErr := os.Lstat(path); statErr != nil || !info.IsDir() {
-		return paths, nil, nil
+		return paths, nil, false, nil
 	}
 	files = make([]string, 0, len(paths))
 	for _, filePath := range paths {
@@ -65,7 +75,7 @@ func collectScreenshotPaths(path string) (files, skipped []string, err error) {
 		}
 		skipped = append(skipped, name)
 	}
-	return files, skipped, nil
+	return files, skipped, hasSubdirs, nil
 }
 
 func noScreenshotFilesError(path string, skipped []string) error {
@@ -484,6 +494,9 @@ func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = shared.WithJSONRecoveryHint(err, "Check that --path exists and contains one directory per locale, such as en-US.")
+		}
 		return nil, markMediaInput(err, shared.DiagnosticFileNotFound)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
