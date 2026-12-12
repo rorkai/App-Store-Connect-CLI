@@ -23,6 +23,7 @@ func TestRunParserJSONRecovery(t *testing.T) {
 	}{
 		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
 		{"cloud builds", "unknown_command", []string{"xcode-cloud", "builds"}, []string{"asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID", "asc xcode-cloud products build-runs --id PRODUCT_ID"}},
+		{"cloud builds by run", "unknown_command", []string{"xcode-cloud", "builds", "--run-id", private}, []string{"asc xcode-cloud build-runs builds --run-id BUILD_RUN_ID"}},
 		{"cloud workflows by product", "invalid_flag", []string{"xcode-cloud", "workflows", "list", "--product-id", private}, []string{"asc xcode-cloud products workflows --id PRODUCT_ID"}},
 		{"cloud runs by product", "invalid_flag", []string{"xcode-cloud", "build-runs", "--product", private}, []string{"asc xcode-cloud products build-runs --id PRODUCT_ID"}},
 		{"cloud runs by app", "invalid_flag", []string{"xcode-cloud", "build-runs", "list", "--app", private}, []string{"asc xcode-cloud workflows list --app APP_ID", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID"}},
