@@ -301,6 +301,17 @@ func buildReviewEntries(
 					}
 				}
 			}
+			if rawPath == "" && strings.Count(filepath.ToSlash(relPath), "/") <= 2 {
+				for _, frame := range FrameDeviceValues() {
+					if source, ok := strings.CutSuffix(screenshotID, "-"+frame); ok && source != "" {
+						rawPath = rawIndex[rawIndexReviewKey(locale, device, source)]
+						if rawPath == "" {
+							rawPath = rawIndex[rawIndexReviewKey("", "", source)]
+						}
+						break
+					}
+				}
+			}
 			if rawPath != "" {
 				if _, err := reviewImageDimensions(rawPath); err != nil {
 					return nil, fmt.Errorf("read raw screenshot %q: %w", rawPath, err)
