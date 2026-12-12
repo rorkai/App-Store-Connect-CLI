@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcodecloud"
 )
 
 const (
@@ -761,18 +762,17 @@ var firstClassCommands = map[string]string{
 	"GET /v2/inAppPurchases/{id}/inAppPurchaseAvailability":       "asc iap pricing availability view --iap-id {id}",
 }
 
-// requestError adds one next step to an App Store Connect rejection of the
-// request itself: for a 409, the members Apple names in each error's
-// source.pointer and code, because resending the same document conflicts
-// again; and the asc command that serves the operation, when there is one.
-// Other statuses (auth, missing resources, rate limits, outages) keep their
-// own guidance.
+// requestError suggests a lookup for an uncertain build trigger. For rejected
+// requests, it points to the native command and any conflicting members.
 func requestError(err error, method, path, command string) error {
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok {
 		return err
 	}
 	status := apiErr.HTTPStatusCode()
+	if method == http.MethodPost && path == "/v1/ciBuildRuns" && status >= http.StatusInternalServerError {
+		return xcodecloud.RawTriggerError(err)
+	}
 	if status != http.StatusBadRequest && status != http.StatusConflict && status != http.StatusUnprocessableEntity {
 		return err
 	}
