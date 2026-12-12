@@ -1102,7 +1102,8 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	versionIDValue := strings.TrimSpace(opts.VersionID)
 	platformValue := strings.TrimSpace(opts.Platform)
 	localeValue := strings.TrimSpace(opts.Locale)
-	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != ""
+	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != "" ||
+		(localeValue != "" && strings.TrimSpace(appSelector.Value) != "")
 
 	if err := validateLibraryUploadFlags(d, opts.AssetLibrary, opts.PlacementGroup, opts.SkipExisting, opts.Replace); err != nil {
 		return nil, err
