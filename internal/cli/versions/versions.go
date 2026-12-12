@@ -626,7 +626,7 @@ be combined with skip, which would leave the build unattached.`,
 				return shared.WithDiagnostic(
 					d.UsageError("--build-id cannot be used with --if-exists skip, which leaves an existing version unchanged; use --if-exists update"),
 					shared.DiagnosticConflictingInput,
-					"",
+					"--if-exists",
 				)
 			}
 
@@ -1061,7 +1061,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--version-id")
 			}
 			if versionValue != "" && versionIDValue != "" {
-				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			if err := build.Validate(); err != nil {
 				return err

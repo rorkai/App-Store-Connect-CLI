@@ -119,13 +119,13 @@ Examples:
 				return shared.MissingRequiredUsageError("")
 			}
 			if strings.TrimSpace(*version) != "" && strings.TrimSpace(*versionID) != "" {
-				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.UsageError("--version and --version-id are mutually exclusive"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
 				return err
 			}
 			if *replaceInReview && *dryRun {
-				return shared.WithDiagnostic(d.UsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(d.UsageError("--replace-in-review cannot be combined with --dry-run"), shared.DiagnosticConflictingInput, "--replace-in-review")
 			}
 
 			visited := map[string]bool{}

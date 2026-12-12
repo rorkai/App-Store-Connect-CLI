@@ -66,10 +66,14 @@ func (s *VersionBuildSelector) Validate() error {
 		return shared.MissingRequiredUsageError("--build-id")
 	}
 	if selected > 1 {
+		parameter := "--build-number"
+		if *s.latest {
+			parameter = "--latest"
+		}
 		return shared.WithDiagnostic(
 			s.d.UsageError("--build-id, --build-number, and --latest are mutually exclusive"),
 			shared.DiagnosticConflictingInput,
-			"",
+			parameter,
 		)
 	}
 
