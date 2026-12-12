@@ -1134,6 +1134,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
 	case commandName == "asc testflight review view" && flagName == "build-id":
 		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	case commandName == "asc review details-for-version" && flagName == "app":
+		return "Use asc review details-get --app APP_ID. Add --version-id VERSION_ID for a specific version or --platform PLATFORM to select among multiple platforms."
 	case commandName == "asc reviews response view" && flagName == "review-id":
 		return "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID."
 	case commandName == "asc reviews ratings" && flagName == "territory":
