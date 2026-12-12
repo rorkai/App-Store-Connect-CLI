@@ -185,6 +185,22 @@ func TestLoadPlan_WaitForNegativePollInterval(t *testing.T) {
 	assertValidationCode(t, err, PlanErrWaitForNegPoll)
 }
 
+func TestLoadPlan_RejectsNULArguments(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{
+		`{"action":"type","text":"a\u0000b"}`,
+		`{"action":"tap","label":"a\u0000b"}`,
+		`{"action":"scroll","direction":"up","id":"a\u0000b"}`,
+	} {
+		path := writePlanFile(t, `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"launch"},`+step+`]}`)
+		_, err := LoadPlan(path)
+		assertValidationCode(t, err, "invalid_argument")
+	}
+	path := writePlanFile(t, `{"app":{"bundle_id":"com.example.app","launch_arguments":["a\u0000b"]},"steps":[{"action":"launch"}]}`)
+	_, err := LoadPlan(path)
+	assertValidationCode(t, err, "invalid_argument")
+}
+
 func TestLoadPlan_KeySequenceRequiresKeycodes(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
