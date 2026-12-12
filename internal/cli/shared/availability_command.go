@@ -285,6 +285,11 @@ type availabilityUpdateSummary struct {
 	FailedTerritories         []string
 }
 
+func availabilityPreflightError(err error, code DiagnosticCode, flag, hint string) error {
+	refusal := &HintedError{Err: NewValidationError(err), Hint: hint}
+	return WithDiagnostic(WithJSONRecoveryHint(refusal, hint), code, flag)
+}
+
 func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, client *asc.Client, request availabilityUpdateRequest) (*asc.AppAvailabilityV2Response, availabilityUpdateSummary, error) {
 	summary := availabilityUpdateSummary{}
 	resp, err := client.GetAppAvailabilityV2(ctx, request.AppID)
@@ -310,11 +315,13 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	summary.AvailableInNewTerritories = resp.Data.Attributes.AvailableInNewTerritories
 
 	if request.ExpectedAvailableInNewTerritories != nil && resp.Data.Attributes.AvailableInNewTerritories != *request.ExpectedAvailableInNewTerritories {
-		return nil, summary, fmt.Errorf(
+		mismatch := fmt.Errorf(
 			"%s: --available-in-new-territories does not match the existing policy (current value: %t); the public API cannot change this setting",
 			request.ErrorPrefix,
 			resp.Data.Attributes.AvailableInNewTerritories,
 		)
+		return nil, summary, availabilityPreflightError(mismatch, DiagnosticResourceConflict, "--available-in-new-territories",
+			"Check asc pricing availability view --app APP_ID. On an existing record, --available-in-new-territories only verifies the policy. It cannot change it.")
 	}
 
 	territoryResp, err := getAllTerritoryAvailabilities(ctx, client, availabilityID)
@@ -350,7 +357,9 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			targets = append(targets, availabilityEditTarget{TerritoryID: territoryID, AvailabilityID: availability.ID, Available: availability.Attributes.Available})
 		}
 		if len(missingTerritories) > 0 {
-			return nil, summary, fmt.Errorf("%s: territory availability not found for territories: %s", request.ErrorPrefix, strings.Join(missingTerritories, ", "))
+			missing := fmt.Errorf("%s: territory availability not found for territories: %s", request.ErrorPrefix, strings.Join(missingTerritories, ", "))
+			return nil, summary, availabilityPreflightError(missing, DiagnosticResourceNotFound, "--territory",
+				"Check --territory against asc pricing availability territory-availabilities --app APP_ID --paginate. Only existing territory records can be edited.")
 		}
 	}
 
