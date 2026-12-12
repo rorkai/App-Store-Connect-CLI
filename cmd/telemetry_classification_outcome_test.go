@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcmd "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
@@ -189,6 +191,55 @@ func TestRunTelemetryClassificationScreenshotsInputs(t *testing.T) {
 		}
 		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--path")
 	})
+}
+
+func TestRunAvailabilityEditPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		code shared.DiagnosticCode
+		flag string
+		read string
+	}{
+		{"policy mismatch", []string{"--all-territories", "--available-in-new-territories", "false"}, shared.DiagnosticResourceConflict, "--available-in-new-territories", "asc pricing availability view"},
+		{"missing territory", []string{"--territory", "USA"}, shared.DiagnosticResourceNotFound, "--territory", "asc pricing availability territory-availabilities"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetReportFlags(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch req.Method + " " + req.URL.Path {
+				case "GET /v1/apps/app-1/appAvailabilityV2":
+					fmt.Fprint(w, `{"data":{"type":"appAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}}}`)
+				case "GET /v2/appAvailabilities/avail-1/territoryAvailabilities":
+					fmt.Fprint(w, `{"data":[],"links":{}}`)
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			client := newHTTPStatusTestClient(t, server.URL)
+			t.Cleanup(shared.SetAvailabilityClientFactory(func() (*asc.Client, error) { return client, nil }))
+			gotExit, gotContext := captureOutcomeTelemetry(t)
+			args := []string{"--error-format=json", "pricing", "availability", "edit", "--app", "app-1", "--available", "true"}
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(append(args, tc.args...), "7.14.0"); code != ExitError {
+					t.Fatalf("exit code = %d, want %d", code, ExitError)
+				}
+			})
+			var envelope struct{ Error jsonError }
+			if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+				t.Fatalf("invalid JSON error: %v, stderr=%q", err, stderr)
+			}
+			if stdout != "" || envelope.Error.Type != string(tc.code) || envelope.Error.ExitCode != ExitError ||
+				!strings.Contains(envelope.Error.Hint, tc.read) || !strings.Contains(envelope.Error.Hint, tc.flag) {
+				t.Errorf("stdout=%q stderr=%q", stdout, stderr)
+			}
+			assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, tc.code, tc.flag)
+		})
+	}
 }
 
 func TestRunTelemetryClassificationStatePreflightErrors(t *testing.T) {

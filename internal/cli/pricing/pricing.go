@@ -544,6 +544,10 @@ func newPricingAvailabilityCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Manage app availability.",
 		LongHelp: `Manage app availability.
 
+Check the current policy with view. On initial creation, --available-in-new-territories
+sets the policy. On an existing record, the flag only checks it and a mismatch
+stops the edit. Use territory-availabilities to list the records you can edit.
+
 Examples:
   asc pricing availability view --app "123456789"
   asc pricing availability view --id "AVAILABILITY_ID"
