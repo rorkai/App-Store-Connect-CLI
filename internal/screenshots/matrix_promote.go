@@ -554,6 +554,9 @@ func readMatrixImageDimensions(file *os.File, path string) (asc.ImageDimensions,
 	if info.Size() > maxMatrixArtifactBytes {
 		return asc.ImageDimensions{}, fmt.Errorf("image file %q exceeds the size limit", path)
 	}
+	if strings.EqualFold(filepath.Ext(path), ".webp") {
+		return asc.ImageDimensions{}, errors.New("unsupported WebP screenshot; use PNG or JPEG")
+	}
 	config, format, err := image.DecodeConfig(file)
 	if err != nil {
 		return asc.ImageDimensions{}, fmt.Errorf("decode image dimensions: %w", err)
@@ -564,8 +567,15 @@ func readMatrixImageDimensions(file *os.File, path string) (asc.ImageDimensions,
 	if config.Width > (32<<20)/config.Height {
 		return asc.ImageDimensions{}, fmt.Errorf("image %q exceeds the pixel limit", path)
 	}
-	if strings.EqualFold(filepath.Ext(path), ".png") && format != "png" {
-		return asc.ImageDimensions{}, errors.New("expected PNG image")
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png":
+		if format != "png" {
+			return asc.ImageDimensions{}, errors.New("expected PNG image")
+		}
+	case ".jpg", ".jpeg":
+		if format != "jpeg" {
+			return asc.ImageDimensions{}, errors.New("expected JPEG image")
+		}
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return asc.ImageDimensions{}, err

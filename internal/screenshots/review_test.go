@@ -573,3 +573,13 @@ func TestEscapeReviewURLAttr(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewRejectsMislabeledImages(t *testing.T) {
+	for _, ext := range []string{".jpg", ".jpeg", ".webp"} {
+		req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+		writeReviewImage(t, filepath.Join(req.FramedDir, "home"+ext), 10, 10)
+		if _, err := GenerateReview(t.Context(), req); err == nil {
+			t.Errorf("accepted PNG data named %s", ext)
+		}
+	}
+}
