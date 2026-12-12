@@ -21,6 +21,7 @@ func NewShotsCaptureCommand(d *shared.Deps) *ffcli.Command {
 	udid := fs.String("udid", "booted", "Simulator UDID (default: booted)")
 	name := fs.String("name", "", "Screenshot name for output file (required)")
 	outputDir := fs.String("output-dir", "./screenshots/raw", "Output directory for captured PNG")
+	waitLabel := fs.String("wait-for-label", "", "Wait for this accessibility label after AXe launches the app")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -55,6 +56,9 @@ macOS: app must be running. Captures the frontmost visible window by bundle ID.
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--provider")
 			}
 
+			if *waitLabel != "" && (providerVal != screenshots.ProviderAXe || strings.TrimSpace(*waitLabel) == "") {
+				return d.UsageError("--wait-for-label requires AXe and a non-empty label")
+			}
 			outputDirVal := *outputDir
 			if strings.TrimSpace(outputDirVal) == "" {
 				outputDirVal = "./screenshots/raw"
@@ -72,7 +76,7 @@ macOS: app must be running. Captures the frontmost visible window by bundle ID.
 				BundleID:  bundleIDVal,
 				UDID:      strings.TrimSpace(*udid),
 				Name:      nameVal,
-				OutputDir: absOut,
+				OutputDir: absOut, WaitForLabel: strings.TrimSpace(*waitLabel),
 			}
 
 			timeoutCtx, cancel := d.Timeout(ctx)

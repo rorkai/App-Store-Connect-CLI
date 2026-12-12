@@ -8,6 +8,7 @@ type CaptureRequest struct {
 	Name      string // output file name (without extension)
 	OutputDir string // directory to write PNG
 
+	WaitForLabel      string
 	privateOutput     bool
 	simulatorResolved bool
 }
