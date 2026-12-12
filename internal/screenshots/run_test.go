@@ -124,6 +124,16 @@ exit 1
 	}
 }
 
+func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 1 & wait")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline, got %v", err)
+	}
+}
+
 func TestRunExternalOutput_IncludesStderrOnFailure(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()

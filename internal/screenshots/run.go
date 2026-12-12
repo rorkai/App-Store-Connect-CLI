@@ -443,8 +443,12 @@ func runExternal(ctx context.Context, name string, args ...string) error {
 func runExternalOutput(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = sanitizedScreenshotChildEnv()
+	cmd.WaitDelay = 50 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		output := strings.TrimSpace(string(out))
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
