@@ -1397,6 +1397,114 @@ func TestResumeAppScreenshotUploadSkipExistingRechecksPendingFile(t *testing.T) 
 	}
 }
 
+func TestResumeAppScreenshotUploadSkipExistingNoWait(t *testing.T) {
+	t.Run("ignores recorded UPLOAD_COMPLETE screenshot from initial run", func(t *testing.T) {
+		dir := t.TempDir()
+		first := writeAssetsTestPNGWithSize(t, dir, "01-first.png", 1242, 2688)
+		second := writeAssetsTestPNGWithSize(t, dir, "02-second.png", 1242, 2688)
+		secondSize := fileSize(t, second)
+		d := newAssetsUploadTestDeps()
+		artifactPath, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+			VersionLocalizationID: "LOC_123",
+			DisplayType:           "APP_IPHONE_65",
+			SetID:                 "set-1",
+			SkipExisting:          true,
+			RootPath:              dir,
+			Files:                 []string{first, second},
+			OrderedIDs:            []string{"id-1"},
+			PendingFiles:          []string{second},
+			Results: []asc.AssetUploadResultItem{
+				{FileName: filepath.Base(first), FilePath: first, AssetID: "id-1", State: "UPLOAD_COMPLETE"},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		members := []string{"id-1"}
+		origTransport := http.DefaultTransport
+		http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
+				if len(members) == 1 {
+					return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}],"links":{}}`)
+				}
+				return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"id-1","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}},{"type":"appScreenshots","id":"id-2","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}],"links":{}}`)
+			}
+			if payload, ok := screenshotResumeScopeTestPayload(t, req, members); ok {
+				return assetsJSONResponse(http.StatusOK, payload)
+			}
+			switch {
+			case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+				members = append(members, "id-2")
+				return assetsJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"id-2","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/id-2","length":%d,"offset":0}]}}}`, secondSize))
+			case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+				return assetsJSONResponse(http.StatusOK, `{}`)
+			case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/id-2":
+				return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"id-2","attributes":{"uploaded":true}}}`)
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/id-2":
+				return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"id-2","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+			case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+				return assetsJSONResponse(http.StatusNoContent, "")
+			default:
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				return nil, nil
+			}
+		})
+		t.Cleanup(func() { http.DefaultTransport = origTransport })
+
+		client := newAssetsUploadTestClient(t)
+		result, err := resumeAppScreenshotUpload(withScreenshotNoWait(t.Context(), true), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+		if err != nil {
+			t.Fatalf("resumeAppScreenshotUpload() error: %v", err)
+		}
+		if len(result.Results) != 2 || result.Results[1].AssetID != "id-2" {
+			t.Fatalf("expected resumed upload to succeed, got %+v", result)
+		}
+	})
+
+	t.Run("hints --resume without --no-wait for unaccounted UPLOAD_COMPLETE screenshot", func(t *testing.T) {
+		dir := t.TempDir()
+		first := writeAssetsTestPNGWithSize(t, dir, "01-first.png", 1242, 2688)
+		d := newAssetsUploadTestDeps()
+		artifactPath, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+			VersionLocalizationID: "LOC_123",
+			DisplayType:           "APP_IPHONE_65",
+			SetID:                 "set-1",
+			SkipExisting:          true,
+			RootPath:              dir,
+			Files:                 []string{first},
+			PendingFiles:          []string{first},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots" {
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"id-new","attributes":{"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}],"links":{}}`)
+				return
+			}
+			payload, ok := screenshotResumeScopeTestPayload(t, r, []string{"id-new"})
+			if !ok {
+				t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+			}
+			writeAssetsTestJSON(w, http.StatusOK, payload)
+		}))
+
+		_, err = resumeAppScreenshotUpload(withScreenshotNoWait(t.Context(), true), d, client, artifactPath, assetsScreenshotResumeTarget(), nil)
+		if err == nil {
+			t.Fatal("expected error for unaccounted UPLOAD_COMPLETE screenshot under --no-wait")
+		}
+		diag, ok := shared.DiagnosticFromError(err)
+		if !ok || diag.Code != shared.DiagnosticStateNotReady {
+			t.Fatalf("diagnostic = (%+v, %t), want %q", diag, ok, shared.DiagnosticStateNotReady)
+		}
+		if !strings.Contains(err.Error(), "Retry --resume without --no-wait") || strings.Contains(err.Error(), "--skip-existing") {
+			t.Fatalf("error = %q, want --resume without --no-wait and no --skip-existing", err.Error())
+		}
+	})
+}
+
 func TestResumeAppScreenshotUploadSkipExistingRetriesOrderingWithoutIDs(t *testing.T) {
 	workDir := t.TempDir()
 	existingPath := writeAssetsTestPNG(t, workDir, "01-existing.png")

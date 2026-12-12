@@ -95,7 +95,11 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 		}
 	}
 	if artifact.SkipExisting && !artifact.Replace && artifact.Replacement == nil && len(artifact.Files) > 0 {
-		scope.skipCandidates = items
+		for _, item := range items {
+			if !proposed[item.ID] {
+				scope.skipCandidates = append(scope.skipCandidates, item)
+			}
+		}
 	}
 	return context.WithValue(ctx, screenshotResumeScopeKey{}, scope), nil
 }
