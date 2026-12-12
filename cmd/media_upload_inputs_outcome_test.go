@@ -202,6 +202,31 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 	}
 }
 
+func TestScreenshotUploadInvalidImageJSONHint(t *testing.T) {
+	t.Setenv("DO_NOT_TRACK", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	path := filepath.Join(t.TempDir(), "private.png")
+	if err := os.WriteFile(path, []byte("invalid image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr := captureCommandOutput(t, func() {
+		code := Run([]string{"--error-format=json", "screenshots", "upload", "--version-localization", "LOC", "--path", path, "--device-type", "IPHONE_65"}, "test")
+		if code != ExitError {
+			t.Errorf("exit = %d, want %d", code, ExitError)
+		}
+	})
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	hint := envelope.Error.Hint
+	if stdout != "" || envelope.Error.Type != "file_invalid_format" || !strings.Contains(hint, "PNG or JPEG") || !strings.Contains(hint, "asc screenshots validate") || strings.Contains(stderr, "private.png") {
+		t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
+	}
+}
+
 func TestRunScreenshotUploadCapacityRefusalsAreExpected(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
 	t.Setenv("ASC_UPLOAD_LOCK", "0")
