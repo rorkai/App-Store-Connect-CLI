@@ -371,7 +371,8 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if strings.TrimSpace(*runID) == "" {
+			id := strings.TrimSpace(*runID)
+			if id == "" {
 				return d.RequiredFlag("--run-id")
 			}
 			if *timeout < 0 {
@@ -390,13 +391,14 @@ Examples:
 			defer cancel()
 
 			if *wait {
-				return waitForBuildCompletion(requestCtx, d, client, strings.TrimSpace(*runID), *pollInterval, *output.Output, *output.Pretty)
+				err := waitForBuildCompletion(requestCtx, d, client, id, *pollInterval, *output.Output, *output.Pretty)
+				return statusRecovery(requestCtx, err, id, true)
 			}
 
 			// Single status check
-			resp, err := getCiBuildRun(requestCtx, client, strings.TrimSpace(*runID))
+			resp, err := getCiBuildRun(requestCtx, client, id)
 			if err != nil {
-				return fmt.Errorf("xcode-cloud status: %w", err)
+				return statusRecovery(requestCtx, fmt.Errorf("xcode-cloud status: %w", err), id, false)
 			}
 
 			result := buildStatusResult(resp)
