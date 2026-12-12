@@ -39,6 +39,23 @@ func TestRunNotFoundNamesFlagAndDiscoveryCommand(t *testing.T) {
 			wantParameter: "--build-id",
 		},
 		{
+			name:          "versions view",
+			args:          []string{"versions", "view", "--version-id", "ver-1"},
+			path:          "/v1/appStoreVersions/ver-1",
+			missingType:   "appStoreVersions",
+			wantHint:      "Hint: --version-id expects an App Store version ID, not an app ID (list them with: asc versions list --app \"APP_ID\")\n",
+			wantParameter: "--version-id",
+		},
+		{
+			name:          "review details for version",
+			args:          []string{"review", "details-for-version", "--version-id", "ver-1"},
+			path:          "/v1/appStoreVersions/ver-1/appStoreReviewDetail",
+			lookupPath:    "/v1/appStoreVersions/ver-1",
+			missingType:   "appStoreVersions",
+			wantHint:      "Hint: --version-id expects an App Store version ID, not an app ID (list them with: asc versions list --app \"APP_ID\")\n",
+			wantParameter: "--version-id",
+		},
+		{
 			name:          "versions list",
 			args:          []string{"versions", "list", "--app", "100000001"},
 			path:          "/v1/apps/100000001/appStoreVersions",
