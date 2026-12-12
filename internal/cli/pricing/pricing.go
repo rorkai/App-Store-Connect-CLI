@@ -506,7 +506,10 @@ Examples:
 			if *resolved {
 				resp, err := fetchResolvedAppSchedulePrices(requestCtx, client, trimmedScheduleID, kind, *limit, *next, d.Now(), false)
 				if err != nil {
-					return fmt.Errorf("%s: failed to resolve: %w", cmdPath, scheduleReadError(err))
+					if _, firstPage := errors.AsType[initialSchedulePriceError](err); firstPage {
+						err = scheduleReadError(err)
+					}
+					return fmt.Errorf("%s: failed to resolve: %w", cmdPath, err)
 				}
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}

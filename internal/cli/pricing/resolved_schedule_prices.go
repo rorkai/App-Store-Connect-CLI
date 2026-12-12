@@ -18,6 +18,10 @@ type resolvedAppPriceCandidate struct {
 	err   error
 }
 
+type initialSchedulePriceError struct{ error }
+
+func (e initialSchedulePriceError) Unwrap() error { return e.error }
+
 type appSchedulePriceFetcher func(context.Context, string, ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error)
 
 // requireComplete rejects unresolved active rows before a full schedule replacement.
@@ -94,7 +98,7 @@ func consumeResolvedAppSchedulePrices(
 
 	firstPage, err := fetch(ctx, scheduleID, opts...)
 	if err != nil {
-		return err
+		return initialSchedulePriceError{err}
 	}
 
 	return asc.PaginateEach(ctx, firstPage, func(ctx context.Context, next string) (asc.PaginatedResponse, error) {
