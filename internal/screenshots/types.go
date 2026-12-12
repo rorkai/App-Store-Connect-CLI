@@ -8,7 +8,8 @@ type CaptureRequest struct {
 	Name      string // output file name (without extension)
 	OutputDir string // directory to write PNG
 
-	privateOutput bool
+	privateOutput     bool
+	simulatorResolved bool
 }
 
 // CaptureResult is the structured result of a successful capture.

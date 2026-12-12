@@ -209,11 +209,11 @@ func TestRunPlan_ScreenshotStepsDoNotRelaunchApp(t *testing.T) {
 
 	writeExecutable(t, filepath.Join(binDir, "xcrun"), `#!/bin/sh
 set -eu
+printf '%s\n' "$*" >> "$XCRUN_LOG"
 if [ "$1" = "simctl" ] && [ "$2" = "list" ]; then
   printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID-123","state":"Booted","isAvailable":true}]}}'
   exit 0
 fi
-printf '%s\n' "$*" >> "$XCRUN_LOG"
 `)
 	writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
@@ -267,11 +267,8 @@ cp "$AXE_TEMPLATE_PNG" "$out"
 		t.Fatalf("read xcrun log: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(xcrunArgs)), "\n")
-	if len(lines) != 1 {
-		t.Fatalf("expected exactly one app launch, got %d (%q)", len(lines), string(xcrunArgs))
-	}
-	if !strings.Contains(lines[0], "simctl launch SIM-UDID-123 com.example.app --fixture empty") {
-		t.Fatalf("unexpected launch args %q", lines[0])
+	if len(lines) != 2 || lines[0] != "simctl list devices --json" || lines[1] != "simctl launch SIM-UDID-123 com.example.app --fixture empty" {
+		t.Fatalf("expected one inventory lookup and one app launch, got %q", xcrunArgs)
 	}
 
 	axeArgs, err := os.ReadFile(axeLog)

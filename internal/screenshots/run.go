@@ -264,10 +264,11 @@ func runStep(ctx context.Context, action StepAction, step PlanStep, bundleID str
 		req := CaptureRequest{
 			Provider: ProviderAXe,
 			// Screenshot steps capture the current app session state; launch is explicit.
-			BundleID:  "",
-			UDID:      udid,
-			Name:      stringValue(step.Name),
-			OutputDir: outputDir,
+			BundleID:          "",
+			UDID:              udid,
+			simulatorResolved: true,
+			Name:              stringValue(step.Name),
+			OutputDir:         outputDir,
 		}
 		var err error
 		if rootedOutput != nil {
