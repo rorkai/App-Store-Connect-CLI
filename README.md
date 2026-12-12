@@ -234,7 +234,8 @@ query parameters; never their values, identifiers, headers, or bodies. When any
 command fails because App Store Connect rejected a request, it includes that
 request's method and path template and the error code Apple returned, never the
 error message. Video uploads can include a file size range and the step that
-failed, never the file name or exact byte count.
+failed, never the file name or exact byte count. Build uploads can include the
+failed step only, with no file size.
 It does **not** include raw arguments, stderr, error messages, flag values, response
 bodies, credentials, private keys, Apple account, team, or issuer IDs, app or
 bundle IDs, usernames, hostnames, repository names, or file paths.

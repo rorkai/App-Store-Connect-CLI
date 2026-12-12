@@ -29,11 +29,11 @@ const (
 	buildUploadStatusHint = "The status check failed after the commit request. Inspect the upload with " + buildUploadLookup + " before uploading again."
 )
 
-func buildUploadError(err error, hint string) error {
+func buildUploadError(phase asc.UploadPhase, err error, hint string) error {
 	if errors.Is(err, context.DeadlineExceeded) || errfmt.IsNetworkFailure(err) {
 		err = shared.WithJSONRecoveryHint(err, hint)
 	}
-	return fmt.Errorf("builds upload: %w", err)
+	return asc.WithUploadPhase(phase, fmt.Errorf("builds upload: %w", err))
 }
 
 // newBuildsUploadCommand returns a command to upload a build
@@ -350,11 +350,11 @@ Examples:
 			uploadResp, fileResp, err := shared.PrepareBuildUpload(requestCtx, client, resolvedAppID, fileInfo, versionValue, buildNumberValue, platformValue, fileUTI)
 			if err != nil {
 				if errors.Is(err, asc.ErrConflict) {
-					if handled, landedErr := resolveLanded(err); handled || landedErr != nil {
+					if handled, landedErr := resolveLanded(asc.WithUploadPhase(asc.UploadPhaseReserve, err)); handled || landedErr != nil {
 						return landedErr
 					}
 				}
-				return buildUploadError(err, "The upload reservation could not be confirmed. Check "+buildUploadLookup+" before reserving again.")
+				return buildUploadError(asc.UploadPhaseReserve, err, "The upload reservation could not be confirmed. Check "+buildUploadLookup+" before reserving again.")
 			}
 
 			outputOperations := fileResp.Data.Attributes.UploadOperations
@@ -376,7 +376,7 @@ Examples:
 
 			if !reserve {
 				if len(fileResp.Data.Attributes.UploadOperations) == 0 {
-					return fmt.Errorf("builds upload: no upload operations returned")
+					return asc.WithUploadPhase(asc.UploadPhaseReserve, fmt.Errorf("builds upload: no upload operations returned"))
 				}
 
 				uploadOpts := []asc.UploadOption{
@@ -387,7 +387,7 @@ Examples:
 				err = asc.ExecuteUploadOperationsFromFile(uploadCtx, artifactFile, fileResp.Data.Attributes.UploadOperations, uploadOpts...)
 				uploadCancel()
 				if err != nil {
-					return buildUploadError(fmt.Errorf("upload failed: %w", err), "The file transfer stopped before commit. Check the connection and ASC_UPLOAD_TIMEOUT before retrying.")
+					return buildUploadError(asc.UploadPhaseTransfer, fmt.Errorf("upload failed: %w", err), "The file transfer stopped before commit. Check the connection and ASC_UPLOAD_TIMEOUT before retrying.")
 				}
 
 				var verifiedChecksums *asc.Checksums
@@ -399,7 +399,7 @@ Examples:
 					} else {
 						checksums, err := asc.VerifySourceFileChecksumsFromFile(artifactFile, src)
 						if err != nil {
-							return fmt.Errorf("builds upload: checksum verification failed: %w", err)
+							return asc.WithUploadPhase(asc.UploadPhaseTransfer, fmt.Errorf("builds upload: checksum verification failed: %w", err))
 						}
 						verifiedChecksums = checksums
 						verified := true
@@ -411,7 +411,7 @@ Examples:
 				commitResp, err := shared.CommitBuildUploadFile(commitCtx, client, uploadResp.Data.ID, fileResp.Data.ID, verifiedChecksums)
 				commitCancel()
 				if err != nil {
-					return buildUploadError(err, "The file transfer finished but the upload commit could not be confirmed. Check "+buildUploadLookup+" before uploading again.")
+					return buildUploadError(asc.UploadPhaseCommit, err, "The file transfer finished but the upload commit could not be confirmed. Check "+buildUploadLookup+" before uploading again.")
 				}
 
 				if commitResp != nil && commitResp.Data.Attributes.Uploaded != nil {
@@ -431,10 +431,10 @@ Examples:
 					fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumberValue, versionValue)
 					buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, resolvedAppID, uploadResp.Data.ID, versionValue, buildNumberValue, string(platformValue), *pollInterval)
 					if err != nil {
-						return buildUploadError(err, buildUploadStatusHint)
+						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
 					if buildResp == nil {
-						return fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue)
+						return asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue))
 					}
 					result.BuildID = buildResp.Data.ID
 
@@ -449,14 +449,14 @@ Examples:
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
 						if _, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval); err != nil {
-							return buildUploadError(err, buildUploadStatusHint)
+							return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 						}
 					}
 				} else if *verifyTimeout > 0 {
 					fmt.Fprintf(d.IO.ErrOut, "Verifying initial App Store Connect processing for up to %s...\n", verifyTimeout.String())
 					buildID, err := shared.VerifyBuildUploadAfterCommit(ctx, client, resolvedAppID, uploadResp.Data.ID, *pollInterval, *verifyTimeout)
 					if err != nil {
-						return buildUploadError(err, buildUploadStatusHint)
+						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
 					if buildID != "" {
 						result.BuildID = buildID

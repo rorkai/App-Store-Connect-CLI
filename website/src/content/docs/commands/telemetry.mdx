@@ -221,11 +221,16 @@ which records its own request as before, a run that succeeds, or fails without
 one of those requests, sends `api_method`, `api_path_template`, and
 `api_error_code` as `null`.
 
-Only `asc asset-library videos upload` and `asc video-previews upload` use the
-two video fields introduced in schema v7. Both are `null` on other commands.
+The two upload fields introduced in schema v7 apply to `asc asset-library videos upload`
+and `asc video-previews upload`. In schema v10, `asc builds upload` can also
+report a failed step. Its size bucket is always `null`. Both fields are `null`
+on other commands.
 
 - `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
   or `processing`. It is `null` on success or when no upload step failed.
+  For builds these steps cover reserving the upload and file, transferring
+  and verifying the bytes, confirming the commit, and checking build status.
+  Selecting the app and writing test notes are outside these steps.
 - `upload_size_bucket` gives the size range of the video that failed or of
   a single successful upload. It is `null` for successful batches, failures
   outside those steps, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
