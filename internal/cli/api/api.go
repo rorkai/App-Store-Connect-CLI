@@ -870,6 +870,12 @@ func matchCommand(commands map[string]string, method, path string) (string, bool
 // not know under any spelling is not in Apple's public API. An unversioned
 // path is shown as given and needs its version prefix with that flag.
 func unknownOperationError(d *shared.Deps, method, path, shown string, unversioned bool) error {
+	if method == http.MethodGet && path == "/v1/ciBuildRuns" {
+		const hint = "To list build runs, use `asc api GET /v1/ciProducts/PRODUCT_ID/buildRuns` or `asc api GET /v1/ciWorkflows/WORKFLOW_ID/buildRuns`."
+		err := d.UsageErrorf("api: GET %s is not in the embedded schema index. %s", shown, hint)
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(err, shared.DiagnosticInvalidInput, ""), hint)
+	}
+
 	nearest, err := schema.NearestOperations(method, path, nearestOperationMax)
 	if err != nil {
 		return fmt.Errorf("api: %w", err)
