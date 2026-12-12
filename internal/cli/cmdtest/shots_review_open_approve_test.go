@@ -362,3 +362,15 @@ func TestShotsReviewApprove_RequiresSelector(t *testing.T) {
 		t.Fatalf("expected selector error in stderr, got %q", stderr)
 	}
 }
+
+func TestShotsReviewApproveConflictingSelectors(t *testing.T) {
+	for _, args := range [][]string{{"--id", "bad", "--all-ready"}, {"--id", "home", "--key", "||home"}, {"--all-ready", "--key", "||other"}} {
+		root, out, stderr := shotsRootWithDeps(t)
+		if err := root.Parse(append([]string{"screenshots", "review-approve", "--output-dir", t.TempDir()}, args...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Run(t.Context()); !errors.Is(err, flag.ErrHelp) || out.Len() != 0 || !strings.Contains(stderr.String(), "choose only one") {
+			t.Errorf("selectors %v: %v %s", args, err, stderr.String())
+		}
+	}
+}

@@ -42,6 +42,9 @@ Selectors:
 			id := strings.TrimSpace(*screenshotID)
 			localeVal := strings.TrimSpace(*locale)
 			deviceVal := strings.TrimSpace(*device)
+			if (*allReady && (len(keys) > 0 || id != "")) || (len(keys) > 0 && id != "") {
+				return d.UsageError("choose only one of --all-ready, --key, or --id")
+			}
 			if !*allReady && len(keys) == 0 && id == "" && localeVal == "" && deviceVal == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: provide at least one selector: --all-ready, --key, --id, --locale, or --device")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticRequiredInputMissing, "")
