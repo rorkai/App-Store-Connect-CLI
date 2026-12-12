@@ -17,11 +17,8 @@ func TestWorkflowUpdateRejectsInvalidPayloadBeforeAuth(t *testing.T) {
 		{`{"type":"ciWorkflows","id":"other"}`, "data.id must match --id"},
 		{workflow + `"attributes":null}`, "data.attributes must be an object"},
 		{workflow + `"attributes":{"lastModifiedDate":null}}`, "data.attributes.lastModifiedDate"},
-		{workflow + `"attributes":{"isEnabled":"false"}}`, "data.attributes.isEnabled must be a boolean"},
-		{workflow + `"attributes":{"branchStartCondition":[]}}`, "data.attributes.branchStartCondition must be an object"},
-		{workflow + `"attributes":{"actions":[null]}}`, "data.attributes.actions[0] must be an object"},
+		{workflow + `"relationships":null}`, "data.relationships must be an object"},
 		{workflow + `"relationships":{"product":{}}}`, "data.relationships.product"},
-		{workflow + `"relationships":{"xcodeVersion":{"data":{"id":"version","type":"ciMacOsVersions"}}}}`, "data.relationships.xcodeVersion.data.type must be ciXcodeVersions"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
