@@ -227,6 +227,7 @@ func validatePlan(plan *Plan) error {
 		)
 	}
 
+	screenshotNames := make(map[string]int)
 	for i := range plan.Steps {
 		step := &plan.Steps[i]
 		idx := i + 1
@@ -325,9 +326,15 @@ func validatePlan(plan *Plan) error {
 					fmt.Sprintf("steps[%d] screenshot requires name", idx),
 				)
 			}
-			if err := validateScreenshotName(strings.TrimSpace(*step.Name)); err != nil {
+			name := strings.TrimSpace(*step.Name)
+			if err := validateScreenshotName(name); err != nil {
 				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] %v", idx, err))
 			}
+			key := strings.ToLower(name)
+			if first, exists := screenshotNames[key]; exists {
+				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] screenshot name must be unique, already used by steps[%d]", idx, first))
+			}
+			screenshotNames[key] = idx
 		case ActionScroll:
 			if err := validateStepFields(step, idx, "direction", "label", "id", "distance", "max_swipes"); err != nil {
 				return err
