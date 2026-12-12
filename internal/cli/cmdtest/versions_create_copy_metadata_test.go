@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	cmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -18,9 +19,20 @@ func TestVersionsCreateCopyMetadataAppliesSelectedFields(t *testing.T) {
 	setupAuth(t)
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
 
 	reg := asctest.NewRegistry(t)
-	reg.Install()
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodPatch {
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(16 * time.Second):
+			}
+		}
+		return reg.RoundTrip(req)
+	}))
 	reg.Register(asctest.POST("/v1/appStoreVersions").JSONBody(`{"data":{"type":"appStoreVersions","attributes":{"platform":"IOS","versionString":"2.4.0"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`),
 		asctest.JSON(http.StatusCreated, `{"data":{"type":"appStoreVersions","id":"ver-new","attributes":{"platform":"IOS","versionString":"2.4.0","appVersionState":"PREPARE_FOR_SUBMISSION"}}}`))
 	reg.Register(asctest.GET("/v1/apps/app-1/appStoreVersions", "filter[versionString]=2.3.2", "filter[platform]=IOS", "limit=200"),
@@ -34,7 +46,7 @@ func TestVersionsCreateCopyMetadataAppliesSelectedFields(t *testing.T) {
 	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/dst-fr").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"dst-fr","attributes":{"description":"Description FR","keywords":"fr,motscles"}}}`),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"dst-fr","attributes":{"locale":"fr-FR","description":"Description FR","keywords":"fr,motscles"}}}`))
 
-	stdout, stderr, err := runCommand(t, []string{
+	stdout, stderr, err := runCommandOnFakeClock(t, []string{
 		"versions", "create",
 		"--app", "app-1",
 		"--version", "2.4.0",
