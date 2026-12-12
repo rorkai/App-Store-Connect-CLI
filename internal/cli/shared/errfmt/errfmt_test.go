@@ -15,6 +15,36 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
+func TestRejectedReadSelectorHints(t *testing.T) {
+	const rejectedApp = "A parameter 'include' has an invalid value : ''app' does not exist.'"
+	const rejectedAgeBand = "'kidsAgeBand' is not a valid field name"
+	for _, tc := range []struct {
+		status             int
+		path, detail, want string
+	}{
+		{400, "asc bundle-ids list", rejectedApp, "asc apps list --bundle-id"},
+		{400, "asc bundle-ids list", "A parameter 'fields[bundleIds]' has an invalid value : ''app' does not exist.'", "asc apps list --bundle-id"},
+		{404, "asc bundle-ids app view", "The relationship 'app' does not exist on resource 'bundleIds'", "asc apps list --bundle-id"},
+		{404, "asc bundle-ids app view", "No matching record", ""},
+		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app-info-id"},
+		{400, "asc bundle-ids list", "'identifier' is not a valid field name", ""},
+		{400, "asc age-rating view", rejectedAgeBand, ""},
+		{400, "asc apps list", rejectedApp, ""},
+	} {
+		err := &asc.APIError{StatusCode: tc.status, Detail: tc.detail}
+		if tc.status == 400 {
+			err.Code = "PARAMETER_ERROR.INVALID"
+		}
+		hint := JSONRecoveryHint(tc.path, err)
+		if (tc.want == "" && hint != "") || !strings.Contains(hint, tc.want) || strings.Contains(hint, tc.detail) {
+			t.Errorf("%s: JSON hint = %q, want %q", tc.path, hint, tc.want)
+		}
+		if strings.HasPrefix(tc.path, "asc bundle-ids") && tc.want != "" && !strings.Contains(FormatCommandStderr(tc.path, err), tc.want) {
+			t.Errorf("%s: missing app lookup in stderr", tc.path)
+		}
+	}
+}
+
 func TestClassify_MissingAuth(t *testing.T) {
 	err := errors.New("wrapped")
 	err = wrap(err, shared.ErrMissingAuth)
