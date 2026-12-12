@@ -40,6 +40,7 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			args:       []string{"--app", "app-1", "--internal", "--external"},
 			wantStderr: "Error: --internal and --external are mutually exclusive\n",
 			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--external",
 		},
 		{
 			name:       "beta groups empty build id",
@@ -63,6 +64,7 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			args:       []string{"--build-id", "build-1", "--limit", "10"},
 			wantStderr: "Error: --limit cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages.\n",
 			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--limit",
 		},
 		{
 			name:       "beta groups query surface with build id",
@@ -70,6 +72,7 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			args:       []string{"--build-id", "build-1", "--fields", "name"},
 			wantStderr: "Error: --fields cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages.\n",
 			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--fields",
 		},
 		{
 			name:       "beta groups global and app conflict",
@@ -77,6 +80,7 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			args:       []string{"--global", "--app", "app-1"},
 			wantStderr: "Error: --global and --app are mutually exclusive\n",
 			wantCode:   shared.DiagnosticConflictingInput,
+			wantParam:  "--app",
 		},
 		{
 			name:       "beta group public link limit range",

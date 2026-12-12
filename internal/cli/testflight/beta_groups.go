@@ -482,7 +482,7 @@ Examples:
 
 			if *internal && *external {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --internal and --external are mutually exclusive")
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--external")
 			}
 			if buildIDSet && resolvedBuildID == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --build-id cannot be empty")
@@ -495,7 +495,7 @@ Examples:
 			if resolvedBuildID != "" && len(buildConflicts) > 0 {
 				message := joinDashedFlagNames(buildConflicts) + " cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
-				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, ""), message)
+				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--"+buildConflicts[0]), message)
 			}
 
 			if resolvedBuildID != "" {
@@ -527,7 +527,7 @@ Examples:
 			// Reject --global + --app combination (check explicit flag, not resolved value)
 			if *global && strings.TrimSpace(*appID) != "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --global and --app are mutually exclusive")
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "")
+				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--app")
 			}
 
 			client, err := d.Client()
