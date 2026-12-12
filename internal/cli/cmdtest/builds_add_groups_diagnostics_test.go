@@ -732,16 +732,16 @@ func TestBuildsAddGroupsRejectsUnsafeSelectedProviderIDBeforeMutation(t *testing
 	}
 }
 
-func TestBuildsAddGroups404ExplainsBuildPropagationVsGroupMissingWithoutExtraGets(t *testing.T) {
+func TestBuildsAddGroups404ExplainsBuildVsGroupMissingWithoutExtraGets(t *testing.T) {
 	tests := []struct {
 		name     string
 		body     string
 		wantHint string
 	}{
 		{
-			name:     "build propagation 404",
+			name:     "build assignment 404",
 			body:     `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'builds' with id 'build-1'"}]}`,
-			wantHint: "still propagating",
+			wantHint: "--include buildBetaDetail,betaGroups",
 		},
 		{
 			name:     "beta group 404",
@@ -807,8 +807,15 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			name:         "build has a buildBetaDetail",
 			detailStatus: http.StatusOK,
 			detailBody:   addGroupsReadyDetailBody,
-			wantHint:     "still propagating",
+			wantHint:     "--include buildBetaDetail,betaGroups",
 			rejectHint:   "has no TestFlight record",
+		},
+		{
+			name:         "cannot read buildBetaDetail",
+			detailStatus: http.StatusForbidden,
+			detailBody:   `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","detail":"Access denied"}]}`,
+			wantHint:     "--include buildBetaDetail,betaGroups",
+			rejectHint:   "still propagating",
 		},
 	}
 
@@ -831,8 +838,8 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			if !ok || !strings.Contains(hinted.Hint, tc.wantHint) || strings.Contains(hinted.Hint, tc.rejectHint) {
 				t.Fatalf("hint = %+v (ok=%v), want %q and not %q", hinted, ok, tc.wantHint, tc.rejectHint)
 			}
-			if got := shared.JSONRecoveryHint(runErr); strings.Contains(got, "no TestFlight record") != (tc.detailStatus == http.StatusNotFound) {
-				t.Fatalf("JSON recovery hint = %q, want it to name a missing TestFlight record only when the read returns 404", got)
+			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, tc.wantHint) || strings.Contains(got, tc.rejectHint) {
+				t.Fatalf("JSON recovery hint = %q, want %q and not %q", got, tc.wantHint, tc.rejectHint)
 			}
 		})
 	}

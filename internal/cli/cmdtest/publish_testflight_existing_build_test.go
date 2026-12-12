@@ -991,7 +991,7 @@ func TestPublishTestflightInternal404NamesMissingTestFlightRecord(t *testing.T) 
 			name:         "build has a buildBetaDetail",
 			detailStatus: http.StatusOK,
 			detailBody:   `{"data":{"type":"buildBetaDetails","id":"detail-1","attributes":{"internalBuildState":"IN_BETA_TESTING"}}}`,
-			wantHint:     "still propagating",
+			wantHint:     "--include buildBetaDetail,betaGroups",
 			rejectHint:   "has no TestFlight record",
 		},
 	}
