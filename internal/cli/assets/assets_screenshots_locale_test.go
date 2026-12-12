@@ -15,6 +15,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 const screenshotLocaleTestLocalizationsJSON = `{"data":[` +
@@ -274,6 +275,21 @@ func TestExecuteScreenshotUploadCommandLocaleMissingRemoteLocalizationListsValid
 	}
 	if fanout, ok := result.(*asc.AppScreenshotFanoutUploadResult); ok && len(fanout.Localizations) > 0 {
 		t.Fatalf("expected no localization results, got %#v", fanout.Localizations)
+	}
+}
+
+func TestScreenshotUploadConfiguredAppNeedsVersion(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "123456789")
+	d, _, stderr := newAssetsTestDeps(nil)
+	_, err := executeScreenshotUploadCommand(t.Context(), d, screenshotUploadCommandOptions{Locale: "en-US"}, screenshotUploadDependencies{})
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	if !errors.Is(err, flag.ErrHelp) || !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter == "--app" {
+		t.Fatalf("expected a missing version, got %v (%+v)", err, diagnostic)
+	}
+	for _, message := range []string{stderr.String(), shared.JSONRecoveryHint(err)} {
+		if !strings.Contains(message, "--version ") || !strings.Contains(message, "--version-id") || strings.Contains(message, "--version-localization") {
+			t.Fatalf("expected both version options, got %q", message)
+		}
 	}
 }
 
