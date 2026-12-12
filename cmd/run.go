@@ -1165,6 +1165,12 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc versions update selects the target with --version-id VERSION_ID, not --platform (--version sets the new version string). Find VERSION_ID with asc versions list --app APP_ID --platform PLATFORM --output json, then omit --platform."
 	case commandName == "asc apps info edit" && flagName == "privacy-policy-url":
 		return "Privacy policy URLs belong to app-info localizations, not version localizations. Update them with asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL (find IDs with asc localizations list --app APP_ID --type app-info) or asc metadata push."
+	case (commandName == "asc xcode-cloud workflows" || commandName == "asc xcode-cloud workflows list") && (flagName == "product-id" || flagName == "product"):
+		return "List workflows for a product with asc xcode-cloud products workflows --id PRODUCT_ID."
+	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && (flagName == "product-id" || flagName == "product"):
+		return "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
+	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && flagName == "app":
+		return "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	default:
 		return ""
 	}

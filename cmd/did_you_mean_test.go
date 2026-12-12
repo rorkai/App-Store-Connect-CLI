@@ -623,6 +623,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc web",
 		"asc web business",
 		"asc web push-keys",
+		"asc xcode-cloud",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {
