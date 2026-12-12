@@ -446,6 +446,14 @@ func screenshotUploadArtifactWriteError(uploadErr, artifactErr error) error {
 	return errors.Join(uploadErr, fmt.Errorf("write screenshot upload failure artifact: %w", artifactErr))
 }
 
+func screenshotResumeInputError(err error) error {
+	err = shared.ClassifyLocalFileError(err, "--resume", shared.DiagnosticFileInvalidFormat)
+	if !shared.IsValidationError(err) {
+		return err
+	}
+	return shared.WithJSONRecoveryHint(err, "Find failureArtifactPath in the failed upload result. Pass that unmodified JSON file to --resume.")
+}
+
 // resumeAppScreenshotUpload validates the failure artifact and its pending
 // files, then takes the upload lock with acquireUploadLock (nil skips it)
 // before resuming.
@@ -453,14 +461,16 @@ func resumeAppScreenshotUpload(ctx context.Context, d *shared.Deps, client *asc.
 	ctx = context.WithValue(ctx, screenshotResumeKey{}, true)
 	artifact, err := loadScreenshotUploadFailureArtifact(d, artifactPath)
 	if err != nil {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("load resume artifact: %w", err)
+		return asc.AppScreenshotUploadResult{}, screenshotResumeInputError(fmt.Errorf("load resume artifact: %w", err))
 	}
 	if strings.TrimSpace(artifact.SetID) == "" {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("resume artifact %q is missing setId", artifactPath)
+		return asc.AppScreenshotUploadResult{}, screenshotResumeInputError(fmt.Errorf("resume artifact %q is missing setId", artifactPath))
 	}
 	canRetrySkippedOrdering := (artifact.SkipExisting && len(artifact.Results) > 0 || artifact.Replacement != nil) && len(artifact.Files) > 0
 	if len(artifact.PendingFiles) == 0 && len(artifact.OrderedIDs) == 0 && len(artifact.CleanupFailures) == 0 && !canRetrySkippedOrdering {
-		return asc.AppScreenshotUploadResult{}, fmt.Errorf("resume artifact %q has no pending files or ordering work", artifactPath)
+		err := fmt.Errorf("resume artifact %q has no pending files or ordering work", artifactPath)
+		err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--resume")
+		return asc.AppScreenshotUploadResult{}, shared.WithJSONRecoveryHint(err, "This file has no work to resume. Check the current set with asc screenshots list and verify the failureArtifactPath before retrying.")
 	}
 	syncAfterUpload := !artifact.SkipExisting || len(artifact.Files) == 0
 	sourceRootPath := strings.TrimSpace(artifact.RootPath)
