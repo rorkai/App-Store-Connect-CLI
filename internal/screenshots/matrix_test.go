@@ -2912,6 +2912,39 @@ func TestRunMatrix_PreflightFailureDoesNotSuppressReadyDevices(t *testing.T) {
 	}
 }
 
+func TestMatrixRefreshesExpiredSimulatorInventory(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ case "$2" in
+ list) echo list >> "$CALLS"; echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac`)
+	writeExecutable(t, filepath.Join(dir, "axe"), "#!/bin/sh\n/bin/cp \"$FIXTURE\" \"$3\"\n")
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	imagePath := filepath.Join(dir, "source.png")
+	writeMatrixPNG(t, imagePath)
+	t.Setenv("FIXTURE", imagePath)
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US", "fr-FR", "de-DE"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	synctest.Test(t, func(t *testing.T) {
+		first := true
+		result, err := RunMatrix(t.Context(), path, plan, MatrixOptions{Progress: func(event MatrixProgressEvent) {
+			if first && event.Event == "attempt_finished" {
+				first = false
+				<-time.After(6 * time.Second)
+			}
+		}})
+		calls, readErr := os.ReadFile(log)
+		if err != nil || readErr != nil || result.Succeeded != 3 || strings.Count(string(calls), "list") != 2 {
+			t.Fatalf("discovery calls %q: %v %v", calls, err, readErr)
+		}
+	})
+}
+
 func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	dir := t.TempDir()

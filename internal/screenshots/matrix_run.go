@@ -160,7 +160,7 @@ func RunMatrixWithDependencies(ctx context.Context, matrixPath string, matrixPla
 	deviceFailures := make(map[string]matrixDeviceFailure)
 	var preflightErr error
 	if deps.CheckDevice == nil && useDefaultDeviceCheck {
-		deps.inventoryValidUntil = time.Now().Add(5 * time.Second)
+		deps.inventory = &matrixInventory{until: time.Now().Add(5 * time.Second), plan: matrixPlan}
 		deviceFailures, preflightErr = checkMatrixDevices(ctx, matrixPlan)
 	} else if deps.CheckDevice != nil {
 		for _, device := range matrixPlan.Devices {
