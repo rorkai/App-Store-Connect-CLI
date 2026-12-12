@@ -347,6 +347,24 @@ func intPtr(value int) *int {
 	return &value
 }
 
+func TestLoadPlan_RejectsRepeatedFields(t *testing.T) {
+	t.Parallel()
+	for _, data := range []string{
+		`{"app":{"bundle_id":"com.example.a","bundle_id":"com.example.b"},"steps":[{"action":"launch"}]}`,
+		`{"app":{"bundle_id":"com.example.a"},"steps":[{"action":"launch","ACTION":"launch"}]}`,
+	} {
+		path := writePlanFile(t, data)
+		for _, load := range []func(string) (*Plan, error){LoadPlan, LoadPlanStrict} {
+			if _, err := load(path); err == nil {
+				t.Errorf("accepted duplicate in %s", data)
+			}
+		}
+		if _, err := loadMatrixBasePlan(filepath.Join(filepath.Dir(path), "matrix.json"), &MatrixPlan{BasePlan: filepath.Base(path)}); err == nil {
+			t.Errorf("accepted duplicate matrix base field in %s", data)
+		}
+	}
+}
+
 func TestLoadPlan_UnknownFieldsRemainCompatible(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{"app":{"bundle_id":"example.fixture"},"steps":[{"action":"wait","duration_ms":1,"duration_mss":2500}]}`)
