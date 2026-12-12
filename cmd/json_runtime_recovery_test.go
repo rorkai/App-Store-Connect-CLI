@@ -144,6 +144,14 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 	}
 }
 
+func TestReviewItemIncludeJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	checkRunJSONRuntimeHint(t, shared.DefaultDeps(),
+		[]string{"review", "items-list", "--submission", "S-1", "--include", "appStoreVersion,subscription,subscriptionGroup"},
+		ExitUsage, "invalid_input", 0, []string{"--include", "subscriptionVersion", "subscriptionGroupVersion"}, []string{"S-1", "appStoreVersion,subscription,"})
+}
+
 func TestReviewDetailSelectorJSONRecovery(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))

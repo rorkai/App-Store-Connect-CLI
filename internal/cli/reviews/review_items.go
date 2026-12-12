@@ -76,6 +76,8 @@ func newReviewItemsListCommand(d *shared.Deps) *ffcli.Command {
   asc review items-list --submission "SUBMISSION_ID" --paginate`)
 }
 
+const reviewProductIncludeHint = "For purchases and subscriptions, pass inAppPurchaseVersion, subscriptionVersion or subscriptionGroupVersion to --include."
+
 func reviewItemsListCommand(d *shared.Deps, name, errorPrefix, shortUsage, examples string) *ffcli.Command {
 	fs := d.NewFlagSet(name, flag.ExitOnError)
 
@@ -97,6 +99,8 @@ func reviewItemsListCommand(d *shared.Deps, name, errorPrefix, shortUsage, examp
 		ShortUsage: shortUsage,
 		ShortHelp:  "List items in a review submission.",
 		LongHelp: `List items in a review submission.
+
+` + reviewProductIncludeHint + `
 
 Examples:
   ` + examples,
@@ -209,6 +213,13 @@ func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, ia
 	}
 	includes, err := shared.NormalizeSelection(include, reviewSubmissionItemIncludes, "--include")
 	if err != nil {
+		for _, name := range shared.SplitCSV(include) {
+			switch name {
+			case "inAppPurchase", "subscription", "subscriptionGroup":
+				usage := d.UsageError(err.Error() + ". " + reviewProductIncludeHint)
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(usage, reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+			}
+		}
 		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
 	}
 	iapFields, err := shared.NormalizeSelection(iapVersionFields, reviewSubmissionItemIAPVersionFields, "--iap-version-fields")
