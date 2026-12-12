@@ -135,9 +135,7 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 			progress.FailedFile = remainingFiles[0]
 			return progress, err
 		}
-		failedPath := remainingFiles[0]
-		missing, skipped, err := filterScreenshotFilesByChecksum(remainingFiles, candidates, screenshotInspectionCommand(scope.config.LocalizationID), "", func(path string) (string, error) {
-			failedPath = path
+		checksum := func(path string) (string, error) {
 			file := openedScreenshotFileForPath(openedFiles, path)
 			if file == nil {
 				return computeFileChecksumInRoot(sourceRootPath, path)
@@ -147,11 +145,19 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 				return "", err
 			}
 			return sum.Hash, nil
-		})
-		if err != nil {
-			progress.PendingFiles = remainingFiles
-			progress.FailedFile = failedPath
-			return progress, err
+		}
+		inspect := screenshotInspectionCommand(scope.config.LocalizationID)
+		var missing []string
+		var skipped []asc.AssetUploadResultItem
+		for _, path := range remainingFiles {
+			files, matches, err := filterScreenshotFilesByChecksum([]string{path}, candidates, inspect, "", checksum)
+			if err != nil {
+				progress.PendingFiles = remainingFiles
+				progress.FailedFile = path
+				return progress, err
+			}
+			missing = append(missing, files...)
+			skipped = append(skipped, matches...)
 		}
 		progress.Results = append(progress.Results, skipped...)
 		remainingFiles = missing
