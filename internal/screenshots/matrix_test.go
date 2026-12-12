@@ -303,6 +303,17 @@ func TestExpandMatrixPreservesLiteralOutputDirectorySpelling(t *testing.T) {
 	}
 }
 
+func TestProgressFileCannotOccupyOutputDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outputs := []string{filepath.Join(dir, "raw", "en-US", "home.png")}
+	if err := ValidateMatrixProgressPath(filepath.Join(dir, "raw", "en-US"), outputs); err == nil {
+		t.Fatal("progress file would replace locale directory")
+	}
+	if err := ValidateMatrixProgressPath(filepath.Join(dir, "raw", "en-US.jsonl"), outputs); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunMatrixRejectsOutputAliasesResolvedFromMatrixPlanDirectory(t *testing.T) {
 	dir := t.TempDir()
 	basePath := filepath.Join(dir, "base.json")
