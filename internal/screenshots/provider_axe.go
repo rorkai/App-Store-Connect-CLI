@@ -15,12 +15,19 @@ type AXeProvider struct{}
 
 // Capture launches the requested app and captures a screenshot via AXe.
 func (p *AXeProvider) Capture(ctx context.Context, req CaptureRequest) (string, error) {
-	udid, err := resolveSimulatorUDID(ctx, req.UDID)
+	udid, err := req.simulatorUDID(ctx)
 	if err != nil {
 		return "", err
 	}
 	req.UDID = udid
 	return captureAXe(ctx, req)
+}
+
+func (req CaptureRequest) simulatorUDID(ctx context.Context) (string, error) {
+	if req.simulatorResolved {
+		return req.UDID, nil
+	}
+	return resolveSimulatorUDID(ctx, req.UDID)
 }
 
 func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {

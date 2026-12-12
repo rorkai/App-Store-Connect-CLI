@@ -49,7 +49,7 @@ func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (*
 	}
 	capture := p.Capture
 	if _, ok := p.(*AXeProvider); ok {
-		req.UDID, err = resolveSimulatorUDID(ctx, req.UDID)
+		req.UDID, err = req.simulatorUDID(ctx)
 		if err != nil {
 			return nil, err
 		}
