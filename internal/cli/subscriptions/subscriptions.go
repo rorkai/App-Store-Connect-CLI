@@ -415,7 +415,7 @@ Examples:
 				return fmt.Errorf("subscriptions list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" {
@@ -1091,7 +1091,7 @@ Examples:
 				return d.PrintResolvedPrices(resp, *output.Output, *output.Pretty)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			nextURL := strings.TrimSpace(*next)
