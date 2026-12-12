@@ -364,6 +364,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web push-keys": {
 		"list": {"asc web sign-in-keys list --output json"},
 	},
+	"asc xcode-cloud": {
+		"builds": {
+			"asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID",
+			"asc xcode-cloud products build-runs --id PRODUCT_ID",
+		},
+	},
 }
 
 // genericChildAliases maps the verbs callers try in any group to the child
