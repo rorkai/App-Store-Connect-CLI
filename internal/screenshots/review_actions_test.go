@@ -16,6 +16,36 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
+func TestApprovalExpiresOnImageReplacement(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	path := filepath.Join(req.FramedDir, "home.png")
+	writeReviewImage(t, path, 10, 10)
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approve := ReviewApproveRequest{OutputDir: req.OutputDir, ScreenshotID: "home"}
+	if _, err := ApproveReview(t.Context(), approve); err != nil {
+		t.Fatal(err)
+	}
+	writeReviewImage(t, path, 11, 10)
+	if _, err := ApproveReview(t.Context(), approve); err == nil {
+		t.Error("accepted outdated manifest")
+	}
+	result, err = GenerateReview(t.Context(), req)
+	if err != nil || result.Approved != 0 {
+		t.Fatalf("replacement kept approval: %+v %v", result, err)
+	}
+	if _, err := ApproveReview(t.Context(), approve); err != nil {
+		t.Fatal(err)
+	}
+	result, err = GenerateReview(t.Context(), req)
+	if err != nil || result.Approved != 1 {
+		t.Fatalf("fresh approval lost: %+v %v", result, err)
+	}
+}
+
 func TestOpenReview_DryRun(t *testing.T) {
 	outputDir := t.TempDir()
 	htmlPath := filepath.Join(outputDir, defaultReviewHTMLName)
