@@ -83,27 +83,35 @@ func verifyScreenshotLocalizationApp(ctx context.Context, client *asc.Client, ap
 
 var errScreenshotInventoryChanged = errors.New("screenshot membership changed while reading the replacement set")
 
-func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+func verifiedReplacementSet[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (asc.Resource[asc.AppScreenshotSetAttributes], error) {
 	if cfg.AppID != "" {
 		requestCtx, cancel := cfg.RequestContext(ctx)
 		err := verifyScreenshotLocalizationApp(requestCtx, cfg.Client, cfg.AppID, cfg.LocalizationID)
 		cancel()
 		if err != nil {
-			return nil, nil, err
+			return asc.Resource[asc.AppScreenshotSetAttributes]{}, err
 		}
 	}
-	set, err := findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+	return findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+}
+
+func replacementInventory[T any](ctx context.Context, cfg screenshotUploadConfig[T], setID string) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	set, err := verifiedReplacementSet(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
 	}
 	if set.ID != setID {
 		return nil, nil, fmt.Errorf("replacement screenshot set no longer belongs to the selected localization and device")
 	}
-	response, err := getScopedAppScreenshots(ctx, cfg.Client, setID, cfg.RequestContext)
+	return readScreenshotInventory(ctx, cfg.Client, setID, cfg.RequestContext)
+}
+
+func readScreenshotInventory(ctx context.Context, client *asc.Client, setID string, requestContext asc.RequestContextFunc) ([]asc.Resource[asc.AppScreenshotAttributes], []string, error) {
+	response, err := getScopedAppScreenshots(ctx, client, setID, requestContext)
 	if err != nil {
 		return nil, nil, err
 	}
-	order, err := GetOrderedAppScreenshotIDs(ctx, cfg.Client, setID)
+	order, err := GetOrderedAppScreenshotIDs(ctx, client, setID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -187,14 +195,8 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		if err != nil {
 			return asc.AppScreenshotUploadResult{}, err
 		}
-		requestCtx, cancel := cfg.RequestContext(ctx)
-		err = verifyScreenshotLocalizationApp(requestCtx, cfg.Client, cfg.AppID, cfg.LocalizationID)
-		cancel()
-		if err != nil {
-			return asc.AppScreenshotUploadResult{}, err
-		}
 	}
-	set, err := findScreenshotSetWithAccess(ctx, cfg.Client, cfg.LocalizationID, cfg.DisplayType, cfg.Access, cfg.RequestContext)
+	set, err := verifiedReplacementSet(ctx, cfg)
 	if err != nil {
 		return asc.AppScreenshotUploadResult{}, err
 	}
@@ -204,7 +206,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	var existing []asc.Resource[asc.AppScreenshotAttributes]
 	var order []string
 	if set.ID != "" {
-		existing, order, err = replacementInventory(ctx, cfg, set.ID)
+		existing, order, err = readScreenshotInventory(ctx, cfg.Client, set.ID, cfg.RequestContext)
 		if err != nil {
 			return asc.AppScreenshotUploadResult{}, err
 		}
