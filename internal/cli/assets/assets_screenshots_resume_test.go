@@ -280,8 +280,8 @@ func TestResumeAppScreenshotUploadRejectsInvalidPendingPixelsBeforeLock(t *testi
 
 func TestResumeAppScreenshotUploadReplacesResolvedFailures(t *testing.T) {
 	workDir := t.TempDir()
-	fileB := writeAssetsTestPNG(t, workDir, "02-settings.png")
-	fileC := writeAssetsTestPNG(t, workDir, "03-profile.png")
+	fileB := writeAssetsTestPNGWithSize(t, workDir, "02-settings.png", 1242, 2688)
+	fileC := writeAssetsTestPNGWithSize(t, workDir, "03-profile.png", 1242, 2688)
 
 	artifactPath := filepath.Join(workDir, "resume-artifact.json")
 	_, err := persistScreenshotUploadFailureArtifact(newAssetsUploadTestDeps(), artifactPath, screenshotUploadFailureArtifact{
@@ -495,7 +495,7 @@ func TestExecuteAppScreenshotUploadSurfacesCleanupFailures(t *testing.T) {
 
 func TestResumeAppScreenshotUploadReusesCreatedAssetAfterCommitFailure(t *testing.T) {
 	workDir := t.TempDir()
-	filePath := writeAssetsTestPNG(t, workDir, "01-home.png")
+	filePath := writeAssetsTestPNGWithSize(t, workDir, "01-home.png", 1242, 2688)
 	fileSizeBytes := fileSize(t, filePath)
 	checksum, checksumErr := computeFileChecksum(filePath)
 	if checksumErr != nil {
@@ -671,7 +671,7 @@ func TestResumeAppScreenshotUploadRejectsChecksumMismatchForCompletedReservation
 func assertScreenshotResumeRejectsChecksumMismatch(t *testing.T, changeLocal, checksumPending bool, wantError string) {
 	t.Helper()
 	workDir := t.TempDir()
-	filePath := writeAssetsTestPNG(t, workDir, "01-home.png")
+	filePath := writeAssetsTestPNGWithSize(t, workDir, "01-home.png", 1242, 2688)
 	checksum, err := computeFileChecksum(filePath)
 	if err != nil {
 		t.Fatalf("computeFileChecksum() error: %v", err)
@@ -696,7 +696,7 @@ func assertScreenshotResumeRejectsChecksumMismatch(t *testing.T, changeLocal, ch
 		t.Fatalf("persistScreenshotUploadFailureArtifact() error: %v", err)
 	}
 	if changeLocal {
-		writeAssetsTestPNGWithSize(t, workDir, filepath.Base(filePath), 9, 8)
+		writeAssetsTestPNGWithSize(t, workDir, filepath.Base(filePath), 1284, 2778)
 	}
 	const otherChecksum = "0123456789abcdef0123456789abcdef"
 	detailReads := 0
@@ -827,10 +827,10 @@ func TestResumeScreenshotsRefusesDestructivePendingRecovery(t *testing.T) {
 				}
 				writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"untrusted-asset","attributes":{"assetDeliveryState":{"state":%q}}}}`, state))
 			}))
-			progress, err := resumeScreenshotsWithOrderState(context.Background(), nil, shared.ContextWithTimeout,
+			progress, err := resumeScreenshotsWithOrderStateWithOpenedFiles(context.Background(), nil, shared.ContextWithTimeout,
 				client, "set-1", nil, []string{filePath}, []screenshotPendingAsset{{
 					FileName: filepath.Base(filePath), FilePath: filePath, AssetID: "untrusted-asset", State: "AWAITING_UPLOAD",
-				}}, filepath.Dir(filePath), true, true)
+				}}, filepath.Dir(filePath), true, true, nil)
 			if err == nil || !strings.Contains(err.Error(), "receipts do not authorize screenshot deletion") || reads != 1 || writes != 0 {
 				t.Fatalf("error=%v reads=%d writes=%d", err, reads, writes)
 			}
@@ -853,7 +853,7 @@ func TestResumeScreenshotsDoesNotCreateWhenPendingLookupFails(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			file := writeAssetsTestPNG(t, dir, "home.png")
+			file := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
 			pending := screenshotPendingAsset{FilePath: file, FileName: "home.png", AssetID: "pending-1", State: "UPLOAD_COMPLETE"}
 			d := newAssetsUploadTestDeps()
 			path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
@@ -1241,7 +1241,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncFailurePersistsLocalOrder(t *
 func TestResumeAppScreenshotUploadSkipExistingPreservesPendingLocalOrder(t *testing.T) {
 	workDir := t.TempDir()
 	newPath := writeAssetsTestPNGWithSize(t, workDir, "01-new.png", 9, 8)
-	pendingPath := writeAssetsTestPNGWithSize(t, workDir, "02-pending.png", 10, 8)
+	pendingPath := writeAssetsTestPNGWithSize(t, workDir, "02-pending.png", 1242, 2688)
 	existingPath := writeAssetsTestPNG(t, workDir, "03-existing.png")
 	pendingSizeBytes := fileSize(t, pendingPath)
 	artifactPath := filepath.Join(workDir, "failure-artifact.json")
@@ -1419,7 +1419,7 @@ func TestPersistScreenshotUploadFailureArtifactNormalizesPendingPathsForResume(t
 	})
 
 	relativeFile := filepath.Join("screenshots", "02-settings.png")
-	absoluteFile := writeAssetsTestPNG(t, screenshotsDir, "02-settings.png")
+	absoluteFile := writeAssetsTestPNGWithSize(t, screenshotsDir, "02-settings.png", 1242, 2688)
 	artifactPath := filepath.Join(workDir, "resume-artifact.json")
 	expectedPendingPath, err := filepath.Abs(relativeFile)
 	if err != nil {

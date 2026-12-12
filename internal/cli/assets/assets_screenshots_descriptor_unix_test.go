@@ -5,6 +5,7 @@ package assets
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime/debug"
 	"testing"
@@ -62,13 +63,15 @@ func TestScreenshotHelpersCloseRootDescriptors(t *testing.T) {
 		})
 	})
 
-	t.Run("validateResumedScreenshotFiles", func(t *testing.T) {
+	t.Run("openResumedScreenshotFiles", func(t *testing.T) {
 		rootDir := t.TempDir()
-		filePath := writeAssetsTestPNG(t, rootDir, "shot.png")
-
+		filePath := writeAssetsTestPNGWithSize(t, rootDir, "shot.png", 1242, 2688)
+		if err := os.Truncate(filePath, 56); err != nil {
+			t.Fatal(err)
+		}
 		assertNoAssetsDescriptorLeak(t, func() {
-			if err := validateResumedScreenshotFiles(rootDir, []string{filePath}); err != nil {
-				t.Fatalf("validateResumedScreenshotFiles() error: %v", err)
+			if _, err := openResumedScreenshotFiles(rootDir, "APP_IPHONE_65", []string{filePath}); err == nil {
+				t.Fatal("expected truncated screenshot to fail")
 			}
 		})
 	})
