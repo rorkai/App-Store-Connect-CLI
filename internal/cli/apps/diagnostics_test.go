@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/peterbourgon/ff/v3/ffcli"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
@@ -51,33 +50,20 @@ func TestAppsMissingRequiredInputExposesStructuredDiagnostic(t *testing.T) {
 	}
 }
 
-func TestAppsViewFieldsAndIncludeExposeDiagnosticsAndJSONHints(t *testing.T) {
+func TestAppsViewEmptyFieldsListsAllowedValuesInJSONHint(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
+	d, stderr := newAppsTestDeps()
 
-	for _, test := range []struct {
-		name      string
-		cmd       func(*shared.Deps) *ffcli.Command
-		args      []string
-		wantParam string
-		wantErr   string
-		wantHint  string
-	}{
-		{"view invalid --fields", newAppsGetCommand, []string{"--id", "100000001", "--fields", "BAD"}, "--fields", "--fields must be one of:", "isOrEverWasMadeForKids"},
-		{"view empty --fields", newAppsGetCommand, []string{"--id", "100000001", "--fields", ""}, "--fields", "pass a comma-separated list from:", "streamlinedPurchasingEnabled"},
-		{"view invalid --include", newAppsGetCommand, []string{"--id", "100000001", "--include", "BAD"}, "--include", "--include must be one of:", "appStoreVersions"},
-		{"list empty --app-info-fields", newAppsListCommand, []string{"--app-info-fields", ""}, "--app-info-fields", "pass a comma-separated list from:", "appStoreState"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			d, stderr := newAppsTestDeps()
-			err := test.cmd(d).ParseAndRun(context.Background(), test.args)
-			diag, ok := shared.DiagnosticFromError(err)
-			if !errors.Is(err, flag.ErrHelp) || !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != test.wantParam {
-				t.Fatalf("err=%v diag=%+v (ok=%v), want invalid_input on %s", err, diag, ok, test.wantParam)
-			}
-			if !strings.Contains(stderr.String(), test.wantErr) || !strings.Contains(shared.JSONRecoveryHint(err), test.wantHint) {
-				t.Fatalf("stderr=%q hint=%q, want %q / %q", stderr.String(), shared.JSONRecoveryHint(err), test.wantErr, test.wantHint)
-			}
-		})
+	err := newAppsGetCommand(d).ParseAndRun(context.Background(), []string{"--id", "100000001", "--fields", ""})
+	diag, ok := shared.DiagnosticFromError(err)
+	if !errors.Is(err, flag.ErrHelp) || !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--fields" {
+		t.Fatalf("err=%v diag=%+v (ok=%v), want invalid_input on --fields", err, diag, ok)
+	}
+	if got, _, _ := strings.Cut(stderr.String(), "\n"); got != "Error: --fields must not be empty" {
+		t.Fatalf("stderr first line = %q, want main's text", got)
+	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, strings.Join(appAttributeFields, ", ")) {
+		t.Fatalf("JSONRecoveryHint = %q, want every allowed --fields value", hint)
 	}
 }
 

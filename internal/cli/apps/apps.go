@@ -517,15 +517,10 @@ func validateAccessibilityURL(value string) (string, error) {
 }
 
 func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
-	allowedList := strings.Join(allowed, ", ")
-	message := err.Error()
-	if !strings.Contains(message, "must be one of:") {
-		message = fmt.Sprintf("%s; pass a comma-separated list from: %s", message, allowedList)
-	}
 	return shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(
-			d.UsageError(message),
-			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, allowedList),
+			d.UsageError(err.Error()),
+			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, strings.Join(allowed, ", ")),
 		),
 		shared.DiagnosticInvalidInput,
 		flagName,
