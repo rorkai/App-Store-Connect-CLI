@@ -338,7 +338,7 @@ func newSubscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "subscription-group", "group-id")
 	shared.BindFlagAlias(fs, "subscription-group-id", "group-id")
 	appID := shared.BindResourceIDFlag(fs, "app", "apps", "App Store Connect app ID (or ASC_APP_ID env); lists subscriptions across all groups")
-	fields := fs.String("fields", "", "Sparse fields for subscriptions")
+	fields := fs.String("fields", "", "Subscription fields (requires --group-id): "+strings.Join(subscriptionFieldsList(), ", "))
 	versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 	relatedFields := bindSubscriptionRelatedFieldFlags(fs)
 	include := fs.String("include", "", "Include relationships (comma-separated): "+strings.Join(subscriptionIncludeList(), ", "))
@@ -354,6 +354,9 @@ func newSubscriptionsListCommand(d *shared.Deps) *ffcli.Command {
 		ShortUsage: "asc subscriptions list (--group-id \"GROUP_ID\" | --app \"APP_ID\") [flags]",
 		ShortHelp:  "List subscriptions in a group or app.",
 		LongHelp: `List subscriptions in a group or across all groups in an app.
+
+Use --app to read all groups. To select fields, include related resources,
+or limit included versions, use --group-id instead.
 
 Examples:
   asc subscriptions list --group-id "GROUP_ID"
@@ -621,7 +624,7 @@ Examples:
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			shared.BindFlagAlias(fs, "subscription-id", "id")
-			fields := fs.String("fields", "", "Sparse fields for subscriptions")
+			fields := fs.String("fields", "", "Subscription fields: "+strings.Join(subscriptionFieldsList(), ", "))
 			versionFields := fs.String("version-fields", "", "Sparse fields for included subscriptionVersions")
 			relatedFields := bindSubscriptionRelatedFieldFlags(fs)
 			include := fs.String("include", "", "Include relationships (comma-separated): "+strings.Join(subscriptionIncludeList(), ", "))
@@ -924,7 +927,8 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
-	resolved := fs.Bool("resolved", false, "Return the current effective price per territory")
+	recordFlags := []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"}
+	resolved := fs.Bool("resolved", false, "Current price, proceeds, and currency per territory. Omit --next, --"+strings.Join(recordFlags, ", --"))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -935,10 +939,11 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 
 Use --plan-type to filter by MONTHLY or UPFRONT billing plan prices.
 Use --territory to filter by one or more comma-separated territories. With
---resolved, the current price is returned for each listed territory.
-Use --price-point-id to filter by subscription price point IDs. Use --fields,
---price-point-fields, --price-tier-fields, and --territory-fields for sparse fields;
-the corresponding relationship is included automatically when needed.
+--resolved, each territory's current price includes proceeds and currency.
+
+For individual records, omit --resolved. Filter by ID with --price-point-id.
+Select fields with --fields, --price-point-fields, --price-tier-fields, or
+--territory-fields. Related resources are included automatically when needed.
 
 Examples:
   asc subscriptions prices list --subscription-id "SUB_ID"
@@ -950,14 +955,14 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions prices list", 200, "price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "subscriptions prices list", 200, recordFlags...); err != nil {
 				return err
 			}
 			if *resolved && strings.TrimSpace(*next) != "" {
 				return priceListResolvedConflictError(d, "--next")
 			}
 			if *resolved {
-				for _, name := range []string{"price-point-id", "fields", "territory-fields", "price-point-fields", "price-tier-fields", "additional-price-tiers-limit", "include"} {
+				for _, name := range recordFlags {
 					if shared.FlagProvided(fs, name) {
 						return priceListResolvedConflictError(d, "--"+name)
 					}
