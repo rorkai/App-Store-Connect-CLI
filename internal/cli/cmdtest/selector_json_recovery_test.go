@@ -18,6 +18,7 @@ func TestRawAPIJSONRecoveryBeforeRequests(t *testing.T) {
 	}{
 		{"fields", []string{"GET", "/v1/apps", "--fields", value}, []string{"--query", "fields[TYPE]"}},
 		{"include", []string{"GET", "/v1/apps", "--include", value}, []string{"--query", "include=RELATIONSHIP"}},
+		{"build runs", []string{"GET", "/v1/ciBuildRuns", "--query", "filter[workflow]=" + value}, []string{"GET /v1/ciProducts/PRODUCT_ID/buildRuns", "GET /v1/ciWorkflows/WORKFLOW_ID/buildRuns"}},
 		{"confirmation", []string{"POST", "/v1/betaGroups", "--body", `{"data":{"type":"betaGroups","attributes":{"name":"private-fixture-input"}}}`}, []string{"--confirm", "intentionally"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

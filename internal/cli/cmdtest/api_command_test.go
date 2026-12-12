@@ -342,6 +342,11 @@ func TestAPIUnknownPathAnswersWithWhatToSend(t *testing.T) {
 		wantAllow bool
 	}{
 		{
+			name: "build runs require a product or workflow",
+			args: []string{"api", "GET", "/v1/ciBuildRuns"},
+			want: "`asc api GET /v1/ciProducts/PRODUCT_ID/buildRuns` or `asc api GET /v1/ciWorkflows/WORKFLOW_ID/buildRuns`",
+		},
+		{
 			name: "misspelled segment keeps the caller's ID",
 			args: []string{"api", "GET", "/v1/apps/123/buildz"},
 			want: "Did you mean GET /v1/apps/123/builds?",
