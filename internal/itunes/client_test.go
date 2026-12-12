@@ -490,6 +490,21 @@ func TestGetAllRatings_AllStorefrontHTTPFailuresRetainStatus(t *testing.T) {
 	}
 }
 
+func TestGetAllRatings_PartialStorefrontFailureWithoutMatchRetainsTransportError(t *testing.T) {
+	offline := errors.New("storefront offline")
+	client := &Client{HTTPClient: &http.Client{Transport: ratingsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Query().Get("country") == "us" {
+			return nil, offline
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"resultCount":0,"results":[]}`)), Request: req}, nil
+	})}}
+
+	_, err := client.GetAllRatings(context.Background(), "123", 5, context.WithCancel)
+	if !errors.Is(err, offline) || errors.Is(err, asc.ErrNotFound) {
+		t.Fatalf("lookup error = %v, want the transport error instead of not found", err)
+	}
+}
+
 func TestGetAllRatings_PartialStorefrontFailureWithoutMatchRetainsStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Query().Get("country") == "us" {
