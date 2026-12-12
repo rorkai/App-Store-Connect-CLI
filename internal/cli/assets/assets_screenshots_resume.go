@@ -294,12 +294,35 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 	}
 
 	orderedIDs := make([]string, 0)
-	if !created && !cfg.DryRun && set.ID != "" && len(files) > 0 {
+	previewOrder := cfg.DryRun && len(skippedResults) > 0 && len(existingScreenshots)+len(files) > 1
+	if previewOrder || (!created && !cfg.DryRun && set.ID != "" && len(files) > 0) {
 		orderCtx, orderCancel := cfg.UploadContext(ctx)
 		orderedIDs, err = GetOrderedAppScreenshotIDs(orderCtx, cfg.Client, set.ID)
 		orderCancel()
 		if err != nil {
 			return screenshotUploadPreparedState{}, err
+		}
+	}
+
+	if previewOrder {
+		position := 0
+		for _, path := range cfg.Files {
+			if slices.Contains(files, path) {
+				position++
+				continue
+			}
+			i := slices.IndexFunc(skippedResults, func(item asc.AssetUploadResultItem) bool { return item.FilePath == path })
+			if i < 0 {
+				continue
+			}
+			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
+			if current < 0 {
+				return screenshotUploadPreparedState{}, errScreenshotInventoryChanged
+			}
+			if current != position {
+				skippedResults[i].State = "would-reorder"
+			}
+			position++
 		}
 	}
 
