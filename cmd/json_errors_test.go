@@ -146,6 +146,26 @@ func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
 	}
 }
 
+func TestRunSchemaOutputJSONHint(t *testing.T) {
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"--output", "DO_NOT_PRINT", "apps"},
+		{"apps", "--output=DO_NOT_PRINT"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "schema"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || strings.Contains(stderr.String(), "DO_NOT_PRINT") {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "omit --output") || !strings.Contains(hint, "--pretty") {
+			t.Errorf("%v: missing schema output guidance in %q", args, hint)
+		}
+	}
+}
+
 func TestRunAppsInfoVersionPlatformJSONHint(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")

@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/diagnosticoutput"
@@ -1167,6 +1168,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Omit --price: asc pricing price-points lists price points by --territory. To view customer prices and tiers, run asc pricing tiers --app APP_ID --territory TERRITORY --output table."
 	case commandName == "asc metadata plan" && flagName == "dry-run":
 		return "Omit --dry-run: asc metadata plan never writes changes to App Store Connect."
+	case commandName == "asc schema" && flagName == "output":
+		return schema.OutputFlagHint
 	case commandName == "asc screenshots upload" && flagName == "set-id":
 		return "Select the target by localization instead of --set-id: pass --version-localization LOCALIZATION_ID --device-type DEVICE_TYPE, or --app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE."
 	case commandName == "asc versions update" && flagName == "platform":
