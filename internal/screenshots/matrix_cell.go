@@ -52,7 +52,12 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 		return finishMatrixCellFailure(result, started, "appearance", "snapshot_failed", "appearance state could not be read")
 	}
-	if err := deps.Appearance.Set(ctx, cell.UDID, cell.Appearance); err != nil {
+	_, isSimctl := deps.Appearance.(*simctlMatrixAppearance)
+	unchanged := isSimctl && state == cell.Appearance
+	if !unchanged {
+		err = deps.Appearance.Set(ctx, cell.UDID, cell.Appearance)
+	}
+	if err != nil {
 		if ctx.Err() != nil {
 			result = finishMatrixCellFailure(result, started, "execution", "canceled", "cell canceled")
 		} else {
@@ -158,7 +163,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 			result.Error = newMatrixCellError(result.FailureStage, result.FailureCode, "simulator status bar could not be cleared")
 		}
 	}
-	restoreErr := restoreMatrixAppearance(deps.Appearance, cell.UDID, state)
+	restoreErr := finishMatrixAppearance(deps.Appearance, cell.UDID, state, unchanged)
 	if restoreErr != nil {
 		guard.blocked = true
 		guard.blockedByStatusBar = false
@@ -177,8 +182,17 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 }
 
 func restoreMatrixAppearance(appearance MatrixAppearance, udid, state string) error {
+	return finishMatrixAppearance(appearance, udid, state, false)
+}
+
+func finishMatrixAppearance(appearance MatrixAppearance, udid, state string, unchanged bool) error {
 	restoreCtx, cancel := context.WithTimeout(context.Background(), matrixSubprocessTimeout)
 	defer cancel()
+	if unchanged {
+		if current, err := appearance.Snapshot(restoreCtx, udid); err == nil && current == state {
+			return nil
+		}
+	}
 	return appearance.Restore(restoreCtx, udid, state)
 }
 
