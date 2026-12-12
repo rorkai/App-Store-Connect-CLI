@@ -191,11 +191,12 @@ func TestPlatformNegativeKeywordResourceFlagsAreSemantic(t *testing.T) {
 	}
 }
 
-func TestPlatformKeywordQueriesRequireSelectorBodyBeforeAuth(t *testing.T) {
+func TestPlatformQueriesRequireSelectorBodyBeforeAuth(t *testing.T) {
 	setAdsResolverTestEnv(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing-config.json"))
 	root := NewAdsCommand(newAdsTestDeps())
 	for _, path := range [][]string{
+		{"apps", "eligibility", "find"},
 		{"targeting-keywords", "find"},
 		{"negative-keywords", "find"},
 	} {
