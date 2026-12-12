@@ -240,6 +240,44 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 	}
 }
 
+func TestResumeAppScreenshotUploadRejectsInvalidPendingPixelsBeforeLock(t *testing.T) {
+	dir := t.TempDir()
+	valid := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
+	small := writeAssetsTestPNG(t, dir, "small.png")
+	truncated := writeAssetsTestPNGWithSize(t, dir, "truncated.png", 1242, 2688)
+	if err := os.Truncate(truncated, 56); err != nil {
+		t.Fatal(err)
+	}
+	duplicate := filepath.Join(dir, "copy.png")
+	data, err := os.ReadFile(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(duplicate, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ file, want string }{
+		{small, "unsupported size"}, {truncated, "decode image pixels"}, {duplicate, "identical"},
+	} {
+		t.Run(filepath.Base(tc.file), func(t *testing.T) {
+			d := newAssetsUploadTestDeps()
+			path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "failure.json"), screenshotUploadFailureArtifact{
+				VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1",
+				RootPath: dir, PendingFiles: []string{valid, tc.file},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = resumeAppScreenshotUpload(t.Context(), d, nil, path, assetsScreenshotResumeTarget(), func(context.Context) (func(), error) {
+				return nil, errors.New("reached upload lock")
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), filepath.Base(tc.file)) {
+				t.Fatalf("want validation error for %s containing %q, got %v", tc.file, tc.want, err)
+			}
+		})
+	}
+}
+
 func TestResumeAppScreenshotUploadReplacesResolvedFailures(t *testing.T) {
 	workDir := t.TempDir()
 	fileB := writeAssetsTestPNG(t, workDir, "02-settings.png")
