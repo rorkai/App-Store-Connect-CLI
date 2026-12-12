@@ -110,21 +110,15 @@ Examples:
 			defaultOutput := fmt.Sprintf("sales_report_%s_%s.tsv.gz", outputDate, string(salesType))
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
 
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("analytics sales: %w", err)
-			}
-
-			requestCtx, cancel := d.DownloadTimeout(ctx)
-			defer cancel()
-
-			download, err := client.GetSalesReport(requestCtx, asc.SalesReportParams{
-				VendorNumber:  vendorNumber,
-				ReportType:    salesType,
-				ReportSubType: subType,
-				Frequency:     freq,
-				ReportDate:    reportDate,
-				Version:       reportVersion,
+			compressedSize, err := d.DownloadReportToFile(ctx, compressedPath, func(requestCtx context.Context, client *asc.Client) (*asc.ReportDownload, error) {
+				return client.GetSalesReport(requestCtx, asc.SalesReportParams{
+					VendorNumber:  vendorNumber,
+					ReportType:    salesType,
+					ReportSubType: subType,
+					Frequency:     freq,
+					ReportDate:    reportDate,
+					Version:       reportVersion,
+				})
 			})
 			if err != nil {
 				if *allowMissing && isMissingSalesReportError(err) {
@@ -139,7 +133,7 @@ Examples:
 						Available:     &available,
 					}, *outputFlags.OutputFormat, *outputFlags.Pretty)
 				}
-				err = fmt.Errorf("analytics sales: failed to download report: %w", err)
+				err = fmt.Errorf("analytics sales: %w", err)
 				if isMissingSalesReportError(err) {
 					retry := salesReportRetry{
 						vendor:     strings.TrimSpace(*vendor),
@@ -162,12 +156,6 @@ Examples:
 					}
 				}
 				return err
-			}
-			defer download.Body.Close()
-
-			compressedSize, err := d.WriteStreamToFile(compressedPath, download.Body)
-			if err != nil {
-				return fmt.Errorf("analytics sales: failed to write report: %w", err)
 			}
 
 			var decompressedSize int64

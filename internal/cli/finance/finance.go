@@ -2,7 +2,6 @@ package finance
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -126,38 +125,20 @@ Examples:
 			defaultOutput := fmt.Sprintf("finance_report_%s_%s_%s.tsv.gz", reportDate, string(normalizedReportType), regionCode)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
 
-			downloadTimeout := d.ResolveTimeout(shared.UploadTimeoutSetting, asc.DefaultUploadTimeout)
-			headerTimeout := d.ResolveTimeout(shared.RequestTimeoutSetting, downloadTimeout)
-			client, err := d.ClientWithTimeout(headerTimeout)
-			if err != nil {
-				return fmt.Errorf("finance reports: %w", err)
-			}
-
-			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, downloadTimeout)
-			defer cancel()
-
-			download, err := client.DownloadFinanceReport(requestCtx, asc.FinanceReportParams{
-				VendorNumber: vendorNumber,
-				ReportType:   normalizedReportType,
-				RegionCode:   regionCode,
-				ReportDate:   reportDate,
+			compressedSize, err := d.DownloadReportToFile(ctx, compressedPath, func(requestCtx context.Context, client *asc.Client) (*asc.ReportDownload, error) {
+				return client.DownloadFinanceReport(requestCtx, asc.FinanceReportParams{
+					VendorNumber: vendorNumber,
+					ReportType:   normalizedReportType,
+					RegionCode:   regionCode,
+					ReportDate:   reportDate,
+				})
 			})
 			if err != nil {
-				err = fmt.Errorf("finance reports: failed to download report: %w", err)
-				if errors.Is(err, context.DeadlineExceeded) && errors.Is(requestCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-					const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the finance report download."
-					return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
-				}
+				err = fmt.Errorf("finance reports: %w", err)
 				if asc.IsNotFound(err) {
 					return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: financeReportNotFoundHint}, financeReportNotFoundHint)
 				}
 				return err
-			}
-			defer download.Body.Close()
-
-			compressedSize, err := d.WriteStreamToFile(compressedPath, download.Body)
-			if err != nil {
-				return fmt.Errorf("finance reports: failed to write report: %w", err)
 			}
 
 			var decompressedSize int64

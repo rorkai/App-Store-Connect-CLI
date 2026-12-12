@@ -2,6 +2,7 @@ package shared
 
 import (
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
@@ -67,6 +69,38 @@ func ResolveReportOutputPaths(outputPath, defaultCompressed, decompressedExt str
 		return compressed + ".gz", compressed
 	}
 	return compressed, compressed + decompressedExt
+}
+
+func (d *Deps) DownloadReportToFile(ctx context.Context, path string, fetch func(context.Context, *asc.Client) (*asc.ReportDownload, error)) (int64, error) {
+	downloadTimeout := d.ResolveTimeout(UploadTimeoutSetting, asc.DefaultUploadTimeout)
+	headerTimeout := d.ResolveTimeout(RequestTimeoutSetting, downloadTimeout)
+	client, err := d.ClientWithTimeout(headerTimeout)
+	if err != nil {
+		return 0, err
+	}
+
+	requestCtx, cancel := ContextWithTimeoutDuration(ctx, downloadTimeout)
+	defer cancel()
+
+	hintTimeout := func(err error) error {
+		if errors.Is(err, context.DeadlineExceeded) && errors.Is(requestCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+			const hint = "Increase ASC_UPLOAD_TIMEOUT to allow more time for the report download."
+			return WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+		}
+		return err
+	}
+
+	download, err := fetch(requestCtx, client)
+	if err != nil {
+		return 0, hintTimeout(fmt.Errorf("failed to download report: %w", err))
+	}
+	defer download.Body.Close()
+
+	size, err := d.WriteStreamToFile(path, download.Body)
+	if err != nil {
+		return 0, hintTimeout(fmt.Errorf("failed to write report: %w", err))
+	}
+	return size, nil
 }
 
 // WriteStreamToFile writes a reader to a file securely.

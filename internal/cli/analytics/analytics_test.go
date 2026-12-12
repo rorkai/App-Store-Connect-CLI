@@ -5,10 +5,16 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -163,6 +169,43 @@ func runAnalyticsCommand(t *testing.T, args []string) (string, string, error) {
 // tests using it fail before a client is built.
 func newAnalyticsTestDeps(stdout, stderr *bytes.Buffer) *shared.Deps {
 	return &shared.Deps{IO: &shared.IO{Out: stdout, ErrOut: stderr}, LookupEnv: os.LookupEnv}
+}
+
+func TestAnalyticsSalesDownloadsAfterSlowPreparation(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ASC_KEY_ID", "KEY_ID")
+	t.Setenv("ASC_ISSUER_ID", "ISSUER_ID")
+	t.Setenv("ASC_PRIVATE_KEY", string(compareTestPrivateKeyPEM(t)))
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "1m")
+
+	report := compareGzipFixture(t, compareSalesReportTSV())
+	asctest.SwapDefaultTransport(t, compareRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(31 * time.Second):
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(report))}, nil
+		}
+	}))
+
+	path := filepath.Join(t.TempDir(), "sales.tsv.gz")
+	d := shared.DefaultDeps()
+	d.IO.Out = io.Discard
+	cmd := newAnalyticsSalesCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY", "--date", "2026-01-01", "--output", path}); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		if err := cmd.Exec(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	got, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(got, report) {
+		t.Fatalf("downloaded %d bytes, want %d matching bytes, err %v", len(got), len(report), err)
+	}
 }
 
 func TestAnalyticsSalesValidationErrors(t *testing.T) {
