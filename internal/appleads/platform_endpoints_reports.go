@@ -1,6 +1,9 @@
 package appleads
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Starter payloads mirror the worked request examples in Apple's Platform API
 // documentation so command help offers a valid body without external docs.
@@ -34,11 +37,10 @@ const (
   "sorting": [{"field": "rankInGenre", "sortOrder": "ASC"}],
   "pagination": {"offset": 0, "pageSize": 20}
 }`
-	suggestionQueryStarterPayload = `{
+	suggestionSearchPayload = `{
   "filters": [
-    {"field": "promotedObjectId", "operator": "EQUALS", "value": ["123456"]},
-    {"field": "promotedObjectType", "operator": "EQUALS", "value": ["APPSTORE_APP"]},
-    {"field": "queryType", "operator": "EQUALS", "value": ["SUGGESTION"]}
+    {"field": "queryType", "operator": "EQUALS", "value": ["SEARCH"]},
+    {"field": "%s", "operator": "LIKE", "value": ["music"]}
   ]
 }`
 	recommendationQueryStarterPayload = `{
@@ -157,8 +159,12 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			spec.BodyExample = searchTermPopularityStarterPayload
 		case strings.HasPrefix(spec.Path, "v1/suggestions/categories/") || strings.HasPrefix(spec.Path, "v1/suggestions/phrases/"):
 			spec.BodyFileExample = "query.json"
-			spec.BodyHint = "For queryType SUGGESTION, filter by promotedObjectId and promotedObjectType. For queryType SEARCH, use the phrase or category filter documented by Apple; Apple's generic request schema does not describe this exception."
-			spec.BodyExample = suggestionQueryStarterPayload
+			field := "category"
+			if spec.Name == "platform-query-phrase-suggestions" {
+				field = "phrase"
+			}
+			spec.BodyHint = fmt.Sprintf("For queryType SEARCH, use %s with IN for exact matches or LIKE for partial matches. This is an exception to the generic request schema. For queryType SUGGESTION, supply promotedObjectId and promotedObjectType for an app or brand you can access.", field)
+			spec.BodyExample = fmt.Sprintf(suggestionSearchPayload, field)
 		case strings.HasPrefix(spec.Path, "v1/suggestions/") || (strings.HasPrefix(spec.Path, "v1/recommendations/") && strings.HasSuffix(spec.Path, "/query")):
 			spec.BodyFileExample = "query.json"
 			spec.BodyHint = "filters must include promotedObjectId and promotedObjectType. Pagination defaults to offset 0 and pageSize 20, with pageSize max 1000."
