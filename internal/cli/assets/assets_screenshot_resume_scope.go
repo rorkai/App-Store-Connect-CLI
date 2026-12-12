@@ -24,7 +24,9 @@ type screenshotResumeScope struct {
 	mu                    sync.Mutex
 	config                screenshotUploadConfig[asc.AppScreenshotUploadResult]
 	setID                 string
+	skipCandidates        []asc.Resource[asc.AppScreenshotAttributes]
 	members               map[string]bool
+	verifiedOrder         []string
 	unobservedReservation string
 }
 
@@ -54,7 +56,7 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 		},
 		setID: artifact.SetID, members: make(map[string]bool),
 	}
-	_, order, err := replacementInventory(ctx, scope.config, scope.setID)
+	items, order, err := replacementInventory(ctx, scope.config, scope.setID)
 	if err != nil {
 		return ctx, err
 	}
@@ -91,6 +93,9 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 				return ctx, fmt.Errorf("live screenshot membership differs from the resume receipt; inspect the selected set before continuing")
 			}
 		}
+	}
+	if artifact.SkipExisting && !artifact.Replace && artifact.Replacement == nil && len(artifact.Files) > 0 {
+		scope.skipCandidates = items
 	}
 	return context.WithValue(ctx, screenshotResumeScopeKey{}, scope), nil
 }
@@ -131,6 +136,7 @@ func (scope *screenshotResumeScope) verifyLiveMembership(ctx context.Context) er
 			return false, false, nil
 		}
 		scope.unobservedReservation = ""
+		scope.verifiedOrder = order
 		return true, true, nil
 	})
 	return err

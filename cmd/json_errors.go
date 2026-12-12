@@ -22,6 +22,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/reviews"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/submit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcodecloud"
@@ -86,6 +87,9 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 	if exitCode != ExitReadOnly {
 		if recovery := shared.JSONRecoveryHint(err); recovery != "" {
 			failure.Hint = recovery
+			if errors.Is(err, submit.ErrReviewSubmitOutcomeUnknown) {
+				failure.Message = "App Store Connect may have accepted the review submission."
+			}
 			if failure.Type == "request_failed" && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
 				failure.Message = "The Xcode Cloud request failed."
 			}
@@ -194,7 +198,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		kind = string(diagnostic.Code)
+		kind = string(diagnostic.Code.ErrorType())
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."

@@ -30,6 +30,7 @@ func TestVideoUploadFields(t *testing.T) {
 		event("asc video-previews upload", 0, ""),
 		event("asc video-previews upload", 1, "clip.mov"),
 		event("asc screenshots upload", 1, "transfer"),
+		event("asc builds upload", 1, "transfer"),
 	} {
 		if e.UploadPhase != nil || e.UploadSizeBucket != nil {
 			t.Errorf("unexpected video fields for %s", e.CommandPath)

@@ -166,6 +166,12 @@ func generateJWTForAudience(keyID, issuerID string, privateKey *ecdsa.PrivateKey
 	return signedToken, nil
 }
 
+type readRequestTimeoutKey struct{}
+
+func WithReadRequestTimeout(ctx context.Context, timeout RequestContextFunc) context.Context {
+	return context.WithValue(ctx, readRequestTimeoutKey{}, timeout)
+}
+
 // do performs an HTTP request and returns the response.
 // GET/HEAD requests use retry logic for transient failures by default.
 // Mutating requests are throttled and retried only when App Store Connect
@@ -175,8 +181,15 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader) ([
 		return nil, err
 	}
 	httpClient := c.httpClient
-	if method == http.MethodGet && noRedirectReads(ctx) {
-		httpClient = clientWithoutRedirects(httpClient)
+	if method == http.MethodGet {
+		if timeout, _ := ctx.Value(readRequestTimeoutKey{}).(RequestContextFunc); timeout != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = timeout(ctx)
+			defer cancel()
+		}
+		if noRedirectReads(ctx) {
+			httpClient = clientWithoutRedirects(httpClient)
+		}
 	}
 	return c.doWithHTTPClient(ctx, method, path, body, httpClient)
 }

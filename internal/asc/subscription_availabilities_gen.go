@@ -39,13 +39,15 @@ func (c *Client) GetSubscriptionAvailabilityAvailableTerritories(ctx context.Con
 }
 
 // GetSubscriptionAvailability sends GET /v1/subscriptionAvailabilities/{id} (subscriptionAvailabilities_getInstance).
-func (c *Client) GetSubscriptionAvailability(ctx context.Context, availabilityID string) (*SubscriptionAvailabilityResponse, error) {
+func (c *Client) GetSubscriptionAvailability(ctx context.Context, availabilityID string, opts ...SubscriptionAvailabilityOption) (*SubscriptionAvailabilityResponse, error) {
 	availabilityID = strings.TrimSpace(availabilityID)
 	if availabilityID == "" {
 		return nil, fmt.Errorf("availabilityID is required")
 	}
+	query := applyOptions(opts)
 	return getJSON[SubscriptionAvailabilityResponse](ctx, c, readRequest{
-		Path: fmt.Sprintf("/v1/subscriptionAvailabilities/%s", availabilityID),
+		Path:  fmt.Sprintf("/v1/subscriptionAvailabilities/%s", availabilityID),
+		Query: buildSubscriptionAvailabilityQuery(query),
 	})
 }
 
@@ -59,5 +61,25 @@ type subscriptionAvailabilityTerritoriesQuery struct {
 func buildSubscriptionAvailabilityTerritoriesQuery(query *subscriptionAvailabilityTerritoriesQuery) string {
 	values := url.Values{}
 	addLimit(values, query.limit)
+	return values.Encode()
+}
+
+// SubscriptionAvailabilityOption sets the query of GET /v1/subscriptionAvailabilities/{id} (subscriptionAvailabilities_getInstance) and GET /v1/subscriptions/{id}/subscriptionAvailability (subscriptions_subscriptionAvailability_getToOneRelated).
+type SubscriptionAvailabilityOption func(*subscriptionAvailabilityQuery)
+
+type subscriptionAvailabilityQuery struct {
+	include []string
+}
+
+// WithSubscriptionAvailabilityInclude sets include.
+func WithSubscriptionAvailabilityInclude(include []string) SubscriptionAvailabilityOption {
+	return func(q *subscriptionAvailabilityQuery) {
+		q.include = normalizeList(include)
+	}
+}
+
+func buildSubscriptionAvailabilityQuery(query *subscriptionAvailabilityQuery) string {
+	values := url.Values{}
+	addCSV(values, "include", query.include)
 	return values.Encode()
 }

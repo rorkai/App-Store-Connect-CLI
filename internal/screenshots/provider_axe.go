@@ -52,6 +52,9 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	cmd.Env = sanitizedScreenshotChildEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if strings.Contains(string(out), "Failed to load essential private frameworks") && strings.Contains(string(out), "SimulatorKit") {
+			return "", errAXeFrameworks
+		}
 		return "", fmt.Errorf("axe: %w (output: %s)", err, strings.TrimSpace(string(out)))
 	}
 
@@ -60,6 +63,8 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	}
 	return pngPath, nil
 }
+
+var errAXeFrameworks = errors.New("AXe could not load SimulatorKit; install an AXe version compatible with the selected Xcode")
 
 type SimulatorSelectionError struct{ error }
 

@@ -60,10 +60,8 @@ func TestScreenshotsUploadReplaceDryRunDoesNotRequireConfirm(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	reg.Install()
-	for range 2 {
-		reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"),
-			asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`))
-	}
+	reg.Register(asctest.GET("/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`))
 	reg.Register(asctest.GET("/v1/appScreenshotSets/set-1/appScreenshots"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"old-1","attributes":{"fileName":"old.png","sourceFileChecksum":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","assetDeliveryState":{"state":"COMPLETE"}}}],"links":{}}`))
 

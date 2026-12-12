@@ -139,7 +139,7 @@ func executeReviewsList(ctx context.Context, d *shared.Deps, appID, output strin
 		return fmt.Errorf("reviews: %w", err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	opts := make([]asc.ReviewOption, 0, len(filterOpts)+2)

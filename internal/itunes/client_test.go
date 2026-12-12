@@ -477,7 +477,7 @@ func TestGetAllRatings_AllStorefrontHTTPFailuresRetainStatus(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected all-storefront failure")
 	}
-	const wantError = "app not found in any country: 123"
+	const wantError = "could not determine storefront availability for app 123: lookup request returned status 503"
 	if err.Error() != wantError {
 		t.Fatalf("error = %q, want %q", err, wantError)
 	}

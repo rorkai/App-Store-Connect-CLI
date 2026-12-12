@@ -156,6 +156,12 @@ func PlatformEndpointSpecs() []EndpointSpec {
 	specs = append(specs, platformCampaignEndpointSpecs()...)
 
 	for i := range specs {
+		if specs[i].Name == "platform-find-app-eligibilities" {
+			specs[i].CLIRequiresBody = true
+			specs[i].BodyFileExample = "query.json"
+			specs[i].BodyHint = "Use an adamId filter with a single numeric app ID from asc ads apps search --return-owned-apps."
+			specs[i].BodyExample = `{"filters":[{"field":"adamId","operator":"EQUALS","value":123456789}]}`
+		}
 		if specs[i].Name == "platform-search-apps" || specs[i].Name == "platform-search-geo-locations" {
 			specs[i].SupportsPaginate = true
 		}

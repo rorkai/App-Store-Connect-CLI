@@ -285,6 +285,14 @@ type availabilityUpdateSummary struct {
 	FailedTerritories         []string
 }
 
+type AvailabilityUpdateError struct {
+	summary string
+	cause   error
+}
+
+func (e *AvailabilityUpdateError) Error() string { return e.summary }
+func (e *AvailabilityUpdateError) Unwrap() error { return e.cause }
+
 func availabilityPreflightError(err error, code DiagnosticCode, flag, hint string) error {
 	refusal := &HintedError{Err: NewValidationError(err), Hint: hint}
 	return WithDiagnostic(WithJSONRecoveryHint(refusal, hint), code, flag)
@@ -421,7 +429,7 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 	if len(summary.FailedTerritories) > 0 {
 		sort.Strings(summary.FailedTerritories)
 		sort.Strings(failureDetails)
-		return nil, summary, fmt.Errorf(
+		message := fmt.Sprintf(
 			"%s: updated %d, skipped %d, failed %d (%s): %s",
 			request.ErrorPrefix,
 			summary.UpdatedTerritories,
@@ -430,6 +438,14 @@ func executeTerritoryAvailabilityUpdate(ctx context.Context, stderr io.Writer, c
 			strings.Join(summary.FailedTerritories, ", "),
 			strings.Join(failureDetails, "; "),
 		)
+		failure := &AvailabilityUpdateError{summary: message}
+		for _, id := range summary.FailedTerritories {
+			if !asc.IsRequiredAgreementError(patchErrors[id]) {
+				return nil, summary, failure
+			}
+		}
+		failure.cause = patchErrors[summary.FailedTerritories[0]]
+		return nil, summary, failure
 	}
 
 	fmt.Fprintf(stderr, "Updated %d territories; %d already matched; verified %d updated territories.\n", summary.UpdatedTerritories, summary.SkippedTerritories, len(pending))

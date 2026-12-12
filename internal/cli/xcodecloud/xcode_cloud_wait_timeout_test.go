@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -56,13 +58,18 @@ func TestXcodeCloudStatusRecovery(t *testing.T) {
 	}{
 		{"wait deadline", expired, context.DeadlineExceeded, "--timeout"},
 		{"request deadline", t.Context(), context.DeadlineExceeded, "ASC_TIMEOUT"},
+		{"truncated response", t.Context(), io.ErrUnexpectedEOF, "HTTPS_PROXY"},
 		{"canceled", canceled, context.Canceled, "canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "0")
 			reg := asctest.NewRegistry(t)
 			if tc.ctx.Err() == nil {
 				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) {
-					return nil, context.DeadlineExceeded
+					if errors.Is(tc.cause, io.ErrUnexpectedEOF) {
+						return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(tc.cause))}, nil
+					}
+					return nil, tc.cause
 				})
 			}
 			client := newDoctorLogTestClient(t, reg)

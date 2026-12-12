@@ -76,10 +76,11 @@ func TestBuildsMissingExpireSelectorLeavesDiagnosticParameterEmpty(t *testing.T)
 
 func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 	tests := []struct {
-		name      string
-		args      []string
-		wantCode  shared.DiagnosticCode
-		wantParam string
+		name             string
+		args             []string
+		wantCode         shared.DiagnosticCode
+		wantParam        string
+		wantPlatformHint bool
 	}{
 		{
 			name:      "missing build selector with ASC_APP_ID set",
@@ -100,10 +101,11 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantParam: "--build-number",
 		},
 		{
-			name:      "build-number requires platform",
-			args:      []string{"--build-number", "42"},
-			wantCode:  shared.DiagnosticRequiredInputMissing,
-			wantParam: "--platform",
+			name:             "build-number requires platform",
+			wantPlatformHint: true,
+			args:             []string{"--build-number", "42"},
+			wantCode:         shared.DiagnosticRequiredInputMissing,
+			wantParam:        "--platform",
 		},
 		{
 			name:      "invalid platform",
@@ -133,6 +135,11 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			}
 			if diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParam {
 				t.Fatalf("diagnostic = %+v, want code=%q param=%q", diagnostic, test.wantCode, test.wantParam)
+			}
+			if test.wantPlatformHint {
+				if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--build-number") || !strings.Contains(hint, "--platform") || !strings.Contains(hint, "IOS") {
+					t.Fatalf("expected numbered build platform guidance, got %q", hint)
+				}
 			}
 		})
 	}

@@ -99,6 +99,24 @@ func TestShotsReviewOpenPreservesWhitespaceHTMLPath(t *testing.T) {
 	}
 }
 
+func TestShotsReviewApproveAmbiguousComma(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `{"entries":[{"key":"||a"},{"key":"||b"},{"key":"||a,||b"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, out, stderr := shotsRootWithDeps(t)
+	if err := root.Parse([]string{"screenshots", "review-approve", "--output-dir", dir, "--key", "||a,||b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Run(t.Context()); err == nil || out.Len() != 0 {
+		t.Errorf("ambiguous approval: %s %v %s", out, err, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "approved.json")); !os.IsNotExist(err) {
+		t.Errorf("approval file created: %v", err)
+	}
+}
+
 func TestShotsReviewApprove_AllReady(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))

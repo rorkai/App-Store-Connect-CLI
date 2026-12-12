@@ -18,9 +18,10 @@ page does not cover.
 
 One event per command: the CLI version, operating system and architecture,
 the registered command path, duration, outcome, and the runtime and invoking
-tool. Screenshot and video uploads can include the step that failed.
-Only video uploads include a file size range. Neither includes the file
-name, exact byte count, file content, or upload URL.
+tool. Video uploads can include a file size range and the step that failed,
+never the file name, exact byte count, video content, or upload URL.
+For build and screenshot uploads, only the failed step is reported, never
+file contents, sizes, checksums, or upload URLs.
 Never arguments, flag values, credentials, Apple account, team, app, or
 bundle IDs, usernames, hostnames, or file paths.
 

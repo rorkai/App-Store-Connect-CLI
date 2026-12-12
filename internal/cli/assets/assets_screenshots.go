@@ -49,8 +49,9 @@ type ScreenshotSetCreateFunc func(context.Context, *asc.Client, string, string) 
 
 // ScreenshotSetAccess contains the list/create hooks for a screenshot-set owner.
 type ScreenshotSetAccess struct {
-	List   ScreenshotSetListFunc
-	Create ScreenshotSetCreateFunc
+	List                  ScreenshotSetListFunc
+	Create                ScreenshotSetCreateFunc
+	recheckCreateConflict bool
 }
 
 // ScreenshotSetUploadOptions configures the shared screenshot upload path for
@@ -180,6 +181,7 @@ func withVersionLocalizationNotFoundRecovery(ctx context.Context, err error) err
 }
 
 var appStoreVersionScreenshotSetAccess = ScreenshotSetAccess{
+	recheckCreateConflict: true,
 	List: func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
 		resp, err := getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
 		return resp, withVersionLocalizationNotFoundRecovery(ctx, err)
@@ -421,8 +423,19 @@ Examples:
 				}
 				return executeScreenshotSetListCommand(ctx, d, strings.TrimSpace(*setID), *fields, *limit, *paginate, output)
 			}
-			if strings.TrimSpace(*fields) != "" || *limit != 0 || *paginate {
-				return d.UsageError("screenshots list: --fields, --limit, and --paginate require --set-id")
+			var selected []string
+			if strings.TrimSpace(*fields) != "" {
+				selected = append(selected, "--fields")
+			}
+			if *limit != 0 {
+				selected = append(selected, "--limit")
+			}
+			if *paginate {
+				selected = append(selected, "--paginate")
+			}
+			if len(selected) > 0 {
+				hint := "Remove " + strings.Join(selected, " and ") + " or list a single set with asc screenshots list --set-id SET_ID."
+				return shared.WithJSONRecoveryHint(d.UsageError("screenshots list: "+hint), hint)
 			}
 
 			result, err := executeScreenshotListCommand(ctx, screenshotListCommandOptions{
@@ -590,14 +603,24 @@ func screenshotVersionLocalizationLocales(localizations []asc.Resource[asc.AppSt
 }
 
 func screenshotUsageError(d *shared.Deps, message string, code shared.DiagnosticCode, parameter string) error {
+	if parameter == "--device-type" {
+		const hint = "Run asc screenshots sizes --all and pass the matching display type with --device-type."
+		return shared.WithJSONRecoveryHint(shared.WithDiagnostic(d.UsageError(message+". "+hint), code, parameter), hint)
+	}
 	return shared.WithDiagnostic(d.UsageError(message), code, parameter)
 }
 
 const (
-	screenshotUploadAppHint        = "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
 	screenshotMutationAppHint      = "Pass --app with the numeric App Store Connect app ID, set ASC_APP_ID, or configure a default app."
 	screenshotMutationAppValueHint = "Pass the numeric App Store Connect app ID with --app; app names and bundle IDs are not accepted. Find it with asc apps list."
 )
+
+func screenshotUploadAppHint(replace bool) string {
+	if replace {
+		return screenshotMutationAppHint
+	}
+	return "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
+}
 
 func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error) error {
 	code, hint := shared.DiagnosticInvalidInput, screenshotMutationAppValueHint
@@ -1079,7 +1102,8 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	versionIDValue := strings.TrimSpace(opts.VersionID)
 	platformValue := strings.TrimSpace(opts.Platform)
 	localeValue := strings.TrimSpace(opts.Locale)
-	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != ""
+	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != "" ||
+		(localeValue != "" && strings.TrimSpace(appSelector.Value) != "")
 
 	if err := validateLibraryUploadFlags(d, opts.AssetLibrary, opts.PlacementGroup, opts.SkipExisting, opts.Replace); err != nil {
 		return nil, err
@@ -1093,14 +1117,15 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, screenshotUsageError(d, "--locale cannot be combined with --version-localization; --version-localization already selects one localization", shared.DiagnosticConflictingInput, "--locale")
 		}
 		if !appModeRequested {
-			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint)
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint(opts.Replace))
 		}
 		if strings.Contains(localeValue, ",") {
-			return nil, screenshotUsageError(d, "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories", shared.DiagnosticInvalidInput, "--locale")
+			const hint = "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories"
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticInvalidInput, "--locale"), hint)
 		}
 		canonicalLocale, err := shared.CanonicalizeAppStoreLocalizationLocale(localeValue)
 		if err != nil {
-			return nil, screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale")
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, fmt.Sprintf("--locale: %v", err), shared.DiagnosticInvalidInput, "--locale"), "Pass one App Store localization code with --locale, for example en-US.")
 		}
 		localeValue = canonicalLocale
 	}
@@ -1111,23 +1136,28 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, shared.MissingRequiredUsageError("")
 		}
 	} else if appModeRequested && (!opts.Replace || appFlagValue == "" || versionValue != "" || versionIDValue != "" || platformValue != "") {
-		fmt.Fprintln(d.IO.ErrOut, "Error: --version-localization cannot be combined with --app, --version, --version-id, or --platform")
-		return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-localization")
+		hint := "With --version-localization, omit --app, --version, --version-id and --platform."
+		if opts.Replace {
+			hint = "With --version-localization and --replace, keep --app and omit --version, --version-id and --platform."
+		}
+		hint += " To select by version instead, replace --version-localization with --app and either --version or --version-id."
+		return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, hint, shared.DiagnosticConflictingInput, "--version-localization"), hint)
 	}
 
 	if locID == "" {
 		resolvedAppValue := strings.TrimSpace(appSelector.Value)
 		if resolvedAppValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint)
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint(opts.Replace))
 		}
+		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
 		if versionValue == "" && versionIDValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version or --version-id is required with --app")
-			return nil, shared.MissingRequiredUsageError("")
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError(""), versionHint)
 		}
 		if versionValue != "" && versionIDValue != "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --version and --version-id are mutually exclusive")
-			return nil, shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id")
+			return nil, shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--version-id"), versionHint)
 		}
 	}
 
@@ -1142,7 +1172,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	}
 	deviceValue := strings.TrimSpace(opts.DeviceType)
 	if deviceValue == "" {
-		return nil, d.RequiredFlag("--device-type")
+		return nil, screenshotUsageError(d, "--device-type is required", shared.DiagnosticRequiredInputMissing, "--device-type")
 	}
 	if opts.SkipExisting && opts.Replace {
 		return nil, mediaUploadModeConflict(d)

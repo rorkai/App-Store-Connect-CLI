@@ -191,11 +191,12 @@ func TestPlatformNegativeKeywordResourceFlagsAreSemantic(t *testing.T) {
 	}
 }
 
-func TestPlatformKeywordQueriesRequireSelectorBodyBeforeAuth(t *testing.T) {
+func TestPlatformQueriesRequireSelectorBodyBeforeAuth(t *testing.T) {
 	setAdsResolverTestEnv(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing-config.json"))
 	root := NewAdsCommand(newAdsTestDeps())
 	for _, path := range [][]string{
+		{"apps", "eligibility", "find"},
 		{"targeting-keywords", "find"},
 		{"negative-keywords", "find"},
 	} {
@@ -414,6 +415,9 @@ func TestPlatformQueryMigrationValidationPrecedesAuth(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"conditions" -> "filters"`) || strings.Contains(err.Error(), "configuration not found") {
 		t.Fatalf("executeEndpoint() error = %v, want migration validation before auth", err)
 	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "filters") || strings.Contains(hint, "123") {
+		t.Fatalf("expected filter migration without the supplied value, got %q", hint)
+	}
 }
 
 func TestPlatformKeywordQuerySelectorValidation(t *testing.T) {
@@ -569,6 +573,9 @@ func TestPlatformKeywordQuerySelectorValidationPrecedesAuth(t *testing.T) {
 			err := executeEndpoint(context.Background(), newAdsTestDeps(), spec, flags)
 			if err == nil || !strings.Contains(err.Error(), "id") || strings.Contains(err.Error(), "configuration not found") {
 				t.Fatalf("executeEndpoint() error = %v, want selector validation before auth", err)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "campaignId") || (path[0] == "negative-keywords" && !strings.Contains(hint, "IS_NULL")) {
+				t.Fatalf("missing campaign selector guidance in %q", hint)
 			}
 		})
 	}
@@ -1160,6 +1167,10 @@ func TestNamedAdsProfileWithoutAdAccountDoesNotInheritAnotherProfileDefault(t *t
 	if err != nil || got != "" || source != "" {
 		t.Fatalf("profile-b ad account = %q source=%q error=%v, want no inherited account", got, source, err)
 	}
+	_, _, err = resolvePlatformClientAndAdAccountID(t.Context(), newAdsTestDeps(), commonFlags{AdsProfile: &profile}, appleads.ContextAdAccount)
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc ads auth discover") || !strings.Contains(hint, "--ad-account") || strings.Contains(hint, profile) {
+		t.Fatalf("expected account discovery without the profile name, got %q", hint)
+	}
 }
 
 func TestAdsAuthDiscoveryPreservesInt64Identifiers(t *testing.T) {
@@ -1180,6 +1191,27 @@ func TestAdsAuthDiscoveryPreservesInt64Identifiers(t *testing.T) {
 	}
 	if got := strings.Join(accounts[0].Roles, ","); got != "Admin" {
 		t.Fatalf("roles = %q, want Admin", got)
+	}
+}
+
+func TestPlatformAssetQueryDefaultBody(t *testing.T) {
+	spec, _ := appleads.PlatformEndpointByCommandPath("assets", "find")
+	d := newAdsTestDeps()
+	fs, flags := bindEndpointFlags(d, spec, "assets find")
+	body, err := readBody(d, spec, flags)
+	if err != nil || string(body) != "{}" {
+		t.Fatalf("default asset query = %s, error = %v, want empty JSON object", body, err)
+	}
+	file := filepath.Join(t.TempDir(), "query.json")
+	const query = `{"pagination":{"offset":0,"pageSize":1}}`
+	if err := os.WriteFile(file, []byte(query), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Set("file", file); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := readBody(d, spec, flags); err != nil || string(body) != query {
+		t.Fatalf("explicit asset query = %s, error = %v, want %s", body, err, query)
 	}
 }
 

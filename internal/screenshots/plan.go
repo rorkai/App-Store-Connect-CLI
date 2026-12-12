@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
+	"time"
+	"unicode/utf16"
 
 	"github.com/tidwall/jsonc"
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -100,7 +104,8 @@ type Plan struct {
 	Defaults PlanDefaults `json:"defaults,omitempty"`
 	Steps    []PlanStep   `json:"steps"`
 
-	failureTarget *failureScreenshotTarget
+	failureTarget        *failureScreenshotTarget
+	matrixTargetVerified bool
 }
 
 // PlanApp contains app/simulator defaults for a run.
@@ -178,18 +183,29 @@ func LoadPlanUnvalidated(path string) (*Plan, error) {
 }
 
 func decodePlan(data []byte) (*Plan, error) {
+	return decodePlanFields(data, nil)
+}
+
+func decodePlanFields(data []byte, problems *[]error) (*Plan, error) {
 	var plan Plan
 	if err := json.Unmarshal(data, &plan); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
 	}
 
+	if err := checkPlanFields(data, problems); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
+	}
 	if plan.Version == 0 {
 		plan.Version = 1
 	}
 	return &plan, nil
 }
 
+const PlanErrDurationOverflow PlanValidationCode = "duration_overflow"
+
 func validatePlan(plan *Plan) error {
+	const maxMilliseconds = math.MaxInt64 / int64(time.Millisecond)
+
 	if plan.Version != 1 {
 		return newPlanValidationError(
 			PlanErrUnsupportedVersion,
@@ -204,8 +220,14 @@ func validatePlan(plan *Plan) error {
 	if err := validateScreenshotBundleID(plan.App.BundleID); err != nil {
 		return newPlanValidationError(PlanErrInvalidBundleID, 0, err.Error())
 	}
+	if strings.IndexByte(plan.App.OutputDir, 0) >= 0 {
+		return newPlanValidationError(PlanErrInvalidArgument, 0, "app.output_dir must not contain a NUL byte")
+	}
 	if len(plan.Steps) == 0 {
 		return newPlanValidationError(PlanErrMissingSteps, 0, "at least one step is required")
+	}
+	if int64(plan.Defaults.PostActionDelayMS) > maxMilliseconds {
+		return newPlanValidationError(PlanErrDurationOverflow, 0, "defaults.post_action_delay_ms exceeds maximum duration")
 	}
 	if plan.Defaults.PostActionDelayMS < 0 {
 		return newPlanValidationError(PlanErrNegativeDelay, 0, "defaults.post_action_delay_ms must be >= 0")
@@ -254,6 +276,13 @@ func validatePlan(plan *Plan) error {
 				fmt.Sprintf("steps[%d].action is required", idx),
 			)
 		}
+		if action == ActionWait || action == ActionWaitFor {
+			for _, value := range []*int{step.DurationMS, step.TimeoutMS, step.PollIntervalMS} {
+				if value != nil && int64(*value) > maxMilliseconds {
+					return newPlanValidationError(PlanErrDurationOverflow, idx, fmt.Sprintf("steps[%d] %s exceeds maximum duration", idx, action))
+				}
+			}
+		}
 		switch action {
 		case ActionLaunch:
 			if err := validateStepFields(step, idx); err != nil {
@@ -269,7 +298,15 @@ func validatePlan(plan *Plan) error {
 			}
 			hasLabel := hasString(step.Label)
 			hasID := hasString(step.ID)
-			hasCoords := step.X != nil && step.Y != nil
+			hasCoords := step.X != nil || step.Y != nil
+			if (hasLabel && hasID) || (hasCoords && (hasLabel || hasID)) {
+				return newPlanValidationError(PlanErrUnexpectedField, idx, fmt.Sprintf("steps[%d] %s requires exactly one of label, id, or x+y coordinates", idx, action))
+			}
+			if hasCoords {
+				if err := validateGesturePoint(step, idx); err != nil {
+					return err
+				}
+			}
 			if !hasLabel && !hasID && !hasCoords {
 				return newPlanValidationError(
 					PlanErrTapMissingTarget,
@@ -362,7 +399,14 @@ func validatePlan(plan *Plan) error {
 			if err := validateScreenshotName(name); err != nil {
 				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] %v", idx, err))
 			}
-			key := strings.ToLower(name)
+			size := len(name + ".png")
+			if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+				size = len(utf16.Encode([]rune(name + ".png")))
+			}
+			if size > 255 {
+				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] screenshot filename exceeds the 255-unit limit including .png", idx))
+			}
+			key := strings.ToLower(norm.NFC.String(name))
 			if first, exists := screenshotNames[key]; exists {
 				return newPlanValidationError(PlanErrBadScreenshotName, idx, fmt.Sprintf("steps[%d] screenshot name must be unique, already used by steps[%d]", idx, first))
 			}

@@ -111,7 +111,7 @@ func TestIntegrationEndpoints(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to fetch scm repository: %v", err)
 		}
-		if repo == nil || repo.ID == "" {
+		if repo == nil || repo.Data.ID == "" {
 			t.Fatal("expected scm repository data")
 		}
 

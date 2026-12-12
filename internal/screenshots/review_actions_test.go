@@ -16,6 +16,35 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
+func TestApprovalExpiresOnImageReplacement(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	path := filepath.Join(req.FramedDir, "home.png")
+	writeReviewImage(t, path, 10, 10)
+	if _, err := GenerateReview(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	approve := ReviewApproveRequest{OutputDir: req.OutputDir, ScreenshotID: "home"}
+	if _, err := ApproveReview(t.Context(), approve); err != nil {
+		t.Fatal(err)
+	}
+	writeReviewImage(t, path, 11, 10)
+	if _, err := ApproveReview(t.Context(), approve); err == nil {
+		t.Error("accepted outdated manifest")
+	}
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil || result.Approved != 0 {
+		t.Fatalf("replacement kept approval: %+v %v", result, err)
+	}
+	if _, err := ApproveReview(t.Context(), approve); err != nil {
+		t.Fatal(err)
+	}
+	result, err = GenerateReview(t.Context(), req)
+	if err != nil || result.Approved != 1 {
+		t.Fatalf("fresh approval lost: %+v %v", result, err)
+	}
+}
+
 func TestOpenReview_DryRun(t *testing.T) {
 	outputDir := t.TempDir()
 	htmlPath := filepath.Join(outputDir, defaultReviewHTMLName)
@@ -760,6 +789,28 @@ func TestOpenReviewRecognizesCaseVariantMatrixHTML(t *testing.T) {
 	}
 	if result == nil || result.HTMLPath != htmlPath {
 		t.Fatalf("OpenReview() result = %+v, want HTML path %q", result, htmlPath)
+	}
+}
+
+func TestApprovalPreservesNonApprovalFiles(t *testing.T) {
+	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	writeReviewImage(t, filepath.Join(req.FramedDir, "home.png"), 10, 10)
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(req.OutputDir, "other.json")
+	writeMatrixTestFile(t, other, `{"version":1,"items":[]}`)
+	for _, path := range []string{other, result.ManifestPath} {
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ApproveReview(t.Context(), ReviewApproveRequest{OutputDir: req.OutputDir, ApprovalPath: path, ScreenshotID: "home"})
+		after, readErr := os.ReadFile(path)
+		if err == nil || readErr != nil || !bytes.Equal(before, after) {
+			t.Errorf("overwrote %q: %v %v", path, err, readErr)
+		}
 	}
 }
 

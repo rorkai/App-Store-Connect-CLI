@@ -34,7 +34,9 @@ sends the HTTP method, the request path with every identifier replaced by {id}
 (or "other"), and the names of the query parameters; never their values,
 identifiers, headers, or bodies. When any command fails because App Store
 Connect rejected a request, it sends the same method and path template of that
-request and the error code Apple returned (or "other"), never the error message.
+request and the error code Apple returned (or "other"). If the first error
+points to an attribute, it sends the public request field name or "other".
+It never sends the pointer, field value, or error message.
 It does not collect raw arguments, Apple
 account identifiers, app identifiers, bundle identifiers, usernames, hostnames,
 repo names, or file paths.

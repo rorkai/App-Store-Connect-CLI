@@ -132,6 +132,7 @@ var flagAliases = []flagAliasCase{
 	{"review submit", "build", "build-id|build-number"},
 	{"screenshots list", "localization-id", "version-localization"},
 	{"screenshots validate", "display-type", "device-type"},
+	{"subscriptions groups versions view", "id", "version-id"},
 	{"subscriptions list", "group", "group-id"},
 	{"subscriptions list", "subscription-group", "group-id"},
 	{"subscriptions list", "subscription-group-id", "group-id"},

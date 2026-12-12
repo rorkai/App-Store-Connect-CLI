@@ -714,6 +714,12 @@ func frame(ctx context.Context, req FrameRequest, rootedOutput *rootfs.Root, pin
 		if openErr != nil {
 			return nil, fmt.Errorf("open generated screenshot: %w", openErr)
 		}
+		if _, err := readMatrixImageDimensions(sourceFile, generatedPath); err != nil {
+			return nil, errors.Join(fmt.Errorf("read output image dimensions: %w", err), sourceFile.Close())
+		}
+		if _, err := sourceFile.Seek(0, io.SeekStart); err != nil {
+			return nil, errors.Join(err, sourceFile.Close())
+		}
 		outputHash, err = publishGeneratedScreenshot(ctx, sourceFile, *rootedOutput, rootedOutputPath, maxMatrixArtifactBytes)
 		closeErr := sourceFile.Close()
 		if err != nil {
@@ -1166,7 +1172,6 @@ func runKoubouGenerate(ctx context.Context, configPath string) ([]koubouGenerate
 	}
 
 	// Koubou may emit log lines to stdout before the JSON array.
-	// Extract just the JSON portion (first '[' to last ']').
 	jsonBytes := extractJSONArray(output)
 	if jsonBytes == nil {
 		return nil, fmt.Errorf("kou: no JSON array found in output: %s", strings.TrimSpace(string(output)))
@@ -1357,26 +1362,30 @@ func koubouConfigNeedsDeviceFrames(configPath string) bool {
 	return false
 }
 
-// extractJSONArray finds the JSON array of objects in raw output that may
-// contain interleaved log lines with their own brackets (e.g. "[07:59:06]").
-// It looks for "[{" which marks the start of a JSON array of objects, then
-// finds the matching "]".
 func extractJSONArray(raw []byte) []byte {
-	// Look for "[{" — the start of a JSON array of objects.
-	start := bytes.Index(raw, []byte("[{"))
-	if start < 0 {
-		// Fall back to looking for an empty array "[]".
-		start = bytes.Index(raw, []byte("[]"))
+	var empty []byte
+	for len(raw) > 0 {
+		start := bytes.IndexByte(raw, '[')
 		if start < 0 {
-			return nil
+			break
 		}
-		return raw[start : start+2]
+		raw = raw[start:]
+		body := bytes.TrimSpace(raw[1:])
+		if len(body) > 0 && (body[0] == '{' || body[0] == ']') {
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			var value json.RawMessage
+			if decoder.Decode(&value) == nil {
+				if body[0] == '{' {
+					return value
+				}
+				empty = value
+				raw = raw[decoder.InputOffset():]
+				continue
+			}
+		}
+		raw = raw[1:]
 	}
-	end := bytes.LastIndexByte(raw, ']')
-	if end < 0 || end <= start {
-		return nil
-	}
-	return raw[start : end+1]
+	return empty
 }
 
 func selectGeneratedScreenshot(configPath string, results []koubouGenerateResult) (string, error) {

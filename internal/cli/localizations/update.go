@@ -119,6 +119,9 @@ At least one field flag must be provided.`,
 				fmt.Fprintln(d.IO.ErrOut, "  asc localizations update --version VERSION_ID --locale LOCALE --description TEXT")
 				err := shared.WithJSONRecoveryHint(flag.ErrHelp,
 					"Use --id without --version, --app-info, --locale or --platform, or omit --id to select by parent and locale.")
+				if conflicting == "--platform" {
+					return shared.WithDiagnostic(err, shared.DiagnosticPlatformWithLocalizationID, conflicting)
+				}
 				return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, conflicting)
 			}
 			normalizedType, err := shared.NormalizeLocalizationType(*locType)
@@ -149,7 +152,7 @@ At least one field flag must be provided.`,
 			}
 
 			if normalizedType == shared.LocalizationTypeAppInfo && platform.provided {
-				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint), shared.DiagnosticConflictingInput, "--platform")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint), shared.DiagnosticPlatformWithAppInfo, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
@@ -358,6 +361,12 @@ func activeProvidedFlags(fs *flag.FlagSet, names ...string) []string {
 	return active
 }
 
+func missingUpdateLocale(err error, lookup string) error {
+	hint := "Check the stored locales with " + lookup + " and pass an existing value to --locale."
+	refusal := &shared.HintedError{Err: shared.NewValidationError(err), Hint: hint}
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(refusal, hint), shared.DiagnosticResourceNotFound, "--locale")
+}
+
 type updateAppInfoParams struct {
 	localizationID                                                         string
 	appID, appInfoID, locale                                               string
@@ -426,7 +435,8 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 			}
 		}
 		if localizationID == "" {
-			return fmt.Errorf("localizations update: no existing localization found for locale %q; create it with asc apps rename --app %q --app-info %q --locale %q --name \"APP_NAME\", then retry this update", p.locale, resolvedAppID, appInfoID, p.locale)
+			err := fmt.Errorf("localizations update: no existing localization found for locale %q; create it with asc apps rename --app %q --app-info %q --locale %q --name \"APP_NAME\", then retry this update", p.locale, resolvedAppID, appInfoID, p.locale)
+			return missingUpdateLocale(err, "asc localizations list --app APP_ID --type app-info --app-info APP_INFO_ID")
 		}
 	}
 
@@ -628,7 +638,8 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 			}
 		}
 		if localizationID == "" {
-			return fmt.Errorf("localizations update: no existing localization found for locale %q", p.locale)
+			err := fmt.Errorf("localizations update: no existing localization found for locale %q", p.locale)
+			return missingUpdateLocale(err, "asc localizations list --version VERSION_ID --app APP_ID")
 		}
 	} else if err := verifyVersionLocalizationOwner(requestCtx, d, client, p.appID, localizationID); err != nil {
 		return fmt.Errorf("localizations update: %w", err)

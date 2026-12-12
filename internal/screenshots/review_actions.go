@@ -359,6 +359,7 @@ type ReviewApproveRequest struct {
 	ApprovalPath string
 	AllReady     bool
 	Keys         []string
+	KeyList      string
 	ScreenshotID string
 	Locale       string
 	Device       string
@@ -475,6 +476,9 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (*ReviewApprov
 		return nil, err
 	}
 
+	if sameMatrixPath(approvalPath, manifestPath) || sameMatrixPath(approvalPath, filepath.Join(outputDir, defaultReviewHTMLName)) {
+		return nil, errors.New("approval path conflicts with a review artifact")
+	}
 	manifest, err := LoadReviewManifest(manifestPath)
 	if err != nil {
 		return nil, err
@@ -484,21 +488,35 @@ func ApproveReview(ctx context.Context, req ReviewApproveRequest) (*ReviewApprov
 	if err != nil {
 		return nil, err
 	}
-	approvals, err := loadApprovals(approvalPath)
+	hashes := make(map[string]string)
+	approvals, err := readReviewApprovals(approvalPath, hashes)
 	if err != nil {
 		return nil, err
 	}
 
+	entries := make(map[string]ReviewEntry)
+	for _, entry := range manifest.Entries {
+		entries[entry.Key] = entry
+	}
 	added := 0
 	for _, key := range selectedKeys {
-		if approvals[key] {
+		entry := entries[key]
+		if err := entry.verifyImage(ctx, entry.FramedHash); err != nil {
+			return nil, err
+		}
+		if approvals[key] && hashes[key] == entry.FramedHash {
 			continue
+		}
+		if entry.FramedHash != "" {
+			hashes[key] = entry.FramedHash
+		} else if hashes[key] != "" {
+			return nil, fmt.Errorf("regenerate review for %q before approval", key)
 		}
 		approvals[key] = true
 		added++
 	}
 
-	if err := SaveApprovals(approvalPath, approvals); err != nil {
+	if err := saveReviewApprovals(approvalPath, approvals, hashes); err != nil {
 		return nil, err
 	}
 	return &ReviewApproveResult{
@@ -549,9 +567,26 @@ func selectApprovalKeys(manifest *ReviewManifest, req ReviewApproveRequest) ([]s
 	filterOnlySelection := !req.AllReady && len(keySet) == 0 && idFilter == "" && (localeFilter != "" || deviceFilter != "")
 	entryByKey := make(map[string]ReviewEntry, len(manifest.Entries))
 	for _, entry := range manifest.Entries {
+		if _, exists := entryByKey[entry.Key]; exists {
+			return nil, fmt.Errorf("ambiguous review key %q, regenerate the manifest", entry.Key)
+		}
 		entryByKey[entry.Key] = entry
 	}
 
+	literal := strings.TrimSpace(req.KeyList)
+	if _, ok := entryByKey[literal]; ok && strings.Contains(literal, ",") {
+		ambiguous := len(keySet) > 0
+		for key := range keySet {
+			if _, exists := entryByKey[key]; !exists {
+				ambiguous = false
+				break
+			}
+		}
+		if ambiguous {
+			return nil, errors.New("ambiguous comma-separated review key; use --id with locale and device filters")
+		}
+		keySet = map[string]struct{}{literal: {}}
+	}
 	selected := make([]string, 0)
 	for key := range keySet {
 		entry, ok := entryByKey[key]

@@ -124,7 +124,7 @@ Examples:
 				return fmt.Errorf("review submissions-list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.ReviewSubmissionsOption{
@@ -253,6 +253,7 @@ Examples:
 				asc.WithIncludedFields[asc.ReviewSubmissionOption](included),
 			)
 			if err != nil {
+				err = shared.WithNotFoundRecovery(err, "--id", "--id takes a review submission ID. Find it with asc review submissions list --app APP_ID --paginate --output json and use the matching data[].id.")
 				return fmt.Errorf("review submissions-get: %w", err)
 			}
 

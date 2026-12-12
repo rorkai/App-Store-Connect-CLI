@@ -272,8 +272,9 @@ type MatrixAppearance interface {
 // MatrixDependencies makes external execution replaceable by tests without
 // changing the normal command behavior.
 type MatrixDependencies struct {
-	progress func(MatrixProgressEvent)
-	RunPlan  func(context.Context, *Plan) (*RunResult, error)
+	inventoryValidUntil time.Time
+	progress            func(MatrixProgressEvent)
+	RunPlan             func(context.Context, *Plan) (*RunResult, error)
 	// RunPlanRooted is the matrix-only provider contract. The destination root
 	// is retained for the whole attempt and must be used for every output write.
 	// It is additive so existing test/integration callbacks keep compiling while

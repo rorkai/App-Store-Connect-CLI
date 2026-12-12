@@ -46,7 +46,11 @@ func HashFile(ctx context.Context, path string) (digest string, returnErr error)
 	defer func() {
 		returnErr = errors.Join(returnErr, root.Close())
 	}()
-	artifact, err := inspectMatrixArtifactWithContext(ctx, root, root.Path(), filepath.Join(root.Path(), filepath.Base(absolute)))
+	return HashFrameInput(ctx, root, filepath.Base(absolute))
+}
+
+func HashFrameInput(ctx context.Context, root rootfs.Root, name string) (string, error) {
+	artifact, err := inspectMatrixArtifactWithContext(ctx, root, root.Path(), filepath.Join(root.Path(), name))
 	if err != nil {
 		return "", err
 	}
@@ -95,6 +99,7 @@ func SaveFrameResumeState(root rootfs.Root, name string, state FrameResumeState)
 
 // FrameResumeFingerprint is the render-affecting resume key.
 type FrameResumeFingerprint struct {
+	Renderer      string
 	SourceHash    string
 	Device        string
 	Title         string
@@ -114,13 +119,25 @@ type FrameResumeFingerprint struct {
 const (
 	// frameResumeSchema changes when framed output generation changes without
 	// a corresponding Koubou pin bump.
-	frameResumeSchema = "3"
+	frameResumeSchema = "4"
 )
 
+func FrameRendererVersion(ctx context.Context) string {
+	if _, err := ensurePinnedKoubouVersion(ctx, compatibleKoubouVersion); err != nil {
+		return "unavailable"
+	}
+	koubouVersionCacheMu.Lock()
+	defer koubouVersionCacheMu.Unlock()
+	return cachedKoubouVersion
+}
+
 func FingerprintFrameResume(fp FrameResumeFingerprint) string {
+	if fp.Renderer == "" {
+		fp.Renderer = pinnedKoubouVersion
+	}
 	fields := []string{
 		frameResumeSchema,
-		pinnedKoubouVersion,
+		fp.Renderer,
 		fp.SourceHash,
 		fp.Device,
 		fp.Title,

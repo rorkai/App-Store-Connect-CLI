@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -80,6 +81,35 @@ func TestNominationsValidationErrors(t *testing.T) {
 		}
 		assertUsageOutput(t, stdout, stderr, "Error: --confirm is required\n")
 	})
+}
+
+func TestNominationNameLimit(t *testing.T) {
+	stop := errors.New("stop before request")
+	for _, operation := range []string{"create", "update"} {
+		for _, length := range []int{60, 61} {
+			d, stdout, stderr := newTestDeps()
+			d.Client = func() (*asc.Client, error) { return nil, stop }
+			cmd := newNominationsCreateCommand(d)
+			args := []string{"--app", "APP_ID", "--type", "APP_LAUNCH", "--description", "Launch", "--publish-start-date", "2027-02-01T08:00:00Z"}
+			if operation == "update" {
+				cmd = newNominationsUpdateCommand(d)
+				args = []string{"--id", "NOM_ID"}
+			}
+			if err := cmd.FlagSet.Parse(append(args, "--submitted=false", "--name", " "+strings.Repeat("é", length)+" ")); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Exec(t.Context(), nil)
+			if length == 60 {
+				if !errors.Is(err, stop) {
+					t.Fatalf("%s rejected a 60-character name: %v", operation, err)
+				}
+			} else if !errors.Is(err, flag.ErrHelp) {
+				t.Errorf("%s accepted a 61-character name: %v", operation, err)
+			} else {
+				assertUsageOutput(t, stdout, stderr, "Error: --name must be at most 60 characters (got 61)\n")
+			}
+		}
+	}
 }
 
 func TestNominationHelpers(t *testing.T) {

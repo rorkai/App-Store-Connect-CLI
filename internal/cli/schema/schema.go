@@ -238,6 +238,8 @@ func normalizeMethodFilter(d *shared.Deps, raw string) (string, error) {
 	}
 }
 
+const OutputFlagHint = "asc schema always returns JSON, so omit --output. Use --pretty for indented JSON."
+
 // NewSchemaCommand returns the schema command built on d.
 func NewSchemaCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("schema", flag.ExitOnError)
@@ -274,6 +276,9 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			queryArgs, err := shared.ParseInterspersedFlags(fs, args)
 			if err != nil {
+				if err.Error() == "flag provided but not defined: --output" {
+					return shared.WithJSONRecoveryHint(d.UsageError(OutputFlagHint), OutputFlagHint)
+				}
 				return d.UsageError(err.Error())
 			}
 
