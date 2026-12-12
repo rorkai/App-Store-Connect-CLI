@@ -1539,6 +1539,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--group GROUP_ID", "asc testflight groups list --app APP_ID"},
 		},
 		{
+			name: "app version",
+			args: []string{"apps", "view", "--id", "123", "--version", "DO_NOT_PRINT"},
+			want: []string{"asc versions view --app APP_ID --version VERSION", "asc versions view --version-id VERSION_ID"},
+		},
+		{
 			name: "app info copyright",
 			args: []string{"apps", "info", "edit", "--copyright", "DO_NOT_PRINT"},
 			want: []string{"asc versions update --version-id VERSION_ID --copyright TEXT"},
