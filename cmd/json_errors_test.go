@@ -20,6 +20,10 @@ func TestRunOptInJSONError(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 	t.Setenv("ASC_DEFAULT_OUTPUT", "invalid")
+	query := filepath.Join(t.TempDir(), "query.json")
+	if err := os.WriteFile(query, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -35,6 +39,8 @@ func TestRunOptInJSONError(t *testing.T) {
 		{"group flag before subcommand", []string{"--error-format", "json", "reviews", "--stars", "1", "list", "--app", "123"}, ExitUsage, "invalid_input"},
 		{"literal flag query with invalid limit", []string{"--error-format=json", "search", "--output", "json", "--limit", "0", "--", "--app"}, ExitUsage, "usage_error"},
 		{"missing input", []string{"--error-format=json", "metadata", "push", "--output", "json"}, ExitUsage, "required_input_missing"},
+		{"ads query shape", []string{"--error-format=json", "ads", "campaigns", "find", "--file", query}, ExitError, "file_invalid_format"},
+		{"ads missing file", []string{"--error-format=json", "ads", "api", "request", "--method", "POST", "--path", "v1/campaigns/query", "--file", query + ".missing"}, ExitError, "file_not_found"},
 		{"legacy usage writer", []string{"--error-format=json", "profiles", "download", "--all", "--id", "X"}, ExitUsage, "usage_error"},
 		{"auth", []string{"--error-format=json", "apps", "list"}, ExitAuth, "authentication_required"},
 	} {
