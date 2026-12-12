@@ -278,6 +278,24 @@ func captureSubscriptionsDiagnosticStderr(t *testing.T, fn func()) string {
 	return string(data)
 }
 
+func TestSubscriptionsListInvalidSelectionRecovery(t *testing.T) {
+	for _, tc := range []struct{ flag, value, want string }{
+		{"--fields", "name,DO_NOT_PRINT", "productId"},
+		{"--include", "", "must not be empty"},
+	} {
+		d, stderr := newSubscriptionsTestDeps()
+		err := newSubscriptionsListCommand(d).ParseAndRun(context.Background(), []string{"--group-id", "123", tc.flag, tc.value})
+		if !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("expected usage error, got %v", err)
+		}
+		for _, message := range []string{stderr.String(), shared.JSONRecoveryHint(err)} {
+			if !strings.Contains(message, tc.flag) || !strings.Contains(message, tc.want) || strings.Contains(message, "DO_NOT_PRINT") {
+				t.Errorf("missing or unsafe guidance for %s: %q", tc.flag, message)
+			}
+		}
+	}
+}
+
 func TestSubscriptionsListAppSelectionNamesOnlyRequestedFlags(t *testing.T) {
 	d, stderr := newSubscriptionsTestDeps()
 	err := newSubscriptionsListCommand(d).ParseAndRun(context.Background(), []string{"--app", "123456789", "--include", "versions"})

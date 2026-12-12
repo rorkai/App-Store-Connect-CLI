@@ -12,10 +12,12 @@ func normalizeSelectionFlag(d *shared.Deps, fs *flag.FlagSet, value, flagName st
 	provided := shared.FlagProvided(fs, strings.TrimPrefix(flagName, "--"))
 	values, err := shared.NormalizeSelection(value, allowed, flagName)
 	if err != nil {
-		return nil, d.UsageError(err.Error())
+		hint := "Select one or more values for " + flagName + " from " + strings.Join(allowed, ", ") + "."
+		return nil, shared.WithJSONRecoveryHint(d.UsageError(err.Error()), hint)
 	}
 	if provided && len(values) == 0 {
-		return nil, d.UsageErrorf("%s must not be empty", flagName)
+		hint := flagName + " must not be empty"
+		return nil, shared.WithJSONRecoveryHint(d.UsageError(hint), hint)
 	}
 	return values, nil
 }
