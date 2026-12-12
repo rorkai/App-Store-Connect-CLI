@@ -792,6 +792,28 @@ func TestOpenReviewRecognizesCaseVariantMatrixHTML(t *testing.T) {
 	}
 }
 
+func TestApprovalPreservesNonApprovalFiles(t *testing.T) {
+	req := ReviewRequest{FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	writeReviewImage(t, filepath.Join(req.FramedDir, "home.png"), 10, 10)
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(req.OutputDir, "other.json")
+	writeMatrixTestFile(t, other, `{"version":1,"items":[]}`)
+	for _, path := range []string{other, result.ManifestPath} {
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ApproveReview(t.Context(), ReviewApproveRequest{OutputDir: req.OutputDir, ApprovalPath: path, ScreenshotID: "home"})
+		after, readErr := os.ReadFile(path)
+		if err == nil || readErr != nil || !bytes.Equal(before, after) {
+			t.Errorf("overwrote %q: %v %v", path, err, readErr)
+		}
+	}
+}
+
 func TestApproveReview_AllReady(t *testing.T) {
 	outputDir := t.TempDir()
 	manifestPath := filepath.Join(outputDir, defaultReviewManifestName)
