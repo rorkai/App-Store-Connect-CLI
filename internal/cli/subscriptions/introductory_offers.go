@@ -495,15 +495,24 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	if err != nil {
 		return createErr
 	}
-	offerID, ok := existing[territoryID]
-	if !ok {
+	ids := existing[territoryID]
+	if len(ids) == 0 {
 		return createErr
 	}
+	createErr = shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory")
+	if len(ids) != 1 || ids[0] == "" {
+		const recovery = "Check the offers for this territory with asc subscriptions offers introductory list --subscription-id %s --territory %s --paginate."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{
+			Err:  createErr,
+			Hint: fmt.Sprintf(recovery, subscriptionID, territoryID),
+		}, fmt.Sprintf(recovery, "SUB_ID", "TERRITORY"))
+	}
+	offerID := ids[0]
 	hint := fmt.Sprintf("Subscription %s already has introductory offer %s in %s. See it with `asc subscriptions offers introductory view --subscription-id %s --id %s`; to replace it, delete it with `asc subscriptions offers introductory delete --id %s --confirm` and rerun.",
 		subscriptionID, offerID, territoryID, subscriptionID, offerID, offerID)
 	recovery := "The territory already has an introductory offer. Find it with asc subscriptions offers introductory list --subscription-id SUB_ID; to replace it, delete it with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun."
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory"),
+		Err:  createErr,
 		Hint: hint,
 	}, recovery)
 }
