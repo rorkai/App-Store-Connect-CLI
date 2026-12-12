@@ -118,6 +118,11 @@ func (c *Client) GetBuildBundlesForBuild(ctx context.Context, buildID string, op
 	return &BuildBundlesResponse{Data: bundles}, nil
 }
 
+// ExtractBuildBundles extracts buildBundle resources from an included JSON array.
+func ExtractBuildBundles(included json.RawMessage) ([]Resource[BuildBundleAttributes], error) {
+	return extractBuildBundles(included)
+}
+
 func extractBuildBundles(included json.RawMessage) ([]Resource[BuildBundleAttributes], error) {
 	if len(included) == 0 {
 		return []Resource[BuildBundleAttributes]{}, nil

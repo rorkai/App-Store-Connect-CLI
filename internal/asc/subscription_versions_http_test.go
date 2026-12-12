@@ -382,6 +382,47 @@ func TestSubscriptionVersionCreateRequestOmitsAttributes(t *testing.T) {
 	}
 }
 
+func TestSubscriptionCompoundQueryLimits(t *testing.T) {
+	groupsQuery := &subscriptionGroupsQuery{}
+	WithSubscriptionGroupsInclude([]string{"subscriptionGroupLocalizations"})(groupsQuery)
+	WithSubscriptionGroupsLocalizationsLimit(50)(groupsQuery)
+	groupValues, err := url.ParseQuery(buildSubscriptionGroupsQuery(groupsQuery))
+	if err != nil {
+		t.Fatalf("parse subscriptionGroups query: %v", err)
+	}
+	if got := groupValues.Get("limit[subscriptionGroupLocalizations]"); got != "50" {
+		t.Fatalf("limit[subscriptionGroupLocalizations] = %q, want 50", got)
+	}
+
+	subsQuery := &subscriptionsQuery{}
+	WithSubscriptionsIncludedLimits(SubscriptionIncludedLimits{
+		Images:             50,
+		Prices:             50,
+		Localizations:      50,
+		PlanAvailabilities: 50,
+		IntroductoryOffers: 1,
+		PromotionalOffers:  1,
+		WinBackOffers:      1,
+	})(subsQuery)
+	subValues, err := url.ParseQuery(buildSubscriptionsQuery(subsQuery))
+	if err != nil {
+		t.Fatalf("parse subscriptions query: %v", err)
+	}
+	for key, want := range map[string]string{
+		"limit[images]":                    "50",
+		"limit[prices]":                    "50",
+		"limit[subscriptionLocalizations]": "50",
+		"limit[planAvailabilities]":        "50",
+		"limit[introductoryOffers]":        "1",
+		"limit[promotionalOffers]":         "1",
+		"limit[winBackOffers]":             "1",
+	} {
+		if got := subValues.Get(key); got != want {
+			t.Fatalf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
 func TestSubscriptionVersionClientRequiredValuesFailBeforeRequest(t *testing.T) {
 	requestCount := 0
 	client := newTestClient(t, func(req *http.Request) {

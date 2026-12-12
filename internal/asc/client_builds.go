@@ -328,9 +328,12 @@ func (c *Client) GetBuilds(ctx context.Context, appID string, opts ...BuildsOpti
 func (c *Client) GetBuild(ctx context.Context, buildID string, opts ...BuildOption) (*BuildResponse, error) {
 	query := applyOptions(opts)
 	path := fmt.Sprintf("/v1/builds/%s", buildID)
-	if len(query.include) > 0 {
+	if len(query.include) > 0 || query.buildBundlesLimit > 0 {
 		values := url.Values{}
 		addCSV(values, "include", query.include)
+		if query.buildBundlesLimit > 0 {
+			values.Set("limit[buildBundles]", strconv.Itoa(query.buildBundlesLimit))
+		}
 		query.includedFields.AddTo(values)
 		path += "?" + values.Encode()
 	}

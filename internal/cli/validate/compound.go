@@ -177,6 +177,30 @@ func compoundToManyIDs(relationships json.RawMessage, name string, resourceType 
 	return ids, true
 }
 
+func resolveCompoundToManyPresence(relationships json.RawMessage, name string, resourceType asc.ResourceType) (int, bool) {
+	relationship, ok := compoundRelationship(relationships, name)
+	if !ok || len(bytes.TrimSpace(relationship.Data)) == 0 || bytes.Equal(bytes.TrimSpace(relationship.Data), []byte("null")) {
+		return 0, false
+	}
+
+	var linkages []asc.ResourceData
+	if err := json.Unmarshal(relationship.Data, &linkages); err != nil {
+		return 0, false
+	}
+	for _, linkage := range linkages {
+		if linkage.Type != resourceType || strings.TrimSpace(linkage.ID) == "" {
+			return 0, false
+		}
+	}
+	if len(linkages) > 0 {
+		return len(linkages), true
+	}
+	if !compoundRelationshipIsComplete(relationship.Meta, 0) {
+		return 0, false
+	}
+	return 0, true
+}
+
 type rawCompoundRelationship struct {
 	Data json.RawMessage `json:"data"`
 	Meta json.RawMessage `json:"meta"`

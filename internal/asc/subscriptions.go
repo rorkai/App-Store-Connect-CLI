@@ -231,6 +231,18 @@ type subscriptionGroupsQuery struct {
 	subscriptionFields []string
 	localizationFields []string
 	versionsLimit      int
+	localizationsLimit int
+}
+
+// SubscriptionIncludedLimits sets maximum counts for included relationships on subscription list reads.
+type SubscriptionIncludedLimits struct {
+	Images             int
+	Prices             int
+	Localizations      int
+	PlanAvailabilities int
+	IntroductoryOffers int
+	PromotionalOffers  int
+	WinBackOffers      int
 }
 
 // SubscriptionRelatedFields selects sparse fields for resources included with a subscription.
@@ -254,13 +266,14 @@ type SubscriptionRelatedFields struct {
 
 type subscriptionsQuery struct {
 	listQuery
-	productIDs    []string
-	names         []string
-	fields        []string
-	versionFields []string
-	relatedFields SubscriptionRelatedFields
-	include       []string
-	versionLimit  int
+	productIDs     []string
+	names          []string
+	fields         []string
+	versionFields  []string
+	relatedFields  SubscriptionRelatedFields
+	include        []string
+	versionLimit   int
+	includedLimits SubscriptionIncludedLimits
 }
 
 type subscriptionQuery struct {
@@ -315,6 +328,15 @@ func WithSubscriptionGroupsVersionsLimit(limit int) SubscriptionGroupsOption {
 	}
 }
 
+// WithSubscriptionGroupsLocalizationsLimit sets limit[subscriptionGroupLocalizations].
+func WithSubscriptionGroupsLocalizationsLimit(limit int) SubscriptionGroupsOption {
+	return func(q *subscriptionGroupsQuery) {
+		if limit > 0 {
+			q.localizationsLimit = limit
+		}
+	}
+}
+
 // WithSubscriptionsProductIDs filters subscriptions by product ID.
 func WithSubscriptionsProductIDs(productIDs []string) SubscriptionsOption {
 	return func(q *subscriptionsQuery) {
@@ -355,6 +377,13 @@ func WithSubscriptionsVersionLimit(limit int) SubscriptionsOption {
 		if limit > 0 {
 			q.versionLimit = limit
 		}
+	}
+}
+
+// WithSubscriptionsIncludedLimits sets relationship limits for included subscription resources.
+func WithSubscriptionsIncludedLimits(limits SubscriptionIncludedLimits) SubscriptionsOption {
+	return func(q *subscriptionsQuery) {
+		q.includedLimits = limits
 	}
 }
 
@@ -440,6 +469,9 @@ func buildSubscriptionGroupsQuery(query *subscriptionGroupsQuery) string {
 	if query.versionsLimit > 0 {
 		values.Set("limit[versions]", strconv.Itoa(query.versionsLimit))
 	}
+	if query.localizationsLimit > 0 {
+		values.Set("limit[subscriptionGroupLocalizations]", strconv.Itoa(query.localizationsLimit))
+	}
 	return values.Encode()
 }
 
@@ -452,6 +484,22 @@ func buildSubscriptionsQuery(query *subscriptionsQuery) string {
 	addCSV(values, "fields[subscriptionVersions]", query.versionFields)
 	if query.versionLimit > 0 {
 		values.Set("limit[versions]", strconv.Itoa(query.versionLimit))
+	}
+	for _, entry := range []struct {
+		key   string
+		limit int
+	}{
+		{"limit[images]", query.includedLimits.Images},
+		{"limit[prices]", query.includedLimits.Prices},
+		{"limit[subscriptionLocalizations]", query.includedLimits.Localizations},
+		{"limit[planAvailabilities]", query.includedLimits.PlanAvailabilities},
+		{"limit[introductoryOffers]", query.includedLimits.IntroductoryOffers},
+		{"limit[promotionalOffers]", query.includedLimits.PromotionalOffers},
+		{"limit[winBackOffers]", query.includedLimits.WinBackOffers},
+	} {
+		if entry.limit > 0 {
+			values.Set(entry.key, strconv.Itoa(entry.limit))
+		}
 	}
 	return values.Encode()
 }

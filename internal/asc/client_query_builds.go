@@ -27,7 +27,8 @@ type buildUploadQuery struct {
 
 type buildQuery struct {
 	includedFieldsQuery
-	include []string
+	include           []string
+	buildBundlesLimit int
 }
 
 type buildUploadsQuery struct {
@@ -197,6 +198,15 @@ func WithBuildsFields(fields []string) BuildsOption {
 func WithBuildInclude(include []string) BuildOption {
 	return func(q *buildQuery) {
 		q.include = include
+	}
+}
+
+// WithBuildBundlesIncludeLimit sets limit[buildBundles] for a single build read.
+func WithBuildBundlesIncludeLimit(limit int) BuildOption {
+	return func(q *buildQuery) {
+		if limit > 0 {
+			q.buildBundlesLimit = limit
+		}
 	}
 }
 

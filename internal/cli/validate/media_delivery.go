@@ -22,6 +22,22 @@ const (
 	mediaCollectionPageLimit   = 200
 )
 
+type appAssetLibraryPlacementAttributes struct {
+	PlacementType  string            `json:"placementType"`
+	PlacementGroup string            `json:"placementGroup"`
+	State          string            `json:"state"`
+	StateDetails   []asc.StateDetail `json:"stateDetails"`
+}
+
+func isVersionMediaPlacementType(placementType string) bool {
+	switch strings.ToUpper(strings.TrimSpace(placementType)) {
+	case "APP_SCREENSHOT", "IMESSAGE_APP_SCREENSHOT", "APP_PREVIEW":
+		return true
+	default:
+		return false
+	}
+}
+
 type mediaDeliveryData struct {
 	previewSets []validation.PreviewSet
 	placements  []validation.MediaPlacement
@@ -32,6 +48,15 @@ type mediaDeliveryData struct {
 // A read failure becomes a per-locale gap so one unreadable source reports as
 // unverified instead of aborting the report or reading as delivered.
 func fetchMediaDelivery(ctx context.Context, client *asc.Client, localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes]) (mediaDeliveryData, error) {
+	return fetchMediaDeliveryWithPlacements(ctx, client, localizations, nil)
+}
+
+func fetchMediaDeliveryWithPlacements(
+	ctx context.Context,
+	client *asc.Client,
+	localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes],
+	preloadedPlacements map[string][]validation.MediaPlacement,
+) (mediaDeliveryData, error) {
 	ctx = withReadinessRequestGate(ctx)
 	previewSets := make([][]validation.PreviewSet, len(localizations))
 	placements := make([][]validation.MediaPlacement, len(localizations))
@@ -40,8 +65,10 @@ func fetchMediaDelivery(ctx context.Context, client *asc.Client, localizations [
 
 	tasks := make([]readinessTask, 0, len(localizations)*2)
 	for index, localization := range localizations {
-		tasks = append(tasks,
-			func(taskCtx context.Context) error {
+		index := index
+		localization := localization
+		if ids, complete := compoundToManyIDs(localization.Relationships, "appPreviewSets", asc.ResourceTypeAppPreviewSets); !complete || len(ids) > 0 {
+			tasks = append(tasks, func(taskCtx context.Context) error {
 				sets, err := fetchLocalizationPreviewSets(taskCtx, client, localization)
 				if err != nil {
 					gap, gapErr := mediaReadGap(taskCtx, err, localization, mediaLabelPreviews)
@@ -50,8 +77,12 @@ func fetchMediaDelivery(ctx context.Context, client *asc.Client, localizations [
 				}
 				previewSets[index] = sets
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+		if cached, ok := preloadedPlacements[localization.ID]; ok {
+			placements[index] = cached
+		} else {
+			tasks = append(tasks, func(taskCtx context.Context) error {
 				read, err := fetchLocalizationPlacements(taskCtx, client, localization)
 				if err != nil {
 					gap, gapErr := mediaReadGap(taskCtx, err, localization, mediaLabelPlacements)
@@ -60,11 +91,13 @@ func fetchMediaDelivery(ctx context.Context, client *asc.Client, localizations [
 				}
 				placements[index] = read
 				return nil
-			},
-		)
+			})
+		}
 	}
-	if err := runReadinessTasks(ctx, tasks...); err != nil {
-		return mediaDeliveryData{}, err
+	if len(tasks) > 0 {
+		if err := runReadinessTasks(ctx, tasks...); err != nil {
+			return mediaDeliveryData{}, err
+		}
 	}
 
 	var data mediaDeliveryData

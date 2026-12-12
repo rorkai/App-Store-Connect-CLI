@@ -37,16 +37,28 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 					"attributes": {"platform":"IOS","versionString":"1.0","appVersionState":"PREPARE_FOR_SUBMISSION","copyright":"2026 Test"},
 					"relationships": {
 						"app": {"data":{"type":"apps","id":"app-1"}},
-						"appStoreVersionLocalizations": {"data":[{"type":"appStoreVersionLocalizations","id":"ver-loc-1"}],"meta":{"paging":{"total":1,"limit":50}}},
 						"build": {"data":{"type":"builds","id":"build-1"}},
 						"appStoreReviewDetail": {"data":{"type":"appStoreReviewDetails","id":"review-1"}}
 					}
 				},
 				"included": [
-					{"type":"appStoreVersionLocalizations","id":"ver-loc-1","attributes":{"locale":"en-US","description":"Description","keywords":"keyword","whatsNew":"Notes","supportUrl":"https://example.com/support"}},
 					{"type":"builds","id":"build-1","attributes":{"version":"1.0","processingState":"VALID","expired":false,"usesNonExemptEncryption":false}},
 					{"type":"appStoreReviewDetails","id":"review-1","attributes":{"contactFirstName":"A","contactLastName":"B","contactEmail":"a@example.com","contactPhone":"123"}}
 				]
+			}`)
+		case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data": [{
+					"type": "appStoreVersionLocalizations",
+					"id": "ver-loc-1",
+					"attributes": {"locale":"en-US","description":"Description","keywords":"keyword","whatsNew":"Notes","supportUrl":"https://example.com/support"},
+					"relationships": {
+						"appScreenshotSets": {"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"appPreviewSets": {"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"placements": {"data":[],"meta":{"paging":{"total":0,"limit":50}}}
+					}
+				}],
+				"included": []
 			}`)
 		case "/v1/apps/app-1/appInfos":
 			return buildsJSONResponse(http.StatusOK, `{
@@ -77,20 +89,10 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 				"data":[{"type":"appPrices","id":"price-1","attributes":{"startDate":"2026-01-01","manual":true},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"point-1"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],
 				"included":[{"type":"appPricePoints","id":"point-1","attributes":{"customerPrice":"4.99"}}]
 			}`)
-		case "/v1/apps/app-1":
-			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"primaryLocale":"en-US","contentRightsDeclaration":"DOES_NOT_USE_THIRD_PARTY_CONTENT"}}}`)
-		case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
-			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"ver-loc-1","attributes":{"locale":"en-US"}}]}`)
-		case "/v1/appInfos/info-1/appInfoLocalizations":
-			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"appInfoLocalizations","id":"info-loc-1","attributes":{"locale":"en-US"}}]}`)
-		case "/v1/appInfos/info-1/relationships/primaryCategory":
-			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"appCategories","id":"cat-1"}}`)
-		case "/v1/appInfos/info-1/ageRatingDeclaration":
-			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"ageRatingDeclarations","id":"age-1","attributes":{"advertising":false}}}`)
-		case "/v1/appStoreVersions/ver-1/appStoreReviewDetail":
-			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"appStoreReviewDetails","id":"review-1","attributes":{}}}`)
-		case "/v1/appStoreVersions/ver-1/build":
-			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{"usesNonExemptEncryption":false}}}`)
+		case "/v1/apps/app-1/appStoreVersions":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS"}}],"links":{"next":""}}`)
+		case "/v1/builds/build-1":
+			return buildsJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{}},"included":[]}`)
 		default:
 			return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND"}]}`)
 		}
@@ -106,10 +108,6 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 		return []string{"USA", "CAN"}, nil
 	})
 	t.Cleanup(restorePricingTerritories)
-	restoreScreenshots := SetFetchScreenshotSetsFunc(func(context.Context, *asc.Client, []asc.Resource[asc.AppStoreVersionLocalizationAttributes]) ([]validation.ScreenshotSet, error) {
-		return nil, nil
-	})
-	t.Cleanup(restoreScreenshots)
 	restoreSubscriptions := SetFetchSubscriptionsFunc(func(context.Context, *asc.Client, string) ([]validation.Subscription, error) {
 		return nil, nil
 	})
@@ -138,11 +136,14 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 		t.Fatalf("app pricing evidence = known %t paid %t, want known paid pricing", report.AppPricingKnown, report.HasPaidAppPrice)
 	}
 
-	if got := queries["/v1/appStoreVersions/ver-1"]; got != "include=appStoreVersionLocalizations%2Cbuild%2CappStoreReviewDetail&limit%5BappStoreVersionLocalizations%5D=50" {
+	if got := queries["/v1/appStoreVersions/ver-1"]; got != "include=app%2Cbuild%2CappStoreReviewDetail" {
 		t.Fatalf("unexpected version compound query: %q", got)
 	}
-	if len(versionQueries) != 2 || versionQueries[0] != "include=app" || versionQueries[1] != "include=appStoreVersionLocalizations%2Cbuild%2CappStoreReviewDetail&limit%5BappStoreVersionLocalizations%5D=50" {
+	if len(versionQueries) != 1 || versionQueries[0] != "include=app%2Cbuild%2CappStoreReviewDetail" {
 		t.Fatalf("unexpected version queries: %v", versionQueries)
+	}
+	if got := queries["/v1/appStoreVersions/ver-1/appStoreVersionLocalizations"]; got != "include=appScreenshotSets%2CappPreviewSets%2Cplacements&limit=200&limit%5BappPreviewSets%5D=50&limit%5BappScreenshotSets%5D=50&limit%5Bplacements%5D=50" {
+		t.Fatalf("unexpected version localizations compound query: %q", got)
 	}
 	if got := queries["/v1/apps/app-1/appInfos"]; got != "include=app%2CageRatingDeclaration%2CappInfoLocalizations%2CprimaryCategory&limit%5BappInfoLocalizations%5D=50" {
 		t.Fatalf("unexpected app-info compound query: %q", got)
@@ -151,13 +152,13 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 	for _, count := range requests {
 		totalRequests += count
 	}
-	if totalRequests != 12 {
-		t.Fatalf("compound readiness request count = %d, want 12 (version verification, version, app infos, app version history, price schedule, base territory, base price, current price, custom product pages, app preview sets, placements, build bundles)", totalRequests)
+	if totalRequests != 9 {
+		t.Fatalf("compound readiness request count = %d, want 9 (version, version localizations, app infos, app version history, price schedule, base territory, manual prices, custom product pages, build bundles)", totalRequests)
 	}
-	if got := requests["/v1/appPriceSchedules/schedule-1/manualPrices"]; got != 2 {
-		t.Fatalf("manual price reads = %d, want 2 (base price presence and deep paid evidence)", got)
+	if got := requests["/v1/appPriceSchedules/schedule-1/manualPrices"]; got != 1 {
+		t.Fatalf("manual price reads = %d, want 1 (reused for base price presence and deep paid evidence)", got)
 	}
-	if got := queries["/v1/appPriceSchedules/schedule-1/manualPrices"]; got != "fields%5BappPricePoints%5D=customerPrice&fields%5BappPrices%5D=manual%2CstartDate%2CendDate%2CappPricePoint&include=appPricePoint&limit=200" {
+	if got := queries["/v1/appPriceSchedules/schedule-1/manualPrices"]; got != "fields%5BappPricePoints%5D=customerPrice%2Cproceeds%2Cterritory&fields%5BappPrices%5D=manual%2CstartDate%2CendDate%2CappPricePoint%2Cterritory&fields%5Bterritories%5D=currency&include=appPricePoint%2Cterritory&limit=200" {
 		t.Fatalf("unexpected current pricing query: %q", got)
 	}
 	if pricingTerritoryFetches != 1 {
@@ -166,12 +167,14 @@ func TestBuildReadinessReport_UsesCompoundReadsWithoutFallbacks(t *testing.T) {
 
 	for _, path := range []string{
 		"/v1/apps/app-1",
-		"/v1/appStoreVersions/ver-1/appStoreVersionLocalizations",
 		"/v1/appInfos/info-1/appInfoLocalizations",
 		"/v1/appInfos/info-1/relationships/primaryCategory",
 		"/v1/appInfos/info-1/ageRatingDeclaration",
 		"/v1/appStoreVersions/ver-1/appStoreReviewDetail",
 		"/v1/appStoreVersions/ver-1/build",
+		"/v1/appStoreVersionLocalizations/ver-loc-1/appScreenshotSets",
+		"/v1/appStoreVersionLocalizations/ver-loc-1/appPreviewSets",
+		"/v1/appStoreVersionLocalizations/ver-loc-1/placements",
 	} {
 		if got := requests[path]; got != 0 {
 			t.Fatalf("expected compound response to avoid %s, got %d request(s)", path, got)
@@ -234,7 +237,7 @@ func TestFetchVersionReadinessData_MissingOrAmbiguousMemberFallsBackOnlyForRevie
 			if result.reviewDetails != nil {
 				t.Fatalf("expected NotFound fallback to preserve absent review details, got %+v", result.reviewDetails)
 			}
-			if got := queries["/v1/appStoreVersions/ver-1"]; got != "include=appStoreVersionLocalizations%2Cbuild%2CappStoreReviewDetail&limit%5BappStoreVersionLocalizations%5D=50" {
+			if got := queries["/v1/appStoreVersions/ver-1"]; got != "include=build%2CappStoreReviewDetail" {
 				t.Fatalf("unexpected version compound query: %q", got)
 			}
 			if got := requests["/v1/appStoreVersions/ver-1/appStoreReviewDetail"]; got != 1 {
@@ -309,7 +312,7 @@ func TestFetchAppInfoReadinessData_MissingIncludedAgeRatingFallsBackOnlyForAgeRa
 	}
 }
 
-func TestFetchVersionReadinessData_TruncatedLocalizationIncludeFallsBackOnlyForLocalizations(t *testing.T) {
+func TestFetchVersionLocalizationsWithMedia_CompoundSkipsEmptyAndFallsBackOnOverflow(t *testing.T) {
 	var mu sync.Mutex
 	requests := make(map[string]int)
 	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -318,44 +321,82 @@ func TestFetchVersionReadinessData_TruncatedLocalizationIncludeFallsBackOnlyForL
 		mu.Unlock()
 
 		switch req.URL.Path {
-		case "/v1/appStoreVersions/ver-1":
-			return buildsJSONResponse(http.StatusOK, `{
-				"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.0"},"relationships":{
-					"appStoreVersionLocalizations":{"data":[{"type":"appStoreVersionLocalizations","id":"loc-1"}],"meta":{"paging":{"total":2,"limit":50,"nextCursor":"next"}}},
-					"build":{"data":null},
-					"appStoreReviewDetail":{"data":null}
-				}},
-				"included":[{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}}]
-			}`)
 		case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
-			if got := req.URL.Query().Get("limit"); got != "200" {
-				return buildsJSONResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"UNEXPECTED_LIMIT","detail":"limit=`+got+`"}]}`)
-			}
-			return buildsJSONResponse(http.StatusOK, `{"data":[
-				{"type":"appStoreVersionLocalizations","id":"loc-1","attributes":{"locale":"en-US"}},
-				{"type":"appStoreVersionLocalizations","id":"loc-2","attributes":{"locale":"fr-FR"}}
-			]}`)
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[
+					{"type":"appStoreVersionLocalizations","id":"loc-empty","attributes":{"locale":"en-US"},"relationships":{
+						"appScreenshotSets":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"appPreviewSets":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"placements":{"data":[],"meta":{"paging":{"total":0,"limit":50}}}
+					}},
+					{"type":"appStoreVersionLocalizations","id":"loc-inline","attributes":{"locale":"fr-FR"},"relationships":{
+						"appScreenshotSets":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"appPreviewSets":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"placements":{"data":[
+							{"type":"appAssetLibraryPlacements","id":"place-shot"},
+							{"type":"appAssetLibraryPlacements","id":"place-other"}
+						],"meta":{"paging":{"total":2,"limit":50}}}
+					}},
+					{"type":"appStoreVersionLocalizations","id":"loc-overflow","attributes":{"locale":"en-GB"},"relationships":{
+						"appScreenshotSets":{"data":[{"type":"appScreenshotSets","id":"set-1"}],"meta":{"paging":{"total":1,"limit":50}}},
+						"appPreviewSets":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+						"placements":{"data":[{"type":"appAssetLibraryPlacements","id":"place-partial"}],"meta":{"paging":{"total":53,"limit":50}}}
+					}}
+				],
+				"included":[
+					{"type":"appAssetLibraryPlacements","id":"place-shot","attributes":{"placementType":"APP_SCREENSHOT","placementGroup":"IPHONE_67","state":"ACTIVE","stateDetails":[]}},
+					{"type":"appAssetLibraryPlacements","id":"place-other","attributes":{"placementType":"APP_CLIP","placementGroup":"APP_CLIP","state":"ACTIVE","stateDetails":[]}}
+				]
+			}`)
+		case "/v1/appStoreVersionLocalizations/loc-overflow/appScreenshotSets":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_67"},
+					"relationships":{"appScreenshots":{"data":[{"type":"appScreenshots","id":"shot-1"}]}}}],
+				"included":[{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"shot.png","assetDeliveryState":{"state":"COMPLETE"}}}]
+			}`)
+		case "/v1/appStoreVersionLocalizations/loc-overflow/placements":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"appAssetLibraryPlacements","id":"place-full","attributes":{"placementType":"APP_PREVIEW","placementGroup":"IPHONE_67","state":"COMPLETE","stateDetails":[]}}]}`)
 		default:
 			return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_REQUEST"}]}`)
 		}
 	}))
 
-	result, err := fetchVersionReadinessData(withReadinessRequestGate(context.Background()), client, "ver-1", nil)
+	ctx := withReadinessRequestGate(context.Background())
+	locs, preloadedPlacements, err := fetchVersionLocalizationsWithMedia(ctx, client, "ver-1")
 	if err != nil {
-		t.Fatalf("fetchVersionReadinessData() error = %v", err)
+		t.Fatalf("fetchVersionLocalizationsWithMedia() error = %v", err)
 	}
-	if len(result.localizations) != 2 || result.localizations[0].ID != "loc-1" || result.localizations[1].ID != "loc-2" {
-		t.Fatalf("unexpected fallback localizations: %+v", result.localizations)
+	if len(locs) != 3 {
+		t.Fatalf("got %d localizations, want 3", len(locs))
 	}
-	if got := requests["/v1/appStoreVersions/ver-1/appStoreVersionLocalizations"]; got != 1 {
-		t.Fatalf("expected one localization fallback, got %d", got)
+	sets, err := fetchScreenshotSets(ctx, client, locs)
+	if err != nil {
+		t.Fatalf("fetchScreenshotSets() error = %v", err)
 	}
-	for _, path := range []string{
-		"/v1/appStoreVersions/ver-1/build",
-		"/v1/appStoreVersions/ver-1/appStoreReviewDetail",
+	if len(sets) != 1 || sets[0].LocalizationID != "loc-overflow" {
+		t.Fatalf("unexpected screenshot sets: %+v", sets)
+	}
+	media, err := fetchMediaDeliveryWithPlacements(ctx, client, locs, preloadedPlacements)
+	if err != nil {
+		t.Fatalf("fetchMediaDeliveryWithPlacements() error = %v", err)
+	}
+	if len(media.placements) != 2 {
+		t.Fatalf("got %d placements, want 2 (1 filtered inlined + 1 overflow fallback)", len(media.placements))
+	}
+	if media.placements[0].ID != "place-shot" || media.placements[1].ID != "place-full" {
+		t.Fatalf("unexpected placements: %+v", media.placements)
+	}
+	for _, uncalled := range []string{
+		"/v1/appStoreVersionLocalizations/loc-empty/appScreenshotSets",
+		"/v1/appStoreVersionLocalizations/loc-empty/appPreviewSets",
+		"/v1/appStoreVersionLocalizations/loc-empty/placements",
+		"/v1/appStoreVersionLocalizations/loc-inline/appScreenshotSets",
+		"/v1/appStoreVersionLocalizations/loc-inline/appPreviewSets",
+		"/v1/appStoreVersionLocalizations/loc-inline/placements",
+		"/v1/appStoreVersionLocalizations/loc-overflow/appPreviewSets",
 	} {
-		if got := requests[path]; got != 0 {
-			t.Fatalf("expected no unrelated fallback for %s, got %d request(s)", path, got)
+		if got := requests[uncalled]; got != 0 {
+			t.Fatalf("expected %s to be skipped by compound read, got %d", uncalled, got)
 		}
 	}
 }
@@ -452,4 +493,135 @@ func TestResolveMultipleAppInfoAgeRating_UnreleasedVersionUsesSoleNonLiveAppInfo
 			}
 		})
 	}
+}
+
+func TestFetchCustomProductPageKeywords_UsesCompoundVersionsAndFallsBackOnOverflow(t *testing.T) {
+	var mu sync.Mutex
+	requests := make(map[string]int)
+	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		mu.Lock()
+		requests[req.URL.Path]++
+		mu.Unlock()
+
+		switch req.URL.Path {
+		case "/v1/apps/app-1/appCustomProductPages":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[
+					{"type":"appCustomProductPages","id":"cpp-inline","attributes":{"name":"Alpha"},
+						"relationships":{"appCustomProductPageVersions":{"data":[{"type":"appCustomProductPageVersions","id":"v-1"}],"meta":{"paging":{"total":1,"limit":50}}}}},
+					{"type":"appCustomProductPages","id":"cpp-overflow","attributes":{"name":"Beta"},
+						"relationships":{"appCustomProductPageVersions":{"data":[{"type":"appCustomProductPageVersions","id":"v-2"}],"meta":{"paging":{"total":2,"limit":50,"nextCursor":"next"}}}}}
+				],
+				"included":[
+					{"type":"appCustomProductPageVersions","id":"v-1","attributes":{"version":"1","state":"APPROVED"}}
+				]
+			}`)
+		case "/v1/appCustomProductPages/cpp-overflow/appCustomProductPageVersions":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"appCustomProductPageVersions","id":"v-2","attributes":{"version":"1","state":"PREPARE_FOR_SUBMISSION"}}]
+			}`)
+		case "/v1/appCustomProductPageVersions/v-1/appCustomProductPageLocalizations":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"appCustomProductPageLocalizations","id":"loc-1","attributes":{"locale":"en-US"},
+					"relationships":{"searchKeywords":{"data":[{"type":"appKeywords","id":"music"}],"meta":{"paging":{"total":1}}}}}]
+			}`)
+		case "/v1/appCustomProductPageVersions/v-2/appCustomProductPageLocalizations":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"appCustomProductPageLocalizations","id":"loc-2","attributes":{"locale":"fr-FR"},
+					"relationships":{"searchKeywords":{"data":[{"type":"appKeywords","id":"audio"}],"meta":{"paging":{"total":1}}}}}]
+			}`)
+		default:
+			return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_REQUEST"}]}`)
+		}
+	}))
+
+	locs, err := fetchCustomProductPageKeywords(withReadinessRequestGate(context.Background()), client, "app-1")
+	if err != nil {
+		t.Fatalf("fetchCustomProductPageKeywords() error = %v", err)
+	}
+	if len(locs) != 2 || locs[0].SearchKeywords[0] != "music" || locs[1].SearchKeywords[0] != "audio" {
+		t.Fatalf("unexpected CPP localizations: %+v", locs)
+	}
+	if got := requests["/v1/appCustomProductPages/cpp-inline/appCustomProductPageVersions"]; got != 0 {
+		t.Fatalf("expected compound CPP versions to skip cpp-inline versions request, got %d", got)
+	}
+	if got := requests["/v1/appCustomProductPages/cpp-overflow/appCustomProductPageVersions"]; got != 1 {
+		t.Fatalf("expected overflow fallback for cpp-overflow, got %d", got)
+	}
+}
+
+func TestPopulateBuildMetadata_CombinesBundlesAndEncryptionWithFallback(t *testing.T) {
+	t.Run("resolves both in one request", func(t *testing.T) {
+		var paths []string
+		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			paths = append(paths, req.URL.Path+"?"+req.URL.Query().Encode())
+			if req.URL.Path != "/v1/builds/build-1" {
+				return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`)
+			}
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":{"type":"builds","id":"build-1","attributes":{},
+					"relationships":{"appEncryptionDeclaration":{"data":{"type":"appEncryptionDeclarations","id":"decl-1"}}}},
+				"included":[
+					{"type":"buildBundles","id":"bundle-1","attributes":{"bundleType":"APP","sdkBuild":"23A339"}},
+					{"type":"appEncryptionDeclarations","id":"decl-1","attributes":{"appEncryptionDeclarationState":"APPROVED"}}
+				]
+			}`)
+		}))
+		yes := true
+		build := &validation.Build{ID: "build-1", UsesNonExemptEncryption: &yes}
+		if err := populateBuildMetadata(withReadinessRequestGate(context.Background()), client, build, "IOS"); err != nil {
+			t.Fatalf("populateBuildMetadata() error = %v", err)
+		}
+		if len(paths) != 1 || len(build.Bundles) != 1 || build.AppEncryptionDeclarationID != "decl-1" || build.AppEncryptionDeclarationState != "APPROVED" {
+			t.Fatalf("unexpected build metadata paths=%v build=%+v", paths, build)
+		}
+	})
+
+	t.Run("falls back to encryption endpoint when omitted from included", func(t *testing.T) {
+		var requests []string
+		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			requests = append(requests, req.URL.Path)
+			switch req.URL.Path {
+			case "/v1/builds/build-1":
+				return buildsJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{}},"included":[]}`)
+			case "/v1/builds/build-1/appEncryptionDeclaration":
+				return buildsJSONResponse(http.StatusOK, `{"data":{"type":"appEncryptionDeclarations","id":"decl-2","attributes":{"appEncryptionDeclarationState":"APPROVED"}}}`)
+			default:
+				return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`)
+			}
+		}))
+		yes := true
+		build := &validation.Build{ID: "build-1", UsesNonExemptEncryption: &yes}
+		if err := populateBuildMetadata(withReadinessRequestGate(context.Background()), client, build, "IOS"); err != nil {
+			t.Fatalf("populateBuildMetadata() error = %v", err)
+		}
+		if len(requests) != 2 || build.AppEncryptionDeclarationID != "decl-2" {
+			t.Fatalf("unexpected fallback behavior requests=%v build=%+v", requests, build)
+		}
+	})
+
+	t.Run("combined failure falls back cleanly for bundles without false bundle error", func(t *testing.T) {
+		var queries []string
+		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			queries = append(queries, req.URL.Path+"?"+req.URL.Query().Encode())
+			switch {
+			case req.URL.Path == "/v1/builds/build-1" && req.URL.Query().Get("include") == "buildBundles,appEncryptionDeclaration":
+				return buildsJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN"}]}`)
+			case req.URL.Path == "/v1/builds/build-1/appEncryptionDeclaration":
+				return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`)
+			case req.URL.Path == "/v1/builds/build-1" && req.URL.Query().Get("include") == "buildBundles":
+				return buildsJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"build-1","attributes":{}},"included":[{"type":"buildBundles","id":"bundle-1","attributes":{"bundleType":"APP","sdkBuild":"23A339"}}]}`)
+			default:
+				return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`)
+			}
+		}))
+		yes := true
+		build := &validation.Build{ID: "build-1", UsesNonExemptEncryption: &yes}
+		if err := populateBuildMetadata(withReadinessRequestGate(context.Background()), client, build, "IOS"); err != nil {
+			t.Fatalf("populateBuildMetadata() error = %v", err)
+		}
+		if build.BundlesUnreadReason != "" || len(build.Bundles) != 1 || len(queries) != 3 {
+			t.Fatalf("expected clean fallback without false BundlesUnreadReason, queries=%v build=%+v", queries, build)
+		}
+	})
 }

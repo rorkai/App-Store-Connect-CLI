@@ -94,6 +94,16 @@ func ResolveOwnedAppStoreVersionByID(ctx context.Context, client *asc.Client, ap
 	if err != nil {
 		return asc.Resource[asc.AppStoreVersionAttributes]{}, err
 	}
+	return VerifyOwnedAppStoreVersionResponse(resp, appID, trimmedVersionID, platform)
+}
+
+// VerifyOwnedAppStoreVersionResponse validates that a fetched App Store version
+// response belongs to appID and optional platform.
+func VerifyOwnedAppStoreVersionResponse(resp *asc.AppStoreVersionResponse, appID, versionID, platform string) (asc.Resource[asc.AppStoreVersionAttributes], error) {
+	if resp == nil {
+		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("app store version %q returned an empty response", strings.TrimSpace(versionID))
+	}
+	trimmedVersionID := strings.TrimSpace(versionID)
 	if resp.Data.Type != asc.ResourceTypeAppStoreVersions {
 		return asc.Resource[asc.AppStoreVersionAttributes]{}, fmt.Errorf("expected resource type %q, got %q when reading app store version %q", asc.ResourceTypeAppStoreVersions, resp.Data.Type, trimmedVersionID)
 	}

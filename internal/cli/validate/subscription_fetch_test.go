@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -336,5 +337,91 @@ func TestFetchSubscriptionReviewScreenshot_TreatsNullDataAsMissing(t *testing.T)
 	}
 	if id != "" || state != "" || !status.Verified || status.SkipReason != "" {
 		t.Fatalf("expected verified missing screenshot, got id=%q state=%q status=%+v", id, state, status)
+	}
+}
+
+func TestFetchSubscriptions_CompoundSkipsRedundantCallsAndFallsBackWhereNeeded(t *testing.T) {
+	fixture := handlertest.New(t)
+	var mu sync.Mutex
+	var requests []string
+	client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		mu.Lock()
+		requests = append(requests, req.URL.Path)
+		mu.Unlock()
+		switch req.URL.Path {
+		case "/v1/apps/app-1/subscriptionGroups":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"Group 1"},
+					"relationships":{"subscriptionGroupLocalizations":{"data":[{"type":"subscriptionGroupLocalizations","id":"gloc-1"}],"meta":{"paging":{"total":1,"limit":50}}}}}],
+				"included":[{"type":"subscriptionGroupLocalizations","id":"gloc-1","attributes":{"locale":"en-US","name":"Pro Group"}}]
+			}`)
+		case "/v1/subscriptionGroups/group-1/subscriptions":
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":[
+					{"type":"subscriptions","id":"sub-draft","attributes":{"name":"Monthly","productId":"pro.monthly","state":"MISSING_METADATA"},
+						"relationships":{
+							"images":{"data":[{"type":"subscriptionImages","id":"img-1"}],"meta":{"paging":{"total":1,"limit":50}}},
+							"prices":{"data":[{"type":"subscriptionPrices","id":"p-1"}],"meta":{"paging":{"total":175,"limit":50}}},
+							"subscriptionLocalizations":{"data":[{"type":"subscriptionLocalizations","id":"sloc-1"}],"meta":{"paging":{"total":1,"limit":50}}},
+							"appStoreReviewScreenshot":{"data":{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1"}},
+							"subscriptionAvailability":{"data":{"type":"subscriptionAvailabilities","id":"avail-1"}},
+							"planAvailabilities":{"data":[{"type":"subscriptionPlanAvailabilities","id":"plan-1"}],"meta":{"paging":{"total":1,"limit":50}}},
+							"introductoryOffers":{"data":[{"type":"subscriptionIntroductoryOffers","id":"intro-1"}],"meta":{"paging":{"total":2,"limit":1}}},
+							"promotionalOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
+							"winBackOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}}
+						}},
+					{"type":"subscriptions","id":"sub-unpriced","attributes":{"name":"Annual","productId":"pro.annual","state":"MISSING_METADATA"},
+						"relationships":{
+							"images":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+							"prices":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+							"subscriptionLocalizations":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+							"appStoreReviewScreenshot":{"data":null},
+							"subscriptionAvailability":{"data":null},
+							"planAvailabilities":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
+							"introductoryOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
+							"promotionalOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}},
+							"winBackOffers":{"data":[],"meta":{"paging":{"total":0,"limit":1}}}
+						}}
+				],
+				"included":[
+					{"type":"subscriptionLocalizations","id":"sloc-1","attributes":{"locale":"en-US","name":"Monthly","description":"Monthly access"}},
+					{"type":"subscriptionAppStoreReviewScreenshots","id":"shot-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}},
+					{"type":"subscriptionAvailabilities","id":"avail-1","attributes":{"availableInNewTerritories":true}},
+					{"type":"subscriptionPlanAvailabilities","id":"plan-1","attributes":{"planType":"UPFRONT","availableInNewTerritories":true}}
+				]
+			}`)
+		case "/v1/subscriptions/sub-draft/prices":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"subscriptionPrices","id":"p-1","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}}]}`)
+		case "/v1/subscriptionAvailabilities/avail-1/availableTerritories":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}]}`)
+		case "/v1/subscriptionPlanAvailabilities/plan-1/relationships/availableTerritories":
+			return buildsJSONResponse(http.StatusOK, `{"data":[{"type":"territories","id":"USA"}]}`)
+		default:
+			return nil, fixture.Errorf("unexpected fallback request: %s", req.URL.Path)
+		}
+	}))
+
+	subs, err := fetchSubscriptions(context.Background(), client, "app-1")
+	if err != nil {
+		t.Fatalf("fetchSubscriptions() error = %v", err)
+	}
+	if len(subs) != 2 {
+		t.Fatalf("got %d subscriptions, want 2", len(subs))
+	}
+	annual := subs[0]
+	monthly := subs[1]
+	if annual.ProductID != "pro.annual" || annual.HasImage || annual.PriceCount != 0 || annual.PriceCheckSkipped || annual.ReviewScreenshotCheckSkipped || annual.AvailabilityCheckSkipped || annual.PlanAvailabilityCheckSkipped {
+		t.Fatalf("unexpected compound annual sub: %+v", annual)
+	}
+	if monthly.ProductID != "pro.monthly" || !monthly.HasImage || monthly.ReviewScreenshotID != "shot-1" || monthly.IntroductoryOfferCount != 1 || monthly.AvailabilityID != "avail-1" || len(monthly.PlanAvailabilities) != 1 {
+		t.Fatalf("unexpected compound monthly sub: %+v", monthly)
+	}
+	if len(monthly.GroupLocalizations) != 1 || monthly.GroupLocalizations[0].Name != "Pro Group" {
+		t.Fatalf("unexpected group localizations: %+v", monthly.GroupLocalizations)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requests) != 5 {
+		t.Fatalf("expected exactly 5 requests (groups, subs, prices fallback, avail territories, plan territories), got %d: %v", len(requests), requests)
 	}
 }

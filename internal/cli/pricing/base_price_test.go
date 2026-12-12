@@ -1,6 +1,10 @@
 package pricing
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -33,5 +37,43 @@ func TestHasCurrentOrScheduledPrice(t *testing.T) {
 				t.Fatalf("hasCurrentOrScheduledPrice() = %t, want %t", got, test.want)
 			}
 		})
+	}
+}
+
+func TestFetchAppBasePriceStatus_ResolvesCurrentPaidPriceFromManualPrices(t *testing.T) {
+	client := currentPriceClient(t, func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/appPriceSchedules/sched-1/baseTerritory":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":{"type":"territories","id":"USA"}}`)),
+			}, nil
+		case "/v1/appPriceSchedules/sched-1/manualPrices":
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body: io.NopCloser(strings.NewReader(`{
+					"data":[{"type":"appPrices","id":"p-1","attributes":{"manual":true,"startDate":"2026-01-01"},"relationships":{"appPricePoint":{"data":{"type":"appPricePoints","id":"pp-paid"}},"territory":{"data":{"type":"territories","id":"USA"}}}}],
+					"included":[{"type":"appPricePoints","id":"pp-paid","attributes":{"customerPrice":"4.99","proceeds":"3.49"}}]
+				}`)),
+			}, nil
+		default:
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"errors":[{"status":"404"}]}`)),
+			}, nil
+		}
+	})
+
+	status, err := FetchAppBasePriceStatus(context.Background(), client, "sched-1", nil, func() time.Time {
+		return time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC)
+	})
+	if err != nil {
+		t.Fatalf("FetchAppBasePriceStatus() error = %v", err)
+	}
+	if !status.Configured || status.BaseTerritory != "USA" || !status.HasPrice || !status.CurrentPriceKnown || !status.HasPaidCurrentPrice {
+		t.Fatalf("unexpected base price status: %+v", status)
 	}
 }

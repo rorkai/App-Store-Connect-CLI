@@ -106,7 +106,7 @@ func TestFetchScreenshotSets_OverlapsRequestsWithinCapAndSortsDeterministically(
 	}
 }
 
-func TestBuildReadinessReport_OverlapsSixIndependentReadGroups(t *testing.T) {
+func TestBuildReadinessReport_OverlapsIndependentReadGroups(t *testing.T) {
 	const (
 		slowDelay  = 300 * time.Millisecond
 		shortDelay = 100 * time.Millisecond
@@ -118,8 +118,11 @@ func TestBuildReadinessReport_OverlapsSixIndependentReadGroups(t *testing.T) {
 		"/v1/appStoreVersionLocalizations/ver-loc-1/appScreenshotSets": shortDelay,
 		"/v1/apps/app-1/subscriptionGroups":                            shortDelay,
 		"/v1/apps/app-1/inAppPurchasesV2":                              shortDelay,
+		"/v1/apps/app-1/appCustomProductPages":                         shortDelay,
+		"/v1/apps/app-1/appStoreVersions":                              shortDelay,
+		"/v1/apps/app-1/appInfos":                                      shortDelay,
 	}
-	serialDelay := slowDelay + 5*shortDelay
+	serialDelay := slowDelay + time.Duration(len(delays)-1)*shortDelay
 
 	fixture := handlertest.New(t)
 	tracker := &requestConcurrencyTracker{}
@@ -141,12 +144,13 @@ func TestBuildReadinessReport_OverlapsSixIndependentReadGroups(t *testing.T) {
 			fmt.Fprint(w, `{
 				"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.0"},"relationships":{
 					"app":{"data":{"type":"apps","id":"app-1"}},
-					"appStoreVersionLocalizations":{"data":[{"type":"appStoreVersionLocalizations","id":"ver-loc-1"}],"meta":{"paging":{"total":1,"limit":50}}},
 					"build":{"data":null},
 					"appStoreReviewDetail":{"data":null}
 				}},
-				"included":[{"type":"appStoreVersionLocalizations","id":"ver-loc-1","attributes":{"locale":"en-US"}}]
+				"included":[]
 			}`)
+		case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+			fmt.Fprint(w, `{"data":[{"type":"appStoreVersionLocalizations","id":"ver-loc-1","attributes":{"locale":"en-US"}}]}`)
 		case "/v1/apps/app-1/appInfos":
 			fmt.Fprint(w, `{
 				"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"},"relationships":{
@@ -232,18 +236,26 @@ func TestBuildReadinessReport_CancelsSiblingCompoundReadOnHardError(t *testing.T
 			canceledOnce.Do(func() { close(appInfoCanceled) })
 			return nil, req.Context().Err()
 		case "/v1/appStoreVersions/ver-1":
-			if req.URL.Query().Get("include") == "app" {
-				return buildsJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.0"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`)
-			}
+			return buildsJSONResponse(http.StatusOK, `{
+				"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.0"},"relationships":{
+					"app":{"data":{"type":"apps","id":"app-1"}},
+					"build":{"data":null},
+					"appStoreReviewDetail":{"data":null}
+				}},
+				"included":[]
+			}`)
+		case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
 			<-appInfoStarted
 			return buildsJSONResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"INVALID_REQUEST","title":"Invalid Request"}]}`)
-		default:
+		case "/v1/apps/app-1/appPriceSchedule", "/v1/apps/app-1/appAvailabilityV2":
 			return buildsJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404"}]}`)
+		default:
+			return buildsJSONResponse(http.StatusOK, `{"data":[]}`)
 		}
 	}))
 
 	_, err := BuildReadinessReportWith(context.Background(), readinessTestDeps(client), ReadinessOptions{AppID: "app-1", VersionID: "ver-1"})
-	if err == nil || !strings.Contains(err.Error(), "failed to fetch app store version") {
+	if err == nil || !strings.Contains(err.Error(), "failed to fetch version localizations") {
 		t.Fatalf("BuildReadinessReport() error = %v", err)
 	}
 	select {
@@ -278,7 +290,11 @@ func TestBuildReadinessReport_SharedGateCapsNestedSubscriptionRequests(t *testin
 					"/v1/subscriptionGroups/group-1/subscriptions",
 					"/v1/subscriptionGroups/group-2/subscriptions",
 					"/v1/subscriptionGroups/group-3/subscriptions",
-					"/v1/subscriptionGroups/group-4/subscriptions":
+					"/v1/subscriptionGroups/group-4/subscriptions",
+					"/v1/subscriptionGroups/group-5/subscriptions",
+					"/v1/subscriptionGroups/group-6/subscriptions",
+					"/v1/subscriptionGroups/group-7/subscriptions",
+					"/v1/subscriptionGroups/group-8/subscriptions":
 					delay = 100 * time.Millisecond
 				}
 				if err := tracker.wait(req.Context(), delay); err != nil {
@@ -290,12 +306,13 @@ func TestBuildReadinessReport_SharedGateCapsNestedSubscriptionRequests(t *testin
 					return buildsJSONResponse(http.StatusOK, `{
 						"data":{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","versionString":"1.0"},"relationships":{
 							"app":{"data":{"type":"apps","id":"app-1"}},
-							"appStoreVersionLocalizations":{"data":[],"meta":{"paging":{"total":0,"limit":50}}},
 							"build":{"data":null},
 							"appStoreReviewDetail":{"data":null}
 						}},
 						"included":[]
 					}`)
+				case "/v1/appStoreVersions/ver-1/appStoreVersionLocalizations":
+					return buildsJSONResponse(http.StatusOK, `{"data":[]}`)
 				case "/v1/apps/app-1/appInfos":
 					return buildsJSONResponse(http.StatusOK, `{
 						"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"},"relationships":{
@@ -327,18 +344,30 @@ func TestBuildReadinessReport_SharedGateCapsNestedSubscriptionRequests(t *testin
 						{"type":"subscriptionGroups","id":"group-1","attributes":{"referenceName":"One"}},
 						{"type":"subscriptionGroups","id":"group-2","attributes":{"referenceName":"Two"}},
 						{"type":"subscriptionGroups","id":"group-3","attributes":{"referenceName":"Three"}},
-						{"type":"subscriptionGroups","id":"group-4","attributes":{"referenceName":"Four"}}
+						{"type":"subscriptionGroups","id":"group-4","attributes":{"referenceName":"Four"}},
+						{"type":"subscriptionGroups","id":"group-5","attributes":{"referenceName":"Five"}},
+						{"type":"subscriptionGroups","id":"group-6","attributes":{"referenceName":"Six"}},
+						{"type":"subscriptionGroups","id":"group-7","attributes":{"referenceName":"Seven"}},
+						{"type":"subscriptionGroups","id":"group-8","attributes":{"referenceName":"Eight"}}
 					]}`)
 				case "/v1/subscriptionGroups/group-1/subscriptions",
 					"/v1/subscriptionGroups/group-2/subscriptions",
 					"/v1/subscriptionGroups/group-3/subscriptions",
-					"/v1/subscriptionGroups/group-4/subscriptions":
+					"/v1/subscriptionGroups/group-4/subscriptions",
+					"/v1/subscriptionGroups/group-5/subscriptions",
+					"/v1/subscriptionGroups/group-6/subscriptions",
+					"/v1/subscriptionGroups/group-7/subscriptions",
+					"/v1/subscriptionGroups/group-8/subscriptions":
 					groupID := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/v1/subscriptionGroups/"), "/subscriptions")
 					return buildsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"subscriptions","id":"sub-%s","attributes":{"name":"%s","productId":"%s","state":"REMOVED_FROM_SALE"}}]}`, groupID, groupID, groupID))
 				case "/v1/subscriptions/sub-group-1/images",
 					"/v1/subscriptions/sub-group-2/images",
 					"/v1/subscriptions/sub-group-3/images",
-					"/v1/subscriptions/sub-group-4/images":
+					"/v1/subscriptions/sub-group-4/images",
+					"/v1/subscriptions/sub-group-5/images",
+					"/v1/subscriptions/sub-group-6/images",
+					"/v1/subscriptions/sub-group-7/images",
+					"/v1/subscriptions/sub-group-8/images":
 					return buildsJSONResponse(http.StatusOK, `{"data":[]}`)
 				default:
 					return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","code":"UNEXPECTED_REQUEST"}]}`)
