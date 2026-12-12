@@ -232,9 +232,9 @@ records `actions`. An unrecognized field becomes `other`. All other events
 carry `null`, including errors without an attribute pointer.
 
 The two upload fields introduced in schema v7 apply to `asc asset-library videos upload`
-and `asc video-previews upload`. `asc builds upload` can also
-report a failed step. Its size bucket is always `null`. Both fields are `null`
-on other commands.
+and `asc video-previews upload`. `asc builds upload` and `asc screenshots upload`
+can also report a failed step. Their size buckets are always `null`.
+Both fields are `null` on other commands.
 
 - `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
   or `processing`. It is `null` on success or when no upload step failed.

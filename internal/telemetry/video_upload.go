@@ -16,7 +16,7 @@ func isVideoUpload(commandPath string) bool {
 }
 
 func WithMediaUploadRecord(ctx context.Context, commandPath string) (context.Context, *MediaUploadRecord) {
-	if commandPath == "asc builds upload" {
+	if commandPath == "asc builds upload" || commandPath == "asc screenshots upload" {
 		return ctx, &MediaUploadRecord{commandPath: commandPath}
 	}
 	if !isVideoUpload(commandPath) {

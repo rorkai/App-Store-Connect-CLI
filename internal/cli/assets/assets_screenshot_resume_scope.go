@@ -240,7 +240,7 @@ func createScopedAppScreenshot(ctx context.Context, client *asc.Client, setID, f
 		scope.members[response.Data.ID] = true
 		scope.unobservedReservation = response.Data.ID
 	}
-	return response, err
+	return response, asc.WithUploadPhase(asc.UploadPhaseReserve, err)
 }
 
 func commitScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID, checksum string) (*asc.AppScreenshotResponse, error) {
@@ -252,5 +252,6 @@ func commitScopedAppScreenshot(ctx context.Context, client *asc.Client, assetID,
 		return nil, err
 	}
 	defer unlock()
-	return client.UpdateAppScreenshot(ctx, assetID, true, checksum)
+	response, err := client.UpdateAppScreenshot(ctx, assetID, true, checksum)
+	return response, asc.WithUploadPhase(asc.UploadPhaseCommit, err)
 }
