@@ -198,7 +198,8 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 	})
 
 	client := newAssetsUploadTestClient(t)
-	result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+	cfg := screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+		DryRun:         true,
 		Deps:           newAssetsUploadTestDeps(),
 		Client:         client,
 		LocalizationID: "LOC_123",
@@ -208,7 +209,19 @@ func TestExecuteAppScreenshotUploadSkipExistingDoesNotPatchOrderingWhenAlreadyMa
 		RequestContext: contextWithAssetUploadTimeout,
 		UploadContext:  contextWithAssetUploadTimeout,
 		Access:         appStoreVersionScreenshotSetAccess,
-	}, "")
+	}
+	preview, err := executeAppScreenshotUpload(t.Context(), cfg, "")
+	if err != nil || len(preview.Results) != 1 || preview.Results[0].State != "skipped" {
+		t.Fatalf("want preview with unchanged order, got %+v, err=%v", preview, err)
+	}
+	mixed := cfg
+	mixed.Files = []string{writeAssetsTestPNGWithSize(t, filepath.Dir(filePath), "00-first.png", 9, 8), filePath}
+	preview, err = executeAppScreenshotUpload(t.Context(), mixed, "")
+	if err != nil || preview.Skipped != 1 || len(preview.Results) != 2 || preview.Results[0].State != "would-upload" || preview.Results[1].State != "would-reorder" {
+		t.Fatalf("want preview of insertion before skipped file, got %+v, err=%v", preview, err)
+	}
+	cfg.DryRun = false
+	result, err := executeAppScreenshotUpload(t.Context(), cfg, "")
 	if err != nil {
 		t.Fatalf("executeAppScreenshotUpload() error: %v", err)
 	}
