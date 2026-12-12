@@ -1111,6 +1111,12 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
 	case commandName == "asc testflight review view" && flagName == "build-id":
 		return "Inspect beta app review submissions for a build with asc testflight review submissions list --build-id BUILD_ID, or run asc builds info --build-id BUILD_ID --include betaAppReviewSubmission."
+	case commandName == "asc reviews response view" && flagName == "review-id":
+		return "Use asc reviews response for-review --review-id REVIEW_ID to look up a review's response. If you have the response ID, run asc reviews response view --id RESPONSE_ID."
+	case commandName == "asc reviews ratings" && flagName == "territory":
+		return "Select a storefront with a two-letter country code, for example --country us."
+	case commandName == "asc reviews list" && flagName == "country":
+		return "Filter reviews by App Store territory, for example --territory USA."
 	case commandName == "asc review submit" && flagName == "submission":
 		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
 	case commandName == "asc review attachments-upload" && flagName == "version-id":
