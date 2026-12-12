@@ -1,11 +1,20 @@
 package asc
 
+import "encoding/json"
+
+// CiVersionRelationship keeps an explicit empty list distinct from links alone.
+type CiVersionRelationship struct {
+	Data  []ResourceData  `json:"data,omitzero"`
+	Links json.RawMessage `json:"links,omitempty"`
+	Meta  json.RawMessage `json:"meta,omitempty"`
+}
+
 // CiTestDestinationKind represents the kind of test destination.
 type CiTestDestinationKind string
 
 // CiMacOsVersionRelationships describes relationships for a CI macOS version.
 type CiMacOsVersionRelationships struct {
-	XcodeVersions *RelationshipList `json:"xcodeVersions,omitempty"`
+	XcodeVersions *CiVersionRelationship `json:"xcodeVersions,omitempty"`
 }
 
 // CiMacOsVersionResource represents a CI macOS version resource.
@@ -14,6 +23,7 @@ type CiMacOsVersionResource struct {
 	ID            string                       `json:"id"`
 	Attributes    CiMacOsVersionAttributes     `json:"attributes"`
 	Relationships *CiMacOsVersionRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage              `json:"links,omitempty"`
 }
 
 // CiMacOsVersionsResponse is the response from CI macOS versions endpoints.
@@ -21,6 +31,7 @@ type CiMacOsVersionsResponse struct {
 	Data     []CiMacOsVersionResource `json:"data"`
 	Included []CiXcodeVersionResource `json:"included,omitempty"`
 	Links    Links                    `json:"links"`
+	Meta     json.RawMessage          `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -63,7 +74,7 @@ type CiXcodeVersionAttributes struct {
 
 // CiXcodeVersionRelationships describes relationships for a CI Xcode version.
 type CiXcodeVersionRelationships struct {
-	MacOsVersions *RelationshipList `json:"macOsVersions,omitempty"`
+	MacOsVersions *CiVersionRelationship `json:"macOsVersions,omitempty"`
 }
 
 // CiXcodeVersionResource represents a CI Xcode version resource.
@@ -72,6 +83,7 @@ type CiXcodeVersionResource struct {
 	ID            string                       `json:"id"`
 	Attributes    CiXcodeVersionAttributes     `json:"attributes"`
 	Relationships *CiXcodeVersionRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage              `json:"links,omitempty"`
 }
 
 // CiXcodeVersionsResponse is the response from CI Xcode versions endpoints.
@@ -79,6 +91,7 @@ type CiXcodeVersionsResponse struct {
 	Data     []CiXcodeVersionResource `json:"data"`
 	Included []CiMacOsVersionResource `json:"included,omitempty"`
 	Links    Links                    `json:"links"`
+	Meta     json.RawMessage          `json:"meta,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
