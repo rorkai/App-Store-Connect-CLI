@@ -127,6 +127,7 @@ Examples:
 				}
 				if versionValue != "" {
 					if _, err := shared.ResolveOwnedAppStoreVersionByID(requestCtx, client, resolvedAppID, versionValue, ""); err != nil {
+						err = shared.WithAppStoreVersionIDRecovery(err)
 						return fmt.Errorf("review details-get: %w", err)
 					}
 				} else {
@@ -135,11 +136,12 @@ Examples:
 						return fmt.Errorf("review details-get: %w", err)
 					}
 					fmt.Fprintln(d.IO.ErrOut, selected.Note("--version-id"))
-					versionValue = selected.ID
+					return printReviewDetailForVersion(requestCtx, d, client, "review details-get", selected.ID, *includeSensitive, output)
 				}
 			}
 
-			return printReviewDetailForVersion(requestCtx, d, client, "review details-get", versionValue, *includeSensitive, output)
+			err = printReviewDetailForVersion(requestCtx, d, client, "review details-get", versionValue, *includeSensitive, output)
+			return shared.WithAppStoreVersionIDRecovery(err)
 		},
 	}
 }
@@ -183,7 +185,8 @@ Examples:
 				return err
 			}
 
-			return printReviewDetailForVersion(requestCtx, d, client, "review details-for-version", versionValue, *includeSensitive, output)
+			err = printReviewDetailForVersion(requestCtx, d, client, "review details-for-version", versionValue, *includeSensitive, output)
+			return shared.WithAppStoreVersionIDRecovery(err)
 		},
 	}
 }
@@ -240,6 +243,7 @@ func verifyReviewDetailsVersionOwner(ctx context.Context, client *asc.Client, ap
 				err = shared.WithDiagnostic(err, diagnostic.Code, diagnostic.Parameter)
 			}
 		}
+		err = shared.WithAppStoreVersionIDRecovery(err)
 		return fmt.Errorf("%s: %w", command, err)
 	}
 	return nil

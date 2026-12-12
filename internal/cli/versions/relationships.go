@@ -33,8 +33,6 @@ var appStoreVersionRelationshipKinds = map[string]relationshipKind{
 	"gameCenterAppVersion":           relationshipSingle,
 }
 
-const appStoreVersionIDNotFoundHint = `--version-id expects an App Store version ID, not an app ID (list them with: asc versions list --app "APP_ID")`
-
 func paginationConflictParameter(limit int, next string, paginate bool) string {
 	parameters := make([]string, 0, 3)
 	if limit != 0 {
@@ -119,7 +117,7 @@ Examples:
 				ResourceType: "appStoreVersions",
 				Label:        "app store version",
 				ID:           trimmedID,
-				Hint:         appStoreVersionIDNotFoundHint,
+				Hint:         shared.AppStoreVersionIDNotFoundHint,
 			}
 			if trimmedNext != "" {
 				parent.ID = ""
