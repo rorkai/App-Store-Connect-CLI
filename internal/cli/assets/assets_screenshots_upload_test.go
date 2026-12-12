@@ -1024,7 +1024,8 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 	})
 
 	client := newAssetsUploadTestClient(t)
-	result, err := executeAppScreenshotUpload(context.Background(), screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+	cfg := screenshotUploadConfig[asc.AppScreenshotUploadResult]{
+		DryRun:         true,
 		Deps:           newAssetsUploadTestDeps(),
 		Client:         client,
 		LocalizationID: "LOC_123",
@@ -1035,7 +1036,13 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 		BuildResult: func(localizationID string, set asc.Resource[asc.AppScreenshotSetAttributes], dryRun bool, results []asc.AssetUploadResultItem) asc.AppScreenshotUploadResult {
 			return buildAppScreenshotUploadResult(localizationID, set, dryRun, results)
 		},
-	}, "")
+	}
+	preview, err := executeAppScreenshotUpload(t.Context(), cfg, "")
+	if err != nil || relationshipPatchCalled || !preview.DryRun || preview.Skipped != 2 || len(preview.Results) != 2 || preview.Results[0].State != "would-reorder" || preview.Results[1].State != "would-reorder" {
+		t.Fatalf("want preview of reversed order without writes, got %+v, patch=%v, err=%v", preview, relationshipPatchCalled, err)
+	}
+	cfg.DryRun = false
+	result, err := executeAppScreenshotUpload(t.Context(), cfg, "")
 	if err != nil {
 		t.Fatalf("executeAppScreenshotUpload() error: %v", err)
 	}
