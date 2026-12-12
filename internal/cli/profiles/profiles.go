@@ -210,7 +210,7 @@ profiles reference. It cannot be combined with --next. With --fields, both
 				return fmt.Errorf("profiles list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.ProfilesOption{

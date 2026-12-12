@@ -548,7 +548,7 @@ Examples:
 				return fmt.Errorf("beta-groups list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			var internalFilter *bool

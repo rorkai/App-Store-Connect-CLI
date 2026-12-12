@@ -328,7 +328,7 @@ rows still print and the command then exits 1.`,
 				return err
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			resp, err := collectDashboard(requestCtx, client, resolvedAppID, normalizedPlatform, includes, false)

@@ -161,7 +161,7 @@ Examples:
 				return fmt.Errorf("versions list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if strings.TrimSpace(*next) == "" {
@@ -456,7 +456,7 @@ equivalent to --include appStoreVersionSubmission.`,
 				return fmt.Errorf("versions view: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			if trimmedID == "" {
 				trimmedID, err = shared.ResolveAppStoreVersionID(requestCtx, client, resolvedAppID, trimmedVersion, resolvedPlatform)
