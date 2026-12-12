@@ -495,14 +495,16 @@ func TestCollectLocaleAssetFilesErrorsOnInvalidLocaleDirectoryWithMatchingScreen
 
 func TestCollectLocaleAssetFilesPointsFlatScreenshotDirectoryAtLocaleFlag(t *testing.T) {
 	rootDir := t.TempDir()
-	writeAssetsTestPNGWithSize(t, rootDir, "01-home.png", 1242, 2688)
-
-	_, err := collectLocaleAssetFiles(rootDir, asc.CanonicalScreenshotDisplayTypeForAPI("APP_IPHONE_65"))
-	if err == nil {
-		t.Fatal("expected missing locale directories error")
-	}
-	if !strings.Contains(err.Error(), "add --locale LOCALE") {
-		t.Fatalf("expected the error to name --locale, got %v", err)
+	file := writeAssetsTestPNGWithSize(t, rootDir, "01-home.png", 1242, 2688)
+	for _, path := range []string{rootDir, file} {
+		_, err := collectLocaleAssetFiles(path, asc.CanonicalScreenshotDisplayTypeForAPI("APP_IPHONE_65"))
+		if err == nil || !strings.Contains(err.Error(), "add --locale LOCALE") {
+			t.Fatalf("expected the error to name --locale, got %v", err)
+		}
+		hint := shared.JSONRecoveryHint(err)
+		if !strings.Contains(hint, "--locale") || !strings.Contains(hint, "--path") || strings.Contains(hint, rootDir) {
+			t.Fatalf("unexpected locale guidance %q", hint)
+		}
 	}
 }
 
