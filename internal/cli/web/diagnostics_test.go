@@ -11,6 +11,31 @@ import (
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
+func TestWebAnalyticsMissingInputs(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", t.TempDir()+"/config.json")
+	for _, tt := range []struct {
+		args    []string
+		missing string
+	}{
+		{nil, "--app"},
+		{[]string{"--app", "123"}, "--start"},
+		{[]string{"--app", "123", "--start", "2026-01-01"}, "--end"},
+	} {
+		t.Run(tt.missing, func(t *testing.T) {
+			d, _, stderr := newWebTestDeps()
+			err := newWebAnalyticsSubscriptionsCommand(d).ParseAndRun(context.Background(), tt.args)
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !errors.Is(err, flag.ErrHelp) || !ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.missing {
+				t.Fatalf("expected missing %s, got %v (%+v)", tt.missing, err, diagnostic)
+			}
+			if !strings.Contains(stderr.String(), tt.missing+" is required") {
+				t.Fatalf("missing guidance for %s: %s", tt.missing, stderr.String())
+			}
+		})
+	}
+}
+
 func TestWebPrivacyPullMissingAppExposesStructuredDiagnostic(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 
