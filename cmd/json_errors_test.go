@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -590,5 +592,164 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
 			}
 		})
+	}
+}
+
+func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_VENDOR_NUMBER", "")
+	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	emptyShotsDir := t.TempDir()
+	metaDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(metaDir, "app-info"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(metaDir, "app-info", "en-US.json"), []byte(`{"name":"Example"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		exit        int
+		kind        string
+		allowStdout bool
+		wantHints   []string
+		forbid      []string
+	}{
+		{
+			name:      "screenshots validate invalid device type",
+			args:      []string{"screenshots", "validate", "--path", emptyShotsDir, "--device-type", "NOT_A_DEVICE"},
+			exit:      ExitUsage,
+			kind:      "invalid_input",
+			wantHints: []string{"asc screenshots sizes --all", "--device-type"},
+			forbid:    []string{"NOT_A_DEVICE"},
+		},
+		{
+			name:        "screenshots validate directory errors exit 1 json hint",
+			args:        []string{"screenshots", "validate", "--path", emptyShotsDir, "--device-type", "IPHONE_65"},
+			exit:        ExitError,
+			kind:        "command_failed",
+			allowStdout: true,
+			wantHints:   []string{"stdout", "asc screenshots validate"},
+		},
+		{
+			name:      "metadata validate platform without app",
+			args:      []string{"metadata", "validate", "--dir", metaDir, "--platform", "IOS"},
+			exit:      ExitUsage,
+			kind:      "invalid_input",
+			wantHints: []string{"--app", "--platform"},
+		},
+		{
+			name:      "metadata validate invalid platform",
+			args:      []string{"metadata", "validate", "--dir", metaDir, "--app", "123456789", "--platform", "BADPLAT"},
+			exit:      ExitUsage,
+			kind:      "invalid_input",
+			wantHints: []string{"IOS", "MAC_OS", "--platform"},
+			forbid:    []string{"BADPLAT"},
+		},
+		{
+			name:      "analytics sales unsupported tuple",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "DETAILED", "--frequency", "DAILY"},
+			exit:      ExitUsage,
+			kind:      "usage_error",
+			wantHints: []string{"asc analytics sales --help", "--type"},
+			forbid:    []string{"12345678"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runJSONErrorEnvelope(t, nil, tc.args, tc.exit, tc.kind, 0, tc.allowStdout, tc.wantHints, tc.forbid)
+		})
+	}
+}
+
+func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_VENDOR_NUMBER", "")
+	t.Setenv("ASC_ANALYTICS_VENDOR_NUMBER", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"Resource forbidden"}]}`))
+	}))
+	defer server.Close()
+
+	client := newHTTPStatusTestClient(t, server.URL)
+	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+	configure := func(d *shared.Deps) {
+		d.ClientWithTimeout = func(time.Duration) (*asc.Client, error) { return client, nil }
+	}
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantHints []string
+		forbid    []string
+	}{
+		{
+			name:      "certificates list forbidden",
+			args:      []string{"certificates", "list"},
+			wantHints: []string{"Team API key", "asc auth status"},
+			forbid:    []string{"Account Holder"},
+		},
+		{
+			name:      "analytics sales forbidden",
+			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY"},
+			wantHints: []string{"Team API key", "asc auth status"},
+			forbid:    []string{"12345678"},
+		},
+		{
+			name:      "analytics instances view forbidden",
+			args:      []string{"analytics", "instances", "view", "--instance-id", "instance-1"},
+			wantHints: []string{"asc auth status"},
+			forbid:    []string{"Team API key", "Certificates, Identifiers & Profiles", "Sales"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runJSONErrorEnvelope(t, configure, tc.args, ExitAuth, "authentication_required", http.StatusForbidden, false, tc.wantHints, tc.forbid)
+		})
+	}
+}
+
+func runJSONErrorEnvelope(t *testing.T, configure func(*shared.Deps), args []string, wantExit int, wantType string, wantStatus int, allowStdout bool, wantHints, forbid []string) {
+	t.Helper()
+	d := shared.DefaultDeps()
+	if configure != nil {
+		configure(d)
+	}
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+	if got := RunWithDeps(append([]string{"--error-format=json"}, args...), "test-version", d); got != wantExit {
+		t.Fatalf("exit = %d, want %d; stdout=%q stderr=%q", got, wantExit, stdout.String(), stderr.String())
+	}
+	if !allowStdout && stdout.Len() != 0 {
+		t.Fatalf("unexpected stdout: %q", stdout.String())
+	}
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal(stderr.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode JSON stderr %q: %v", stderr.String(), err)
+	}
+	if envelope.Error.Type != wantType || envelope.Error.ExitCode != wantExit || envelope.Error.HTTPStatus != wantStatus {
+		t.Fatalf("envelope = %+v, want type=%q exit=%d status=%d", envelope.Error, wantType, wantExit, wantStatus)
+	}
+	for _, want := range wantHints {
+		if !strings.Contains(envelope.Error.Hint, want) {
+			t.Fatalf("hint = %q, missing %q", envelope.Error.Hint, want)
+		}
+	}
+	for _, bad := range forbid {
+		if strings.Contains(stderr.String(), bad) {
+			t.Fatalf("JSON error leaked %q: %q", bad, stderr.String())
+		}
 	}
 }

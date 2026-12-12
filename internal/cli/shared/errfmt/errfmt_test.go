@@ -484,3 +484,71 @@ func TestConflictNextSteps_UnmodifiableVersionPointsAtANewVersion(t *testing.T) 
 		}
 	}
 }
+
+func TestForbiddenRoleHintsAndSalesBadRequest(t *testing.T) {
+	forbidden := fmt.Errorf("command failed: %w", asc.ParseErrorWithStatus([]byte(`{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"Forbidden","detail":"Resource forbidden"}]}`), 403))
+	for _, tc := range []struct {
+		path      string
+		wantText  []string
+		wantExact string
+	}{
+		{
+			path:     "asc certificates list",
+			wantText: []string{"Team API key", "Certificates, Identifiers & Profiles", "Individual API keys", "asc auth status"},
+		},
+		{
+			path:     "asc signing fetch",
+			wantText: []string{"Team API key", "Certificates, Identifiers & Profiles", "Individual API keys", "asc auth status"},
+		},
+		{
+			path:     "asc analytics sales",
+			wantText: []string{"Team API key", "Sales", "Finance", "Admin", "Individual API keys", "asc auth status"},
+		},
+		{
+			path:      "asc analytics instances view",
+			wantExact: "Check that your API key has the right role/permissions for this operation in App Store Connect.",
+		},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			stderr := FormatCommandStderr(tc.path, forbidden)
+			jsonHint := JSONRecoveryHint(tc.path, forbidden)
+			if tc.wantExact != "" {
+				if !strings.Contains(stderr, tc.wantExact) || jsonHint != "" {
+					t.Fatalf("stderr=%q jsonHint=%q, want generic fallback", stderr, jsonHint)
+				}
+				return
+			}
+			if strings.Contains(stderr, "Account Holder") || strings.Contains(jsonHint, "Account Holder") {
+				t.Fatalf("%s: team API keys cannot hold Account Holder: stderr=%q jsonHint=%q", tc.path, stderr, jsonHint)
+			}
+			for _, want := range tc.wantText {
+				if !strings.Contains(stderr, want) || !strings.Contains(jsonHint, want) {
+					t.Fatalf("%s: stderr=%q jsonHint=%q, missing %q", tc.path, stderr, jsonHint, want)
+				}
+			}
+		})
+	}
+
+	agreementErr := fmt.Errorf("certificates list: %w", &asc.APIError{
+		Code:        "FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED",
+		StatusCode:  403,
+		Remediation: "An Account Holder must accept the agreement.",
+	})
+	if stderr := FormatCommandStderr("asc certificates list", agreementErr); strings.Contains(stderr, "Team API key") || !strings.Contains(stderr, "Account Holder") {
+		t.Fatalf("agreement remediation must override role hint: %q", stderr)
+	}
+	if jsonHint := JSONRecoveryHint("asc certificates list", agreementErr); strings.Contains(jsonHint, "Team API key") || !strings.Contains(jsonHint, "Account Holder") {
+		t.Fatalf("agreement JSON hint must override role hint: %q", jsonHint)
+	}
+
+	salesBadReq := fmt.Errorf("analytics sales: %w", &asc.APIError{
+		StatusCode: 400,
+		Code:       "PARAMETER_ERROR.INVALID",
+		Detail:     "Invalid value for filter[reportDate].",
+	})
+	for _, want := range []string{"--vendor", "--type", "--frequency", "--date", "INSTALLS"} {
+		if !strings.Contains(FormatCommandStderr("asc analytics sales", salesBadReq), want) || !strings.Contains(JSONRecoveryHint("asc analytics sales", salesBadReq), want) {
+			t.Fatalf("sales 400 stderr=%q jsonHint=%q missing %q", FormatCommandStderr("asc analytics sales", salesBadReq), JSONRecoveryHint("asc analytics sales", salesBadReq), want)
+		}
+	}
+}
