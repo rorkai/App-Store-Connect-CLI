@@ -6,11 +6,35 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
+
+func TestRunPlanRedactsFailedChildOutput(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
+ echo '{"devices":{"runtime":[{"udid":"SIM-1","name":"iPhone","state":"Booted","isAvailable":true}]}}'
+ `)
+	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ]; then echo 2.0.0;exit 0;fi
+ echo private-marker >&2
+ exit 2
+ `)
+	t.Setenv("PATH", bin)
+	value := "private-marker"
+	result, err := RunPlan(t.Context(), &Plan{Version: 1, App: PlanApp{BundleID: "com.example.app", OutputDir: t.TempDir()}, Defaults: PlanDefaults{FailureScreenshot: true}, Steps: []PlanStep{{Action: ActionType, Text: &value}}})
+	if err == nil || result == nil || result.FailureEvidence == nil {
+		t.Fatalf("missing failure evidence: %v", err)
+	}
+	data, marshalErr := json.Marshal(result)
+	if marshalErr != nil || strings.Contains(string(data), value) || strings.Contains(err.Error(), value) || !strings.Contains(string(data), "exit status 2") {
+		t.Fatalf("unexpected failure details: %s %v", data, err)
+	}
+}
 
 func TestRunPlanFailureScreenshotPreservesCancellation(t *testing.T) {
 	t.Setenv("PATH", "")

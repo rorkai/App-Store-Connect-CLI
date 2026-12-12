@@ -166,7 +166,7 @@ Examples:
 					return err
 				}
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -199,13 +199,29 @@ Examples:
 	}
 }
 
+func buildVersionViewCommand(config shared.IDGetCommandConfig) *ffcli.Command {
+	cmd := shared.BuildIDGetCommand(config)
+	paginate := cmd.FlagSet.Bool("paginate", false, "A single version has one page. Included resources keep their own limits.")
+	exec := cmd.Exec
+	cmd.Exec = func(ctx context.Context, args []string) error {
+		if err := exec(ctx, args); err != nil {
+			return err
+		}
+		if *paginate {
+			fmt.Fprintln(config.Deps.IO.ErrOut, "Note: --paginate returns one version. Included resources keep their own limits.")
+		}
+		return nil
+	}
+	return cmd
+}
+
 // newSubscriptionsVersionsViewCommand returns the versions view command.
 func newSubscriptionsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	var (
 		imagesLimit, localizationsLimit                                                                       *int
 		versionFieldValues, subscriptionFieldValues, imageFieldValues, localizationFieldValues, includeValues []string
 	)
-	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+	return buildVersionViewCommand(shared.IDGetCommandConfig{
 		Deps:        d,
 		FlagSetName: "versions view",
 		Name:        "view", ShortUsage: "asc subscriptions versions view --id \"VERSION_ID\"", ShortHelp: "View a subscription version.",

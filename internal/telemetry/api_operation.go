@@ -118,3 +118,16 @@ func classifyAPIErrorCode(raw string) *string {
 	}
 	return &code
 }
+
+func classifyAPIErrorAttribute(method, template, pointer string) *string {
+	path, ok := strings.CutPrefix(pointer, "/data/attributes/")
+	if !ok || path == "" {
+		return nil
+	}
+	name, _, _ := strings.Cut(path, "/")
+	operation, found, err := schema.MatchOperation(method, template)
+	if _, known := operation.RequestAttributes[name]; err != nil || !found || !known {
+		name = apiOperationOther
+	}
+	return &name
+}

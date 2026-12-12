@@ -616,7 +616,7 @@ Examples:
 					return fmt.Errorf("localizations download: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 				appSelector := d.ResolveAppSelector(*appID)
 				scopedToApp := appSelector.Value != ""
@@ -705,7 +705,7 @@ Examples:
 					return fmt.Errorf("localizations download: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 
 				resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)

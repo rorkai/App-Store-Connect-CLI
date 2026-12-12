@@ -35,7 +35,7 @@ func newReviewsRatingsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("ratings", flag.ExitOnError)
 
 	appID := fs.String("app", "", "App Store app ID, exact bundle ID, or exact app name (required)")
-	country := fs.String("country", "us", "Country code (e.g., us, gb, de)")
+	country := fs.String("country", "us", "Storefront country code (e.g., us, gb, de). With --all, used to resolve app names and bundle IDs")
 	all := fs.Bool("all", false, "Fetch ratings from all countries")
 	workers := fs.Int("workers", 10, "Number of parallel workers for --all")
 	output := d.BindOutputFlags(fs)
@@ -71,11 +71,9 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --workers must be at least 1")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--workers")
 			}
-			if !*all {
-				if _, err := itunes.NormalizeCountryCode(*country); err != nil {
-					fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
-					return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--country")
-				}
+			if _, err := itunes.NormalizeCountryCode(*country); err != nil {
+				fmt.Fprintln(d.IO.ErrOut, "Error: "+err.Error())
+				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--country")
 			}
 
 			return executeRatings(ctx, d, app, *country, *all, *workers, *output.Output, *output.Pretty)
@@ -96,7 +94,7 @@ func executeRatingsWithClient(ctx context.Context, d *shared.Deps, client *itune
 	}
 
 	resolveCtx, resolveCancel := d.Timeout(ctx)
-	resolvedAppID, err := resolveRatingsAppID(resolveCtx, client, appID, ratingsAppLookupCountry(country, all))
+	resolvedAppID, err := resolveRatingsAppID(resolveCtx, client, appID, country)
 	resolveCancel()
 	if err != nil {
 		return fmt.Errorf("reviews ratings: %w", err)
@@ -109,13 +107,6 @@ func executeRatingsWithClient(ctx context.Context, d *shared.Deps, client *itune
 	countryCtx, countryCancel := d.Timeout(ctx)
 	defer countryCancel()
 	return executeSingleRatings(countryCtx, d, client, resolvedAppID, country, format, pretty)
-}
-
-func ratingsAppLookupCountry(country string, all bool) string {
-	if all {
-		return "us"
-	}
-	return country
 }
 
 func resolveRatingsAppID(ctx context.Context, client *itunes.Client, app string, country string) (string, error) {

@@ -36,7 +36,7 @@ exit 1
 		{name: "table", output: "table"},
 		{name: "markdown", output: "markdown"},
 		{name: "root field", root: `, "version_extra": 1`, want: []string{`unknown field "version_extra"`}},
-		{name: "unknown field in repeated object", root: `, "app":{"bundle_idd":"typo"}`, want: []string{`unknown field "app.bundle_idd"`}},
+		{name: "unknown field in repeated object", root: `, "app":{"bundle_idd":"typo"}`, want: []string{`duplicate field "app"`, `unknown field "app.bundle_idd"`}},
 		{name: "app field", app: `, "bundle_idd":"typo"`, want: []string{`unknown field "app.bundle_idd"`}},
 		{name: "defaults field", defaults: `"post_action_delay_mss":1`, want: []string{`unknown field "defaults.post_action_delay_mss"`}},
 		{name: "step field", steps: `[{"action":"launch"},{"action":"wait","duration_ms":1,"duration_mss":2500}]`, want: []string{`unknown field "steps[1].duration_mss"`, "step 2"}},

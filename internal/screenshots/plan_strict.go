@@ -25,13 +25,10 @@ func LoadPlanStrict(path string) (*Plan, error) {
 		return nil, fmt.Errorf("%w: %w", ErrPlanRead, err)
 	}
 	data = jsonc.ToJSON(data)
-	plan, err := decodePlan(data)
+	var problems []error
+	plan, err := decodePlanFields(data, &problems)
 	if err != nil {
 		return nil, err
-	}
-	var problems []error
-	if err := validatePlanJSONFields(json.NewDecoder(bytes.NewReader(data)), reflect.TypeFor[Plan](), "", 0, &problems); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
 	}
 	if err := validatePlan(plan); err != nil {
 		problems = append(problems, err)
@@ -40,6 +37,10 @@ func LoadPlanStrict(path string) (*Plan, error) {
 		return nil, err
 	}
 	return plan, nil
+}
+
+func checkPlanFields(data []byte, problems *[]error) error {
+	return validatePlanJSONFields(json.NewDecoder(bytes.NewReader(data)), reflect.TypeFor[Plan](), "", 0, problems)
 }
 
 func validatePlanJSONFields(decoder *json.Decoder, typ reflect.Type, path string, step int, problems *[]error) error {
@@ -71,6 +72,7 @@ func validatePlanJSONFields(decoder *json.Decoder, typ reflect.Type, path string
 			}
 			fields[name] = field.Type
 		}
+		seen := make(map[string]bool)
 		for decoder.More() {
 			key, err := decoder.Token()
 			if err != nil {
@@ -81,13 +83,34 @@ func validatePlanJSONFields(decoder *json.Decoder, typ reflect.Type, path string
 			if path != "" {
 				fieldPath = path + "." + name
 			}
-			fieldType, known := fields[name]
-			if !known {
+			canonical := name
+			if _, ok := fields[name]; !ok {
+				for candidate := range fields {
+					if strings.EqualFold(candidate, name) {
+						canonical = candidate
+						break
+					}
+				}
+			}
+			fieldType, known := fields[canonical]
+			if known {
+				if seen[canonical] {
+					duplicate := fmt.Errorf("duplicate field %q", fieldPath)
+					if problems == nil {
+						return duplicate
+					}
+					*problems = append(*problems, duplicate)
+				}
+				seen[canonical] = true
+			}
+			if problems != nil && (!known || canonical != name) {
 				message := fmt.Sprintf("unknown field %q", fieldPath)
 				if step > 0 {
 					message += fmt.Sprintf(" (step %d)", step)
 				}
 				*problems = append(*problems, newPlanValidationError(PlanErrUnexpectedField, step, message))
+			}
+			if !known {
 				var value json.RawMessage
 				if err := decoder.Decode(&value); err != nil {
 					return err

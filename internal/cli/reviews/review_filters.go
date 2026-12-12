@@ -71,6 +71,10 @@ type trackedReviewStringFlag struct {
 	commaSeparated bool
 }
 
+func (f *trackedReviewStringFlag) Get() any {
+	return f.String()
+}
+
 func (f *trackedReviewStringFlag) Set(value string) error {
 	if *f.set {
 		if f.commaSeparated {

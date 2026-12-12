@@ -368,6 +368,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"builds": {
 			"asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID",
 			"asc xcode-cloud products build-runs --id PRODUCT_ID",
+			"asc xcode-cloud build-runs builds --run-id BUILD_RUN_ID",
 		},
 	},
 }

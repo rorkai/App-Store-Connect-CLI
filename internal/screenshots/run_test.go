@@ -124,6 +124,16 @@ exit 1
 	}
 }
 
+func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 1 & wait")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline, got %v", err)
+	}
+}
+
 func TestRunExternalOutput_IncludesStderrOnFailure(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
@@ -195,6 +205,28 @@ func TestRunPlanUsesDefaultOutputDirForWhitespaceOnly(t *testing.T) {
 	}
 	if result.OutputDir != want {
 		t.Fatalf("RunPlan() OutputDir = %q, want default %q", result.OutputDir, want)
+	}
+}
+
+func TestRunPlanDoesNotSleepAfterFinalScreenshot(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
+ echo '{"devices":{"runtime":[{"udid":"SIM-1","name":"iPhone","state":"Booted","isAvailable":true}]}}'
+ `)
+	writeMinimalPNG(t, filepath.Join(bin, "fixture.png"), 10, 10)
+	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
+ /bin/cp "$FIXTURE" "$3"
+ `)
+	t.Setenv("PATH", bin)
+	t.Setenv("FIXTURE", filepath.Join(bin, "fixture.png"))
+	name := "home"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := RunPlan(ctx, &Plan{Version: 1, App: PlanApp{BundleID: "com.example.app", OutputDir: t.TempDir()}, Defaults: PlanDefaults{PostActionDelayMS: 60000}, Steps: []PlanStep{{Action: ActionScreenshot, Name: &name}}})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -595,6 +627,12 @@ func TestRunPlanAppliesAndClearsStatusBarPreset(t *testing.T) {
 				"type hello --udid BOOTED-1",
 				"settings status-bar clear --udid BOOTED-1",
 			},
+		},
+		{
+			name:      "partial preset and cleanup failures are both reported",
+			statusBar: "screenshot", steps: appSteps, failOn: "settings",
+			wantErr: "apply status bar preset", alsoErr: "clear status bar overrides",
+			wantCalls: []string{"settings status-bar preset screenshot --udid BOOTED-1", "settings status-bar clear --udid BOOTED-1"},
 		},
 		{
 			name:      "unknown preset fails validation before anything runs",

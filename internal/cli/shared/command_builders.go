@@ -222,7 +222,10 @@ func BuildPaginatedListCommand(config PaginatedListCommandConfig) *ffcli.Command
 	}
 	SetCommandConstraints(fs, constraints)
 
-	timeout := builderTimeout(d, config.ContextTimeout)
+	timeout := config.ContextTimeout
+	if timeout == nil {
+		timeout = d.ReadSequenceTimeout
+	}
 	errorPrefix := builderDefault(config.ErrorPrefix, commandErrorPrefixFromUsage(config.ShortUsage))
 	fetchErrorPrefix := builderDefault(config.FetchErrorPrefix, errorPrefix+": failed to fetch")
 

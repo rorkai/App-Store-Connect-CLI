@@ -140,8 +140,8 @@ func TestBuildEventWithContextEmitsOnlyLowCardinalityClassifications(t *testing.
 	if !ok {
 		t.Fatal("expected event")
 	}
-	if ev.SchemaVersion != 10 {
-		t.Fatalf("SchemaVersion = %d, want 10", ev.SchemaVersion)
+	if ev.SchemaVersion != 11 {
+		t.Fatalf("SchemaVersion = %d, want 11", ev.SchemaVersion)
 	}
 	if ev.InvocationShape != InvocationShapeLeaf || ev.ErrorKind == nil || *ev.ErrorKind != ErrorKindUnknownFlag ||
 		ev.FailureStage == nil || *ev.FailureStage != FailureStageParse {

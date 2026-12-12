@@ -16,6 +16,40 @@ import (
 	"testing"
 )
 
+func TestReviewMatrixVariantIdentity(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	for _, appearance := range []string{"light", "dark"} {
+		for _, content := range []string{"new", "returning"} {
+			for _, dir := range []string{req.RawDir, req.FramedDir} {
+				writeReviewImage(t, filepath.Join(dir, "en-US", "phone", appearance, content, "home.png"), 10, 10)
+			}
+		}
+	}
+	result, err := GenerateReview(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := LoadReviewManifest(result.ManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, entry := range manifest.Entries {
+		if entry.RawRelative != entry.FramedRelative || seen[entry.Key] {
+			t.Fatalf("wrong pairing or repeated key: %+v", entry)
+		}
+		seen[entry.Key] = true
+	}
+	if len(seen) != 4 {
+		t.Fatalf("got %d keys", len(seen))
+	}
+	legacy := &ReviewManifest{Entries: []ReviewEntry{{Key: "home"}, {Key: "home"}}}
+	if _, err := selectApprovalKeys(legacy, ReviewApproveRequest{Keys: []string{"home"}}); err == nil {
+		t.Fatal("ambiguous approval accepted")
+	}
+}
+
 func TestGenerateReview_WritesManifestAndHTML(t *testing.T) {
 	t.Parallel()
 	baseDir := t.TempDir()
@@ -166,6 +200,22 @@ func TestMatchingAppDisplayTypes(t *testing.T) {
 	}
 }
 
+func TestReviewRejectsTruncatedImageData(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	for _, dir := range []string{req.RawDir, req.FramedDir} {
+		for _, base := range []string{req.RawDir, req.FramedDir} {
+			writeReviewImage(t, filepath.Join(base, "home.png"), 10, 10)
+		}
+		if err := os.Truncate(filepath.Join(dir, "home.png"), 33); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := GenerateReview(t.Context(), req); err == nil {
+			t.Errorf("accepted truncated image in %s", dir)
+		}
+	}
+}
+
 func TestGenerateReview_RequiresFramedDirectory(t *testing.T) {
 	t.Parallel()
 	_, err := GenerateReview(context.Background(), ReviewRequest{
@@ -223,6 +273,27 @@ func TestGenerateReview_MatchesRawByLocaleAndDevicePath(t *testing.T) {
 	}
 	if fr.Status != reviewStatusReady {
 		t.Fatalf("fr status = %q, want %q", fr.Status, reviewStatusReady)
+	}
+}
+
+func TestReviewPairsGeneratedFrameSuffix(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	name := "home-iphone-air.png"
+	writeReviewImage(t, filepath.Join(req.FramedDir, "en-US", name), 10, 10)
+	for _, raw := range []string{"home.png", name} {
+		writeReviewImage(t, filepath.Join(req.RawDir, "en-US", raw), 10, 10)
+		result, err := GenerateReview(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := LoadReviewManifest(result.ManifestPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := manifest.Entries[0].RawRelative; got != "en-US/"+raw {
+			t.Fatalf("paired %q, want %q", got, raw)
+		}
 	}
 }
 
@@ -450,7 +521,7 @@ func TestRenderReviewHTMLEscapesManifestAndPaths(t *testing.T) {
 			payload := `"<script>` + marker + `</script>'&+` + "\x00"
 			want := expectation{marker, "&#34;&lt;script&gt;" + marker + "&lt;/script&gt;&#39;&amp;&#43;�", 1}
 			switch field {
-			case "ReviewManifest.ApprovalPath", "ReviewManifest.Entries[0].Key", "ReviewManifest.Entries[0].ApprovalState":
+			case "ReviewManifest.ApprovalPath", "ReviewManifest.Entries[0].Key", "ReviewManifest.Entries[0].ApprovalState", "ReviewManifest.Entries[0].FramedHash":
 				want.count = 0 // JSON manifest metadata.
 			case "ReviewManifest.Entries[0].Status":
 				want.count = 0 // Only recognized status literals are rendered.

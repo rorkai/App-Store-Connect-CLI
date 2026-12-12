@@ -758,7 +758,7 @@ Examples:
 				return fmt.Errorf("builds: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if resolvedAppID != "" && nextValue == "" {
@@ -1027,7 +1027,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if len(includeValues) > 0 {

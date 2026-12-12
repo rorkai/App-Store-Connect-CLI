@@ -178,6 +178,8 @@ Examples:
 
 			resolvedWorkflowID := strings.TrimSpace(*workflowID)
 			var workflowNameForOutput string
+			var workflow *asc.CiWorkflowResource
+			var gitRef *asc.ScmGitReferenceResource
 			resolvedGitRefID := strings.TrimSpace(*gitReferenceID)
 			resolvedPullRequestID := strings.TrimSpace(*pullRequestID)
 			resolvedSourceRunID := strings.TrimSpace(*sourceRunID)
@@ -198,7 +200,7 @@ Examples:
 						return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 					}
 
-					workflow, err := client.ResolveCiWorkflowByName(proofCtx, product.ID, strings.TrimSpace(*workflowName))
+					workflow, err = client.ResolveCiWorkflowByName(proofCtx, product.ID, strings.TrimSpace(*workflowName))
 					if err != nil {
 						return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 					}
@@ -217,7 +219,7 @@ Examples:
 							return fmt.Errorf("xcode-cloud run: failed to get workflow repository: %w", err)
 						}
 
-						gitRef, err := client.ResolveGitReferenceByName(proofCtx, repo.ID, strings.TrimSpace(*branch))
+						gitRef, err = client.ResolveGitReferenceByName(proofCtx, repo.Data.ID, strings.TrimSpace(*branch))
 						if err != nil {
 							return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 						}
@@ -291,6 +293,7 @@ Examples:
 				req.Data.Attributes = &asc.CiBuildRunCreateAttributes{Clean: &cleanValue}
 			}
 
+			adviseXcodeCloudStart(d, workflow, gitRef)
 			dispatched := false
 			triggerCtx := asc.WithMutationDispatchObserver(requestCtx, func() { dispatched = true })
 			resp, err := client.CreateCiBuildRun(triggerCtx, req)
@@ -298,7 +301,7 @@ Examples:
 				if !dispatched || triggerRejected(err) {
 					err = fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
 					if dispatched {
-						return triggerConflictRecovery(err, resolvedWorkflowID, relationships)
+						return triggerConflictRecovery(err, req.Data, hasWorkflowName, hasBranch)
 					}
 					return err
 				}
@@ -417,4 +420,34 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// A manual start can succeed on a deactivated workflow or through another
+// start condition. Never use these observations to suppress the trigger.
+func adviseXcodeCloudStart(d *shared.Deps, workflow *asc.CiWorkflowResource, ref *asc.ScmGitReferenceResource) {
+	if workflow == nil {
+		return
+	}
+	if workflow.IsDeactivated() {
+		fmt.Fprintln(d.IO.ErrOut, "Note: The workflow is deactivated. Xcode Cloud can still allow manual builds.")
+	}
+	if ref == nil || ref.Attributes.Name == "" {
+		return
+	}
+	var condition *asc.CiManualStartCondition
+	switch ref.Attributes.Kind {
+	case "BRANCH":
+		condition = workflow.Attributes.ManualBranchStartCondition
+	case "TAG":
+		condition = workflow.Attributes.ManualTagStartCondition
+	}
+	if condition == nil || condition.Source == nil || condition.Source.IsAllMatch || len(condition.Source.Patterns) == 0 {
+		return
+	}
+	for _, rule := range condition.Source.Patterns {
+		if rule.Pattern == "" || ref.Attributes.Name == rule.Pattern || (rule.IsPrefix && strings.HasPrefix(ref.Attributes.Name, rule.Pattern)) {
+			return
+		}
+	}
+	fmt.Fprintln(d.IO.ErrOut, "Note: The reference does not match the workflow's Manual Start patterns. Xcode Cloud may allow it through another start condition.")
 }

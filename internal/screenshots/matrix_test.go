@@ -1021,6 +1021,44 @@ fi
 	}
 }
 
+func TestMatrixSkipsMatchingAppearanceAndRestoresDrift(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ echo "$*" >> "$CALLS"
+ if [ -e "$DRIFT" ];then echo dark;else echo light;fi
+ `)
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	drift := filepath.Join(dir, "drift")
+	t.Setenv("DRIFT", drift)
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	writeMatrixTestFile(t, path, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-1"}],"locales":["en-US","fr-FR"],"appearances":["light"],"content_variants":[{"id":"default"}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+	plan, err := LoadMatrixPlan(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	_, err = RunMatrixWithDependencies(t.Context(), path, plan, MatrixOptions{MaxConcurrency: 1}, MatrixDependencies{RunPlan: func(_ context.Context, plan *Plan) (*RunResult, error) {
+		count++
+		if count == 2 {
+			if err := os.WriteFile(drift, nil, 0o600); err != nil {
+				return nil, err
+			}
+		}
+		return &RunResult{}, writeMatrixPNGFile(filepath.Join(plan.App.OutputDir, "home.png"))
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(calls), "appearance light") != 1 || strings.Count(string(calls), "appearance\n") != 4 {
+		t.Fatalf("unexpected appearance calls: %s %v", calls, err)
+	}
+}
+
 func TestSimctlMatrixAppearanceBoundsCapturedOutput(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
@@ -2155,18 +2193,17 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
   "version":1,"base_plan":"base.json",
   "devices":[
     {"id":"phone-a","udid":%q},
-    {"id":"phone-b","udid":%q},
-    {"id":"phone-c","udid":%q},
-    {"id":"phone-d","udid":%q}
+    {"id":"phone-b","udid":%q}
   ],
-  "locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}],
+  "locales":["en-US","fr-FR"],"appearances":["light"],"content_variants":[{"id":"default"}],
   "output":{"raw_dir":"raw","review_dir":"review"}
-}`, udidPrefix+"-a", udidPrefix+"-b", udidPrefix+"-c", udidPrefix+"-d"))
+}`, udidPrefix+"-a", udidPrefix+"-b"))
 	matrixPlan, err := LoadMatrixPlan(matrixPath)
 	if err != nil {
 		t.Fatalf("LoadMatrixPlan() error = %v", err)
 	}
 	appearance := &matrixTestAppearance{}
+	both := make(chan struct{})
 	var mu sync.Mutex
 	active, maxActive := 0, 0
 	runPlan := func(ctx context.Context, plan *Plan) (*RunResult, error) {
@@ -2174,6 +2211,9 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		active++
 		if active > maxActive {
 			maxActive = active
+			if active == 2 {
+				close(both)
+			}
 		}
 		mu.Unlock()
 		defer func() {
@@ -2181,8 +2221,10 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 			active--
 			mu.Unlock()
 		}()
-		if err := waitContext(ctx, 5*time.Millisecond); err != nil {
-			return nil, err
+		select {
+		case <-both:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		if err := writeMatrixPNGFile(filepath.Join(plan.App.OutputDir, "home.png")); err != nil {
 			return nil, err
@@ -2190,7 +2232,9 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		return &RunResult{BundleID: plan.App.BundleID, UDID: plan.App.UDID, OutputDir: plan.App.OutputDir, Steps: []RunStepResult{{Index: 1, Action: "screenshot", Status: "ok"}}}, nil
 	}
 	var events []MatrixProgressEvent
-	result, runErr := RunMatrixWithDependencies(context.Background(), matrixPath, matrixPlan, MatrixOptions{MaxConcurrency: 2, Progress: func(event MatrixProgressEvent) { events = append(events, event) }}, MatrixDependencies{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result, runErr := RunMatrixWithDependencies(ctx, matrixPath, matrixPlan, MatrixOptions{MaxConcurrency: 2, Progress: func(event MatrixProgressEvent) { events = append(events, event) }}, MatrixDependencies{
 		RunPlan:     runPlan,
 		Appearance:  appearance,
 		CheckDevice: func(context.Context, MatrixDevice) error { return nil },
@@ -2203,8 +2247,8 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		}
 		t.Fatalf("RunMatrixWithDependencies() error = %v", runErr)
 	}
-	if maxActive > 2 {
-		t.Fatalf("max concurrent runs = %d, want <= 2", maxActive)
+	if maxActive != 2 {
+		t.Fatalf("max concurrent runs = %d, want 2", maxActive)
 	}
 	if result.Succeeded != 4 || result.Failed != 0 || len(result.Cells) != 4 {
 		t.Fatalf("unexpected result summary: %+v", result)
@@ -2218,7 +2262,10 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 			byCell[event.CellID] = append(byCell[event.CellID], event.Event)
 		}
 	}
-	for _, cell := range result.Cells {
+	for i, cell := range result.Cells {
+		if cell.Device != matrixPlan.Devices[i/2].ID || cell.Locale != matrixPlan.Locales[i%2] {
+			t.Fatalf("out of order cell %d: %+v", i, cell)
+		}
 		if want := []string{"attempt_started", "attempt_finished", "cell_finished"}; !reflect.DeepEqual(byCell[cell.ID], want) {
 			t.Fatalf("cell %q events = %v", cell.ID, byCell[cell.ID])
 		}
@@ -2842,6 +2889,43 @@ func TestRunMatrix_PreflightFailureDoesNotSuppressReadyDevices(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "review", "manifest.json")); err != nil {
 		t.Fatalf("manifest missing after preflight failure: %v", err)
+	}
+}
+
+func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ echo "$*" >> "$CALLS"
+ case "$2" in
+ list) echo '{"devices":{"runtime":[{"udid":"SIM-1","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac
+ `)
+	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
+ /bin/cp "$FIXTURE" "$3"
+ `)
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	imagePath := filepath.Join(dir, "fixture.png")
+	writeMatrixPNG(t, imagePath)
+	t.Setenv("FIXTURE", imagePath)
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	writeMatrixTestFile(t, path, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-1"}],"locales":["en-US","fr-FR"],"appearances":["light"],"content_variants":[{"id":"default"}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+	plan, err := LoadMatrixPlan(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := RunMatrix(t.Context(), path, plan, MatrixOptions{})
+	if err != nil {
+		t.Fatalf("run: %v %+v", err, result)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil || result.Succeeded != 2 || strings.Count(string(calls), "simctl list") != 1 || strings.Count(string(calls), "simctl ui SIM-1 appearance") < 2 {
+		t.Fatalf("unexpected simulator calls: %s %v", calls, err)
 	}
 }
 

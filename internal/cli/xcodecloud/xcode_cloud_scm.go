@@ -201,6 +201,18 @@ func xcodeCloudScmRepositoriesListCommand(d *shared.Deps, name, shortUsage, shor
 	})
 }
 
+// Both detail commands have historically exposed the repository at data[0].
+func repositoryListOutput(repo *asc.ScmRepositoryResponse, err error) (*asc.ScmRepositoriesResponse, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &asc.ScmRepositoriesResponse{
+		Data:     []asc.ScmRepositoryResource{repo.Data},
+		Links:    repo.Links,
+		Included: repo.Included,
+	}, nil
+}
+
 func newXcodeCloudScmRepositoriesGetCommand(d *shared.Deps) *ffcli.Command {
 	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
 		Name:       "view",
@@ -219,11 +231,7 @@ Examples:
 			return contextWithXcodeCloudTimeout(d, ctx, 0)
 		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
-			repo, err := client.GetScmRepository(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			return &asc.ScmRepositoriesResponse{Data: []asc.ScmRepositoryResource{*repo}}, nil
+			return repositoryListOutput(client.GetScmRepository(ctx, id))
 		},
 	})
 }

@@ -95,7 +95,7 @@ func TestRatingsAllRenewsCountryOperationDeadlines(t *testing.T) {
 
 	var runErr error
 	synctest.Test(t, func(*testing.T) {
-		runErr = executeRatingsWithClient(context.Background(), d, client, "com.example.deadlines", "us", true, 1, "json", false)
+		runErr = executeRatingsWithClient(context.Background(), d, client, "com.example.deadlines", "gb", true, 1, "json", false)
 	})
 	if runErr != nil {
 		t.Fatalf("executeRatingsWithClient() error: %v", runErr)
@@ -126,6 +126,9 @@ func TestRatingsAllRenewsCountryOperationDeadlines(t *testing.T) {
 	}
 	if resolution.deadline.IsZero() || len(countryLookups) < 2 || firstHistogram.deadline.IsZero() {
 		t.Fatalf("missing deadline observations: resolution=%v lookups=%d histogram=%v", resolution, len(countryLookups), firstHistogram)
+	}
+	if resolution.country != "gb" || len(lookupDeadlines) != len(itunes.AllPublicCountries()) {
+		t.Fatalf("resolved in %q and checked %d countries, want gb and all storefronts", resolution.country, len(lookupDeadlines))
 	}
 	if gap := countryLookups[0].deadline.Sub(resolution.deadline); gap != 5*time.Millisecond {
 		t.Fatalf("first country deadline = %s, want 5ms later than app resolution deadline %s", countryLookups[0].deadline, resolution.deadline)
@@ -213,15 +216,6 @@ func TestUniqueExactRatingsAppMatch(t *testing.T) {
 	}
 }
 
-func TestRatingsAppLookupCountryUsesDefaultForAllStorefronts(t *testing.T) {
-	if got := ratingsAppLookupCountry("kz", true); got != "us" {
-		t.Fatalf("ratingsAppLookupCountry(all) = %q, want us", got)
-	}
-	if got := ratingsAppLookupCountry("kz", false); got != "kz" {
-		t.Fatalf("ratingsAppLookupCountry(single) = %q, want kz", got)
-	}
-}
-
 func TestResolveRatingsAppIDLooksUpTrimmedBundleWithHttptest(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/lookup" {
@@ -285,7 +279,7 @@ func TestResolveRatingsAppIDHidesBundleLookupFailureDetails(t *testing.T) {
 	}
 }
 
-func TestExecuteRatingsRetainsPublicHTTPStatusWithoutChangingErrors(t *testing.T) {
+func TestExecuteRatingsRetainsPublicHTTPStatus(t *testing.T) {
 	// The public client retries 503 replies; this test asserts the terminal
 	// failure, so keep it on the single-attempt path.
 	t.Setenv("ASC_MAX_RETRIES", "0")
@@ -305,7 +299,7 @@ func TestExecuteRatingsRetainsPublicHTTPStatusWithoutChangingErrors(t *testing.T
 			name:      "all storefronts",
 			app:       "123",
 			all:       true,
-			wantError: "reviews ratings: app not found in any country: 123",
+			wantError: "reviews ratings: could not determine storefront availability for app 123: lookup request returned status 503",
 		},
 	}
 

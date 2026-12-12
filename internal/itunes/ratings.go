@@ -45,7 +45,12 @@ type allRatingsLookupError struct {
 }
 
 func (e *allRatingsLookupError) Error() string {
-	return fmt.Sprintf("app not found in any country: %s", e.appID)
+	message := fmt.Sprintf("could not determine storefront availability for app %s", e.appID)
+	var status *httpStatusError
+	if errors.As(e.cause, &status) {
+		return message + ": " + status.Error()
+	}
+	return message
 }
 
 func (e *allRatingsLookupError) Unwrap() error {
