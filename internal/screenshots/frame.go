@@ -714,6 +714,12 @@ func frame(ctx context.Context, req FrameRequest, rootedOutput *rootfs.Root, pin
 		if openErr != nil {
 			return nil, fmt.Errorf("open generated screenshot: %w", openErr)
 		}
+		if _, err := readMatrixImageDimensions(sourceFile, generatedPath); err != nil {
+			return nil, errors.Join(fmt.Errorf("read output image dimensions: %w", err), sourceFile.Close())
+		}
+		if _, err := sourceFile.Seek(0, io.SeekStart); err != nil {
+			return nil, errors.Join(err, sourceFile.Close())
+		}
 		outputHash, err = publishGeneratedScreenshot(ctx, sourceFile, *rootedOutput, rootedOutputPath, maxMatrixArtifactBytes)
 		closeErr := sourceFile.Close()
 		if err != nil {
