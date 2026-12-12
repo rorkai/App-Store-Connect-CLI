@@ -88,6 +88,16 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"territories":                 {"asc pricing territories list"},
 		"testers":                     {"asc testflight testers list --app APP_ID"},
 	},
+	"asc ads": {
+		"keywords": {
+			"asc ads targeting-keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+			"asc ads negative-keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+			"asc ads suggestions keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+		},
+	},
+	"asc ads ad-accounts": {
+		"list": {"asc ads auth discover --output json"},
+	},
 	"asc age-rating": {
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 		"update": {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},

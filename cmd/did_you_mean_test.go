@@ -606,6 +606,8 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 	wantGroups := []string{
 		"asc",
+		"asc ads",
+		"asc ads ad-accounts",
 		"asc age-rating",
 		"asc agreements",
 		"asc app-setup categories",
