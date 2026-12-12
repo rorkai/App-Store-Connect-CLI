@@ -557,7 +557,7 @@ func TestRunPlanAppliesAndClearsStatusBarPreset(t *testing.T) {
 			wantCalls: []string{
 				"settings status-bar preset screenshot --udid BOOTED-1",
 				"type hello --udid BOOTED-1",
-				"screenshot --output OUT --udid BOOTED-1",
+				"screenshot --output home.png --udid BOOTED-1",
 				"settings status-bar clear --udid BOOTED-1",
 			},
 		},
@@ -618,14 +618,15 @@ fi
 			writeExecutable(t, filepath.Join(binDir, "axe"), `#!/bin/sh
 set -eu
 if [ "$1" = "--version" ]; then printf '2.0.0\n'; exit 0; fi
+out=""
+if [ "$1" = "screenshot" ] && [ "$2" = "--output" ]; then
+  out="$3"
+  shift 3
+  set -- screenshot --output "${out##*/}" "$@"
+fi
 printf '%s\n' "$*" >> "$AXE_LOG"
 if [ "$1" = "$AXE_FAIL_ON" ]; then exit 1; fi
 if [ "$AXE_FAIL_CLEAR" = "1" ] && [ "$1" = "settings" ] && [ "$3" = "clear" ]; then exit 1; fi
-out=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = "--output" ]; then out="$2"; break; fi
-  shift
-done
 if [ -n "$out" ]; then cp "$AXE_TEMPLATE_PNG" "$out"; fi
 `)
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -658,8 +659,12 @@ if [ -n "$out" ]; then cp "$AXE_TEMPLATE_PNG" "$out"; fi
 			}
 			var calls []string
 			if data, readErr := os.ReadFile(axeLog); readErr == nil {
-				logged := strings.ReplaceAll(strings.TrimSpace(string(data)), filepath.Join(outputDir, name+".png"), "OUT")
-				calls = strings.Split(logged, "\n")
+				calls = strings.Split(strings.TrimSpace(string(data)), "\n")
+			}
+			if err == nil && test.steps[len(test.steps)-1].Action == ActionScreenshot {
+				if _, err := os.Stat(filepath.Join(outputDir, name+".png")); err != nil {
+					t.Fatalf("published screenshot: %v", err)
+				}
 			}
 			if strings.Join(calls, "\n") != strings.Join(test.wantCalls, "\n") {
 				t.Fatalf("axe calls = %q, want %q", calls, test.wantCalls)
