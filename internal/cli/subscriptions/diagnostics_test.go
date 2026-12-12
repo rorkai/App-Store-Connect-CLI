@@ -277,3 +277,17 @@ func captureSubscriptionsDiagnosticStderr(t *testing.T, fn func()) string {
 	}
 	return string(data)
 }
+
+func TestSubscriptionsListAppSelectionNamesOnlyRequestedFlags(t *testing.T) {
+	d, stderr := newSubscriptionsTestDeps()
+	err := newSubscriptionsListCommand(d).ParseAndRun(context.Background(), []string{"--app", "123456789", "--include", "versions"})
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("expected usage error, got %v", err)
+	}
+	line, _, _ := strings.Cut(stderr.String(), "\n")
+	for _, message := range []string{line, shared.JSONRecoveryHint(err)} {
+		if !strings.Contains(message, "--include") || !strings.Contains(message, "--group-id") || strings.Contains(message, "--fields") || strings.Contains(message, "123456789") {
+			t.Errorf("expected group guidance for --include alone, got %q", message)
+		}
+	}
+}
