@@ -32,6 +32,32 @@ func TestCapture_MacOSProviderIsKnown(t *testing.T) {
 	}
 }
 
+func TestCapture_RejectsStaleAXeOutput(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
+echo '{"devices":{"runtime":[{"udid":"SIM-UDID-123","state":"Booted","isAvailable":true}]}}'
+`)
+	writeExecutable(t, filepath.Join(bin, "axe"), "#!/bin/sh\nexit 0\n")
+	t.Setenv("PATH", bin)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "home.png")
+	writeMinimalPNG(t, path, 10, 10)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Capture(context.Background(), CaptureRequest{
+		Provider: ProviderAXe, UDID: "SIM-UDID-123", Name: "home", OutputDir: dir,
+	})
+	if err == nil {
+		t.Fatal("expected an error when AXe produced no image")
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("previous image changed after failed capture: %v", err)
+	}
+}
+
 func TestCapture_UnknownProvider(t *testing.T) {
 	ctx := context.Background()
 	req := CaptureRequest{
