@@ -10,6 +10,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 )
 
 func triggerRejected(err error) bool {
@@ -35,6 +36,40 @@ func buildRunRecovery(err error, workflowID, runID string) error {
 	}
 	if runID != "" {
 		hint += " Find the run ID with " + list + "."
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
+}
+
+func statusRecovery(ctx context.Context, err error, runID string, wait bool) error {
+	var hint string
+	switch {
+	case errors.Is(err, context.Canceled):
+		hint = "The status check was canceled."
+	case errors.Is(err, context.DeadlineExceeded):
+		switch {
+		case ctx.Err() == nil:
+			hint = "A status request timed out. ASC_TIMEOUT controls each request."
+			if wait {
+				hint += " Set --timeout separately for the full wait."
+			}
+		case wait:
+			hint = "The wait timed out. Use --timeout to allow more time."
+		default:
+			hint = "The status check timed out. Check --timeout and ASC_TIMEOUT."
+		}
+	case errfmt.IsNetworkFailure(err):
+		hint = "Check your network connection and proxy settings (HTTPS_PROXY)."
+	default:
+		return err
+	}
+
+	hint += " Check the same run with asc xcode-cloud status --run-id RUN_ID"
+	if wait {
+		hint += " --wait"
+	}
+	text := hint
+	if quoted, ok := shared.ShellQuote(runID); ok {
+		text = strings.Replace(hint, "RUN_ID", quoted, 1)
 	}
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: text}, hint)
 }

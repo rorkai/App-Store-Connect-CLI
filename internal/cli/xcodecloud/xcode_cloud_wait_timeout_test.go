@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -35,6 +38,44 @@ func TestXcodeCloudWaitsKeepContextCause(t *testing.T) {
 			cancel()
 			if err := wait(ctx); !errors.Is(err, context.Canceled) {
 				t.Fatalf("error = %v, want wrapped cancellation", err)
+			}
+		})
+	}
+}
+
+func TestXcodeCloudStatusRecovery(t *testing.T) {
+	expired, cancel := context.WithDeadline(t.Context(), time.Time{})
+	defer cancel()
+	canceled, stop := context.WithCancel(t.Context())
+	stop()
+	for _, tc := range []struct {
+		name  string
+		ctx   context.Context
+		cause error
+		want  string
+	}{
+		{"wait deadline", expired, context.DeadlineExceeded, "--timeout"},
+		{"request deadline", t.Context(), context.DeadlineExceeded, "ASC_TIMEOUT"},
+		{"canceled", canceled, context.Canceled, "canceled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			if tc.ctx.Err() == nil {
+				reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), func(*http.Request) (*http.Response, error) {
+					return nil, context.DeadlineExceeded
+				})
+			}
+			client := newDoctorLogTestClient(t, reg)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			err := newXcodeCloudStatusCommand(d).ParseAndRun(tc.ctx, []string{"--run-id", "run-1", "--wait"})
+			hinted, ok := errors.AsType[*shared.HintedError](err)
+			if !errors.Is(err, tc.cause) || !ok || !strings.Contains(hinted.Hint, "asc xcode-cloud status --run-id run-1 --wait") {
+				t.Fatalf("expected wrapped interruption and resumable status command, got %v", err)
+			}
+			hint := shared.JSONRecoveryHint(err)
+			if !strings.Contains(hint, tc.want) || !strings.Contains(hint, "asc xcode-cloud status --run-id RUN_ID --wait") || strings.Contains(hint, "run-1") {
+				t.Fatalf("JSON hint = %q, want %q and a redacted status command", hint, tc.want)
 			}
 		})
 	}
