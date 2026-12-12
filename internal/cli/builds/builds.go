@@ -67,7 +67,10 @@ readiness, the command stops without sending that request.`,
 			}
 			if *submit && *dryRun {
 				return shared.WithDiagnostic(
-					d.UsageError("--submit cannot be used with --dry-run"),
+					shared.WithJSONRecoveryHint(
+						d.UsageError("--submit cannot be used with --dry-run"),
+						"Pass --submit --confirm to submit for beta review, or --dry-run to preview without changes, not both.",
+					),
 					shared.DiagnosticConflictingInput,
 					"--dry-run",
 				)

@@ -689,6 +689,24 @@ func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
 	runJSONErrorEnvelope(t, configure, []string{"certificates", "list"}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"Access to Certificates, Identifiers & Profiles"}, nil)
 }
 
+func TestRunAmbiguousAgeRatingAppInfoJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("DO_NOT_TRACK", "1")
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-2","attributes":{"state":"WAITING_FOR_REVIEW"}}]}`))
+	}))
+	defer server.Close()
+
+	client := newHTTPStatusTestClient(t, server.URL)
+	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+
+	runJSONErrorEnvelope(t, nil, []string{"age-rating", "view", "--app", "100000001"}, ExitUsage, "conflicting_input", 0, false, []string{"asc apps info list --app APP_ID", "--app-info-id APP_INFO_ID"}, nil)
+}
+
 func runJSONErrorEnvelope(t *testing.T, configure func(*shared.Deps), args []string, wantExit int, wantType string, wantStatus int, allowStdout bool, wantHints, forbid []string) {
 	t.Helper()
 	d := shared.DefaultDeps()

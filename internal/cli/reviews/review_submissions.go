@@ -199,6 +199,7 @@ func newReviewSubmissionsGetCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submissions-get", flag.ExitOnError)
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
+	bindSubmissionIDAliases(fs)
 	itemFields := fs.String("item-fields", "", "Review submission item fields: "+strings.Join(reviewSubmissionItemFields, ", "))
 	include := fs.String("include", "", "Include relationships: "+strings.Join(reviewSubmissionIncludes, ", "))
 	includedFields := shared.BindIncludedFieldFlags(fs, reviewSubmissionIncludedResources)
@@ -351,6 +352,7 @@ func newReviewSubmissionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submissions-update", flag.ExitOnError)
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
+	bindSubmissionIDAliases(fs)
 	platform := fs.String("platform", "", "Platform: IOS, MAC_OS, TV_OS, VISION_OS")
 	submitted := fs.Bool("submitted", false, "Whether the submission is submitted (true/false)")
 	canceled := fs.Bool("canceled", false, "Whether the submission is canceled (true/false)")
@@ -457,6 +459,7 @@ func newReviewSubmissionsSubmitCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submissions-submit", flag.ExitOnError)
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
+	bindSubmissionIDAliases(fs)
 	confirm := fs.Bool("confirm", false, "Confirm submission (required)")
 	output := d.BindOutputFlags(fs)
 
@@ -515,6 +518,7 @@ func newReviewSubmissionsCancelCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submissions-cancel", flag.ExitOnError)
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
+	bindSubmissionIDAliases(fs)
 	confirm := fs.Bool("confirm", false, "Confirm cancellation (required)")
 	output := d.BindOutputFlags(fs)
 
@@ -571,6 +575,7 @@ func newReviewSubmissionsItemsIDsCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("submissions-items-ids", flag.ExitOnError)
 
 	submissionID := shared.BindResourceIDFlag(fs, "id", "reviewSubmissions", "Review submission ID (required)")
+	bindSubmissionIDAliases(fs)
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -637,5 +642,11 @@ Examples:
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
+	}
+}
+
+func bindSubmissionIDAliases(fs *flag.FlagSet) {
+	for _, alias := range []string{"submission", "submission-id", "review-submission-id"} {
+		shared.BindFlagAlias(fs, alias, "id")
 	}
 }
