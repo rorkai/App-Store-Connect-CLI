@@ -105,18 +105,53 @@ type ScmGitReferenceResource struct {
 	ID            string                        `json:"id"`
 	Attributes    ScmGitReferenceAttributes     `json:"attributes"`
 	Relationships *ScmGitReferenceRelationships `json:"relationships,omitempty"`
+	Links         json.RawMessage               `json:"links,omitempty"`
+	api           apiAttributes
+}
+
+func (r *ScmGitReferenceResource) UnmarshalJSON(data []byte) error {
+	type alias ScmGitReferenceResource
+	var decoded struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if decoded.Attributes != nil {
+		if err := unmarshalAPIAttributes(decoded.Attributes, &decoded.alias.Attributes, &decoded.api); err != nil {
+			return err
+		}
+	}
+	*r = ScmGitReferenceResource(decoded.alias)
+	return nil
+}
+
+func (r ScmGitReferenceResource) MarshalJSON() ([]byte, error) {
+	type alias ScmGitReferenceResource
+	attributes, err := r.api.marshal(r.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		alias
+		Attributes json.RawMessage `json:"attributes"`
+	}{alias(r), attributes})
 }
 
 // ScmGitReferenceResponse is the response from SCM git reference detail endpoints.
 type ScmGitReferenceResponse struct {
-	Data  ScmGitReferenceResource `json:"data"`
-	Links Links                   `json:"links"`
+	Data     ScmGitReferenceResource `json:"data"`
+	Links    Links                   `json:"links"`
+	Included json.RawMessage         `json:"included,omitempty"`
 }
 
 // ScmGitReferencesResponse is the response from SCM git references endpoints.
 type ScmGitReferencesResponse struct {
-	Data  []ScmGitReferenceResource `json:"data"`
-	Links Links                     `json:"links"`
+	Data     []ScmGitReferenceResource `json:"data"`
+	Links    Links                     `json:"links"`
+	Meta     json.RawMessage           `json:"meta,omitempty"`
+	Included json.RawMessage           `json:"included,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
