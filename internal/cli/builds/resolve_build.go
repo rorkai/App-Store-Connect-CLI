@@ -112,7 +112,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	if buildID != "" && hasExplicitAppSelectors {
 		return shared.WithDiagnostic(
 			shared.WithJSONRecoveryHint(
-				d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired; pass --build-id alone, or omit --build-id to select a build with --app"),
+				d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
 				"Pass --build-id BUILD_ID without --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
 			),
 			shared.DiagnosticConflictingInput,
