@@ -13,6 +13,35 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
+func TestXcodeCloudRerunRequiresMatchingSource(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reply asctest.Responder
+	}{
+		{"redirect", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {"/v1/ciBuildRuns/other"}}, Body: http.NoBody}, nil
+		}},
+		{"different run", asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"other","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"wf-1"}}}}}`)},
+		{"wrong workflow type", asctest.JSON(http.StatusOK, `{"data":{"type":"ciBuildRuns","id":"source","relationships":{"workflow":{"data":{"type":"ciProducts","id":"product-1"}}}}}`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/ciBuildRuns/source", "fields[ciBuildRuns]=workflow", "include=workflow"), tc.reply)
+			client := newDoctorLogTestClient(t, reg)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			cmd := newXcodeCloudRunCommand(d)
+			if err := cmd.Parse([]string{"--source-run-id", "source"}); err != nil {
+				t.Fatal(err)
+			}
+			err := cmd.Run(context.Background())
+			if err == nil || len(reg.Requests()) != 1 {
+				t.Fatalf("expected refusal after one source lookup, got %d requests and error %v", len(reg.Requests()), err)
+			}
+		})
+	}
+}
+
 func TestXcodeCloudRunRecoversWithoutRetriggering(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "configured-app")
 	for _, tc := range []struct {
