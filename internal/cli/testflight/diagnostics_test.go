@@ -61,14 +61,14 @@ func TestTestFlightValidationDiagnosticsPreserveContracts(t *testing.T) {
 			name:       "beta groups membership controls with build id",
 			command:    newBetaGroupsListCommand,
 			args:       []string{"--build-id", "build-1", "--limit", "10"},
-			wantStderr: "Error: --global, --limit, --next, and --paginate cannot be used with --build-id; membership lookup always fetches all required pages\n",
+			wantStderr: "Error: --limit cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages.\n",
 			wantCode:   shared.DiagnosticConflictingInput,
 		},
 		{
 			name:       "beta groups query surface with build id",
 			command:    newBetaGroupsListCommand,
 			args:       []string{"--build-id", "build-1", "--fields", "name"},
-			wantStderr: "Error: testflight groups query filters, sparse fields, includes, and relationship limits cannot be used with --build-id; membership lookup queries the build's app relationships directly\n",
+			wantStderr: "Error: --fields cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages.\n",
 			wantCode:   shared.DiagnosticConflictingInput,
 		},
 		{
