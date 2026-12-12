@@ -1124,6 +1124,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		}
 	}
 	switch {
+	case commandName == "asc apps view" && flagName == "version":
+		return "To inspect an App Store version, run asc versions view --app APP_ID --version VERSION or asc versions view --version-id VERSION_ID."
 	case commandName == "asc apps list" && (flagName == "app" || flagName == "id" || flagName == "app-id"):
 		return "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
 	case commandName == "asc profiles list" && flagName == "bundle-id":
