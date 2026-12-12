@@ -291,6 +291,11 @@ func TestExecuteAppScreenshotUploadSkipExistingSettlesMissingRemoteChecksum(t *t
 	t.Run("committed", func(t *testing.T) {
 		testMissingScreenshotChecksum(t, "UPLOAD_COMPLETE", false)
 	})
+	t.Run("complete without waiting", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			testMissingScreenshotChecksum(t, "COMPLETE", true)
+		})
+	})
 	t.Run("committed without waiting", func(t *testing.T) {
 		testMissingScreenshotChecksum(t, "UPLOAD_COMPLETE", true)
 	})
@@ -305,7 +310,7 @@ func testMissingScreenshotChecksum(t *testing.T, state string, noWait bool) {
 
 	createCalls := 0
 	detailCalls := 0
-	client := newAssetsUploadTestServerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
@@ -313,6 +318,10 @@ func testMissingScreenshotChecksum(t *testing.T, state string, noWait bool) {
 			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","assetDeliveryState":{"state":%q}}}],"links":{}}`, state))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/existing-1":
 			detailCalls++
+			if noWait && detailCalls == 1 {
+				writeAssetsTestJSON(w, http.StatusOK, `{"data":{"type":"appScreenshots","id":"existing-1","attributes":{"assetDeliveryState":{"state":"COMPLETE"}}}}`)
+				return
+			}
 			writeAssetsTestJSON(w, http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"existing-1","attributes":{"fileName":"01-home.png","sourceFileChecksum":%q,"assetDeliveryState":{"state":"COMPLETE"}}}}`, checksum))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			writeAssetsTestJSON(w, http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-1"}],"links":{}}`)
@@ -340,7 +349,11 @@ func testMissingScreenshotChecksum(t *testing.T, state string, noWait bool) {
 		t.Fatalf("expected no screenshot reservation, got %d", createCalls)
 	}
 	if noWait {
-		if err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-existing") || detailCalls != 0 {
+		wantReads := 0
+		if state == "COMPLETE" {
+			wantReads = 1
+		}
+		if err == nil || !strings.Contains(shared.JSONRecoveryHint(err), "--skip-existing") || detailCalls != wantReads {
 			t.Fatalf("expected recovery guidance without polling, got %v and %d detail calls", err, detailCalls)
 		}
 		return
