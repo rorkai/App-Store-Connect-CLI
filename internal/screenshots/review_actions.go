@@ -359,6 +359,7 @@ type ReviewApproveRequest struct {
 	ApprovalPath string
 	AllReady     bool
 	Keys         []string
+	KeyList      string
 	ScreenshotID string
 	Locale       string
 	Device       string
@@ -569,6 +570,20 @@ func selectApprovalKeys(manifest *ReviewManifest, req ReviewApproveRequest) ([]s
 		entryByKey[entry.Key] = entry
 	}
 
+	literal := strings.TrimSpace(req.KeyList)
+	if _, ok := entryByKey[literal]; ok && strings.Contains(literal, ",") {
+		ambiguous := len(keySet) > 0
+		for key := range keySet {
+			if _, exists := entryByKey[key]; !exists {
+				ambiguous = false
+				break
+			}
+		}
+		if ambiguous {
+			return nil, errors.New("ambiguous comma-separated review key; use --id with locale and device filters")
+		}
+		keySet = map[string]struct{}{literal: {}}
+	}
 	selected := make([]string, 0)
 	for key := range keySet {
 		entry, ok := entryByKey[key]
