@@ -67,6 +67,7 @@ func TestSecurityKeyLoginPolicyAndFailures(t *testing.T) {
 		explicit              bool
 		pin                   string
 		automaticDiscovery    bool
+		unavailableBackend    bool
 		submitError           error
 		preflightError        error
 		wantError             string
@@ -78,7 +79,8 @@ func TestSecurityKeyLoginPolicyAndFailures(t *testing.T) {
 		{name: "missing key stops before password", explicit: true, preflightError: errors.New("no security key found"), wantError: "no security key found"},
 		{name: "cancelled preflight stops before password", explicit: true, preflightError: context.Canceled, wantError: "context canceled"},
 		{name: "automatic configured PIN stops before password", pin: "secret-key-PIN", wantError: "asc web auth login"},
-		{name: "discovered key needs usable backend guidance", automaticDiscovery: true, wantLogin: 1, wantError: "security key required by Apple"},
+		{name: "discovered key needs usable backend guidance", automaticDiscovery: true, unavailableBackend: true, wantLogin: 1, wantError: "security key required by Apple"},
+		{name: "discovered key needs explicit selection", automaticDiscovery: true, wantLogin: 1, wantError: "retry with --two-factor-method"},
 		{name: "discovered key never uses configured PIN", automaticDiscovery: true, pin: "secret-key-PIN", wantLogin: 1, wantError: "asc web auth login"},
 		{name: "cancelled", explicit: true, submitError: context.Canceled, wantLogin: 1, wantSubmit: 1, wantError: "2fa verification failed: context canceled"},
 		{name: "rejected assertion", explicit: true, submitError: &webcore.SecurityKeyAssertionRejectedError{Status: 401}, wantLogin: 1, wantSubmit: 1, wantRejected: true, wantError: "Apple rejected the security-key assertion"},
@@ -92,6 +94,11 @@ func TestSecurityKeyLoginPolicyAndFailures(t *testing.T) {
 			t.Setenv("ASC_TIMEOUT_SECONDS", "")
 			t.Setenv("ASC_WEB_SECURITY_KEY_PIN", tc.pin)
 			stubTwoFactorDeliveryLogin(t)
+			if tc.automaticDiscovery {
+				originalAvailable := securityKeyAvailableFn
+				t.Cleanup(func() { securityKeyAvailableFn = originalAvailable })
+				securityKeyAvailableFn = func() bool { return !tc.unavailableBackend }
+			}
 			originalSubmit, originalPromptAvailable := submitSecurityKeyFn, twoFactorPromptAvailableFn
 			t.Cleanup(func() { submitSecurityKeyFn, twoFactorPromptAvailableFn = originalSubmit, originalPromptAvailable })
 			twoFactorPromptAvailableFn = func() bool { return tc.automaticDiscovery }
@@ -146,11 +153,11 @@ func TestSecurityKeyLoginPolicyAndFailures(t *testing.T) {
 			}
 			ctx = contextWithTwoFactorPreference(ctx, preference)
 			_, err := loginWithOptionalTwoFactor(ctx, d, "user@example.com", "secret", "", nil, nil)
-			if tc.automaticDiscovery && !securitykey.Available() {
+			if tc.unavailableBackend {
 				if !errors.Is(err, securitykey.ErrUnavailable) || strings.Contains(err.Error(), "retry with --two-factor-method") {
 					t.Fatalf("unavailable backend error = %v, want build guidance without an unusable retry", err)
 				}
-				if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticConflictingInput {
+				if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != "" {
 					t.Fatalf("diagnostic = %+v, want %q so telemetry can count blocked sign-ins", diagnostic, shared.DiagnosticConflictingInput)
 				}
 			} else if tc.wantError == "" {
@@ -159,6 +166,11 @@ func TestSecurityKeyLoginPolicyAndFailures(t *testing.T) {
 				}
 			} else if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 				t.Fatalf("error = %v, want %q", err, tc.wantError)
+			}
+			if tc.automaticDiscovery && !tc.unavailableBackend && tc.pin == "" {
+				if diagnostic, _ := shared.DiagnosticFromError(err); diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != "--two-factor-method" {
+					t.Fatalf("expected method selection conflict, got %+v", diagnostic)
+				}
 			}
 			if loginCalls != tc.wantLogin || submitCalls != tc.wantSubmit {
 				t.Fatalf("login calls = %d, submit calls = %d; want login %d, submit %d", loginCalls, submitCalls, tc.wantLogin, tc.wantSubmit)
