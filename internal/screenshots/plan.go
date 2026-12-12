@@ -256,12 +256,16 @@ func validatePlan(plan *Plan) error {
 		}
 		switch action {
 		case ActionLaunch:
-			// no additional fields
+			if err := validateStepFields(step, idx); err != nil {
+				return err
+			}
 		case ActionTap, ActionLongPress:
 			if action == ActionLongPress {
 				if err := validateHoldStep(step, idx, "label", "id", "x", "y", "duration_ms"); err != nil {
 					return err
 				}
+			} else if err := validateStepFields(step, idx, "label", "id", "x", "y"); err != nil {
+				return err
 			}
 			hasLabel := hasString(step.Label)
 			hasID := hasString(step.ID)
@@ -274,6 +278,9 @@ func validatePlan(plan *Plan) error {
 				)
 			}
 		case ActionType:
+			if err := validateStepFields(step, idx, "text"); err != nil {
+				return err
+			}
 			if !hasString(step.Text) {
 				return newPlanValidationError(
 					PlanErrTypeMissingText,
@@ -282,6 +289,9 @@ func validatePlan(plan *Plan) error {
 				)
 			}
 		case ActionKeySequence:
+			if err := validateStepFields(step, idx, "keycodes"); err != nil {
+				return err
+			}
 			if len(step.Keycodes) == 0 {
 				return newPlanValidationError(
 					PlanErrKeycodesMissing,
@@ -299,6 +309,9 @@ func validatePlan(plan *Plan) error {
 				}
 			}
 		case ActionWait:
+			if err := validateStepFields(step, idx, "duration_ms"); err != nil {
+				return err
+			}
 			if step.DurationMS == nil || *step.DurationMS <= 0 {
 				return newPlanValidationError(
 					PlanErrWaitMissingMS,
@@ -307,6 +320,9 @@ func validatePlan(plan *Plan) error {
 				)
 			}
 		case ActionWaitFor:
+			if err := validateStepFields(step, idx, "label", "id", "contains", "timeout_ms", "poll_interval_ms"); err != nil {
+				return err
+			}
 			hasLabel := hasString(step.Label)
 			hasID := hasString(step.ID)
 			hasContains := hasString(step.Contains)
@@ -332,6 +348,9 @@ func validatePlan(plan *Plan) error {
 				)
 			}
 		case ActionScreenshot:
+			if err := validateStepFields(step, idx, "name"); err != nil {
+				return err
+			}
 			if !hasString(step.Name) {
 				return newPlanValidationError(
 					PlanErrScreenshotNoName,
