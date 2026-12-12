@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -106,6 +107,40 @@ func (e *matrixFrameMappingError) Unwrap() error {
 		return nil
 	}
 	return e.cause
+}
+
+type matrixInventory struct {
+	mu       sync.Mutex
+	plan     *MatrixPlan
+	until    time.Time
+	failures map[string]matrixDeviceFailure
+}
+
+func (m *matrixInventory) invalidate() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.until = time.Time{}
+}
+
+func (m *matrixInventory) verify(ctx context.Context, device string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if now := time.Now(); !now.Before(m.until) {
+		failures, err := checkMatrixDevices(ctx, m.plan)
+		if err != nil {
+			return err
+		}
+		m.failures = failures
+		m.until = now.Add(5 * time.Second)
+	}
+	if failure, failed := m.failures[device]; failed {
+		m.until = time.Time{}
+		return errors.New(failure.Message)
+	}
+	return nil
 }
 
 func checkMatrixDevices(ctx context.Context, plan *MatrixPlan) (map[string]matrixDeviceFailure, error) {
