@@ -1433,6 +1433,21 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		without string
 	}{
 		{
+			name: "ads campaign id",
+			args: []string{"ads", "campaigns", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--campaign"},
+		},
+		{
+			name: "ads app id",
+			args: []string{"ads", "apps", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--adam-id"},
+		},
+		{
+			name: "ads report campaign",
+			args: []string{"ads", "reports", "apps", "search-terms", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", "campaignId", "filters"},
+		},
+		{
 			name:    "review details get",
 			args:    []string{"review", "details-get", "--version", "DO_NOT_PRINT"},
 			want:    []string{"Use --version-id with an App Store version ID.", "asc versions list --app APP_ID --version VERSION"},

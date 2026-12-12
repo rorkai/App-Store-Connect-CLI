@@ -14,6 +14,7 @@ import (
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -1106,6 +1107,21 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 }
 
 func targetedUnknownFlagHint(commandName, flagName string) string {
+	if path, ok := strings.CutPrefix(commandName, "asc ads "); ok {
+		if flagName == "id" && strings.HasSuffix(path, " view") {
+			if spec, found := appleads.PlatformEndpointByCommandPath(strings.Fields(path)...); found && len(spec.PathParams) == 1 {
+				return "Pass the resource ID with --" + spec.PathParams[0].Flag + "."
+			}
+		}
+		if strings.HasPrefix(path, "reports apps ") {
+			switch flagName {
+			case "campaign", "campaign-id":
+				return "Put campaignId in the filters array of the JSON report passed to --file. See " + commandName + " --help."
+			case "start", "start-date", "end", "end-date":
+				return "Set timeRange.start and timeRange.end in the JSON report passed to --file. See " + commandName + " --help."
+			}
+		}
+	}
 	switch {
 	case commandName == "asc builds wait" && flagName == "include":
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
