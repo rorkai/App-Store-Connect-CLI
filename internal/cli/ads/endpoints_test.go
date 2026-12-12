@@ -415,6 +415,9 @@ func TestPlatformQueryMigrationValidationPrecedesAuth(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"conditions" -> "filters"`) || strings.Contains(err.Error(), "configuration not found") {
 		t.Fatalf("executeEndpoint() error = %v, want migration validation before auth", err)
 	}
+	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "filters") || strings.Contains(hint, "123") {
+		t.Fatalf("expected filter migration without the supplied value, got %q", hint)
+	}
 }
 
 func TestPlatformKeywordQuerySelectorValidation(t *testing.T) {
@@ -570,6 +573,9 @@ func TestPlatformKeywordQuerySelectorValidationPrecedesAuth(t *testing.T) {
 			err := executeEndpoint(context.Background(), newAdsTestDeps(), spec, flags)
 			if err == nil || !strings.Contains(err.Error(), "id") || strings.Contains(err.Error(), "configuration not found") {
 				t.Fatalf("executeEndpoint() error = %v, want selector validation before auth", err)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "campaignId") || (path[0] == "negative-keywords" && !strings.Contains(hint, "IS_NULL")) {
+				t.Fatalf("missing campaign selector guidance in %q", hint)
 			}
 		})
 	}
