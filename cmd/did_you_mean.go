@@ -88,6 +88,16 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"territories":                 {"asc pricing territories list"},
 		"testers":                     {"asc testflight testers list --app APP_ID"},
 	},
+	"asc ads": {
+		"keywords": {
+			"asc ads targeting-keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+			"asc ads negative-keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+			"asc ads suggestions keywords find --file query.json --ad-account AD_ACCOUNT_ID",
+		},
+	},
+	"asc ads ad-accounts": {
+		"list": {"asc ads auth discover --output json"},
+	},
 	"asc age-rating": {
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
 		"update": {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
@@ -99,6 +109,15 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"show":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"view":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"get":    {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
+	},
+	"asc app-setup categories": {
+		"get": {"asc apps info relationships view --app APP_ID"},
+	},
+	"asc app-setup info": {
+		"get": {"asc apps info view --app APP_ID --include app,appInfoLocalizations"},
+	},
+	"asc app-setup pricing": {
+		"get": {"asc pricing current --app APP_ID"},
 	},
 	"asc apps": {
 		"find":          {"asc apps list --name NAME", "asc apps list --bundle-id BUNDLE_ID"},
@@ -176,6 +195,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc bundle-ids capabilities": {
 		"view": {"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
+	},
+	"asc bundle-ids profiles": {
+		"view": {"asc bundle-ids profiles list --id BUNDLE_ID", "asc profiles view --id PROFILE_ID"},
 	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},

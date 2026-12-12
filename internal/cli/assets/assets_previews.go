@@ -1005,7 +1005,8 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, nil
 	}
 	mode, _ := ctx.Value(previewUploadModeKey{}).(previewUploadMode)
-	if mode.noWait {
+	checkVideoFailure := !mode.posterFrame
+	if mode.noWait || (checkVideoFailure && state == "FAILED") {
 		if state == "" {
 			fetched, err := client.GetAppPreview(ctx, created.Data.ID)
 			if err != nil {
@@ -1028,7 +1029,6 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 		return result, nil
 	}
 
-	checkVideoFailure := commitErr != nil && !mode.posterFrame
 	waitedState, err := waitForPreviewDelivery(ctx, client, created.Data.ID, checkVideoFailure)
 	if waitedState != "" {
 		result.State = waitedState

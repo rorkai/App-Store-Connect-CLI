@@ -225,6 +225,11 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
 		},
 		{
+			args:  []string{"bundle-ids", "profiles", "view"},
+			group: "asc bundle-ids profiles",
+			want:  []string{"asc bundle-ids profiles list --id BUNDLE_ID", "asc profiles view --id PROFILE_ID"},
+		},
+		{
 			args:  []string{"builds", "release-notes"},
 			group: "asc builds",
 			want:  []string{"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
@@ -531,6 +536,21 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			},
 		},
 		{
+			args:  []string{"app-setup", "info", "get"},
+			group: "asc app-setup info",
+			want:  []string{"asc apps info view --app APP_ID --include app,appInfoLocalizations"},
+		},
+		{
+			args:  []string{"app-setup", "pricing", "get"},
+			group: "asc app-setup pricing",
+			want:  []string{"asc pricing current --app APP_ID"},
+		},
+		{
+			args:  []string{"app-setup", "categories", "get"},
+			group: "asc app-setup categories",
+			want:  []string{"asc apps info relationships view --app APP_ID"},
+		},
+		{
 			args:  []string{"apps", "info", "availability"},
 			group: "asc apps info",
 			want:  []string{"asc pricing availability view --app APP_ID"},
@@ -591,8 +611,13 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 	wantGroups := []string{
 		"asc",
+		"asc ads",
+		"asc ads ad-accounts",
 		"asc age-rating",
 		"asc agreements",
+		"asc app-setup categories",
+		"asc app-setup info",
+		"asc app-setup pricing",
 		"asc apps",
 		"asc apps info",
 		"asc apps info relationships",
@@ -601,6 +626,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc builds",
 		"asc builds test-notes",
 		"asc bundle-ids capabilities",
+		"asc bundle-ids profiles",
 		"asc iap",
 		"asc iap pricing availability",
 		"asc localizations",

@@ -582,6 +582,12 @@ func checkoutPinnedSkills(ctx context.Context, gitPath string, paths gitIsolatio
 
 	for _, args := range steps {
 		if err := runGitCommand(ctx, paths.workingDir, env, gitPath, args...); err != nil {
+			if cause := ctx.Err(); cause != nil && !errors.Is(err, cause) {
+				err = fmt.Errorf("%w: %w", cause, err)
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				err = shared.WithJSONRecoveryHint(err, "The skills checkout timed out. Check Git connectivity and increase ASC_TIMEOUT if needed.")
+			}
 			return fmt.Errorf("failed to check out pinned skills commit %s from %s: %w", skillsSourceCommit, skillsSourceRepositoryURL, err)
 		}
 	}

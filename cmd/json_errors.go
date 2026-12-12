@@ -198,7 +198,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 		}
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		kind = string(diagnostic.Code)
+		kind = string(diagnostic.Code.ErrorType())
 		switch {
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."

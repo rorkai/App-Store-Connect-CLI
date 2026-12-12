@@ -787,7 +787,7 @@ func validationFailureContext(analysis invocationAnalysis, err error) telemetry.
 		kind = telemetry.ErrorKindInvalidValue
 	}
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
-		switch diagnostic.Code {
+		switch diagnostic.Code.ErrorType() {
 		case shared.DiagnosticRequiredInputMissing:
 			kind = telemetry.ErrorKindMissingRequired
 		case shared.DiagnosticInvalidInput, shared.DiagnosticConflictingInput:

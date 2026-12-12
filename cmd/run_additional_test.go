@@ -1433,6 +1433,21 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		without string
 	}{
 		{
+			name: "ads campaign id",
+			args: []string{"ads", "campaigns", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--campaign"},
+		},
+		{
+			name: "ads app id",
+			args: []string{"ads", "apps", "view", "--id", "DO_NOT_PRINT"},
+			want: []string{"--adam-id"},
+		},
+		{
+			name: "ads report campaign",
+			args: []string{"ads", "reports", "apps", "search-terms", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", "campaignId", "filters"},
+		},
+		{
 			name:    "review details get",
 			args:    []string{"review", "details-get", "--version", "DO_NOT_PRINT"},
 			want:    []string{"Use --version-id with an App Store version ID.", "asc versions list --app APP_ID --version VERSION"},
@@ -1614,6 +1629,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--availability-id", "--subscription-id"},
 		},
 		{
+			name: "profiles list bundle id",
+			args: []string{"profiles", "list", "--bundle-id", "DO_NOT_PRINT"},
+			want: []string{"asc bundle-ids profiles list --id BUNDLE_ID", "asc bundle-ids list --identifier"},
+		},
+		{
 			name: "builds wait include",
 			args: []string{"builds", "wait", "--app", "123456789", "--latest", "--include", "DO_NOT_PRINT"},
 			want: []string{"asc builds info", "--include"},
@@ -1707,6 +1727,16 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "testflight app-localizations update app",
 			args: []string{"testflight", "app-localizations", "update", "--app", "DO_NOT_PRINT"},
 			want: []string{"asc testflight app-localizations list --app APP_ID --output json", "--id LOCALIZATION_ID", "asc testflight app-localizations create"},
+		},
+		{
+			name: "categories list app",
+			args: []string{"categories", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc apps info relationships view --app APP_ID", "omit --app"},
+		},
+		{
+			name: "categories list platform",
+			args: []string{"categories", "list", "--platform", "DO_NOT_PRINT"},
+			want: []string{"asc api GET /v1/appCategories --query 'filter[platforms]=IOS'"},
 		},
 		{
 			name: "categories view app",

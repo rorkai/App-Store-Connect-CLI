@@ -168,7 +168,7 @@ type EventContext struct {
 	// Apple's format.
 	APIErrorCode    string
 	APIErrorPointer string
-	VideoUpload     *VideoUploadRecord
+	MediaUpload     *MediaUploadRecord
 }
 
 // processSessionID groups events from one CLI process without linking separate
@@ -201,7 +201,7 @@ func BuildEventWithContext(
 	eventContext = normalizeEventContext(eventContext, exitCode)
 	family := commandFamily(commandPath)
 	apiMethod, apiPathTemplate, apiQueryParams := apiOperationFields(family, exitCode, eventContext)
-	phase, sizeBucket := eventContext.VideoUpload.fields(commandPath, exitCode)
+	phase, sizeBucket := eventContext.MediaUpload.fields(commandPath, exitCode)
 	var apiErrorCode, apiErrorAttribute *string
 	if exitCode != 0 && apiMethod != nil {
 		apiErrorCode = classifyAPIErrorCode(eventContext.APIErrorCode)
