@@ -902,6 +902,15 @@ printf '%s\n' '{"devices":{"runtime":[{"udid":"SIM-UDID","state":"Booted","isAva
 	}
 }
 
+func TestAppearancePreservesCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := runMatrixAppearanceOutput(ctx, os.Args[0], "-test.run=^$")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("appearance cancellation: %v", err)
+	}
+}
+
 func TestReadMatrixSimulatorInventoryUsesBoundedTimeout(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()

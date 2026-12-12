@@ -32,8 +32,7 @@ func readMatrixSimulatorInventory(ctx context.Context) ([]matrixSimulatorDevice,
 func readMatrixSimulatorInventoryWithTimeout(ctx context.Context, timeout time.Duration) ([]matrixSimulatorDevice, error) {
 	inventoryCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	command := exec.CommandContext(inventoryCtx, "xcrun", "simctl", "list", "devices", "--json")
-	command.Env = sanitizedScreenshotChildEnv()
+	command := screenshotCommand(inventoryCtx, "xcrun", "simctl", "list", "devices", "--json")
 	var output cappedMatrixBuffer
 	output.limit = maxMatrixInventoryBytes
 	command.Stdout = &output
@@ -334,13 +333,15 @@ func runMatrixAppearance(ctx context.Context, name string, args ...string) error
 }
 
 func runMatrixAppearanceOutput(ctx context.Context, name string, args ...string) (string, error) {
-	command := exec.CommandContext(ctx, name, args...)
-	command.Env = sanitizedScreenshotChildEnv()
+	command := screenshotCommand(ctx, name, args...)
 	stdout := &cappedMatrixBuffer{limit: maxMatrixAppearanceBytes}
 	stderr := &cappedMatrixBuffer{limit: maxMatrixAppearanceBytes}
 	command.Stdout = stdout
 	command.Stderr = stderr
 	err := command.Run()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if stdout.exceeded || stderr.exceeded {
 		return "", errors.New("simulator appearance command exceeded the output size limit")
 	}
