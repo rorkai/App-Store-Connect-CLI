@@ -28,7 +28,7 @@ Examples:
   asc bundle-ids create --identifier "com.example.app" --name "Example" --platform IOS
   asc bundle-ids update --id "BUNDLE_ID" --name "New Name"
   asc bundle-ids delete --id "BUNDLE_ID" --confirm
-  asc bundle-ids capabilities list --bundle "BUNDLE_ID"`,
+  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID"`,
 	},
 		newBundleIDsListCommand(d),
 		newBundleIDsGetCommand(d),
