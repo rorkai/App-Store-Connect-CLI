@@ -18,6 +18,11 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/suggest"
 )
 
+const capabilityBundleHelp = `For list and add, --bundle takes the bundle resource ID. To look it up, run:
+  asc bundle-ids list --identifier "com.example.app" --paginate
+The filter can also return extensions. Use the id of the single record whose
+attributes.identifier matches exactly. Stop if there is no unique match.`
+
 // newBundleIDsCapabilitiesCommand returns the bundle IDs capabilities command group.
 func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 	return shared.NewGroupCommand(d, shared.GroupHelp{
@@ -26,9 +31,11 @@ func newBundleIDsCapabilitiesCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Manage bundle ID capabilities.",
 		LongHelp: `Manage bundle ID capabilities.
 
+` + capabilityBundleHelp + `
+
 Examples:
-  asc bundle-ids capabilities list --bundle "BUNDLE_ID"
-  asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD
+  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID"
+  asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD
   asc bundle-ids capabilities update --id "CAPABILITY_ID" --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
   asc bundle-ids capabilities remove --id "CAPABILITY_ID" --confirm`,
 	},
@@ -44,7 +51,7 @@ Examples:
 func newBundleIDsCapabilitiesListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("list", flag.ExitOnError)
 
-	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID")
+	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle resource ID from bundle-ids list")
 	shared.BindFlagAlias(fs, "bundle-id", "bundle")
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -52,13 +59,15 @@ func newBundleIDsCapabilitiesListCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "list",
-		ShortUsage: "asc bundle-ids capabilities list --bundle \"BUNDLE_ID\" [flags]",
+		ShortUsage: "asc bundle-ids capabilities list --bundle \"BUNDLE_RESOURCE_ID\" [flags]",
 		ShortHelp:  "List bundle ID capabilities.",
 		LongHelp: `List bundle ID capabilities.
 
+` + capabilityBundleHelp + `
+
 Examples:
-  asc bundle-ids capabilities list --bundle "BUNDLE_ID"
-  asc bundle-ids capabilities list --bundle "BUNDLE_ID" --paginate`,
+  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID"
+  asc bundle-ids capabilities list --bundle "BUNDLE_RESOURCE_ID" --paginate`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -112,7 +121,7 @@ Examples:
 func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("add", flag.ExitOnError)
 
-	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle ID")
+	bundleID := shared.BindResourceIDFlag(fs, "bundle", "bundleIds", "Bundle resource ID from bundle-ids list")
 	capability := fs.String("capability", "", "Capability type (e.g., ICLOUD, IN_APP_PURCHASE)")
 	settings := fs.String("settings", "", "Capability settings as a structure-validated JSON array (optional)")
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -120,17 +129,19 @@ func newBundleIDsCapabilitiesAddCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "add",
-		ShortUsage: "asc bundle-ids capabilities add --bundle \"BUNDLE_ID\" --capability CAPABILITY_TYPE [flags]",
+		ShortUsage: "asc bundle-ids capabilities add --bundle \"BUNDLE_RESOURCE_ID\" --capability CAPABILITY_TYPE [flags]",
 		ShortHelp:  "Add a capability to a bundle ID.",
 		LongHelp: `Add a capability to a bundle ID.
+
+` + capabilityBundleHelp + `
 
 Settings require exact JSON field names and value types. Setting and option key
 strings are sent unchanged so values newer than Apple's published schema work.
 
 Examples:
-  asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD
-  asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
-  asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD --if-exists skip
+  asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD
+  asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD --settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'
+  asc bundle-ids capabilities add --bundle "BUNDLE_RESOURCE_ID" --capability ICLOUD --if-exists skip
 
 --if-exists controls what happens when App Store Connect answers 409 because
 the capability is already enabled on the bundle ID. Apple usually accepts a
