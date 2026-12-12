@@ -399,6 +399,7 @@ exit 8
 			}
 			if test.statusBar {
 				wantCalls += "axe settings status-bar preset screenshot --udid SIM-UDID\n"
+				wantCalls += "axe settings status-bar clear --udid SIM-UDID\n"
 			}
 			if test.wantError != "" {
 				if code != rootcmd.ExitError || (!test.wantReceipt && stdout != "") || !strings.Contains(stderr, test.wantError) {
