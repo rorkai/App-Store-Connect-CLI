@@ -159,7 +159,7 @@ Examples:
 				if normalizedType != shared.LocalizationTypeVersion {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint),
-						shared.DiagnosticConflictingInput,
+						shared.DiagnosticPlatformWithAppInfo,
 						"--platform",
 					)
 				}
@@ -1021,7 +1021,7 @@ func (p *localizationPlatformFlag) checkConflict(d *shared.Deps) error {
 	}
 	err := shared.WithJSONRecoveryHint(d.UsageError("--platform has conflicting values"),
 		"Pass a single --platform to select the version.")
-	return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
+	return shared.WithDiagnostic(err, shared.DiagnosticConflictingPlatforms, "--platform")
 }
 
 func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platform string) (string, error) {
@@ -1034,7 +1034,7 @@ func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platfo
 	}
 	if !isVersionString {
 		err := shared.WithJSONRecoveryHint(d.UsageError("--platform requires a version string with --app; a version ID already names one platform, so drop --platform"), "Omit --platform when using a version ID, or pass --app APP_ID and a version string with --platform.")
-		return "", shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
+		return "", shared.WithDiagnostic(err, shared.DiagnosticPlatformWithVersionID, "--platform")
 	}
 	normalized, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
