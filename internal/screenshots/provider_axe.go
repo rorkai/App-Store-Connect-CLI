@@ -51,6 +51,10 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 	return pngPath, nil
 }
 
+type SimulatorSelectionError struct{ error }
+
+func (e *SimulatorSelectionError) Unwrap() error { return e.error }
+
 // resolveSimulatorUDID validates an explicit UDID or selects the one booted
 // iPhone or iPad simulator, because the AXe CLI needs a concrete, ready target.
 func resolveSimulatorUDID(ctx context.Context, requested string) (string, error) {
@@ -66,10 +70,10 @@ func resolveSimulatorUDID(ctx context.Context, requested string) (string, error)
 	if explicit {
 		device, found := findMatrixSimulatorDevice(devices, udid)
 		if !found {
-			return "", fmt.Errorf("simulator %q was not found; choose a UDID from xcrun simctl list devices", udid)
+			return "", &SimulatorSelectionError{fmt.Errorf("simulator %q was not found; choose a UDID from xcrun simctl list devices", udid)}
 		}
 		if err := validateMatrixSimulatorDevice(device); err != nil {
-			return "", fmt.Errorf("simulator %q: %w; select an available, booted simulator from xcrun simctl list devices", udid, err)
+			return "", &SimulatorSelectionError{fmt.Errorf("simulator %q: %w; select an available, booted simulator from xcrun simctl list devices", udid, err)}
 		}
 		return strings.TrimSpace(device.UDID), nil
 	}
@@ -84,12 +88,12 @@ func resolveSimulatorUDID(ctx context.Context, requested string) (string, error)
 	case 1:
 		return strings.TrimSpace(booted[0].UDID), nil
 	case 0:
-		return "", errors.New("no iPhone or iPad simulator is booted; boot one or pass --udid")
+		return "", &SimulatorSelectionError{errors.New("no iPhone or iPad simulator is booted; boot one or pass --udid")}
 	default:
 		names := make([]string, 0, len(booted))
 		for _, device := range booted {
 			names = append(names, fmt.Sprintf("%s (%s)", device.Name, device.UDID))
 		}
-		return "", fmt.Errorf("%d simulators are booted (%s); pass --udid to choose one", len(booted), strings.Join(names, ", "))
+		return "", &SimulatorSelectionError{fmt.Errorf("%d simulators are booted (%s); pass --udid to choose one", len(booted), strings.Join(names, ", "))}
 	}
 }

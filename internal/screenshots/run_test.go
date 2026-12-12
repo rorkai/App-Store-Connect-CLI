@@ -421,6 +421,16 @@ func TestRunPlanResolvesSimulatorBeforeDeviceActions(t *testing.T) {
 			devices: `[{"udid":"BOOTED-1","name":"iPhone 17","state":"Booted","isAvailable":true},{"udid":"SHUTDOWN-1","name":"iPad Air","state":"Shutdown","isAvailable":true}]`,
 		},
 		{
+			name:    "null device list",
+			devices: `null`,
+			wantErr: []string{"simulator inventory was invalid"},
+		},
+		{
+			name:    "booted device without an identifier",
+			devices: `[{"name":"iPhone 17","state":"Booted","isAvailable":true}]`,
+			wantErr: []string{"simulator inventory was invalid"},
+		},
+		{
 			name:    "none booted",
 			devices: `[{"udid":"SHUTDOWN-1","name":"iPad Air","state":"Shutdown","isAvailable":true}]`,
 			wantErr: []string{"no iPhone or iPad simulator is booted", "--udid"},
