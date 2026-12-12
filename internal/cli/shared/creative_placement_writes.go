@@ -181,10 +181,15 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 			if swap {
 				// Apple rejects a swap whose placementGroup differs from the
 				// placement being replaced, and requires it for screenshots.
-				placementGroup, err = existingPlacementGroup(ctx, d.Timeout, client, previousID)
+				existing, err := readSwapPlacement(ctx, d.Timeout, client, previousID)
 				if err != nil {
 					return fmt.Errorf("placements swap: read placement %s: %w", previousID, err)
 				}
+				if (existing.MediaType == "IMAGE" && videoID != "") || (existing.MediaType == "VIDEO" && imageID != "") {
+					hint := "Use --" + strings.ToLower(existing.MediaType) + "-id to match the existing placement, or select a different --placement-id."
+					return WithJSONRecoveryHint(creativePlacementUsageError(d, "placements swap: "+hint, DiagnosticConflictingInput, "--"+mediaRelationship+"-id"), hint)
+				}
+				placementGroup = strings.TrimSpace(existing.PlacementGroup)
 				if placementGroup != "" {
 					attributes["placementGroup"] = placementGroup
 				}
@@ -207,6 +212,10 @@ func creativePlacementWriteCommand(d *Deps, parentOptions []placementParent, pre
 				fmt.Fprintf(d.IO.ErrOut, "placements create: %s %s is already placed as %s in %s on %s as %s; left unchanged (--if-exists %s)\n", mediaRelationship, mediaID, placementType, placementGroup, localizationID, placementID, ifExistsMode)
 			}
 			if err != nil {
+				if swap && IsIfExistsConflict(err, []string{"ENTITY_ERROR.RELATIONSHIP.INVALID"}) {
+					const hint = "Inspect the current placement with asc asset-library placements view --id PLACEMENT_ID. Check its localization, media type and placement group against the replacement before retrying."
+					err = WithJSONRecoveryHint(&HintedError{Err: err, Hint: hint}, hint)
+				}
 				return fmt.Errorf("placements %s: %w", operation, err)
 			}
 			if swap {
@@ -271,30 +280,32 @@ func postLibraryPlacement(ctx context.Context, timeout func(context.Context) (co
 	return envelope.Data.ID, envelope.Data.Attributes.State, nil
 }
 
-// existingPlacementGroup reads the placement group of an existing placement.
-func existingPlacementGroup(ctx context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, placementID string) (string, error) {
+type swapPlacementAttributes struct {
+	MediaType      string `json:"mediaType"`
+	PlacementGroup string `json:"placementGroup"`
+}
+
+func readSwapPlacement(ctx context.Context, timeout func(context.Context) (context.Context, context.CancelFunc), client *asc.Client, placementID string) (*swapPlacementAttributes, error) {
 	requestCtx, cancel := timeout(ctx)
 	defer cancel()
 	response, err := client.RawRequest(requestCtx, "GET", "/v1/appAssetLibraryPlacements/"+url.PathEscape(placementID), nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var envelope struct {
 		Data struct {
-			ID         string `json:"id"`
-			Type       string `json:"type"`
-			Attributes struct {
-				PlacementGroup string `json:"placementGroup"`
-			} `json:"attributes"`
+			ID         string                  `json:"id"`
+			Type       string                  `json:"type"`
+			Attributes swapPlacementAttributes `json:"attributes"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(response, &envelope); err != nil {
-		return "", fmt.Errorf("invalid response: %w", err)
+		return nil, fmt.Errorf("invalid response: %w", err)
 	}
 	if envelope.Data.ID != placementID || envelope.Data.Type != "appAssetLibraryPlacements" {
-		return "", fmt.Errorf("invalid placement response")
+		return nil, fmt.Errorf("invalid placement response")
 	}
-	return strings.TrimSpace(envelope.Data.Attributes.PlacementGroup), nil
+	return &envelope.Data.Attributes, nil
 }
 
 func creativePlacementDeleteCommand(d *Deps, prefix string) *ffcli.Command {
