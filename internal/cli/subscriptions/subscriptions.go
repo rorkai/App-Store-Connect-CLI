@@ -41,7 +41,7 @@ Examples:
   asc subscriptions pricing summary --app "APP_ID"
   asc subscriptions pricing prices set --subscription-id "SUB_ID" --price-point "PRICE_POINT_ID"
   asc subscriptions pricing availability edit --subscription-id "SUB_ID" --territories "US,Canada"
-  asc subscriptions offers offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "2026-02-01"
+  asc subscriptions offers offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 10 --expiration-date "YYYY-MM-DD" --environment SANDBOX
   asc subscriptions offers win-back list --subscription-id "SUB_ID"
   asc subscriptions retention-messages list --app "APP_ID"
   asc subscriptions review screenshots create --subscription-id "SUB_ID" --file "./review.png"
