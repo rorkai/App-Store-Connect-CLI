@@ -369,6 +369,10 @@ func rejectedReadSelectorHint(path string, apiErr *asc.APIError) string {
 			continue
 		}
 		switch path {
+		case "asc testflight crashes list", "asc testflight feedback list":
+			if strings.Contains(entry.Detail, "Too many filters for this type. Only 1 supported.") {
+				return "Use one value for the rejected filter. For --app-platform and --device-platform, pass one platform each and run separate requests for additional platforms."
+			}
 		case "asc bundle-ids list":
 			if strings.Contains(entry.Detail, "'app' does not exist") {
 				return appLookup
@@ -432,7 +436,7 @@ func FormatStderr(err error) string {
 // gets that command's conflictNextSteps entry.
 func FormatCommandStderr(path string, err error) string {
 	ce := Classify(err)
-	if ce.Hint == "" && strings.HasPrefix(path, "asc bundle-ids ") {
+	if ce.Hint == "" && (strings.HasPrefix(path, "asc bundle-ids ") || strings.HasPrefix(path, "asc testflight ")) {
 		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
 			ce.Hint = rejectedReadSelectorHint(path, apiErr)
 		}
