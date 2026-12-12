@@ -483,6 +483,8 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 		kind      string
 		wantHints []string
 	}{
+		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}},
+		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}},
 		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
 		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}},
 		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
