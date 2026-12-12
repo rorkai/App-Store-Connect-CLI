@@ -26,7 +26,7 @@ func TestRejectedReadSelectorHints(t *testing.T) {
 		{400, "asc bundle-ids list", "A parameter 'fields[bundleIds]' has an invalid value : ''app' does not exist.'", "asc apps list --bundle-id"},
 		{404, "asc bundle-ids app view", "The relationship 'app' does not exist on resource 'bundleIds'", "asc apps list --bundle-id"},
 		{404, "asc bundle-ids app view", "No matching record", ""},
-		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app-info-id"},
+		{400, "asc apps view", rejectedAgeBand, "asc age-rating view --app APP_ID --app-info-id APP_INFO_ID"},
 		{400, "asc bundle-ids list", "'identifier' is not a valid field name", ""},
 		{400, "asc age-rating view", rejectedAgeBand, ""},
 		{400, "asc apps list", rejectedApp, ""},
