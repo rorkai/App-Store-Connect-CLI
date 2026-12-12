@@ -22,6 +22,10 @@ func TestRunParserJSONRecovery(t *testing.T) {
 		want       []string
 	}{
 		{"curated child", "unknown_command", []string{"apps", "find"}, []string{"asc apps list --name NAME"}},
+		{"cloud builds", "unknown_command", []string{"xcode-cloud", "builds"}, []string{"asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID", "asc xcode-cloud products build-runs --id PRODUCT_ID"}},
+		{"cloud workflows by product", "invalid_flag", []string{"xcode-cloud", "workflows", "list", "--product-id", private}, []string{"asc xcode-cloud products workflows --id PRODUCT_ID"}},
+		{"cloud runs by product", "invalid_flag", []string{"xcode-cloud", "build-runs", "--product", private}, []string{"asc xcode-cloud products build-runs --id PRODUCT_ID"}},
+		{"cloud runs by app", "invalid_flag", []string{"xcode-cloud", "build-runs", "list", "--app", private}, []string{"asc xcode-cloud workflows list --app APP_ID", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID"}},
 		{"task fallback", "unknown_command", []string{"builds", "buils"}, []string{"asc builds list --app APP_ID"}},
 		{"app ID operand", "unknown_command", []string{"versions", "123456789"}, []string{"asc versions list --app APP_ID"}},
 		{"REST filter", "invalid_flag", []string{"builds", "list", "--filter", "app=" + private + ",version=1.2.3", "--sort", private}, []string{"--app APP_ID", "--version VERSION", "--build-number BUILD_NUMBER", "--sort SORT"}},
