@@ -80,7 +80,9 @@ type appStoreVersionLocalizationsQuery struct {
 	listQuery
 	localizationRelatedQuery
 	includedFieldsQuery
-	locales []string
+	locales                []string
+	appScreenshotSetsLimit int
+	appPreviewSetsLimit    int
 }
 
 type appInfoQuery struct {
@@ -236,6 +238,12 @@ func buildAppStoreVersionLocalizationsQuery(query *appStoreVersionLocalizationsQ
 	values := url.Values{}
 	addCSV(values, "filter[locale]", query.locales)
 	query.addTo(values)
+	if query.appScreenshotSetsLimit > 0 {
+		values.Set("limit[appScreenshotSets]", strconv.Itoa(query.appScreenshotSetsLimit))
+	}
+	if query.appPreviewSetsLimit > 0 {
+		values.Set("limit[appPreviewSets]", strconv.Itoa(query.appPreviewSetsLimit))
+	}
 	addLimit(values, query.limit)
 	query.includedFields.AddTo(values)
 	return values.Encode()
@@ -673,6 +681,24 @@ func WithAppStoreVersionLocalizationsInclude(include []string) AppStoreVersionLo
 func WithAppStoreVersionLocalizationsPlacementsLimit(limit int) AppStoreVersionLocalizationsOption {
 	return func(q *appStoreVersionLocalizationsQuery) {
 		q.placementsLimit = limit
+	}
+}
+
+// WithAppStoreVersionLocalizationsScreenshotSetsLimit sets limit[appScreenshotSets].
+func WithAppStoreVersionLocalizationsScreenshotSetsLimit(limit int) AppStoreVersionLocalizationsOption {
+	return func(q *appStoreVersionLocalizationsQuery) {
+		if limit > 0 {
+			q.appScreenshotSetsLimit = limit
+		}
+	}
+}
+
+// WithAppStoreVersionLocalizationsPreviewSetsLimit sets limit[appPreviewSets].
+func WithAppStoreVersionLocalizationsPreviewSetsLimit(limit int) AppStoreVersionLocalizationsOption {
+	return func(q *appStoreVersionLocalizationsQuery) {
+		if limit > 0 {
+			q.appPreviewSetsLimit = limit
+		}
 	}
 }
 

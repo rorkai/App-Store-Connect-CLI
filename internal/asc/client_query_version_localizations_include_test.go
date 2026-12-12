@@ -43,3 +43,31 @@ func TestBuildAppStoreVersionLocalizationsQueryOmitsEmptyInclude(t *testing.T) {
 		t.Fatalf("expected no include parameter, got %q", values.Get("include"))
 	}
 }
+
+func TestBuildAppStoreVersionLocalizationsQueryEmitsRelationshipLimits(t *testing.T) {
+	query := &appStoreVersionLocalizationsQuery{}
+	opts := []AppStoreVersionLocalizationsOption{
+		WithAppStoreVersionLocalizationsInclude([]string{"appScreenshotSets", "appPreviewSets", "placements"}),
+		WithAppStoreVersionLocalizationsScreenshotSetsLimit(50),
+		WithAppStoreVersionLocalizationsPreviewSetsLimit(50),
+		WithAppStoreVersionLocalizationsPlacementsLimit(50),
+	}
+	for _, opt := range opts {
+		opt(query)
+	}
+
+	values, err := url.ParseQuery(buildAppStoreVersionLocalizationsQuery(query))
+	if err != nil {
+		t.Fatalf("failed to parse query: %v", err)
+	}
+	for key, want := range map[string]string{
+		"include":                  "appScreenshotSets,appPreviewSets,placements",
+		"limit[appScreenshotSets]": "50",
+		"limit[appPreviewSets]":    "50",
+		"limit[placements]":        "50",
+	} {
+		if got := values.Get(key); got != want {
+			t.Fatalf("%s = %q, want %q", key, got, want)
+		}
+	}
+}

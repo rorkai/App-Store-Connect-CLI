@@ -43,6 +43,7 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	ctx = withReadinessRequestGate(withReadinessRequestTimeout(ctx, d.Timeout))
 
 	resolvedVersionID := strings.TrimSpace(opts.VersionID)
+	var versionData versionReadinessData
 	if resolvedVersionID == "" {
 		resolvedVersionID, err = doReadinessRequest(ctx, func(requestCtx context.Context) (string, error) {
 			return resolveVersionID(requestCtx, client, strings.TrimSpace(opts.AppID), strings.TrimSpace(opts.Version), strings.TrimSpace(opts.Platform))
@@ -50,46 +51,23 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		if err != nil {
 			return validation.Report{}, err
 		}
-	} else {
-		_, err = doReadinessRequest(ctx, func(requestCtx context.Context) (asc.Resource[asc.AppStoreVersionAttributes], error) {
-			return shared.ResolveOwnedAppStoreVersionByID(
-				requestCtx,
-				client,
-				strings.TrimSpace(opts.AppID),
-				resolvedVersionID,
-				strings.TrimSpace(opts.Platform),
-			)
-		})
+	} else if !hasVerifiedVersionOwnership(ctx) {
+		versionData, err = fetchVersionReadinessDataWithBinding(
+			ctx,
+			client,
+			resolvedVersionID,
+			opts.Build,
+			strings.TrimSpace(opts.AppID),
+			strings.TrimSpace(opts.Platform),
+			true,
+		)
 		if err != nil {
-			return validation.Report{}, fmt.Errorf("failed to verify app store version %q: %w", resolvedVersionID, err)
+			return validation.Report{}, err
 		}
 	}
 
-	var versionData versionReadinessData
 	var appInfoData appInfoReadinessData
-	if err := runReadinessTasks(
-		ctx,
-		func(taskCtx context.Context) error {
-			var fetchErr error
-			versionData, fetchErr = fetchVersionReadinessData(taskCtx, client, resolvedVersionID, opts.Build)
-			return fetchErr
-		},
-		func(taskCtx context.Context) error {
-			var fetchErr error
-			appInfoData, fetchErr = fetchAppInfoReadinessData(taskCtx, client, strings.TrimSpace(opts.AppID))
-			return fetchErr
-		},
-	); err != nil {
-		return validation.Report{}, err
-	}
-
-	var contentRightsDeclaration *string
-	if appInfoData.app.Attributes.ContentRightsDeclaration != nil {
-		value := strings.TrimSpace(string(*appInfoData.app.Attributes.ContentRightsDeclaration))
-		contentRightsDeclaration = &value
-	}
-
-	attachedBuild := versionData.build
+	var versionLocalizationsRaw []asc.Resource[asc.AppStoreVersionLocalizationAttributes]
 	priceScheduleID := ""
 	pricingFetchSkipReason := ""
 	baseTerritory := ""
@@ -109,39 +87,89 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	var iaps []validation.IAP
 	iapFetchSkipReason := ""
 	platform := strings.TrimSpace(opts.Platform)
-	if platform == "" {
+	if versionData.response != nil && platform == "" {
 		platform = string(versionData.response.Data.Attributes.Platform)
 	}
+	platformKnownBeforeStage1 := platform != ""
 
 	var customProductPageLocalizations []validation.CustomProductPageLocalization
 	customProductPageKeywordsSkipReason := ""
 	var firstVersion *bool
 
-	if err := runReadinessTasks(
-		ctx,
-		func(taskCtx context.Context) error {
-			// Best effort: a failed read leaves firstVersion unknown, and the
-			// What's New check falls back to the version number.
-			firstVersion = readinessFirstVersion(taskCtx, client, opts.AppID, resolvedVersionID, platform)
+	runCPPCheck := func(taskCtx context.Context, resolvedPlatform string) error {
+		// Apple supports custom product pages only on iOS and iPadOS, which
+		// share the IOS version platform.
+		if !strings.EqualFold(resolvedPlatform, string(asc.PlatformIOS)) {
+			customProductPageKeywordsSkipReason = fmt.Sprintf("Custom product page keyword checks were skipped because custom product pages apply only to iOS and iPadOS, and this version's platform is %s", resolvedPlatform)
 			return nil
-		},
-		func(taskCtx context.Context) error {
-			return resolveMultipleAppInfoAgeRating(
-				taskCtx,
-				client,
-				&appInfoData,
-				opts.AppID,
-				shared.ResolveAppStoreVersionState(versionData.response.Data.Attributes),
-			)
-		},
-		func(taskCtx context.Context) error {
-			return populateBuildEncryptionDeclaration(taskCtx, client, attachedBuild)
-		},
-		func(taskCtx context.Context) error {
-			if !validation.UploadRequirementApplies(platform) {
-				return nil
+		}
+		fetched, fetchErr := fetchCustomProductPageKeywords(taskCtx, client, opts.AppID)
+		if fetchErr != nil {
+			// The keyword check is advisory, so any failure other than
+			// cancellation reads as unverified instead of aborting validation.
+			switch {
+			case taskCtx.Err() != nil:
+				return taskCtx.Err()
+			case errors.Is(fetchErr, context.Canceled):
+				return fetchErr
+			case errors.Is(fetchErr, asc.ErrForbidden) || asc.IsUnauthorized(fetchErr):
+				customProductPageKeywordsSkipReason = "Custom product page keyword checks were skipped because this App Store Connect account cannot read custom product pages"
+			case asc.IsRetryable(fetchErr):
+				customProductPageKeywordsSkipReason = "Custom product page keyword checks were skipped because the App Store Connect custom product page endpoints were temporarily unavailable or rate limited"
+			default:
+				customProductPageKeywordsSkipReason = fmt.Sprintf("Custom product page keyword checks were skipped because App Store Connect custom product page data could not be read: %v", fetchErr)
 			}
-			return populateBuildBundles(taskCtx, client, attachedBuild)
+			return nil
+		}
+		customProductPageLocalizations = fetched
+		return nil
+	}
+
+	tasks := make([]readinessTask, 0, 10)
+	if versionData.response == nil {
+		tasks = append(tasks, func(taskCtx context.Context) error {
+			var fetchErr error
+			versionData, fetchErr = fetchVersionReadinessDataWithBinding(taskCtx, client, resolvedVersionID, opts.Build, "", "", false)
+			if fetchErr != nil {
+				return fetchErr
+			}
+			resolvedPlatform := platform
+			if resolvedPlatform == "" {
+				resolvedPlatform = string(versionData.response.Data.Attributes.Platform)
+			}
+			return populateBuildMetadata(taskCtx, client, versionData.build, resolvedPlatform)
+		})
+	} else {
+		tasks = append(tasks, func(taskCtx context.Context) error {
+			return populateBuildMetadata(taskCtx, client, versionData.build, platform)
+		})
+	}
+	tasks = append(
+		tasks,
+		func(taskCtx context.Context) error {
+			var fetchErr error
+			appInfoData, fetchErr = fetchAppInfoReadinessData(taskCtx, client, strings.TrimSpace(opts.AppID))
+			return fetchErr
+		},
+		func(taskCtx context.Context) error {
+			locs, preloadedPlacements, fetchErr := fetchVersionLocalizationsWithMedia(taskCtx, client, resolvedVersionID)
+			if fetchErr != nil {
+				return fetchErr
+			}
+			versionLocalizationsRaw = locs
+			return runReadinessTasks(
+				taskCtx,
+				func(mediaCtx context.Context) error {
+					var err error
+					screenshotSets, err = fetchScreenshotSetsFn(mediaCtx, client, locs)
+					return err
+				},
+				func(mediaCtx context.Context) error {
+					var err error
+					mediaDelivery, err = fetchMediaDeliveryWithPlacements(mediaCtx, client, locs, preloadedPlacements)
+					return err
+				},
+			)
 		},
 		func(taskCtx context.Context) error {
 			priceScheduleResp, fetchErr := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppPriceScheduleResponse, error) {
@@ -175,7 +203,8 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 				basePriceMissing = !basePrice.HasPrice
 			}
 			if opts.Deep {
-				hasPaidAppPrice, appPricingKnown = fetchCurrentAppPaidPricingEvidence(taskCtx, client, priceScheduleID, d.Now)
+				hasPaidAppPrice = basePrice.HasPaidCurrentPrice
+				appPricingKnown = basePrice.CurrentPriceKnown
 			}
 			return nil
 		},
@@ -205,16 +234,6 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 			}
 			pricingTerritories = territories
 			return nil
-		},
-		func(taskCtx context.Context) error {
-			var fetchErr error
-			screenshotSets, fetchErr = fetchScreenshotSetsFn(taskCtx, client, versionData.localizations)
-			return fetchErr
-		},
-		func(taskCtx context.Context) error {
-			var fetchErr error
-			mediaDelivery, fetchErr = fetchMediaDelivery(taskCtx, client, versionData.localizations)
-			return fetchErr
 		},
 		func(taskCtx context.Context) error {
 			fetchedSubscriptions, fetchErr := fetchSubscriptionsFn(taskCtx, client, opts.AppID)
@@ -252,40 +271,65 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 			iaps = fetchedIAPs
 			return nil
 		},
-		func(taskCtx context.Context) error {
-			// Apple supports custom product pages only on iOS and iPadOS, which
-			// share the IOS version platform.
-			if !strings.EqualFold(platform, string(asc.PlatformIOS)) {
-				customProductPageKeywordsSkipReason = fmt.Sprintf("Custom product page keyword checks were skipped because custom product pages apply only to iOS and iPadOS, and this version's platform is %s", platform)
+	)
+	if platformKnownBeforeStage1 {
+		tasks = append(
+			tasks,
+			func(taskCtx context.Context) error {
+				firstVersion = readinessFirstVersion(taskCtx, client, opts.AppID, resolvedVersionID, platform)
 				return nil
-			}
-			fetched, fetchErr := fetchCustomProductPageKeywords(taskCtx, client, opts.AppID)
-			if fetchErr != nil {
-				// The keyword check is advisory, so any failure other than
-				// cancellation reads as unverified instead of aborting validation.
-				switch {
-				case taskCtx.Err() != nil:
-					return taskCtx.Err()
-				case errors.Is(fetchErr, context.Canceled):
-					return fetchErr
-				case errors.Is(fetchErr, asc.ErrForbidden) || asc.IsUnauthorized(fetchErr):
-					customProductPageKeywordsSkipReason = "Custom product page keyword checks were skipped because this App Store Connect account cannot read custom product pages"
-				case asc.IsRetryable(fetchErr):
-					customProductPageKeywordsSkipReason = "Custom product page keyword checks were skipped because the App Store Connect custom product page endpoints were temporarily unavailable or rate limited"
-				default:
-					customProductPageKeywordsSkipReason = fmt.Sprintf("Custom product page keyword checks were skipped because App Store Connect custom product page data could not be read: %v", fetchErr)
-				}
-				return nil
-			}
-			customProductPageLocalizations = fetched
-			return nil
-		},
-	); err != nil {
+			},
+			func(taskCtx context.Context) error {
+				return runCPPCheck(taskCtx, platform)
+			},
+		)
+	}
+	if err := runReadinessTasks(ctx, tasks...); err != nil {
 		return validation.Report{}, err
 	}
 
-	versionLocalizations := make([]validation.VersionLocalization, 0, len(versionData.localizations))
-	for _, loc := range versionData.localizations {
+	if platform == "" {
+		platform = string(versionData.response.Data.Attributes.Platform)
+	}
+	var contentRightsDeclaration *string
+	if appInfoData.app.Attributes.ContentRightsDeclaration != nil {
+		value := strings.TrimSpace(string(*appInfoData.app.Attributes.ContentRightsDeclaration))
+		contentRightsDeclaration = &value
+	}
+	attachedBuild := versionData.build
+
+	tailTasks := make([]readinessTask, 0, 3)
+	if appInfoData.response != nil && len(appInfoData.response.Data) > 1 {
+		tailTasks = append(tailTasks, func(taskCtx context.Context) error {
+			return resolveMultipleAppInfoAgeRating(
+				taskCtx,
+				client,
+				&appInfoData,
+				opts.AppID,
+				shared.ResolveAppStoreVersionState(versionData.response.Data.Attributes),
+			)
+		})
+	}
+	if !platformKnownBeforeStage1 {
+		tailTasks = append(
+			tailTasks,
+			func(taskCtx context.Context) error {
+				firstVersion = readinessFirstVersion(taskCtx, client, opts.AppID, resolvedVersionID, platform)
+				return nil
+			},
+			func(taskCtx context.Context) error {
+				return runCPPCheck(taskCtx, platform)
+			},
+		)
+	}
+	if len(tailTasks) > 0 {
+		if err := runReadinessTasks(ctx, tailTasks...); err != nil {
+			return validation.Report{}, err
+		}
+	}
+
+	versionLocalizations := make([]validation.VersionLocalization, 0, len(versionLocalizationsRaw))
+	for _, loc := range versionLocalizationsRaw {
 		attrs := loc.Attributes
 		versionLocalizations = append(versionLocalizations, validation.VersionLocalization{
 			ID:              loc.ID,
@@ -415,6 +459,94 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	return report, nil
 }
 
+func populateBuildMetadata(ctx context.Context, client *asc.Client, build *validation.Build, platform string) error {
+	if build == nil || client == nil || strings.TrimSpace(build.ID) == "" {
+		return nil
+	}
+	needBundles := validation.UploadRequirementApplies(platform) && len(build.Bundles) == 0
+	needEncryption := build.UsesNonExemptEncryption != nil &&
+		*build.UsesNonExemptEncryption &&
+		strings.TrimSpace(build.AppEncryptionDeclarationID) == "" &&
+		strings.TrimSpace(build.AppEncryptionDeclarationState) == ""
+	if !needBundles && !needEncryption {
+		return nil
+	}
+	if !needBundles {
+		return populateBuildEncryptionDeclaration(ctx, client, build)
+	}
+
+	include := []string{"buildBundles"}
+	if needEncryption {
+		include = append(include, "appEncryptionDeclaration")
+	}
+	response, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.BuildResponse, error) {
+		return client.GetBuild(
+			requestCtx,
+			strings.TrimSpace(build.ID),
+			asc.WithBuildInclude(include),
+			asc.WithBuildBundlesIncludeLimit(buildBundlesIncludeLimit),
+		)
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		if needEncryption {
+			if encErr := populateBuildEncryptionDeclaration(ctx, client, build); encErr != nil {
+				return encErr
+			}
+			return populateBuildBundles(ctx, client, build)
+		}
+		reason, ok := metadataCheckSkipReason(err, "build bundles")
+		if !ok {
+			reason = fmt.Sprintf("Validation skipped build bundles because their App Store Connect data could not be read: %v", err)
+		}
+		build.BundlesUnreadReason = reason
+		return nil
+	}
+
+	bundles, err := asc.ExtractBuildBundles(response.Included)
+	if err != nil {
+		reason := fmt.Sprintf("Validation skipped build bundles because their App Store Connect data could not be read: %v", err)
+		build.BundlesUnreadReason = reason
+	} else {
+		for _, bundle := range bundles {
+			item := validation.BuildBundle{}
+			if bundle.Attributes.BundleType != nil {
+				item.Type = string(*bundle.Attributes.BundleType)
+			}
+			if bundle.Attributes.SDKBuild != nil {
+				item.SDKBuild = *bundle.Attributes.SDKBuild
+			}
+			build.Bundles = append(build.Bundles, item)
+		}
+	}
+
+	if !needEncryption {
+		return nil
+	}
+	included := newIncludedResourceIndex(response.Included)
+	decl, state := resolveCompoundToOne[asc.AppEncryptionDeclarationAttributes](
+		response.Data.Relationships,
+		included,
+		"appEncryptionDeclaration",
+		asc.ResourceTypeAppEncryptionDeclarations,
+	)
+	switch state {
+	case compoundLinkageEmpty:
+		return nil
+	case compoundLinkageResolved:
+		build.AppEncryptionDeclarationID = strings.TrimSpace(decl.ID)
+		build.AppEncryptionDeclarationState = strings.TrimSpace(string(decl.Attributes.AppEncryptionDeclarationState))
+		return nil
+	default:
+		return populateBuildEncryptionDeclaration(ctx, client, build)
+	}
+}
+
 func populateBuildEncryptionDeclaration(ctx context.Context, client *asc.Client, build *validation.Build) error {
 	if build == nil || client == nil {
 		return nil
@@ -448,35 +580,13 @@ func populateBuildBundles(ctx context.Context, client *asc.Client, build *valida
 	if build == nil || client == nil || len(build.Bundles) > 0 || strings.TrimSpace(build.ID) == "" {
 		return nil
 	}
-
-	response, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.BuildBundlesResponse, error) {
-		return client.GetBuildBundlesForBuild(requestCtx, strings.TrimSpace(build.ID), asc.WithBuildBundlesLimit(buildBundlesIncludeLimit))
-	})
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if errors.Is(err, context.Canceled) {
-			return err
-		}
-		reason, ok := metadataCheckSkipReason(err, "build bundles")
-		if !ok {
-			reason = fmt.Sprintf("Validation skipped build bundles because their App Store Connect data could not be read: %v", err)
-		}
-		build.BundlesUnreadReason = reason
-		return nil
+	probe := *build
+	probe.UsesNonExemptEncryption = nil
+	if err := populateBuildMetadata(ctx, client, &probe, string(asc.PlatformIOS)); err != nil {
+		return err
 	}
-
-	for _, bundle := range response.Data {
-		item := validation.BuildBundle{}
-		if bundle.Attributes.BundleType != nil {
-			item.Type = string(*bundle.Attributes.BundleType)
-		}
-		if bundle.Attributes.SDKBuild != nil {
-			item.SDKBuild = *bundle.Attributes.SDKBuild
-		}
-		build.Bundles = append(build.Bundles, item)
-	}
+	build.Bundles = probe.Bundles
+	build.BundlesUnreadReason = probe.BundlesUnreadReason
 	return nil
 }
 
@@ -536,7 +646,7 @@ func readinessFirstVersion(ctx context.Context, client *asc.Client, appID, versi
 	resp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.AppStoreVersionsResponse, error) {
 		return client.GetAppStoreVersions(requestCtx, appID,
 			asc.WithAppStoreVersionsPlatforms([]string{platform}),
-			asc.Limit[asc.AppStoreVersionsOption](200),
+			asc.Limit[asc.AppStoreVersionsOption](2),
 		)
 	})
 	if err != nil || resp == nil {

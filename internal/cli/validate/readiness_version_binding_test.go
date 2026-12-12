@@ -39,7 +39,7 @@ func TestBuildReadinessReport_VerifiesExplicitVersionBindingBeforeReadiness(t *t
 					mu.Lock()
 					versionQueries = append(versionQueries, query)
 					mu.Unlock()
-					if query == "include=app" {
+					if query == "include=app%2Cbuild%2CappStoreReviewDetail" {
 						return buildsJSONResponse(http.StatusOK, test.version)
 					}
 				}
@@ -64,8 +64,8 @@ func TestBuildReadinessReport_VerifiesExplicitVersionBindingBeforeReadiness(t *t
 			if len(unexpectedRequests) != 0 {
 				t.Fatalf("readiness requests started before version binding: %v", unexpectedRequests)
 			}
-			if len(versionQueries) != 1 || versionQueries[0] != "include=app" {
-				t.Fatalf("version verification queries = %v, want [include=app]", versionQueries)
+			if len(versionQueries) != 1 || versionQueries[0] != "include=app%2Cbuild%2CappStoreReviewDetail" {
+				t.Fatalf("version verification queries = %v, want [include=app%%2Cbuild%%2CappStoreReviewDetail]", versionQueries)
 			}
 		})
 	}

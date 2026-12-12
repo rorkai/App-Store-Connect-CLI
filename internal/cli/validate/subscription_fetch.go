@@ -30,42 +30,66 @@ var fetchSubscriptionsFn = fetchSubscriptions
 func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) ([]validation.Subscription, error) {
 	ctx = withReadinessRequestGate(ctx)
 	groupsResp, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionGroupsResponse, error) {
-		return client.GetSubscriptionGroups(requestCtx, appID, asc.Limit[asc.SubscriptionGroupsOption](200))
+		return client.GetSubscriptionGroups(
+			requestCtx,
+			appID,
+			asc.Limit[asc.SubscriptionGroupsOption](200),
+			asc.WithSubscriptionGroupsInclude([]string{"subscriptionGroupLocalizations"}),
+			asc.WithSubscriptionGroupsLocalizationsLimit(compoundLocalizationLimit),
+		)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch subscription groups: %w", err)
 	}
 
-	paginatedGroups, err := asc.PaginateAll(ctx, groupsResp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
-			return client.GetSubscriptionGroups(requestCtx, appID, asc.NextURL[asc.SubscriptionGroupsOption](nextURL))
-		})
-	})
-	if err != nil {
-		return nil, fmt.Errorf("paginate subscription groups: %w", err)
-	}
-
-	groups, ok := paginatedGroups.(*asc.SubscriptionGroupsResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected subscription groups response type %T", paginatedGroups)
-	}
-
 	type groupSubscriptions struct {
 		id            string
 		name          string
-		subscriptions []asc.Resource[asc.SubscriptionAttributes]
+		localizations []validation.SubscriptionGroupLocalizationInfo
+		locsResolved  bool
+		subscriptions []resolvedSubscriptionResource
 	}
-	groupResults := make([]groupSubscriptions, len(groups.Data))
-	groupTasks := make([]readinessTask, 0, len(groups.Data))
-	for index, group := range groups.Data {
-		groupID := strings.TrimSpace(group.ID)
-		groupResults[index] = groupSubscriptions{id: groupID, name: strings.TrimSpace(group.Attributes.ReferenceName)}
+	groupResults := make([]groupSubscriptions, 0, len(groupsResp.Data))
+	if err := asc.PaginateEach(ctx, groupsResp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+			return client.GetSubscriptionGroups(requestCtx, appID, asc.NextURL[asc.SubscriptionGroupsOption](nextURL))
+		})
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.SubscriptionGroupsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected subscription groups response type %T", page)
+		}
+		included := newIncludedResourceIndex(typed.Included)
+		for _, group := range typed.Data {
+			entry := groupSubscriptions{
+				id:   strings.TrimSpace(group.ID),
+				name: strings.TrimSpace(group.Attributes.ReferenceName),
+			}
+			if locs, resolved := resolveCompoundToMany[asc.SubscriptionGroupLocalizationAttributes](
+				group.Relationships,
+				included,
+				"subscriptionGroupLocalizations",
+				asc.ResourceTypeSubscriptionGroupLocalizations,
+			); resolved {
+				entry.localizations = mapAndSortGroupLocalizations(locs)
+				entry.locsResolved = true
+			}
+			groupResults = append(groupResults, entry)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("paginate subscription groups: %w", err)
+	}
+
+	groupTasks := make([]readinessTask, 0, len(groupResults))
+	for index := range groupResults {
+		groupID := groupResults[index].id
 		if groupID == "" {
 			continue
 		}
 		index := index
 		groupTasks = append(groupTasks, func(taskCtx context.Context) error {
-			subscriptions, fetchErr := fetchSubscriptionsForGroup(taskCtx, client, groupID)
+			subscriptions, fetchErr := fetchSubscriptionsForGroupWithCompound(taskCtx, client, groupID)
 			if fetchErr != nil {
 				return fetchErr
 			}
@@ -81,7 +105,7 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 		groupIndex int
 		groupID    string
 		groupName  string
-		resource   asc.Resource[asc.SubscriptionAttributes]
+		resource   resolvedSubscriptionResource
 	}
 	refs := make([]subscriptionRef, 0)
 	for groupIndex, group := range groupResults {
@@ -102,29 +126,39 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 	for index := range refs {
 		index := index
 		ref := refs[index]
-		subscriptionID := strings.TrimSpace(ref.resource.ID)
-		metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
-			status, fetchErr := subscriptionHasImage(taskCtx, client, subscriptionID)
-			if fetchErr != nil {
-				return fmt.Errorf("fetch subscription images for %s: %w", subscriptionID, fetchErr)
-			}
-			enrichments[index].image = status
-			return nil
-		})
+		sub := ref.resource.resource
+		pre := ref.resource.compound
+		subscriptionID := strings.TrimSpace(sub.ID)
+		if pre.imageResolved {
+			enrichments[index].image = pre.image
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+				status, fetchErr := subscriptionHasImage(taskCtx, client, subscriptionID)
+				if fetchErr != nil {
+					return fmt.Errorf("fetch subscription images for %s: %w", subscriptionID, fetchErr)
+				}
+				enrichments[index].image = status
+				return nil
+			})
+		}
 
-		state := strings.ToUpper(strings.TrimSpace(ref.resource.Attributes.State))
+		state := strings.ToUpper(strings.TrimSpace(sub.Attributes.State))
 		if state == "REMOVED_FROM_SALE" || state == "DEVELOPER_REMOVED_FROM_SALE" {
 			continue
 		}
-		metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
-			territories, status, fetchErr := fetchSubscriptionPriceTerritories(taskCtx, client, subscriptionID)
-			if fetchErr != nil {
-				return fmt.Errorf("fetch subscription prices for %s: %w", subscriptionID, fetchErr)
-			}
-			enrichments[index].priceTerritories = territories
-			enrichments[index].priceStatus = status
-			return nil
-		})
+		if pre.pricesResolved {
+			enrichments[index].priceStatus = pre.priceStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+				territories, status, fetchErr := fetchSubscriptionPriceTerritories(taskCtx, client, subscriptionID)
+				if fetchErr != nil {
+					return fmt.Errorf("fetch subscription prices for %s: %w", subscriptionID, fetchErr)
+				}
+				enrichments[index].priceTerritories = territories
+				enrichments[index].priceStatus = status
+				return nil
+			})
+		}
 
 		if state != "MISSING_METADATA" {
 			continue
@@ -132,20 +166,29 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 		if !groupMetadataScheduled[ref.groupIndex] {
 			groupMetadataScheduled[ref.groupIndex] = true
 			groupIndex := ref.groupIndex
-			groupID := ref.groupID
-			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
-				localizations, status, fetchErr := fetchGroupLocalizations(taskCtx, client, groupID)
-				if fetchErr != nil {
-					return fmt.Errorf("fetch subscription group localizations for group %s: %w", groupID, fetchErr)
+			if groupResults[groupIndex].locsResolved {
+				groupMetadata[groupIndex] = subscriptionGroupMetadata{
+					localizations: groupResults[groupIndex].localizations,
+					status:        metadataCheckStatus{Verified: true},
 				}
-				groupMetadata[groupIndex] = subscriptionGroupMetadata{localizations: localizations, status: status}
-				return nil
-			})
+			} else {
+				groupID := ref.groupID
+				metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+					localizations, status, fetchErr := fetchGroupLocalizations(taskCtx, client, groupID)
+					if fetchErr != nil {
+						return fmt.Errorf("fetch subscription group localizations for group %s: %w", groupID, fetchErr)
+					}
+					groupMetadata[groupIndex] = subscriptionGroupMetadata{localizations: localizations, status: status}
+					return nil
+				})
+			}
 		}
 
-		metadataTasks = append(
-			metadataTasks,
-			func(taskCtx context.Context) error {
+		if pre.locsResolved {
+			enrichments[index].localizations = pre.localizations
+			enrichments[index].localizationStatus = pre.localizationStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				localizations, status, fetchErr := fetchSubscriptionLocalizations(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription localizations for %s: %w", subscriptionID, fetchErr)
@@ -153,8 +196,16 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].localizations = localizations
 				enrichments[index].localizationStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		if pre.shotResolved {
+			enrichments[index].reviewScreenshotID = pre.reviewScreenshotID
+			enrichments[index].reviewScreenshotAssetDeliveryState = pre.reviewScreenshotAssetDeliveryState
+			enrichments[index].reviewScreenshotAssetDeliveryErrors = pre.reviewScreenshotAssetDeliveryErrors
+			enrichments[index].reviewScreenshotStatus = pre.reviewScreenshotStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				id, assetDeliveryState, assetDeliveryErrors, status, fetchErr := fetchSubscriptionReviewScreenshot(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription review screenshot for %s: %w", subscriptionID, fetchErr)
@@ -164,8 +215,30 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].reviewScreenshotAssetDeliveryErrors = assetDeliveryErrors
 				enrichments[index].reviewScreenshotStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		switch {
+		case pre.availResolved:
+			enrichments[index].availabilityStatus = pre.availabilityStatus
+		case pre.availHeaderResolved:
+			availID := pre.availabilityID
+			availInNew := pre.availabilityInNewTerritories
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+				territories, status, fetchErr := fetchSubscriptionAvailabilityTerritoriesByID(taskCtx, client, availID)
+				if fetchErr != nil {
+					return fmt.Errorf("fetch subscription availability for %s: %w", subscriptionID, fetchErr)
+				}
+				if status.Verified {
+					enrichments[index].availabilityID = availID
+					enrichments[index].availabilityTerritories = territories
+					enrichments[index].availabilityInNewTerritories = availInNew
+				}
+				enrichments[index].availabilityStatus = status
+				return nil
+			})
+		default:
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				id, territories, availableInNew, status, fetchErr := fetchSubscriptionAvailabilityTerritories(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription availability for %s: %w", subscriptionID, fetchErr)
@@ -175,8 +248,25 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].availabilityInNewTerritories = availableInNew
 				enrichments[index].availabilityStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		switch {
+		case pre.plansResolved:
+			enrichments[index].planAvailabilityStatus = pre.planAvailabilityStatus
+		case pre.planHeadersResolved:
+			planResources := pre.planResources
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
+				plans, status, fetchErr := fetchSubscriptionPlanAvailabilityTerritories(taskCtx, client, planResources)
+				if fetchErr != nil {
+					return fmt.Errorf("fetch subscription plan availabilities for %s: %w", subscriptionID, fetchErr)
+				}
+				enrichments[index].planAvailabilities = plans
+				enrichments[index].planAvailabilityStatus = status
+				return nil
+			})
+		default:
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				plans, status, fetchErr := fetchSubscriptionPlanAvailabilities(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription plan availabilities for %s: %w", subscriptionID, fetchErr)
@@ -184,8 +274,14 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].planAvailabilities = plans
 				enrichments[index].planAvailabilityStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		if pre.introResolved {
+			enrichments[index].introductoryOfferCount = pre.introductoryOfferCount
+			enrichments[index].introductoryOfferStatus = pre.introductoryOfferStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				count, status, fetchErr := fetchSubscriptionIntroductoryOfferCount(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription introductory offers for %s: %w", subscriptionID, fetchErr)
@@ -193,8 +289,14 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].introductoryOfferCount = count
 				enrichments[index].introductoryOfferStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		if pre.promoResolved {
+			enrichments[index].promotionalOfferCount = pre.promotionalOfferCount
+			enrichments[index].promotionalOfferStatus = pre.promotionalOfferStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				count, status, fetchErr := fetchSubscriptionPromotionalOfferCount(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription promotional offers for %s: %w", subscriptionID, fetchErr)
@@ -202,8 +304,14 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].promotionalOfferCount = count
 				enrichments[index].promotionalOfferStatus = status
 				return nil
-			},
-			func(taskCtx context.Context) error {
+			})
+		}
+
+		if pre.winBackResolved {
+			enrichments[index].winBackOfferCount = pre.winBackOfferCount
+			enrichments[index].winBackOfferStatus = pre.winBackOfferStatus
+		} else {
+			metadataTasks = append(metadataTasks, func(taskCtx context.Context) error {
 				count, status, fetchErr := fetchSubscriptionWinBackOfferCount(taskCtx, client, subscriptionID)
 				if fetchErr != nil {
 					return fmt.Errorf("fetch subscription win-back offers for %s: %w", subscriptionID, fetchErr)
@@ -211,19 +319,21 @@ func fetchSubscriptions(ctx context.Context, client *asc.Client, appID string) (
 				enrichments[index].winBackOfferCount = count
 				enrichments[index].winBackOfferStatus = status
 				return nil
-			},
-		)
+			})
+		}
 	}
-	if err := runReadinessTasks(ctx, metadataTasks...); err != nil {
-		return nil, err
+	if len(metadataTasks) > 0 {
+		if err := runReadinessTasks(ctx, metadataTasks...); err != nil {
+			return nil, err
+		}
 	}
 
 	subscriptions := make([]validation.Subscription, 0, len(refs))
 	for index, ref := range refs {
-		attrs := ref.resource.Attributes
+		attrs := ref.resource.resource.Attributes
 		enrichment := enrichments[index]
 		valSub := validation.Subscription{
-			ID:                   ref.resource.ID,
+			ID:                   ref.resource.resource.ID,
 			Name:                 attrs.Name,
 			ProductID:            attrs.ProductID,
 			State:                attrs.State,
@@ -318,27 +428,201 @@ type subscriptionEnrichment struct {
 	winBackOfferStatus                  metadataCheckStatus
 }
 
-func fetchSubscriptionsForGroup(ctx context.Context, client *asc.Client, groupID string) ([]asc.Resource[asc.SubscriptionAttributes], error) {
+type subscriptionCompoundData struct {
+	imageResolved                       bool
+	image                               subscriptionImageStatus
+	pricesResolved                      bool
+	priceStatus                         metadataCheckStatus
+	locsResolved                        bool
+	localizations                       []validation.SubscriptionLocalizationInfo
+	localizationStatus                  metadataCheckStatus
+	shotResolved                        bool
+	reviewScreenshotID                  string
+	reviewScreenshotAssetDeliveryState  string
+	reviewScreenshotAssetDeliveryErrors []string
+	reviewScreenshotStatus              metadataCheckStatus
+	availResolved                       bool
+	availHeaderResolved                 bool
+	availabilityID                      string
+	availabilityInNewTerritories        *bool
+	availabilityStatus                  metadataCheckStatus
+	plansResolved                       bool
+	planHeadersResolved                 bool
+	planResources                       []asc.Resource[asc.SubscriptionPlanAvailabilityAttributes]
+	planAvailabilityStatus              metadataCheckStatus
+	introResolved                       bool
+	introductoryOfferCount              int
+	introductoryOfferStatus             metadataCheckStatus
+	promoResolved                       bool
+	promotionalOfferCount               int
+	promotionalOfferStatus              metadataCheckStatus
+	winBackResolved                     bool
+	winBackOfferCount                   int
+	winBackOfferStatus                  metadataCheckStatus
+}
+
+type resolvedSubscriptionResource struct {
+	resource asc.Resource[asc.SubscriptionAttributes]
+	compound subscriptionCompoundData
+}
+
+func fetchSubscriptionsForGroupWithCompound(ctx context.Context, client *asc.Client, groupID string) ([]resolvedSubscriptionResource, error) {
 	response, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.SubscriptionsResponse, error) {
-		return client.GetSubscriptions(requestCtx, groupID, asc.Limit[asc.SubscriptionsOption](200))
+		return client.GetSubscriptions(
+			requestCtx,
+			groupID,
+			asc.Limit[asc.SubscriptionsOption](200),
+			asc.WithSubscriptionsInclude([]string{
+				"images",
+				"prices",
+				"subscriptionLocalizations",
+				"appStoreReviewScreenshot",
+				"subscriptionAvailability",
+				"planAvailabilities",
+				"introductoryOffers",
+				"promotionalOffers",
+				"winBackOffers",
+			}),
+			asc.WithSubscriptionsIncludedLimits(asc.SubscriptionIncludedLimits{
+				Images:             compoundLocalizationLimit,
+				Prices:             compoundLocalizationLimit,
+				Localizations:      compoundLocalizationLimit,
+				PlanAvailabilities: compoundLocalizationLimit,
+				IntroductoryOffers: 1,
+				PromotionalOffers:  1,
+				WinBackOffers:      1,
+			}),
+		)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch subscriptions for group %s: %w", groupID, err)
 	}
 
-	paginated, err := asc.PaginateAll(ctx, response, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+	resolved := make([]resolvedSubscriptionResource, 0, len(response.Data))
+	if err := asc.PaginateEach(ctx, response, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
 			return client.GetSubscriptions(requestCtx, groupID, asc.NextURL[asc.SubscriptionsOption](nextURL))
 		})
-	})
-	if err != nil {
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.SubscriptionsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected subscriptions response type %T", page)
+		}
+		included := newIncludedResourceIndex(typed.Included)
+		for _, sub := range typed.Data {
+			resolved = append(resolved, resolvedSubscriptionResource{
+				resource: sub,
+				compound: extractSubscriptionCompoundData(sub, included),
+			})
+		}
+		return nil
+	}); err != nil {
 		return nil, fmt.Errorf("paginate subscriptions: %w", err)
 	}
-	typed, ok := paginated.(*asc.SubscriptionsResponse)
-	if !ok {
-		return nil, fmt.Errorf("unexpected subscriptions response type %T", paginated)
+	return resolved, nil
+}
+
+func extractSubscriptionCompoundData(sub asc.Resource[asc.SubscriptionAttributes], included includedResourceIndex) subscriptionCompoundData {
+	var data subscriptionCompoundData
+	if count, ok := resolveCompoundToManyPresence(sub.Relationships, "images", asc.ResourceTypeSubscriptionImages); ok {
+		data.imageResolved = true
+		data.image = subscriptionImageStatus{HasImage: count > 0, Verified: true}
 	}
-	return typed.Data, nil
+
+	state := strings.ToUpper(strings.TrimSpace(sub.Attributes.State))
+	if state == "REMOVED_FROM_SALE" || state == "DEVELOPER_REMOVED_FROM_SALE" {
+		return data
+	}
+
+	if ids, ok := compoundToManyIDs(sub.Relationships, "prices", asc.ResourceTypeSubscriptionPrices); ok && len(ids) == 0 {
+		data.pricesResolved = true
+		data.priceStatus = metadataCheckStatus{Verified: true}
+	}
+
+	if state != "MISSING_METADATA" {
+		return data
+	}
+
+	if locs, ok := resolveCompoundToMany[asc.SubscriptionLocalizationAttributes](
+		sub.Relationships,
+		included,
+		"subscriptionLocalizations",
+		asc.ResourceTypeSubscriptionLocalizations,
+	); ok {
+		data.locsResolved = true
+		data.localizations = mapAndSortSubscriptionLocalizations(locs)
+		data.localizationStatus = metadataCheckStatus{Verified: true}
+	}
+
+	shot, shotState := resolveCompoundToOne[asc.SubscriptionAppStoreReviewScreenshotAttributes](
+		sub.Relationships,
+		included,
+		"appStoreReviewScreenshot",
+		asc.ResourceTypeSubscriptionAppStoreReviewScreenshots,
+	)
+	switch shotState {
+	case compoundLinkageEmpty:
+		data.shotResolved = true
+		data.reviewScreenshotStatus = metadataCheckStatus{Verified: true}
+	case compoundLinkageResolved:
+		data.shotResolved = true
+		data.reviewScreenshotID, data.reviewScreenshotAssetDeliveryState, data.reviewScreenshotAssetDeliveryErrors, data.reviewScreenshotStatus = evaluateSubscriptionReviewScreenshot(shot.ID, shot.Attributes)
+	}
+
+	avail, availState := resolveCompoundToOne[asc.SubscriptionAvailabilityAttributes](
+		sub.Relationships,
+		included,
+		"subscriptionAvailability",
+		asc.ResourceTypeSubscriptionAvailabilities,
+	)
+	switch availState {
+	case compoundLinkageEmpty:
+		data.availResolved = true
+		data.availabilityStatus = metadataCheckStatus{Verified: true}
+	case compoundLinkageResolved:
+		if strings.TrimSpace(avail.ID) == "" {
+			data.availResolved = true
+			data.availabilityStatus = metadataCheckStatus{Verified: true}
+		} else {
+			data.availHeaderResolved = true
+			data.availabilityID = strings.TrimSpace(avail.ID)
+			availInNew := avail.Attributes.AvailableInNewTerritories
+			data.availabilityInNewTerritories = &availInNew
+		}
+	}
+
+	if plans, ok := resolveCompoundToMany[asc.SubscriptionPlanAvailabilityAttributes](
+		sub.Relationships,
+		included,
+		"planAvailabilities",
+		asc.ResourceTypeSubscriptionPlanAvailabilities,
+	); ok {
+		if len(plans) == 0 {
+			data.plansResolved = true
+			data.planAvailabilityStatus = metadataCheckStatus{Verified: true}
+		} else {
+			data.planHeadersResolved = true
+			data.planResources = plans
+		}
+	}
+
+	if count, ok := resolveCompoundToManyPresence(sub.Relationships, "introductoryOffers", asc.ResourceTypeSubscriptionIntroductoryOffers); ok {
+		data.introResolved = true
+		data.introductoryOfferCount = count
+		data.introductoryOfferStatus = metadataCheckStatus{Verified: true}
+	}
+	if count, ok := resolveCompoundToManyPresence(sub.Relationships, "promotionalOffers", asc.ResourceTypeSubscriptionPromotionalOffers); ok {
+		data.promoResolved = true
+		data.promotionalOfferCount = count
+		data.promotionalOfferStatus = metadataCheckStatus{Verified: true}
+	}
+	if count, ok := resolveCompoundToManyPresence(sub.Relationships, "winBackOffers", asc.ResourceTypeWinBackOffers); ok {
+		data.winBackResolved = true
+		data.winBackOfferCount = count
+		data.winBackOfferStatus = metadataCheckStatus{Verified: true}
+	}
+
+	return data
 }
 
 func fetchGroupLocalizations(ctx context.Context, client *asc.Client, groupID string) ([]validation.SubscriptionGroupLocalizationInfo, metadataCheckStatus, error) {
@@ -375,8 +659,12 @@ func fetchGroupLocalizations(ctx context.Context, client *asc.Client, groupID st
 		return nil, metadataCheckStatus{}, fmt.Errorf("unexpected subscription group localizations response type %T", paginated)
 	}
 
-	locs := make([]validation.SubscriptionGroupLocalizationInfo, 0, len(typed.Data))
-	for _, loc := range typed.Data {
+	return mapAndSortGroupLocalizations(typed.Data), metadataCheckStatus{Verified: true}, nil
+}
+
+func mapAndSortGroupLocalizations(resources []asc.Resource[asc.SubscriptionGroupLocalizationAttributes]) []validation.SubscriptionGroupLocalizationInfo {
+	locs := make([]validation.SubscriptionGroupLocalizationInfo, 0, len(resources))
+	for _, loc := range resources {
 		locs = append(locs, validation.SubscriptionGroupLocalizationInfo{
 			Locale: strings.TrimSpace(loc.Attributes.Locale),
 			Name:   strings.TrimSpace(loc.Attributes.Name),
@@ -388,7 +676,7 @@ func fetchGroupLocalizations(ctx context.Context, client *asc.Client, groupID st
 		}
 		return locs[i].Name < locs[j].Name
 	})
-	return locs, metadataCheckStatus{Verified: true}, nil
+	return locs
 }
 
 // fetchSubscriptionLocalizations fetches localization info for a subscription.
@@ -426,8 +714,12 @@ func fetchSubscriptionLocalizations(ctx context.Context, client *asc.Client, sub
 		return nil, metadataCheckStatus{}, fmt.Errorf("unexpected subscription localizations response type %T", paginated)
 	}
 
-	locs := make([]validation.SubscriptionLocalizationInfo, 0, len(typed.Data))
-	for _, loc := range typed.Data {
+	return mapAndSortSubscriptionLocalizations(typed.Data), metadataCheckStatus{Verified: true}, nil
+}
+
+func mapAndSortSubscriptionLocalizations(resources []asc.Resource[asc.SubscriptionLocalizationAttributes]) []validation.SubscriptionLocalizationInfo {
+	locs := make([]validation.SubscriptionLocalizationInfo, 0, len(resources))
+	for _, loc := range resources {
 		locs = append(locs, validation.SubscriptionLocalizationInfo{
 			Locale:      strings.TrimSpace(loc.Attributes.Locale),
 			Name:        strings.TrimSpace(loc.Attributes.Name),
@@ -443,7 +735,7 @@ func fetchSubscriptionLocalizations(ctx context.Context, client *asc.Client, sub
 		}
 		return locs[i].Description < locs[j].Description
 	})
-	return locs, metadataCheckStatus{Verified: true}, nil
+	return locs
 }
 
 // fetchSubscriptionPriceTerritories returns the unique territories with prices
@@ -550,12 +842,20 @@ func fetchSubscriptionReviewScreenshot(ctx context.Context, client *asc.Client, 
 		return "", "", nil, metadataCheckStatus{Verified: true}, nil
 	}
 
-	id := strings.TrimSpace(resp.Data.ID)
+	id, state, details, status := evaluateSubscriptionReviewScreenshot(resp.Data.ID, resp.Data.Attributes)
+	return id, state, details, status, nil
+}
+
+func evaluateSubscriptionReviewScreenshot(rawID string, attrs asc.SubscriptionAppStoreReviewScreenshotAttributes) (string, string, []string, metadataCheckStatus) {
+	id := strings.TrimSpace(rawID)
+	if id == "" {
+		return "", "", nil, metadataCheckStatus{Verified: true}
+	}
 	state := ""
 	details := make([]string, 0)
-	if resp.Data.Attributes.AssetDeliveryState != nil && resp.Data.Attributes.AssetDeliveryState.State != nil {
-		state = strings.ToUpper(strings.TrimSpace(*resp.Data.Attributes.AssetDeliveryState.State))
-		for _, detail := range resp.Data.Attributes.AssetDeliveryState.Errors {
+	if attrs.AssetDeliveryState != nil && attrs.AssetDeliveryState.State != nil {
+		state = strings.ToUpper(strings.TrimSpace(*attrs.AssetDeliveryState.State))
+		for _, detail := range attrs.AssetDeliveryState.Errors {
 			code := strings.TrimSpace(detail.Code)
 			message := strings.TrimSpace(detail.Message)
 			switch {
@@ -570,11 +870,11 @@ func fetchSubscriptionReviewScreenshot(ctx context.Context, client *asc.Client, 
 	}
 	switch state {
 	case "COMPLETE", "FAILED":
-		return id, state, details, metadataCheckStatus{Verified: true}, nil
+		return id, state, details, metadataCheckStatus{Verified: true}
 	case "":
-		return id, state, details, metadataCheckStatus{SkipReason: "Validation could not verify the subscription App Review screenshot because Apple did not return its asset delivery state"}, nil
+		return id, state, details, metadataCheckStatus{SkipReason: "Validation could not verify the subscription App Review screenshot because Apple did not return its asset delivery state"}
 	default:
-		return id, state, details, metadataCheckStatus{SkipReason: fmt.Sprintf("Validation could not verify the subscription App Review screenshot because its asset delivery state is %s, not COMPLETE", state)}, nil
+		return id, state, details, metadataCheckStatus{SkipReason: fmt.Sprintf("Validation could not verify the subscription App Review screenshot because its asset delivery state is %s, not COMPLETE", state)}
 	}
 }
 
@@ -600,7 +900,14 @@ func fetchSubscriptionAvailabilityTerritories(ctx context.Context, client *asc.C
 		return "", nil, nil, metadataCheckStatus{Verified: true}, nil
 	}
 	availableInNew := resp.Data.Attributes.AvailableInNewTerritories
+	territories, status, err := fetchSubscriptionAvailabilityTerritoriesByID(ctx, client, availabilityID)
+	if err != nil || !status.Verified {
+		return "", nil, nil, status, err
+	}
+	return availabilityID, territories, &availableInNew, status, nil
+}
 
+func fetchSubscriptionAvailabilityTerritoriesByID(ctx context.Context, client *asc.Client, availabilityID string) ([]string, metadataCheckStatus, error) {
 	allTerritories := make([]string, 0)
 	nextURL := ""
 	for {
@@ -610,15 +917,14 @@ func fetchSubscriptionAvailabilityTerritories(ctx context.Context, client *asc.C
 			}
 			return client.GetSubscriptionAvailabilityAvailableTerritories(requestCtx, availabilityID, asc.Limit[asc.SubscriptionAvailabilityTerritoriesOption](200))
 		})
-		err = requestErr
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				return "", nil, nil, metadataCheckStatus{}, err
+		if requestErr != nil {
+			if errors.Is(requestErr, context.Canceled) {
+				return nil, metadataCheckStatus{}, requestErr
 			}
-			if reason, ok := metadataCheckSkipReason(err, "subscription availability territories"); ok {
-				return "", nil, nil, metadataCheckStatus{SkipReason: reason}, nil
+			if reason, ok := metadataCheckSkipReason(requestErr, "subscription availability territories"); ok {
+				return nil, metadataCheckStatus{SkipReason: reason}, nil
 			}
-			return "", nil, nil, metadataCheckStatus{}, err
+			return nil, metadataCheckStatus{}, requestErr
 		}
 
 		for _, territory := range territoryResp.Data {
@@ -631,7 +937,7 @@ func fetchSubscriptionAvailabilityTerritories(ctx context.Context, client *asc.C
 		}
 	}
 
-	return availabilityID, validation.SortedUniqueNonEmptyStrings(allTerritories), &availableInNew, metadataCheckStatus{Verified: true}, nil
+	return validation.SortedUniqueNonEmptyStrings(allTerritories), metadataCheckStatus{Verified: true}, nil
 }
 
 func fetchSubscriptionPlanAvailabilities(ctx context.Context, client *asc.Client, subscriptionID string) ([]validation.SubscriptionPlanAvailabilityInfo, metadataCheckStatus, error) {
@@ -665,45 +971,72 @@ func fetchSubscriptionPlanAvailabilities(ctx context.Context, client *asc.Client
 	if !ok {
 		return nil, metadataCheckStatus{}, fmt.Errorf("unexpected subscription plan availabilities response type %T", paginated)
 	}
+	return fetchSubscriptionPlanAvailabilityTerritories(ctx, client, typed.Data)
+}
 
-	plans := make([]validation.SubscriptionPlanAvailabilityInfo, 0, len(typed.Data))
-	for _, plan := range typed.Data {
+func fetchSubscriptionPlanAvailabilityTerritories(ctx context.Context, client *asc.Client, planResources []asc.Resource[asc.SubscriptionPlanAvailabilityAttributes]) ([]validation.SubscriptionPlanAvailabilityInfo, metadataCheckStatus, error) {
+	plans := make([]validation.SubscriptionPlanAvailabilityInfo, len(planResources))
+	skipReasons := make([]string, len(planResources))
+	tasks := make([]readinessTask, 0, len(planResources))
+	for index, plan := range planResources {
+		index := index
+		plan := plan
 		planID := strings.TrimSpace(plan.ID)
-		territoryResp, fetchErr := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
-			return client.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(requestCtx, planID, asc.Limit[asc.LinkagesOption](200))
-		})
-		if fetchErr != nil {
-			if errors.Is(fetchErr, context.Canceled) {
-				return nil, metadataCheckStatus{}, fetchErr
-			}
-			if reason, ok := metadataCheckSkipReason(fetchErr, "subscription plan availability territories"); ok {
-				return nil, metadataCheckStatus{SkipReason: reason}, nil
-			}
-			return nil, metadataCheckStatus{}, fetchErr
-		}
-		all, fetchErr := asc.PaginateAll(ctx, territoryResp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-			return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
-				return client.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(requestCtx, planID, asc.NextURL[asc.LinkagesOption](nextURL))
+		tasks = append(tasks, func(taskCtx context.Context) error {
+			territoryResp, fetchErr := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.LinkagesResponse, error) {
+				return client.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(requestCtx, planID, asc.Limit[asc.LinkagesOption](200))
 			})
+			if fetchErr != nil {
+				if errors.Is(fetchErr, context.Canceled) {
+					return fetchErr
+				}
+				if reason, ok := metadataCheckSkipReason(fetchErr, "subscription plan availability territories"); ok {
+					skipReasons[index] = reason
+					return nil
+				}
+				return fetchErr
+			}
+			all, fetchErr := asc.PaginateAll(taskCtx, territoryResp, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+				return doReadinessRequest(taskCtx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+					return client.GetSubscriptionPlanAvailabilityAvailableTerritoriesRelationships(requestCtx, planID, asc.NextURL[asc.LinkagesOption](nextURL))
+				})
+			})
+			if fetchErr != nil {
+				if errors.Is(fetchErr, context.Canceled) {
+					return fetchErr
+				}
+				if reason, ok := metadataCheckSkipReason(fetchErr, "subscription plan availability territories"); ok {
+					skipReasons[index] = reason
+					return nil
+				}
+				return fetchErr
+			}
+			links, ok := all.(*asc.LinkagesResponse)
+			if !ok {
+				return fmt.Errorf("unexpected subscription plan territory response type %T", all)
+			}
+			territories := make([]string, 0, len(links.Data))
+			for _, territory := range links.Data {
+				territories = append(territories, strings.ToUpper(strings.TrimSpace(territory.ID)))
+			}
+			plans[index] = validation.SubscriptionPlanAvailabilityInfo{
+				ID:                        planID,
+				PlanType:                  string(plan.Attributes.PlanType),
+				AvailableInNewTerritories: plan.Attributes.AvailableInNewTerritories,
+				Territories:               validation.SortedUniqueNonEmptyStrings(territories),
+			}
+			return nil
 		})
-		if fetchErr != nil {
-			if errors.Is(fetchErr, context.Canceled) {
-				return nil, metadataCheckStatus{}, fetchErr
-			}
-			if reason, ok := metadataCheckSkipReason(fetchErr, "subscription plan availability territories"); ok {
-				return nil, metadataCheckStatus{SkipReason: reason}, nil
-			}
-			return nil, metadataCheckStatus{}, fetchErr
+	}
+	if len(tasks) > 0 {
+		if err := runReadinessTasks(ctx, tasks...); err != nil {
+			return nil, metadataCheckStatus{}, err
 		}
-		links, ok := all.(*asc.LinkagesResponse)
-		if !ok {
-			return nil, metadataCheckStatus{}, fmt.Errorf("unexpected subscription plan territory response type %T", all)
+	}
+	for _, reason := range skipReasons {
+		if reason != "" {
+			return nil, metadataCheckStatus{SkipReason: reason}, nil
 		}
-		territories := make([]string, 0, len(links.Data))
-		for _, territory := range links.Data {
-			territories = append(territories, strings.ToUpper(strings.TrimSpace(territory.ID)))
-		}
-		plans = append(plans, validation.SubscriptionPlanAvailabilityInfo{ID: planID, PlanType: string(plan.Attributes.PlanType), AvailableInNewTerritories: plan.Attributes.AvailableInNewTerritories, Territories: validation.SortedUniqueNonEmptyStrings(territories)})
 	}
 	sort.SliceStable(plans, func(i, j int) bool {
 		if plans[i].PlanType != plans[j].PlanType {

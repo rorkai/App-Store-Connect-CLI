@@ -224,6 +224,7 @@ func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) erro
 				opts.Version = resolved.VersionString
 				opts.VersionID = resolved.ID
 				opts.Platform = resolved.Platform
+				ctx = withVerifiedVersionOwnership(ctx)
 			}
 		}
 	}
@@ -358,6 +359,9 @@ func fetchScreenshotSets(ctx context.Context, client *asc.Client, localizations 
 	setTasks := make([]readinessTask, 0, len(localizations))
 	for index := range localizations {
 		index := index
+		if ids, complete := compoundToManyIDs(localizations[index].Relationships, "appScreenshotSets", asc.ResourceTypeAppScreenshotSets); complete && len(ids) == 0 {
+			continue
+		}
 		setTasks = append(setTasks, func(taskCtx context.Context) error {
 			localization := localizations[index]
 			response, err := fetchAllScreenshotSetsForValidation(taskCtx, client, localization.ID)

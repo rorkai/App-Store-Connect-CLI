@@ -22,6 +22,19 @@ func TestBuildBuildBundlesQuery(t *testing.T) {
 	}
 }
 
+func TestBuildQueryWithBundlesAndEncryption(t *testing.T) {
+	query := &buildQuery{}
+	WithBuildInclude([]string{"buildBundles", "appEncryptionDeclaration"})(query)
+	WithBuildBundlesIncludeLimit(50)(query)
+
+	if len(query.include) != 2 || query.include[0] != "buildBundles" || query.include[1] != "appEncryptionDeclaration" {
+		t.Fatalf("unexpected include: %v", query.include)
+	}
+	if query.buildBundlesLimit != 50 {
+		t.Fatalf("expected buildBundlesLimit=50, got %d", query.buildBundlesLimit)
+	}
+}
+
 func TestExtractBuildBundles(t *testing.T) {
 	included := json.RawMessage(`[
 		{

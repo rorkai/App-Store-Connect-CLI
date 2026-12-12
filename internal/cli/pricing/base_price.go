@@ -3,6 +3,7 @@ package pricing
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
@@ -76,6 +77,12 @@ type AppBasePriceStatus struct {
 	// HasPrice is true when the base territory has a manual price that is
 	// active now or scheduled to start later. A free price counts.
 	HasPrice bool
+	// HasPaidCurrentPrice reports whether active manual prices at the latest
+	// start date resolve to a positive customer price.
+	HasPaidCurrentPrice bool
+	// CurrentPriceKnown is true when every active manual price at the latest
+	// start date resolves consistently to free or paid.
+	CurrentPriceKnown bool
 }
 
 // FetchAppBasePriceStatus reads the base territory and manual prices of the
@@ -110,11 +117,13 @@ func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID
 		return AppBasePriceStatus{}, fmt.Errorf("base territory missing from response")
 	}
 
+	var pages []*asc.AppPricesResponse
 	rawPrices := 0
 	entries, _, _, err := fetchAppSchedulePriceEntries(ctx, run, func(callCtx context.Context, opts ...asc.AppPriceSchedulePricesOption) (*asc.AppPricesResponse, error) {
 		resp, err := client.GetAppPriceScheduleManualPrices(callCtx, scheduleID, opts...)
-		if resp != nil {
+		if err == nil && resp != nil {
 			rawPrices += len(resp.Data)
+			pages = append(pages, resp)
 		}
 		return resp, err
 	})
@@ -125,10 +134,14 @@ func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID
 		return AppBasePriceStatus{}, fmt.Errorf("fetch manual prices: %w", err)
 	}
 
+	evaluationNow := now()
+	hasPaidCurrentPrice, currentPriceKnown := ResolveCurrentAppPaidPricing(pages, evaluationNow)
 	status := AppBasePriceStatus{
-		Configured:    true,
-		BaseTerritory: baseTerritory,
-		HasPrice:      hasCurrentOrScheduledPrice(entries, baseTerritory, now()),
+		Configured:          true,
+		BaseTerritory:       baseTerritory,
+		HasPrice:            hasCurrentOrScheduledPrice(entries, baseTerritory, evaluationNow),
+		HasPaidCurrentPrice: hasPaidCurrentPrice,
+		CurrentPriceKnown:   currentPriceKnown,
 	}
 	if !status.HasPrice && len(entries) < rawPrices {
 		// Some manual prices could not be attributed to a territory, so the base
@@ -136,6 +149,71 @@ func FetchAppBasePriceStatus(ctx context.Context, client *asc.Client, scheduleID
 		return AppBasePriceStatus{}, fmt.Errorf("could not resolve the territory of %d manual price(s)", rawPrices-len(entries))
 	}
 	return status, nil
+}
+
+type currentAppPriceCandidate struct {
+	startDate string
+	paid      bool
+	known     bool
+}
+
+// ResolveCurrentAppPaidPricing determines whether the latest active manual
+// app price entries resolve consistently to a paid customer price.
+func ResolveCurrentAppPaidPricing(pages []*asc.AppPricesResponse, now time.Time) (bool, bool) {
+	candidates := make([]currentAppPriceCandidate, 0)
+	for _, page := range pages {
+		if page == nil {
+			continue
+		}
+		pricePoints, _, parseErr := parseIncludedAppPriceData(page.Included)
+		if parseErr != nil {
+			pricePoints = map[string]appPricePointValue{}
+		}
+		for _, resource := range page.Data {
+			active, datesKnown := AppPriceActiveOn(resource.Attributes.StartDate, resource.Attributes.EndDate, now)
+			if !datesKnown {
+				return false, false
+			}
+			if !active {
+				continue
+			}
+			candidate := currentAppPriceCandidate{startDate: strings.TrimSpace(resource.Attributes.StartDate)}
+			pricePointID := appPriceRelationshipID(resource.Relationships, "appPricePoint")
+			if pricePoint, ok := pricePoints[pricePointID]; ok {
+				if value, parsed := new(big.Rat).SetString(strings.TrimSpace(pricePoint.CustomerPrice)); parsed {
+					candidate.known = true
+					candidate.paid = value.Sign() > 0
+				}
+			}
+			candidates = append(candidates, candidate)
+		}
+	}
+	if len(candidates) == 0 {
+		return false, false
+	}
+
+	latestStart := candidates[0].startDate
+	for _, candidate := range candidates[1:] {
+		if candidate.startDate > latestStart {
+			latestStart = candidate.startDate
+		}
+	}
+	wantPaid := false
+	wantPaidSet := false
+	for _, candidate := range candidates {
+		if candidate.startDate != latestStart {
+			continue
+		}
+		if !candidate.known {
+			return false, false
+		}
+		if wantPaidSet && candidate.paid != wantPaid {
+			return false, false
+		}
+		wantPaid = candidate.paid
+		wantPaidSet = true
+	}
+	return wantPaid, wantPaidSet
 }
 
 func hasCurrentOrScheduledPrice(entries []appPriceEntry, territoryID string, now time.Time) bool {

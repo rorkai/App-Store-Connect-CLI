@@ -11,9 +11,19 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
+type verifiedVersionOwnershipContextKey struct{}
+
+func withVerifiedVersionOwnership(ctx context.Context) context.Context {
+	return context.WithValue(ctx, verifiedVersionOwnershipContextKey{}, true)
+}
+
+func hasVerifiedVersionOwnership(ctx context.Context) bool {
+	verified, _ := ctx.Value(verifiedVersionOwnershipContextKey{}).(bool)
+	return verified
+}
+
 type versionReadinessData struct {
 	response      *asc.AppStoreVersionResponse
-	localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes]
 	reviewDetails *validation.ReviewDetails
 	build         *validation.Build
 }
@@ -29,30 +39,46 @@ type appInfoReadinessData struct {
 }
 
 func fetchVersionReadinessData(ctx context.Context, client *asc.Client, versionID string, suppliedBuild *validation.Build) (versionReadinessData, error) {
+	return fetchVersionReadinessDataWithBinding(ctx, client, versionID, suppliedBuild, "", "", false)
+}
+
+func fetchVersionReadinessDataWithBinding(
+	ctx context.Context,
+	client *asc.Client,
+	versionID string,
+	suppliedBuild *validation.Build,
+	appID string,
+	platform string,
+	verifyOwnership bool,
+) (versionReadinessData, error) {
+	include := []string{"build", "appStoreReviewDetail"}
+	if verifyOwnership {
+		include = []string{"app", "build", "appStoreReviewDetail"}
+	}
 	response, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.AppStoreVersionResponse, error) {
+		if verifyOwnership {
+			requestCtx = asc.WithNoRedirectReads(requestCtx)
+		}
 		return client.GetAppStoreVersion(
 			requestCtx,
 			versionID,
-			asc.WithAppStoreVersionInclude([]string{"appStoreVersionLocalizations", "build", "appStoreReviewDetail"}),
-			asc.WithAppStoreVersionLocalizationsIncludeLimit(compoundLocalizationLimit),
+			asc.WithAppStoreVersionInclude(include),
 		)
 	})
 	if err != nil {
+		if verifyOwnership {
+			return versionReadinessData{}, fmt.Errorf("failed to verify app store version %q: %w", strings.TrimSpace(versionID), err)
+		}
 		return versionReadinessData{}, fmt.Errorf("failed to fetch app store version: %w", err)
+	}
+	if verifyOwnership {
+		if _, err := shared.VerifyOwnedAppStoreVersionResponse(response, appID, versionID, platform); err != nil {
+			return versionReadinessData{}, fmt.Errorf("failed to verify app store version %q: %w", strings.TrimSpace(versionID), err)
+		}
 	}
 
 	result := versionReadinessData{response: response, build: copyBuild(suppliedBuild)}
 	included := newIncludedResourceIndex(response.Included)
-
-	localizations, localizationsResolved := resolveCompoundToMany[asc.AppStoreVersionLocalizationAttributes](
-		response.Data.Relationships,
-		included,
-		"appStoreVersionLocalizations",
-		asc.ResourceTypeAppStoreVersionLocalizations,
-	)
-	if localizationsResolved {
-		result.localizations = localizations
-	}
 
 	reviewResource, reviewState := resolveCompoundToOne[asc.AppStoreReviewDetailAttributes](
 		response.Data.Relationships,
@@ -78,19 +104,7 @@ func fetchVersionReadinessData(ctx context.Context, client *asc.Client, versionI
 		}
 	}
 
-	tasks := make([]readinessTask, 0, 3)
-	if !localizationsResolved {
-		tasks = append(tasks, func(taskCtx context.Context) error {
-			localizationsResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppStoreVersionLocalizationsResponse, error) {
-				return client.GetAppStoreVersionLocalizations(requestCtx, versionID, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
-			})
-			if err != nil {
-				return fmt.Errorf("failed to fetch version localizations: %w", err)
-			}
-			result.localizations = localizationsResponse.Data
-			return nil
-		})
-	}
+	tasks := make([]readinessTask, 0, 2)
 	if reviewState == compoundLinkageFallback {
 		tasks = append(tasks, func(taskCtx context.Context) error {
 			reviewResponse, err := doReadinessRequest(taskCtx, func(requestCtx context.Context) (*asc.AppStoreReviewDetailResponse, error) {
@@ -128,6 +142,72 @@ func fetchVersionReadinessData(ctx context.Context, client *asc.Client, versionI
 		return versionReadinessData{}, err
 	}
 	return result, nil
+}
+
+func fetchVersionLocalizationsWithMedia(
+	ctx context.Context,
+	client *asc.Client,
+	versionID string,
+) ([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], map[string][]validation.MediaPlacement, error) {
+	firstPage, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.AppStoreVersionLocalizationsResponse, error) {
+		return client.GetAppStoreVersionLocalizations(
+			requestCtx,
+			versionID,
+			asc.Limit[asc.AppStoreVersionLocalizationsOption](mediaCollectionPageLimit),
+			asc.WithAppStoreVersionLocalizationsInclude([]string{"appScreenshotSets", "appPreviewSets", "placements"}),
+			asc.WithAppStoreVersionLocalizationsScreenshotSetsLimit(compoundLocalizationLimit),
+			asc.WithAppStoreVersionLocalizationsPreviewSetsLimit(compoundLocalizationLimit),
+			asc.WithAppStoreVersionLocalizationsPlacementsLimit(compoundLocalizationLimit),
+		)
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to fetch version localizations: %w", err)
+	}
+
+	localizations := make([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], 0, len(firstPage.Data))
+	placements := make(map[string][]validation.MediaPlacement, len(firstPage.Data))
+	if err := asc.PaginateEach(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+			return client.GetAppStoreVersionLocalizations(requestCtx, versionID, asc.NextURL[asc.AppStoreVersionLocalizationsOption](nextURL))
+		})
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.AppStoreVersionLocalizationsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected version localizations response type %T", page)
+		}
+		included := newIncludedResourceIndex(typed.Included)
+		for _, loc := range typed.Data {
+			localizations = append(localizations, loc)
+			resolved, resolvedOK := resolveCompoundToMany[appAssetLibraryPlacementAttributes](
+				loc.Relationships,
+				included,
+				"placements",
+				asc.ResourceTypeAppAssetLibraryPlacements,
+			)
+			if !resolvedOK {
+				continue
+			}
+			filtered := make([]validation.MediaPlacement, 0, len(resolved))
+			for _, placement := range resolved {
+				if !isVersionMediaPlacementType(placement.Attributes.PlacementType) {
+					continue
+				}
+				filtered = append(filtered, validation.MediaPlacement{
+					ID:             placement.ID,
+					Locale:         loc.Attributes.Locale,
+					PlacementType:  placement.Attributes.PlacementType,
+					PlacementGroup: placement.Attributes.PlacementGroup,
+					State:          placement.Attributes.State,
+					StateDetails:   stateDetailTexts(placement.Attributes.StateDetails),
+				})
+			}
+			placements[loc.ID] = filtered
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, fmt.Errorf("failed to fetch version localizations: %w", err)
+	}
+	return localizations, placements, nil
 }
 
 func fetchAppInfoReadinessData(ctx context.Context, client *asc.Client, appID string) (appInfoReadinessData, error) {

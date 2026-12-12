@@ -22,60 +22,137 @@ const (
 // localization on the app's current custom product page versions.
 func fetchCustomProductPageKeywords(ctx context.Context, client *asc.Client, appID string) ([]validation.CustomProductPageLocalization, error) {
 	appID = strings.TrimSpace(appID)
-	pages, err := fetchAllReadinessPages(ctx, func(requestCtx context.Context, nextURL string) (*asc.AppCustomProductPagesResponse, error) {
-		return client.GetAppCustomProductPages(requestCtx, appID, asc.Limit[asc.AppCustomProductPagesOption](200), asc.NextURL[asc.AppCustomProductPagesOption](nextURL))
+	firstPage, err := doReadinessRequest(ctx, func(requestCtx context.Context) (*asc.AppCustomProductPagesResponse, error) {
+		return client.GetAppCustomProductPages(
+			requestCtx,
+			appID,
+			asc.Limit[asc.AppCustomProductPagesOption](200),
+			asc.WithAppCustomProductPagesInclude([]string{"appCustomProductPageVersions"}),
+			asc.WithAppCustomProductPagesVersionsLimit(compoundLocalizationLimit),
+		)
 	})
-	if err != nil || len(pages) == 0 {
+	if err != nil {
 		return nil, err
+	}
+
+	type cppEntry struct {
+		page     asc.Resource[asc.AppCustomProductPageAttributes]
+		versions []asc.Resource[asc.AppCustomProductPageVersionAttributes]
+		resolved bool
+	}
+	entries := make([]cppEntry, 0, len(firstPage.Data))
+	if err := asc.PaginateEach(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(ctx, func(requestCtx context.Context) (asc.PaginatedResponse, error) {
+			return client.GetAppCustomProductPages(requestCtx, appID, asc.NextURL[asc.AppCustomProductPagesOption](nextURL))
+		})
+	}, func(page asc.PaginatedResponse) error {
+		typed, ok := page.(*asc.AppCustomProductPagesResponse)
+		if !ok {
+			return fmt.Errorf("unexpected custom product pages response type: %T", page)
+		}
+		included := newIncludedResourceIndex(typed.Included)
+		for _, item := range typed.Data {
+			versions, resolved := resolveCompoundToMany[asc.AppCustomProductPageVersionAttributes](
+				item.Relationships,
+				included,
+				"appCustomProductPageVersions",
+				asc.ResourceTypeAppCustomProductPageVersions,
+			)
+			entries = append(entries, cppEntry{
+				page:     item,
+				versions: versions,
+				resolved: resolved,
+			})
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+
+	versionTasks := make([]readinessTask, 0)
+	for index := range entries {
+		if entries[index].resolved {
+			continue
+		}
+		index := index
+		pageID := entries[index].page.ID
+		versionTasks = append(versionTasks, func(taskCtx context.Context) error {
+			versions, fetchErr := fetchAllReadinessPages(taskCtx, func(requestCtx context.Context, nextURL string) (*asc.AppCustomProductPageVersionsResponse, error) {
+				return client.GetAppCustomProductPageVersions(requestCtx, pageID, asc.Limit[asc.AppCustomProductPageVersionsOption](200), asc.NextURL[asc.AppCustomProductPageVersionsOption](nextURL))
+			})
+			if fetchErr != nil {
+				return fetchErr
+			}
+			entries[index].versions = versions
+			return nil
+		})
+	}
+	if len(versionTasks) > 0 {
+		if err := runReadinessTasks(ctx, versionTasks...); err != nil {
+			return nil, err
+		}
+	}
+
+	type versionTarget struct {
+		pageName  string
+		versionID string
+	}
+	var targets []versionTarget
+	for _, entry := range entries {
+		for _, version := range entry.versions {
+			if strings.EqualFold(strings.TrimSpace(version.Attributes.State), customProductPageVersionReplaced) {
+				continue
+			}
+			targets = append(targets, versionTarget{
+				pageName:  entry.page.Attributes.Name,
+				versionID: version.ID,
+			})
+		}
+	}
+	if len(targets) == 0 {
+		return nil, nil
 	}
 
 	var mu sync.Mutex
 	var localizations []validation.CustomProductPageLocalization
-	tasks := make([]readinessTask, 0, len(pages))
-	for _, page := range pages {
-		tasks = append(tasks, func(taskCtx context.Context) error {
-			versions, err := fetchAllReadinessPages(taskCtx, func(requestCtx context.Context, nextURL string) (*asc.AppCustomProductPageVersionsResponse, error) {
-				return client.GetAppCustomProductPageVersions(requestCtx, page.ID, asc.Limit[asc.AppCustomProductPageVersionsOption](200), asc.NextURL[asc.AppCustomProductPageVersionsOption](nextURL))
+	locTasks := make([]readinessTask, 0, len(targets))
+	for _, target := range targets {
+		target := target
+		locTasks = append(locTasks, func(taskCtx context.Context) error {
+			locs, fetchErr := fetchAllReadinessPages(taskCtx, func(requestCtx context.Context, nextURL string) (*asc.AppCustomProductPageLocalizationsResponse, error) {
+				return client.GetAppCustomProductPageLocalizations(
+					requestCtx,
+					target.versionID,
+					asc.Limit[asc.AppCustomProductPageLocalizationsOption](200),
+					asc.WithAppCustomProductPageLocalizationsSearchKeywords(includedSearchKeywordsLimit),
+					asc.NextURL[asc.AppCustomProductPageLocalizationsOption](nextURL),
+				)
 			})
-			if err != nil {
-				return err
+			if fetchErr != nil {
+				return fetchErr
 			}
-			for _, version := range versions {
-				if strings.EqualFold(strings.TrimSpace(version.Attributes.State), customProductPageVersionReplaced) {
-					continue
+			for _, loc := range locs {
+				keywords, kwErr := includedSearchKeywords(loc.Relationships)
+				if kwErr != nil {
+					return fmt.Errorf("custom product page localization %q: %w", loc.ID, kwErr)
 				}
-				locs, err := fetchAllReadinessPages(taskCtx, func(requestCtx context.Context, nextURL string) (*asc.AppCustomProductPageLocalizationsResponse, error) {
-					return client.GetAppCustomProductPageLocalizations(
-						requestCtx,
-						version.ID,
-						asc.Limit[asc.AppCustomProductPageLocalizationsOption](200),
-						asc.WithAppCustomProductPageLocalizationsSearchKeywords(includedSearchKeywordsLimit),
-						asc.NextURL[asc.AppCustomProductPageLocalizationsOption](nextURL),
-					)
-				})
-				if err != nil {
-					return err
+				entry := validation.CustomProductPageLocalization{
+					PageName:       target.pageName,
+					LocalizationID: loc.ID,
+					Locale:         loc.Attributes.Locale,
+					SearchKeywords: keywords,
 				}
-				for _, loc := range locs {
-					entry := validation.CustomProductPageLocalization{
-						PageName:       page.Attributes.Name,
-						LocalizationID: loc.ID,
-						Locale:         loc.Attributes.Locale,
-					}
-					keywords, err := includedSearchKeywords(loc.Relationships)
-					if err != nil {
-						return fmt.Errorf("custom product page localization %q: %w", loc.ID, err)
-					}
-					entry.SearchKeywords = keywords
-					mu.Lock()
-					localizations = append(localizations, entry)
-					mu.Unlock()
-				}
+				mu.Lock()
+				localizations = append(localizations, entry)
+				mu.Unlock()
 			}
 			return nil
 		})
 	}
-	if err := runReadinessTasks(ctx, tasks...); err != nil {
+	if err := runReadinessTasks(ctx, locTasks...); err != nil {
 		return nil, err
 	}
 

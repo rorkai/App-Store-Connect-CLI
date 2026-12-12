@@ -7,7 +7,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const readinessConcurrencyLimit = 4
+const readinessConcurrencyLimit = 8
 
 type readinessRequestGateKey struct{}
 
