@@ -202,16 +202,27 @@ func TestRunMediaUploadInputFailuresAreClassified(t *testing.T) {
 	}
 }
 
-func TestScreenshotUploadInvalidImageJSONHint(t *testing.T) {
+func TestScreenshotUploadInputJSONHint(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	path := filepath.Join(t.TempDir(), "private.png")
 	if err := os.WriteFile(path, []byte("invalid image"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	unsupported, nested := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(unsupported, "private.html"), []byte("html"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(nested, "en-US"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		file, device, kind, advice string
 	}{
+		{filepath.Join(t.TempDir(), "private.png"), "IPHONE_65", "file_not_found", "exists"},
+		{t.TempDir(), "IPHONE_65", "file_not_found", "empty"},
+		{unsupported, "IPHONE_65", "file_not_found", "extension"},
+		{nested, "IPHONE_65", "file_not_found", "subdirectories"},
 		{path, "IPHONE_65", "file_invalid_format", "PNG or JPEG"},
 		{writeCmdNotFoundTestPNG(t, t.TempDir(), "private.jpg"), "IPHONE_65", "file_invalid_format", "extension"},
 		{writeCmdNotFoundTestPNG(t, t.TempDir(), "private.png"), "IPAD_PRO_3GEN_129", "invalid_input", "asc screenshots sizes"},
@@ -229,7 +240,7 @@ func TestScreenshotUploadInvalidImageJSONHint(t *testing.T) {
 			t.Fatal(err)
 		}
 		hint := envelope.Error.Hint
-		if stdout != "" || envelope.Error.Type != tc.kind || !strings.Contains(hint, tc.advice) || !strings.Contains(hint, "asc screenshots validate") || strings.Contains(stderr, "private.") {
+		if stdout != "" || envelope.Error.Type != tc.kind || !strings.Contains(hint, tc.advice) || !strings.Contains(hint, "--path") || !strings.Contains(hint, "asc screenshots validate") || strings.Contains(stderr, "private.") || strings.Contains(stderr, tc.file) {
 			t.Fatalf("want %q, stdout = %q, stderr = %q", tc.advice, stdout, stderr)
 		}
 	}
