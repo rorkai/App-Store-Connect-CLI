@@ -327,7 +327,7 @@ func failedScreenshotSkipError(filePath string, screenshot asc.Resource[asc.AppS
 func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[asc.AppScreenshotAttributes], inspectCommand, inspectJSONCommand string, fileChecksum func(string) (string, error)) ([]string, []asc.AssetUploadResultItem, error) {
 	existingByChecksum := make(map[string][]asc.Resource[asc.AppScreenshotAttributes], len(screenshots))
 	for _, screenshot := range screenshots {
-		checksum := strings.TrimSpace(screenshot.Attributes.SourceFileChecksum)
+		checksum := strings.ToLower(strings.TrimSpace(screenshot.Attributes.SourceFileChecksum))
 		if checksum == "" {
 			continue
 		}
