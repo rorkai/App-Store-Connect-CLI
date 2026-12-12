@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -497,13 +498,17 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	base := []string{"--error-format=json", "screenshots", "upload", "--path", "./shots", "--device-type", "IPHONE_65"}
+	base := []string{"--error-format=json", "screenshots", "upload"}
 	for _, tc := range []struct {
 		name      string
 		args      []string
 		kind      string
 		wantHints []string
 	}{
+		{"missing device", []string{"--version-localization", "LOC_ID", "--path", "./shots"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"unsupported device", []string{"--version-localization", "LOC_ID", "--path", "./shots", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
+		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
 		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}},
 		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}},
 		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
@@ -517,6 +522,9 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			args := append(append([]string{}, base...), tc.args...)
+			if !slices.Contains(args, "--resume") && !slices.Contains(args, "--path") {
+				args = append(args, "--path", "./shots", "--device-type", "IPHONE_65")
+			}
 			if got := RunWithDeps(args, "test-version", d); got != ExitUsage {
 				t.Fatalf("exit = %d, want %d, stderr = %q", got, ExitUsage, stderr.String())
 			}
@@ -534,7 +542,7 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 					t.Fatalf("hint = %q, want it to contain %q", envelope.Error.Hint, want)
 				}
 			}
-			if strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
+			if stdout.Len() != 0 || strings.Contains(stderr.String(), "UNKNOWN_DEVICE") || strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
 				t.Fatalf("JSON error leaked invocation values: %q", stderr.String())
 			}
 		})
