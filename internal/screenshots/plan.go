@@ -269,7 +269,15 @@ func validatePlan(plan *Plan) error {
 			}
 			hasLabel := hasString(step.Label)
 			hasID := hasString(step.ID)
-			hasCoords := step.X != nil && step.Y != nil
+			hasCoords := step.X != nil || step.Y != nil
+			if (hasLabel && hasID) || (hasCoords && (hasLabel || hasID)) {
+				return newPlanValidationError(PlanErrUnexpectedField, idx, fmt.Sprintf("steps[%d] %s requires exactly one of label, id, or x+y coordinates", idx, action))
+			}
+			if hasCoords {
+				if err := validateGesturePoint(step, idx); err != nil {
+					return err
+				}
+			}
 			if !hasLabel && !hasID && !hasCoords {
 				return newPlanValidationError(
 					PlanErrTapMissingTarget,
