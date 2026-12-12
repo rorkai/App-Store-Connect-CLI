@@ -99,7 +99,8 @@ type reviewBatchResult struct {
 	Summary reviewBatchSummary        `json:"summary"`
 	Results []reviewBatchReviewResult `json:"results"`
 
-	refused error
+	refused  error
+	deadline error
 }
 
 type reviewBatchSummary struct {
@@ -225,7 +226,8 @@ Examples:
 				return err
 			}
 			if result.Summary.Failed > 0 {
-				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("reviews respond-batch: %d review(s) failed", result.Summary.Failed), result.refused))
+				cause := errors.Join(result.refused, result.deadline)
+				return shared.NewReportedError(shared.NewErrorWithCause(fmt.Errorf("reviews respond-batch: %d review(s) failed", result.Summary.Failed), cause))
 			}
 			return nil
 		},
@@ -742,6 +744,9 @@ func executeReviewsRespondBatch(ctx context.Context, client *asc.Client, appID s
 		created, err := client.CreateCustomerReviewResponse(ctx, target.ReviewID, target.Response)
 		if err != nil {
 			result.refused = shared.KeepReadOnlyRefusal(result.refused, err)
+			if errors.Is(err, context.DeadlineExceeded) {
+				result.deadline = context.DeadlineExceeded
+			}
 			result.append(reviewBatchReviewResult{
 				ReviewID:           target.ReviewID,
 				Status:             reviewBatchStatusFailed,

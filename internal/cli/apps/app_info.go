@@ -150,9 +150,8 @@ Examples:
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())
 			}
-			if strings.TrimSpace(*version) != "" && len(platforms) != 1 {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --platform is required with --version")
-				return shared.MissingRequiredUsageError("--platform")
+			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
+				return err
 			}
 
 			if appInfoMode {
@@ -304,6 +303,17 @@ Examples:
 	}
 }
 
+func validateAppInfoVersionPlatform(d *shared.Deps, version string, platforms []string) error {
+	if strings.TrimSpace(version) == "" || len(platforms) == 1 {
+		return nil
+	}
+	fmt.Fprintln(d.IO.ErrOut, "Error: --platform is required with --version")
+	return shared.WithJSONRecoveryHint(
+		shared.MissingRequiredUsageError("--platform"),
+		"Pass exactly one --platform with --version, for example --platform IOS.",
+	)
+}
+
 func appStoreVersionLocalizationCursorID(nextValue string) (string, error) {
 	parsed, err := url.Parse(nextValue)
 	if err != nil || (parsed.Scheme == "" && !strings.HasPrefix(parsed.Path, "/")) {
@@ -380,9 +390,8 @@ Examples:
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
 				return d.UsageError(err.Error())
 			}
-			if strings.TrimSpace(*version) != "" && len(platforms) != 1 {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --platform is required with --version")
-				return shared.MissingRequiredUsageError("--platform")
+			if err := validateAppInfoVersionPlatform(d, *version, platforms); err != nil {
+				return err
 			}
 
 			localeValue := strings.TrimSpace(*locale)

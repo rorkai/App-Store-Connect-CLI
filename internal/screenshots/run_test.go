@@ -124,6 +124,16 @@ exit 1
 	}
 }
 
+func TestRunExternalOutputReturnsContextOnCanceledWrapper(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := runExternalOutput(ctx, "sh", "-c", "sleep 1 & wait")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline, got %v", err)
+	}
+}
+
 func TestRunExternalOutput_IncludesStderrOnFailure(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	binDir := t.TempDir()
@@ -595,6 +605,12 @@ func TestRunPlanAppliesAndClearsStatusBarPreset(t *testing.T) {
 				"type hello --udid BOOTED-1",
 				"settings status-bar clear --udid BOOTED-1",
 			},
+		},
+		{
+			name:      "partial preset and cleanup failures are both reported",
+			statusBar: "screenshot", steps: appSteps, failOn: "settings",
+			wantErr: "apply status bar preset", alsoErr: "clear status bar overrides",
+			wantCalls: []string{"settings status-bar preset screenshot --udid BOOTED-1", "settings status-bar clear --udid BOOTED-1"},
 		},
 		{
 			name:      "unknown preset fails validation before anything runs",

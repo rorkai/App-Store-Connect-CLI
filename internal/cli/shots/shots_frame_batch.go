@@ -137,13 +137,15 @@ func runFrameBatch(ctx context.Context, opts frameBatchOptions) error {
 		// its own render timeout.
 		lockCtx, cancelLock := d.Timeout(ctx)
 		defer cancelLock()
+		opts.settings.renderer = screenshots.FrameRendererVersion(lockCtx)
 		err = screenshots.WithFrameResumeLock(lockCtx, root, func() error {
 			state, loadErr := screenshots.LoadFrameResumeState(root, screenshots.FrameResumeStateRel)
 			if loadErr != nil {
 				return fmt.Errorf("screenshots frame: read resume state: %w", loadErr)
 			}
-			render(&frameResumeStore{state: &state, root: root})
-			return nil
+			store := &frameResumeStore{state: &state, root: root, inputRoot: &inputRoot}
+			render(store)
+			return store.flush()
 		})
 		if err != nil {
 			return err

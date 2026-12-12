@@ -527,6 +527,23 @@ screenshots:
 	}
 }
 
+func TestFrameKeepsExistingOutputOnInvalidRender(t *testing.T) {
+	input, output, fixture := filepath.Join(t.TempDir(), "raw.png"), filepath.Join(t.TempDir(), "out.png"), filepath.Join(t.TempDir(), "invalid.png")
+	writeFrameTestPNG(t, input, makeFrameTestImage(200, 300))
+	for path, data := range map[string]string{output: "original", fixture: "invalid"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	installFrameTestMockKou(t, fixture, "")
+	if _, err := Frame(t.Context(), FrameRequest{InputPath: input, OutputPath: output, Device: "iphone-air"}); err == nil {
+		t.Fatal("accepted invalid render")
+	}
+	if got, err := os.ReadFile(output); err != nil || string(got) != "original" {
+		t.Fatalf("output changed: %q %v", got, err)
+	}
+}
+
 func TestFrame_InputModeCleansTemporaryKoubouDirectory(t *testing.T) {
 	// Isolate TempDir for this test process so concurrent package tests can't
 	// create matching asc-shots-kou-* directories and cause false positives.
@@ -879,6 +896,17 @@ func listFrameTempWorkDirs(t *testing.T) []string {
 		dirs = append(dirs, match)
 	}
 	return dirs
+}
+
+func TestExtractJSONArrayWithLogs(t *testing.T) {
+	t.Parallel()
+	for _, array := range []string{`[{"success":true,"path":"out[1].png"}]`, `[
+ {"success":true}
+ ]`, "[ ]"} {
+		if got := string(extractJSONArray([]byte("[info] starting\n" + array + "\n[done]"))); got != array {
+			t.Errorf("got %q, want %q", got, array)
+		}
+	}
 }
 
 func TestRunKoubouGenerate_ParsesJSONFromStdoutWhenStderrHasWarnings(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 
 func TestXcodeCloudWorkflowUpdatePreservesSparsePatch(t *testing.T) {
 	for _, fields := range []string{
-		`"attributes":{"isEnabled":false,"tagStartCondition":null,"actions":[{"actionType":"FUTURE","extra":true}]}`,
-		`"relationships":{"macOsVersion":{"data":{"type":"ciMacOsVersions","id":"mac-1"}}}`,
+		`"attributes":{"futureOptions":["example"],"isEnabled":false,"tagStartCondition":null,"actions":[{"actionType":"FUTURE","extra":true}]}`,
+		`"relationships":{"futureTargets":{"data":[{"type":"futureTargets","id":"target-1"}]},"macOsVersion":{"data":{"type":"ciMacOsVersions","id":"mac-1"}}}`,
 	} {
 		body := `{"data":{"type":"ciWorkflows","id":"wf-1",` + fields + `}}`
 		path := writeWorkflowJSON(t, t.TempDir(), body)

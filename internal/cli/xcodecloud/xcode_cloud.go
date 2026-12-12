@@ -219,7 +219,7 @@ Examples:
 							return fmt.Errorf("xcode-cloud run: failed to get workflow repository: %w", err)
 						}
 
-						gitRef, err = client.ResolveGitReferenceByName(proofCtx, repo.ID, strings.TrimSpace(*branch))
+						gitRef, err = client.ResolveGitReferenceByName(proofCtx, repo.Data.ID, strings.TrimSpace(*branch))
 						if err != nil {
 							return classifyXcodeCloudLookupError(fmt.Errorf("xcode-cloud run: %w", err))
 						}
@@ -301,7 +301,7 @@ Examples:
 				if !dispatched || triggerRejected(err) {
 					err = fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
 					if dispatched {
-						return triggerConflictRecovery(err, resolvedWorkflowID, relationships)
+						return triggerConflictRecovery(err, req.Data, hasWorkflowName, hasBranch)
 					}
 					return err
 				}
@@ -428,7 +428,7 @@ func adviseXcodeCloudStart(d *shared.Deps, workflow *asc.CiWorkflowResource, ref
 	if workflow == nil {
 		return
 	}
-	if workflow.Deactivated {
+	if workflow.IsDeactivated() {
 		fmt.Fprintln(d.IO.ErrOut, "Note: The workflow is deactivated. Xcode Cloud can still allow manual builds.")
 	}
 	if ref == nil || ref.Attributes.Name == "" {

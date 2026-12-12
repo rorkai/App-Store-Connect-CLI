@@ -416,6 +416,15 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			timeoutCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
+			if inputSet {
+				if outputInfo, statErr := os.Stat(outPath); statErr == nil {
+					inputInfo, inputErr := os.Stat(absInput)
+					if inputErr == nil && os.SameFile(inputInfo, outputInfo) {
+						return shared.NewValidationError(fmt.Errorf("frame output must differ from input"))
+					}
+				}
+			}
+
 			request := screenshots.FrameRequest{
 				InputPath:  absInput,
 				OutputPath: outPath,
@@ -428,6 +437,7 @@ framed screenshots whenever the YAML config or referenced raw assets change.`,
 			}
 
 			if *resume && inputSet {
+				settings.renderer = screenshots.FrameRendererVersion(timeoutCtx)
 				root, err := frameResumeRoot(d)
 				if err != nil {
 					return err
@@ -490,6 +500,7 @@ func classifyFrameError(err error) error {
 // frameRenderSettings are the render inputs shared by every framed file in
 // one invocation. Per-file overlays are resolved by canvasFor.
 type frameRenderSettings struct {
+	renderer        string
 	deps            *shared.Deps
 	device          screenshots.FrameDevice
 	frameColor      string
@@ -606,9 +617,11 @@ func userPath(d *shared.Deps, path string) string {
 // holds the cross-process resume lock; mu serializes the renders of one
 // --parallel-workers batch that read, record, and save it.
 type frameResumeStore struct {
-	mu    sync.Mutex
-	state *screenshots.FrameResumeState
-	root  rootfs.Root
+	mu        sync.Mutex
+	state     *screenshots.FrameResumeState
+	root      rootfs.Root
+	inputRoot *rootfs.Root
+	pending   int
 }
 
 // lookup returns the stored entry for outputPath as a one-entry state, so the
@@ -623,11 +636,22 @@ func (store *frameResumeStore) lookup(outputPath string) screenshots.FrameResume
 	return lookup
 }
 
-// record stores a completed render and saves the whole state.
 func (store *frameResumeStore) record(outputPath string, entry screenshots.FrameResumeEntry) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.state.Files[outputPath] = entry
+	store.pending++
+	if store.inputRoot != nil && store.pending < 8 && len(store.state.Files) > 1 {
+		return nil
+	}
+	return store.flush()
+}
+
+func (store *frameResumeStore) flush() error {
+	if store.pending == 0 {
+		return nil
+	}
+	store.pending = 0
 	return screenshots.SaveFrameResumeState(store.root, screenshots.FrameResumeStateRel, *store.state)
 }
 
@@ -637,6 +661,24 @@ func (store *frameResumeStore) record(outputPath string, entry screenshots.Frame
 // render. A non-nil outputRoot is the retained --output-dir the image is
 // published into.
 func frameSnapshot(ctx context.Context, open frameInputOpener, request screenshots.FrameRequest, settings frameRenderSettings, store *frameResumeStore, outputRoot *rootfs.Root) (*screenshots.FrameResult, error) {
+	if store != nil {
+		state := store.lookup(request.OutputPath)
+		if _, ok := state.Files[request.OutputPath]; ok {
+			var digest string
+			var err error
+			if store.inputRoot != nil {
+				digest, err = screenshots.HashFrameInput(ctx, *store.inputRoot, filepath.Base(request.InputPath))
+			} else {
+				digest, err = screenshots.HashFile(ctx, request.InputPath)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("hash input: %w", err)
+			}
+			if result, ok := screenshots.ResumeEntry(ctx, state, request.OutputPath, frameResumeFingerprint(digest, settings, request.Canvas)); ok {
+				return &result, nil
+			}
+		}
+	}
 	snapshot, err := open(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot input: %w", err)
@@ -649,13 +691,6 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 			return nil, primary
 		}
 		return result, nil
-	}
-	fingerprint := ""
-	if store != nil {
-		fingerprint = frameResumeFingerprint(snapshot.SourceHash(), settings, request.Canvas)
-		if result, ok := screenshots.ResumeEntry(ctx, store.lookup(request.OutputPath), request.OutputPath, fingerprint); ok {
-			return finish(&result, nil)
-		}
 	}
 	warnFrameAspectMismatch(settings.deps, request.InputPath, snapshot.Path(), settings.device)
 	request.InputPath = snapshot.Path()
@@ -674,7 +709,7 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 	stored := *result
 	stored.Skipped = false
 	entry := screenshots.FrameResumeEntry{
-		Fingerprint: fingerprint,
+		Fingerprint: frameResumeFingerprint(snapshot.SourceHash(), settings, request.Canvas),
 		OutputHash:  result.OutputHash,
 		Result:      stored,
 	}
@@ -686,6 +721,7 @@ func frameSnapshot(ctx context.Context, open frameInputOpener, request screensho
 
 func frameResumeFingerprint(sourceHash string, settings frameRenderSettings, canvas *screenshots.CanvasOptions) string {
 	fp := screenshots.FrameResumeFingerprint{
+		Renderer:    settings.renderer,
 		SourceHash:  sourceHash,
 		Device:      string(settings.device),
 		OverlayHash: settings.overlayHash,

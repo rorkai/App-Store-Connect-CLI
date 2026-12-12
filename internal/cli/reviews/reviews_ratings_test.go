@@ -285,7 +285,7 @@ func TestResolveRatingsAppIDHidesBundleLookupFailureDetails(t *testing.T) {
 	}
 }
 
-func TestExecuteRatingsRetainsPublicHTTPStatusWithoutChangingErrors(t *testing.T) {
+func TestExecuteRatingsRetainsPublicHTTPStatus(t *testing.T) {
 	// The public client retries 503 replies; this test asserts the terminal
 	// failure, so keep it on the single-attempt path.
 	t.Setenv("ASC_MAX_RETRIES", "0")
@@ -305,7 +305,7 @@ func TestExecuteRatingsRetainsPublicHTTPStatusWithoutChangingErrors(t *testing.T
 			name:      "all storefronts",
 			app:       "123",
 			all:       true,
-			wantError: "reviews ratings: app not found in any country: 123",
+			wantError: "reviews ratings: could not determine storefront availability for app 123: lookup request returned status 503",
 		},
 	}
 

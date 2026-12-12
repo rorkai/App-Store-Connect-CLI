@@ -55,22 +55,33 @@ type ScmRepositoryAttributes struct {
 
 // ScmRepositoryRelationships describes relationships for an SCM repository.
 type ScmRepositoryRelationships struct {
-	ScmProvider   *Relationship `json:"scmProvider,omitempty"`
-	DefaultBranch *Relationship `json:"defaultBranch,omitempty"`
+	GitReferences *CiRelationshipLinksOnly `json:"gitReferences,omitempty"`
+	PullRequests  *CiRelationshipLinksOnly `json:"pullRequests,omitempty"`
+	ScmProvider   *Relationship            `json:"scmProvider,omitempty"`
+	DefaultBranch *Relationship            `json:"defaultBranch,omitempty"`
 }
 
 // ScmRepositoryResource represents an SCM repository resource.
 type ScmRepositoryResource struct {
+	Links         json.RawMessage             `json:"links,omitempty"`
 	Type          ResourceType                `json:"type"`
 	ID            string                      `json:"id"`
 	Attributes    ScmRepositoryAttributes     `json:"attributes"`
 	Relationships *ScmRepositoryRelationships `json:"relationships,omitempty"`
 }
 
+// ScmRepositoryResponse is the response from a single SCM repository lookup.
+type ScmRepositoryResponse struct {
+	Data     ScmRepositoryResource `json:"data"`
+	Links    Links                 `json:"links"`
+	Included json.RawMessage       `json:"included,omitempty"`
+}
+
 // ScmRepositoriesResponse is the response from SCM repositories endpoints.
 type ScmRepositoriesResponse struct {
-	Data  []ScmRepositoryResource `json:"data"`
-	Links Links                   `json:"links"`
+	Data     []ScmRepositoryResource `json:"data"`
+	Links    Links                   `json:"links"`
+	Included json.RawMessage         `json:"included,omitempty"`
 }
 
 // GetLinks returns the links field for pagination.
@@ -154,21 +165,8 @@ type ScmPullRequestResponse struct {
 }
 
 // GetScmRepository retrieves an SCM repository by ID.
-func (c *Client) GetScmRepository(ctx context.Context, repositoryID string) (*ScmRepositoryResource, error) {
-	path := fmt.Sprintf("/v1/scmRepositories/%s", strings.TrimSpace(repositoryID))
-	data, err := c.do(ctx, "GET", path, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var response struct {
-		Data ScmRepositoryResource `json:"data"`
-	}
-	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
-	}
-
-	return &response.Data, nil
+func (c *Client) GetScmRepository(ctx context.Context, repositoryID string) (*ScmRepositoryResponse, error) {
+	return getJSON[ScmRepositoryResponse](ctx, c, readRequest{Path: fmt.Sprintf("/v1/scmRepositories/%s", strings.TrimSpace(repositoryID))})
 }
 
 // ResolveGitReferenceByName finds a git reference (branch or tag) by name.

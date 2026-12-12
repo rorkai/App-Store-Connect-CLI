@@ -998,7 +998,7 @@ func TestCommandGroupInputValidationReturnsUsageExitCode(t *testing.T) {
 			name:    "reviews summarizations invalid fields",
 			args:    []string{"reviews", "summarizations", "--app", "123456789", "--fields", "bad"},
 			deps:    true,
-			wantErr: "reviews summarizations: --fields must be one of: createdDate, locale, platform, text",
+			wantErr: "--fields must be a comma-separated list of: createdDate,locale,platform,text,territory",
 		},
 		{
 			name:    "versions create invalid platform",
