@@ -157,7 +157,11 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 
 		if err := runStep(ctx, action, step, plan.App.BundleID, plan.App.LaunchArguments, terminateRunningProcess, udid, absOutputDir, rootedOutput); err != nil {
 			if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-				err = exitErr
+				tool := "axe"
+				if action == ActionLaunch {
+					tool = "xcrun"
+				}
+				err = fmt.Errorf("%s: %w", tool, exitErr)
 			}
 			stepResult.Status = "error"
 			stepResult.Error = err.Error()
