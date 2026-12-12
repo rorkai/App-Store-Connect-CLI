@@ -344,6 +344,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		return asc.AppScreenshotUploadResult{}, screenshotDestructiveRecoveryError(true)
 	}
 	var deleted []asc.AssetUploadResultItem
+	removalFailure := asc.AssetUploadFailureItem{FailedPhase: "inventory"}
 	finish := func(cause error) (asc.AppScreenshotUploadResult, error) {
 		items := append(append([]asc.AssetUploadResultItem{}, kept...), progress.Results...)
 		result := buildAppScreenshotUploadResult(cfg.LocalizationID, set, false, append(items, deleted...))
@@ -353,7 +354,8 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 		result.Pending = len(progress.PendingFiles)
 		if len(plan.Remove) > 0 {
-			result.Failures = append(result.Failures, asc.AssetUploadFailureItem{FileName: plan.Remove[0].FileName, FailedPhase: "delete", Error: cause.Error()})
+			removalFailure.Error = cause.Error()
+			result.Failures = append(result.Failures, removalFailure)
 		} else {
 			appendScreenshotUploadFailure(&result, progress, cause)
 		}
@@ -380,6 +382,8 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 	for len(plan.Remove) > 0 {
 		item := plan.Remove[0]
 		if err := cfg.Client.DeleteAppScreenshot(uploadCtx, item.AssetID); err != nil {
+			removalFailure.FailedPhase = "delete"
+			removalFailure.FileName = item.FileName
 			return finish(err)
 		}
 		deleted = append(deleted, asc.AssetUploadResultItem{AssetID: item.AssetID, FileName: item.FileName, State: "deleted"})
