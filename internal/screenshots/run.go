@@ -181,6 +181,9 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 		stepResult.DurationMS = time.Since(start).Milliseconds()
 		result.Steps = append(result.Steps, stepResult)
 
+		if action == ActionScreenshot && i == len(plan.Steps)-1 {
+			break
+		}
 		if plan.Defaults.PostActionDelayMS > 0 && action != ActionWait && action != ActionWaitFor {
 			delay := time.Duration(plan.Defaults.PostActionDelayMS) * time.Millisecond
 			if err := waitContext(ctx, delay); err != nil {
