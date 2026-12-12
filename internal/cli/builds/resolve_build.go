@@ -111,14 +111,20 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 
 	if buildID != "" && hasExplicitAppSelectors {
 		return shared.WithDiagnostic(
-			d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired"),
+			shared.WithJSONRecoveryHint(
+				d.UsageError("--build-id cannot be combined with --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired; pass --build-id alone, or omit --build-id to select a build with --app"),
+				"Pass --build-id BUILD_ID without --app, --latest, --build-number, --version, --platform, --processing-state, --exclude-expired, or --not-expired, or omit --build-id to select a build with --app.",
+			),
 			shared.DiagnosticConflictingInput,
 			"--build-id",
 		)
 	}
 	if opts.Latest && buildNumber != "" {
 		return shared.WithDiagnostic(
-			d.UsageError("--latest and --build-number are mutually exclusive"),
+			shared.WithJSONRecoveryHint(
+				d.UsageError("--latest and --build-number are mutually exclusive"),
+				"Pass --latest for the newest build, or --build-number BUILD_NUMBER --platform PLATFORM for a specific build, not both.",
+			),
 			shared.DiagnosticConflictingInput,
 			"--build-number",
 		)
@@ -136,17 +142,16 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if len(opts.ProcessingStateValues) > 0 && !opts.Latest {
 		return shared.WithDiagnostic(
-			d.UsageError("--processing-state requires --latest"),
+			shared.WithJSONRecoveryHint(
+				d.UsageError("--processing-state requires --latest"),
+				"Pass --latest with --processing-state (for example --app APP_ID --latest --processing-state PROCESSING,VALID), or omit --processing-state.",
+			),
 			shared.DiagnosticConflictingInput,
 			"--processing-state",
 		)
 	}
 	if opts.ExcludeExpired && !opts.Latest {
-		return shared.WithDiagnostic(
-			d.UsageError("--exclude-expired and --not-expired require --latest"),
-			shared.DiagnosticConflictingInput,
-			"--exclude-expired",
-		)
+		return excludeExpiredRequiresLatestError(d)
 	}
 	if !opts.Latest && buildNumber == "" {
 		return shared.WithDiagnostic(

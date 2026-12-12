@@ -106,7 +106,7 @@ Examples:
 			appValue := strings.TrimSpace(appSelector.Value)
 
 			if appInfoValue != "" && versionValue != "" {
-				return shared.WithDiagnostic(d.UsageError("only one of --app-info-id or --version-id is allowed"), shared.DiagnosticConflictingInput, "--version-id")
+				return conflictingAppInfoVersionError(d)
 			}
 			if appInfoValue == "" && versionValue == "" && appValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
@@ -273,7 +273,7 @@ Examples:
 
 			if idValue == "" {
 				if appInfoValue != "" && versionValue != "" {
-					return shared.WithDiagnostic(d.UsageError("only one of --app-info-id or --version-id is allowed"), shared.DiagnosticConflictingInput, "--version-id")
+					return conflictingAppInfoVersionError(d)
 				}
 				if appInfoValue == "" && versionValue == "" && appValue == "" {
 					fmt.Fprintln(d.IO.ErrOut, "Error: --id or --app is required (or set ASC_APP_ID)")
@@ -507,6 +507,17 @@ func fetchAgeRatingDeclaration(ctx context.Context, d *shared.Deps, client *asc.
 	}
 }
 
+func conflictingAppInfoVersionError(d *shared.Deps) error {
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.UsageError("only one of --app-info-id or --version-id is allowed"),
+			"Pass only --app-info-id APP_INFO_ID or --version-id VERSION_ID, not both.",
+		),
+		shared.DiagnosticConflictingInput,
+		"--version-id",
+	)
+}
+
 // While a new version is being prepared, an app has a live and an editable app
 // info; like Deps.ResolveAppInfoIDWithFlag, select the editable one. Unlike it,
 // read every page.
@@ -531,7 +542,14 @@ func resolveAppInfoIDForApp(ctx context.Context, d *shared.Deps, client *asc.Cli
 		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (PREPARE_FOR_SUBMISSION).\n", appID, editableID)
 		return editableID, nil
 	}
-	return "", shared.WithDiagnostic(d.AmbiguousUsageError(shared.AmbiguousAppInfoError(appID, "--app-info-id", current)), shared.DiagnosticConflictingInput, "--app-info-id")
+	return "", shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.AmbiguousUsageError(shared.AmbiguousAppInfoError(appID, "--app-info-id", current)),
+			"Inspect candidates with asc apps info list --app APP_ID --output json, then pass one ID with --app-info-id APP_INFO_ID (or --version-id VERSION_ID).",
+		),
+		shared.DiagnosticConflictingInput,
+		"--app-info-id",
+	)
 }
 
 func resolveAgeRatingDeclarationID(ctx context.Context, d *shared.Deps, client *asc.Client, appID, appInfoID, versionID string) (string, error) {

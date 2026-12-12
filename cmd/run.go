@@ -1144,6 +1144,15 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Filter reviews by App Store territory, for example --territory USA."
 	case commandName == "asc review submit" && flagName == "submission":
 		return "asc review submit creates and submits a version review in one step (--app, --version, --build-id). To submit an existing review submission by ID, run asc review submissions-submit --id SUBMISSION_ID --confirm."
+	case (commandName == "asc review submissions-get" ||
+		commandName == "asc review submissions-update" ||
+		commandName == "asc review submissions-items-ids") &&
+		(flagName == "submission" || flagName == "submission-id" || flagName == "review-submission-id"):
+		return "Pass --id SUBMISSION_ID. Find submission IDs with asc review submissions list --app APP_ID --output json."
+	case (commandName == "asc review submissions-cancel" ||
+		commandName == "asc review submissions-submit") &&
+		(flagName == "submission" || flagName == "submission-id" || flagName == "review-submission-id"):
+		return "Pass --id SUBMISSION_ID --confirm. Find submission IDs with asc review submissions list --app APP_ID --output json."
 	case commandName == "asc review attachments-upload" && flagName == "version-id":
 		return "Pass --review-detail REVIEW_DETAIL_ID. To find it for an App Store version, run asc review details-get --version-id VERSION_ID."
 	case commandName == "asc subscriptions versions list" && flagName == "subscription-group-id":

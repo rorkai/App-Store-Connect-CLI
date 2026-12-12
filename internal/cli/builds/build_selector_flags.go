@@ -88,14 +88,21 @@ func (s buildSelectorFlags) validate() error {
 	return validateResolveBuildOptions(s.d, s.resolveOptions())
 }
 
+func excludeExpiredRequiresLatestError(d *shared.Deps) error {
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.UsageError("--exclude-expired and --not-expired require --latest"),
+			"Pass --latest with --exclude-expired or --not-expired (for example --app APP_ID --latest --exclude-expired), or omit them.",
+		),
+		shared.DiagnosticConflictingInput,
+		"--exclude-expired",
+	)
+}
+
 func (s buildSelectorFlags) validateNextPageSelectorFlags() error {
 	opts := s.resolveOptions()
 	if opts.ExcludeExpired && !opts.Latest {
-		return shared.WithDiagnostic(
-			s.d.UsageError("--exclude-expired and --not-expired require --latest"),
-			shared.DiagnosticConflictingInput,
-			"--exclude-expired",
-		)
+		return excludeExpiredRequiresLatestError(s.d)
 	}
 	return nil
 }

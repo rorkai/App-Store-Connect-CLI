@@ -44,11 +44,39 @@ func TestAgeRatingValidationErrors(t *testing.T) {
 		if err := cmd.FlagSet.Parse([]string{"--app-info-id", "A", "--version-id", "V"}); err != nil {
 			t.Fatalf("parse error: %v", err)
 		}
-		if err := cmd.Exec(context.Background(), nil); !errors.Is(err, flag.ErrHelp) {
+		err := cmd.Exec(context.Background(), nil)
+		if !errors.Is(err, flag.ErrHelp) {
 			t.Fatalf("expected ErrHelp, got %v", err)
 		}
 		if got, want := stderr.String(), "Error: only one of --app-info-id or --version-id is allowed\n"; got != want {
 			t.Fatalf("stderr = %q, want %q", got, want)
+		}
+		if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticConflictingInput || diag.Parameter != "--version-id" {
+			t.Fatalf("diagnostic = %+v (ok=%v), want conflicting_input on --version-id", diag, ok)
+		}
+		if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--app-info-id APP_INFO_ID") || !strings.Contains(hint, "--version-id VERSION_ID") {
+			t.Fatalf("JSONRecoveryHint = %q, want --app-info-id/--version-id recovery", hint)
+		}
+		if stdout.Len() != 0 {
+			t.Fatalf("stdout = %q, want empty", stdout.String())
+		}
+	})
+
+	t.Run("edit conflicting app-info and version", func(t *testing.T) {
+		d, stdout, stderr := newTestDeps()
+		cmd := newAgeRatingEditCommand(d)
+		if err := cmd.FlagSet.Parse([]string{"--app-info-id", "A", "--version-id", "V", "--gambling", "false"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		err := cmd.Exec(context.Background(), nil)
+		if !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("expected ErrHelp, got %v", err)
+		}
+		if got, want := stderr.String(), "Error: only one of --app-info-id or --version-id is allowed\n"; got != want {
+			t.Fatalf("stderr = %q, want %q", got, want)
+		}
+		if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--app-info-id APP_INFO_ID") || !strings.Contains(hint, "--version-id VERSION_ID") {
+			t.Fatalf("JSONRecoveryHint = %q, want --app-info-id/--version-id recovery", hint)
 		}
 		if stdout.Len() != 0 {
 			t.Fatalf("stdout = %q, want empty", stdout.String())

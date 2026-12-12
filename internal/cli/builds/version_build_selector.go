@@ -71,7 +71,10 @@ func (s *VersionBuildSelector) Validate() error {
 			parameter = "--latest"
 		}
 		return shared.WithDiagnostic(
-			s.d.UsageError("--build-id, --build-number, and --latest are mutually exclusive"),
+			shared.WithJSONRecoveryHint(
+				s.d.UsageError("--build-id, --build-number, and --latest are mutually exclusive"),
+				"Pass only one of --build-id BUILD_ID, --build-number BUILD_NUMBER, or --latest.",
+			),
 			shared.DiagnosticConflictingInput,
 			parameter,
 		)

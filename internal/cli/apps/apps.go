@@ -181,22 +181,22 @@ Examples:
 			include := fs.String("include", "", "Include related resources: "+strings.Join(appViewIncludeValues, ", "))
 			return func() (err error) {
 				if requestedIncludes, err = shared.NormalizeSelection(*include, appViewIncludeValues, "--include"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--include", appViewIncludeValues)
 				}
 				if fieldValues, err = normalizeSparseField(fs, *fields, appAttributeFields, "--fields"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--fields", appAttributeFields)
 				}
 				if appInfoFieldValues, err = normalizeSparseField(fs, *appInfoFields, shared.AppInfoSparseFields, "--app-info-fields"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--app-info-fields", shared.AppInfoSparseFields)
 				}
 				if iapFieldValues, err = normalizeSparseField(fs, *iapFields, shared.AppInAppPurchaseSparseFields, "--iap-fields"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--iap-fields", shared.AppInAppPurchaseSparseFields)
 				}
 				if groupFieldValues, err = normalizeSparseField(fs, *subscriptionGroupFields, shared.SubscriptionGroupSparseFields, "--subscription-group-fields"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--subscription-group-fields", shared.SubscriptionGroupSparseFields)
 				}
 				if retentionMessageFieldValues, err = normalizeSparseField(fs, *retentionMessageFields, shared.RetentionMessageSparseFields, "--retention-message-fields"); err != nil {
-					return d.UsageError(err.Error())
+					return appsSelectionUsageError(d, err, "--retention-message-fields", shared.RetentionMessageSparseFields)
 				}
 
 				d.WarnDeprecatedAppInfoFields(appInfoFieldValues, "")
@@ -407,19 +407,19 @@ func appsList(d *shared.Deps, ctx context.Context, fs *flag.FlagSet, command str
 	}
 	appInfoFieldValues, err := normalizeSparseField(fs, appInfoFields, shared.AppInfoSparseFields, "--app-info-fields")
 	if err != nil {
-		return d.UsageError(err.Error())
+		return appsSelectionUsageError(d, err, "--app-info-fields", shared.AppInfoSparseFields)
 	}
 	iapFieldValues, err := normalizeSparseField(fs, iapFields, shared.AppInAppPurchaseSparseFields, "--iap-fields")
 	if err != nil {
-		return d.UsageError(err.Error())
+		return appsSelectionUsageError(d, err, "--iap-fields", shared.AppInAppPurchaseSparseFields)
 	}
 	groupFieldValues, err := normalizeSparseField(fs, subscriptionGroupFields, shared.SubscriptionGroupSparseFields, "--subscription-group-fields")
 	if err != nil {
-		return d.UsageError(err.Error())
+		return appsSelectionUsageError(d, err, "--subscription-group-fields", shared.SubscriptionGroupSparseFields)
 	}
 	retentionMessageFieldValues, err := normalizeSparseField(fs, retentionMessageFields, shared.RetentionMessageSparseFields, "--retention-message-fields")
 	if err != nil {
-		return d.UsageError(err.Error())
+		return appsSelectionUsageError(d, err, "--retention-message-fields", shared.RetentionMessageSparseFields)
 	}
 
 	d.WarnDeprecatedAppInfoFields(appInfoFieldValues, next)
@@ -516,10 +516,26 @@ func validateAccessibilityURL(value string) (string, error) {
 	return value, nil
 }
 
-// These attributes are supported by GET /v1/apps/{id} and decoded by AppAttributes.
+func appsSelectionUsageError(d *shared.Deps, err error, flagName string, allowed []string) error {
+	allowedList := strings.Join(allowed, ", ")
+	message := err.Error()
+	if !strings.Contains(message, "must be one of:") {
+		message = fmt.Sprintf("%s; pass a comma-separated list from: %s", message, allowedList)
+	}
+	return shared.WithDiagnostic(
+		shared.WithJSONRecoveryHint(
+			d.UsageError(message),
+			fmt.Sprintf("Pass a comma-separated %s list from: %s.", flagName, allowedList),
+		),
+		shared.DiagnosticInvalidInput,
+		flagName,
+	)
+}
+
+// These attributes are supported by GET /v1/apps/{id} and preserved by AppAttributes.
 var appAttributeFields = []string{
-	"name", "bundleId", "sku", "primaryLocale", "contentRightsDeclaration", "groupPurchaseInvitationMode", "accessibilityUrl",
-	"subscriptionStatusUrl", "subscriptionStatusUrlVersion", "subscriptionStatusUrlForSandbox", "subscriptionStatusUrlVersionForSandbox",
+	"name", "bundleId", "sku", "primaryLocale", "isOrEverWasMadeForKids", "contentRightsDeclaration", "groupPurchaseInvitationMode", "accessibilityUrl",
+	"streamlinedPurchasingEnabled", "subscriptionStatusUrl", "subscriptionStatusUrlVersion", "subscriptionStatusUrlForSandbox", "subscriptionStatusUrlVersionForSandbox",
 }
 
 // appViewIncludeValues are the include values GET /v1/apps/{id} accepts. The
