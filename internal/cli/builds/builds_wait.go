@@ -104,7 +104,7 @@ Examples:
 					return d.UsageError("--latest or --build-number is required when using --app")
 				}
 				if buildNumberValue != "" && platformValue == "" {
-					return d.UsageError(buildNumberRequiresPlatformMessage)
+					return missingBuildNumberPlatform(d)
 				}
 			}
 

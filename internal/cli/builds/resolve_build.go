@@ -27,6 +27,10 @@ type ResolveBuildOptions struct {
 
 const buildNumberRequiresPlatformMessage = "--platform is required with --build-number (IOS, MAC_OS, TV_OS, VISION_OS)"
 
+func missingBuildNumberPlatform(d *shared.Deps) error {
+	return shared.WithJSONRecoveryHint(d.UsageError(buildNumberRequiresPlatformMessage), buildNumberRequiresPlatformMessage)
+}
+
 // resolveBuildSelectionMaxPages bounds build-number scans when the provider
 // keeps returning unique continuation links without making progress.
 const resolveBuildSelectionMaxPages = 1000
@@ -153,7 +157,7 @@ func validateResolveBuildOptions(d *shared.Deps, opts ResolveBuildOptions) error
 	}
 	if buildNumber != "" && platform == "" {
 		return shared.WithDiagnostic(
-			d.UsageError(buildNumberRequiresPlatformMessage),
+			missingBuildNumberPlatform(d),
 			shared.DiagnosticRequiredInputMissing,
 			"--platform",
 		)
@@ -186,7 +190,7 @@ func resolveBuildByNumberSelection(
 	version := strings.TrimSpace(opts.Version)
 	platform := strings.TrimSpace(opts.Platform)
 	if platform == "" {
-		return nil, d.UsageError(buildNumberRequiresPlatformMessage)
+		return nil, missingBuildNumberPlatform(d)
 	}
 	platform, err := shared.NormalizeAppStoreVersionPlatform(platform)
 	if err != nil {
