@@ -675,6 +675,9 @@ func readBody(d *shared.Deps, spec appleads.EndpointSpec, flags endpointFlagValu
 	}
 	fileValue := value(flags.file)
 	if fileValue == "" {
+		if spec.Name == "platform-query-assets" {
+			return json.RawMessage(`{}`), nil
+		}
 		if spec.BodyOptional && !spec.CLIRequiresBody {
 			return nil, nil
 		}
