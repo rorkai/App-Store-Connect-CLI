@@ -590,13 +590,13 @@ func fetchAllSubscriptionIntroductoryOffers(ctx context.Context, d *shared.Deps,
 	return typed.Data, nil
 }
 
-func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string]string, error) {
+func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, client *asc.Client, subscriptionID string, targetPlanType asc.SubscriptionPlanType) (map[string][]string, error) {
 	offers, err := fetchAllSubscriptionIntroductoryOffers(ctx, d, client, subscriptionID)
 	if err != nil {
 		return nil, err
 	}
 
-	existing := make(map[string]string, len(offers))
+	existing := make(map[string][]string, len(offers))
 	for _, offer := range offers {
 		existingPlanType := offer.Attributes.TargetSubscriptionPlanType
 		if targetPlanType != "" && existingPlanType != "" && existingPlanType != targetPlanType {
@@ -606,9 +606,7 @@ func fetchIntroductoryOfferTerritories(ctx context.Context, d *shared.Deps, clie
 		if territoryID == "" {
 			continue
 		}
-		if _, ok := existing[territoryID]; !ok {
-			existing[territoryID] = offer.ID
-		}
+		existing[territoryID] = append(existing[territoryID], offer.ID)
 	}
 	return existing, nil
 }
