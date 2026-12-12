@@ -726,8 +726,12 @@ be combined with skip, which would leave the build unattached.`,
 
 			var copySummary *asc.AppStoreVersionMetadataCopySummary
 			if copyMetadata {
+				copyCtx := ctx
+				if d.ResolveTimeout(shared.RequestTimeoutSetting, 0) > 0 {
+					copyCtx = requestCtx
+				}
 				copySummary, err = copyVersionMetadataFromSource(
-					requestCtx,
+					copyCtx,
 					client,
 					resolvedAppID,
 					normalizedPlatform,
