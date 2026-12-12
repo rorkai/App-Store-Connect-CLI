@@ -1109,6 +1109,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 	switch {
 	case commandName == "asc apps list" && (flagName == "app" || flagName == "id" || flagName == "app-id"):
 		return "Look up an app by its numeric ID with asc apps view --id APP_ID. To filter by bundle identifier, use asc apps list --bundle-id BUNDLE_ID."
+	case commandName == "asc profiles list" && flagName == "bundle-id":
+		return "Use asc bundle-ids profiles list --id BUNDLE_ID with the bundle resource ID. Find it with asc bundle-ids list --identifier com.example.app. The --id flag on profiles list takes profile IDs."
 	case commandName == "asc builds wait" && flagName == "include":
 		return "asc builds wait polls for a build to process and has no --include. Inspect related resources afterwards with asc builds info --build-id BUILD_ID --include buildBetaDetail,betaAppReviewSubmission,betaGroups."
 	case commandName == "asc testflight review view" && flagName == "build-id":

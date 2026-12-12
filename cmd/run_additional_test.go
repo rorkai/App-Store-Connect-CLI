@@ -1614,6 +1614,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--availability-id", "--subscription-id"},
 		},
 		{
+			name: "profiles list bundle id",
+			args: []string{"profiles", "list", "--bundle-id", "DO_NOT_PRINT"},
+			want: []string{"asc bundle-ids profiles list --id BUNDLE_ID", "asc bundle-ids list --identifier"},
+		},
+		{
 			name: "builds wait include",
 			args: []string{"builds", "wait", "--app", "123456789", "--latest", "--include", "DO_NOT_PRINT"},
 			want: []string{"asc builds info", "--include"},
