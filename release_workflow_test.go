@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -689,7 +690,8 @@ func TestReleaseWorkflowHomebrewRequiresVentura(t *testing.T) {
 
 func validateReleaseFanout(data []byte) error {
 	var workflow struct {
-		Jobs map[string]struct {
+		CacheMode string `yaml:"cache-mode"`
+		Jobs      map[string]struct {
 			Needs   any               `yaml:"needs"`
 			If      string            `yaml:"if"`
 			RunsOn  string            `yaml:"runs-on"`
@@ -699,6 +701,7 @@ func validateReleaseFanout(data []byte) error {
 				With map[string]any `yaml:"with"`
 				Run  string         `yaml:"run"`
 			} `yaml:"steps"`
+			CacheMode string `yaml:"cache-mode"`
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(data, &workflow); err != nil {
@@ -723,6 +726,9 @@ func validateReleaseFanout(data []byte) error {
 		}
 		if job.RunsOn != runner {
 			return fmt.Errorf("%s has wrong platform", name)
+		}
+		if cmp.Or(job.CacheMode, workflow.CacheMode) != "none" {
+			return fmt.Errorf("%s must disable GitHub Actions cache access", name)
 		}
 		checkout, cleanGo := false, false
 		for _, step := range job.Steps {
