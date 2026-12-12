@@ -330,9 +330,7 @@ Examples:
 			includeSet := false
 			testersLimitSet := false
 			buildsLimitSet := false
-			membershipPageControlSet := false
-			nameSortSet := false
-			querySurfaceSet := false
+			var buildConflicts []string
 			fs.Visit(func(value *flag.Flag) {
 				switch value.Name {
 				case "app":
@@ -368,14 +366,10 @@ Examples:
 				case "builds-limit":
 					buildsLimitSet = true
 				}
-				if slices.Contains(betaGroupsListMembershipPageControlFlags, value.Name) {
-					membershipPageControlSet = true
-				}
-				if slices.Contains(betaGroupsListNameSortFlags, value.Name) {
-					nameSortSet = true
-				}
-				if slices.Contains(betaGroupsListQuerySurfaceFlags, value.Name) {
-					querySurfaceSet = true
+				if slices.Contains(betaGroupsListMembershipPageControlFlags, value.Name) ||
+					slices.Contains(betaGroupsListNameSortFlags, value.Name) ||
+					slices.Contains(betaGroupsListQuerySurfaceFlags, value.Name) {
+					buildConflicts = append(buildConflicts, value.Name)
 				}
 			})
 
@@ -498,17 +492,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app cannot be empty when used with --build-id")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--app")
 			}
-			if resolvedBuildID != "" && membershipPageControlSet {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s cannot be used with --build-id; membership lookup always fetches all required pages\n", joinDashedFlagNames(betaGroupsListMembershipPageControlFlags))
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "")
-			}
-			if resolvedBuildID != "" && nameSortSet {
-				fmt.Fprintf(d.IO.ErrOut, "Error: %s cannot be used with --build-id; membership lookup queries the build's app relationships directly\n", joinDashedFlagNames(betaGroupsListNameSortFlags))
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "")
-			}
-			if resolvedBuildID != "" && querySurfaceSet {
-				fmt.Fprintln(d.IO.ErrOut, "Error: testflight groups query filters, sparse fields, includes, and relationship limits cannot be used with --build-id; membership lookup queries the build's app relationships directly")
-				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "")
+			if resolvedBuildID != "" && len(buildConflicts) > 0 {
+				message := joinDashedFlagNames(buildConflicts) + " cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages."
+				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
+				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, ""), message)
 			}
 
 			if resolvedBuildID != "" {
