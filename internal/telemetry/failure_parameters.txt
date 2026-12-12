@@ -1156,6 +1156,7 @@
 --visible-for-all-users
 --visible-in-app-store
 --wait
+--wait-for-label
 --warn-at
 --watch
 --watch-debounce

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // AXeProvider captures a screenshot via the AXe CLI.
@@ -47,6 +48,11 @@ func captureAXe(ctx context.Context, req CaptureRequest) (string, error) {
 		}
 	}
 
+	if req.WaitForLabel != "" {
+		if err := runWaitForStep(ctx, PlanStep{Label: &req.WaitForLabel}, req.UDID, axeMatchesTarget, time.Now); err != nil {
+			return "", fmt.Errorf("wait for app readiness: %w", err)
+		}
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if isAXeFrameworkLoadError(string(out)) {
