@@ -183,7 +183,7 @@ func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 func newSubscriptionsGroupsVersionsViewCommand(d *shared.Deps) *ffcli.Command {
 	var opts []asc.SubscriptionGroupVersionsOption
 
-	return shared.BuildIDGetCommand(shared.IDGetCommandConfig{
+	return buildVersionViewCommand(shared.IDGetCommandConfig{
 		FlagSetName:        "groups versions view",
 		Name:               "view",
 		ShortUsage:         `asc subscriptions groups versions view --version-id "VERSION_ID" [flags]`,
