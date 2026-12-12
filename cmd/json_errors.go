@@ -24,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/subscriptions"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/testflight"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/xcodecloud"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -85,7 +86,7 @@ func writeJSONError(w io.Writer, exitCode int, failureType, commandName string, 
 	if exitCode != ExitReadOnly {
 		if recovery := shared.JSONRecoveryHint(err); recovery != "" {
 			failure.Hint = recovery
-			if commandName == "asc xcode-cloud run" && failure.Type == "request_failed" {
+			if failure.Type == "request_failed" && (commandName == "asc xcode-cloud run" || errors.Is(err, xcodecloud.ErrTriggerOutcomeUnknown)) {
 				failure.Message = "The Xcode Cloud request failed."
 			}
 			if failure.HTTPStatus == http.StatusTooManyRequests {

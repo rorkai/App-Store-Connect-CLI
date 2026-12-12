@@ -31,6 +31,7 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 		detail       string
 		code         int
 		kind         string
+		message      string
 		want         []string
 	}{
 		{
@@ -56,6 +57,14 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 			providerCode: "NOT_FOUND", detail: "There is no resource of type 'apps' with id 'com.private.fixture'.",
 			code: ExitNotFound, kind: "resource_not_found",
 			want: []string{"numeric", "asc apps list --bundle-id BUNDLE_ID"},
+		},
+		{
+			name:   "raw build trigger",
+			args:   []string{"api", "POST", "/v1/ciBuildRuns", "--confirm", "--body", `{"data":{"type":"ciBuildRuns","relationships":{"workflow":{"data":{"type":"ciWorkflows","id":"private-workflow"}}}}}`},
+			method: http.MethodPost, path: "/v1/ciBuildRuns", status: http.StatusInternalServerError,
+			providerCode: "UNEXPECTED_ERROR", detail: private,
+			code: ExitHTTPInternalServer, kind: "request_failed", message: "The Xcode Cloud request failed.",
+			want: []string{"may have started", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID --sort=-number"},
 		},
 		{
 			name:   "provider outage",
@@ -87,8 +96,11 @@ func TestRunRuntimeJSONRecovery(t *testing.T) {
 			client := newHTTPStatusTestClient(t, server.URL)
 			d := shared.DefaultDeps()
 			d.Client = func() (*asc.Client, error) { return client, nil }
-			checkRunJSONRuntimeHint(t, d, test.args, test.code, test.kind, test.status, test.want,
-				[]string{private, "com.private.fixture", "private-preview"})
+			failure := checkRunJSONRuntimeHint(t, d, test.args, test.code, test.kind, test.status, test.want,
+				[]string{private, "com.private.fixture", "private-preview", "private-workflow"})
+			if test.message != "" && failure.Message != test.message {
+				t.Errorf("message = %q, want %q", failure.Message, test.message)
+			}
 			if len(requests) != 1 || <-requests != test.method+" "+test.path {
 				t.Fatalf("expected exactly one %s %s", test.method, test.path)
 			}
@@ -132,7 +144,7 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 	}
 }
 
-func checkRunJSONRuntimeHint(t *testing.T, d *shared.Deps, args []string, code int, kind string, status int, want, private []string) {
+func checkRunJSONRuntimeHint(t *testing.T, d *shared.Deps, args []string, code int, kind string, status int, want, private []string) jsonError {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
@@ -160,4 +172,5 @@ func checkRunJSONRuntimeHint(t *testing.T, d *shared.Deps, args []string, code i
 			t.Errorf("private input in JSON stderr %q", stderr.String())
 		}
 	}
+	return e
 }
