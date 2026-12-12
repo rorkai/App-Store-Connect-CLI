@@ -986,6 +986,7 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 	})
 
 	relationshipPatchCalled := false
+	missing := false
 	origTransport := http.DefaultTransport
 	http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
@@ -994,6 +995,9 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/appScreenshots":
 			return assetsJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"existing-b","attributes":{"fileName":"02-settings.png","fileSize":100,"sourceFileChecksum":"%s"}},{"type":"appScreenshots","id":"existing-a","attributes":{"fileName":"01-home.png","fileSize":100,"sourceFileChecksum":"%s"}}],"links":{}}`, checksumB, checksumA))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			if missing {
+				return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-b"}],"links":{}}`)
+			}
 			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"existing-b"},{"type":"appScreenshots","id":"existing-a"}],"links":{}}`)
 		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
 			body, err := io.ReadAll(req.Body)
@@ -1041,6 +1045,11 @@ func TestExecuteAppScreenshotUploadSkipExistingSyncsLocalFileOrder(t *testing.T)
 	if err != nil || relationshipPatchCalled || !preview.DryRun || preview.Skipped != 2 || len(preview.Results) != 2 || preview.Results[0].State != "would-reorder" || preview.Results[1].State != "would-reorder" {
 		t.Fatalf("want preview of reversed order without writes, got %+v, patch=%v, err=%v", preview, relationshipPatchCalled, err)
 	}
+	missing = true
+	if _, err := executeAppScreenshotUpload(t.Context(), cfg, ""); err == nil || !strings.Contains(err.Error(), "--skip-existing") || relationshipPatchCalled {
+		t.Fatalf("expected a stale preview error without writes, got %v, patch=%v", err, relationshipPatchCalled)
+	}
+	missing = false
 	cfg.DryRun = false
 	result, err := executeAppScreenshotUpload(t.Context(), cfg, "")
 	if err != nil {

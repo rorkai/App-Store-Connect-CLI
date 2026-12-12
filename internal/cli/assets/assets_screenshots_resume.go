@@ -317,7 +317,7 @@ func prepareAppScreenshotUpload(ctx context.Context, cfg screenshotUploadConfig[
 			}
 			current := slices.Index(orderedIDs, skippedResults[i].AssetID)
 			if current < 0 {
-				return screenshotUploadPreparedState{}, errScreenshotInventoryChanged
+				return screenshotUploadPreparedState{}, shared.WithJSONRecoveryHint(fmt.Errorf("screenshot set changed during --skip-existing preview; inspect it before retrying"), screenshotSetInspectionRecovery)
 			}
 			if current != position {
 				skippedResults[i].State = "would-reorder"
