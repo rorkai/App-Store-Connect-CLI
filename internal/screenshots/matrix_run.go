@@ -445,9 +445,6 @@ func executeMatrixCells(ctx context.Context, cells []MatrixCell, deviceFailures 
 	jobs := make(chan []int)
 	var workers sync.WaitGroup
 	workerCount := min(concurrency, len(queues))
-	if workerCount == 0 {
-		return nil
-	}
 	for worker := 0; worker < workerCount; worker++ {
 		workers.Add(1)
 		go func() {
