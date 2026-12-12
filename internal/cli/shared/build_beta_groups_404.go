@@ -110,8 +110,7 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 		if groupSummary != "" {
 			targetClause = fmt.Sprintf(" and target beta groups (%s)", groupSummary)
 		}
-		switch {
-		case opts.NoTestFlightRecord:
+		if opts.NoTestFlightRecord {
 			groupsClause := ""
 			if groupSummary != "" {
 				groupsClause = fmt.Sprintf(" (%s)", groupSummary)
@@ -121,24 +120,18 @@ func DiagnoseBuildBetaGroupNotFound(wrappedErr error, opts BuildBetaGroupNotFoun
 				SanitizeTerminal(buildID), stateClause, groupsClause, buildID,
 			)
 			jsonHint = "The build has no TestFlight record (buildBetaDetail), so App Store Connect rejects beta-group assignment. Retrying fails the same way until the build appears in TestFlight; check it with asc builds build-beta-detail view --build-id BUILD_ID."
-		case opts.RetriedPropagation:
+		} else {
+			next := "Verify TestFlight access before retrying. Do not repeat an unchanged assignment."
+			if opts.RetriedPropagation {
+				next = "The retry window ended. Verify TestFlight access before trying again."
+			} else if opts.CanSuggestWaitFlag {
+				next = "Verify TestFlight access before retrying. For a new upload, --wait allows time for propagation."
+			}
 			hint = fmt.Sprintf(
-				"Build %s%s%s already resolved in App Store Connect, and TestFlight beta-group propagation did not finish within the retry window. Wait and check `asc builds info --build-id %q` before retrying.",
-				SanitizeTerminal(buildID), stateClause, targetClause, buildID,
+				"App Store Connect resolved build %s%s%s but returned HTTP 404 during assignment. Check `asc builds info --build-id %q --include buildBetaDetail,betaGroups`. %s",
+				SanitizeTerminal(buildID), stateClause, targetClause, buildID, next,
 			)
-			jsonHint = "TestFlight beta-group propagation is still pending for this build. Wait and inspect asc builds info --build-id BUILD_ID before retrying."
-		case opts.CanSuggestWaitFlag:
-			hint = fmt.Sprintf(
-				"Build %s%s%s already resolved in App Store Connect, so the betaGroups relationship is still propagating. Rerun with --wait or check `asc builds info --build-id %q` instead of tight polling.",
-				SanitizeTerminal(buildID), stateClause, targetClause, buildID,
-			)
-			jsonHint = "Build exists in App Store Connect, but its betaGroups relationship is still propagating. Rerun with --wait or inspect asc builds info --build-id BUILD_ID before retrying."
-		default:
-			hint = fmt.Sprintf(
-				"Build %s%s%s already resolved in App Store Connect, so the betaGroups relationship is still propagating. Check `asc builds info --build-id %q` and retry once it propagates instead of tight polling.",
-				SanitizeTerminal(buildID), stateClause, targetClause, buildID,
-			)
-			jsonHint = "Build exists in App Store Connect, but its betaGroups relationship is still propagating. Check asc builds info --build-id BUILD_ID before retrying."
+			jsonHint = "TestFlight group assignment returned HTTP 404 for a readable build. Check asc builds info --build-id BUILD_ID --include buildBetaDetail,betaGroups. " + next
 		}
 	case isGroupMissing:
 		if groupSummary != "" {
