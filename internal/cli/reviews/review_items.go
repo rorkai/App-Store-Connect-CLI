@@ -216,8 +216,8 @@ func reviewItemsListOptions(d *shared.Deps, limit int, next, fields, include, ia
 		for _, name := range shared.SplitCSV(include) {
 			switch name {
 			case "inAppPurchase", "subscription", "subscriptionGroup":
-				usage := d.UsageError(err.Error() + ". " + reviewProductIncludeHint)
-				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(usage, reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
+				message := err.Error() + ". " + reviewProductIncludeHint
+				return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError(message), reviewProductIncludeHint), shared.DiagnosticInvalidInput, "--include")
 			}
 		}
 		return nil, shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticInvalidInput, "--include")
