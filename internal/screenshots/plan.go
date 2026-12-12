@@ -43,6 +43,7 @@ const (
 type PlanValidationCode string
 
 const (
+	PlanErrInvalidArgument    PlanValidationCode = "invalid_argument"
 	PlanErrUnsupportedVersion PlanValidationCode = "unsupported_version"
 	PlanErrMissingBundleID    PlanValidationCode = "missing_bundle_id"
 	PlanErrInvalidBundleID    PlanValidationCode = "invalid_bundle_id"
@@ -216,6 +217,9 @@ func validatePlan(plan *Plan) error {
 			return newPlanValidationError(PlanErrInvalidLocation, 0, "defaults.location.longitude must be a finite number from -180 to 180")
 		}
 	}
+	if err := validateLaunchArguments(plan.App.LaunchArguments); err != nil {
+		return newPlanValidationError(PlanErrInvalidArgument, 0, "app."+err.Error())
+	}
 	plan.Defaults.StatusBar = strings.TrimSpace(strings.ToLower(plan.Defaults.StatusBar))
 	switch plan.Defaults.StatusBar {
 	case "", "screenshot", "low-battery", "no-service", "charging":
@@ -233,6 +237,14 @@ func validatePlan(plan *Plan) error {
 		action := StepAction(strings.TrimSpace(strings.ToLower(string(step.Action))))
 		step.Action = action
 
+		for _, field := range []struct {
+			name  string
+			value *string
+		}{{"text", step.Text}, {"label", step.Label}, {"id", step.ID}, {"contains", step.Contains}} {
+			if field.value != nil && strings.IndexByte(*field.value, 0) >= 0 {
+				return newPlanValidationError(PlanErrInvalidArgument, idx, fmt.Sprintf("steps[%d].%s must not contain a NUL byte", idx, field.name))
+			}
+		}
 		if action == "" {
 			return newPlanValidationError(
 				PlanErrMissingAction,
@@ -467,6 +479,15 @@ func validatePlan(plan *Plan) error {
 				idx,
 				fmt.Sprintf("steps[%d] unsupported action %q", idx, action),
 			)
+		}
+	}
+	return nil
+}
+
+func validateLaunchArguments(args []string) error {
+	for i, arg := range args {
+		if strings.IndexByte(arg, 0) >= 0 {
+			return fmt.Errorf("launch_arguments[%d] must not contain a NUL byte", i+1)
 		}
 	}
 	return nil

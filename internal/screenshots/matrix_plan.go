@@ -333,6 +333,9 @@ func isSafeMatrixPathComponent(value string) bool {
 }
 
 func validateLiteralLaunchArguments(arguments []string) error {
+	if err := validateLaunchArguments(arguments); err != nil {
+		return err
+	}
 	for _, argument := range arguments {
 		trimmed := strings.TrimSpace(argument)
 		if trimmed == "-AppleLocale" || trimmed == "-AppleLanguages" || strings.HasPrefix(trimmed, "-AppleLocale=") || strings.HasPrefix(trimmed, "-AppleLanguages=") {
