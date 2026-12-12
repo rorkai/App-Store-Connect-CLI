@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,6 +39,8 @@ func validateScreenshotDimensions(files []string, displayType string) error {
 }
 
 func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, localizationID, displayType string, files []string, skipExisting, replace, dryRun bool) (asc.AppScreenshotUploadResult, error) {
+	access := appStoreVersionScreenshotSetAccess
+	access.recheckCreateConflict = false
 	result, err := uploadScreenshotsWithConfig(ctx, screenshotUploadConfig[asc.AppScreenshotUploadResult]{
 		Deps:           d,
 		Client:         client,
@@ -50,7 +53,7 @@ func uploadScreenshots(ctx context.Context, d *shared.Deps, client *asc.Client, 
 		InspectCommand: screenshotInspectionCommand(localizationID),
 		RequestContext: d.Timeout,
 		UploadContext:  assetUploadContext(d),
-		Access:         appStoreVersionScreenshotSetAccess,
+		Access:         access,
 		BuildResult: func(localizationID string, set asc.Resource[asc.AppScreenshotSetAttributes], dryRun bool, results []asc.AssetUploadResultItem) asc.AppScreenshotUploadResult {
 			return buildAppScreenshotUploadResult(localizationID, set, dryRun, results)
 		},
@@ -114,10 +117,20 @@ func ensureScreenshotSetWithCreated(ctx context.Context, client *asc.Client, loc
 	createCtx, cancel := requestContext(ctx)
 	created, err := access.Create(createCtx, client, localizationID, displayType)
 	cancel()
-	if err != nil {
-		return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
+	if err == nil {
+		return created.Data, true, nil
 	}
-	return created.Data, true, nil
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if access.recheckCreateConflict && ok && apiErr.StatusCode == http.StatusConflict && len(apiErr.Entries) == 1 && apiErr.Code == "STATE_ERROR" && ctx.Err() == nil {
+		current, readErr := findScreenshotSetWithAccess(asc.WithNoRedirectReads(ctx), client, localizationID, displayType, access, requestContext)
+		if ctx.Err() != nil {
+			return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, ctx.Err()
+		}
+		if readErr == nil && current.Type == asc.ResourceTypeAppScreenshotSets && strings.TrimSpace(current.ID) != "" {
+			return current, false, nil
+		}
+	}
+	return asc.Resource[asc.AppScreenshotSetAttributes]{}, false, err
 }
 
 func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploadConfig[T]) (T, error) {

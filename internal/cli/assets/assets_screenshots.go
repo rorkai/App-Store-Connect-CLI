@@ -49,8 +49,9 @@ type ScreenshotSetCreateFunc func(context.Context, *asc.Client, string, string) 
 
 // ScreenshotSetAccess contains the list/create hooks for a screenshot-set owner.
 type ScreenshotSetAccess struct {
-	List   ScreenshotSetListFunc
-	Create ScreenshotSetCreateFunc
+	List                  ScreenshotSetListFunc
+	Create                ScreenshotSetCreateFunc
+	recheckCreateConflict bool
 }
 
 // ScreenshotSetUploadOptions configures the shared screenshot upload path for
@@ -180,6 +181,7 @@ func withVersionLocalizationNotFoundRecovery(ctx context.Context, err error) err
 }
 
 var appStoreVersionScreenshotSetAccess = ScreenshotSetAccess{
+	recheckCreateConflict: true,
 	List: func(ctx context.Context, client *asc.Client, localizationID string, requestContext asc.RequestContextFunc) (*asc.AppScreenshotSetsResponse, error) {
 		resp, err := getScopedAppScreenshotSets(ctx, client, localizationID, requestContext)
 		return resp, withVersionLocalizationNotFoundRecovery(ctx, err)
