@@ -436,6 +436,12 @@ func screenshotInspectionCommand(localizationID string) string {
 	return fmt.Sprintf("asc screenshots list --version-localization %q --output json", localizationID)
 }
 
+func screenshotChecksumNotReady(id string) error {
+	const hint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
+	err := shared.NewValidationError(fmt.Errorf("screenshot %q has no checksum yet. %s", id, hint))
+	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticStateNotReady, "")
+}
+
 func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, client *asc.Client, screenshots []asc.Resource[asc.AppScreenshotAttributes]) ([]asc.Resource[asc.AppScreenshotAttributes], error) {
 	settled := append([]asc.Resource[asc.AppScreenshotAttributes](nil), screenshots...)
 	var indices []int
@@ -455,9 +461,7 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 			return nil, fmt.Errorf("cannot settle screenshot checksum: existing screenshot is missing its asset ID")
 		}
 		if state == "UPLOAD_COMPLETE" && screenshotNoWaitFromContext(ctx) {
-			const hint = "Retry --skip-existing without --no-wait to check for duplicates before uploading."
-			err := shared.NewValidationError(fmt.Errorf("screenshot %q is still processing without a checksum. %s", settled[index].ID, hint))
-			return nil, shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticStateNotReady, "")
+			return nil, screenshotChecksumNotReady(settled[index].ID)
 		}
 		indices = append(indices, index)
 	}
@@ -837,7 +841,7 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 
 	lastState := ""
 	lastRemote := asc.Resource[asc.AppScreenshotAttributes]{}
-	settled, err := asc.PollMediaUntil(ctx, func(ctx context.Context) (asc.Resource[asc.AppScreenshotAttributes], bool, error) {
+	check := func(ctx context.Context) (asc.Resource[asc.AppScreenshotAttributes], bool, error) {
 		resp, err := getScreenshotDelivery(ctx, client, assetID)
 		if err != nil {
 			return asc.Resource[asc.AppScreenshotAttributes]{}, false, fmt.Errorf("fetch screenshot %s during checksum settlement: %w", assetID, err)
@@ -860,7 +864,15 @@ func waitForScreenshotSettlement(ctx context.Context, stderr io.Writer, client *
 			}
 		}
 		return resp.Data, false, nil
-	}, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: stderr})
+	}
+	if screenshotNoWaitFromContext(ctx) {
+		remote, ready, err := check(ctx)
+		if err == nil && !ready {
+			err = screenshotChecksumNotReady(assetID)
+		}
+		return remote, err
+	}
+	settled, err := asc.PollMediaUntil(ctx, check, asc.PollOptions{Tolerate: asc.IsTransientWaitError, Stderr: stderr})
 	if err == nil {
 		return settled, nil
 	}
