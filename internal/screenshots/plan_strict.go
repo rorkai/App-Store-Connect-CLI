@@ -95,7 +95,11 @@ func validatePlanJSONFields(decoder *json.Decoder, typ reflect.Type, path string
 			fieldType, known := fields[canonical]
 			if known {
 				if seen[canonical] {
-					return fmt.Errorf("duplicate field %q", fieldPath)
+					duplicate := fmt.Errorf("duplicate field %q", fieldPath)
+					if problems == nil {
+						return duplicate
+					}
+					*problems = append(*problems, duplicate)
 				}
 				seen[canonical] = true
 			}
