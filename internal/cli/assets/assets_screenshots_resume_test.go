@@ -1330,6 +1330,45 @@ func TestResumeAppScreenshotUploadSkipExistingPreservesPendingLocalOrder(t *test
 	}
 }
 
+func TestResumeAppScreenshotUploadSkipExistingRechecksPendingFile(t *testing.T) {
+	dir := t.TempDir()
+	file := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
+	d := newAssetsUploadTestDeps()
+	path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
+		VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1", SkipExisting: true,
+		RootPath: dir, Files: []string{file}, PendingFiles: []string{file},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, members := range [][]string{{"landed"}, {"landed", "copy"}} {
+		writes := 0
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != "GET" {
+				writes++
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			payload, ok := screenshotResumeScopeTestPayloadWithFiles(t, r, members, map[string]string{"landed": file, "copy": file})
+			if !ok {
+				t.Fatalf("unexpected request: %s", r.URL.Path)
+			}
+			writeAssetsTestJSON(w, http.StatusOK, payload)
+		}))
+		result, err := resumeAppScreenshotUpload(t.Context(), d, client, path, assetsScreenshotResumeTarget(), nil)
+		if writes != 0 {
+			t.Fatalf("resume attempted %d writes for a matching pending file", writes)
+		}
+		if len(members) > 1 {
+			if err == nil || !strings.Contains(err.Error(), "multiple remote screenshots") {
+				t.Fatalf("expected ambiguous checksum error, got %v", err)
+			}
+		} else if err != nil || result.Uploaded != 0 || result.Skipped != 1 || len(result.Results) != 1 || result.Results[0].AssetID != "landed" {
+			t.Fatalf("expected one skipped match, got %+v, err=%v", result, err)
+		}
+	}
+}
+
 func TestResumeAppScreenshotUploadSkipExistingRetriesOrderingWithoutIDs(t *testing.T) {
 	workDir := t.TempDir()
 	existingPath := writeAssetsTestPNG(t, workDir, "01-existing.png")

@@ -123,6 +123,42 @@ func resumeScreenshotsWithOrderStateWithOpenedFiles(ctx context.Context, stderr 
 		remainingFiles = remainingFiles[1:]
 	}
 
+	scope, _ := ctx.Value(screenshotResumeScopeKey{}).(*screenshotResumeScope)
+	if scope != nil && len(scope.skipCandidates) > 0 && len(remainingFiles) > 0 {
+		candidates, err := settleExistingScreenshotChecksums(ctx, stderr, client, scope.skipCandidates)
+		if err != nil {
+			progress.PendingFiles = remainingFiles
+			progress.FailedFile = remainingFiles[0]
+			return progress, err
+		}
+		checksum := func(path string) (string, error) {
+			file := openedScreenshotFileForPath(openedFiles, path)
+			if file == nil {
+				return computeFileChecksumInRoot(sourceRootPath, path)
+			}
+			sum, err := asc.ComputeFileChecksumFromFile(file, asc.ChecksumAlgorithmMD5)
+			if err != nil {
+				return "", err
+			}
+			return sum.Hash, nil
+		}
+		inspect := screenshotInspectionCommand(scope.config.LocalizationID)
+		var missing []string
+		var skipped []asc.AssetUploadResultItem
+		for _, path := range remainingFiles {
+			files, matches, err := filterScreenshotFilesByChecksum([]string{path}, candidates, inspect, "", checksum)
+			if err != nil {
+				progress.PendingFiles = remainingFiles
+				progress.FailedFile = path
+				return progress, err
+			}
+			missing = append(missing, files...)
+			skipped = append(skipped, matches...)
+		}
+		progress.Results = append(progress.Results, skipped...)
+		remainingFiles = missing
+	}
+
 	remaining, err := uploadScreenshotsWithOrderStateWithOpenedFiles(ctx, stderr, requestContext, client, setID, progress.OrderedIDs, remainingFiles, sourceRootPath, syncIfNoNew, syncAfterUpload, openedFiles)
 	progress.Results = append(progress.Results, remaining.Results...)
 	progress.OrderedIDs = remaining.OrderedIDs
