@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -249,12 +250,22 @@ Examples:
 	})
 }
 
+const nominationNameMaxLength = 60
+
+func validateNominationName(d *shared.Deps, name string) error {
+	if length := utf8.RuneCountInString(name); length > nominationNameMaxLength {
+		err := d.UsageErrorf("--name must be at most %d characters (got %d)", nominationNameMaxLength, length)
+		return shared.WithMaxLengthDiagnostic(err, "--name", nominationNameMaxLength)
+	}
+	return nil
+}
+
 // newNominationsCreateCommand returns the nominations create subcommand.
 func newNominationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("nominations create", flag.ExitOnError)
 
 	appID := shared.BindOnceCSVFlag(fs, "app", "Related app ID(s), comma-separated (or ASC_APP_ID)")
-	name := fs.String("name", "", "Nomination name (required)")
+	name := fs.String("name", "", "Nomination name, up to 60 characters (required)")
 	nomType := fs.String("type", "", "Nomination type (required): "+strings.Join(nominationTypeList(), ", "))
 	description := fs.String("description", "", "Nomination description (required)")
 	submitted := fs.Bool("submitted", false, "Submit nomination now (true/false)")
@@ -297,6 +308,9 @@ Examples:
 			trimmedName := strings.TrimSpace(*name)
 			if trimmedName == "" {
 				return d.RequiredFlag("--name")
+			}
+			if err := validateNominationName(d, trimmedName); err != nil {
+				return err
 			}
 
 			trimmedDescription := strings.TrimSpace(*description)
@@ -405,7 +419,7 @@ func newNominationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("nominations update", flag.ExitOnError)
 
 	nominationID := shared.BindResourceIDFlag(fs, "id", "nominations", "Nomination ID (required)")
-	name := fs.String("name", "", "Nomination name")
+	name := fs.String("name", "", "Nomination name, up to 60 characters")
 	nomType := fs.String("type", "", "Nomination type: "+strings.Join(nominationTypeList(), ", "))
 	description := fs.String("description", "", "Nomination description")
 	submitted := fs.Bool("submitted", false, "Submit nomination now (true/false)")
@@ -478,6 +492,9 @@ Examples:
 				attrsValue := asc.NominationUpdateAttributes{}
 				if visited["name"] {
 					value := strings.TrimSpace(*name)
+					if err := validateNominationName(d, value); err != nil {
+						return err
+					}
 					attrsValue.Name = &value
 				}
 				if visited["type"] {
