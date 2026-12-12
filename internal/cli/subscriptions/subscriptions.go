@@ -1906,6 +1906,7 @@ Examples:
 // newSubscriptionsAvailabilityViewCommand returns the availability view subcommand.
 func newSubscriptionsAvailabilityViewCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("availability view", flag.ExitOnError)
+	include := fs.String("include", "", "Include related resources: availableTerritories")
 
 	availabilityID := shared.BindResourceIDFlag(fs, "availability-id", "subscriptionAvailabilities", "Subscription availability ID")
 	subscriptionID := shared.BindResourceIDFlag(fs, "subscription-id", "subscriptions", "Subscription ID, product ID, or exact current name")
@@ -1914,13 +1915,16 @@ func newSubscriptionsAvailabilityViewCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "view",
-		ShortUsage: "asc subscriptions pricing availability view --availability-id \"AVAILABILITY_ID\"",
+		ShortUsage: "asc subscriptions pricing availability view (--availability-id AVAILABILITY_ID | --subscription-id SUB_ID) [flags]",
 		ShortHelp:  "View subscription availability by ID or subscription.",
 		LongHelp: `View subscription availability by ID or subscription.
 
+Apple may include only part of the territory list. For every territory, run:
+  asc subscriptions pricing availability available-territories --subscription-id "SUB_ID" --paginate
+
 Examples:
   asc subscriptions pricing availability view --availability-id "AVAILABILITY_ID"
-  asc subscriptions pricing availability view --subscription-id "SUB_ID"`,
+  asc subscriptions pricing availability view --subscription-id "SUB_ID" --include availableTerritories`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -1934,6 +1938,11 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --availability-id and --subscription-id are mutually exclusive")
 				return flag.ErrHelp
 			}
+			values, err := normalizeSelectionFlag(d, fs, *include, "--include", []string{"availableTerritories"})
+			if err != nil {
+				return err
+			}
+			option := asc.WithSubscriptionAvailabilityInclude(values)
 
 			client, err := d.Client()
 			if err != nil {
@@ -1944,7 +1953,7 @@ Examples:
 				requestCtx, cancel := d.Timeout(ctx)
 				defer cancel()
 
-				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue)
+				resp, err := client.GetSubscriptionAvailability(requestCtx, availabilityValue, option)
 				if err != nil {
 					return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
 				}
@@ -1959,7 +1968,7 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue)
+			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
 			if err != nil {
 				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
 			}

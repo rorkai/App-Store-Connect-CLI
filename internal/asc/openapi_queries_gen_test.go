@@ -844,6 +844,12 @@ var generatedQueries = map[string]generatedQuery{
 		build:   buildSubscriptionAvailabilityTerritoriesQuery,
 		options: map[string]any{},
 	},
+	"subscriptionAvailabilities_getInstance": {
+		build: buildSubscriptionAvailabilityQuery,
+		options: map[string]any{
+			"include": WithSubscriptionAvailabilityInclude,
+		},
+	},
 	"subscriptionGroups_subscriptionGroupLocalizations_getToManyRelated": {
 		build:   buildSubscriptionGroupLocalizationsQuery,
 		options: map[string]any{},
@@ -947,6 +953,12 @@ var generatedQueries = map[string]generatedQuery{
 		options: map[string]any{
 			"fields[subscriptions]": WithSubscriptionPromotionalOffersSubscriptionFields,
 			"include":               WithSubscriptionPromotionalOffersInclude,
+		},
+	},
+	"subscriptions_subscriptionAvailability_getToOneRelated": {
+		build: buildSubscriptionAvailabilityQuery,
+		options: map[string]any{
+			"include": WithSubscriptionAvailabilityInclude,
 		},
 	},
 	"subscriptions_subscriptionLocalizations_getToManyRelated": {
