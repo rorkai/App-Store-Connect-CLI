@@ -43,9 +43,10 @@ func TestScreenshotsListBySetIDUsageErrors(t *testing.T) {
 		{[]string{"--set-id", "set-1", "--app", "123", "--version", "1.0"}, "Error: screenshots list: --set-id cannot be combined with --version-localization"},
 		{[]string{"--set-id", "set-1", "--fields", "fileName,bogus"}, "Error: screenshots list: --fields must be one of: fileSize, fileName"},
 		{[]string{"--set-id", "set-1", "--limit", "201"}, "Error: screenshots list: --limit must be between 1 and 200"},
-		{[]string{"--version-localization", "loc-1", "--fields", "fileName"}, "Error: screenshots list: --fields, --limit, and --paginate require --set-id"},
-		{[]string{"--version-localization", "loc-1", "--limit", "5"}, "Error: screenshots list: --fields, --limit, and --paginate require --set-id"},
-		{[]string{"--version-localization", "loc-1", "--paginate"}, "Error: screenshots list: --fields, --limit, and --paginate require --set-id"},
+		{[]string{"--version-localization", "loc-1", "--fields", "fileName"}, "Error: screenshots list: Remove --fields or list a single set with asc screenshots list --set-id"},
+		{[]string{"--version-localization", "loc-1", "--limit", "5"}, "Error: screenshots list: Remove --limit or list a single set with asc screenshots list --set-id"},
+		{[]string{"--version-localization", "loc-1", "--paginate"}, "Error: screenshots list: Remove --paginate or list a single set with asc screenshots list --set-id"},
+		{[]string{"--version", "version-1", "--fields", " ", "--limit", "5", "--paginate"}, "Error: screenshots list: Remove --limit and --paginate or list a single set with asc screenshots list --set-id"},
 		{[]string{"--version", "version-1", "--platform", "IOS"}, "Error: --platform with --version requires --app or ASC_APP_ID so ownership and platform can be verified"},
 		{[]string{"--version-id", "version-1", "--platform", "IOS"}, "Error: --platform with --version-id requires --app or ASC_APP_ID so ownership and platform can be verified"},
 	}

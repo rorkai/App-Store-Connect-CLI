@@ -493,6 +493,24 @@ func TestRunMetadataInitOverwriteDiagnostics(t *testing.T) {
 	}
 }
 
+func TestRunScreenshotsListPaginationJSONHint(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	d := shared.DefaultDeps()
+	var stdout, stderr bytes.Buffer
+	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+	args := []string{"--error-format=json", "screenshots", "list", "--version", "version-1", "--paginate"}
+	code := RunWithDeps(args, "test", d)
+	var result struct{ Error jsonError }
+	if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "usage_error" || result.Error.ExitCode != ExitUsage {
+		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	hint := result.Error.Hint
+	if !strings.Contains(hint, "--paginate") || !strings.Contains(hint, "--set-id") || strings.Contains(hint, "--fields") || strings.Contains(hint, "--limit") || strings.Contains(hint, "version-1") {
+		t.Fatalf("unexpected pagination guidance: %q", hint)
+	}
+}
+
 func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("ASC_APP_ID", "")

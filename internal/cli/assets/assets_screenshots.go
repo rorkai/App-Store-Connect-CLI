@@ -423,8 +423,19 @@ Examples:
 				}
 				return executeScreenshotSetListCommand(ctx, d, strings.TrimSpace(*setID), *fields, *limit, *paginate, output)
 			}
-			if strings.TrimSpace(*fields) != "" || *limit != 0 || *paginate {
-				return d.UsageError("screenshots list: --fields, --limit, and --paginate require --set-id")
+			var selected []string
+			if strings.TrimSpace(*fields) != "" {
+				selected = append(selected, "--fields")
+			}
+			if *limit != 0 {
+				selected = append(selected, "--limit")
+			}
+			if *paginate {
+				selected = append(selected, "--paginate")
+			}
+			if len(selected) > 0 {
+				hint := "Remove " + strings.Join(selected, " and ") + " or list a single set with asc screenshots list --set-id SET_ID."
+				return shared.WithJSONRecoveryHint(d.UsageError("screenshots list: "+hint), hint)
 			}
 
 			result, err := executeScreenshotListCommand(ctx, screenshotListCommandOptions{
