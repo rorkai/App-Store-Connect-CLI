@@ -2883,6 +2883,43 @@ func TestRunMatrix_PreflightFailureDoesNotSuppressReadyDevices(t *testing.T) {
 	}
 }
 
+func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ echo "$*" >> "$CALLS"
+ case "$2" in
+ list) echo '{"devices":{"runtime":[{"udid":"SIM-1","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac
+ `)
+	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ if [ "$1" = "--version" ];then echo 2.0.0;exit 0;fi
+ /bin/cp "$FIXTURE" "$3"
+ `)
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	imagePath := filepath.Join(dir, "fixture.png")
+	writeMatrixPNG(t, imagePath)
+	t.Setenv("FIXTURE", imagePath)
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	writeMatrixTestFile(t, path, `{"version":1,"base_plan":"base.json","devices":[{"id":"phone","udid":"SIM-1"}],"locales":["en-US","fr-FR"],"appearances":["light"],"content_variants":[{"id":"default"}],"output":{"raw_dir":"raw","review_dir":"review"}}`)
+	plan, err := LoadMatrixPlan(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := RunMatrix(t.Context(), path, plan, MatrixOptions{})
+	if err != nil {
+		t.Fatalf("run: %v %+v", err, result)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil || result.Succeeded != 2 || strings.Count(string(calls), "simctl list") != 1 || strings.Count(string(calls), "simctl ui SIM-1 appearance") < 2 {
+		t.Fatalf("unexpected simulator calls: %s %v", calls, err)
+	}
+}
+
 func TestRunMatrix_InventoryCancellationMarksAllCellsCanceled(t *testing.T) {
 	tests := []struct {
 		name       string

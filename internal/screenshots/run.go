@@ -73,6 +73,9 @@ func runPlan(ctx context.Context, plan *Plan, rootedOutput *rootfs.Root) (_ *Run
 	}
 	for _, step := range plan.Steps {
 		if plan.Defaults.StatusBar != "" || plan.Defaults.Location != nil || StepAction(strings.TrimSpace(strings.ToLower(string(step.Action)))) != ActionWait {
+			if rootedOutput != nil && !strings.EqualFold(udid, "booted") && plan.matrixTargetVerified {
+				break
+			}
 			resolved, err := resolveSimulatorUDID(ctx, udid)
 			if err != nil {
 				return nil, err

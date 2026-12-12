@@ -103,7 +103,8 @@ type Plan struct {
 	Defaults PlanDefaults `json:"defaults,omitempty"`
 	Steps    []PlanStep   `json:"steps"`
 
-	failureTarget *failureScreenshotTarget
+	failureTarget        *failureScreenshotTarget
+	matrixTargetVerified bool
 }
 
 // PlanApp contains app/simulator defaults for a run.
