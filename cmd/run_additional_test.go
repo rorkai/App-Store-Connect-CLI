@@ -1619,6 +1619,21 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc builds info", "--include"},
 		},
 		{
+			name: "reviews response view review id",
+			args: []string{"reviews", "response", "view", "--review-id", "DO_NOT_PRINT"},
+			want: []string{"asc reviews response for-review --review-id REVIEW_ID", "--id RESPONSE_ID"},
+		},
+		{
+			name: "reviews ratings territory",
+			args: []string{"reviews", "ratings", "--territory", "DO_NOT_PRINT"},
+			want: []string{"--country us"},
+		},
+		{
+			name: "reviews list country",
+			args: []string{"reviews", "list", "--country", "DO_NOT_PRINT"},
+			want: []string{"--territory USA"},
+		},
+		{
 			name: "testflight review view build id",
 			args: []string{"testflight", "review", "view", "--build-id", "DO_NOT_PRINT"},
 			want: []string{"asc testflight review submissions list --build-id BUILD_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewSubmission"},
