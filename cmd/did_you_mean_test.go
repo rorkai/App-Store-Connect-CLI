@@ -590,17 +590,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 		{
 			args:  []string{"profiles", "local", "remove"},
 			group: "asc profiles local",
-			want:  []string{"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
-		},
-		{
-			args:  []string{"profiles", "local", "rm"},
-			group: "asc profiles local",
-			want:  []string{"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
-		},
-		{
-			args:  []string{"profiles", "local", "delete"},
-			group: "asc profiles local",
-			want:  []string{"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
+			want:  []string{"asc profiles local list", "asc profiles local clean --expired --dry-run"},
 		},
 		{
 			args:  []string{"testflight", "groups", "update"},

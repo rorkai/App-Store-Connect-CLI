@@ -276,9 +276,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
 	},
 	"asc profiles local": {
-		"delete": {"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
-		"remove": {"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
-		"rm":     {"asc profiles local clean --expired --dry-run", "asc profiles local clean --expired --confirm"},
+		"delete": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+		"remove": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
+		"rm":     {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
 	},
 	"asc review": {
 		"get":               {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
