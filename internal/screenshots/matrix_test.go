@@ -4210,6 +4210,30 @@ func (a *matrixLockSpanAppearance) Restore(context.Context, string, string) erro
 	return nil
 }
 
+func TestMatrixReportsSimulatorLockWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cell := MatrixCell{UDID: "contended-" + t.TempDir()}
+		release, err := acquireMatrixSimulatorLock(t.Context(), cell.UDID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.AfterFunc(2*matrixReviewLockPollInterval, func() {
+			if err := release(); err != nil {
+				t.Error(err)
+			}
+		})
+		guard := &matrixSimulatorGuard{blocked: true}
+		result := executeMatrixCell(t.Context(), cell, nil, nil, 1, 0, MatrixDependencies{}, matrixOutputRoots{}, guard)
+		data, err := json.Marshal(matrixReviewCellOutput(result))
+		var receipt struct {
+			Wait int64 `json:"simulatorLockWaitMs"`
+		}
+		if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.Wait < 2*matrixReviewLockPollInterval.Milliseconds() {
+			t.Fatalf("missing lock wait: %s %v", data, err)
+		}
+	})
+}
+
 func TestExecuteMatrixCellSimulatorLockSpansAppearanceRestore(t *testing.T) {
 	appearance := &matrixLockSpanAppearance{
 		firstRestoreEntered: make(chan struct{}),
