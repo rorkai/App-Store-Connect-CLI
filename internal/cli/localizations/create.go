@@ -136,11 +136,8 @@ supplied there is nothing to apply, so update behaves like skip. Any other
 					return findExistingVersionLocalization(requestCtx, client, vid, localeValue)
 				})
 				if resolveErr != nil {
-					wrapped := fmt.Errorf("localizations create: failed to create: %w", resolveErr)
-					if asc.IsNotFound(resolveErr) && !shared.IsAppStoreVersionString(strings.TrimSpace(*versionID)) {
-						return withVersionIDNotFoundRecovery(wrapped)
-					}
-					return withVersionLocalizationCreateConflictHint(ifExistsMode, fs, vid, localeValue, attrs, wrapped)
+					return shared.WithIfExistsSkipHint(fmt.Errorf("localizations create: failed to create: %w", resolveErr), ifExistsMode, localizationsCreateExistsCodes,
+						fmt.Sprintf("locale %s already exists on version %s", localeValue, vid), shared.IfExistsSkipRerun("asc localizations create", fs))
 				}
 				if !handled {
 					return fmt.Errorf("localizations create: failed to create: %w", err)
@@ -264,46 +261,4 @@ func hasUpdatableVersionLocalizationFields(attrs asc.AppStoreVersionLocalization
 		strings.TrimSpace(attrs.PromotionalText) != "" ||
 		strings.TrimSpace(attrs.SupportURL) != "" ||
 		strings.TrimSpace(attrs.MarketingURL) != ""
-}
-
-func withVersionLocalizationCreateConflictHint(
-	mode shared.IfExistsMode,
-	fs *flag.FlagSet,
-	versionID, locale string,
-	attrs asc.AppStoreVersionLocalizationAttributes,
-	err error,
-) error {
-	if mode != shared.IfExistsFail || !shared.IsIfExistsConflict(err, localizationsCreateExistsCodes) {
-		return err
-	}
-	var skipLine string
-	if skipRerun := shared.IfExistsSkipRerun("asc localizations create", fs); skipRerun != "" {
-		skipLine = fmt.Sprintf("If locale %s already exists on version %s, rerun with --if-exists skip to read it back and exit 0 without changing it: %s", locale, versionID, skipRerun)
-	} else if locale != "" && versionID != "" {
-		skipLine = fmt.Sprintf("If locale %s already exists on version %s, rerun the same command with --if-exists skip to read it back and exit 0 without changing it.", locale, versionID)
-	} else {
-		skipLine = "If this locale already exists on the version, rerun the same command with --if-exists skip to read it back and exit 0 without changing it."
-	}
-
-	var updateLine string
-	quotedVersion, okVersion := shared.ShellQuote(versionID)
-	quotedLocale, okLocale := shared.ShellQuote(locale)
-	switch {
-	case okVersion && okLocale && hasUpdatableVersionLocalizationFields(attrs):
-		updateLine = fmt.Sprintf("To update this localization instead, rerun the same command with --if-exists update or run `asc localizations update --version %s --locale %s ...`.", quotedVersion, quotedLocale)
-	case okVersion && okLocale:
-		updateLine = fmt.Sprintf("To modify this localization, pass field flags with --if-exists update or run `asc localizations update --version %s --locale %s ...`.", quotedVersion, quotedLocale)
-	default:
-		updateLine = "To update this localization instead, rerun with --if-exists update or run asc localizations update."
-	}
-
-	jsonHint := "This locale already exists on the version. Rerun with --if-exists skip to read it back unchanged, or pass field flags with --if-exists update (or asc localizations update --version VERSION_ID --locale LOCALE) to modify it."
-	if hasUpdatableVersionLocalizationFields(attrs) {
-		jsonHint = "This locale already exists on the version. Rerun the same command with --if-exists update (or use asc localizations update --version VERSION_ID --locale LOCALE) to apply these fields, or --if-exists skip to read it back unchanged."
-	}
-	return shared.WithDiagnostic(
-		shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: skipLine + "\nHint: " + updateLine}, jsonHint),
-		shared.DiagnosticResourceConflict,
-		"--locale",
-	)
 }
