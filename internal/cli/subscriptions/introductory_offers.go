@@ -499,6 +499,7 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 	if len(ids) == 0 {
 		return createErr
 	}
+	createErr = shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory")
 	if len(ids) != 1 || ids[0] == "" {
 		const recovery = "Check the offers for this territory with asc subscriptions offers introductory list --subscription-id %s --territory %s --paginate."
 		return shared.WithJSONRecoveryHint(&shared.HintedError{
@@ -511,7 +512,7 @@ func withIntroductoryOfferExistsHint(ctx context.Context, d *shared.Deps, client
 		subscriptionID, offerID, territoryID, subscriptionID, offerID, offerID)
 	recovery := "The territory already has an introductory offer. Find it with asc subscriptions offers introductory list --subscription-id SUB_ID; to replace it, delete it with asc subscriptions offers introductory delete --id OFFER_ID --confirm and rerun."
 	return shared.WithJSONRecoveryHint(&shared.HintedError{
-		Err:  shared.WithDiagnostic(createErr, shared.DiagnosticResourceConflict, "--territory"),
+		Err:  createErr,
 		Hint: hint,
 	}, recovery)
 }
