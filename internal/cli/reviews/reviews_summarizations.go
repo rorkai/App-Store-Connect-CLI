@@ -54,9 +54,17 @@ Examples:
 				resolvedAppID = ""
 			}
 
-			fieldsValue, err := normalizeReviewSummarizationFields(*fields)
+			fieldsValue, err := normalizeReviewList(d, *fields, shared.FlagProvided(fs, "fields"), "--fields", reviewSummarizationFieldsList())
 			if err != nil {
-				return shared.WithDiagnostic(d.UsageErrorf("reviews summarizations: %v", err), shared.DiagnosticInvalidInput, "--fields")
+				return err
+			}
+			includeValue, err := normalizeReviewList(d, *include, shared.FlagProvided(fs, "include"), "--include", []string{"territory"})
+			if err != nil {
+				return err
+			}
+			territoryFieldsValue, err := normalizeReviewList(d, *territoryFields, shared.FlagProvided(fs, "territory-fields"), "--territory-fields", reviewTerritoryFields)
+			if err != nil {
+				return err
 			}
 
 			platformValues, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platforms))
@@ -79,8 +87,8 @@ Examples:
 				asc.WithCustomerReviewSummarizationsPlatforms(platformValues),
 				asc.WithCustomerReviewSummarizationsTerritories(shared.SplitCSVUpper(*territories)),
 				asc.WithCustomerReviewSummarizationsFields(fieldsValue),
-				asc.WithCustomerReviewSummarizationsTerritoryFields(shared.SplitCSV(*territoryFields)),
-				asc.WithCustomerReviewSummarizationsInclude(shared.SplitCSV(*include)),
+				asc.WithCustomerReviewSummarizationsTerritoryFields(territoryFieldsValue),
+				asc.WithCustomerReviewSummarizationsInclude(includeValue),
 				asc.Limit[asc.CustomerReviewSummarizationsOption](*limit),
 				asc.NextURL[asc.CustomerReviewSummarizationsOption](*next),
 			}
@@ -116,28 +124,9 @@ Examples:
 }
 
 func reviewSummarizationFieldsList() []string {
-	return []string{"createdDate", "locale", "platform", "text"}
+	return []string{"createdDate", "locale", "platform", "text", "territory"}
 }
 
 func reviewSummarizationPlatformList() []string {
 	return []string{"IOS", "MAC_OS", "TV_OS", "VISION_OS"}
-}
-
-func normalizeReviewSummarizationFields(value string) ([]string, error) {
-	values := shared.SplitCSV(value)
-	if len(values) == 0 {
-		return nil, nil
-	}
-	allowed := map[string]struct{}{
-		"createdDate": {},
-		"locale":      {},
-		"platform":    {},
-		"text":        {},
-	}
-	for _, field := range values {
-		if _, ok := allowed[field]; !ok {
-			return nil, fmt.Errorf("--fields must be one of: %s", strings.Join(reviewSummarizationFieldsList(), ", "))
-		}
-	}
-	return values, nil
 }
