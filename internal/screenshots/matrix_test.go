@@ -648,6 +648,11 @@ func TestValidateMatrixPlan_RejectsUnsafeAndConflictingValues(t *testing.T) {
 		want string
 	}{
 		{
+			name: "oversized variant",
+			plan: MatrixPlan{Version: 1, Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: strings.Repeat("x", 256)}}},
+			want: "content variant id",
+		},
+		{
 			name: "path device id",
 			plan: MatrixPlan{Version: 1, Devices: []MatrixDevice{{ID: "../phone", UDID: "u"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "default"}}},
 			want: "device id",

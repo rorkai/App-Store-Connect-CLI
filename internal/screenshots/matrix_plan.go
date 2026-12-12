@@ -322,7 +322,7 @@ func matrixPlanSourceDir(matrixPath, sourcePath string) string {
 }
 
 func isSafeMatrixPathComponent(value string) bool {
-	return value != "." && value != ".." && matrixPathComponentPattern.MatchString(strings.TrimSpace(value))
+	return len(value) <= 255 && value != "." && value != ".." && matrixPathComponentPattern.MatchString(strings.TrimSpace(value))
 }
 
 func validateLiteralLaunchArguments(arguments []string) error {
