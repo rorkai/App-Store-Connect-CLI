@@ -2193,18 +2193,17 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
   "version":1,"base_plan":"base.json",
   "devices":[
     {"id":"phone-a","udid":%q},
-    {"id":"phone-b","udid":%q},
-    {"id":"phone-c","udid":%q},
-    {"id":"phone-d","udid":%q}
+    {"id":"phone-b","udid":%q}
   ],
-  "locales":["en-US"],"appearances":["light"],"content_variants":[{"id":"default"}],
+  "locales":["en-US","fr-FR"],"appearances":["light"],"content_variants":[{"id":"default"}],
   "output":{"raw_dir":"raw","review_dir":"review"}
-}`, udidPrefix+"-a", udidPrefix+"-b", udidPrefix+"-c", udidPrefix+"-d"))
+}`, udidPrefix+"-a", udidPrefix+"-b"))
 	matrixPlan, err := LoadMatrixPlan(matrixPath)
 	if err != nil {
 		t.Fatalf("LoadMatrixPlan() error = %v", err)
 	}
 	appearance := &matrixTestAppearance{}
+	both := make(chan struct{})
 	var mu sync.Mutex
 	active, maxActive := 0, 0
 	runPlan := func(ctx context.Context, plan *Plan) (*RunResult, error) {
@@ -2212,6 +2211,9 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		active++
 		if active > maxActive {
 			maxActive = active
+			if active == 2 {
+				close(both)
+			}
 		}
 		mu.Unlock()
 		defer func() {
@@ -2219,8 +2221,10 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 			active--
 			mu.Unlock()
 		}()
-		if err := waitContext(ctx, 5*time.Millisecond); err != nil {
-			return nil, err
+		select {
+		case <-both:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		if err := writeMatrixPNGFile(filepath.Join(plan.App.OutputDir, "home.png")); err != nil {
 			return nil, err
@@ -2228,7 +2232,9 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		return &RunResult{BundleID: plan.App.BundleID, UDID: plan.App.UDID, OutputDir: plan.App.OutputDir, Steps: []RunStepResult{{Index: 1, Action: "screenshot", Status: "ok"}}}, nil
 	}
 	var events []MatrixProgressEvent
-	result, runErr := RunMatrixWithDependencies(context.Background(), matrixPath, matrixPlan, MatrixOptions{MaxConcurrency: 2, Progress: func(event MatrixProgressEvent) { events = append(events, event) }}, MatrixDependencies{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result, runErr := RunMatrixWithDependencies(ctx, matrixPath, matrixPlan, MatrixOptions{MaxConcurrency: 2, Progress: func(event MatrixProgressEvent) { events = append(events, event) }}, MatrixDependencies{
 		RunPlan:     runPlan,
 		Appearance:  appearance,
 		CheckDevice: func(context.Context, MatrixDevice) error { return nil },
@@ -2241,8 +2247,8 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 		}
 		t.Fatalf("RunMatrixWithDependencies() error = %v", runErr)
 	}
-	if maxActive > 2 {
-		t.Fatalf("max concurrent runs = %d, want <= 2", maxActive)
+	if maxActive != 2 {
+		t.Fatalf("max concurrent runs = %d, want 2", maxActive)
 	}
 	if result.Succeeded != 4 || result.Failed != 0 || len(result.Cells) != 4 {
 		t.Fatalf("unexpected result summary: %+v", result)
@@ -2256,7 +2262,10 @@ func TestRunMatrix_BoundsConcurrencyAndWritesPartialSafeResult(t *testing.T) {
 			byCell[event.CellID] = append(byCell[event.CellID], event.Event)
 		}
 	}
-	for _, cell := range result.Cells {
+	for i, cell := range result.Cells {
+		if cell.Device != matrixPlan.Devices[i/2].ID || cell.Locale != matrixPlan.Locales[i%2] {
+			t.Fatalf("out of order cell %d: %+v", i, cell)
+		}
 		if want := []string{"attempt_started", "attempt_finished", "cell_finished"}; !reflect.DeepEqual(byCell[cell.ID], want) {
 			t.Fatalf("cell %q events = %v", cell.ID, byCell[cell.ID])
 		}
