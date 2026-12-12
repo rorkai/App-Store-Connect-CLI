@@ -100,6 +100,15 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"view":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"get":    {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 	},
+	"asc app-setup categories": {
+		"get": {"asc apps info relationships view --app APP_ID"},
+	},
+	"asc app-setup info": {
+		"get": {"asc apps info view --app APP_ID --include app,appInfoLocalizations"},
+	},
+	"asc app-setup pricing": {
+		"get": {"asc pricing current --app APP_ID"},
+	},
 	"asc apps": {
 		"find":          {"asc apps list --name NAME", "asc apps list --bundle-id BUNDLE_ID"},
 		"search":        {"asc apps list --name NAME", "asc apps list --bundle-id BUNDLE_ID"},
