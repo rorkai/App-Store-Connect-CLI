@@ -1256,3 +1256,46 @@ func TestSubmitResolvedVersionChecksLostSubmissionBeforeRetry(t *testing.T) {
 		t.Fatalf("expected a redacted readback command, got %q", hint)
 	}
 }
+
+func TestSubmitCanceledBeforeDispatchDoesNotReportAnUnknownOutcome(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var writes []string
+	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		const draft = `{"type":"reviewSubmissions","id":"draft-1","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}`
+		if req.Method != http.MethodGet {
+			writes = append(writes, req.Method+" "+req.URL.Path)
+			return nil, fmt.Errorf("unexpected write")
+		}
+		switch req.URL.Path {
+		case "/v1/apps/app-1/reviewSubmissions":
+			if req.URL.Query().Get("filter[state]") != "READY_FOR_REVIEW" {
+				return submitJSONResponse(http.StatusOK, `{"data":[],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
+			}
+			return submitJSONResponse(http.StatusOK, `{"data":[`+draft+`],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`)
+		case "/v1/reviewSubmissions/draft-1":
+			return submitJSONResponse(http.StatusOK, `{"data":`+draft+`}`)
+		case "/v1/reviewSubmissions/draft-1/items":
+			return submitJSONResponse(http.StatusOK, `{"data":[
+				{"type":"reviewSubmissionItems","id":"item-v","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}},
+				{"type":"reviewSubmissionItems","id":"item-s","relationships":{"subscriptionVersion":{"data":{"type":"subscriptionVersions","id":"sub-1"}}}}
+			],"links":{"self":"/v1/reviewSubmissions/draft-1/items"}}`)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s", req.URL)
+		}
+	}))
+	_, err := SubmitResolvedVersionWith(ctx, shared.DefaultDeps(), client, SubmitResolvedVersionOptions{
+		AppID: "app-1", VersionID: "version-1", Platform: "IOS",
+		Emit: func(message string) {
+			if strings.Contains(message, "item-s") {
+				cancel()
+			}
+		},
+	})
+	if !errors.Is(err, context.Canceled) || len(writes) != 0 {
+		t.Fatalf("expected cancellation without a write, got %v, writes %v", err, writes)
+	}
+	if errors.Is(err, ErrReviewSubmitOutcomeUnknown) || shared.JSONRecoveryHint(err) != "" {
+		t.Fatalf("unsent submission reported as uncertain: %v", err)
+	}
+}

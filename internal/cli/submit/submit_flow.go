@@ -532,13 +532,18 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	unnamedFinal := filterUnnamedStagedItems(finalItems.stagedItems, subPlan.NamedKeys)
 	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, unnamedFinal, false)
 
-	submitResp, err := client.SubmitReviewSubmission(submitCtx, submissionIDToSubmit)
+	dispatched := false
+	finalCtx := asc.WithMutationDispatchObserver(submitCtx, func() { dispatched = true })
+	submitResp, err := client.SubmitReviewSubmission(finalCtx, submissionIDToSubmit)
 	if err != nil {
-		if !reviewSubmissionRejected(err) {
+		if !dispatched || !reviewSubmissionRejected(err) {
 			if submissionIDToSubmit == createdSubmissionID {
 				emit(shared.SanitizeTerminal(fmt.Sprintf("Preserved newly created review submission %s and its items.", submissionIDToSubmit)))
 			}
-			return result, fmt.Errorf("submit review: %w", unconfirmedReviewSubmitError(err, submissionIDToSubmit))
+			if dispatched {
+				err = unconfirmedReviewSubmitError(err, submissionIDToSubmit)
+			}
+			return result, fmt.Errorf("submit review: %w", err)
 		}
 		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
 			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
