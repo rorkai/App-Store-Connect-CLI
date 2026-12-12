@@ -22,6 +22,7 @@ A script that matched `usage_error` for these cases should accept
 `streamlinedPurchasingEnabled`.
 
 `asc review submissions-get`, `submissions-update`, `submissions-items-ids`,
-`submissions-cancel` and `submissions-submit` accept `--submission` and
-`--submission-id` as other spellings of `--id`. `submissions-cancel` and
+`submissions-cancel` and `submissions-submit` accept `--submission`,
+`--submission-id` and `--review-submission-id` as other spellings of `--id`.
+`submissions-cancel` and
 `submissions-submit` still require `--confirm`.
