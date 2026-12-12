@@ -185,7 +185,6 @@ Examples:
 					AdAccountID: cred.AdAccountID,
 					Default:     cred.IsDefault,
 					Source:      cred.Source,
-					Validated:   !*validate,
 				}
 				if *verbose {
 					row.SourcePath = cred.SourcePath
@@ -204,7 +203,6 @@ Examples:
 					}
 					if err != nil {
 						failures++
-						row.Validated = false
 						row.Error = err.Error()
 					} else {
 						row.Validated = true
@@ -229,7 +227,8 @@ Examples:
 				return shared.NewReportedError(fmt.Errorf("ads auth status: validation skipped because credentials could not be listed: %s", credentialsError))
 			}
 			if failures > 0 {
-				return shared.NewReportedError(fmt.Errorf("ads auth status: validation failed for %d credential(s)", failures))
+				err := shared.NewReportedError(fmt.Errorf("ads auth status: validation failed for %d credential(s)", failures))
+				return shared.WithJSONRecoveryHint(err, "Check the error on each failed entry in credentials before retrying with --validate.")
 			}
 			return nil
 		},
@@ -304,6 +303,8 @@ func printStatusTable(d *shared.Deps, result adsAuthStatusOutput) {
 			fmt.Fprintf(d.IO.Out, "  Validation: failed: %s\n", cred.Error)
 		} else if cred.Validated {
 			fmt.Fprintln(d.IO.Out, "  Validation: ok")
+		} else {
+			fmt.Fprintln(d.IO.Out, "  Validation: not checked (use --validate)")
 		}
 	}
 }
