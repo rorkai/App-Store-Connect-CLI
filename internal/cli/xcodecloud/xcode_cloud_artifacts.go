@@ -165,7 +165,7 @@ Examples:
 			}
 
 			bytesWritten, err := asc.RetryDownload(requestCtx, downloadURL, func() (int64, error) {
-				download, err := client.DownloadCiArtifact(requestCtx, downloadURL)
+				download, err := client.DownloadCiArtifact(asc.WithDownloadDeadline(requestCtx), downloadURL)
 				if err != nil {
 					return 0, err
 				}
