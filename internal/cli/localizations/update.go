@@ -13,6 +13,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
 
 // LocalizationsUpdateCommand returns the update localizations subcommand.
@@ -374,6 +375,14 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required for app-info localizations (or set ASC_APP_ID)")
 			return shared.MissingRequiredUsageError("--app")
 		}
+	}
+
+	for _, issue := range validation.AppInfoLocalizationLengthIssues(validation.AppInfoLocalization{
+		Name:     p.name,
+		Subtitle: p.subtitle,
+	}) {
+		flagName := "--" + issue.Field
+		return shared.WithMaxLengthDiagnostic(d.UsageErrorf("%s exceeds %d %s", flagName, issue.Limit, issue.Unit), flagName, issue.Limit)
 	}
 
 	client, err := d.Client()

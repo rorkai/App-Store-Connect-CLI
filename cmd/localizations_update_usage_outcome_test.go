@@ -43,6 +43,22 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 		wantParameter string
 	}{
 		{
+			name:          "oversized app name by id",
+			args:          []string{"--type", "app-info", "--id", "loc-1", "--name", strings.Repeat("界", 31)},
+			wantStderr:    "Error: --name exceeds 30 characters",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--name",
+		},
+		{
+			name:          "oversized subtitle by locale",
+			args:          []string{"--type", "app-info", "--app", "100000001", "--locale", "en-US", "--subtitle", strings.Repeat("s", 31)},
+			wantStderr:    "Error: --subtitle exceeds 30 characters",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      invalid,
+			wantParameter: "--subtitle",
+		},
+		{
 			name:          "blank localization id cannot fall back to version and locale",
 			args:          []string{"--id", " ", "--version", "ver-1", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --id must not be empty",
