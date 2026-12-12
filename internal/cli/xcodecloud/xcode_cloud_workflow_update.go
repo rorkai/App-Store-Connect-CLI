@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -31,28 +29,13 @@ func validateWorkflowUpdate(d *shared.Deps, id string, payload json.RawMessage) 
 		return invalid("data.id must match --id")
 	}
 
-	endpoint, found, err := schema.MatchOperation(http.MethodPatch, "/v1/ciWorkflows/{id}")
-	if err != nil {
-		return err
-	}
-	if !found {
-		return fmt.Errorf("workflow update schema is unavailable")
-	}
-	unknown := func(group, name string) error {
-		const hint = "Run asc schema ciWorkflows.update to see writable fields."
-		err := d.InvalidInputErrorf("xcode-cloud workflows update: --file: %q is not in CiWorkflowUpdateRequest. %s", group+"."+name, hint)
-		return shared.WithJSONRecoveryHint(err, "Check "+group+" in --file. "+hint)
-	}
+	// Check known fields only. Apple can add new ones between CLI releases.
 	attrs, ok := data["attributes"].(map[string]any)
 	if _, present := data["attributes"]; present && !ok {
 		return invalid("data.attributes must be an object")
 	}
 	for _, name := range slices.Sorted(maps.Keys(attrs)) {
-		kind, known := endpoint.RequestAttributes[name]
-		if !known {
-			return unknown("data.attributes", name)
-		}
-		if problem := workflowAttributeProblem("data.attributes."+name, kind, attrs[name]); problem != "" {
+		if problem := workflowAttributeProblem(name, attrs[name]); problem != "" {
 			return invalid(problem)
 		}
 	}
@@ -61,33 +44,38 @@ func validateWorkflowUpdate(d *shared.Deps, id string, payload json.RawMessage) 
 	if _, present := data["relationships"]; present && !ok {
 		return invalid("data.relationships must be an object")
 	}
-	for _, name := range slices.Sorted(maps.Keys(rels)) {
-		rel, known := endpoint.RequestRelationships[name]
-		if !known {
-			return unknown("data.relationships", name)
+	for _, name := range []string{"product", "repository", "buildRuns"} {
+		if _, present := rels[name]; present {
+			return invalid("data.relationships." + name + " cannot be changed by a workflow update")
 		}
-		if problem := workflowRelationshipProblem("data.relationships."+name, rel.ResourceType, rels[name]); problem != "" {
-			return invalid(problem)
-		}
+	}
+	if problem := workflowRelationshipProblem(rels, "xcodeVersion", "ciXcodeVersions"); problem != "" {
+		return invalid(problem)
+	}
+	if problem := workflowRelationshipProblem(rels, "macOsVersion", "ciMacOsVersions"); problem != "" {
+		return invalid(problem)
 	}
 	return nil
 }
 
-func workflowAttributeProblem(field string, kind, value any) string {
+func workflowAttributeProblem(name string, value any) string {
+	if name == "lastModifiedDate" {
+		return "data.attributes.lastModifiedDate is read-only"
+	}
 	if value == nil {
 		return ""
 	}
-	schemaType, _ := kind.(string)
-	switch schemaType {
-	case "string":
+	field := "data.attributes." + name
+	switch name {
+	case "name", "description", "containerFilePath":
 		if _, ok := value.(string); !ok {
 			return field + " must be a string or null"
 		}
-	case "boolean":
+	case "clean", "isEnabled", "isLockedForEditing":
 		if _, ok := value.(bool); !ok {
 			return field + " must be a boolean or null"
 		}
-	case "array":
+	case "actions":
 		actions, ok := value.([]any)
 		if !ok {
 			return field + " must be an array of objects or null"
@@ -97,15 +85,21 @@ func workflowAttributeProblem(field string, kind, value any) string {
 				return fmt.Sprintf("%s[%d] must be an object", field, i)
 			}
 		}
-	default:
-		if _, ok := value.(map[string]any); !ok && strings.HasSuffix(schemaType, "StartCondition") {
+	case "branchStartCondition", "tagStartCondition", "pullRequestStartCondition", "scheduledStartCondition",
+		"manualBranchStartCondition", "manualTagStartCondition", "manualPullRequestStartCondition":
+		if _, ok := value.(map[string]any); !ok {
 			return field + " must be an object or null"
 		}
 	}
 	return ""
 }
 
-func workflowRelationshipProblem(field, resourceType string, value any) string {
+func workflowRelationshipProblem(rels map[string]any, name, resourceType string) string {
+	value, present := rels[name]
+	if !present {
+		return ""
+	}
+	field := "data.relationships." + name
 	relationship, ok := value.(map[string]any)
 	if !ok {
 		return field + " must be an object"
