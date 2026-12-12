@@ -1170,6 +1170,8 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "For a platform-specific catalog, use asc api GET /v1/appCategories --query 'filter[platforms]=IOS' with the desired platform. For the whole catalog, omit --platform."
 	case commandName == "asc categories view" && flagName == "app":
 		return "asc categories view inspects a category taxonomy entry by --category-id CATEGORY_ID (from asc categories list). To view or set an app's categories, use asc apps info relationships view --app APP_ID or asc categories set --app APP_ID --primary CATEGORY_ID."
+	case commandName == "asc builds groups list" && flagName == "app":
+		return "List the app's groups with asc testflight groups list --app APP_ID. For one build, use asc builds groups list --build-id BUILD_ID. Find build IDs with asc builds list --app APP_ID."
 	case commandName == "asc builds info" && flagName == "version-id":
 		return "Run asc builds info --build-id BUILD_ID (from asc versions view --version-id VERSION_ID --include-build --output json, or asc builds list --app APP_ID --version VERSION --platform PLATFORM)."
 	case (commandName == "asc metadata push" || commandName == "asc metadata apply" || commandName == "asc metadata validate") && flagName == "version-id":

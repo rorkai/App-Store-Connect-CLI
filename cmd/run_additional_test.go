@@ -1744,6 +1744,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
 		},
 		{
+			name: "build groups app",
+			args: []string{"builds", "groups", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc testflight groups list --app APP_ID", "asc builds groups list --build-id BUILD_ID"},
+		},
+		{
 			name:    "builds info version id",
 			args:    []string{"builds", "info", "--version-id", "DO_NOT_PRINT"},
 			want:    []string{"asc builds info --build-id BUILD_ID", "asc versions view --version-id VERSION_ID --include-build --output json", "asc builds list --app APP_ID --version VERSION --platform PLATFORM"},
