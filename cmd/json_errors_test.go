@@ -556,6 +556,8 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 		{"missing version", []string{"--app", "100", "--locale", "en-US"}, "required_input_missing", []string{"--version ", "--version-id"}},
 		{"both version selectors", []string{"--app", "100", "--version", "1.2", "--version-id", "VERSION_ID"}, "conflicting_input", []string{"--version ", "--version-id"}},
 		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
+		{"replace version without app", []string{"--version", "1.2", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
+		{"replace locale without app", []string{"--locale", "en-US", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
 		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}},
 		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}},
 	} {
