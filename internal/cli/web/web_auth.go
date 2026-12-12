@@ -688,11 +688,12 @@ func missingAppleIDUsageError(d *shared.Deps) error {
 // ambiguousAppleIDUsageError is the usage error for a web command that could
 // default to any of several cached sessions and therefore refuses to guess.
 func ambiguousAppleIDUsageError(d *shared.Deps, appleIDs []string) error {
-	return shared.WithDiagnostic(
+	err := shared.WithDiagnostic(
 		d.UsageError(fmt.Sprintf("--apple-id is required: multiple cached web sessions are available (%s); pass --apple-id to choose one", strings.Join(appleIDs, ", "))),
 		shared.DiagnosticRequiredInputMissing,
 		"--apple-id",
 	)
+	return shared.WithJSONRecoveryHint(err, "Multiple web sessions are cached. Pass --apple-id EMAIL or set ASC_WEB_APPLE_ID to choose one.")
 }
 
 // envAppleID returns the Apple Account named by ASC_WEB_APPLE_ID, the
