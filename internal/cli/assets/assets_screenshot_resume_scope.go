@@ -25,6 +25,7 @@ type screenshotResumeScope struct {
 	config                screenshotUploadConfig[asc.AppScreenshotUploadResult]
 	setID                 string
 	skipCandidates        []asc.Resource[asc.AppScreenshotAttributes]
+	recordedUploads       map[string]bool
 	members               map[string]bool
 	verifiedOrder         []string
 	unobservedReservation string
@@ -95,9 +96,14 @@ func prepareScreenshotResumeScope(ctx context.Context, d *shared.Deps, client *a
 		}
 	}
 	if artifact.SkipExisting && !artifact.Replace && artifact.Replacement == nil && len(artifact.Files) > 0 {
-		for _, item := range items {
-			if !proposed[item.ID] {
-				scope.skipCandidates = append(scope.skipCandidates, item)
+		scope.skipCandidates = items
+		scope.recordedUploads = make(map[string]bool)
+		for _, asset := range artifact.PendingAssets {
+			scope.recordedUploads[asset.AssetID] = true
+		}
+		for _, result := range artifact.Results {
+			if result.State == "UPLOAD_COMPLETE" && !result.Skipped {
+				scope.recordedUploads[result.AssetID] = true
 			}
 		}
 	}

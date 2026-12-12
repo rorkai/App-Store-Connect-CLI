@@ -479,6 +479,9 @@ func settleExistingScreenshotChecksums(ctx context.Context, stderr io.Writer, cl
 			return nil, fmt.Errorf("cannot settle screenshot checksum: existing screenshot is missing its asset ID")
 		}
 		if state == "UPLOAD_COMPLETE" && screenshotNoWaitFromContext(ctx) {
+			if scope, _ := ctx.Value(screenshotResumeScopeKey{}).(*screenshotResumeScope); scope != nil && scope.recordedUploads[settled[index].ID] {
+				continue
+			}
 			return nil, screenshotChecksumNotReady(ctx, settled[index].ID)
 		}
 		indices = append(indices, index)

@@ -1359,12 +1359,22 @@ func TestResumeAppScreenshotUploadSkipExistingPreservesPendingLocalOrder(t *test
 }
 
 func TestResumeAppScreenshotUploadSkipExistingRechecksPendingFile(t *testing.T) {
+	t.Run("new member", func(t *testing.T) {
+		checkResumedScreenshotMatch(t, nil)
+	})
+	t.Run("member already in saved order", func(t *testing.T) {
+		checkResumedScreenshotMatch(t, []string{"landed"})
+	})
+}
+
+func checkResumedScreenshotMatch(t *testing.T, orderedIDs []string) {
+	t.Helper()
 	dir := t.TempDir()
 	file := writeAssetsTestPNGWithSize(t, dir, "home.png", 1242, 2688)
 	d := newAssetsUploadTestDeps()
 	path, err := persistScreenshotUploadFailureArtifact(d, filepath.Join(dir, "resume.json"), screenshotUploadFailureArtifact{
 		VersionLocalizationID: "LOC_123", DisplayType: "APP_IPHONE_65", SetID: "set-1", SkipExisting: true,
-		RootPath: dir, Files: []string{file}, PendingFiles: []string{file},
+		RootPath: dir, Files: []string{file}, PendingFiles: []string{file}, OrderedIDs: orderedIDs,
 	})
 	if err != nil {
 		t.Fatal(err)
