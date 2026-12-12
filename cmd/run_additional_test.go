@@ -1729,6 +1729,16 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc testflight app-localizations list --app APP_ID --output json", "--id LOCALIZATION_ID", "asc testflight app-localizations create"},
 		},
 		{
+			name: "categories list app",
+			args: []string{"categories", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc apps info relationships view --app APP_ID", "omit --app"},
+		},
+		{
+			name: "categories list platform",
+			args: []string{"categories", "list", "--platform", "DO_NOT_PRINT"},
+			want: []string{"asc api GET /v1/appCategories --query 'filter[platforms]=IOS'"},
+		},
+		{
 			name: "categories view app",
 			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
 			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
