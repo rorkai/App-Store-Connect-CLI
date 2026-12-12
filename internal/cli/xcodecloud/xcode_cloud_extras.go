@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -388,6 +389,15 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 
 	appSelector := d.ResolveAppSelector(*flags.appID)
 	resolvedAppID := appSelector.Value
+	var localProductTypes []string
+	hideProductType := false
+	if next == "" && resolvedAppID != "" && len(productTypes) > 0 {
+		localProductTypes, productTypes = productTypes, nil
+		hideProductType = len(fields) > 0 && !slices.Contains(fields, "productType")
+		if hideProductType {
+			fields = append(fields, "productType")
+		}
+	}
 	buildOptions := func(appID string) []asc.CiProductsOption {
 		opts := []asc.CiProductsOption{
 			asc.WithCiProductsProductTypes(productTypes),
@@ -423,6 +433,7 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 		opts = buildOptions(resolvedAppID)
 	}
 
+	var resp *asc.CiProductsResponse
 	if *flags.paginate {
 		paginateOpts := append(opts, asc.Limit[asc.CiProductsOption](200))
 		paginatedResp, err := d.PaginateWithSpinner(
@@ -438,22 +449,20 @@ func xcodeCloudProductsList(ctx context.Context, d *shared.Deps, flags ciProduct
 			return fmt.Errorf("xcode-cloud products: %w", err)
 		}
 
-		resp, ok := paginatedResp.(*asc.CiProductsResponse)
+		var ok bool
+		resp, ok = paginatedResp.(*asc.CiProductsResponse)
 		if !ok {
 			return fmt.Errorf("xcode-cloud products: unexpected response type %T", paginatedResp)
 		}
-		if hydrateBundleIDs {
-			if err := hydrateCiProductBundleIDs(requestCtx, client, resp, include); err != nil {
-				return fmt.Errorf("xcode-cloud products: %w", err)
-			}
+	} else {
+		resp, err = client.GetCiProducts(requestCtx, opts...)
+		if err != nil {
+			return fmt.Errorf("xcode-cloud products: %w", err)
 		}
-
-		return d.PrintOutput(resp, *flags.output, *flags.pretty)
 	}
 
-	resp, err := client.GetCiProducts(requestCtx, opts...)
-	if err != nil {
-		return fmt.Errorf("xcode-cloud products: %w", err)
+	if len(localProductTypes) > 0 {
+		resp.FilterProductTypes(localProductTypes, hideProductType)
 	}
 	if hydrateBundleIDs {
 		if err := hydrateCiProductBundleIDs(requestCtx, client, resp, include); err != nil {

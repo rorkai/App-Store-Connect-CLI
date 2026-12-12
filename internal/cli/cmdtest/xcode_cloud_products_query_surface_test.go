@@ -103,7 +103,6 @@ func TestXcodeCloudProductsListQuerySurface(t *testing.T) {
 		t,
 		captured,
 		"xcode-cloud", "products", "list",
-		"--app", "123456789",
 		"--product-type", "app,FRAMEWORK",
 		"--fields", "name,productType,primaryRepositories",
 		"--app-fields", "name,bundleId",
@@ -123,7 +122,6 @@ func TestXcodeCloudProductsListQuerySurface(t *testing.T) {
 
 	got := captured.requests[0]
 	want := url.Values{
-		"filter[app]":                {"123456789"},
 		"filter[productType]":        {"APP,FRAMEWORK"},
 		"fields[ciProducts]":         {"name,productType,primaryRepositories,app,bundleId"},
 		"fields[apps]":               {"name,bundleId"},
@@ -255,8 +253,7 @@ func TestXcodeCloudProductsListRejectsQueryFlagsCombinedWithNext(t *testing.T) {
 func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testing.T) {
 	firstQuery := url.Values{
 		"filter[app]":                {"123456789"},
-		"filter[productType]":        {"APP"},
-		"fields[ciProducts]":         {"name,primaryRepositories,app"},
+		"fields[ciProducts]":         {"name,primaryRepositories,productType,app"},
 		"fields[apps]":               {"name"},
 		"include":                    {"app,primaryRepositories"},
 		"limit[primaryRepositories]": {"25"},
@@ -265,8 +262,7 @@ func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testi
 	nextQuery := url.Values{
 		"cursor":                     {"PAGE2"},
 		"filter[app]":                {"123456789"},
-		"filter[productType]":        {"APP"},
-		"fields[ciProducts]":         {"name,primaryRepositories,app"},
+		"fields[ciProducts]":         {"name,primaryRepositories,productType,app"},
 		"fields[apps]":               {"name"},
 		"include":                    {"app,primaryRepositories"},
 		"limit[primaryRepositories]": {"25"},
@@ -282,12 +278,12 @@ func TestXcodeCloudProductsListPreservesServerNextQueryDuringPagination(t *testi
 			if req.URL.RawQuery != firstQuery.Encode() {
 				t.Errorf("first query = %q, want %q", req.URL.RawQuery, firstQuery.Encode())
 			}
-			writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-1"}],"included":[{"type":"apps","id":"app-1","attributes":{"name":"Example"}}],"links":{"next":"`+nextURL+`"}}`)
+			writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-1","attributes":{"productType":"APP"}}],"included":[{"type":"apps","id":"app-1","attributes":{"name":"Example"}}],"links":{"next":"`+nextURL+`"}}`)
 		case 2:
 			if req.URL.Path != "/v1/ciProducts" || req.URL.RawQuery != nextQuery.Encode() {
 				t.Errorf("continuation request = %s?%s, want /v1/ciProducts?%s", req.URL.Path, req.URL.RawQuery, nextQuery.Encode())
 			}
-			writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-2"}],"included":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}],"links":{"next":""}}`)
+			writeCiProductsResponse(w, `{"data":[{"type":"ciProducts","id":"product-2","attributes":{"productType":"APP"}}],"included":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}],"links":{"next":""}}`)
 		default:
 			t.Errorf("unexpected request count %d", requestNumber)
 			writeCiProductsResponse(w, `{"data":[]}`)
