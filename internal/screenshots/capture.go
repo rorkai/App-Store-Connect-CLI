@@ -47,16 +47,24 @@ func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (*
 	if err != nil {
 		return nil, err
 	}
-	capture := p.Capture
 	if _, ok := p.(*AXeProvider); ok {
 		req.UDID, err = resolveSimulatorUDID(ctx, req.UDID)
 		if err != nil {
 			return nil, err
 		}
-		capture = captureAXe
+		root, err := rootfs.NewExisting(req.OutputDir)
+		if err != nil {
+			return nil, fmt.Errorf("open capture output directory: %w", err)
+		}
+		req.OutputDir = root.Path()
+		result, captureErr := captureWithRootProvider(ctx, req, root, resolvedAXeProvider{})
+		if err := errors.Join(captureErr, root.Close()); err != nil {
+			return nil, err
+		}
+		return result, nil
 	}
 
-	pngPath, err := capture(ctx, req)
+	pngPath, err := p.Capture(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +89,12 @@ func CaptureWithProvider(ctx context.Context, req CaptureRequest, p Provider) (*
 		BundleID: req.BundleID,
 		UDID:     req.UDID,
 	}, nil
+}
+
+type resolvedAXeProvider struct{}
+
+func (resolvedAXeProvider) Capture(ctx context.Context, req CaptureRequest) (string, error) {
+	return captureAXe(ctx, req)
 }
 
 func captureProviderForRequest(req CaptureRequest, provider Provider) (Provider, error) {
