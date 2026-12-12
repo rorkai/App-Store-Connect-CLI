@@ -196,6 +196,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	if diagnostic, ok := shared.DiagnosticFromError(err); ok {
 		kind = string(diagnostic.Code)
 		switch {
+		case diagnostic.Code == shared.DiagnosticWebSessionMissing || diagnostic.Code == shared.DiagnosticWebSessionAmbiguous:
+			kind = string(shared.DiagnosticRequiredInputMissing)
 		case diagnostic.Code == shared.DiagnosticFilePermissionsInsecure && diagnostic.Parameter == "--private-key":
 			hint = "Set the private key file to owner-only access with chmod 600, then retry."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--confirm":

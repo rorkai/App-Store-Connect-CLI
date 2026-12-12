@@ -14,6 +14,8 @@ type DiagnosticCode string
 
 const (
 	DiagnosticRequiredInputMissing    DiagnosticCode = "required_input_missing"
+	DiagnosticWebSessionMissing       DiagnosticCode = "web_session_missing"
+	DiagnosticWebSessionAmbiguous     DiagnosticCode = "web_session_ambiguous"
 	DiagnosticInvalidInput            DiagnosticCode = "invalid_input"
 	DiagnosticConflictingInput        DiagnosticCode = "conflicting_input"
 	DiagnosticFileNotFound            DiagnosticCode = "file_not_found"
@@ -137,6 +139,8 @@ func DiagnosticFromError(err error) (Diagnostic, bool) {
 func IsKnownDiagnosticCode(code DiagnosticCode) bool {
 	switch code {
 	case DiagnosticRequiredInputMissing,
+		DiagnosticWebSessionMissing,
+		DiagnosticWebSessionAmbiguous,
 		DiagnosticInvalidInput,
 		DiagnosticConflictingInput,
 		DiagnosticFileNotFound,
