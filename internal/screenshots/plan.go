@@ -178,11 +178,18 @@ func LoadPlanUnvalidated(path string) (*Plan, error) {
 }
 
 func decodePlan(data []byte) (*Plan, error) {
+	return decodePlanFields(data, nil)
+}
+
+func decodePlanFields(data []byte, problems *[]error) (*Plan, error) {
 	var plan Plan
 	if err := json.Unmarshal(data, &plan); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
 	}
 
+	if err := checkPlanFields(data, problems); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrPlanParseJSON, err)
+	}
 	if plan.Version == 0 {
 		plan.Version = 1
 	}
