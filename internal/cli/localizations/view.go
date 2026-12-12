@@ -95,7 +95,11 @@ Examples:
 
 			response, err := client.RawRequest(requestCtx, "GET", path, nil)
 			if err != nil {
-				return fmt.Errorf("localizations view: %w", err)
+				return shared.WithNotFoundRecovery(
+					fmt.Errorf("localizations view: %w", err),
+					"--id",
+					localizationViewNotFoundHint(normalizedType),
+				)
 			}
 
 			render := func(write func(io.Writer, []string, [][]string) error) func() error {
@@ -185,4 +189,11 @@ func versionLocalizationFieldList() []string {
 // the single-resource endpoint accepts.
 func appInfoLocalizationFieldList() []string {
 	return []string{"locale", "name", "subtitle", "privacyPolicyUrl", "privacyChoicesUrl", "privacyPolicyText", "appInfo"}
+}
+
+func localizationViewNotFoundHint(locType string) string {
+	if locType == shared.LocalizationTypeAppInfo {
+		return "--id takes an app-info localization ID (not an app ID, app-info ID, or version ID). Find it with asc localizations list --app APP_ID --type app-info --output json and pass data[].id."
+	}
+	return "--id takes an App Store version localization ID (not a version ID, app ID, or locale code). Find it with asc localizations list --app APP_ID --version VERSION --output json (or --version VERSION_ID) and pass data[].id. For app-info localizations, pass --type app-info."
 }

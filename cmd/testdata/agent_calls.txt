@@ -1123,7 +1123,7 @@ ok localizations create --version X --locale X --json
 ok localizations get --id X
 ok localizations get X --type X --output X
 ok localizations list --app X --version X --json
-unknown-flag localizations list --app-id X --version-id X
+ok localizations list --app-id X --version-id X
 unknown-flag localizations placements list --version-localization X --output X
 unknown-flag localizations supported-locales --app X --version X
 unknown-flag localizations update --id X --description-file X --keywords X --promotional-text X --whats-new X --output X
