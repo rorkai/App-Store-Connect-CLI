@@ -17,7 +17,7 @@ func TestRunPlanRedactsFailedChildOutput(t *testing.T) {
 	skipWindowsUnixExecutableFixtures(t)
 	bin := t.TempDir()
 	writeExecutable(t, filepath.Join(bin, "xcrun"), `#!/bin/sh
- echo '{"devices":{"runtime":[{"udid":"SIM-1","state":"Booted","isAvailable":true}]}}'
+ echo '{"devices":{"runtime":[{"udid":"SIM-1","name":"iPhone","state":"Booted","isAvailable":true}]}}'
  `)
 	writeExecutable(t, filepath.Join(bin, "axe"), `#!/bin/sh
  if [ "$1" = "--version" ]; then echo 2.0.0;exit 0;fi
