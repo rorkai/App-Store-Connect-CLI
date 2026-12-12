@@ -87,7 +87,9 @@ Examples:
 				}
 			}
 			if !owned {
-				return fmt.Errorf("custom page %s does not belong to app %s", pageID, appID)
+				err := fmt.Errorf("custom page %s does not belong to app %s", pageID, appID)
+				hint := "Find a page for the selected app with asc product-pages custom-pages list --app APP_ID and pass its ID with --custom-page-id."
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceNotFound, "--custom-page-id")
 			}
 			versions, err := collectCustomPagePlanResources(ctx, d, client, "/v1/appCustomProductPages/"+url.PathEscape(pageID)+"/appCustomProductPageVersions", func(ctx context.Context, next string) (*asc.AppCustomProductPageVersionsResponse, error) {
 				return client.GetAppCustomProductPageVersions(ctx, pageID, asc.NextURL[asc.AppCustomProductPageVersionsOption](next))
@@ -102,7 +104,9 @@ Examples:
 				}
 			}
 			if len(editable) != 1 {
-				return fmt.Errorf("expected exactly one editable custom page version (PREPARE_FOR_SUBMISSION or REJECTED), found %d", len(editable))
+				err := fmt.Errorf("expected exactly one editable custom page version (PREPARE_FOR_SUBMISSION or REJECTED), found %d", len(editable))
+				hint := "Check asc product-pages custom-pages versions list --custom-page-id PAGE_ID. Planning requires exactly one version in PREPARE_FOR_SUBMISSION or REJECTED."
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--custom-page-id")
 			}
 			version := editable[0]
 			if _, err := asc.ValidateResourcePathSegment(version.ID); err != nil {
