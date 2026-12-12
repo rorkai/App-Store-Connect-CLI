@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func insightsBarrier(t *testing.T, size int32) func(*http.Request) {
@@ -104,7 +105,7 @@ func TestCollectAnalyticsMetricsOverlapsInstancesInReportOrder(t *testing.T) {
 		}
 	})
 
-	metrics, requestCount, err := collectAnalyticsMetrics(context.Background(), client, "123", thisWeek, previousWeek)
+	metrics, requestCount, err := collectAnalyticsMetrics(context.Background(), shared.DefaultDeps(), client, "123", thisWeek, previousWeek)
 	if err != nil || requestCount != 1 {
 		t.Fatalf("requestCount=%d err=%v", requestCount, err)
 	}

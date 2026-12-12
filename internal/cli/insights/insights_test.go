@@ -16,9 +16,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestNormalizeWeekStart(t *testing.T) {
@@ -192,12 +194,17 @@ func TestWeekWindowProcessingDates(t *testing.T) {
 	}
 }
 
-func TestCollectAnalyticsMetricsFiltersDatesAndFollowsNextPage(t *testing.T) {
-	thisWeek := weekWindowFromStart(time.Date(2026, 2, 16, 0, 0, 0, 0, time.UTC))
-	previousWeek := weekWindowFromStart(time.Date(2026, 2, 9, 0, 0, 0, 0, time.UTC))
-
+func TestInsightsWeeklyAnalyticsFiltersDatesAndFollowsNextPage(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "")
+	t.Setenv("ASC_TIMEOUT_SECONDS", "")
+	t.Setenv("ASC_CONFIG_PATH", t.TempDir()+"/config.json")
 	var instancePages int
 	client := newInsightsTestClient(t, func(req *http.Request) (*http.Response, error) {
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(8 * time.Second):
+		}
 		switch {
 		case strings.HasSuffix(req.URL.Path, "/analyticsReportRequests"):
 			return jsonInsightsResponse(req, `{"data":[{"type":"analyticsReportRequests","id":"request-1","attributes":{}}],"links":{}}`), nil
@@ -238,18 +245,28 @@ func TestCollectAnalyticsMetricsFiltersDatesAndFollowsNextPage(t *testing.T) {
 		}
 	})
 
-	metrics, requestCount, err := collectAnalyticsMetrics(context.Background(), client, "123", thisWeek, previousWeek)
-	if err != nil {
-		t.Fatalf("collectAnalyticsMetrics error: %v", err)
+	var out bytes.Buffer
+	d := shared.DefaultDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.IO.Out = &out
+	synctest.Test(t, func(t *testing.T) {
+		cmd := newInsightsWeeklyCommand(d)
+		if err := cmd.ParseAndRun(t.Context(), []string{"--app", "123", "--source", "analytics", "--week", "2026-02-16", "--output", "json"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var result weeklyInsightsResponse
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
 	}
-	if requestCount != 1 {
-		t.Fatalf("expected 1 active request, got %d", requestCount)
+	if result.Source.RequestsScanned != 1 {
+		t.Fatalf("expected 1 active request, got %d", result.Source.RequestsScanned)
 	}
 	if instancePages != 2 {
 		t.Fatalf("expected both instance pages to be fetched, got %d", instancePages)
 	}
 
-	instancesMetric := findWeeklyMetric(t, metrics, "instances_available")
+	instancesMetric := findWeeklyMetric(t, result.Metrics, "instances_available")
 	if instancesMetric.ThisWeek == nil || *instancesMetric.ThisWeek != 1 {
 		t.Fatalf("unexpected this-week instances: %+v", instancesMetric)
 	}
@@ -310,7 +327,7 @@ func TestCollectAnalyticsMetricsFollowsRequestAndReportPages(t *testing.T) {
 		}
 	})
 
-	metrics, requestCount, err := collectAnalyticsMetrics(context.Background(), client, "123", thisWeek, previousWeek)
+	metrics, requestCount, err := collectAnalyticsMetrics(context.Background(), shared.DefaultDeps(), client, "123", thisWeek, previousWeek)
 	if err != nil {
 		t.Fatalf("collectAnalyticsMetrics error: %v", err)
 	}
@@ -389,7 +406,7 @@ func TestFetchAnalyticsReportInstancesRejectsEquivalentRepeatedNext(t *testing.T
 				}
 			})
 
-			_, err := fetchAnalyticsReportInstances(context.Background(), client, "report-1")
+			_, err := fetchAnalyticsReportInstances(context.Background(), shared.DefaultDeps(), client, "report-1")
 			if err == nil || !strings.Contains(err.Error(), "detected repeated analytics report instance pagination URL") {
 				t.Fatalf("fetchAnalyticsReportInstances() error = %v, want repeated-pagination error", err)
 			}
