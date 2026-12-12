@@ -298,7 +298,7 @@ Examples:
 				if !dispatched || triggerRejected(err) {
 					err = fmt.Errorf("xcode-cloud run: failed to trigger build: %w", err)
 					if dispatched {
-						return triggerConflictRecovery(err, resolvedWorkflowID, relationships)
+						return triggerConflictRecovery(err, req.Data, hasWorkflowName, hasBranch)
 					}
 					return err
 				}
