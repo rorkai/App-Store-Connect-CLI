@@ -495,14 +495,16 @@ func TestCollectLocaleAssetFilesErrorsOnInvalidLocaleDirectoryWithMatchingScreen
 
 func TestCollectLocaleAssetFilesPointsFlatScreenshotDirectoryAtLocaleFlag(t *testing.T) {
 	rootDir := t.TempDir()
-	writeAssetsTestPNGWithSize(t, rootDir, "01-home.png", 1242, 2688)
-
-	_, err := collectLocaleAssetFiles(rootDir, asc.CanonicalScreenshotDisplayTypeForAPI("APP_IPHONE_65"))
-	if err == nil {
-		t.Fatal("expected missing locale directories error")
-	}
-	if !strings.Contains(err.Error(), "add --locale LOCALE") {
-		t.Fatalf("expected the error to name --locale, got %v", err)
+	file := writeAssetsTestPNGWithSize(t, rootDir, "01-home.png", 1242, 2688)
+	for _, path := range []string{rootDir, file} {
+		_, err := collectLocaleAssetFiles(path, asc.CanonicalScreenshotDisplayTypeForAPI("APP_IPHONE_65"))
+		if err == nil || !strings.Contains(err.Error(), "add --locale LOCALE") {
+			t.Fatalf("expected the error to name --locale, got %v", err)
+		}
+		hint := shared.JSONRecoveryHint(err)
+		if !strings.Contains(hint, "--locale") || !strings.Contains(hint, "--path") || strings.Contains(hint, rootDir) {
+			t.Fatalf("unexpected locale guidance %q", hint)
+		}
 	}
 }
 
@@ -637,35 +639,37 @@ func TestCollectLocaleAssetFilesRecursiveWithLimitSortsBeforeValidation(t *testi
 }
 
 func TestExecuteScreenshotUploadCommandValidatesFanoutFilesBeforeClientCreation(t *testing.T) {
-	rootDir := t.TempDir()
-	enDir := filepath.Join(rootDir, "en-US")
-	if err := os.MkdirAll(enDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error: %v", err)
+	root := t.TempDir()
+	dir := filepath.Join(root, "en-US")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	writeAssetsTestPNGWithSize(t, enDir, "01-home.png", 100, 100)
-
-	clientCalled := false
-	_, err := executeScreenshotUploadCommand(context.Background(), newAssetsClientTestDeps(func() (*asc.Client, error) {
-		clientCalled = true
+	d := newAssetsClientTestDeps(func() (*asc.Client, error) {
+		t.Fatal("unexpected client creation")
 		return nil, nil
-	}), screenshotUploadCommandOptions{
-		AppID:      "123456789",
-		Version:    "1.2.3",
-		Path:       rootDir,
-		DeviceType: "IPHONE_65",
-	}, screenshotUploadDependencies{})
-	if err == nil {
-		t.Fatal("expected local validation error")
+	})
+	check := func(code shared.DiagnosticCode, hint string) {
+		t.Helper()
+		for _, limit := range []int{0, 1} {
+			_, err := executeScreenshotUploadCommand(t.Context(), d, screenshotUploadCommandOptions{
+				AppID: "123456789", Version: "1.2.3", Path: root, DeviceType: "IPHONE_65", MaxScreenshots: limit,
+			}, screenshotUploadDependencies{})
+			diag, ok := shared.DiagnosticFromError(err)
+			if !shared.IsValidationError(err) || !ok || diag.Code != code || diag.Parameter != "--path" || !strings.Contains(shared.JSONRecoveryHint(err), hint) {
+				t.Fatalf("limit %d: expected %s with %q, got %v (%+v)", limit, code, hint, err, diag)
+			}
+			if code == shared.DiagnosticInvalidInput && !strings.Contains(err.Error(), "no screenshot files matching APP_IPHONE_65 found") {
+				t.Fatalf("missing display type in %v", err)
+			}
+		}
 	}
-	if !shared.IsValidationError(err) {
-		t.Fatalf("expected shared validation error, got %T: %v", err, err)
+	check(shared.DiagnosticFileNotFound, "PNG or JPEG")
+	writeAssetsTestPNGWithSize(t, dir, "01-home.png", 100, 100)
+	check(shared.DiagnosticInvalidInput, "asc screenshots sizes")
+	if err := os.WriteFile(filepath.Join(dir, "02-broken.png"), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if clientCalled {
-		t.Fatal("expected client creation to be skipped on local validation failure")
-	}
-	if !strings.Contains(err.Error(), "no screenshot files matching APP_IPHONE_65 found") {
-		t.Fatalf("expected local validation error, got %v", err)
-	}
+	check(shared.DiagnosticFileInvalidFormat, "asc screenshots validate")
 }
 
 func TestExecuteScreenshotUploadCommandUsesASCAppIDFallbackForExplicitAppMode(t *testing.T) {

@@ -611,10 +611,16 @@ func screenshotUsageError(d *shared.Deps, message string, code shared.Diagnostic
 }
 
 const (
-	screenshotUploadAppHint        = "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
 	screenshotMutationAppHint      = "Pass --app with the numeric App Store Connect app ID, set ASC_APP_ID, or configure a default app."
 	screenshotMutationAppValueHint = "Pass the numeric App Store Connect app ID with --app; app names and bundle IDs are not accepted. Find it with asc apps list."
 )
+
+func screenshotUploadAppHint(replace bool) string {
+	if replace {
+		return screenshotMutationAppHint
+	}
+	return "Pass --app with the numeric App Store Connect app ID or set ASC_APP_ID, together with --version or --version-id. To upload to one localization without an app ID, use --version-localization instead."
+}
 
 func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error) error {
 	code, hint := shared.DiagnosticInvalidInput, screenshotMutationAppValueHint
@@ -1096,7 +1102,8 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	versionIDValue := strings.TrimSpace(opts.VersionID)
 	platformValue := strings.TrimSpace(opts.Platform)
 	localeValue := strings.TrimSpace(opts.Locale)
-	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != ""
+	appModeRequested := appFlagValue != "" || versionValue != "" || versionIDValue != "" || platformValue != "" ||
+		(localeValue != "" && strings.TrimSpace(appSelector.Value) != "")
 
 	if err := validateLibraryUploadFlags(d, opts.AssetLibrary, opts.PlacementGroup, opts.SkipExisting, opts.Replace); err != nil {
 		return nil, err
@@ -1110,7 +1117,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 			return nil, screenshotUsageError(d, "--locale cannot be combined with --version-localization; --version-localization already selects one localization", shared.DiagnosticConflictingInput, "--locale")
 		}
 		if !appModeRequested {
-			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint)
+			return nil, shared.WithJSONRecoveryHint(screenshotUsageError(d, "--locale requires --app with --version or --version-id (or set ASC_APP_ID)", shared.DiagnosticRequiredInputMissing, "--app"), screenshotUploadAppHint(opts.Replace))
 		}
 		if strings.Contains(localeValue, ",") {
 			const hint = "--locale accepts exactly one locale; to upload several locales, omit --locale and point --path at a directory of locale subdirectories"
@@ -1141,7 +1148,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		resolvedAppValue := strings.TrimSpace(appSelector.Value)
 		if resolvedAppValue == "" {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
-			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint)
+			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint(opts.Replace))
 		}
 		const versionHint = "With --app, pass either --version VERSION or --version-id VERSION_ID."
 		if versionValue == "" && versionIDValue == "" {
@@ -1278,7 +1285,7 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 		}
 		localeAssets, err = limitScreenshotFanoutUploadFiles(localeAssets, opts.MaxScreenshots)
 		if err != nil {
-			return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--max-screenshots")
+			return nil, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path")
 		}
 	}
 	if err := validateScreenshotFanoutAssets(localeAssets, apiDisplayType); err != nil {

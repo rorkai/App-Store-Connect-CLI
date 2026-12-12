@@ -231,11 +231,16 @@ path. For example, `/data/attributes/actions/0/scheme` on a workflow creation
 records `actions`. An unrecognized field becomes `other`. All other events
 carry `null`, including errors without an attribute pointer.
 
-Only `asc asset-library videos upload` and `asc video-previews upload` use the
-two video fields introduced in schema v7. Both are `null` on other commands.
+The two upload fields introduced in schema v7 apply to `asc asset-library videos upload`
+and `asc video-previews upload`. `asc builds upload` can also
+report a failed step. Its size bucket is always `null`. Both fields are `null`
+on other commands.
 
 - `upload_phase` identifies the failed step as `reserve`, `transfer`, `commit`,
   or `processing`. It is `null` on success or when no upload step failed.
+  For builds these steps cover reserving the upload and file, transferring
+  and verifying the bytes, confirming the commit, and checking build status.
+  Selecting the app and writing test notes are outside these steps.
 - `upload_size_bucket` gives the size range of the video that failed or of
   a single successful upload. It is `null` for successful batches, failures
   outside those steps, and unknown sizes. The ranges are `lt_1mb`, `1mb_10mb`, `10mb_50mb`,
@@ -278,7 +283,11 @@ are derived inside the CLI and never contain stderr, error text, flag values,
 or positional values. `failure_parameter` is limited to a sanitized public
 long flag name such as `--app`. `diagnostic_code` is limited to the CLI's
 low-cardinality allowlist, such as `required_input_missing`,
-`file_invalid_format`, or `dsym_not_ready`.
+`file_invalid_format`, or `dsym_not_ready`. For localization commands, the codes
+`platform_with_localization_id`, `platform_with_app_info`,
+`platform_with_version_id`, and `conflicting_platforms` distinguish incompatible
+selectors without recording their values. The JSON error type for these
+cases stays `conflicting_input`.
 
 `outcome_kind` separates success, expected negative validation results, usage errors,
 authentication and API failures, transport failures, cancellations, and

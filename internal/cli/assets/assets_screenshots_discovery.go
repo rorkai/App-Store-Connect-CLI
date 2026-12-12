@@ -491,6 +491,11 @@ func withLockedScreenshotErrOut(deps *shared.Deps) *shared.Deps {
 	return &depsCopy
 }
 
+func screenshotLocaleLayoutError(err error) error {
+	const hint = "For one locale, add --locale LOCALE and point --path at its file or directory. For several locales, use a directory with one folder per locale, such as en-US."
+	return shared.WithJSONRecoveryHint(shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--path"), hint)
+}
+
 func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreenshots int) ([]screenshotLocaleAssetFiles, error) {
 	info, err := os.Lstat(rootPath)
 	if err != nil {
@@ -503,7 +508,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("refusing to read symlink %q", rootPath)), shared.DiagnosticInvalidInput, "--path")
 	}
 	if !info.IsDir() {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
+		return nil, screenshotLocaleLayoutError(fmt.Errorf("fan-out upload path %q must be a directory containing locale subdirectories; to upload this file to one locale, add --locale LOCALE", rootPath))
 	}
 
 	entries, err := os.ReadDir(rootPath)
@@ -539,7 +544,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 			if !hasMatchingFiles {
 				continue
 			}
-			return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath)), shared.DiagnosticInvalidInput, "--path")
+			return nil, screenshotLocaleLayoutError(fmt.Errorf("invalid locale directory %q: %w; fan-out uploads expect canonical locale subdirectories such as en-US/. To upload screenshots in %q to one locale, add --locale LOCALE", entry.Name(), err, entryPath))
 		}
 		if !isKnownAppStoreLocalizationLocale(locale) {
 			hasMatchingFiles, matchErr := directoryContainsMatchingScreenshotFiles(entryPath, displayType)
@@ -564,7 +569,7 @@ func collectLocaleAssetFilesWithLimit(rootPath, displayType string, maxScreensho
 	}
 
 	if len(results) == 0 {
-		return nil, shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath)), shared.DiagnosticInvalidInput, "--path")
+		return nil, screenshotLocaleLayoutError(fmt.Errorf("no locale directories found in %q; without --locale, --path must contain one subdirectory per locale, such as en-US/. To upload the screenshots in this directory to one locale, add --locale LOCALE", rootPath))
 	}
 
 	sort.Slice(results, func(i, j int) bool {
@@ -579,8 +584,9 @@ type screenshotMatchWalkOptions struct {
 	onMatch            func(path string) error
 }
 
-func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) error {
-	return filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
+func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMatchWalkOptions) (bool, error) {
+	sawCandidate := false
+	err := filepath.WalkDir(rootPath, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -607,12 +613,7 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		if !info.Mode().IsRegular() || !isSupportedScreenshotUploadFile(path) {
 			return nil
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			if opts.ignoreInvalidFiles {
-				return nil
-			}
-			return err
-		}
+		sawCandidate = true
 		isMatch, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			if opts.ignoreInvalidFiles {
@@ -628,6 +629,15 @@ func walkMatchingScreenshotFiles(rootPath, displayType string, opts screenshotMa
 		}
 		return nil
 	})
+	return sawCandidate, err
+}
+
+func noMatchingScreenshotFilesError(rootPath, displayType string, sawCandidate bool) error {
+	err := fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+	if !sawCandidate {
+		return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticFileNotFound), "Add PNG or JPEG screenshots to the locale directory under --path.")
+	}
+	return shared.WithJSONRecoveryHint(markMediaInput(err, shared.DiagnosticInvalidInput), "Check the required dimensions with asc screenshots sizes --display-type DEVICE_TYPE."+screenshotValidateHint)
 }
 
 func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, maxScreenshots int) ([]string, error) {
@@ -636,7 +646,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 	}
 
 	files := make([]string, 0)
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	sawCandidate, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		onMatch: func(path string) error {
 			files = append(files, path)
 			return nil
@@ -646,7 +656,7 @@ func collectLocaleAssetFilesRecursiveWithLimit(rootPath, displayType string, max
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, sawCandidate)
 	}
 	sort.Strings(files)
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
@@ -666,9 +676,6 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		if len(files) >= maxScreenshots {
 			break
 		}
-		if err := asc.ValidateImageFile(path); err != nil {
-			return nil, err
-		}
 		matches, err := screenshotMatchesDisplayType(path, displayType)
 		if err != nil {
 			return nil, err
@@ -678,7 +685,7 @@ func collectLimitedLocaleAssetFilesRecursive(rootPath, displayType string, maxSc
 		}
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no screenshot files matching %s found in %q", displayType, rootPath)
+		return nil, noMatchingScreenshotFilesError(rootPath, displayType, len(candidates) > 0)
 	}
 	if err := validateUniqueScreenshotUploadFileNames(files); err != nil {
 		return nil, err
@@ -741,7 +748,7 @@ func collectSupportedScreenshotCandidateFiles(rootPath string) ([]string, error)
 
 func directoryContainsMatchingScreenshotFiles(rootPath, displayType string) (bool, error) {
 	found := false
-	err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
+	_, err := walkMatchingScreenshotFiles(rootPath, displayType, screenshotMatchWalkOptions{
 		ignoreInvalidFiles: true,
 		ignoreSymlinks:     true,
 		onMatch: func(path string) error {
@@ -803,7 +810,10 @@ func screenshotMatchesDisplayType(path, displayType string) (bool, error) {
 
 	dims, err := asc.ReadImageDimensions(path)
 	if err != nil {
-		return false, err
+		if code, ok := shared.LocalFileDiagnostic(err, shared.DiagnosticFileInvalidFormat); ok && code == shared.DiagnosticFileInvalidFormat {
+			err = shared.WithJSONRecoveryHint(err, "Use a readable PNG or JPEG screenshot."+screenshotValidateHint)
+		}
+		return false, markMediaInput(err, shared.DiagnosticFileInvalidFormat)
 	}
 
 	for _, dim := range allowed {

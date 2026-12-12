@@ -146,6 +146,26 @@ func TestRunMediaUploadModeConflictJSONGuidance(t *testing.T) {
 	}
 }
 
+func TestRunSchemaOutputJSONHint(t *testing.T) {
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, args := range [][]string{
+		{"--output", "DO_NOT_PRINT", "apps"},
+		{"apps", "--output=DO_NOT_PRINT"},
+	} {
+		d := shared.DefaultDeps()
+		var stdout, stderr bytes.Buffer
+		d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+		code := RunWithDeps(append([]string{"--error-format=json", "schema"}, args...), "test", d)
+		var result struct{ Error jsonError }
+		if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || strings.Contains(stderr.String(), "DO_NOT_PRINT") {
+			t.Fatalf("%v: exit=%d stdout=%q stderr=%q", args, code, stdout.String(), stderr.String())
+		}
+		if hint := result.Error.Hint; !strings.Contains(hint, "omit --output") || !strings.Contains(hint, "--pretty") {
+			t.Errorf("%v: missing schema output guidance in %q", args, hint)
+		}
+	}
+}
+
 func TestRunAppsInfoVersionPlatformJSONHint(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
@@ -536,6 +556,8 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 		{"missing version", []string{"--app", "100", "--locale", "en-US"}, "required_input_missing", []string{"--version ", "--version-id"}},
 		{"both version selectors", []string{"--app", "100", "--version", "1.2", "--version-id", "VERSION_ID"}, "conflicting_input", []string{"--version ", "--version-id"}},
 		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
+		{"replace version without app", []string{"--version", "1.2", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
+		{"replace locale without app", []string{"--locale", "en-US", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
 		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}},
 		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}},
 	} {

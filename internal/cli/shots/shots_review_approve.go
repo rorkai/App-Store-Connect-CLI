@@ -53,6 +53,7 @@ Selectors:
 				ApprovalPath: *approvalPath,
 				AllReady:     *allReady,
 				Keys:         keys,
+				KeyList:      *key,
 				ScreenshotID: id,
 				Locale:       localeVal,
 				Device:       deviceVal,

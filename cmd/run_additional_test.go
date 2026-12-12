@@ -1448,6 +1448,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"--file", "campaignId", "filters"},
 		},
 		{
+			name: "review details for version app",
+			args: []string{"review", "details-for-version", "--app", "DO_NOT_PRINT", "--version-id", "VER_ID"},
+			want: []string{"asc review details-get --app APP_ID", "--version-id VERSION_ID"},
+		},
+		{
 			name:    "review details get",
 			args:    []string{"review", "details-get", "--version", "DO_NOT_PRINT"},
 			want:    []string{"Use --version-id with an App Store version ID.", "asc versions list --app APP_ID --version VERSION"},
@@ -1552,6 +1557,11 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "testflight group testers app",
 			args: []string{"testflight", "groups", "add-testers", "--app", "DO_NOT_PRINT"},
 			want: []string{"--group GROUP_ID", "asc testflight groups list --app APP_ID"},
+		},
+		{
+			name: "app version",
+			args: []string{"apps", "view", "--id", "123", "--version", "DO_NOT_PRINT"},
+			want: []string{"asc versions view --app APP_ID --version VERSION", "asc versions view --version-id VERSION_ID"},
 		},
 		{
 			name: "app info copyright",
@@ -1729,6 +1739,16 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			want: []string{"asc testflight app-localizations list --app APP_ID --output json", "--id LOCALIZATION_ID", "asc testflight app-localizations create"},
 		},
 		{
+			name: "categories list app",
+			args: []string{"categories", "list", "--app", "DO_NOT_PRINT"},
+			want: []string{"asc apps info relationships view --app APP_ID", "omit --app"},
+		},
+		{
+			name: "categories list platform",
+			args: []string{"categories", "list", "--platform", "DO_NOT_PRINT"},
+			want: []string{"asc api GET /v1/appCategories --query 'filter[platforms]=IOS'"},
+		},
+		{
 			name: "categories view app",
 			args: []string{"categories", "view", "--app", "DO_NOT_PRINT"},
 			want: []string{"--category-id CATEGORY_ID", "asc apps info relationships view --app APP_ID", "asc categories set --app APP_ID"},
@@ -1783,6 +1803,24 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "screenshots upload set id",
 			args: []string{"screenshots", "upload", "--version-localization", "LOC", "--path", dir, "--device-type", "IPHONE_65", "--set-id", "DO_NOT_PRINT"},
 			want: []string{"--version-localization LOCALIZATION_ID --device-type DEVICE_TYPE", "--app APP_ID --version VERSION --locale LOCALE --device-type DEVICE_TYPE"},
+		},
+		{
+			name:    "phased release app",
+			args:    []string{"versions", "phased-release", "--app", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
+		},
+		{
+			name:    "phased release view app",
+			args:    []string{"versions", "phased-release", "view", "--app", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
+		},
+		{
+			name:    "phased release view id",
+			args:    []string{"versions", "phased-release", "view", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc versions list --app APP_ID", "asc versions phased-release view --version-id VERSION_ID"},
+			without: "delete --help",
 		},
 		{
 			name: "versions update platform",

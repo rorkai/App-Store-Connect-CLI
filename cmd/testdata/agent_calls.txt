@@ -965,7 +965,7 @@ unknown-command ag --help
 unknown-flag age-rating edit --app X --advertising X --gambling X --healthOrWellnessTopics X --lootBox X --messagingAndChat X --parentalControls X --ageAssurance X --socialMedia X --unrestrictedWebAccess X --userGeneratedContent X --alcoholTobaccoOrDrugUseOrReferences X --contests X --gamblingSimulated X --gunsOrOtherWeapons X --medicalOrTreatmentInformation X --profanityOrCrudeHumor X --sexualContentGraphicAndNudity X --sexualContentOrNudity X --horrorOrFearThemes X --matureOrSuggestiveThemes X --violenceCartoonOrFantasy X --violenceRealistic X --violenceRealisticProlongedGraphicOrSadistic X
 ok age-rating edit --app X --all-none --json
 ok age-rating get --app X
-unknown-command age-rating set --help
+ok age-rating set --help
 unknown-command age-rating update --help
 unknown-command age-ratings --help
 unknown-command agreements status
@@ -1183,7 +1183,7 @@ unknown-command pricing summary --app X --output X X X X ---; X X X -- X X --ver
 unknown-command privacy --help
 unknown-command release-notes set --app X --version X --locale X --text X
 unknown-command request --method X --path X --output X
-unknown-command review attachments --help
+ok review attachments --help
 unknown-command review attachments-create --help
 unknown-command review detail --app X --output X
 unknown-command review detail view --app X --version X --platform X --output X

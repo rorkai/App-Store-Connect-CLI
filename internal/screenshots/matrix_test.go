@@ -2520,6 +2520,26 @@ func TestRunMatrix_CanceledOutputLockMarksCellsCanceled(t *testing.T) {
 	}
 }
 
+func TestMatrixIncompatibleAXe(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ case "$2" in
+ list) echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac`)
+	writeExecutable(t, filepath.Join(dir, "axe"), `#!/bin/sh
+ echo 'Failed to load essential private frameworks: SimulatorKit.framework missing' >&2
+ exit 1`)
+	t.Setenv("PATH", dir)
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	result, err := RunMatrix(t.Context(), filepath.Join(dir, "matrix.json"), plan, MatrixOptions{MaxAttempts: 3})
+	if err == nil || result.Cells[0].Attempts != 1 || result.Cells[0].FailureCode != "axe_incompatible" {
+		t.Fatalf("failure: %+v %v", result.Cells[0], err)
+	}
+}
+
 func TestRunMatrix_RetriesExecutionButNotValidation(t *testing.T) {
 	dir := t.TempDir()
 	basePath := filepath.Join(dir, "base.json")
@@ -2890,6 +2910,39 @@ func TestRunMatrix_PreflightFailureDoesNotSuppressReadyDevices(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "review", "manifest.json")); err != nil {
 		t.Fatalf("manifest missing after preflight failure: %v", err)
 	}
+}
+
+func TestMatrixRefreshesExpiredSimulatorInventory(t *testing.T) {
+	skipWindowsUnixExecutableFixtures(t)
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	writeExecutable(t, filepath.Join(dir, "xcrun"), `#!/bin/sh
+ case "$2" in
+ list) echo list >> "$CALLS"; echo '{"devices":{"runtime":[{"udid":"sim","state":"Booted","isAvailable":true,"name":"iPhone"}]}}';;
+ ui) echo light;;
+ esac`)
+	writeExecutable(t, filepath.Join(dir, "axe"), "#!/bin/sh\n/bin/cp \"$FIXTURE\" \"$3\"\n")
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", log)
+	imagePath := filepath.Join(dir, "source.png")
+	writeMatrixPNG(t, imagePath)
+	t.Setenv("FIXTURE", imagePath)
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "phone", UDID: "sim"}}, Locales: []string{"en-US", "fr-FR", "de-DE"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	synctest.Test(t, func(t *testing.T) {
+		first := true
+		result, err := RunMatrix(t.Context(), path, plan, MatrixOptions{Progress: func(event MatrixProgressEvent) {
+			if first && event.Event == "attempt_finished" {
+				first = false
+				<-time.After(6 * time.Second)
+			}
+		}})
+		calls, readErr := os.ReadFile(log)
+		if err != nil || readErr != nil || result.Succeeded != 3 || strings.Count(string(calls), "list") != 2 {
+			t.Fatalf("discovery calls %q: %v %v", calls, err, readErr)
+		}
+	})
 }
 
 func TestMatrixReusesInventoryAfterLiveAppearanceProbe(t *testing.T) {
@@ -4208,6 +4261,30 @@ func (a *matrixLockSpanAppearance) Restore(context.Context, string, string) erro
 		<-a.releaseFirstRestore
 	}
 	return nil
+}
+
+func TestMatrixReportsSimulatorLockWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cell := MatrixCell{UDID: "contended-" + t.TempDir()}
+		release, err := acquireMatrixSimulatorLock(t.Context(), cell.UDID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.AfterFunc(2*matrixReviewLockPollInterval, func() {
+			if err := release(); err != nil {
+				t.Error(err)
+			}
+		})
+		guard := &matrixSimulatorGuard{blocked: true}
+		result := executeMatrixCell(t.Context(), cell, nil, nil, 1, 0, MatrixDependencies{}, matrixOutputRoots{}, guard)
+		data, err := json.Marshal(matrixReviewCellOutput(result))
+		var receipt struct {
+			Wait int64 `json:"simulatorLockWaitMs"`
+		}
+		if err != nil || json.Unmarshal(data, &receipt) != nil || receipt.Wait < 2*matrixReviewLockPollInterval.Milliseconds() {
+			t.Fatalf("missing lock wait: %s %v", data, err)
+		}
+	})
 }
 
 func TestExecuteMatrixCellSimulatorLockSpansAppearanceRestore(t *testing.T) {
@@ -6890,4 +6967,40 @@ func checkMatrixDevice(ctx context.Context, device MatrixDevice) error {
 		return validateMatrixSimulatorDevice(candidate)
 	}
 	return errors.New("simulator was not found")
+}
+
+func TestMatrixSkipsBusySimulatorWithOneWorker(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "matrix.json")
+	writeMatrixTestFile(t, filepath.Join(dir, "base.json"), `{"app":{"bundle_id":"com.example.app"},"steps":[{"action":"screenshot","name":"home"}]}`)
+	first := filepath.Base(dir) + "-busy"
+	plan := &MatrixPlan{Version: 1, BasePlan: "base.json", Devices: []MatrixDevice{{ID: "a", UDID: first}, {ID: "b", UDID: first + "-free"}}, Locales: []string{"en-US"}, Appearances: []string{"light"}, ContentVariants: []MatrixContentVariant{{ID: "normal"}}}
+	release, err := acquireMatrixSimulatorLock(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if release != nil {
+			_ = release()
+		}
+	}()
+	var calls []string
+	deps := MatrixDependencies{Appearance: &matrixTestAppearance{}, RunPlan: func(_ context.Context, p *Plan) (*RunResult, error) {
+		calls = append(calls, p.App.UDID)
+		if release != nil {
+			if err := release(); err != nil {
+				return nil, err
+			}
+			release = nil
+		}
+		return &RunResult{}, writeMatrixPNGFile(filepath.Join(p.App.OutputDir, "home.png"))
+	}}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		result, err := RunMatrixWithDependencies(ctx, path, plan, MatrixOptions{MaxConcurrency: 1}, deps)
+		if err != nil || result.Succeeded != 2 || result.Cells[0].Device != "a" || !slices.Equal(calls, []string{first + "-free", first}) {
+			t.Fatalf("run order %v, result %+v, error %v", calls, result, err)
+		}
+	})
 }

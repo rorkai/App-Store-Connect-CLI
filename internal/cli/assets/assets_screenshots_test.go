@@ -493,19 +493,22 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 }
 
 func TestExecuteScreenshotUploadCommandRejectsMoreThanTenScreenshotsBeforeAuth(t *testing.T) {
-	dir := t.TempDir()
+	root := t.TempDir()
+	dir := filepath.Join(root, "en-US")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for i := 1; i <= 11; i++ {
 		writeAssetsTestPNGWithSize(t, dir, fmt.Sprintf("%02d-home.png", i), 1242, 2688)
 	}
 
 	clientCalled := false
-	_, err := executeScreenshotUploadCommand(context.Background(), newAssetsClientTestDeps(func() (*asc.Client, error) {
+	d := newAssetsClientTestDeps(func() (*asc.Client, error) {
 		clientCalled = true
 		return &asc.Client{}, nil
-	}), screenshotUploadCommandOptions{
-		VersionLocalizationID: "LOC_ID",
-		Path:                  dir,
-		DeviceType:            "IPHONE_65",
+	})
+	_, err := executeScreenshotUploadCommand(t.Context(), d, screenshotUploadCommandOptions{
+		VersionLocalizationID: "LOC_ID", Path: dir, DeviceType: "IPHONE_65",
 	}, screenshotUploadDependencies{})
 
 	if err == nil {
@@ -522,6 +525,12 @@ func TestExecuteScreenshotUploadCommandRejectsMoreThanTenScreenshotsBeforeAuth(t
 	}
 	if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "10 or fewer") || strings.Contains(hint, dir) {
 		t.Fatalf("expected JSON guidance to reduce the selection before auth, got %q", hint)
+	}
+	_, err = executeScreenshotUploadCommand(t.Context(), d, screenshotUploadCommandOptions{
+		AppID: "100", Version: "1.0", Path: root, DeviceType: "IPHONE_65",
+	}, screenshotUploadDependencies{})
+	if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Parameter != "--path" || diag.Code != shared.DiagnosticInvalidInput || !strings.Contains(shared.JSONRecoveryHint(err), "10 or fewer") {
+		t.Fatalf("expected the oversized locale directory to identify --path, got %v (%+v)", err, diag)
 	}
 	if clientCalled {
 		t.Fatal("expected local screenshot-count validation before auth/client creation")

@@ -65,7 +65,7 @@ func ExitCodeFromError(err error) int {
 	if errors.Is(err, readonly.ErrRefused) {
 		return ExitReadOnly
 	}
-	if _, ok := errors.AsType[*shared.AvailabilityUpdateError](err); ok {
+	if _, ok := errors.AsType[*shared.BatchWriteError](err); ok {
 		return ExitError
 	}
 

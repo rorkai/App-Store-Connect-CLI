@@ -890,19 +890,20 @@ func renderMatrixReviewHTML(manifest MatrixReviewManifest) string {
 
 func matrixReviewCellOutput(cell MatrixCellResult) asc.MatrixCellResult {
 	output := asc.MatrixCellResult{
-		ID:           cell.ID,
-		Device:       cell.Device,
-		Locale:       cell.Locale,
-		Appearance:   cell.Appearance,
-		Content:      cell.Content,
-		Status:       cell.Status,
-		Attempts:     cell.Attempts,
-		DurationMS:   cell.DurationMS,
-		Location:     cell.Location,
-		RawPaths:     append([]string(nil), cell.RawPaths...),
-		FramedPaths:  append([]string(nil), cell.FramedPaths...),
-		FailureStage: "",
-		FailureCode:  "",
+		ID:                  cell.ID,
+		Device:              cell.Device,
+		Locale:              cell.Locale,
+		Appearance:          cell.Appearance,
+		Content:             cell.Content,
+		Status:              cell.Status,
+		Attempts:            cell.Attempts,
+		DurationMS:          cell.DurationMS,
+		SimulatorLockWaitMS: cell.SimulatorLockWaitMS,
+		Location:            cell.Location,
+		RawPaths:            append([]string(nil), cell.RawPaths...),
+		FramedPaths:         append([]string(nil), cell.FramedPaths...),
+		FailureStage:        "",
+		FailureCode:         "",
 	}
 	output.FailureEvidence = append([]asc.ScreenshotFailureEvidence(nil), cell.FailureEvidence...)
 	for i := range output.FailureEvidence {
@@ -973,7 +974,7 @@ func sanitizeMatrixReviewError(value *MatrixCellError) *MatrixCellError {
 	}
 	message := strings.TrimSpace(value.Message)
 	switch message {
-	case "cell canceled", "capture tool requirements are not met", "screenshot plan execution failed", "screenshot framing failed", "raw screenshot could not be promoted", "framed screenshot could not be promoted", "framed screenshot became unavailable", "simulator appearance could not be restored", "simulator blocked after appearance cleanup failure", "simulator blocked after status bar cleanup failure", "requested status bar could not be applied", "simulator status bar could not be cleared", "appearance state could not be read", "requested appearance could not be applied", "cell execution failed", "target simulator is not ready", "configured frame does not match simulator family", "simulator family could not be identified", "configured frame mapping is invalid", "screenshot plan did not produce every requested image", "screenshot plan produced an invalid image", "screenshot framing produced an invalid image":
+	case errAXeFrameworks.Error(), "cell canceled", "capture tool requirements are not met", "screenshot plan execution failed", "screenshot framing failed", "raw screenshot could not be promoted", "framed screenshot could not be promoted", "framed screenshot became unavailable", "simulator appearance could not be restored", "simulator blocked after appearance cleanup failure", "simulator blocked after status bar cleanup failure", "requested status bar could not be applied", "simulator status bar could not be cleared", "appearance state could not be read", "requested appearance could not be applied", "cell execution failed", "target simulator is not ready", "configured frame does not match simulator family", "simulator family could not be identified", "configured frame mapping is invalid", "screenshot plan did not produce every requested image", "screenshot plan produced an invalid image", "screenshot framing produced an invalid image":
 	default:
 		message = "matrix execution failed"
 	}

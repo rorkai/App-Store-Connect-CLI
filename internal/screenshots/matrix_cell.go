@@ -101,7 +101,9 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		}
 		deps.emitProgress(MatrixProgressEvent{Event: "attempt_started", CellID: cell.ID, Attempt: attempt})
 		if attempt > 1 {
-			deps.inventoryValidUntil = time.Time{}
+			if deps.inventory != nil {
+				deps.inventory.invalidate()
+			}
 		}
 		attemptResult, attemptErr := executeMatrixCellAttempt(ctx, cell, base, matrixPlan, deps, outputRoots)
 		result.Steps = attemptResult.Steps
@@ -142,7 +144,7 @@ func executeMatrixCellWithSimulatorLock(ctx context.Context, cell MatrixCell, ba
 		result.FailureCode = attemptResult.FailureCode
 		result.Error = newMatrixCellError(attemptResult.FailureStage, attemptResult.FailureCode, attemptResult.Error)
 		deps.finishAttemptProgress(result)
-		if attempt == maxAttempts || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
+		if attempt == maxAttempts || errors.Is(attemptErr, errAXeFrameworks) || attemptResult.CleanupFailed || (attemptResult.FailureStage != "execution" && attemptResult.FailureStage != "framing") {
 			break
 		}
 		if err := waitContext(ctx, backoff); err != nil {
@@ -276,7 +278,12 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 		return matrixAttemptResult{FailureStage: "execution", FailureCode: "plan_clone_failed", Error: "base plan could not be prepared"}, err
 	}
 	plan.App.UDID = cell.UDID
-	plan.matrixTargetVerified = time.Now().Before(deps.inventoryValidUntil)
+	if deps.inventory != nil {
+		if err := deps.inventory.verify(ctx, cell.Device); err != nil {
+			return matrixAttemptResult{FailureStage: "execution", FailureCode: "simulator_not_ready", Error: "target simulator is not ready"}, err
+		}
+		plan.matrixTargetVerified = true
+	}
 	plan.Defaults.StatusBar = ""
 	if planUsesRootedOutput {
 		plan.App.OutputDir = planOutputRoot.Path()
@@ -310,6 +317,11 @@ func executeMatrixCellAttempt(ctx context.Context, cell MatrixCell, base *Plan, 
 			return attempt, errors.Join(err, stabilityErr)
 		}
 		attempt.FailureStage = "execution"
+		if errors.Is(err, errAXeFrameworks) {
+			attempt.FailureCode = "axe_incompatible"
+			attempt.Error = errAXeFrameworks.Error()
+			return attempt, err
+		}
 		attempt.FailureCode = "plan_failed"
 		attempt.Error = "screenshot plan execution failed"
 		return attempt, err
@@ -606,9 +618,15 @@ func cloneScreenshotPlan(base *Plan) (*Plan, error) {
 
 func executeMatrixCell(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard) MatrixCellResult {
 	started := time.Now()
-	result := newMatrixCellResult(cell)
-	result.Status = MatrixCellFailed
 	release, lockErr := acquireMatrixSimulatorLock(ctx, cell.UDID)
+	return runMatrixCellAfterLock(ctx, cell, base, matrixPlan, maxAttempts, backoff, deps, outputRoots, guard, started, release, lockErr)
+}
+
+func runMatrixCellAfterLock(ctx context.Context, cell MatrixCell, base *Plan, matrixPlan *MatrixPlan, maxAttempts int, backoff time.Duration, deps MatrixDependencies, outputRoots matrixOutputRoots, guard *matrixSimulatorGuard, started time.Time, release func() error, lockErr error) (result MatrixCellResult) {
+	wait := time.Since(started).Milliseconds()
+	defer func() { result.SimulatorLockWaitMS = wait }()
+	result = newMatrixCellResult(cell)
+	result.Status = MatrixCellFailed
 	if lockErr != nil {
 		if isMatrixContextTermination(lockErr) {
 			return finishMatrixCellFailure(result, started, "execution", "canceled", "cell canceled")

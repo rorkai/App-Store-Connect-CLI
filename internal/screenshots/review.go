@@ -142,6 +142,9 @@ func GenerateReview(ctx context.Context, req ReviewRequest) (*ReviewResult, erro
 	if !filepath.IsAbs(approvalPath) {
 		approvalPath = filepath.Join(absOutputDir, approvalPath)
 	}
+	if sameMatrixPath(approvalPath, filepath.Join(absOutputDir, defaultReviewManifestName)) || sameMatrixPath(approvalPath, filepath.Join(absOutputDir, defaultReviewHTMLName)) {
+		return nil, fmt.Errorf("approval path conflicts with a review artifact")
+	}
 	hashes := make(map[string]string)
 	approvals, err := readReviewApprovals(approvalPath, hashes)
 	if err != nil {
@@ -571,7 +574,7 @@ func readReviewApprovals(path string, hashes map[string]string) (map[string]bool
 	}
 
 	var mapFormat map[string]bool
-	if err := json.Unmarshal(data, &mapFormat); err == nil {
+	if err := json.Unmarshal(data, &mapFormat); err == nil && mapFormat != nil {
 		for key, approved := range mapFormat {
 			if approved {
 				approvals[strings.TrimSpace(key)] = true
@@ -581,7 +584,7 @@ func readReviewApprovals(path string, hashes map[string]string) (map[string]bool
 	}
 
 	var listFormat []string
-	if err := json.Unmarshal(data, &listFormat); err == nil {
+	if err := json.Unmarshal(data, &listFormat); err == nil && listFormat != nil {
 		for _, key := range listFormat {
 			key = strings.TrimSpace(key)
 			if key != "" {
@@ -595,7 +598,9 @@ func readReviewApprovals(path string, hashes map[string]string) (map[string]bool
 		Hashes   map[string]string `json:"framed_sha256,omitempty"`
 		Approved []string          `json:"approved"`
 	}
-	if err := json.Unmarshal(data, &wrapped); err == nil {
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wrapped); err == nil && wrapped.Approved != nil && json.Valid(data) {
 		if hashes != nil {
 			for key, hash := range wrapped.Hashes {
 				hashes[key] = hash

@@ -410,9 +410,8 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 		allowDiscard bool
 	}{
 		{
-			name:         "send refused after resubmission",
-			allowDiscard: true,
-			wantJSON:     []string{"was not sent", "asc review status --app APP_ID", "asc web review threads --app APP_ID --drafts"},
+			name:     "send refused after resubmission",
+			wantJSON: []string{"was not sent", "Keep the draft", "asc review status --app APP_ID", "asc web review threads --app APP_ID --drafts"},
 			responses: []webReviewDraftHTTPResponse{
 				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
 				{method: http.MethodPost, path: sendPath, status: http.StatusConflict, body: `{"errors":[{"status":"409","code":"STATE_ERROR"}]}`},
@@ -422,8 +421,27 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 			wantHint: []string{
 				"resubmitted",
 				"asc review status --app APP_ID",
-				`asc web review drafts delete --app APP_ID --thread-id "thread-1" --draft-id "draft-1" --confirm`,
+				"Keep the draft",
 			},
+		},
+		{
+			name:         "other definite refusal preserves the draft by default",
+			allowDiscard: true,
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusCreated, body: webReviewDraftResponse("draft-1", "Reply body")},
+				{method: http.MethodPost, path: sendPath, status: http.StatusForbidden, body: `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR"}]}`},
+			},
+			wantErr: []string{"the reply was not sent", "draft-1"},
+		},
+		{
+			name: "existing draft could not be verified",
+			responses: []webReviewDraftHTTPResponse{
+				{method: http.MethodPost, path: draftPath, status: http.StatusConflict, body: `{"errors":[{"status":"409","code":"STATE_ERROR.ALREADY_EXISTS"}]}`},
+				{method: http.MethodGet, path: existingGet, err: context.DeadlineExceeded},
+			},
+			wantErr:  []string{"nothing was sent"},
+			wantHint: []string{"asc web review threads --app APP_ID --drafts"},
+			wantJSON: []string{"asc web review threads --app APP_ID --drafts"},
 		},
 		{
 			name:         "thread already has a draft",
@@ -534,10 +552,17 @@ func TestWebReviewReplyExplainsAppleRefusals(t *testing.T) {
 					t.Errorf("JSON hint contains private data: %q", jsonHint)
 				}
 			}
-			const deleteTemplate = "asc web review drafts delete --app APP_ID --thread-id THREAD_ID --draft-id DRAFT_ID --confirm"
-			if strings.Contains(jsonHint, deleteTemplate) != test.allowDiscard ||
-				test.allowDiscard && strings.Index(jsonHint, "If that exact unsent draft is safe to discard") <= strings.Index(jsonHint, "Inspect the thread") {
-				t.Fatalf("unexpected JSON guidance for draft safety: %q", jsonHint)
+			for _, guidance := range []string{hint, jsonHint} {
+				if strings.Contains(guidance, "asc web review drafts delete") != test.allowDiscard {
+					t.Errorf("unexpected draft deletion guidance: %q", guidance)
+				}
+				if test.allowDiscard {
+					inspect := strings.Index(guidance, "asc web review threads --app APP_ID --drafts")
+					approval := strings.Index(guidance, "explicit approval")
+					if inspect < 0 || approval < inspect || approval > strings.Index(guidance, "asc web review drafts delete") {
+						t.Errorf("expected inspection and approval before deletion: %q", guidance)
+					}
+				}
 			}
 			if len(*requested) != len(test.responses) {
 				t.Fatalf("requests = %#v, want exactly %d", *requested, len(test.responses))

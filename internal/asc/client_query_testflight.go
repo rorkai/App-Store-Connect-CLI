@@ -291,17 +291,32 @@ func WithFeedbackOSVersions(versions []string) FeedbackOption {
 	}
 }
 
+func normalizeBetaFeedbackPlatforms(platforms []string) []string {
+	normalized := normalizeUpperList(platforms)
+	for i, platform := range normalized {
+		switch platform {
+		case "MACOS":
+			normalized[i] = string(PlatformMacOS)
+		case "TVOS":
+			normalized[i] = string(PlatformTVOS)
+		case "VISIONOS":
+			normalized[i] = string(PlatformVisionOS)
+		}
+	}
+	return normalized
+}
+
 // WithFeedbackAppPlatforms filters feedback by app platform(s).
 func WithFeedbackAppPlatforms(platforms []string) FeedbackOption {
 	return func(q *feedbackQuery) {
-		q.appPlatforms = normalizeUpperList(platforms)
+		q.appPlatforms = normalizeBetaFeedbackPlatforms(platforms)
 	}
 }
 
 // WithFeedbackDevicePlatforms filters feedback by device platform(s).
 func WithFeedbackDevicePlatforms(platforms []string) FeedbackOption {
 	return func(q *feedbackQuery) {
-		q.devicePlatforms = normalizeUpperList(platforms)
+		q.devicePlatforms = normalizeBetaFeedbackPlatforms(platforms)
 	}
 }
 
@@ -371,14 +386,14 @@ func WithCrashOSVersions(versions []string) CrashOption {
 // WithCrashAppPlatforms filters crashes by app platform(s).
 func WithCrashAppPlatforms(platforms []string) CrashOption {
 	return func(q *crashQuery) {
-		q.appPlatforms = normalizeUpperList(platforms)
+		q.appPlatforms = normalizeBetaFeedbackPlatforms(platforms)
 	}
 }
 
 // WithCrashDevicePlatforms filters crashes by device platform(s).
 func WithCrashDevicePlatforms(platforms []string) CrashOption {
 	return func(q *crashQuery) {
-		q.devicePlatforms = normalizeUpperList(platforms)
+		q.devicePlatforms = normalizeBetaFeedbackPlatforms(platforms)
 	}
 }
 

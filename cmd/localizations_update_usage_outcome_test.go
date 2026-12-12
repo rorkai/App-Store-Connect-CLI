@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,7 +55,7 @@ func TestRunLocalizationsUpdateMissingLocale(t *testing.T) {
 	}
 }
 
-func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
+func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 	resetReportFlags(t)
 	for _, key := range []string{
 		"ASC_APP_ID", "ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH",
@@ -68,7 +69,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 	originalTransport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	http.DefaultTransport = metadataUsageRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		return nil, errors.New("localizations update validation unexpectedly reached the network: " + req.URL.String())
+		return nil, errors.New("localizations validation unexpectedly reached the network: " + req.URL.String())
 	})
 
 	const (
@@ -78,6 +79,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 	)
 	tests := []struct {
 		name          string
+		subcommand    string
 		args          []string
 		wantStderr    string
 		wantKind      telemetry.ErrorKind
@@ -125,11 +127,19 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			wantParameter: "--locale",
 		},
 		{
+			name:          "platform with direct id",
+			args:          []string{"--id", "loc-1", "--platform", "IOS", "--description", "Text"},
+			wantStderr:    "Error: --id cannot be combined",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      "platform_with_localization_id",
+			wantParameter: "--platform",
+		},
+		{
 			name:          "conflicting platforms cannot select the last one",
 			args:          []string{"--app", "100000001", "--version", "1.2", "--platform", "IOS", "--platform", "MAC_OS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform has conflicting values",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "conflicting_platforms",
 			wantParameter: "--platform",
 		},
 		{
@@ -161,7 +171,7 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			args:          []string{"--type", "app-info", "--platform", "IOS", "--app", "app-1", "--locale", "en-US", "--name", "Name"},
 			wantStderr:    "Error: --platform requires --type version",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_app_info",
 			wantParameter: "--platform",
 		},
 		{
@@ -245,11 +255,20 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			wantParameter: "--app",
 		},
 		{
+			name:          "list with platform and version ID",
+			subcommand:    "list",
+			args:          []string{"--version", "ver-1", "--platform", "IOS"},
+			wantStderr:    "Error: --platform only applies when --version is omitted or is a version string with --app",
+			wantKind:      telemetry.ErrorKindInvalidValue,
+			wantCode:      "platform_with_version_id",
+			wantParameter: "--platform",
+		},
+		{
 			name:          "platform with version ID",
 			args:          []string{"--version", "ver-1", "--platform", "IOS", "--locale", "en-US", "--description", "Text"},
 			wantStderr:    "Error: --platform requires a version string with --app",
 			wantKind:      telemetry.ErrorKindInvalidValue,
-			wantCode:      conflicting,
+			wantCode:      "platform_with_version_id",
 			wantParameter: "--platform",
 		},
 		{
@@ -267,12 +286,14 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			originalEmitTelemetry := emitTelemetry
 			t.Cleanup(func() { emitTelemetry = originalEmitTelemetry })
 
+			var gotCommand string
 			var gotContext telemetry.EventContext
-			emitTelemetry = func(_ string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+			emitTelemetry = func(command string, _ string, _ time.Duration, _ int, eventContext telemetry.EventContext) {
+				gotCommand = command
 				gotContext = eventContext
 			}
 
-			args := append([]string{"localizations", "update"}, test.args...)
+			args := append([]string{"localizations", cmp.Or(test.subcommand, "update")}, test.args...)
 			stdout, stderr := captureCommandOutput(t, func() {
 				if code := Run(args, "1.2.3"); code != ExitUsage {
 					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
@@ -284,6 +305,13 @@ func TestRunLocalizationsUpdateUsageErrorsNameTheFlag(t *testing.T) {
 			}
 			if !strings.Contains(stderr, test.wantStderr) {
 				t.Fatalf("stderr = %q, want it to contain %q", stderr, test.wantStderr)
+			}
+			event, ok := telemetry.BuildEventWithContext(gotCommand, "1.2.3", 0, ExitUsage, gotContext)
+			if !ok || event.DiagnosticCode == nil {
+				t.Fatal("missing diagnostic in event")
+			}
+			if *event.DiagnosticCode != string(test.wantCode) {
+				t.Fatalf("wire diagnostic = %q, want %q", *event.DiagnosticCode, test.wantCode)
 			}
 			if gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
 				gotContext.ErrorKind != test.wantKind ||

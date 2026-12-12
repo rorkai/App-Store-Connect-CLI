@@ -22,7 +22,7 @@ const matrixGlobalLockDirectory = ".asc-matrix-locks"
 // output tree. Keeping the name independent of the operator path avoids
 // leaking paths into filesystem entries while still coordinating independent
 // processes that selected the same destination or simulator.
-func acquireMatrixGlobalLock(ctx context.Context, key string) (func() error, error) {
+func acquireMatrixGlobalLock(ctx context.Context, key string, wait bool) (func() error, error) {
 	if ctx == nil {
 		return nil, errors.New("matrix lock context is required")
 	}
@@ -32,10 +32,10 @@ func acquireMatrixGlobalLock(ctx context.Context, key string) (func() error, err
 	}
 	digest := sha256.Sum256([]byte(key))
 	name := ".asc-matrix-lock-" + hex.EncodeToString(digest[:])
-	release, err := acquireMatrixNamedLock(ctx, root, name)
+	release, err := lockMatrixFile(ctx, root, name, wait)
 	if err != nil {
 		_ = root.Close()
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, errMatrixLockBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
 		return nil, errors.New("matrix global lock is unavailable")
@@ -114,7 +114,7 @@ func openMatrixGlobalLockRoot() (rootfs.Root, error) {
 }
 
 func acquireMatrixSimulatorLock(ctx context.Context, udid string) (func() error, error) {
-	return acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(udid))
+	return acquireMatrixGlobalLock(ctx, "simulator:"+normalizeMatrixUDID(udid), true)
 }
 
 // matrixOutputLockTarget carries the already-open destination root whose
@@ -160,7 +160,7 @@ func acquireMatrixOutputLocksForRoots(ctx context.Context, targets []matrixOutpu
 
 	releases := make([]func() error, 0, len(ordered))
 	for _, identity := range ordered {
-		release, err := acquireMatrixGlobalLock(ctx, "output:"+identity)
+		release, err := acquireMatrixGlobalLock(ctx, "output:"+identity, true)
 		if err != nil {
 			var releaseErr error
 			for i := len(releases) - 1; i >= 0; i-- {

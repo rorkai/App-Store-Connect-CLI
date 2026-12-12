@@ -80,6 +80,12 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "API resource name for build uploads", args: "build-uploads list --app A", want: "builds uploads list --app A"},
 		{name: "group builds given its list's flags", args: "testflight groups builds --group G", want: "testflight groups builds list --group G"},
 		{name: "help names the command", args: "help builds list", want: "builds list --help"},
+		{name: "screenshot set help", args: "screenshots sets --help", want: "localizations screenshot-sets --help"},
+		{name: "attachment help", args: "review attachments -h", want: "review attachments-list -h"},
+		{name: "age rating help", args: "help age-rating set", want: "age-rating edit --help"},
+		{name: "age rating write stays unknown", args: "age-rating set --all-none", want: "age-rating set --all-none"},
+		{name: "help as a value", args: "age-rating set --app --help", want: "age-rating set --app --help"},
+		{name: "no screenshot set delete alias", args: "screenshots sets delete --id S --confirm", want: "screenshots sets delete --id S --confirm"},
 		{name: "bare help", args: "help", want: "--help"},
 		{name: "help after a terminator stays a positional", args: "help builds -- x", want: "builds --help -- x"},
 	}
