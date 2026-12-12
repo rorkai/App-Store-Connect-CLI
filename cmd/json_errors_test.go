@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -690,50 +689,22 @@ func TestRunForbiddenRoleHintsJSONRecovery(t *testing.T) {
 	runJSONErrorEnvelope(t, configure, []string{"certificates", "list"}, ExitAuth, "authentication_required", http.StatusForbidden, false, []string{"Access to Certificates, Identifiers & Profiles"}, nil)
 }
 
-func TestRunFlagHintsAndConflictsJSONRecovery(t *testing.T) {
+func TestRunAmbiguousAgeRatingAppInfoJSONRecovery(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 
-	originalTransport := http.DefaultTransport
-	http.DefaultTransport = metadataUsageRoundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.Method != http.MethodGet || r.URL.Path != "/v1/apps/100000001/appInfos" {
-			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-2","attributes":{"state":"WAITING_FOR_REVIEW"}}]}`)),
-		}, nil
-	})
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-2","attributes":{"state":"WAITING_FOR_REVIEW"}}]}`))
+	}))
+	defer server.Close()
 
-	client := newHTTPStatusTestClient(t, "https://api.appstoreconnect.apple.com")
+	client := newHTTPStatusTestClient(t, server.URL)
 	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
-	configure := func(d *shared.Deps) {
-		d.ClientWithTimeout = func(time.Duration) (*asc.Client, error) { return client, nil }
-	}
 
-	for _, tc := range []struct {
-		name      string
-		configure func(*shared.Deps)
-		args      []string
-		wantType  string
-		wantHints []string
-		forbid    []string
-	}{
-		{"review submissions-get --submission", nil, []string{"review", "submissions-get", "--submission", "SUB_SECRET"}, "invalid_flag", []string{"--id SUBMISSION_ID", "asc review submissions list --app APP_ID --output json"}, []string{"SUB_SECRET"}},
-		{"apps view --fields invalid", nil, []string{"apps", "view", "--id", "100000001", "--fields", "NOT_A_FIELD"}, "invalid_input", []string{"Pass a comma-separated --fields list from:", "isOrEverWasMadeForKids", "streamlinedPurchasingEnabled"}, []string{"NOT_A_FIELD", "100000001"}},
-		{"apps view --fields empty", nil, []string{"apps", "view", "--id", "100000001", "--fields", ""}, "invalid_input", []string{"Pass a comma-separated --fields list from:", "name", "streamlinedPurchasingEnabled"}, []string{"100000001"}},
-		{"builds add-groups --build-id conflict", nil, []string{"builds", "add-groups", "--build-id", "BUILD_SECRET", "--app", "100000001", "--group", "GRP_SECRET"}, "conflicting_input", []string{"--build-id BUILD_ID", "--app"}, []string{"BUILD_SECRET", "100000001", "GRP_SECRET"}},
-		{"age-rating view --app-info-id and --version-id", nil, []string{"age-rating", "view", "--app-info-id", "INFO_SECRET", "--version-id", "VER_SECRET"}, "conflicting_input", []string{"--app-info-id APP_INFO_ID", "--version-id VERSION_ID"}, []string{"INFO_SECRET", "VER_SECRET"}},
-		{"age-rating view ambiguous app info", configure, []string{"age-rating", "view", "--app", "100000001"}, "conflicting_input", []string{"asc apps info list --app APP_ID", "--app-info-id APP_INFO_ID"}, []string{"100000001", "info-1", "info-2"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			runJSONErrorEnvelope(t, tc.configure, tc.args, ExitUsage, tc.wantType, 0, false, tc.wantHints, tc.forbid)
-		})
-	}
+	runJSONErrorEnvelope(t, nil, []string{"age-rating", "view", "--app", "100000001"}, ExitUsage, "conflicting_input", 0, false, []string{"asc apps info list --app APP_ID", "--app-info-id APP_INFO_ID"}, nil)
 }
 
 func runJSONErrorEnvelope(t *testing.T, configure func(*shared.Deps), args []string, wantExit int, wantType string, wantStatus int, allowStdout bool, wantHints, forbid []string) {

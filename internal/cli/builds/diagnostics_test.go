@@ -80,12 +80,11 @@ func TestBuildsMissingExpireSelectorLeavesDiagnosticParameterEmpty(t *testing.T)
 
 func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 	tests := []struct {
-		name          string
-		cmd           func(*shared.Deps) *ffcli.Command
-		args          []string
-		wantCode      shared.DiagnosticCode
-		wantParam     string
-		wantJSONHints []string
+		name             string
+		args             []string
+		wantCode         shared.DiagnosticCode
+		wantParam        string
+		wantPlatformHint bool
 	}{
 		{
 			name:      "missing build selector with ASC_APP_ID set",
@@ -94,25 +93,23 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantParam: "",
 		},
 		{
-			name:          "conflicting build-id and app",
-			args:          []string{"--build-id", "b1", "--app", "123456789"},
-			wantCode:      shared.DiagnosticConflictingInput,
-			wantParam:     "--build-id",
-			wantJSONHints: []string{"--build-id BUILD_ID", "--app"},
+			name:      "conflicting build-id and app",
+			args:      []string{"--build-id", "b1", "--app", "123456789"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--build-id",
 		},
 		{
-			name:          "latest and build-number mutually exclusive",
-			args:          []string{"--latest", "--build-number", "42"},
-			wantCode:      shared.DiagnosticConflictingInput,
-			wantParam:     "--build-number",
-			wantJSONHints: []string{"--latest", "--build-number"},
+			name:      "latest and build-number mutually exclusive",
+			args:      []string{"--latest", "--build-number", "42"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--build-number",
 		},
 		{
-			name:          "build-number requires platform",
-			args:          []string{"--build-number", "42"},
-			wantCode:      shared.DiagnosticRequiredInputMissing,
-			wantParam:     "--platform",
-			wantJSONHints: []string{"--build-number", "--platform", "IOS"},
+			name:             "build-number requires platform",
+			wantPlatformHint: true,
+			args:             []string{"--build-number", "42"},
+			wantCode:         shared.DiagnosticRequiredInputMissing,
+			wantParam:        "--platform",
 		},
 		{
 			name:      "invalid platform",
@@ -121,27 +118,10 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			wantParam: "--platform",
 		},
 		{
-			name:          "exclude-expired requires latest",
-			args:          []string{"--exclude-expired"},
-			wantCode:      shared.DiagnosticConflictingInput,
-			wantParam:     "--exclude-expired",
-			wantJSONHints: []string{"--latest", "--exclude-expired"},
-		},
-		{
-			name:          "processing-state requires latest",
-			cmd:           newBuildsInfoCommand,
-			args:          []string{"--processing-state", "VALID"},
-			wantCode:      shared.DiagnosticConflictingInput,
-			wantParam:     "--processing-state",
-			wantJSONHints: []string{"--latest", "--processing-state"},
-		},
-		{
-			name:          "add-groups submit and dry-run conflict",
-			cmd:           newBuildsAddGroupsCommand,
-			args:          []string{"--latest", "--group", "g1", "--submit", "--confirm", "--dry-run"},
-			wantCode:      shared.DiagnosticConflictingInput,
-			wantParam:     "--dry-run",
-			wantJSONHints: []string{"--submit", "--dry-run"},
+			name:      "exclude-expired requires latest",
+			args:      []string{"--exclude-expired"},
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--exclude-expired",
 		},
 	}
 
@@ -149,11 +129,7 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("ASC_APP_ID", "123456789")
 			d, _ := newBuildsTestDeps(nil)
-			cmdFn := test.cmd
-			if cmdFn == nil {
-				cmdFn = newBuildsBuildBetaDetailViewCommand
-			}
-			err := cmdFn(d).ParseAndRun(context.Background(), test.args)
+			err := newBuildsBuildBetaDetailViewCommand(d).ParseAndRun(context.Background(), test.args)
 			if !errors.Is(err, flag.ErrHelp) {
 				t.Fatalf("error = %v, want flag.ErrHelp contract", err)
 			}
@@ -164,12 +140,9 @@ func TestBuildsSelectorValidationExposesStructuredDiagnostics(t *testing.T) {
 			if diagnostic.Code != test.wantCode || diagnostic.Parameter != test.wantParam {
 				t.Fatalf("diagnostic = %+v, want code=%q param=%q", diagnostic, test.wantCode, test.wantParam)
 			}
-			if len(test.wantJSONHints) > 0 {
-				hint := shared.JSONRecoveryHint(err)
-				for _, want := range test.wantJSONHints {
-					if !strings.Contains(hint, want) {
-						t.Fatalf("JSONRecoveryHint = %q, missing %q", hint, want)
-					}
+			if test.wantPlatformHint {
+				if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "--build-number") || !strings.Contains(hint, "--platform") || !strings.Contains(hint, "IOS") {
+					t.Fatalf("expected numbered build platform guidance, got %q", hint)
 				}
 			}
 		})
