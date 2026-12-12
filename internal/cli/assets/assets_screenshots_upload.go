@@ -412,6 +412,7 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 				inspectCommand,
 				deleteGuidance,
 			)
+			err = shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 			if inspectJSONCommand != "" {
 				return nil, nil, shared.WithJSONRecoveryHint(err, screenshotOwnerInspectionRecovery(inspectJSONCommand)+
 					" Identify which matching screenshot to retain in this set. Remove only confirmed unwanted duplicates before retrying.")
