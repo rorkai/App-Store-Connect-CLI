@@ -179,6 +179,20 @@ func TestLoadPlan_WaitForRequiresMatcher(t *testing.T) {
 	assertValidationCode(t, err, PlanErrWaitForMissingBy)
 }
 
+func TestLoadPlan_RejectsDurationOverflow(t *testing.T) {
+	t.Parallel()
+	for _, fields := range []string{
+		`"steps":[{"action":"wait","duration_ms":9223372036855}]`,
+		`"steps":[{"action":"wait_for","label":"A","timeout_ms":9223372036855}]`,
+		`"steps":[{"action":"wait_for","label":"A","poll_interval_ms":9223372036855}]`,
+		`"defaults":{"post_action_delay_ms":9223372036855},"steps":[{"action":"launch"}]`,
+	} {
+		if _, err := LoadPlan(writePlanFile(t, `{"app":{"bundle_id":"com.example.app"},`+fields+"}")); err == nil {
+			t.Errorf("accepted %s", fields)
+		}
+	}
+}
+
 func TestLoadPlan_WaitForNegativePollInterval(t *testing.T) {
 	t.Parallel()
 	path := writePlanFile(t, `{
