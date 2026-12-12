@@ -56,7 +56,8 @@ func newLocalizationsListCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "version-id", "version")
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
 	appInfoID := shared.BindResourceIDFlag(fs, "app-info", "appInfos", "App Info ID (optional override)")
-	platform := fs.String("platform", "", "Platform used to pick the version when --version is omitted or is a version string with --app: IOS, MAC_OS, TV_OS, or VISION_OS")
+	var platform localizationPlatformFlag
+	fs.Var(&platform, "platform", "Platform used to pick the version when --version is omitted or is a version string with --app: IOS, MAC_OS, TV_OS, or VISION_OS")
 	locType := fs.String("type", shared.LocalizationTypeVersion, "Localization type: version (default) or app-info")
 	appInfoFields := fs.String("app-info-fields", "", "Sparse app info fields for app-info localizations: "+strings.Join(shared.AppInfoSparseFields, ", ")+" (deprecated; removed from API 4.5; prefer age-rating data)")
 	include := shared.BindLocalizationIncludeFlags(fs, "Include related resources for version localizations", versionLocalizationIncludeList())
@@ -129,11 +130,9 @@ Examples:
 			}
 			appInfoFieldsProvided := false
 			includeProvided := false
-			platformProvided := false
 			fs.Visit(func(f *flag.Flag) {
 				appInfoFieldsProvided = appInfoFieldsProvided || f.Name == "app-info-fields"
 				includeProvided = includeProvided || f.Name == "include"
-				platformProvided = platformProvided || f.Name == "platform"
 			})
 			versionValue := strings.TrimSpace(*versionID)
 			appSelector := d.ResolveAppSelector(*appID)
@@ -153,7 +152,10 @@ Examples:
 				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), "Pass --app APP_ID (or set ASC_APP_ID) with --type app-info.")
 			}
 			normalizedPlatform := ""
-			if platformProvided {
+			if err := platform.checkConflict(d); err != nil {
+				return err
+			}
+			if platform.provided {
 				if normalizedType != shared.LocalizationTypeVersion {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), "Pass --type version with --platform, or omit --platform for --type app-info."),
@@ -177,7 +179,7 @@ Examples:
 						"--platform",
 					)
 				}
-				value, err := shared.NormalizeAppStoreVersionPlatform(*platform)
+				value, err := shared.NormalizeAppStoreVersionPlatform(platform.value)
 				if err != nil {
 					return shared.WithDiagnostic(
 						shared.WithJSONRecoveryHint(d.UsageError(err.Error()), "Pass IOS, MAC_OS, TV_OS, or VISION_OS for --platform."),
@@ -988,6 +990,33 @@ func sharedVersionLocalizationValuesNeedUpdateContext(valuesByLocale map[string]
 		}
 	}
 	return false
+}
+
+type localizationPlatformFlag struct {
+	value              string
+	provided, conflict bool
+}
+
+func (p *localizationPlatformFlag) String() string { return p.value }
+func (p *localizationPlatformFlag) Get() any       { return p.value }
+
+func (p *localizationPlatformFlag) Set(raw string) error {
+	value := strings.ToUpper(strings.TrimSpace(raw))
+	if p.provided && value != p.value {
+		p.conflict = true
+	}
+	p.value = value
+	p.provided = true
+	return nil
+}
+
+func (p *localizationPlatformFlag) checkConflict(d *shared.Deps) error {
+	if !p.conflict {
+		return nil
+	}
+	err := shared.WithJSONRecoveryHint(d.UsageError("--platform has conflicting values"),
+		"Pass a single --platform to select the version.")
+	return shared.WithDiagnostic(err, shared.DiagnosticConflictingInput, "--platform")
 }
 
 func normalizeLocalizationVersionSelector(d *shared.Deps, version, appID, platform string) (string, error) {
