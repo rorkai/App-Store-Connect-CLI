@@ -264,6 +264,32 @@ func TestUpdateCiWorkflow(t *testing.T) {
 	}
 }
 
+func TestGetCiBuildRunsPreservesPage(t *testing.T) {
+	const page = `{
+		"data": [{
+			"type": "ciBuildRuns", "id": "run-1",
+			"attributes": {"isPullRequestBuild": false, "issueCounts": {"errors": 0}, "finishedDate": null},
+			"relationships": {"builds": {"links": {"related": "https://api.appstoreconnect.apple.com/v1/ciBuildRuns/run-1/builds"}}},
+			"links": {"self": "https://api.appstoreconnect.apple.com/v1/ciBuildRuns/run-1"}
+		}, {
+			"type": "ciBuildRuns", "id": "run-2",
+			"attributes": {"number": 2},
+			"relationships": {"builds": {"data": []}}
+		}],
+		"links": {"self": "https://api.appstoreconnect.apple.com/v1/ciWorkflows/wf-1/buildRuns"},
+		"meta": {"paging": {"total": 2, "limit": 50}}
+	}`
+	client := newTestClient(t, nil, jsonResponse(http.StatusOK, page))
+	got, err := client.GetCiBuildRuns(t.Context(), "wf-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil || !jsonEqual(encoded, []byte(page)) {
+		t.Fatalf("build run page changed: %s, err: %v", encoded, err)
+	}
+}
+
 func TestGetCiBuildRun(t *testing.T) {
 	response := jsonResponse(http.StatusOK, `{
 		"data": {
