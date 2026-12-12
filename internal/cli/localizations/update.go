@@ -129,7 +129,7 @@ At least one field flag must be provided.`,
 				return err
 			}
 			if platform.provided && platform.value == "" {
-				return shared.WithDiagnostic(d.UsageError("--platform must not be empty"), shared.DiagnosticInvalidInput, "--platform")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform must not be empty"), platformValuesHint), shared.DiagnosticInvalidInput, "--platform")
 			}
 			versionFields, appInfoFields := activeProvidedFlags(fs, versionFieldNames...), activeProvidedFlags(fs, appInfoFieldNames...)
 			if len(versionFields) > 0 && len(appInfoFields) > 0 {
@@ -149,7 +149,7 @@ At least one field flag must be provided.`,
 			}
 
 			if normalizedType == shared.LocalizationTypeAppInfo && platform.provided {
-				return shared.WithDiagnostic(d.UsageError("--platform requires --type version"), shared.DiagnosticConflictingInput, "--platform")
+				return shared.WithDiagnostic(shared.WithJSONRecoveryHint(d.UsageError("--platform requires --type version"), appInfoPlatformHint), shared.DiagnosticConflictingInput, "--platform")
 			}
 			if normalizedType == shared.LocalizationTypeAppInfo && shared.FlagProvided(fs, "version") {
 				return shared.WithDiagnostic(d.UsageError("--version requires --type version"), shared.DiagnosticConflictingInput, "--version")
