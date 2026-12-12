@@ -299,6 +299,31 @@ type CiWorkflowResource struct {
 	ID            string                   `json:"id"`
 	Attributes    CiWorkflowAttributes     `json:"attributes"`
 	Relationships *CiWorkflowRelationships `json:"relationships,omitempty"`
+
+	Deactivated bool `json:"-"`
+}
+
+// UnmarshalJSON distinguishes an explicit false from missing or null isEnabled
+// without changing the generated attributes or the workflow output format.
+func (r *CiWorkflowResource) UnmarshalJSON(data []byte) error {
+	type workflow CiWorkflowResource
+	var decoded struct {
+		workflow
+		Attributes struct {
+			CiWorkflowAttributes
+			IsEnabled *bool `json:"isEnabled"`
+		} `json:"attributes"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*r = CiWorkflowResource(decoded.workflow)
+	r.Attributes = decoded.Attributes.CiWorkflowAttributes
+	if enabled := decoded.Attributes.IsEnabled; enabled != nil {
+		r.Attributes.IsEnabled = *enabled
+		r.Deactivated = !*enabled
+	}
+	return nil
 }
 
 // CiWorkflowsResponse is the response from CI workflows endpoints.
