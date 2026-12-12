@@ -39,7 +39,8 @@ func TestRunExistingReportOutputFileIsClassified(t *testing.T) {
 	defer server.Close()
 
 	client := newHTTPStatusTestClient(t, server.URL)
-	t.Cleanup(shared.SetASCClientFactoryForTesting(func() (*asc.Client, error) { return client, nil }))
+	d := shared.DefaultDeps()
+	d.ClientWithTimeout = func(time.Duration) (*asc.Client, error) { return client, nil }
 
 	outputPath := filepath.Join(t.TempDir(), "sales.tsv.gz")
 	if err := os.WriteFile(outputPath, []byte("previous run"), 0o600); err != nil {
@@ -57,8 +58,8 @@ func TestRunExistingReportOutputFileIsClassified(t *testing.T) {
 
 	args := []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "DAILY", "--date", "2026-10-01", "--output", outputPath}
 	stdout, stderr := captureCommandOutput(t, func() {
-		if code := Run(args, "4.0.0"); code != ExitError {
-			t.Errorf("Run() exit code = %d, want %d", code, ExitError)
+		if code := RunWithDeps(args, "4.0.0", d); code != ExitError {
+			t.Errorf("RunWithDeps() exit code = %d, want %d", code, ExitError)
 		}
 	})
 
