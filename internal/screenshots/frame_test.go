@@ -881,6 +881,17 @@ func listFrameTempWorkDirs(t *testing.T) []string {
 	return dirs
 }
 
+func TestExtractJSONArrayWithLogs(t *testing.T) {
+	t.Parallel()
+	for _, array := range []string{`[{"success":true,"path":"out[1].png"}]`, `[
+ {"success":true}
+ ]`, "[ ]"} {
+		if got := string(extractJSONArray([]byte("[info] starting\n" + array + "\n[done]"))); got != array {
+			t.Errorf("got %q, want %q", got, array)
+		}
+	}
+}
+
 func TestRunKoubouGenerate_ParsesJSONFromStdoutWhenStderrHasWarnings(t *testing.T) {
 	for _, test := range []struct {
 		version    string
