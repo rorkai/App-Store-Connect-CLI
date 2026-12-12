@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-var ErrTriggerOutcomeUnknown = errors.New("Xcode Cloud build trigger outcome unknown")
+var ErrTriggerOutcomeUnknown = errors.New("could not confirm whether Xcode Cloud started the build")
 
 // RawTriggerError keeps request values out of both hints for raw API calls.
 func RawTriggerError(err error) error {
