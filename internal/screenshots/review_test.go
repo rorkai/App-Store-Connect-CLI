@@ -200,6 +200,22 @@ func TestMatchingAppDisplayTypes(t *testing.T) {
 	}
 }
 
+func TestReviewRejectsTruncatedImageData(t *testing.T) {
+	t.Parallel()
+	req := ReviewRequest{RawDir: t.TempDir(), FramedDir: t.TempDir(), OutputDir: t.TempDir()}
+	for _, dir := range []string{req.RawDir, req.FramedDir} {
+		for _, base := range []string{req.RawDir, req.FramedDir} {
+			writeReviewImage(t, filepath.Join(base, "home.png"), 10, 10)
+		}
+		if err := os.Truncate(filepath.Join(dir, "home.png"), 33); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := GenerateReview(t.Context(), req); err == nil {
+			t.Errorf("accepted truncated image in %s", dir)
+		}
+	}
+}
+
 func TestGenerateReview_RequiresFramedDirectory(t *testing.T) {
 	t.Parallel()
 	_, err := GenerateReview(context.Background(), ReviewRequest{

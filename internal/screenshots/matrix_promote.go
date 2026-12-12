@@ -8,6 +8,8 @@ import (
 	"image"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -552,12 +554,24 @@ func readMatrixImageDimensions(file *os.File, path string) (asc.ImageDimensions,
 	if info.Size() > maxMatrixArtifactBytes {
 		return asc.ImageDimensions{}, fmt.Errorf("image file %q exceeds the size limit", path)
 	}
-	config, _, err := image.DecodeConfig(file)
+	config, format, err := image.DecodeConfig(file)
 	if err != nil {
 		return asc.ImageDimensions{}, fmt.Errorf("decode image dimensions: %w", err)
 	}
 	if config.Width <= 0 || config.Height <= 0 {
 		return asc.ImageDimensions{}, fmt.Errorf("image %q has invalid dimensions", path)
+	}
+	if config.Width > (32<<20)/config.Height {
+		return asc.ImageDimensions{}, fmt.Errorf("image %q exceeds the pixel limit", path)
+	}
+	if strings.EqualFold(filepath.Ext(path), ".png") && format != "png" {
+		return asc.ImageDimensions{}, errors.New("expected PNG image")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return asc.ImageDimensions{}, err
+	}
+	if _, _, err := image.Decode(io.LimitReader(file, maxMatrixArtifactBytes)); err != nil {
+		return asc.ImageDimensions{}, fmt.Errorf("decode image data: %w", err)
 	}
 	return asc.ImageDimensions{Width: config.Width, Height: config.Height}, nil
 }
