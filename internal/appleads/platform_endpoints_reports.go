@@ -5,11 +5,16 @@ import "strings"
 // Starter payloads mirror the worked request examples in Apple's Platform API
 // documentation so command help offers a valid body without external docs.
 const (
-	appsReportStarterPayload = `{
-  "timeRange": {"start": "2025-01-01", "end": "2025-01-31", "timeZone": "ORTZ", "granularity": "DAILY"},
+	appsReportMembers = `  "timeRange": {"start": "2025-01-01", "end": "2025-01-31", "timeZone": "ORTZ", "granularity": "DAILY"},
   "fields": ["impressions", "taps", "localSpend"],
   "groupBy": ["countryOrRegion"],
-  "pagination": {"offset": 0, "pageSize": 20}
+  "pagination": {"offset": 0, "pageSize": 20}`
+	appsReportStarterPayload = `{
+` + appsReportMembers + `
+}`
+	scopedAppsReportStarterPayload = `{
+  "filters": [{"field": "campaignId", "operator": "EQUALS", "value": ["CAMPAIGN_ID"]}],
+` + appsReportMembers + `
 }`
 	brandsReportStarterPayload = `{
   "timeRange": {"start": "2025-01-01", "end": "2025-01-10", "timeZone": "ORTZ", "granularity": "DAILY"},
@@ -144,8 +149,11 @@ func platformReportsOptimizationEndpointSpecs() []EndpointSpec {
 			spec.BodyHint = "Use nested timeRange {start,end,timeZone,granularity}; pagination is {offset,pageSize}. Put campaign and ad-group selectors in filters. EMPTY_METRICS cannot be combined with groupBy; brand reports support only GRAND_TOTAL."
 			if strings.HasPrefix(spec.Path, "v1/reports/business-brands/") {
 				spec.BodyExample = brandsReportStarterPayload
-			} else {
+			} else if spec.Name == "platform-get-app-campaign-reports" {
 				spec.BodyExample = appsReportStarterPayload
+			} else {
+				spec.BodyHint += " Replace CAMPAIGN_ID with a campaign ID from asc ads campaigns find."
+				spec.BodyExample = scopedAppsReportStarterPayload
 			}
 		case spec.Name == "platform-query-app-impression-share-data":
 			spec.BodyFileExample = "query.json"
