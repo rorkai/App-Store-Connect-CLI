@@ -125,3 +125,33 @@ func TestAnalyticsDownloadRetries(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyticsDownloadTimeoutHint(t *testing.T) {
+	t.Setenv("ASC_TIMEOUT", "10s")
+	t.Setenv("ASC_UPLOAD_TIMEOUT", "2s")
+	synctest.Test(t, func(t *testing.T) {
+		client := newCompareTransportClient(t, compareRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		}))
+		d := shared.DefaultDeps()
+		filename := filepath.Join(t.TempDir(), "report.gz")
+		download := func(ctx context.Context) error {
+			_, err := downloadAnalyticsReportToFile(ctx, d, client, "https://mzstatic.com/report.gz", filename)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("expected deadline exceeded, got %v", err)
+			}
+			return err
+		}
+		err := download(t.Context())
+		hinted, ok := errors.AsType[*shared.HintedError](err)
+		if !ok || !strings.Contains(hinted.Hint, "ASC_UPLOAD_TIMEOUT") || shared.JSONRecoveryHint(err) != hinted.Hint {
+			t.Fatalf("expected the same download timeout guidance in text and JSON, got %v and %q", err, shared.JSONRecoveryHint(err))
+		}
+		parent, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if err := download(parent); strings.Contains(shared.JSONRecoveryHint(err), "ASC_UPLOAD_TIMEOUT") {
+			t.Fatalf("parent deadline incorrectly attributed to the download: %v", err)
+		}
+	})
+}

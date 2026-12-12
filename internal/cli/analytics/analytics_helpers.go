@@ -646,7 +646,7 @@ func streamAnalyticsReport(ctx context.Context, d *shared.Deps, client *asc.Clie
 	requestCtx, cancel := d.DownloadTimeout(ctx)
 	defer cancel()
 
-	return asc.RetryDownload(requestCtx, downloadURL, func() (int64, error) {
+	written, err := asc.RetryDownload(requestCtx, downloadURL, func() (int64, error) {
 		download, err := client.DownloadAnalyticsReport(requestCtx, downloadURL)
 		if err != nil {
 			return 0, fmt.Errorf("failed to download report: %w", err)
@@ -659,6 +659,7 @@ func streamAnalyticsReport(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 		return size, nil
 	}, asc.ResolveRetryOptions())
+	return written, shared.WithDownloadTimeoutHint(ctx, requestCtx, err)
 }
 
 // analyticsNotFoundError classifies a report resource that does not exist for
