@@ -144,6 +144,23 @@ func TestRunLocalJSONRecovery(t *testing.T) {
 	}
 }
 
+func TestReviewDetailSelectorJSONRecovery(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	for _, command := range []string{"details-get", "details-update"} {
+		for _, flag := range []string{"--version-id", "--app"} {
+			t.Run(command+"/"+flag, func(t *testing.T) {
+				args := []string{"review", command, "--id", "D-1", flag, "100000001"}
+				if command == "details-update" {
+					args = append(args, "--notes", "synthetic note")
+				}
+				checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitUsage, "conflicting_input", 0,
+					[]string{"--id", "--version-id", "--app"}, []string{"D-1", "100000001", "synthetic note"})
+			})
+		}
+	}
+}
+
 func checkRunJSONRuntimeHint(t *testing.T, d *shared.Deps, args []string, code int, kind string, status int, want, private []string) jsonError {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
