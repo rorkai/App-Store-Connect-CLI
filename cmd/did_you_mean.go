@@ -111,6 +111,23 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"view":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"get":    {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 	},
+	"asc app-events localizations screenshots": {
+		"add":    {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"create": {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"delete": {"asc app-events screenshots delete --screenshot-id SHOT_ID --confirm"},
+		"get":    {"asc app-events screenshots view --screenshot-id SHOT_ID", "asc app-events localizations screenshots list --localization-id LOC_ID"},
+		"upload": {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"view":   {"asc app-events screenshots view --screenshot-id SHOT_ID", "asc app-events localizations screenshots list --localization-id LOC_ID"},
+	},
+	"asc app-events localizations video-clips": {
+		"add":              {"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"create":           {"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"delete":           {"asc app-events video-clips delete --clip-id CLIP_ID --confirm"},
+		"get":              {"asc app-events video-clips view --clip-id CLIP_ID", "asc app-events localizations video-clips list --localization-id LOC_ID"},
+		"set-poster-frame": {"asc app-events video-clips set-poster-frame --clip-id CLIP_ID --time-code 00:00:05:00"},
+		"upload":           {"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		"view":             {"asc app-events video-clips view --clip-id CLIP_ID", "asc app-events localizations video-clips list --localization-id LOC_ID"},
+	},
 	"asc app-events screenshots": {
 		"upload": {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
 	},
@@ -320,6 +337,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc sandbox": {
 		"delete": {"asc web sandbox delete --id SANDBOX_ACCOUNT_ID --confirm"},
+		"testers": {
+			"asc sandbox list",
+			"asc sandbox view --id SANDBOX_TESTER_ID",
+			"asc web sandbox create --first-name FIRST_NAME --last-name LAST_NAME --email EMAIL --password PASSWORD --territory USA",
+		},
 	},
 	"asc subscriptions": {
 		"add": {
