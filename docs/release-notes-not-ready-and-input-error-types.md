@@ -15,8 +15,8 @@ Missing, invalid and conflicting flag values on `asc web bundle-ids`,
 `asc builds test-notes` now report `required_input_missing`, `invalid_input`
 or `conflicting_input` instead of `usage_error`. Exit codes and the text error
 message are unchanged. An invalid `--copy-fields` or `--exclude-fields` on
-`asc versions create` no longer prints the command's full help page after the
-error.
+`asc versions create`, or a pair of them that selects no field, no longer
+prints the command's full help page after the error.
 
 ```text
 $ asc --error-format json versions view --version-id VERSION_ID --app APP_ID
@@ -32,5 +32,6 @@ suggests `--output`. Unknown `asc subscriptions pricing list`,
 `asc bundle-ids capabilities create` and `asc review info` now suggest the
 commands that do those tasks.
 
-Usage errors at the root command, such as an unknown top-level command, are
-now counted in telemetry like usage errors on any other command.
+Usage errors at the root command, such as an unknown top-level command or root
+flag, now send a telemetry event with `command_path` `asc unknown` and
+`command_family` `unknown`. Before, they sent nothing.
