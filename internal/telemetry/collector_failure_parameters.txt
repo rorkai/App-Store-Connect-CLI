@@ -115,6 +115,7 @@
 --baseline
 --batch-id
 --batch-size
+--batch-stdin
 --before-earned-description
 --beta-app-review-submission-fields
 --beta-build-localization-fields
@@ -1127,6 +1128,7 @@
 --v2
 --validate
 --value
+--value-stdin
 --variant-id
 --vendor
 --vendor-id
