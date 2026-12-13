@@ -56,9 +56,10 @@ type conditionalSynonym struct {
 
 // conditionalSynonyms holds the synonyms that depend on the target's help text.
 var conditionalSynonyms = map[string][]conditionalSynonym{
-	"path": {{target: "output", when: isPathValuedUsage}},
-	"dir":  {{target: "output", when: isPathValuedUsage}},
-	"file": {{target: "output", when: isPathValuedUsage}},
+	"path":   {{target: "output", when: isPathValuedUsage}},
+	"dir":    {{target: "output", when: isPathValuedUsage}},
+	"file":   {{target: "output", when: isPathValuedUsage}},
+	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
 	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},

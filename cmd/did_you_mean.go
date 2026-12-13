@@ -111,6 +111,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"view":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"get":    {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 	},
+	"asc app-events screenshots": {
+		"upload": {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+	},
+	"asc app-events video-clips": {
+		"upload": {"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+	},
 	"asc app-setup categories": {
 		"get": {"asc apps info relationships view --app APP_ID"},
 	},
@@ -208,7 +214,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 	},
 	"asc bundle-ids capabilities": {
-		"view": {"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
+		"view":   {"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
+		"create": {"asc bundle-ids capabilities add --bundle BUNDLE_RESOURCE_ID --capability CAPABILITY_TYPE"},
 	},
 	"asc bundle-ids profiles": {
 		"view": {"asc bundle-ids profiles list --id BUNDLE_ID", "asc profiles view --id PROFILE_ID"},
@@ -282,6 +289,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc review": {
 		"get":               {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
+		"info":              {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
 		"view":              {"asc review status --app APP_ID", "asc review details-get --app APP_ID"},
 		"age-rating":        {"asc age-rating view --app APP_ID"},
 		"update":            {"asc review details-update --id DETAIL_ID --notes TEXT"},
@@ -345,6 +353,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc subscriptions pricing summary --app APP_ID",
 			"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID",
 			"asc subscriptions pricing availability view --subscription-id SUBSCRIPTION_ID",
+		},
+		"list": {
+			"asc subscriptions pricing summary --app APP_ID",
+			"asc subscriptions pricing prices list --subscription-id SUBSCRIPTION_ID",
 		},
 	},
 	"asc subscriptions review": {
