@@ -533,14 +533,8 @@ Examples:
 	return cmd
 }
 
-func normalizeOptionalCSVFilter(fs *flag.FlagSet, name, raw string, upper bool) ([]string, error) {
-	provided := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == name {
-			provided = true
-		}
-	})
-	if !provided {
+func normalizeOptionalCSVFilter(fs *flag.FlagSet, name, raw string, upper bool, aliases ...string) ([]string, error) {
+	if !shared.FlagProvided(fs, name) && !shared.FlagProvided(fs, aliases...) {
 		return nil, nil
 	}
 	if strings.TrimSpace(raw) == "" {
@@ -558,7 +552,7 @@ func normalizeOptionalCSVFilter(fs *flag.FlagSet, name, raw string, upper bool) 
 }
 
 func normalizeOptionalTerritoryFilter(fs *flag.FlagSet, raw string) ([]string, error) {
-	values, err := normalizeOptionalCSVFilter(fs, "territory", raw, false)
+	values, err := normalizeOptionalCSVFilter(fs, "territory", raw, false, "territories")
 	if err != nil || values == nil {
 		return values, err
 	}

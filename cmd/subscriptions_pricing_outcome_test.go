@@ -624,3 +624,90 @@ func TestRunSubscriptionsIntroductoryOffersViewUnknownSubscriptionDoesNotBlameOf
 		}
 	}
 }
+
+func TestRunSubscriptionsPricesListTerritoriesAlias(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          []string
+		wantTerritory string
+		wantExit      int
+		wantJSONType  string
+		wantErrSubstr string
+	}{
+		{
+			name:          "single alpha-2 code",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--subscription-id", "8000000001", "--territories", "US"},
+			wantTerritory: "USA",
+			wantExit:      ExitSuccess,
+		},
+		{
+			name:          "comma-separated names",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--subscription-id", "8000000001", "--territories", "United States,Norway"},
+			wantTerritory: "USA,NOR",
+			wantExit:      ExitSuccess,
+		},
+		{
+			name:          "empty territories rejected before request",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--subscription-id", "8000000001", "--territories", ""},
+			wantExit:      ExitUsage,
+			wantJSONType:  "invalid_input",
+			wantErrSubstr: "--territory",
+		},
+		{
+			name:          "unknown territory rejected before request",
+			args:          []string{"subscriptions", "pricing", "prices", "list", "--subscription-id", "8000000001", "--territories", "Atlantis"},
+			wantExit:      ExitUsage,
+			wantJSONType:  "invalid_input",
+			wantErrSubstr: "--territory",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var gotQuery string
+			handler := func(w http.ResponseWriter, req *http.Request) {
+				if test.wantExit != ExitSuccess {
+					t.Errorf("unexpected HTTP request %s %s", req.Method, req.URL.String())
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/8000000001/prices" {
+					t.Errorf("unexpected request %s %s", req.Method, req.URL.String())
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				gotQuery = req.URL.Query().Get("filter[territory]")
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"data":[{"type":"subscriptionPrices","id":"price-usa","attributes":{"startDate":"2026-01-01"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/8000000001/prices"}}`)
+			}
+
+			if test.wantExit == ExitSuccess {
+				run := runSubscriptionPricingCommand(t, handler, test.args...)
+				if run.exitCode != ExitSuccess || run.stderr != "" {
+					t.Fatalf("exit=%d stdout=%q stderr=%q, want ExitSuccess", run.exitCode, run.stdout, run.stderr)
+				}
+				if gotQuery != test.wantTerritory {
+					t.Fatalf("filter[territory] = %q, want %q", gotQuery, test.wantTerritory)
+				}
+				if !strings.Contains(run.stdout, "price-usa") {
+					t.Fatalf("stdout = %q, want price-usa", run.stdout)
+				}
+				return
+			}
+
+			run := runSubscriptionPricingCommand(t, handler, append([]string{"--error-format=json"}, test.args...)...)
+			if run.exitCode != ExitUsage || run.stdout != "" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q, want ExitUsage", run.exitCode, run.stdout, run.stderr)
+			}
+			var envelope struct {
+				Error jsonError `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(run.stderr), &envelope); err != nil {
+				t.Fatalf("decode JSON stderr %q: %v", run.stderr, err)
+			}
+			if envelope.Error.Type != test.wantJSONType || !strings.Contains(envelope.Error.Hint, test.wantErrSubstr) {
+				t.Fatalf("unexpected JSON error %+v, want type %q and hint containing %q", envelope.Error, test.wantJSONType, test.wantErrSubstr)
+			}
+		})
+	}
+}

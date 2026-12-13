@@ -540,28 +540,36 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 
 	base := []string{"--error-format=json", "screenshots", "upload"}
 	for _, tc := range []struct {
-		name      string
-		args      []string
-		kind      string
-		wantHints []string
+		name         string
+		args         []string
+		kind         string
+		wantHints    []string
+		withoutHints []string
 	}{
-		{"missing device", []string{"--version-localization", "LOC_ID", "--path", "./shots"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
-		{"unsupported device", []string{"--version-localization", "LOC_ID", "--path", "./shots", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
-		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}},
-		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}},
-		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}},
-		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}},
-		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}},
-		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}},
-		{"multiple locales", []string{"--app", "100", "--version", "1.2", "--locale", "en-US,fr-FR"}, "invalid_input", []string{"--locale", "--path", "subdirectories"}},
-		{"invalid locale", []string{"--app", "100", "--version", "1.2", "--locale", "invalid"}, "invalid_input", []string{"--locale", "en-US"}},
-		{"missing version", []string{"--app", "100", "--locale", "en-US"}, "required_input_missing", []string{"--version ", "--version-id"}},
-		{"both version selectors", []string{"--app", "100", "--version", "1.2", "--version-id", "VERSION_ID"}, "conflicting_input", []string{"--version ", "--version-id"}},
-		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}},
-		{"replace version without app", []string{"--version", "1.2", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
-		{"replace locale without app", []string{"--locale", "en-US", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}},
-		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}},
-		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}},
+		{"missing upload selector", []string{}, "required_input_missing", []string{"--version-localization VERSION_LOCALIZATION_ID", "--app APP_ID", "--version ", "--version-id", "without --path", "--resume ARTIFACT_PATH", "--device-type DEVICE_TYPE"}, nil},
+		{"missing upload selector dry run", []string{"--dry-run"}, "required_input_missing", []string{"--version-localization VERSION_LOCALIZATION_ID", "--app APP_ID", "--version ", "--version-id"}, []string{"--resume"}},
+		{"missing upload selector replace dry run", []string{"--replace", "--dry-run"}, "required_input_missing", []string{"(--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID", "--version VERSION", "--version-id VERSION_ID"}, []string{"--resume"}},
+		{"missing upload selector skip existing", []string{"--skip-existing"}, "required_input_missing", []string{"--version-localization VERSION_LOCALIZATION_ID", "--app APP_ID", "--version ", "--version-id"}, []string{"--resume"}},
+		{"missing upload selector max screenshots", []string{"--max-screenshots", "3"}, "required_input_missing", []string{"--version-localization VERSION_LOCALIZATION_ID", "--app APP_ID", "--version ", "--version-id"}, []string{"--resume"}},
+		{"locale with version localization", []string{"--version-localization", "LOC_ID", "--locale", "en-US"}, "conflicting_input", []string{"--locale", "--version-localization", "--app", "--version"}, nil},
+		{"asset library locale with version localization", []string{"--asset-library", "--version-localization", "LOC_ID", "--locale", "en-US"}, "conflicting_input", []string{"--asset-library", "--version-localization", "Omit --locale"}, []string{"--app", "--version ", "--version-id"}},
+		{"missing device", []string{"--version-localization", "LOC_ID", "--path", "./shots"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}, nil},
+		{"unsupported device", []string{"--version-localization", "LOC_ID", "--path", "./shots", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}, nil},
+		{"resume missing device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID"}, "required_input_missing", []string{"--device-type", "asc screenshots sizes --all"}, nil},
+		{"resume unsupported device", []string{"--resume", "receipt.json", "--app", "100", "--version-localization", "LOC_ID", "--device-type", "UNKNOWN_DEVICE"}, "invalid_input", []string{"--device-type", "asc screenshots sizes --all"}, nil},
+		{"replace with conflicting version", []string{"--version-localization", "LOC_ID", "--app", "100", "--version", "1.2", "--replace"}, "conflicting_input", []string{"--version-localization", "--version", "keep --app"}, nil},
+		{"append with app", []string{"--version-localization", "LOC_ID", "--app", "100"}, "conflicting_input", []string{"--version-localization", "omit --app"}, nil},
+		{"replace without confirm", []string{"--version-localization", "LOC_ID", "--replace"}, "required_input_missing", []string{"--replace --dry-run", "--replace --confirm"}, nil},
+		{"confirm without replace", []string{"--version-localization", "LOC_ID", "--confirm"}, "invalid_input", []string{"Remove --confirm", "--replace"}, nil},
+		{"multiple locales", []string{"--app", "100", "--version", "1.2", "--locale", "en-US,fr-FR"}, "invalid_input", []string{"--locale", "--path", "subdirectories"}, nil},
+		{"invalid locale", []string{"--app", "100", "--version", "1.2", "--locale", "invalid"}, "invalid_input", []string{"--locale", "en-US"}, nil},
+		{"missing version", []string{"--app", "100", "--locale", "en-US"}, "required_input_missing", []string{"--version ", "--version-id"}, nil},
+		{"both version selectors", []string{"--app", "100", "--version", "1.2", "--version-id", "VERSION_ID"}, "conflicting_input", []string{"--version ", "--version-id"}, nil},
+		{"version without app", []string{"--version", "1.2.3"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "--version-localization"}, nil},
+		{"replace version without app", []string{"--version", "1.2", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}, nil},
+		{"replace locale without app", []string{"--locale", "en-US", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID", "configure a default app"}, nil},
+		{"replace without app", []string{"--version-localization", "LOC_ID", "--replace", "--dry-run"}, "required_input_missing", []string{"--app", "ASC_APP_ID"}, nil},
+		{"replace with app name", []string{"--app", "My App", "--version-localization", "LOC_ID", "--replace", "--dry-run"}, "invalid_input", []string{"numeric", "asc apps list"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := shared.DefaultDeps()
@@ -586,6 +594,11 @@ func TestRunScreenshotsUploadValidationJSONRecoveryHint(t *testing.T) {
 			for _, want := range tc.wantHints {
 				if !strings.Contains(envelope.Error.Hint, want) {
 					t.Fatalf("hint = %q, want it to contain %q", envelope.Error.Hint, want)
+				}
+			}
+			for _, unwanted := range tc.withoutHints {
+				if strings.Contains(envelope.Error.Hint, unwanted) {
+					t.Fatalf("hint = %q, unexpected %q", envelope.Error.Hint, unwanted)
 				}
 			}
 			if stdout.Len() != 0 || strings.Contains(stderr.String(), "UNKNOWN_DEVICE") || strings.Contains(stderr.String(), "LOC_ID") || strings.Contains(stderr.String(), "My App") {
