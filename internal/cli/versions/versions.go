@@ -587,8 +587,7 @@ be combined with skip, which would leave the build unattached.`,
 			if copyMetadataFromValue != "" {
 				selectedCopyFields, err = resolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
-					fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-					return flag.ErrHelp
+					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticConflictingInput, "--exclude-fields")
 				}
 			}
 
