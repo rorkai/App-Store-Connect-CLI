@@ -1780,3 +1780,49 @@ func (unansweredTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	<-req.Context().Done()
 	return nil, req.Context().Err()
 }
+
+func TestProcessStdinForwardsSetReadDeadline(t *testing.T) {
+	in := DefaultDeps().IO.In
+	rd, ok := in.(interface{ SetReadDeadline(time.Time) error })
+	if !ok {
+		t.Fatalf("DefaultDeps().IO.In (%T) does not implement SetReadDeadline", in)
+	}
+
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe() error: %v", err)
+	}
+	origStdin := os.Stdin
+	os.Stdin = pr
+	t.Cleanup(func() {
+		os.Stdin = origStdin
+		_ = pw.Close()
+		_ = pr.Close()
+	})
+
+	errCh := make(chan error, 1)
+	go func() {
+		var buf [8]byte
+		_, readErr := in.Read(buf[:])
+		errCh <- readErr
+	}()
+
+	if err := rd.SetReadDeadline(time.Now().Add(-time.Second)); err != nil {
+		t.Fatalf("SetReadDeadline(past) error: %v", err)
+	}
+	if got := <-errCh; !errors.Is(got, os.ErrDeadlineExceeded) {
+		t.Fatalf("Read error after deadline = %v, want os.ErrDeadlineExceeded", got)
+	}
+
+	if err := rd.SetReadDeadline(time.Time{}); err != nil {
+		t.Fatalf("SetReadDeadline(zero) error: %v", err)
+	}
+	if _, err := pw.WriteString("ok"); err != nil {
+		t.Fatalf("pw.WriteString() error: %v", err)
+	}
+	var buf [2]byte
+	n, err := in.Read(buf[:])
+	if err != nil || string(buf[:n]) != "ok" {
+		t.Fatalf("Read after clearing deadline = (%q, %v), want (\"ok\", nil)", string(buf[:n]), err)
+	}
+}

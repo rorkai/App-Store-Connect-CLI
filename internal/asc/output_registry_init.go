@@ -73,6 +73,7 @@ func registerAllOutputRenderers() {
 	registerRows(webXcodeCloudVersionAliasesRows)
 	registerRows(webXcodeCloudVersionAliasRows)
 	registerRows(webXcodeCloudVersionAliasDeleteRows)
+	registerRows(webXcodeCloudEnvVarsBatchSetRows)
 	registerRows(webSandboxDeleteResultRows)
 	registerRows(webAppGroupDeleteRows)
 	registerRows(webAppGroupUnassignRows)

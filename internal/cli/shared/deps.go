@@ -155,6 +155,8 @@ type (
 
 func (processStdin) Read(p []byte) (int, error) { return os.Stdin.Read(p) }
 
+func (processStdin) SetReadDeadline(t time.Time) error { return os.Stdin.SetReadDeadline(t) }
+
 func (processStdout) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
 
 func (processStderr) Write(p []byte) (int, error) { return os.Stderr.Write(p) }

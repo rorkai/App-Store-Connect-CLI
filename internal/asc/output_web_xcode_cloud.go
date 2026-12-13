@@ -133,3 +133,29 @@ func webXcodeCloudWorkflowsListRows(result *WebXcodeCloudWorkflowsListResult) ([
 	}
 	return headers, rows
 }
+
+// WebXcodeCloudEnvVarBatchSetItem describes one variable applied in a batch env-vars update.
+type WebXcodeCloudEnvVarBatchSetItem struct {
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Action string `json:"action"`
+}
+
+// WebXcodeCloudEnvVarsBatchSetResult is the receipt for env-vars set --batch-stdin.
+type WebXcodeCloudEnvVarsBatchSetResult struct {
+	WorkflowID   string                            `json:"workflowId"`
+	WorkflowName string                            `json:"workflowName"`
+	Variables    []WebXcodeCloudEnvVarBatchSetItem `json:"variables"`
+}
+
+func webXcodeCloudEnvVarsBatchSetRows(result *WebXcodeCloudEnvVarsBatchSetResult) ([]string, [][]string) {
+	headers := []string{"Action", "Name", "Type", "Workflow", "Workflow ID"}
+	if result == nil {
+		return headers, nil
+	}
+	rows := make([][]string, 0, len(result.Variables))
+	for _, item := range result.Variables {
+		rows = append(rows, []string{item.Action, item.Name, item.Type, result.WorkflowName, result.WorkflowID})
+	}
+	return headers, rows
+}
