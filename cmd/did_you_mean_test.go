@@ -636,6 +636,30 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
 		},
 		{
+			args:  []string{"sandbox", "testers"},
+			group: "asc sandbox",
+			want: []string{
+				"asc sandbox list",
+				"asc sandbox view --id SANDBOX_TESTER_ID",
+				"asc web sandbox create --first-name FIRST_NAME --last-name LAST_NAME --email EMAIL --password PASSWORD --territory USA",
+			},
+		},
+		{
+			args:  []string{"app-events", "localizations", "screenshots", "create"},
+			group: "asc app-events localizations screenshots",
+			want:  []string{"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		},
+		{
+			args:  []string{"app-events", "localizations", "video-clips", "create"},
+			group: "asc app-events localizations video-clips",
+			want:  []string{"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
+		},
+		{
+			args:  []string{"app-events", "localizations", "video-clips", "set-poster-frame"},
+			group: "asc app-events localizations video-clips",
+			want:  []string{"asc app-events video-clips set-poster-frame --clip-id CLIP_ID --time-code 00:00:05:00"},
+		},
+		{
 			args:  []string{"signing", "profiles"},
 			group: "asc signing",
 			want:  []string{"asc profiles list", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
@@ -683,6 +707,8 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc ads ad-accounts",
 		"asc age-rating",
 		"asc agreements",
+		"asc app-events localizations screenshots",
+		"asc app-events localizations video-clips",
 		"asc app-events screenshots",
 		"asc app-events video-clips",
 		"asc app-setup categories",

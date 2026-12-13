@@ -213,6 +213,10 @@ Examples:
 		IDUsage:            "App event video clip ID",
 		IDType:             "appEventVideoClips",
 		RequiredDiagnostic: true,
+		Flags: func(fs *flag.FlagSet) func() error {
+			shared.BindFlagAlias(fs, "id", "clip-id")
+			return nil
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppEventVideoClip(ctx, id)
 		},
@@ -322,6 +326,7 @@ func newAppEventVideoClipsSetPosterFrameCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("video-clips set-poster-frame", flag.ExitOnError)
 
 	clipID := shared.BindResourceIDFlag(fs, "clip-id", "appEventVideoClips", "App event video clip ID")
+	shared.BindFlagAlias(fs, "id", "clip-id")
 	timeCode := fs.String("time-code", "", "Poster frame timecode (e.g., 00:00:05:00 or 00:00:05.000)")
 	output := d.BindOutputFlags(fs)
 
@@ -399,7 +404,7 @@ func validateVideoClipTimeCode(d *shared.Deps, flagName, timeCode string) error 
 
 // newAppEventVideoClipsDeleteCommand returns the app event video clips delete subcommand.
 func newAppEventVideoClipsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	command := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:        d,
 		FlagSetName: "video-clips delete",
 		Name:        "delete",
@@ -420,4 +425,6 @@ Examples:
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+	shared.BindFlagAlias(command.FlagSet, "id", "clip-id")
+	return command
 }
