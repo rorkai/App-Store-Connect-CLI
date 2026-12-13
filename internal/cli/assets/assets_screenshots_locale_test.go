@@ -298,29 +298,46 @@ func TestExecuteScreenshotUploadCommandLocaleUsageErrors(t *testing.T) {
 	writeAssetsTestPNGWithSize(t, localeDir, "01-home.png", 1242, 2688)
 
 	tests := []struct {
-		name string
-		opts screenshotUploadCommandOptions
-		want string
+		name      string
+		opts      screenshotUploadCommandOptions
+		want      string
+		wantCode  shared.DiagnosticCode
+		wantParam string
 	}{
 		{
-			name: "with version localization",
-			opts: screenshotUploadCommandOptions{VersionLocalizationID: "LOC_ID", Locale: "en-US"},
-			want: "--locale cannot be combined with --version-localization",
+			name:      "with version localization",
+			opts:      screenshotUploadCommandOptions{VersionLocalizationID: "LOC_ID", Locale: "en-US"},
+			want:      "--locale cannot be combined with --version-localization",
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--locale",
 		},
 		{
-			name: "without app-scoped mode",
-			opts: screenshotUploadCommandOptions{Locale: "en-US"},
-			want: "--locale requires --app with --version or --version-id",
+			name:      "asset library with version localization",
+			opts:      screenshotUploadCommandOptions{AssetLibrary: true, VersionLocalizationID: "LOC_ID", Locale: "en-US"},
+			want:      "--locale cannot be combined with --version-localization",
+			wantCode:  shared.DiagnosticConflictingInput,
+			wantParam: "--locale",
 		},
 		{
-			name: "multiple locales",
-			opts: screenshotUploadCommandOptions{AppID: "123456789", Version: "1.2.3", Locale: "en-US,fr-FR"},
-			want: "--locale accepts exactly one locale",
+			name:      "without app-scoped mode",
+			opts:      screenshotUploadCommandOptions{Locale: "en-US"},
+			want:      "--locale requires --app with --version or --version-id",
+			wantCode:  shared.DiagnosticRequiredInputMissing,
+			wantParam: "--app",
 		},
 		{
-			name: "invalid locale",
-			opts: screenshotUploadCommandOptions{AppID: "123456789", Version: "1.2.3", Locale: "not a locale"},
-			want: "--locale",
+			name:      "multiple locales",
+			opts:      screenshotUploadCommandOptions{AppID: "123456789", Version: "1.2.3", Locale: "en-US,fr-FR"},
+			want:      "--locale accepts exactly one locale",
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--locale",
+		},
+		{
+			name:      "invalid locale",
+			opts:      screenshotUploadCommandOptions{AppID: "123456789", Version: "1.2.3", Locale: "not a locale"},
+			want:      "--locale",
+			wantCode:  shared.DiagnosticInvalidInput,
+			wantParam: "--locale",
 		},
 	}
 	for _, test := range tests {
@@ -342,6 +359,10 @@ func TestExecuteScreenshotUploadCommandLocaleUsageErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
+			}
+			diag, ok := shared.DiagnosticFromError(err)
+			if !ok || diag.Code != test.wantCode || diag.Parameter != test.wantParam {
+				t.Fatalf("diagnostic = %+v (ok=%t), want (%q, %q)", diag, ok, test.wantCode, test.wantParam)
 			}
 			if clientCalled {
 				t.Fatal("client was created before the usage error")

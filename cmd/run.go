@@ -278,8 +278,8 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			case commandName == "asc metadata push" && flagName == "check-urls":
 				diagnosticHint = "URL checks run before the push: asc metadata validate --dir DIR --check-urls."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
-			case commandName == "asc screenshots validate" && flagName == "app":
-				diagnosticHint = "Omit --app: this checks local files, asc screenshots validate --path PATH --device-type DEVICE_TYPE. To see what a version already has, run asc screenshots list --app APP_ID --version VERSION."
+			case commandName == "asc screenshots validate" && isScreenshotsValidateIDFlag(flagName):
+				diagnosticHint = "Omit --" + flagName + ": asc screenshots validate checks local files only, using --path and --device-type (asc screenshots validate --path PATH --device-type DEVICE_TYPE). To see what a version already has, run asc screenshots list --app APP_ID --version VERSION or --version-localization VERSION_LOCALIZATION_ID."
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc screenshots list" && flagName == "device-type":
 				diagnosticHint = "Omit --device-type: asc screenshots list returns every screenshot set of the localization, each with its screenshotDisplayType."
@@ -307,6 +307,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc localizations update" && flagName == "app-info-localization":
 				diagnosticHint = "Find the localization with asc localizations list --app APP_ID --type app-info --output json. For direct selection, use --id with the localization's data[].id, or pass --type app-info --app APP_ID --locale LOCALE."
+				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
+			case commandName == "asc localizations list" && (flagName == "version-localization-id" || flagName == "localization-id" || flagName == "id"):
+				diagnosticHint = localizationsListUnknownIDHint(root, parseArgs, flagName)
 				fmt.Fprintf(d.IO.ErrOut, "Error: %s\n%s\nFor help:\n  %s --help\n", unknownFlagError(analysis, commandName), diagnosticHint, commandName)
 			case commandName == "asc subscriptions pricing availability edit" && (flagName == "availability-id" || flagName == "id"):
 				diagnosticHint = "App Store Connect sets subscription availability by subscription ID, not availability ID. Pass --subscription-id SUB_ID (find subscriptions with asc subscriptions list --app APP_ID)."
@@ -1107,6 +1110,80 @@ func writeJUnitReport(commandName string, runErr error, elapsed time.Duration) e
 	return report.Write(reportFile)
 }
 
+func isScreenshotsValidateIDFlag(flagName string) bool {
+	switch flagName {
+	case "app", "app-id",
+		"version", "version-id", "app-store-version-id",
+		"version-localization", "version-localization-id",
+		"localization", "localization-id", "app-store-version-localization-id",
+		"set-id", "id":
+		return true
+	default:
+		return false
+	}
+}
+
+func localizationsListUnknownIDHint(root *ffcli.Command, args []string, flagName string) string {
+	if flagName == "localization-id" || flagName == "id" {
+		locType := localizationsListRequestedType(root, args)
+		if strings.EqualFold(locType, shared.LocalizationTypeAppInfo) {
+			return "Read one app-info localization with asc localizations view --type app-info --id LOCALIZATION_ID. To list app-info localizations, use asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)."
+		}
+		if shared.HasFlagValueIndirection(locType) {
+			return "Read one localization with asc localizations view --id LOCALIZATION_ID (add --type app-info for app-info localizations). To list localizations, use asc localizations list --app APP_ID (with --version VERSION_ID --paginate for version localizations, or --type app-info for app-info localizations)."
+		}
+	}
+	return "Read one localization with asc localizations view --id LOCALIZATION_ID. To list localizations, use asc localizations list --version VERSION_ID --paginate or asc localizations list --app APP_ID."
+}
+
+func localizationsListRequestedType(root *ffcli.Command, args []string) string {
+	current := root
+	locType := ""
+	for i := 0; current != nil && i < len(args); {
+		token := args[i]
+		if token == "" {
+			i++
+			continue
+		}
+		if token == "--" {
+			break
+		}
+		if sub := findDirectSubcommand(current, token); sub != nil {
+			current = sub
+			i++
+			continue
+		}
+		if isHelpToken(token) {
+			i++
+			continue
+		}
+		if hasValidFlagPrefix(token) {
+			if next, consumed := consumeFlagToken(current.FlagSet, token, args, i); consumed {
+				trimmed := strings.TrimLeft(token, "-")
+				name, inlineValue, hasInline := strings.Cut(trimmed, "=")
+				if current != root && name == "type" {
+					if hasInline {
+						locType = inlineValue
+					} else if next == i+2 {
+						locType = args[i+1]
+					}
+				}
+				i = next
+				continue
+			}
+			trimmed := strings.TrimLeft(token, "-")
+			if _, _, hasInline := strings.Cut(trimmed, "="); !hasInline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i += 2
+			} else {
+				i++
+			}
+			continue
+		}
+		i++
+	}
+	return strings.TrimSpace(locType)
+}
+
 func targetedUnknownFlagHint(commandName, flagName string) string {
 	if path, ok := strings.CutPrefix(commandName, "asc ads "); ok {
 		if flagName == "id" && strings.HasSuffix(path, " view") {
@@ -1184,8 +1261,6 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc testflight notifications send does not accept --confirm; pass --build-id BUILD_ID directly."
 	case commandName == "asc localizations update" && (flagName == "file" || flagName == "path" || flagName == "dir"):
 		return "asc localizations update sets fields via flags directly. To upload localization files, use asc localizations upload --version VERSION_ID --path FILE_OR_DIR, or sync canonical metadata files with asc metadata push --app APP_ID --version VERSION --dir ./metadata."
-	case commandName == "asc localizations list" && flagName == "version-localization-id":
-		return "Read one localization with asc localizations view --id LOCALIZATION_ID. To list all localizations for an App Store version, use asc localizations list --version VERSION_ID --paginate."
 	case commandName == "asc localizations update" && flagName == "title":
 		return "Pass --name for app-info localization titles (with --type app-info), or --whats-new / --description for version updates."
 	case commandName == "asc localizations update" && flagName == "release-notes":
@@ -1215,7 +1290,38 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
 	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && flagName == "app":
 		return "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	case commandName == "asc xcode-cloud workflows view" && flagName == "include":
+		return "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	case commandName == "asc builds list" && (flagName == "group" || flagName == "group-id"):
+		return "List builds in a beta group with asc testflight groups builds list --group GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
+	case commandName == "asc builds groups list" && flagName == "paginate":
+		return "asc builds groups list already fetches all required pages; omit --paginate."
+	case commandName == "asc pricing availability view" && flagName == "include":
+		return "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID)."
+	case (commandName == "asc iap pricing schedules manual-prices" ||
+		commandName == "asc iap pricing schedules automatic-prices" ||
+		commandName == "asc pricing schedule manual-prices" ||
+		commandName == "asc pricing schedule automatic-prices") && flagName == "include":
+		return priceScheduleIncludeHint(commandName)
+	case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
+		return "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+	case commandName == "asc apps list" && flagName == "fields":
+		return `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`
 	default:
 		return ""
 	}
+}
+
+func priceScheduleIncludeHint(commandName string) string {
+	resource := "appPriceSchedules"
+	includeValues := "appPricePoint,territory"
+	if strings.HasPrefix(commandName, "asc iap ") {
+		resource = "inAppPurchasePriceSchedules"
+		includeValues = "inAppPurchasePricePoint,territory"
+	}
+	endpoint := "manualPrices"
+	if strings.HasSuffix(commandName, "automatic-prices") {
+		endpoint = "automaticPrices"
+	}
+	return fmt.Sprintf("%s has no --include. Pass --resolved for effective territory prices, or use asc api GET /v1/%s/SCHEDULE_ID/%s --query 'include=%s'.", commandName, resource, endpoint, includeValues)
 }

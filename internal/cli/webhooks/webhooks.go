@@ -30,7 +30,7 @@ Examples:
   asc webhooks ensure --app "APP_ID" --url "https://example.com/webhook" --events "BUILD_UPLOAD_STATE_UPDATED" --secret-env ASC_WEBHOOK_SECRET --confirm
   asc webhooks delete --webhook-id "WEBHOOK_ID" --confirm
   asc webhooks serve --port 8787 --dir ./webhook-events
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID"
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP"
   asc webhooks deliveries links --webhook-id "WEBHOOK_ID"
   asc webhooks deliveries redeliver --delivery-id "DELIVERY_ID"
   asc webhooks ping --webhook-id "WEBHOOK_ID"`,
@@ -284,8 +284,8 @@ func newWebhookDeliveriesCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("deliveries", flag.ExitOnError)
 
 	webhookID := shared.BindResourceIDFlag(fs, "webhook-id", "webhooks", "Webhook ID")
-	createdAfter := fs.String("created-after", "", "Filter deliveries created after or equal to a timestamp")
-	createdBefore := fs.String("created-before", "", "Filter deliveries created before a timestamp")
+	createdAfter := fs.String("created-after", "", "Filter deliveries created after or equal to a timestamp (required unless --next; at most 10 days ago)")
+	createdBefore := fs.String("created-before", "", "Filter deliveries created before a timestamp (not in the future)")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	next := fs.String("next", "", shared.NextFlagUsage)
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
@@ -293,16 +293,20 @@ func newWebhookDeliveriesCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "deliveries",
-		ShortUsage: "asc webhooks deliveries --webhook-id WEBHOOK_ID [flags]",
+		ShortUsage: "asc webhooks deliveries (--webhook-id WEBHOOK_ID --created-after TIMESTAMP | --next URL) [flags]",
 		ShortHelp:  "List webhook deliveries.",
 		LongHelp: `List webhook deliveries.
 
+App Store Connect requires one --created-after timestamp, at most 10 days ago
+and not in the future. --created-before is optional and must not be in the
+future. --next URLs already carry the filter.
+
 Examples:
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID"
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --created-before "2026-01-02T00:00:00Z"
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --limit 10
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --paginate`,
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP"
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --created-before "BEFORE_TIMESTAMP"
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --limit 10
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --paginate
+  asc webhooks deliveries --next "NEXT_URL"`,
 		FlagSet:   fs,
 		UsageFunc: d.VisibleUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -318,6 +322,14 @@ Examples:
 			if trimmedID == "" && trimmedNext == "" {
 				return d.RequiredFlag("--webhook-id")
 			}
+			createdAfterValues := shared.SplitCSV(*createdAfter)
+			if trimmedNext == "" && len(createdAfterValues) == 0 {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --created-after is required: App Store Connect lists deliveries only with one --created-after timestamp, or use --next")
+				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--created-after"), "Pass --created-after with one RFC3339 timestamp from the last 10 days, or --next to continue a listing.")
+			}
+			if len(createdAfterValues) > 1 {
+				return shared.WithDiagnostic(d.UsageError("--created-after accepts exactly one timestamp"), shared.DiagnosticInvalidInput, "--created-after")
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -331,13 +343,8 @@ Examples:
 				asc.Limit[asc.WebhookDeliveriesOption](*limit),
 				asc.NextURL[asc.WebhookDeliveriesOption](*next),
 			}
-			if strings.TrimSpace(*createdAfter) != "" {
-				values := shared.SplitCSV(*createdAfter)
-				if len(values) == 0 {
-					fmt.Fprintln(d.IO.ErrOut, "Error: --created-after must include at least one value")
-					return flag.ErrHelp
-				}
-				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(values))
+			if len(createdAfterValues) > 0 {
+				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(createdAfterValues))
 			}
 			if strings.TrimSpace(*createdBefore) != "" {
 				values := shared.SplitCSV(*createdBefore)

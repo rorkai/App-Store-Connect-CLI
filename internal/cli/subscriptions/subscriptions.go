@@ -213,6 +213,13 @@ Examples:
 	}
 }
 
+func bindSubscriptionGroupIDAliases(fs *flag.FlagSet) {
+	shared.BindFlagAlias(fs, "group-id", "id")
+	shared.BindFlagAlias(fs, "group", "id")
+	shared.BindFlagAlias(fs, "subscription-group", "id")
+	shared.BindFlagAlias(fs, "subscription-group-id", "id")
+}
+
 // newSubscriptionsGroupsGetCommand returns the groups get subcommand.
 func newSubscriptionsGroupsGetCommand(d *shared.Deps) *ffcli.Command {
 	var opts []asc.SubscriptionGroupsOption
@@ -233,6 +240,7 @@ Examples:
 		RequiredDiagnostic: true,
 		Deps:               d,
 		Flags: func(fs *flag.FlagSet) func() error {
+			bindSubscriptionGroupIDAliases(fs)
 			include := fs.String("include", "", "Include relationships: subscriptions,subscriptionGroupLocalizations,versions")
 			fields := fs.String("fields", "", "Group fields: referenceName,subscriptions,subscriptionGroupLocalizations,versions")
 			versionFields := fs.String("version-fields", "", "Included version fields (comma-separated)")
@@ -283,7 +291,7 @@ Examples:
 // newSubscriptionsGroupsUpdateCommand returns the groups update subcommand.
 func newSubscriptionsGroupsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	var attrs asc.SubscriptionGroupUpdateAttributes
-	return shared.BuildUpdateCommand(shared.WriteCommandConfig{
+	cmd := shared.BuildUpdateCommand(shared.WriteCommandConfig{
 		Deps:        d,
 		FlagSetName: "groups update",
 		Name:        "update",
@@ -302,11 +310,13 @@ Examples:
 			return client.UpdateSubscriptionGroup(ctx, id, attrs)
 		},
 	})
+	bindSubscriptionGroupIDAliases(cmd.FlagSet)
+	return cmd
 }
 
 // newSubscriptionsGroupsDeleteCommand returns the groups delete subcommand.
 func newSubscriptionsGroupsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	cmd := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:        d,
 		FlagSetName: "groups delete",
 		Name:        "delete",
@@ -327,6 +337,8 @@ Examples:
 			return &asc.DeleteResult{ID: id, Deleted: true}
 		},
 	})
+	bindSubscriptionGroupIDAliases(cmd.FlagSet)
+	return cmd
 }
 
 // newSubscriptionsListCommand returns the subscriptions list subcommand.
@@ -927,6 +939,7 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	appID := addSubscriptionLookupAppFlag(fs)
 	planType := fs.String("plan-type", "", "Filter by plan type: MONTHLY or UPFRONT")
 	territory := fs.String("territory", "", "Filter by territories (comma-separated; accepts alpha-2, alpha-3, or exact English country name; e.g., US, USA, United States)")
+	shared.BindFlagAlias(fs, "territories", "territory")
 	pricePointIDs := fs.String("price-point-id", "", "Filter by subscription price point IDs (comma-separated)")
 	fields := fs.String("fields", "", "Subscription price fields (comma-separated: "+strings.Join(subscriptionPriceFieldsList(), ", ")+")")
 	territoryFields := fs.String("territory-fields", "", "Included territory fields (comma-separated): currency")

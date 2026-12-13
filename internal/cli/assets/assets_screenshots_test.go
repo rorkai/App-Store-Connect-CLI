@@ -443,9 +443,10 @@ func TestAssetsScreenshotsSizesCommandRejectsAllWithDisplayType(t *testing.T) {
 
 func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name     string
+		args     []string
+		want     string
+		wantCode shared.DiagnosticCode
 	}{
 		{
 			name: "skip existing with replace",
@@ -453,22 +454,51 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 			want: "--skip-existing and --replace are mutually exclusive",
 		},
 		{
-			name: "missing upload mode",
-			want: "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH",
+			name:     "missing upload mode",
+			want:     "choose an upload mode: --version-localization VERSION_LOCALIZATION_ID; (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID; or --resume ARTIFACT_PATH",
+			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
-			name: "invalid concurrency",
-			args: []string{"--concurrency", "11"},
-			want: "screenshots upload: --concurrency must be between 1 and 10",
+			name:     "missing upload mode dry run",
+			args:     []string{"--dry-run", "--path", "./screenshots", "--device-type", "IPHONE_65"},
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			wantCode: shared.DiagnosticRequiredInputMissing,
 		},
 		{
-			name: "max screenshots with resume",
-			args: []string{"--resume", ".asc/reports/screenshots-upload/failures.json", "--max-screenshots", "10"},
-			want: "--resume cannot be combined with --skip-existing, --replace, --confirm, --dry-run, or --max-screenshots",
+			name:     "missing upload mode skip existing",
+			args:     []string{"--skip-existing", "--path", "./screenshots", "--device-type", "IPHONE_65"},
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			wantCode: shared.DiagnosticRequiredInputMissing,
+		},
+		{
+			name:     "missing upload mode max screenshots",
+			args:     []string{"--max-screenshots", "3", "--path", "./screenshots", "--device-type", "IPHONE_65"},
+			want:     "Select an upload target with --version-localization VERSION_LOCALIZATION_ID, or (--app APP_ID or ASC_APP_ID) with --version VERSION or --version-id VERSION_ID.",
+			wantCode: shared.DiagnosticRequiredInputMissing,
+		},
+		{
+			name:     "missing upload mode replace dry run",
+			args:     []string{"--replace", "--dry-run", "--path", "./screenshots", "--device-type", "IPHONE_65"},
+			want:     "Select an upload target with (--app APP_ID or ASC_APP_ID) and either --version-localization VERSION_LOCALIZATION_ID, --version VERSION, or --version-id VERSION_ID.",
+			wantCode: shared.DiagnosticRequiredInputMissing,
+		},
+		{
+			name:     "invalid concurrency",
+			args:     []string{"--concurrency", "11"},
+			want:     "screenshots upload: --concurrency must be between 1 and 10",
+			wantCode: shared.DiagnosticInvalidInput,
+		},
+		{
+			name:     "max screenshots with resume",
+			args:     []string{"--resume", ".asc/reports/screenshots-upload/failures.json", "--max-screenshots", "10"},
+			want:     "--resume cannot be combined with --skip-existing, --replace, --confirm, --dry-run, or --max-screenshots",
+			wantCode: shared.DiagnosticConflictingInput,
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			d, stdoutBuf, stderrBuf := newAssetsTestDeps(nil)
 			cmd := NewAssetsScreenshotsUploadCommand(d)
 			cmd.FlagSet.SetOutput(io.Discard)
@@ -487,6 +517,12 @@ func TestAssetsScreenshotsUploadCommandValidatesFlagsBeforeUpload(t *testing.T) 
 			}
 			if want := "Error: " + test.want + "\n"; stderr != want {
 				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			if test.wantCode != "" {
+				diag, ok := shared.DiagnosticFromError(runErr)
+				if !ok || diag.Code != test.wantCode {
+					t.Fatalf("diagnostic = %+v (ok=%t), want %q", diag, ok, test.wantCode)
+				}
 			}
 		})
 	}

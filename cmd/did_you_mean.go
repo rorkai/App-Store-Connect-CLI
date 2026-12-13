@@ -239,6 +239,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc bundle-ids profiles": {
 		"view": {"asc bundle-ids profiles list --id BUNDLE_ID", "asc profiles view --id PROFILE_ID"},
 	},
+	"asc certificates": {
+		"download": {"asc certificates view --id CERT_ID", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
+	},
+	"asc encryption": {
+		"list": {"asc encryption declarations list --app APP_ID"},
+	},
 	"asc iap": {
 		"add": {"asc iap create --app APP_ID --product-id PRODUCT_ID --ref-name NAME --type TYPE"},
 		"images": {
@@ -298,8 +304,14 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing availability territory-availabilities --app APP_ID",
 		},
 	},
+	"asc pricing price-points": {
+		"list": {"asc pricing price-points --app APP_ID"},
+	},
 	"asc pricing schedule": {
 		"list": {"asc pricing schedule view --app APP_ID", "asc pricing current --app APP_ID"},
+	},
+	"asc product-pages": {
+		"list": {"asc product-pages custom-pages list --app APP_ID", "asc product-pages experiments list --version-id VERSION_ID"},
 	},
 	"asc profiles local": {
 		"delete": {"asc profiles local list", "asc profiles local clean --expired --dry-run"},
@@ -417,6 +429,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc testflight review": {
 		"details": {"asc testflight review view --app APP_ID", "asc builds info --build-id BUILD_ID --include betaAppReviewSubmission"},
+		"list":    {"asc testflight review view --app APP_ID", "asc testflight review submissions list --build-id BUILD_ID"},
 	},
 	"asc users invites": {
 		"delete": {"asc users invites revoke --id INVITE_ID --confirm"},
@@ -465,6 +478,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc xcode-cloud products build-runs --id PRODUCT_ID",
 			"asc xcode-cloud build-runs builds --run-id BUILD_RUN_ID",
 		},
+	},
+	"asc xcode-cloud build-runs": {
+		"actions": {"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
 	},
 }
 

@@ -1425,6 +1425,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "metadata")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
+	t.Setenv("ASC_TEST_LOC_TYPE", "app-info")
 	const sparseQuery = "fields[appStoreVersions]=versionString,platform"
 
 	for _, tt := range []struct {
@@ -1542,7 +1543,42 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "screenshots validate app",
 			args: []string{"screenshots", "validate", "--app", "DO_NOT_PRINT"},
-			want: []string{"Omit --app", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+			want: []string{"Omit --app", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots validate version localization",
+			args: []string{"screenshots", "validate", "--version-localization", "DO_NOT_PRINT"},
+			want: []string{"Omit --version-localization", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE", "asc screenshots list --app APP_ID --version VERSION"},
+		},
+		{
+			name: "screenshots validate version id",
+			args: []string{"screenshots", "validate", "--version-id", "DO_NOT_PRINT"},
+			want: []string{"Omit --version-id", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots validate localization id",
+			args: []string{"screenshots", "validate", "--localization-id", "DO_NOT_PRINT"},
+			want: []string{"Omit --localization-id", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots validate app id",
+			args: []string{"screenshots", "validate", "--app-id", "DO_NOT_PRINT"},
+			want: []string{"Omit --app-id", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots validate version",
+			args: []string{"screenshots", "validate", "--version", "DO_NOT_PRINT"},
+			want: []string{"Omit --version", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name: "screenshots validate id",
+			args: []string{"screenshots", "validate", "--id", "DO_NOT_PRINT"},
+			want: []string{"Omit --id", "local files only", "asc screenshots validate --path PATH --device-type DEVICE_TYPE"},
+		},
+		{
+			name:    "screenshots validate unrelated flag",
+			args:    []string{"screenshots", "validate", "--bogus", "DO_NOT_PRINT"},
+			without: "local files only",
 		},
 		{
 			name: "screenshots list device type",
@@ -1598,6 +1634,64 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "localizations list version localization id",
 			args: []string{"localizations", "list", "--version-localization-id", "DO_NOT_PRINT"},
 			want: []string{"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID"},
+		},
+		{
+			name: "localizations list localization id",
+			args: []string{"localizations", "list", "--localization-id", "DO_NOT_PRINT"},
+			want: []string{"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID", "asc localizations list --app APP_ID"},
+		},
+		{
+			name:    "localizations list id",
+			args:    []string{"localizations", "list", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID", "asc localizations list --app APP_ID"},
+			without: "Try:\n  --app",
+		},
+		{
+			name:    "localizations list app-info id",
+			args:    []string{"localizations", "list", "--type", "app-info", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
+			without: "--version VERSION_ID",
+		},
+		{
+			name:    "localizations list app-info id before type",
+			args:    []string{"localizations", "list", "--id", "DO_NOT_PRINT", "--type", "app-info"},
+			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
+			without: "--version VERSION_ID",
+		},
+		{
+			name:    "localizations list env type app-info id",
+			args:    []string{"localizations", "list", "--type", "@env:ASC_TEST_LOC_TYPE", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
+			without: "--version VERSION_ID",
+		},
+		{
+			name:    "localizations list id before unresolved env type",
+			args:    []string{"localizations", "list", "--id", "DO_NOT_PRINT", "--type", "@env:ASC_TEST_LOC_TYPE"},
+			want:    []string{"asc localizations view --id LOCALIZATION_ID (add --type app-info for app-info localizations)", "asc localizations list --app APP_ID", "--type app-info for app-info localizations"},
+			without: "@env:ASC_TEST_LOC_TYPE",
+		},
+		{
+			name:    "localizations list localization id before unresolved file type",
+			args:    []string{"localizations", "list", "--localization-id", "DO_NOT_PRINT", "--type", "@file:./loc-type.txt"},
+			want:    []string{"asc localizations view --id LOCALIZATION_ID (add --type app-info for app-info localizations)", "asc localizations list --app APP_ID", "--type app-info for app-info localizations"},
+			without: "@file:./loc-type.txt",
+		},
+		{
+			name:    "localizations list app-info localization id",
+			args:    []string{"localizations", "list", "--type", "app-info", "--localization-id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --type app-info --id LOCALIZATION_ID", "asc localizations list --type app-info --app APP_ID (optionally with --app-info APP_INFO_ID)"},
+			without: "--version VERSION_ID",
+		},
+		{
+			name:    "localizations list app value app-info does not set type",
+			args:    []string{"localizations", "list", "--app", "app-info", "--id", "DO_NOT_PRINT"},
+			want:    []string{"asc localizations view --id LOCALIZATION_ID", "asc localizations list --version VERSION_ID"},
+			without: "--type app-info",
+		},
+		{
+			name:    "localizations list unrelated flag",
+			args:    []string{"localizations", "list", "--version", "ver-1", "--bogus", "DO_NOT_PRINT"},
+			without: "asc localizations view --id LOCALIZATION_ID",
 		},
 		{
 			name: "localizations update file",
@@ -1852,6 +1946,46 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			name: "apps info edit privacy policy url",
 			args: []string{"apps", "info", "edit", "--app", "123456789", "--locale", "en-US", "--privacy-policy-url", "DO_NOT_PRINT"},
 			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},
+		},
+		{
+			name: "builds list group",
+			args: []string{"builds", "list", "--app", "123456789", "--group", "DO_NOT_PRINT"},
+			want: []string{"asc testflight groups builds list --group GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
+		},
+		{
+			name: "builds groups list paginate",
+			args: []string{"builds", "groups", "list", "--build-id", "BUILD_1", "--paginate"},
+			want: []string{"already fetches all required pages", "omit --paginate"},
+		},
+		{
+			name: "pricing availability view include",
+			args: []string{"pricing", "availability", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "asc pricing availability territory-availabilities --app APP_ID"},
+		},
+		{
+			name: "iap pricing schedules manual-prices include",
+			args: []string{"iap", "pricing", "schedules", "manual-prices", "--schedule-id", "SCHED_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "Pass --resolved", "inAppPurchasePriceSchedules/SCHEDULE_ID/manualPrices"},
+		},
+		{
+			name: "pricing schedule automatic-prices include",
+			args: []string{"pricing", "schedule", "automatic-prices", "--schedule", "SCHED_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "Pass --resolved", "appPriceSchedules/SCHEDULE_ID/automaticPrices"},
+		},
+		{
+			name: "xcode-cloud workflows view include",
+			args: []string{"xcode-cloud", "workflows", "view", "--id", "WF_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "asc xcode-cloud workflows repository --id WORKFLOW_ID", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID"},
+		},
+		{
+			name: "root app flag",
+			args: []string{"--app", "DO_NOT_PRINT", "versions", "list"},
+			want: []string{"--app is not a global flag", "after the subcommand", "ASC_APP_ID"},
+		},
+		{
+			name: "apps list fields",
+			args: []string{"apps", "list", "--fields", "DO_NOT_PRINT"},
+			want: []string{"Omit --fields to list full apps", `fields[apps]=name,bundleId`},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

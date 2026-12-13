@@ -167,25 +167,25 @@ Files are written as `{timestamp}-{index}-{event-type}.json`:
 List webhook deliveries:
 
 ```bash
-asc webhooks deliveries --webhook-id "WEBHOOK_ID"
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --created-before "2026-01-02T00:00:00Z"
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --limit 10
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --paginate
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP"
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --created-before "BEFORE_TIMESTAMP"
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --limit 10
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "AFTER_TIMESTAMP" --paginate
+asc webhooks deliveries --next "NEXT_URL"
 ```
 
 **Flags:**
 
-* `--webhook-id` - Webhook ID (required)
-* `--created-after` - Filter deliveries created after or equal to a timestamp
-* `--created-before` - Filter deliveries created before a timestamp
+* `--webhook-id` - Webhook ID (required unless `--next` is set)
+* `--created-after` - Filter deliveries created after or equal to a timestamp (required unless `--next` is set; one timestamp, at most 10 days ago)
+* `--created-before` - Filter deliveries created before a timestamp (optional; not in the future)
 * `--limit` - Maximum results per page (1-200)
 * `--next` - Fetch next page using a links.next URL
 * `--paginate` - Automatically fetch all pages
 * `--output` - Output format: `json`, `table`, `markdown`
 * `--pretty` - Pretty-print JSON output
 
-Both date filters are optional and can be combined to request a bounded range.
+App Store Connect requires exactly one `--created-after` timestamp, at most 10 days ago and not in the future. `--created-before` is optional, narrows the range, and must not be in the future. A `--next` URL already carries the filter, so it needs no date flag (observed live on 2026-12-13).
 
 ### webhooks deliveries links
 
