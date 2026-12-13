@@ -814,6 +814,7 @@ func TestBuildEventKeepsRootUsageErrors(t *testing.T) {
 
 	ev, ok := BuildEventWithContext("asc", "1.2.3", 0, 2, EventContext{
 		InvocationShape: InvocationShapeUnknownChild,
+		AttemptedChild:  "other",
 		ErrorKind:       ErrorKindOther,
 		FailureStage:    FailureStageValidation,
 		OutcomeKind:     OutcomeUsageError,
@@ -821,8 +822,11 @@ func TestBuildEventKeepsRootUsageErrors(t *testing.T) {
 	if !ok {
 		t.Fatal("expected a root-level usage error to produce an event")
 	}
-	if ev.CommandPath != "asc" || ev.OutcomeKind != OutcomeUsageError {
-		t.Fatalf("event path=%q outcome=%q, want asc and %q", ev.CommandPath, ev.OutcomeKind, OutcomeUsageError)
+	if ev.CommandPath != "asc unknown" || ev.CommandFamily != "unknown" || ev.OutcomeKind != OutcomeUsageError {
+		t.Fatalf("event path=%q family=%q outcome=%q, want asc unknown, unknown and %q", ev.CommandPath, ev.CommandFamily, ev.OutcomeKind, OutcomeUsageError)
+	}
+	if ev.AttemptedChild == nil {
+		t.Fatal("expected an unknown-child event to carry attempted_child")
 	}
 }
 

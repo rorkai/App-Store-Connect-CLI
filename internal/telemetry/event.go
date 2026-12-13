@@ -630,12 +630,17 @@ func isUUIDLike(name string) bool {
 	return true
 }
 
+const rootCommandPath = "asc unknown"
+
 func sanitizeCommandName(commandName string) string {
 	commandName = strings.ToLower(strings.Join(strings.Fields(commandName), " "))
 	if commandName == "" {
 		return ""
 	}
-	if commandName == "asc" || strings.HasPrefix(commandName, "asc ") {
+	if commandName == "asc" {
+		return rootCommandPath
+	}
+	if strings.HasPrefix(commandName, "asc ") {
 		return commandName
 	}
 	return "asc " + commandName
