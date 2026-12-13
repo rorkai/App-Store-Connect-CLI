@@ -210,6 +210,10 @@ Examples:
 		IDUsage:            "App event screenshot ID",
 		IDType:             "appEventScreenshots",
 		RequiredDiagnostic: true,
+		Flags: func(fs *flag.FlagSet) func() error {
+			shared.BindFlagAlias(fs, "id", "screenshot-id")
+			return nil
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppEventScreenshot(ctx, id)
 		},
@@ -305,7 +309,7 @@ Examples:
 
 // newAppEventScreenshotsDeleteCommand returns the app event screenshots delete subcommand.
 func newAppEventScreenshotsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	command := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:        d,
 		FlagSetName: "screenshots delete",
 		Name:        "delete",
@@ -326,4 +330,6 @@ Examples:
 			return &asc.AssetDeleteResult{ID: id, Deleted: true}
 		},
 	})
+	shared.BindFlagAlias(command.FlagSet, "id", "screenshot-id")
+	return command
 }
