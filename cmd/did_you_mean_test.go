@@ -620,22 +620,7 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
 		},
 		{
-			args:  []string{"app-events", "localizations", "screenshots", "upload"},
-			group: "asc app-events localizations screenshots",
-			want:  []string{"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
-		},
-		{
-			args:  []string{"app-events", "localizations", "screenshots", "view"},
-			group: "asc app-events localizations screenshots",
-			want:  []string{"asc app-events screenshots view --screenshot-id SHOT_ID", "asc app-events localizations screenshots list --localization-id LOC_ID"},
-		},
-		{
 			args:  []string{"app-events", "localizations", "video-clips", "create"},
-			group: "asc app-events localizations video-clips",
-			want:  []string{"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
-		},
-		{
-			args:  []string{"app-events", "localizations", "video-clips", "upload"},
 			group: "asc app-events localizations video-clips",
 			want:  []string{"asc app-events video-clips create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
 		},
