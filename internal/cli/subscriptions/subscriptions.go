@@ -693,6 +693,7 @@ func newSubscriptionsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("update", flag.ExitOnError)
 
 	subID := shared.BindResourceIDFlag(fs, "id", "subscriptions", "Subscription ID")
+	shared.BindFlagAlias(fs, "subscription-id", "id")
 	referenceName := fs.String("reference-name", "", "Reference name")
 	reviewNote := fs.String("review-note", "", "Review note for App Review")
 	subscriptionPeriod := fs.String("subscription-period", "", "Subscription period: "+strings.Join(subscriptionPeriodValues, ", "))
@@ -845,7 +846,7 @@ func (i optionalInt) Value() int {
 
 // newSubscriptionsDeleteCommand returns the subscriptions delete subcommand.
 func newSubscriptionsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	cmd := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:       d,
 		Name:       "delete",
 		ShortUsage: "asc subscriptions delete --id \"SUB_ID\" --confirm",
@@ -865,6 +866,8 @@ Examples:
 			return &asc.DeleteResult{ID: id, Deleted: true}
 		},
 	})
+	shared.BindFlagAlias(cmd.FlagSet, "subscription-id", "id")
+	return cmd
 }
 
 var subscriptionPriceListIncludes = []string{"territory", "subscriptionPricePoint", "additionalPriceTiers"}
