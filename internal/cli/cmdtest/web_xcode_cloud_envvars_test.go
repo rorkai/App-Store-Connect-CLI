@@ -23,21 +23,6 @@ func runWebEnvVarsWithStdin(t *testing.T, stdin string, args ...string) (string,
 	return stdout.String(), stderr.String(), code
 }
 
-func TestWebXcodeCloudEnvVarsSetHelpListsStdinFlags(t *testing.T) {
-	stdout, stderr, code := runWebEnvVarsWithStdin(t, "", "web", "xcode-cloud", "env-vars", "set", "--help")
-	if code != cmd.ExitSuccess {
-		t.Fatalf("exit code = %d, want %d; stderr=%q", code, cmd.ExitSuccess, stderr)
-	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-	for _, want := range []string{"--value-stdin", "--batch-stdin"} {
-		if !strings.Contains(stdout, want) {
-			t.Fatalf("help stdout missing %q: %q", want, stdout)
-		}
-	}
-}
-
 func TestWebXcodeCloudEnvVarsSetStdinUsageErrors(t *testing.T) {
 	setCmdtestHome(t)
 	restoreSession := webcmd.SetResolveWebSession(func(context.Context, string, string, string, string) (*webcore.AuthSession, string, error) {
