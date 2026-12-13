@@ -507,6 +507,27 @@ Examples:
 
 // newSubscriptionsRetentionOfferPricesCommand returns the retention offer prices group.
 func newSubscriptionsRetentionOfferPricesCommand(d *shared.Deps) *ffcli.Command {
+	linksCmd := shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
+		Deps:        d,
+		FlagSetName: "prices links",
+		Name:        "links",
+		ShortUsage:  "asc subscriptions offers retention prices links --id OFFER_ID [flags]",
+		ShortHelp:   "List price relationships for a retention offer.",
+		LongHelp: `List price relationships for a retention offer.
+
+Examples:
+  asc subscriptions offers retention prices links --id "OFFER_ID"
+  asc subscriptions offers retention prices links --id "OFFER_ID" --paginate`,
+		ParentFlag:       "id",
+		ParentUsage:      "Retention offer ID",
+		ParentType:       "retentionOffers",
+		FetchErrorPrefix: "subscriptions offers retention prices links",
+		FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
+			return client.GetRetentionOfferPricesRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
+		},
+	})
+	shared.BindFlagAlias(linksCmd.FlagSet, "retention-offer-id", "id")
+
 	return shared.NewGroupCommand(d, shared.GroupHelp{
 		Name:       "prices",
 		ShortUsage: "asc subscriptions offers retention prices <subcommand> [flags]",
@@ -518,25 +539,7 @@ Examples:
   asc subscriptions offers retention prices links --id "OFFER_ID"`,
 	},
 		newSubscriptionsRetentionOfferPricesListCommand(d),
-		shared.BuildPaginatedListCommand(shared.PaginatedListCommandConfig{
-			Deps:        d,
-			FlagSetName: "prices links",
-			Name:        "links",
-			ShortUsage:  "asc subscriptions offers retention prices links --id OFFER_ID [flags]",
-			ShortHelp:   "List price relationships for a retention offer.",
-			LongHelp: `List price relationships for a retention offer.
-
-Examples:
-  asc subscriptions offers retention prices links --id "OFFER_ID"
-  asc subscriptions offers retention prices links --id "OFFER_ID" --paginate`,
-			ParentFlag:       "id",
-			ParentUsage:      "Retention offer ID",
-			ParentType:       "retentionOffers",
-			FetchErrorPrefix: "subscriptions offers retention prices links",
-			FetchPage: func(ctx context.Context, client *asc.Client, id string, limit int, next string) (asc.PaginatedResponse, error) {
-				return client.GetRetentionOfferPricesRelationships(ctx, id, asc.Limit[asc.LinkagesOption](limit), asc.NextURL[asc.LinkagesOption](next))
-			},
-		}),
+		linksCmd,
 	)
 }
 
@@ -545,6 +548,7 @@ func newSubscriptionsRetentionOfferPricesListCommand(d *shared.Deps) *ffcli.Comm
 	fs := d.NewFlagSet("prices list", flag.ExitOnError)
 
 	id := shared.BindResourceIDFlag(fs, "id", "retentionOffers", "Retention offer ID")
+	shared.BindFlagAlias(fs, "retention-offer-id", "id")
 	territories := fs.String("territory", "", "Filter by territories, comma-separated (alpha-2, alpha-3, or exact English country names)")
 	fields := fs.String("fields", "", "Fields to include: territory, subscriptionPricePoint")
 	include := fs.String("include", "", "Include related resources: subscriptionPricePoint, territory")

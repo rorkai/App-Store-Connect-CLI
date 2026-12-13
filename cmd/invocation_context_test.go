@@ -19,6 +19,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/itunes"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 	localxcode "github.com/rudrankriyam/App-Store-Connect-CLI/internal/xcode"
@@ -378,6 +379,34 @@ func TestPendingWaitEmitsExpectedNegativeStateNotReady(t *testing.T) {
 	if event.OutcomeKind != telemetry.OutcomeExpectedNegative ||
 		event.DiagnosticCode == nil || *event.DiagnosticCode != string(shared.DiagnosticStateNotReady) {
 		t.Fatalf("event outcome=%q diagnostic=%v, want expected_negative with state_not_ready", event.OutcomeKind, event.DiagnosticCode)
+	}
+}
+
+func TestReadOnlyRefusalEmitsExpectedNegative(t *testing.T) {
+	t.Setenv(readonly.EnvVar, "1")
+	readonly.SetFlagEnabled(false)
+	t.Cleanup(func() { readonly.SetFlagEnabled(false) })
+
+	err := readonly.Check(context.Background(), http.MethodPatch, "/v1/builds/build-99")
+	exitCode := ExitCodeFromError(err)
+	if exitCode != ExitReadOnly {
+		t.Fatalf("ExitCodeFromError() = %d, want %d", exitCode, ExitReadOnly)
+	}
+	eventContext := runtimeFailureContext(
+		invocationAnalysis{shape: telemetry.InvocationShapeLeaf},
+		err,
+		exitCode,
+	)
+
+	event, ok := telemetry.BuildEventWithContext("asc builds update", "1.0.0", 0, exitCode, eventContext)
+	if !ok {
+		t.Fatal("BuildEventWithContext() returned no event")
+	}
+	if event.OutcomeKind != telemetry.OutcomeExpectedNegative {
+		t.Fatalf("event.OutcomeKind = %q, want %q", event.OutcomeKind, telemetry.OutcomeExpectedNegative)
+	}
+	if event.FailureStage == nil || *event.FailureStage != telemetry.FailureStageValidation {
+		t.Fatalf("event.FailureStage = %v, want %q", event.FailureStage, telemetry.FailureStageValidation)
 	}
 }
 

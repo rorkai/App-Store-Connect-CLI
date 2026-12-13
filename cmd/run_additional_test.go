@@ -1987,6 +1987,21 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"apps", "list", "--fields", "DO_NOT_PRINT"},
 			want: []string{"Omit --fields to list full apps", `fields[apps]=name,bundleId`},
 		},
+		{
+			name: "root team-id flag",
+			args: []string{"--team-id", "DO_NOT_PRINT", "apps", "list"},
+			want: []string{"--team-id is not a global flag", "asc cloudkit containers list --team-id TEAM_ID", "--profile=NAME"},
+		},
+		{
+			name: "apps info list paginate",
+			args: []string{"apps", "info", "list", "--app", "123456789", "--paginate"},
+			want: []string{"makes a single request", "omit --paginate for the first page", "asc api GET /v1/apps/APP_ID/appInfos --paginate"},
+		},
+		{
+			name: "localizations create type",
+			args: []string{"localizations", "create", "--app", "123456789", "--type", "DO_NOT_PRINT"},
+			want: []string{"creates App Store version localizations", "asc apps rename --app APP_ID --locale LOCALE --name TITLE", "asc metadata push", "asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

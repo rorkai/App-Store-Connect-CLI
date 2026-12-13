@@ -1305,8 +1305,14 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return priceScheduleIncludeHint(commandName)
 	case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
 		return "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+	case commandName == "asc" && flagName == "team-id":
+		return "--team-id is not a global flag. Pass --team-id after a supporting subcommand (such as asc publish appstore, asc xcode export, asc cloudkit containers list --team-id TEAM_ID, or asc ads auth login), or select an API key profile with --profile=NAME."
 	case commandName == "asc apps list" && flagName == "fields":
 		return `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`
+	case commandName == "asc apps info list" && flagName == "paginate":
+		return "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate."
+	case commandName == "asc localizations create" && flagName == "type":
+		return "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE."
 	default:
 		return ""
 	}

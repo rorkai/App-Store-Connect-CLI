@@ -333,6 +333,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc sandbox": {
 		"delete": {"asc web sandbox delete --id SANDBOX_ACCOUNT_ID --confirm"},
 	},
+	"asc signing": {
+		"profiles": {"asc profiles list", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
+	},
 	"asc subscriptions": {
 		"add": {
 			"asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD",
@@ -442,8 +445,14 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web": {
 		"account": {"asc web auth status", "asc web auth login --apple-id EMAIL"},
 	},
+	"asc web apps": {
+		"list": {"asc apps list", "asc web removed-apps list --paginate"},
+	},
 	"asc web business": {
 		"status": {"asc web business agreements list --output json", "asc web business dsa status --output json"},
+	},
+	"asc web business agreements": {
+		"status": {"asc web business agreements list --output json", "asc web agreements status"},
 	},
 	"asc web push-keys": {
 		"list": {"asc web sign-in-keys list --output json"},

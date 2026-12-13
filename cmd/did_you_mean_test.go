@@ -635,6 +635,21 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			group: "asc xcode-cloud build-runs",
 			want:  []string{"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
 		},
+		{
+			args:  []string{"signing", "profiles"},
+			group: "asc signing",
+			want:  []string{"asc profiles list", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
+		},
+		{
+			args:  []string{"web", "apps", "list"},
+			group: "asc web apps",
+			want:  []string{"asc apps list", "asc web removed-apps list --paginate"},
+		},
+		{
+			args:  []string{"web", "business", "agreements", "status"},
+			group: "asc web business agreements",
+			want:  []string{"asc web business agreements list --output json", "asc web agreements status"},
+		},
 	}
 
 	for _, test := range tests {
@@ -699,6 +714,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc review submissions",
 		"asc sandbox",
 		"asc screenshots",
+		"asc signing",
 		"asc subscriptions",
 		"asc subscriptions groups",
 		"asc subscriptions offers",
@@ -713,7 +729,9 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc users invites",
 		"asc versions",
 		"asc web",
+		"asc web apps",
 		"asc web business",
+		"asc web business agreements",
 		"asc web push-keys",
 		"asc xcode-cloud",
 		"asc xcode-cloud build-runs",
