@@ -927,6 +927,7 @@ func newSubscriptionsPricesListCommand(d *shared.Deps) *ffcli.Command {
 	appID := addSubscriptionLookupAppFlag(fs)
 	planType := fs.String("plan-type", "", "Filter by plan type: MONTHLY or UPFRONT")
 	territory := fs.String("territory", "", "Filter by territories (comma-separated; accepts alpha-2, alpha-3, or exact English country name; e.g., US, USA, United States)")
+	shared.BindFlagAlias(fs, "territories", "territory")
 	pricePointIDs := fs.String("price-point-id", "", "Filter by subscription price point IDs (comma-separated)")
 	fields := fs.String("fields", "", "Subscription price fields (comma-separated: "+strings.Join(subscriptionPriceFieldsList(), ", ")+")")
 	territoryFields := fs.String("territory-fields", "", "Included territory fields (comma-separated): currency")

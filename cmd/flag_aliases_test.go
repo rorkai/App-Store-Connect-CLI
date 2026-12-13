@@ -165,6 +165,7 @@ var flagAliases = []flagAliasCase{
 	{"subscriptions offers introductory update", "offer-id", "id"},
 	{"subscriptions offers introductory view", "offer-id", "id"},
 	{"subscriptions pricing prices list", "id", "subscription-id"},
+	{"subscriptions pricing prices list", "territories", "territory"},
 	{"subscriptions review screenshots delete", "id", "screenshot-id"},
 	{"subscriptions versions list", "image-limit", "images-limit"},
 	{"subscriptions versions list", "localization-limit", "localizations-limit"},

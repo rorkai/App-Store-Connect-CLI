@@ -99,50 +99,54 @@ func runSubscriptionPricesListQuerySurface(t *testing.T, args ...string) (string
 }
 
 func TestSubscriptionsPricingPricesListSendsQueryControls(t *testing.T) {
-	captured := subscriptionPricesListQuerySurfaceStub(t)
+	for _, territoryFlag := range []string{"--territory", "--territories"} {
+		t.Run(territoryFlag, func(t *testing.T) {
+			captured := subscriptionPricesListQuerySurfaceStub(t)
 
-	stdout, stderr, err := runSubscriptionPricesListQuerySurface(
-		t,
-		"subscriptions", "pricing", "prices", "list",
-		"--subscription-id", "8000000001",
-		"--price-point-id", "point-1, point-2",
-		"--plan-type", "monthly",
-		"--territory", "United States,gb",
-		"--fields", "startDate,preserved",
-		"--territory-fields", "currency",
-		"--price-point-fields", "customerPrice,proceeds",
-		"--price-tier-fields", "minQuantity,subscriptionPricePoint",
-		"--additional-price-tiers-limit", "25",
-		"--include", "territory,subscriptionPricePoint,additionalPriceTiers",
-		"--limit", "25",
-		"--output", "json",
-	)
-	if err != nil {
-		t.Fatalf("run error: %v (stderr=%q)", err, stderr)
-	}
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-	if captured.path != "/v1/subscriptions/8000000001/prices" {
-		t.Fatalf("expected subscription prices path, got %q", captured.path)
-	}
-	wantQuery := url.Values{
-		"filter[planType]":                {"MONTHLY"},
-		"filter[subscriptionPricePoint]":  {"point-1,point-2"},
-		"filter[territory]":               {"USA,GBR"},
-		"fields[subscriptionPrices]":      {"startDate,preserved,territory,subscriptionPricePoint,additionalPriceTiers"},
-		"fields[territories]":             {"currency"},
-		"fields[subscriptionPricePoints]": {"customerPrice,proceeds"},
-		"fields[subscriptionPriceTiers]":  {"minQuantity,subscriptionPricePoint"},
-		"limit[additionalPriceTiers]":     {"25"},
-		"include":                         {"territory,subscriptionPricePoint,additionalPriceTiers"},
-		"limit":                           {"25"},
-	}
-	if got := captured.query.Encode(); got != wantQuery.Encode() {
-		t.Fatalf("query = %q, want %q", got, wantQuery.Encode())
-	}
-	if !strings.Contains(stdout, `"id":"price-1"`) {
-		t.Fatalf("expected raw response envelope, got %q", stdout)
+			stdout, stderr, err := runSubscriptionPricesListQuerySurface(
+				t,
+				"subscriptions", "pricing", "prices", "list",
+				"--subscription-id", "8000000001",
+				"--price-point-id", "point-1, point-2",
+				"--plan-type", "monthly",
+				territoryFlag, "United States,gb",
+				"--fields", "startDate,preserved",
+				"--territory-fields", "currency",
+				"--price-point-fields", "customerPrice,proceeds",
+				"--price-tier-fields", "minQuantity,subscriptionPricePoint",
+				"--additional-price-tiers-limit", "25",
+				"--include", "territory,subscriptionPricePoint,additionalPriceTiers",
+				"--limit", "25",
+				"--output", "json",
+			)
+			if err != nil {
+				t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+			}
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			if captured.path != "/v1/subscriptions/8000000001/prices" {
+				t.Fatalf("expected subscription prices path, got %q", captured.path)
+			}
+			wantQuery := url.Values{
+				"filter[planType]":                {"MONTHLY"},
+				"filter[subscriptionPricePoint]":  {"point-1,point-2"},
+				"filter[territory]":               {"USA,GBR"},
+				"fields[subscriptionPrices]":      {"startDate,preserved,territory,subscriptionPricePoint,additionalPriceTiers"},
+				"fields[territories]":             {"currency"},
+				"fields[subscriptionPricePoints]": {"customerPrice,proceeds"},
+				"fields[subscriptionPriceTiers]":  {"minQuantity,subscriptionPricePoint"},
+				"limit[additionalPriceTiers]":     {"25"},
+				"include":                         {"territory,subscriptionPricePoint,additionalPriceTiers"},
+				"limit":                           {"25"},
+			}
+			if got := captured.query.Encode(); got != wantQuery.Encode() {
+				t.Fatalf("query = %q, want %q", got, wantQuery.Encode())
+			}
+			if !strings.Contains(stdout, `"id":"price-1"`) {
+				t.Fatalf("expected raw response envelope, got %q", stdout)
+			}
+		})
 	}
 }
 
@@ -306,6 +310,8 @@ func TestSubscriptionsPricingPricesListRejectsInvalidQuerySelections(t *testing.
 		{name: "territory fields", flag: "territory-fields", value: "name", want: "--territory-fields must be one of"},
 		{name: "price point fields", flag: "price-point-fields", value: "name", want: "--price-point-fields must be one of"},
 		{name: "territory", flag: "territory", value: "USA,Narnia", want: `territory "Narnia" could not be mapped`},
+		{name: "territories invalid", flag: "territories", value: "USA,Narnia", want: `territory "Narnia" could not be mapped`},
+		{name: "territories empty", flag: "territories", value: "", want: "invalid value for --territory: cannot be empty"},
 	}
 
 	for _, test := range tests {
