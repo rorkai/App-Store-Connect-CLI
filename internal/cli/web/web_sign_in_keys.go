@@ -70,10 +70,10 @@ func newWebSignInKeysViewCommand(d *shared.Deps) *ffcli.Command {
 	keyID := fs.String("key-id", "", "Developer Portal authentication key ID")
 	return &ffcli.Command{Name: "view", ShortUsage: "asc web sign-in-keys view --key-id ID [flags]", ShortHelp: "Inspect authentication key services and configured bundle IDs.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		if strings.TrimSpace(*keyID) == "" {
-			return d.UsageError("--key-id is required")
+			return d.RequiredFlag("--key-id")
 		}
 		if !webSignInKeyIDPattern.MatchString(*keyID) {
-			return d.UsageError("invalid --key-id")
+			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 			return err
@@ -190,10 +190,10 @@ func webDeveloperKeyRevokeCommand(d *shared.Deps, kind developerKeyKind) *ffcli.
 	return &ffcli.Command{Name: "revoke", ShortUsage: "asc web " + kind.group + " revoke --key-id ID --confirm [flags]", ShortHelp: "Revoke " + kind.article + " " + kind.label + " key.", LongHelp: "Permanently revokes the key; services signing with it stop working. Refuses keys of another service, keys shared with another service, or keys this account cannot revoke, verifies the key is no longer listed, and never retries automatically.", FlagSet: fs, UsageFunc: d.DefaultUsageFunc, Exec: func(ctx context.Context, args []string) error {
 		id := strings.TrimSpace(*keyID)
 		if id == "" {
-			return d.UsageError("--key-id is required")
+			return d.RequiredFlag("--key-id")
 		}
 		if !webSignInKeyIDPattern.MatchString(id) {
-			return d.UsageError("invalid --key-id")
+			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if err := d.RequireConfirm(*confirm); err != nil {
 			return err
@@ -254,22 +254,22 @@ func webDeveloperKeySaveCommand(d *shared.Deps, kind developerKeyKind, create bo
 		bundleID = strings.TrimSpace(bundleID)
 		keyID = strings.TrimSpace(keyID)
 		if create && name == "" {
-			return d.UsageError("--name is required")
+			return d.RequiredFlag("--name")
 		}
 		if create && kind.bundleScoped && bundleID == "" {
-			return d.UsageError("--bundle-id is required")
+			return d.RequiredFlag("--bundle-id")
 		}
 		if !create && keyID == "" {
-			return d.UsageError("--key-id is required")
+			return d.RequiredFlag("--key-id")
 		}
 		if create && kind.bundleScoped && !webSignInKeyIDPattern.MatchString(bundleID) {
-			return d.UsageError("--bundle-id must be an opaque Bundle ID resource ID")
+			return shared.WithDiagnostic(d.UsageError("--bundle-id must be an opaque Bundle ID resource ID"), shared.DiagnosticInvalidInput, "--bundle-id")
 		}
 		if !create && !webSignInKeyIDPattern.MatchString(keyID) {
-			return d.UsageError("invalid --key-id")
+			return shared.WithDiagnostic(d.UsageError("invalid --key-id"), shared.DiagnosticInvalidInput, "--key-id")
 		}
 		if strings.TrimSpace(*outputDir) == "" {
-			return d.UsageError("--output-dir is required")
+			return d.RequiredFlag("--output-dir")
 		}
 		if err := d.RequireConfirm(confirm); err != nil {
 			return err

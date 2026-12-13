@@ -81,7 +81,7 @@ Examples:
 
 			locales := shared.SplitCSV(*locale)
 			if err := shared.ValidateBuildLocalizationLocales(locales); err != nil {
-				return d.UsageErrorf("builds test-notes list: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("builds test-notes list: %v", err), shared.DiagnosticInvalidInput, "--locale")
 			}
 			if strings.TrimSpace(*next) == "" {
 				if err := validateResolveBuildOptions(d, selectors.resolveOptions()); err != nil {
@@ -235,7 +235,7 @@ Examples:
 				return d.RequiredFlag("--locale")
 			}
 			if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-				return d.UsageErrorf("builds test-notes create: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("builds test-notes create: %v", err), shared.DiagnosticInvalidInput, "--locale")
 			}
 			if err := validateResolveBuildOptions(d, selectors.resolveOptions()); err != nil {
 				return fmt.Errorf("builds test-notes create: %w", err)
@@ -467,15 +467,15 @@ func validateTestNotesLocalizationTarget(command, localizationID, locale string,
 	localeValue := strings.TrimSpace(locale)
 	if localizationIDValue != "" {
 		if selectors.hasAnyInputs() || localeValue != "" {
-			return selectors.d.UsageError("--localization-id cannot be combined with build selectors or --locale")
+			return shared.WithDiagnostic(selectors.d.UsageError("--localization-id cannot be combined with build selectors or --locale"), shared.DiagnosticConflictingInput, "--localization-id")
 		}
 		return nil
 	}
 	if localeValue == "" || !selectors.hasAnyInputs() {
-		return selectors.d.UsageError("either --localization-id or (--locale and a build selector) is required")
+		return shared.WithDiagnostic(selectors.d.UsageError("either --localization-id or (--locale and a build selector) is required"), shared.DiagnosticRequiredInputMissing, "--localization-id")
 	}
 	if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
-		return selectors.d.UsageErrorf("%s: %v", command, err)
+		return shared.WithDiagnostic(selectors.d.UsageErrorf("%s: %v", command, err), shared.DiagnosticInvalidInput, "--locale")
 	}
 	return validateResolveBuildOptions(selectors.d, selectors.resolveOptions())
 }
