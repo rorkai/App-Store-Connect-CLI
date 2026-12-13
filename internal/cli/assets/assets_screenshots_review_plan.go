@@ -128,7 +128,7 @@ Examples:
 				return err
 			}
 			if result.ErrorCount > 0 {
-				return shared.NewValidationReportedError(fmt.Errorf("screenshots plan: found %d blocking issue(s)", result.ErrorCount))
+				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots plan: found %d blocking issue(s)", result.ErrorCount)), shared.DiagnosticStateNotReady, "")
 			}
 			return nil
 		},
@@ -184,7 +184,7 @@ Examples:
 				return err
 			}
 			if result.ErrorCount > 0 {
-				return shared.NewValidationReportedError(fmt.Errorf("screenshots apply: found %d blocking issue(s)", result.ErrorCount))
+				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots apply: found %d blocking issue(s)", result.ErrorCount)), shared.DiagnosticStateNotReady, "")
 			}
 			return nil
 		},

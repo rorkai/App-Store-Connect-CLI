@@ -284,6 +284,23 @@ func TestUnknownFlagSuggestionRankingTiers(t *testing.T) {
 			want:    nil,
 		},
 		{
+			name: "a format-only output flag answers an unknown format flag",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("output", "", "Output format: json, table, markdown (default: json)")
+				fs.String("platform", "", "Filter by platform")
+			},
+			unknown: "--format",
+			want:    []string{"output"},
+		},
+		{
+			name: "a path-valued output flag does not answer an unknown format flag",
+			flags: func(fs *flag.FlagSet) {
+				fs.String("output", "", "Output CSV file path (required)")
+			},
+			unknown: "--format",
+			want:    nil,
+		},
+		{
 			name: "selector fallback stays silent when another input is required",
 			flags: func(fs *flag.FlagSet) {
 				fs.String("org", "", "Apple Ads organization ID (or ASC_ADS_ORG_ID env)")

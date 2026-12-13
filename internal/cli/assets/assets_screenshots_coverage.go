@@ -113,7 +113,7 @@ Examples:
 				return err
 			}
 			if *strict && !result.Complete {
-				return shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing required screenshot sets: %s", strings.Join(result.Missing, ", ")))
+				return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("screenshots coverage: primary localization is missing required screenshot sets: %s", strings.Join(result.Missing, ", "))), shared.DiagnosticStateNotReady, "")
 			}
 			return nil
 		},

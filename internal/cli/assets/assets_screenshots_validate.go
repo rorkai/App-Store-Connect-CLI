@@ -114,9 +114,13 @@ Examples:
 			}
 
 			if result.ErrorCount > 0 {
-				return shared.WithJSONRecoveryHint(
-					shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", result.ErrorCount)),
-					"Fix the validation errors reported on stdout, then rerun asc screenshots validate --path DIR --device-type DEVICE_TYPE.",
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(
+						shared.NewValidationReportedError(fmt.Errorf("screenshots validate: found %d error(s)", result.ErrorCount)),
+						"Fix the validation errors reported on stdout, then rerun asc screenshots validate --path DIR --device-type DEVICE_TYPE.",
+					),
+					shared.DiagnosticStateNotReady,
+					"",
 				)
 			}
 

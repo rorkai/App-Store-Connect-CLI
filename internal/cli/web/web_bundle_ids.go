@@ -158,7 +158,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			if resolvedBundleID == "" {
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err
@@ -271,9 +271,9 @@ Authentication:
 			resolvedCapability := strings.ToUpper(strings.TrimSpace(*capability))
 			switch {
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			case resolvedCapability == "":
-				return d.UsageError("--capability is required")
+				return d.RequiredFlag("--capability")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -377,9 +377,9 @@ Authentication:
 			resolvedCapability := strings.ToUpper(strings.TrimSpace(*capability))
 			switch {
 			case resolvedBundleID == "":
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			case resolvedCapability == "":
-				return d.UsageError("--capability is required")
+				return d.RequiredFlag("--capability")
 			case !*confirm:
 				return d.RequireConfirm(*confirm)
 			}
@@ -388,12 +388,12 @@ Authentication:
 			var settings []webcore.BundleIDCapabilitySetting
 			if provided["settings-json"] {
 				if strings.TrimSpace(*settingsJSON) == "" {
-					return d.UsageError("--settings-json must be a JSON array, got empty input")
+					return shared.WithDiagnostic(d.UsageError("--settings-json must be a JSON array, got empty input"), shared.DiagnosticInvalidInput, "--settings-json")
 				}
 				var err error
 				settings, err = parseWebBundleIDCapabilitySettings(*settingsJSON)
 				if err != nil {
-					return d.UsageErrorf("--settings-json must be a JSON array: %v", err)
+					return shared.WithDiagnostic(d.UsageErrorf("--settings-json must be a JSON array: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
 				}
 			}
 			var associations map[string][]string
@@ -401,7 +401,7 @@ Authentication:
 				var err error
 				associations, err = parseWebBundleIDCapabilityAssociations(*associationsJSON)
 				if err != nil {
-					return d.UsageErrorf("--associations-json must be a JSON object of resource ID arrays: %v", err)
+					return shared.WithDiagnostic(d.UsageErrorf("--associations-json must be a JSON object of resource ID arrays: %v", err), shared.DiagnosticInvalidInput, "--associations-json")
 				}
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
@@ -505,18 +505,18 @@ Examples:
 			resolvedParentBundleID := strings.TrimSpace(*parentBundleID)
 			resolvedCapability := strings.ToUpper(strings.TrimSpace(*capability))
 			if resolvedBundleID == "" {
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			}
 			if resolvedParentBundleID == "" {
-				return d.UsageError("--parent-bundle-id is required")
+				return d.RequiredFlag("--parent-bundle-id")
 			}
 			if resolvedCapability == "" {
-				return d.UsageError("--capability is required")
+				return d.RequiredFlag("--capability")
 			}
 
 			settings, err := parseWebBundleIDCapabilitySettings(*settingsJSON)
 			if err != nil {
-				return d.UsageErrorf("--settings-json must be a JSON array of capability settings: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("--settings-json must be a JSON array of capability settings: %v", err), shared.DiagnosticInvalidInput, "--settings-json")
 			}
 			if !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, webBundleIDSyncAppClipConfirmMigrationWarning)

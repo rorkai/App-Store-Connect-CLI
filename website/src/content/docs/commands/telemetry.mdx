@@ -174,7 +174,9 @@ The CLI sends a single best-effort JSON event after command completion:
 
 Raw command arguments never become event fields. `command_path` comes only
 from the CLI's registered command tree, so flag values and positional values
-cannot become telemetry dimensions. Schema v5 adds `attempted_child` only for
+cannot become telemetry dimensions. A usage error at the root command, before
+any command is selected, is recorded with `command_family` `unknown` and that
+family as its second `command_path` token. Schema v5 adds `attempted_child` only for
 `unknown_child` events: the lowercased token is recorded when it is one of
 `list`, `get`, `view`, `show`, `create`, `add`, `update`, `edit`, `set`,
 `delete`, `remove`, `rm`, `download`, `upload`, `push`, `pull`, `sync`,

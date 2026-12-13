@@ -633,7 +633,7 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			name:        "screenshots validate directory errors exit 1 json hint",
 			args:        []string{"screenshots", "validate", "--path", emptyShotsDir, "--device-type", "IPHONE_65"},
 			exit:        ExitError,
-			kind:        "command_failed",
+			kind:        "state_not_ready",
 			allowStdout: true,
 			wantHints:   []string{"asc screenshots validate --path"},
 		},

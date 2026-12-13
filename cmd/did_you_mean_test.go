@@ -638,6 +638,8 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc ads ad-accounts",
 		"asc age-rating",
 		"asc agreements",
+		"asc app-events screenshots",
+		"asc app-events video-clips",
 		"asc app-setup categories",
 		"asc app-setup info",
 		"asc app-setup pricing",

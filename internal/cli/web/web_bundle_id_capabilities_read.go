@@ -44,7 +44,7 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			resolvedBundleID := strings.TrimSpace(*bundleID)
 			if resolvedBundleID == "" {
-				return d.UsageError("--bundle-id is required")
+				return d.RequiredFlag("--bundle-id")
 			}
 			if err := validateDeveloperPortalFlagsWith(d, portalFlags); err != nil {
 				return err

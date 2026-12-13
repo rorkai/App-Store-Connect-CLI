@@ -123,7 +123,7 @@ Examples:
 				return err
 			}
 			if *latest && strings.TrimSpace(*next) != "" {
-				return d.UsageError("versions list: --latest fetches all pages itself and cannot be combined with --next")
+				return shared.WithDiagnostic(d.UsageError("versions list: --latest fetches all pages itself and cannot be combined with --next"), shared.DiagnosticConflictingInput, "--next")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -134,22 +134,22 @@ Examples:
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
 			if err != nil {
-				return d.UsageErrorf("versions list: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--platform")
 			}
 			states, err := shared.NormalizeAppStoreVersionStates(shared.SplitCSVUpper(*state))
 			if err != nil {
-				return d.UsageErrorf("versions list: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--state")
 			}
 			if err := shared.ValidateAppStoreVersionStateFilterCombination(states); err != nil {
-				return d.UsageErrorf("versions list: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--state")
 			}
 
 			includeValues, err := normalizeAppStoreVersionsInclude(include.String())
 			if err != nil {
-				return d.UsageErrorf("versions list: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions list: %v", err), shared.DiagnosticInvalidInput, "--include")
 			}
 			if len(includeValues) > 0 && strings.TrimSpace(*next) != "" {
-				return d.UsageError("versions list: --next cannot be combined with --include")
+				return shared.WithDiagnostic(d.UsageError("versions list: --next cannot be combined with --include"), shared.DiagnosticConflictingInput, "--include")
 			}
 			included, err := includedFields.Resolve("versions list", *next, includeValues)
 			if err != nil {
@@ -407,7 +407,7 @@ equivalent to --include appStoreVersionSubmission.`,
 				}
 			})
 			if directIDRequested && lookupRequested {
-				return d.UsageError("--version-id cannot be combined with --app, --version, or --platform")
+				return shared.WithDiagnostic(d.UsageError("--version-id cannot be combined with --app, --version, or --platform"), shared.DiagnosticConflictingInput, "--version-id")
 			}
 			if trimmedID == "" && !lookupRequested {
 				return d.RequiredFlag("--version-id")
@@ -429,16 +429,16 @@ equivalent to --include appStoreVersionSubmission.`,
 				var err error
 				resolvedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)
 				if err != nil {
-					return d.UsageErrorf("versions view: %v", err)
+					return shared.WithDiagnostic(d.UsageErrorf("versions view: %v", err), shared.DiagnosticInvalidInput, "--platform")
 				}
 			}
 
 			includeValues, err := normalizeAppStoreVersionInclude(*include)
 			if err != nil {
-				return d.UsageErrorf("versions view: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions view: %v", err), shared.DiagnosticInvalidInput, "--include")
 			}
 			if len(includeValues) > 0 && (*includeBuild || *includeSubmission) {
-				return d.UsageError("--include cannot be used with --include-build or --include-submission")
+				return shared.WithDiagnostic(d.UsageError("--include cannot be used with --include-build or --include-submission"), shared.DiagnosticConflictingInput, "--include")
 			}
 			if *includeBuild {
 				includeValues = append(includeValues, "build")
@@ -558,7 +558,7 @@ be combined with skip, which would leave the build unattached.`,
 
 			normalizedPlatform, err := shared.NormalizeAppStoreVersionPlatform(*platform)
 			if err != nil {
-				return d.UsageErrorf("versions create: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions create: %v", err), shared.DiagnosticInvalidInput, "--platform")
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
@@ -571,12 +571,12 @@ be combined with skip, which would leave the build unattached.`,
 			copyFieldsValue, err := normalizeVersionMetadataCopyFields(copyFields.String(), "--copy-fields")
 			if err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return flag.ErrHelp
+				return shared.InvalidValueUsageError("--copy-fields")
 			}
 			excludeFieldsValue, err := normalizeVersionMetadataCopyFields(excludeFields.String(), "--exclude-fields")
 			if err != nil {
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-				return flag.ErrHelp
+				return shared.InvalidValueUsageError("--exclude-fields")
 			}
 			if copyMetadataFromValue == "" && (len(copyFieldsValue) > 0 || len(excludeFieldsValue) > 0) {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --copy-metadata-from is required when using --copy-fields or --exclude-fields")
@@ -587,20 +587,19 @@ be combined with skip, which would leave the build unattached.`,
 			if copyMetadataFromValue != "" {
 				selectedCopyFields, err = resolveVersionMetadataCopyFields(copyFieldsValue, excludeFieldsValue)
 				if err != nil {
-					fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
-					return flag.ErrHelp
+					return shared.WithDiagnostic(d.UsageError(err.Error()), shared.DiagnosticConflictingInput, "--exclude-fields")
 				}
 			}
 
 			normalizedReleaseType, err := normalizeAppStoreVersionReleaseType(*releaseType)
 			if err != nil {
-				return d.UsageErrorf("versions create: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions create: %v", err), shared.DiagnosticInvalidInput, "--release-type")
 			}
 
 			earliestReleaseDateValue := strings.TrimSpace(*earliestReleaseDate)
 			if *earliestReleaseDate != "" {
 				if _, ok := shared.ParseRFC3339Date(earliestReleaseDateValue); !ok {
-					return d.UsageErrorf("versions create: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", *earliestReleaseDate)
+					return shared.WithDiagnostic(d.UsageErrorf("versions create: --earliest-release-date must be an RFC3339 timestamp (e.g., 2026-02-01T08:00:00+00:00), got %q", *earliestReleaseDate), shared.DiagnosticInvalidInput, "--earliest-release-date")
 				}
 			}
 			normalizedReleaseType, err = releaseTypeForEarliestReleaseDate(d, "versions create", normalizedReleaseType, earliestReleaseDateValue)
@@ -610,7 +609,7 @@ be combined with skip, which would leave the build unattached.`,
 
 			normalizedReviewType, err := normalizeAppStoreVersionReviewType(*reviewType)
 			if err != nil {
-				return d.UsageErrorf("versions create: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions create: %v", err), shared.DiagnosticInvalidInput, "--review-type")
 			}
 
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip, shared.IfExistsUpdate)
@@ -622,7 +621,7 @@ be combined with skip, which would leave the build unattached.`,
 			if buildIDValue == "" {
 				buildIDSet := shared.FlagProvided(fs, "build-id")
 				if buildIDSet {
-					return d.UsageError("--build-id must not be empty")
+					return shared.WithDiagnostic(d.UsageError("--build-id must not be empty"), shared.DiagnosticInvalidInput, "--build-id")
 				}
 			}
 			if buildIDValue != "" && ifExistsMode == shared.IfExistsSkip {
@@ -903,12 +902,12 @@ Examples:
 
 			normalizedReleaseType, err := normalizeAppStoreVersionReleaseType(*releaseType)
 			if err != nil {
-				return d.UsageErrorf("versions update: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions update: %v", err), shared.DiagnosticInvalidInput, "--release-type")
 			}
 
 			normalizedReviewType, err := normalizeAppStoreVersionReviewType(*reviewType)
 			if err != nil {
-				return d.UsageErrorf("versions update: %v", err)
+				return shared.WithDiagnostic(d.UsageErrorf("versions update: %v", err), shared.DiagnosticInvalidInput, "--review-type")
 			}
 			normalizedReleaseType, err = releaseTypeForEarliestReleaseDate(d, "versions update", normalizedReleaseType, *earliestReleaseDate)
 			if err != nil {
@@ -929,7 +928,7 @@ Examples:
 				return shared.MissingRequiredUsageError("--confirm")
 			}
 			if confirm.IsSet() && !downloadableFalse {
-				return d.UsageError("--confirm applies only to --downloadable false; remove it or pass --downloadable false")
+				return shared.WithDiagnostic(d.UsageError("--confirm applies only to --downloadable false; remove it or pass --downloadable false"), shared.DiagnosticConflictingInput, "--confirm")
 			}
 
 			client, err := d.Client()
@@ -1330,7 +1329,7 @@ func releaseTypeForEarliestReleaseDate(d *shared.Deps, command, releaseType, ear
 		return releaseType, nil
 	}
 	if releaseType != "" {
-		return "", d.UsageErrorf("%s: --earliest-release-date requires --release-type SCHEDULED, got --release-type %s", command, releaseType)
+		return "", shared.WithDiagnostic(d.UsageErrorf("%s: --earliest-release-date requires --release-type SCHEDULED, got --release-type %s", command, releaseType), shared.DiagnosticConflictingInput, "--earliest-release-date")
 	}
 	fmt.Fprintln(d.IO.ErrOut, "Warning: release type set to SCHEDULED because --earliest-release-date was given")
 	return "SCHEDULED", nil

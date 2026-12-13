@@ -935,6 +935,9 @@ func TestScreenshotsPlanRejectsActualImageDimensionsThatDoNotMatchPlannedDisplay
 	if runErr == nil {
 		t.Fatal("expected dimension validation error")
 	}
+	if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticStateNotReady {
+		t.Fatalf("diagnostic = %+v, %t; want state_not_ready", diagnostic, ok)
+	}
 	if stdout == "" {
 		t.Fatal("expected structured output describing the blocking issue")
 	}

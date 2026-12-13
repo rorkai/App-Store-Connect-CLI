@@ -799,12 +799,34 @@ func testBuildEventDoesNotWaitForInstallIDLock(t *testing.T) {
 }
 
 func TestBuildEventSkipsControlCommands(t *testing.T) {
-	for _, commandPath := range []string{"asc", "asc completion", "asc version", "asc telemetry", "asc telemetry status"} {
+	for _, commandPath := range []string{"asc completion", "asc version", "asc telemetry", "asc telemetry status"} {
 		t.Run(commandPath, func(t *testing.T) {
 			if _, ok := BuildEventWithContext(commandPath, "1.2.3", 0, 0, EventContext{InvocationShape: InvocationShapeLeaf}); ok {
 				t.Fatalf("expected %q to be skipped", commandPath)
 			}
 		})
+	}
+}
+
+func TestBuildEventKeepsRootUsageErrors(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	ev, ok := BuildEventWithContext("asc", "1.2.3", 0, 2, EventContext{
+		InvocationShape: InvocationShapeUnknownChild,
+		AttemptedChild:  "other",
+		ErrorKind:       ErrorKindOther,
+		FailureStage:    FailureStageValidation,
+		OutcomeKind:     OutcomeUsageError,
+	})
+	if !ok {
+		t.Fatal("expected a root-level usage error to produce an event")
+	}
+	if ev.CommandPath != "asc unknown" || ev.CommandFamily != "unknown" || ev.OutcomeKind != OutcomeUsageError {
+		t.Fatalf("event path=%q family=%q outcome=%q, want asc unknown, unknown and %q", ev.CommandPath, ev.CommandFamily, ev.OutcomeKind, OutcomeUsageError)
+	}
+	if ev.AttemptedChild == nil {
+		t.Fatal("expected an unknown-child event to carry attempted_child")
 	}
 }
 
