@@ -14,9 +14,7 @@ func TestWebhookDeliveriesDateFiltersMatchAppleContract(t *testing.T) {
 		args         []string
 		wantRawQuery string
 	}{
-		{name: "no date filters"},
 		{name: "created after", args: []string{"--created-after", "2026-01-01T00:00:00Z"}, wantRawQuery: "filter%5BcreatedDateGreaterThanOrEqualTo%5D=2026-01-01T00%3A00%3A00Z"},
-		{name: "created before", args: []string{"--created-before", "2026-02-01T00:00:00Z"}, wantRawQuery: "filter%5BcreatedDateLessThan%5D=2026-02-01T00%3A00%3A00Z"},
 		{name: "bounded range", args: []string{"--created-after", "2026-01-01T00:00:00Z", "--created-before", "2026-02-01T00:00:00Z"}, wantRawQuery: "filter%5BcreatedDateGreaterThanOrEqualTo%5D=2026-01-01T00%3A00%3A00Z&filter%5BcreatedDateLessThan%5D=2026-02-01T00%3A00%3A00Z"},
 	}
 

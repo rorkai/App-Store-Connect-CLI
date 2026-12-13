@@ -30,7 +30,7 @@ Examples:
   asc webhooks ensure --app "APP_ID" --url "https://example.com/webhook" --events "BUILD_UPLOAD_STATE_UPDATED" --secret-env ASC_WEBHOOK_SECRET --confirm
   asc webhooks delete --webhook-id "WEBHOOK_ID" --confirm
   asc webhooks serve --port 8787 --dir ./webhook-events
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID"
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
   asc webhooks deliveries links --webhook-id "WEBHOOK_ID"
   asc webhooks deliveries redeliver --delivery-id "DELIVERY_ID"
   asc webhooks ping --webhook-id "WEBHOOK_ID"`,
@@ -297,12 +297,15 @@ func newWebhookDeliveriesCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List webhook deliveries.",
 		LongHelp: `List webhook deliveries.
 
+App Store Connect requires --created-after with one timestamp. --next URLs
+already carry it.
+
 Examples:
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID"
   asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
   asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --created-before "2026-01-02T00:00:00Z"
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --limit 10
-  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --paginate`,
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --limit 10
+  asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --paginate
+  asc webhooks deliveries --next "NEXT_URL"`,
 		FlagSet:   fs,
 		UsageFunc: d.VisibleUsageFunc,
 		Subcommands: []*ffcli.Command{
@@ -318,6 +321,14 @@ Examples:
 			if trimmedID == "" && trimmedNext == "" {
 				return d.RequiredFlag("--webhook-id")
 			}
+			createdAfterValues := shared.SplitCSV(*createdAfter)
+			if trimmedNext == "" && len(createdAfterValues) == 0 {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --created-after is required: App Store Connect lists deliveries only with a filter[createdDateGreaterThanOrEqualTo] timestamp")
+				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--created-after"), "Pass --created-after with one recent RFC3339 timestamp, or --next to continue a listing.")
+			}
+			if len(createdAfterValues) > 1 {
+				return shared.WithDiagnostic(d.UsageError("--created-after accepts exactly one timestamp"), shared.DiagnosticInvalidInput, "--created-after")
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -331,13 +342,8 @@ Examples:
 				asc.Limit[asc.WebhookDeliveriesOption](*limit),
 				asc.NextURL[asc.WebhookDeliveriesOption](*next),
 			}
-			if strings.TrimSpace(*createdAfter) != "" {
-				values := shared.SplitCSV(*createdAfter)
-				if len(values) == 0 {
-					fmt.Fprintln(d.IO.ErrOut, "Error: --created-after must include at least one value")
-					return flag.ErrHelp
-				}
-				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(values))
+			if len(createdAfterValues) > 0 {
+				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(createdAfterValues))
 			}
 			if strings.TrimSpace(*createdBefore) != "" {
 				values := shared.SplitCSV(*createdBefore)

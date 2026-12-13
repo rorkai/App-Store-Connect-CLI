@@ -372,6 +372,10 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 - `/v1/passTypeIds/{id}/certificates` rejects `include=passTypeId` and `fields[passTypeIds]` on the live API despite the OpenAPI spec; `asc pass-type-ids certificates list` omits both.
 
+## Webhook deliveries
+
+- `GET /v1/webhooks/{id}/deliveries` marks every filter optional in OpenAPI 4.4.1, but the live API answers 400 `PARAMETER_ERROR.INVALID` "Filter is required and only one must be provided" with source `filter[createdDateGreaterThanOrEqualTo]` when that filter is missing, and checks the webhook ID before any filter. `asc webhooks deliveries` requires exactly one `--created-after` timestamp unless `--next` is set; `links.next` URLs already carry the filter. Combining it with `--created-before` has not been live-verified (2026-12-13).
+
 ## Sparse Fieldsets Combined with Includes
 
 - `GET /v1/profiles` with `fields[profiles]=name&include=devices` populates `included` even though `devices` is omitted from the primary fieldset; `fields[devices]=...` still sparse-filters included devices. Apple omits per-profile `relationships` unless `devices` is also in `fields[profiles]` (live-verified).

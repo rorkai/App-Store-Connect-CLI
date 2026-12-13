@@ -167,17 +167,17 @@ Files are written as `{timestamp}-{index}-{event-type}.json`:
 List webhook deliveries:
 
 ```bash
-asc webhooks deliveries --webhook-id "WEBHOOK_ID"
 asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
 asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --created-before "2026-01-02T00:00:00Z"
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --limit 10
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" --paginate
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --limit 10
+asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z" --paginate
+asc webhooks deliveries --next "NEXT_URL"
 ```
 
 **Flags:**
 
-* `--webhook-id` - Webhook ID (required)
-* `--created-after` - Filter deliveries created after or equal to a timestamp
+* `--webhook-id` - Webhook ID (required unless `--next` is set)
+* `--created-after` - Filter deliveries created after or equal to a timestamp (required unless `--next` is set; one timestamp)
 * `--created-before` - Filter deliveries created before a timestamp
 * `--limit` - Maximum results per page (1-200)
 * `--next` - Fetch next page using a links.next URL
@@ -185,7 +185,7 @@ asc webhooks deliveries --webhook-id "WEBHOOK_ID" --paginate
 * `--output` - Output format: `json`, `table`, `markdown`
 * `--pretty` - Pretty-print JSON output
 
-Both date filters are optional and can be combined to request a bounded range.
+App Store Connect rejects a delivery listing without exactly one `--created-after` timestamp. Add `--created-before` to request a bounded range. A `--next` URL already carries the filter.
 
 ### webhooks deliveries links
 
