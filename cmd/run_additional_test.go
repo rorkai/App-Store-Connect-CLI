@@ -1947,6 +1947,46 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"apps", "info", "edit", "--app", "123456789", "--locale", "en-US", "--privacy-policy-url", "DO_NOT_PRINT"},
 			want: []string{"asc localizations update --type app-info --id LOCALIZATION_ID --privacy-policy-url URL", "asc localizations list --app APP_ID --type app-info", "asc metadata push"},
 		},
+		{
+			name: "builds list group",
+			args: []string{"builds", "list", "--app", "123456789", "--group", "DO_NOT_PRINT"},
+			want: []string{"asc testflight groups builds list --group GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
+		},
+		{
+			name: "builds groups list paginate",
+			args: []string{"builds", "groups", "list", "--build-id", "BUILD_1", "--paginate"},
+			want: []string{"already fetches all required pages", "omit --paginate"},
+		},
+		{
+			name: "pricing availability view include",
+			args: []string{"pricing", "availability", "view", "--app", "123456789", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "asc pricing availability territory-availabilities --app APP_ID"},
+		},
+		{
+			name: "iap pricing schedules manual-prices include",
+			args: []string{"iap", "pricing", "schedules", "manual-prices", "--schedule-id", "SCHED_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "Pass --resolved", "inAppPurchasePriceSchedules/SCHEDULE_ID/manualPrices"},
+		},
+		{
+			name: "pricing schedule automatic-prices include",
+			args: []string{"pricing", "schedule", "automatic-prices", "--schedule", "SCHED_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "Pass --resolved", "appPriceSchedules/SCHEDULE_ID/automaticPrices"},
+		},
+		{
+			name: "xcode-cloud workflows view include",
+			args: []string{"xcode-cloud", "workflows", "view", "--id", "WF_1", "--include", "DO_NOT_PRINT"},
+			want: []string{"has no --include", "asc xcode-cloud workflows repository --id WORKFLOW_ID", "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID"},
+		},
+		{
+			name: "root app flag",
+			args: []string{"--app", "DO_NOT_PRINT", "versions", "list"},
+			want: []string{"--app is not a global flag", "after the subcommand", "ASC_APP_ID"},
+		},
+		{
+			name: "apps list fields",
+			args: []string{"apps", "list", "--fields", "DO_NOT_PRINT"},
+			want: []string{"Omit --fields to list full apps", `fields[apps]=name,bundleId`},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

@@ -1290,7 +1290,38 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "List runs for a product with asc xcode-cloud products build-runs --id PRODUCT_ID."
 	case (commandName == "asc xcode-cloud build-runs" || commandName == "asc xcode-cloud build-runs list") && flagName == "app":
 		return "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	case commandName == "asc xcode-cloud workflows view" && flagName == "include":
+		return "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	case commandName == "asc builds list" && (flagName == "group" || flagName == "group-id"):
+		return "List builds in a beta group with asc testflight groups builds list --group GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
+	case commandName == "asc builds groups list" && flagName == "paginate":
+		return "asc builds groups list already fetches all required pages; omit --paginate."
+	case commandName == "asc pricing availability view" && flagName == "include":
+		return "asc pricing availability view has no --include. List territory availabilities with asc pricing availability territory-availabilities --app APP_ID (or --availability AVAILABILITY_ID)."
+	case (commandName == "asc iap pricing schedules manual-prices" ||
+		commandName == "asc iap pricing schedules automatic-prices" ||
+		commandName == "asc pricing schedule manual-prices" ||
+		commandName == "asc pricing schedule automatic-prices") && flagName == "include":
+		return priceScheduleIncludeHint(commandName)
+	case commandName == "asc" && (flagName == "app" || flagName == "app-id"):
+		return "--app is not a global flag. Pass --app APP_ID after the subcommand (for example asc versions list --app APP_ID), or set ASC_APP_ID."
+	case commandName == "asc apps list" && flagName == "fields":
+		return `Omit --fields to list full apps. To request sparse app fields, use asc api GET /v1/apps --query "fields[apps]=name,bundleId".`
 	default:
 		return ""
 	}
+}
+
+func priceScheduleIncludeHint(commandName string) string {
+	resource := "appPriceSchedules"
+	includeValues := "appPricePoint,territory"
+	if strings.HasPrefix(commandName, "asc iap ") {
+		resource = "inAppPurchasePriceSchedules"
+		includeValues = "inAppPurchasePricePoint,territory"
+	}
+	endpoint := "manualPrices"
+	if strings.HasSuffix(commandName, "automatic-prices") {
+		endpoint = "automaticPrices"
+	}
+	return fmt.Sprintf("%s has no --include. Pass --resolved for effective territory prices, or use asc api GET /v1/%s/SCHEDULE_ID/%s --query 'include=%s'.", commandName, resource, endpoint, includeValues)
 }
