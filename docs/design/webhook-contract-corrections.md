@@ -6,7 +6,7 @@ This change stays within the existing public `asc webhooks` and deprecated
 `asc marketplace webhooks` command families. Public delivery listing remains:
 
 ```text
-asc webhooks deliveries --webhook-id "WEBHOOK_ID" [--created-after TIMESTAMP] [--created-before TIMESTAMP]
+asc webhooks deliveries (--webhook-id "WEBHOOK_ID" --created-after TIMESTAMP [--created-before TIMESTAMP] | --next URL)
 ```
 
 A first-page request needs exactly one `--created-after` timestamp, and

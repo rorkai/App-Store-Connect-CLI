@@ -293,7 +293,7 @@ func newWebhookDeliveriesCommand(d *shared.Deps) *ffcli.Command {
 
 	return &ffcli.Command{
 		Name:       "deliveries",
-		ShortUsage: "asc webhooks deliveries --webhook-id WEBHOOK_ID [flags]",
+		ShortUsage: "asc webhooks deliveries (--webhook-id WEBHOOK_ID --created-after TIMESTAMP | --next URL) [flags]",
 		ShortHelp:  "List webhook deliveries.",
 		LongHelp: `List webhook deliveries.
 
