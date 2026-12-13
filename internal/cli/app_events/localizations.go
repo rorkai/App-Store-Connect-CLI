@@ -104,6 +104,7 @@ Examples:
 		IDType:             "appEventLocalizations",
 		RequiredDiagnostic: true,
 		Flags: func(fs *flag.FlagSet) func() error {
+			shared.BindFlagAlias(fs, "id", "localization-id")
 			include := shared.BindLocalizationIncludeFlags(fs, "Include related resources", appEventLocalizationIncludeList())
 			return func() (err error) {
 				includeValues, placementsLimit, err = include.ResolveWith(d)
@@ -155,7 +156,7 @@ Examples:
 // newAppEventLocalizationsUpdateCommand returns the app event localizations update subcommand.
 func newAppEventLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	var attrs asc.AppEventLocalizationUpdateAttributes
-	return shared.BuildUpdateCommand(shared.WriteCommandConfig{
+	command := shared.BuildUpdateCommand(shared.WriteCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations update",
 		Name:        "update",
@@ -178,11 +179,13 @@ Examples:
 			return client.UpdateAppEventLocalization(ctx, id, attrs)
 		},
 	})
+	shared.BindFlagAlias(command.FlagSet, "id", "localization-id")
+	return command
 }
 
 // newAppEventLocalizationsDeleteCommand returns the app event localizations delete subcommand.
 func newAppEventLocalizationsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	command := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Deps:        d,
 		FlagSetName: "localizations delete",
 		Name:        "delete",
@@ -203,4 +206,6 @@ Examples:
 			return &asc.DeleteResult{ID: id, Deleted: true}
 		},
 	})
+	shared.BindFlagAlias(command.FlagSet, "id", "localization-id")
+	return command
 }

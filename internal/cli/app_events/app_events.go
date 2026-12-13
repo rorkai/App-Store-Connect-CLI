@@ -153,6 +153,10 @@ Examples:
 		IDType:             "appEvents",
 		RequiredDiagnostic: true,
 		Deps:               d,
+		Flags: func(fs *flag.FlagSet) func() error {
+			shared.BindFlagAlias(fs, "id", "event-id")
+			return nil
+		},
 		Fetch: func(ctx context.Context, client *asc.Client, id string) (any, error) {
 			return client.GetAppEvent(ctx, id)
 		},
@@ -322,6 +326,7 @@ func newAppEventsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("update", flag.ExitOnError)
 
 	eventID := shared.BindResourceIDFlag(fs, "event-id", "appEvents", "App event ID")
+	shared.BindFlagAlias(fs, "id", "event-id")
 	name := fs.String("name", "", "Reference name")
 	eventType := fs.String("event-type", "", "Event type: "+strings.Join(asc.ValidAppEventBadges, ", "))
 	start := fs.String("start", "", "Event start time (RFC3339); events last 15 minutes to 31 days")
@@ -461,7 +466,7 @@ Examples:
 
 // newAppEventsDeleteCommand returns the app events delete subcommand.
 func newAppEventsDeleteCommand(d *shared.Deps) *ffcli.Command {
-	return shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
+	command := shared.BuildConfirmDeleteCommand(shared.ConfirmDeleteCommandConfig{
 		Name:       "delete",
 		ShortUsage: "asc app-events delete --event-id \"EVENT_ID\" --confirm",
 		ShortHelp:  "Delete an in-app event.",
@@ -481,4 +486,6 @@ Examples:
 			return &asc.DeleteResult{ID: id, Deleted: true}
 		},
 	})
+	shared.BindFlagAlias(command.FlagSet, "id", "event-id")
+	return command
 }
