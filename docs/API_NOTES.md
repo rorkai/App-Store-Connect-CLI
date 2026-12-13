@@ -374,7 +374,7 @@ Finance reports use Apple fiscal months (`YYYY-MM`), not calendar months. `YYYY`
 
 ## Webhook deliveries
 
-- `GET /v1/webhooks/{id}/deliveries` marks every filter optional in OpenAPI 4.4.1, but the live API answers 400 `PARAMETER_ERROR.INVALID` "Filter is required and only one must be provided" with source `filter[createdDateGreaterThanOrEqualTo]` when that filter is missing, and checks the webhook ID before any filter. `asc webhooks deliveries` requires exactly one `--created-after` timestamp unless `--next` is set; `links.next` URLs already carry the filter. Combining it with `--created-before` has not been live-verified (2026-12-13).
+- `GET /v1/webhooks/{id}/deliveries` marks every filter optional in OpenAPI 4.4.1, but the live API refuses a request with no filter: 400 `PARAMETER_ERROR.INVALID` "Filter is required and only one must be provided", reported against `filter[createdDateGreaterThanOrEqualTo]`. A request with only `filter[createdDateGreaterThanOrEqualTo]` and a recent timestamp succeeds. Apple's message says only one filter must be provided, so combining both date filters may be refused; the combined and `filter[createdDateLessThan]`-only forms were not verified. Apple checks the webhook ID before the filter. `asc webhooks deliveries` refuses a first-page request with neither date flag; `links.next` URLs already carry the filter (2026-12-13).
 
 ## Sparse Fieldsets Combined with Includes
 

@@ -297,8 +297,10 @@ func newWebhookDeliveriesCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "List webhook deliveries.",
 		LongHelp: `List webhook deliveries.
 
-App Store Connect requires --created-after with one timestamp. --next URLs
-already carry it.
+App Store Connect refuses a listing without a creation-date filter.
+--created-after with a recent timestamp is known to work. Apple's message says
+only one filter must be provided, so adding --created-before may be refused.
+--next URLs already carry the filter.
 
 Examples:
   asc webhooks deliveries --webhook-id "WEBHOOK_ID" --created-after "2026-01-01T00:00:00Z"
@@ -321,13 +323,9 @@ Examples:
 			if trimmedID == "" && trimmedNext == "" {
 				return d.RequiredFlag("--webhook-id")
 			}
-			createdAfterValues := shared.SplitCSV(*createdAfter)
-			if trimmedNext == "" && len(createdAfterValues) == 0 {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --created-after is required: App Store Connect lists deliveries only with a filter[createdDateGreaterThanOrEqualTo] timestamp")
-				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--created-after"), "Pass --created-after with one recent RFC3339 timestamp, or --next to continue a listing.")
-			}
-			if len(createdAfterValues) > 1 {
-				return shared.WithDiagnostic(d.UsageError("--created-after accepts exactly one timestamp"), shared.DiagnosticInvalidInput, "--created-after")
+			if trimmedNext == "" && strings.TrimSpace(*createdAfter) == "" && strings.TrimSpace(*createdBefore) == "" {
+				fmt.Fprintln(d.IO.ErrOut, "Error: a creation-date filter is required: App Store Connect refuses a delivery listing without one; pass --created-after with a recent timestamp")
+				return shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--created-after"), "Pass --created-after with a recent RFC3339 timestamp, or --next to continue a listing.")
 			}
 
 			client, err := d.Client()
@@ -342,8 +340,13 @@ Examples:
 				asc.Limit[asc.WebhookDeliveriesOption](*limit),
 				asc.NextURL[asc.WebhookDeliveriesOption](*next),
 			}
-			if len(createdAfterValues) > 0 {
-				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(createdAfterValues))
+			if strings.TrimSpace(*createdAfter) != "" {
+				values := shared.SplitCSV(*createdAfter)
+				if len(values) == 0 {
+					fmt.Fprintln(d.IO.ErrOut, "Error: --created-after must include at least one value")
+					return flag.ErrHelp
+				}
+				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(values))
 			}
 			if strings.TrimSpace(*createdBefore) != "" {
 				values := shared.SplitCSV(*createdBefore)

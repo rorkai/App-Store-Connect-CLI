@@ -105,19 +105,9 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			wantErr: "--webhook-id is required",
 		},
 		{
-			name:    "deliveries missing created after",
+			name:    "deliveries missing date filter",
 			args:    []string{"webhooks", "deliveries", "--webhook-id", "wh-1"},
-			wantErr: "--created-after is required",
-		},
-		{
-			name:    "deliveries created before without created after",
-			args:    []string{"webhooks", "deliveries", "--webhook-id", "wh-1", "--created-before", "2026-02-01T00:00:00Z"},
-			wantErr: "--created-after is required",
-		},
-		{
-			name:    "deliveries more than one created after",
-			args:    []string{"webhooks", "deliveries", "--webhook-id", "wh-1", "--created-after", "2026-01-01T00:00:00Z,2026-01-02T00:00:00Z"},
-			wantErr: "--created-after accepts exactly one timestamp",
+			wantErr: "a creation-date filter is required",
 		},
 		{
 			name:    "deliveries redeliver missing delivery id",

@@ -9,8 +9,8 @@ This change stays within the existing public `asc webhooks` and deprecated
 asc webhooks deliveries --webhook-id "WEBHOOK_ID" [--created-after TIMESTAMP] [--created-before TIMESTAMP]
 ```
 
-`--created-after` is required unless `--next` is set, and `--created-before`
-may be added. Public webhook create and
+A first-page request needs at least one date flag (see `docs/API_NOTES.md`,
+observed 2026-12-13). Public webhook create and
 update continue to accept comma-separated `--events`, but only values from the
 documented `WebhookEventType` enum are accepted. The released marketplace
 `view` command and `GetMarketplaceWebhook` client method remain source
@@ -21,8 +21,11 @@ compatible, but resolve an exact ID locally from the supported collection GET.
 `GET /v1/webhooks/{id}/deliveries` has two independent optional array query
 parameters: `filter[createdDateGreaterThanOrEqualTo]` and
 `filter[createdDateLessThan]`. Its response is a webhook-delivery collection.
-The live API nevertheless requires exactly one
-`filter[createdDateGreaterThanOrEqualTo]` value; see `docs/API_NOTES.md`.
+The live API nevertheless refuses a request with no filter. On 2026-12-13 a
+recent `filter[createdDateGreaterThanOrEqualTo]` was seen to work; Apple's
+message says only one filter must be provided, and the combined and
+`filter[createdDateLessThan]`-only forms were not verified. See
+`docs/API_NOTES.md`.
 
 Webhook create and update payloads use the exact `WebhookEventType` enum from
 the create/update request schema. Invalid examples such as

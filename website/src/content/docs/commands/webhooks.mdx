@@ -177,7 +177,7 @@ asc webhooks deliveries --next "NEXT_URL"
 **Flags:**
 
 * `--webhook-id` - Webhook ID (required unless `--next` is set)
-* `--created-after` - Filter deliveries created after or equal to a timestamp (required unless `--next` is set; one timestamp)
+* `--created-after` - Filter deliveries created after or equal to a timestamp
 * `--created-before` - Filter deliveries created before a timestamp
 * `--limit` - Maximum results per page (1-200)
 * `--next` - Fetch next page using a links.next URL
@@ -185,7 +185,7 @@ asc webhooks deliveries --next "NEXT_URL"
 * `--output` - Output format: `json`, `table`, `markdown`
 * `--pretty` - Pretty-print JSON output
 
-App Store Connect rejects a delivery listing without exactly one `--created-after` timestamp. Add `--created-before` to request a bounded range. A `--next` URL already carries the filter.
+A listing needs `--created-after`, `--created-before` or `--next`. As observed on 2026-12-13, App Store Connect refuses a listing with no filter ("Filter is required and only one must be provided") and accepts `--created-after` with a recent timestamp. Its message says only one filter must be provided, so combining both dates may be refused. The combined and `--created-before`-only forms were not verified. A `--next` URL already carries the filter.
 
 ### webhooks deliveries links
 
