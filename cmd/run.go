@@ -74,6 +74,19 @@ func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
 	return strings.TrimSuffix(message, "parse error") + "use a duration with a unit, such as " + example + " or 15m"
 }
 
+var goFlagParseStdinFlagValue = &lazyregexp.Regexp{Expr: `^invalid boolean value "(?:[^"\\]|\\.)*" for --([^\s:]+-stdin): parse error$`}
+
+// withoutStdinFlagValue replaces the parse error for a value passed to a
+// stdin flag, because that value may be the secret the flag keeps out of the
+// command line.
+func withoutStdinFlagValue(message string) string {
+	match := goFlagParseStdinFlagValue.FindStringSubmatch(message)
+	if match == nil {
+		return message
+	}
+	return "--" + match[1] + " takes no value; pipe the input to stdin instead of passing it as an argument"
+}
+
 var (
 	emitTelemetry                 = telemetry.EmitWithContext
 	suppressKeychainInteractionFn = keychainprompt.Suppress
@@ -809,7 +822,7 @@ func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, fla
 				fmt.Fprintf(
 					stderr,
 					"Error: %s\nFor help:\n  %s --help\n",
-					shared.SanitizeTerminal(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet)),
+					shared.SanitizeTerminal(withoutStdinFlagValue(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet))),
 					commandName,
 				)
 			}
