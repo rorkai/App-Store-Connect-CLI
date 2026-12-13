@@ -643,7 +643,7 @@ func sanitizeCommandName(commandName string) string {
 
 func shouldSkipCommand(commandPath string) bool {
 	switch commandPath {
-	case "", "asc", "asc completion", "asc version", "asc telemetry", "asc telemetry status", "asc telemetry enable", "asc telemetry disable", "asc telemetry reset-id", "asc telemetry on", "asc telemetry off":
+	case "", "asc completion", "asc version", "asc telemetry", "asc telemetry status", "asc telemetry enable", "asc telemetry disable", "asc telemetry reset-id", "asc telemetry on", "asc telemetry off":
 		return true
 	default:
 		return false

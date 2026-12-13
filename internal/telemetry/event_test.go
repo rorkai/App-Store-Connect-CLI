@@ -799,12 +799,30 @@ func testBuildEventDoesNotWaitForInstallIDLock(t *testing.T) {
 }
 
 func TestBuildEventSkipsControlCommands(t *testing.T) {
-	for _, commandPath := range []string{"asc", "asc completion", "asc version", "asc telemetry", "asc telemetry status"} {
+	for _, commandPath := range []string{"asc completion", "asc version", "asc telemetry", "asc telemetry status"} {
 		t.Run(commandPath, func(t *testing.T) {
 			if _, ok := BuildEventWithContext(commandPath, "1.2.3", 0, 0, EventContext{InvocationShape: InvocationShapeLeaf}); ok {
 				t.Fatalf("expected %q to be skipped", commandPath)
 			}
 		})
+	}
+}
+
+func TestBuildEventKeepsRootUsageErrors(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	ev, ok := BuildEventWithContext("asc", "1.2.3", 0, 2, EventContext{
+		InvocationShape: InvocationShapeUnknownChild,
+		ErrorKind:       ErrorKindOther,
+		FailureStage:    FailureStageValidation,
+		OutcomeKind:     OutcomeUsageError,
+	})
+	if !ok {
+		t.Fatal("expected a root-level usage error to produce an event")
+	}
+	if ev.CommandPath != "asc" || ev.OutcomeKind != OutcomeUsageError {
+		t.Fatalf("event path=%q outcome=%q, want asc and %q", ev.CommandPath, ev.OutcomeKind, OutcomeUsageError)
 	}
 }
 
