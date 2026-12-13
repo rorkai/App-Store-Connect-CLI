@@ -1950,7 +1950,7 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 		{
 			name: "builds list group",
 			args: []string{"builds", "list", "--app", "123456789", "--group", "DO_NOT_PRINT"},
-			want: []string{"asc testflight groups builds list --group GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
+			want: []string{"asc testflight groups builds list --group-id GROUP_ID", "asc builds groups list --build-id BUILD_ID"},
 		},
 		{
 			name: "builds groups list paginate",
