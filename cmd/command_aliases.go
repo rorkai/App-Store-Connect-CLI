@@ -335,6 +335,9 @@ var groupFlagsLeaf = map[string]string{
 	"asc builds pre-release-version":        "view",
 	"asc testflight groups":                 "list",
 	"asc testflight groups builds":          "list",
+	"asc testflight groups testers":         "list",
+	"asc iap pricing price-points":          "list",
+	"asc xcode-cloud issues":                "list",
 	"asc review submissions":                "list",
 }
 

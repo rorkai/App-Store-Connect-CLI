@@ -605,6 +605,36 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 				"asc localizations update --app APP_ID --type app-info --locale LOCALE --subtitle SUBTITLE",
 			},
 		},
+		{
+			args:  []string{"certificates", "download"},
+			group: "asc certificates",
+			want:  []string{"asc certificates view --id CERT_ID", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
+		},
+		{
+			args:  []string{"encryption", "list"},
+			group: "asc encryption",
+			want:  []string{"asc encryption declarations list --app APP_ID"},
+		},
+		{
+			args:  []string{"pricing", "price-points", "list"},
+			group: "asc pricing price-points",
+			want:  []string{"asc pricing price-points --app APP_ID"},
+		},
+		{
+			args:  []string{"product-pages", "list"},
+			group: "asc product-pages",
+			want:  []string{"asc product-pages custom-pages list --app APP_ID", "asc product-pages experiments list --version-id VERSION_ID"},
+		},
+		{
+			args:  []string{"testflight", "review", "list"},
+			group: "asc testflight review",
+			want:  []string{"asc testflight review view --app APP_ID", "asc testflight review submissions list --build-id BUILD_ID"},
+		},
+		{
+			args:  []string{"xcode-cloud", "build-runs", "actions"},
+			group: "asc xcode-cloud build-runs",
+			want:  []string{"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
+		},
 	}
 
 	for _, test := range tests {
@@ -652,13 +682,17 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc builds test-notes",
 		"asc bundle-ids capabilities",
 		"asc bundle-ids profiles",
+		"asc certificates",
+		"asc encryption",
 		"asc iap",
 		"asc iap pricing availability",
 		"asc localizations",
 		"asc metadata",
 		"asc pricing",
 		"asc pricing availability",
+		"asc pricing price-points",
 		"asc pricing schedule",
+		"asc product-pages",
 		"asc profiles local",
 		"asc review",
 		"asc review details",
@@ -682,6 +716,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc web business",
 		"asc web push-keys",
 		"asc xcode-cloud",
+		"asc xcode-cloud build-runs",
 	}
 
 	if len(unknownChildSynonyms) != len(wantGroups) {
