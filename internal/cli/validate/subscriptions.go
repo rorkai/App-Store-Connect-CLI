@@ -90,7 +90,7 @@ func runValidateSubscriptions(ctx context.Context, d *shared.Deps, opts validate
 	}
 
 	if report.Summary.Blocking > 0 {
-		return shared.NewValidationReportedError(fmt.Errorf("validate subscriptions: found %d blocking issue(s)", report.Summary.Blocking))
+		return shared.WithDiagnostic(shared.NewValidationReportedError(fmt.Errorf("validate subscriptions: found %d blocking issue(s)", report.Summary.Blocking)), shared.DiagnosticStateNotReady, "")
 	}
 
 	return nil
