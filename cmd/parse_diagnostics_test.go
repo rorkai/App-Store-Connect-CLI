@@ -111,6 +111,44 @@ func TestRunDurationFlagParseFailureNamesExpectedForm(t *testing.T) {
 	}
 }
 
+func TestRunStdinFlagParseFailureDoesNotEchoItsValue(t *testing.T) {
+	tests := []struct {
+		args    []string
+		want    string
+		command string
+	}{
+		{
+			args:    []string{"web", "xcode-cloud", "env-vars", "set", "--product-id", "P", "--workflow-id", "W", "--name", "A", "--value-stdin", "S3CR3T"},
+			want:    "--value-stdin takes no value; pipe the input to stdin instead of passing it as an argument",
+			command: "asc web xcode-cloud env-vars set",
+		},
+		{
+			args:    []string{"cloudkit", "auth", "login", "--type", "management", "--token-stdin=S3CR3T"},
+			want:    "--token-stdin takes no value; pipe the input to stdin instead of passing it as an argument",
+			command: "asc cloudkit auth login",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.command, func(t *testing.T) {
+			resetReportFlags(t)
+			stdout, stderr := captureCommandOutput(t, func() {
+				if code := Run(test.args, "1.0.0"); code != ExitUsage {
+					t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+				}
+			})
+
+			if stdout != "" {
+				t.Fatalf("stdout = %q, want empty", stdout)
+			}
+			want := "Error: " + test.want + "\nFor help:\n  " + test.command + " --help\n"
+			if stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
 func TestRunRootFlagParseFailurePointsToRootHelp(t *testing.T) {
 	resetReportFlags(t)
 	stdout, stderr := captureCommandOutput(t, func() {

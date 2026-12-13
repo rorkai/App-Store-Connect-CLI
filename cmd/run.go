@@ -74,6 +74,19 @@ func withDurationFlagHint(message string, flagSet *flag.FlagSet) string {
 	return strings.TrimSuffix(message, "parse error") + "use a duration with a unit, such as " + example + " or 15m"
 }
 
+var goFlagParseStdinFlagValue = &lazyregexp.Regexp{Expr: `^invalid boolean value "(?:[^"\\]|\\.)*" for --([^\s:]+-stdin): parse error$`}
+
+// withoutStdinFlagValue replaces the parse error for a value passed to a
+// stdin flag, because that value may be the secret the flag keeps out of the
+// command line.
+func withoutStdinFlagValue(message string) string {
+	match := goFlagParseStdinFlagValue.FindStringSubmatch(message)
+	if match == nil {
+		return message
+	}
+	return "--" + match[1] + " takes no value; pipe the input to stdin instead of passing it as an argument"
+}
+
 var (
 	emitTelemetry                 = telemetry.EmitWithContext
 	suppressKeychainInteractionFn = keychainprompt.Suppress
@@ -809,7 +822,7 @@ func printParseFailure(stderr io.Writer, parseErr error, parseOutput string, fla
 				fmt.Fprintf(
 					stderr,
 					"Error: %s\nFor help:\n  %s --help\n",
-					shared.SanitizeTerminal(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet)),
+					shared.SanitizeTerminal(withoutStdinFlagValue(withDurationFlagHint(withDoubleDashFlagName(firstLine), flagSet))),
 					commandName,
 				)
 			}
@@ -1293,7 +1306,7 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 	case commandName == "asc xcode-cloud workflows view" && flagName == "include":
 		return "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	case commandName == "asc builds list" && (flagName == "group" || flagName == "group-id"):
-		return "List builds in a beta group with asc testflight groups builds list --group GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
+		return "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	case commandName == "asc builds groups list" && flagName == "paginate":
 		return "asc builds groups list already fetches all required pages; omit --paginate."
 	case commandName == "asc pricing availability view" && flagName == "include":
