@@ -131,11 +131,6 @@ func persistSessionBySelection(selection backendSelection, key string, sess pers
 	})
 }
 
-func readLastSessionFromKeychain() (persistedSession, bool, error) {
-	sess, _, ok, err := readLastSessionFromKeychainWithKey()
-	return sess, ok, err
-}
-
 func TestResolveBackendSelectionDefaultsToFileWithKeychainFallback(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
 	t.Setenv(webSessionCacheEnabledEnv, "1")
