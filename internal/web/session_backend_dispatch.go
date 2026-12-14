@@ -2,6 +2,8 @@ package web
 
 import (
 	"errors"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
 func persistSessionBySelectionLocked(selection backendSelection, key string, sess persistedSession, mergeKeychain func(stored persistedSession) persistedSession) error {
@@ -16,7 +18,7 @@ func persistSessionBySelectionLocked(selection backendSelection, key string, ses
 			if selection.fallbackFile && isKeyringUnavailable(err) {
 				return writeSessionToFile(key, sess)
 			}
-			return err
+			return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
 		}
 		if selection.fallbackFile {
 			// The keychain holds the session now, so no copy stays on disk.
