@@ -200,112 +200,75 @@ func TestPersistSessionDoesNotEraseOtherAccountsWhenKeychainStoreIsMalformed(t *
 	}
 }
 
-func TestPersistSessionDefaultBackendWritesFileWithoutKeychain(t *testing.T) {
-	kr := withArraySessionKeyring(t)
+func TestPersistSessionDefaultBackendWritesKeychainWithoutFile(t *testing.T) {
+	withArraySessionKeyring(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
 	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatalf("cookiejar.New error: %v", err)
-	}
-	targetURL, _ := url.Parse("https://appstoreconnect.apple.com/")
-	jar.SetCookies(targetURL, []*http.Cookie{
-		{Name: "myacinfo", Value: "file-token", Path: "/", Expires: time.Now().Add(24 * time.Hour)},
-	})
-
 	if err := PersistSession(&AuthSession{
-		Client:    &http.Client{Jar: jar},
-		UserEmail: "user@example.com",
+		Client:    &http.Client{Jar: webTestSessionJar(t, "keychain-token")},
+		UserEmail: webTestSessionEmail,
 	}); err != nil {
-		t.Fatalf("PersistSession error: %v", err)
+		t.Fatalf("PersistSession() error: %v", err)
 	}
 
-	keys, err := kr.Keys()
-	if err != nil {
-		t.Fatalf("keyring keys error: %v", err)
+	key := webSessionCacheKey(webTestSessionEmail)
+	if _, ok, err := readSessionFromKeychain(key); err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() = (%t, %v), want the saved session", ok, err)
 	}
-	if len(keys) != 0 {
-		t.Fatalf("expected default backend not to write keychain entries, got %#v", keys)
-	}
-
-	if _, ok, err := readSessionFromFile(webSessionCacheKey("user@example.com")); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected default backend to persist a file-backed session")
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want no session file", ok, err)
 	}
 }
 
-func TestTryResumeSessionDefaultBackendPrefersFileWithoutKeychain(t *testing.T) {
-	kr := withArraySessionKeyring(t)
-	withSessionInfoStub(t)
-	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionBackendEnv, "")
-	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
-
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatalf("cookiejar.New error: %v", err)
-	}
-	targetURL, _ := url.Parse("https://appstoreconnect.apple.com/")
-	jar.SetCookies(targetURL, []*http.Cookie{
-		{Name: "myacinfo", Value: "file-token", Path: "/", Expires: time.Now().Add(24 * time.Hour)},
-	})
-
-	if err := PersistSession(&AuthSession{
-		Client:    &http.Client{Jar: jar},
-		UserEmail: "user@example.com",
-	}); err != nil {
-		t.Fatalf("PersistSession error: %v", err)
-	}
-
-	kr.ResetCounts()
-	resumed, ok, err := TryResumeSession(context.Background(), "user@example.com")
-	if err != nil {
-		t.Fatalf("TryResumeSession error: %v", err)
-	}
-	if !ok || resumed == nil {
-		t.Fatal("expected resumed session")
-	}
-	if got := kr.GetCount(webSessionStoreItem); got != 0 {
-		t.Fatalf("expected file-backed resume to avoid keychain reads, got %d store gets", got)
-	}
-}
-
-func TestTryResumeSessionDefaultBackendFallsBackToKeychainAndPersistsFile(t *testing.T) {
+func TestTryResumeSessionDefaultBackendMovesSessionFileIntoKeychain(t *testing.T) {
 	withArraySessionKeyring(t)
 	withSessionInfoStub(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
 	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatalf("cookiejar.New error: %v", err)
-	}
-	targetURL, _ := url.Parse("https://appstoreconnect.apple.com/")
-	jar.SetCookies(targetURL, []*http.Cookie{
-		{Name: "myacinfo", Value: "keychain-token", Path: "/", Expires: time.Now().Add(24 * time.Hour)},
-	})
-
-	key := webSessionCacheKey("user@example.com")
-	if err := writeSessionToKeychain(key, serializeCookieJar(jar, "user@example.com")); err != nil {
-		t.Fatalf("writeSessionToKeychain error: %v", err)
+	key := webSessionCacheKey(webTestSessionEmail)
+	if err := writeSessionToFile(key, webTestPersistedSession(t, "file-token", time.Now().UTC())); err != nil {
+		t.Fatalf("writeSessionToFile() error: %v", err)
 	}
 
-	resumed, ok, err := TryResumeSession(context.Background(), "user@example.com")
-	if err != nil {
-		t.Fatalf("TryResumeSession error: %v", err)
-	}
-	if !ok || resumed == nil {
-		t.Fatal("expected resumed keychain-backed session")
+	resumed, ok, err := TryResumeSession(context.Background(), webTestSessionEmail)
+	if err != nil || !ok || resumed == nil {
+		t.Fatalf("TryResumeSession() = (%v, %t, %v), want the file session", resumed, ok, err)
 	}
 
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected keychain fallback resume to repersist into file cache")
+	stored, ok, err := readSessionFromKeychain(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() = (%t, %v), want the resumed session", ok, err)
+	}
+	if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "file-token" {
+		t.Fatalf("keychain cookie = %q, want file-token", got)
+	}
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the session file removed", ok, err)
+	}
+	if _, ok, err := readLastKeyFromFile(); err != nil || ok {
+		t.Fatalf("readLastKeyFromFile() = (%t, %v), want the last-session file removed", ok, err)
+	}
+}
+
+func TestPersistSessionDefaultBackendUsesFileWithoutKeyring(t *testing.T) {
+	withUnavailableSessionKeyring(t)
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+
+	session := &AuthSession{
+		Client:    &http.Client{Jar: webTestSessionJar(t, "file-token")},
+		UserEmail: webTestSessionEmail,
+	}
+	if err := PersistSession(session); err != nil {
+		t.Fatalf("PersistSession() error: %v", err)
+	}
+	if _, ok, err := readSessionFromFile(webSessionCacheKey(webTestSessionEmail)); err != nil || !ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the session saved to the file cache", ok, err)
 	}
 }
 
@@ -349,10 +312,8 @@ func TestTryResumeSessionDefaultBackendFallsBackToKeychainWhenFileSessionIsCorru
 		t.Fatal("expected resumed keychain-backed session")
 	}
 
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected corrupt-session fallback to repersist into file cache")
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the corrupt session file removed", ok, err)
 	}
 }
 
@@ -398,12 +359,6 @@ func TestTryResumeLastSessionDefaultBackendFallsBackToKeychainWhenLastFileSessio
 	}
 	if !ok || resumed == nil {
 		t.Fatal("expected resumed keychain-backed last session")
-	}
-
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected keychain fallback last-session resume to repersist into file cache")
 	}
 }
 
@@ -462,10 +417,8 @@ func TestTryResumeLastSessionDefaultBackendFallsBackToKeychainWhenLastFileSessio
 		t.Fatal("expected resumed keychain-backed last session")
 	}
 
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected corrupt last-session fallback to repersist into file cache")
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the corrupt session file removed", ok, err)
 	}
 }
 
@@ -507,12 +460,6 @@ func TestTryResumeLastSessionDefaultBackendFallsBackToKeychainWhenLastFileMarker
 	}
 	if !ok || resumed == nil {
 		t.Fatal("expected resumed keychain-backed last session")
-	}
-
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile error: %v", err)
-	} else if !ok {
-		t.Fatal("expected corrupt-marker keychain fallback to repersist into file cache")
 	}
 }
 
@@ -2923,12 +2870,8 @@ func TestTryResumeSessionFromSourceFallsBackToKeychainWhenFileSessionIsRejectedB
 		t.Fatalf("server validation sequence = %q, want %q", got, want)
 	}
 
-	stored, ok, err := readSessionFromFile(key)
-	if err != nil || !ok {
-		t.Fatalf("readSessionFromFile() = (%v, %t, %v), want refreshed file mirror", stored, ok, err)
-	}
-	if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "keychain-token" {
-		t.Fatalf("refreshed file cookie = %q, want keychain-token", got)
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the rejected session file removed", ok, err)
 	}
 }
 
@@ -3004,12 +2947,8 @@ func TestTryResumeSessionFromSourceFallsBackToKeychainWhenSelectedFileDisappears
 	if resumed.cachedSource != CachedSessionSourceKeychain {
 		t.Fatalf("cached source = %v, want keychain", resumed.cachedSource)
 	}
-	stored, ok, err := readSessionFromFile(key)
-	if err != nil || !ok {
-		t.Fatalf("readSessionFromFile() = (%v, %t, %v), want refreshed file mirror", stored, ok, err)
-	}
-	if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "keychain-token" {
-		t.Fatalf("refreshed file cookie = %q, want keychain-token", got)
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%t, %v), want the rejected session file removed", ok, err)
 	}
 }
 
@@ -3096,12 +3035,8 @@ func TestTryResumeLastSessionFallsBackToKeychainWhenFileSessionIsRejectedByServe
 			if got, want := strings.Join(requests, ","), "file-token,keychain-token"; got != want {
 				t.Fatalf("server validation sequence = %q, want %q", got, want)
 			}
-			stored, ok, err := readSessionFromFile(key)
-			if err != nil || !ok {
-				t.Fatalf("readSessionFromFile() = (%v, %t, %v), want refreshed file mirror", stored, ok, err)
-			}
-			if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "keychain-token" {
-				t.Fatalf("refreshed file cookie = %q, want keychain-token", got)
+			if _, ok, err := readSessionFromFile(key); err != nil || ok {
+				t.Fatalf("readSessionFromFile() = (%t, %v), want the rejected session file removed", ok, err)
 			}
 		})
 	}
@@ -3461,37 +3396,47 @@ func TestClearLastSessionMarkerDefaultBackendIgnoresUnavailableKeychainFallback(
 	}
 }
 
-func TestResumeCachedSessionWithoutPersistNeverOpensKeychain(t *testing.T) {
+func TestResumeCachedSessionWithoutPersistReadsKeychainWithPromptsOff(t *testing.T) {
+	kr := withArraySessionKeyring(t)
 	withSessionInfoStub(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionBackendEnv, "keychain")
+	t.Setenv(webSessionBackendEnv, "")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
 
-	opened := 0
-	previousOpen := sessionKeyringOpen
+	key := webSessionCacheKey(webTestSessionEmail)
+	if err := writeSessionToKeychain(key, webTestPersistedSession(t, "keychain-token", time.Now().UTC())); err != nil {
+		t.Fatalf("writeSessionToKeychain() error: %v", err)
+	}
+
+	promptsOff := false
+	previousSuppress := sessionKeychainPromptSuppress
+	sessionKeychainPromptSuppress = func() func() {
+		promptsOff = true
+		return func() { promptsOff = false }
+	}
+	t.Cleanup(func() { sessionKeychainPromptSuppress = previousSuppress })
 	sessionKeyringOpen = func() (keyring.Keyring, error) {
-		opened++
-		return nil, errors.New("keychain should not be opened")
-	}
-	t.Cleanup(func() { sessionKeyringOpen = previousOpen })
-
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatalf("cookiejar.New error: %v", err)
-	}
-	targetURL, _ := url.Parse("https://appstoreconnect.apple.com/")
-	jar.SetCookies(targetURL, []*http.Cookie{{Name: "myacinfo", Value: "file-token", Path: "/", Expires: time.Now().Add(24 * time.Hour)}})
-	key := webSessionCacheKey("user@example.com")
-	if err := writeSessionToFile(key, serializeCookieJar(jar, "user@example.com")); err != nil {
-		t.Fatalf("writeSessionToFile error: %v", err)
+		if !promptsOff {
+			t.Error("keychain opened while prompts were allowed")
+		}
+		return kr, nil
 	}
 
-	resumed, ok, err := ResumeCachedSessionWithoutPersist(context.Background(), "user@example.com", http.DefaultTransport)
-	if err != nil || !ok || resumed == nil {
-		t.Fatalf("resume = (%+v, %t, %v), want cached file session", resumed, ok, err)
-	}
-	if opened != 0 {
-		t.Fatalf("keychain opened %d times", opened)
+	for name, resume := range map[string]func() (*AuthSession, bool, error){
+		"apple id": func() (*AuthSession, bool, error) {
+			return ResumeCachedSessionWithoutPersist(context.Background(), webTestSessionEmail, http.DefaultTransport)
+		},
+		"last session": func() (*AuthSession, bool, error) {
+			return ResumeLastCachedSessionWithoutPersist(context.Background(), http.DefaultTransport)
+		},
+	} {
+		resumed, ok, err := resume()
+		if err != nil || !ok || resumed == nil {
+			t.Fatalf("%s: resume = (%+v, %t, %v), want the keychain session", name, resumed, ok, err)
+		}
+		if promptsOff {
+			t.Fatalf("%s: keychain prompts stayed off after the read", name)
+		}
 	}
 }
 
@@ -3888,7 +3833,7 @@ func TestDeleteSessionIfMatchesSerializesWithAConcurrentPersist(t *testing.T) {
 		t.Fatalf("concurrent PersistSession error: %v", err)
 	}
 
-	stored, ok, err := readSessionFromFile(webSessionCacheKey("user@example.com"))
+	stored, ok, err := readSessionFromKeychain(webSessionCacheKey("user@example.com"))
 	if err != nil || !ok {
 		t.Fatalf("expected the replacement persisted during the compare-and-delete window to survive, ok=%v error=%v", ok, err)
 	}
@@ -3902,7 +3847,7 @@ func TestDeleteSessionIfMatchesSerializesWithAConcurrentPersist(t *testing.T) {
 func TestDeleteSessionIfMatchesKeepsAFresherKeychainEntry(t *testing.T) {
 	withArraySessionKeyring(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionBackendEnv, "file")
 	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
 
 	if err := PersistSession(&AuthSession{
@@ -3911,6 +3856,7 @@ func TestDeleteSessionIfMatchesKeepsAFresherKeychainEntry(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PersistSession error: %v", err)
 	}
+	t.Setenv(webSessionBackendEnv, "")
 	loaded, ok, err := LoadCachedSession("user@example.com")
 	if err != nil || !ok {
 		t.Fatalf("LoadCachedSession ok=%v error=%v", ok, err)

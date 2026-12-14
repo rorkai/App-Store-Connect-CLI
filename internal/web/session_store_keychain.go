@@ -232,23 +232,6 @@ func writeSessionToKeychainUnlocked(key string, sess persistedSession, write key
 	return writeSessionStoreToKeyring(kr, store)
 }
 
-func keychainSessionEntryCollisionUnlocked(key string) error {
-	kr, err := openSessionKeyring()
-	if err != nil {
-		return err
-	}
-	store, ok, err := readSessionStoreFromKeyring(kr)
-	if err != nil {
-		return err
-	}
-	if ok {
-		if _, exists := store.Sessions[key]; exists {
-			return cachedSessionAlreadyExistsError(key)
-		}
-	}
-	return nil
-}
-
 func readSessionFromKeychain(key string) (persistedSession, bool, error) {
 	kr, err := openSessionKeyring()
 	if err != nil {

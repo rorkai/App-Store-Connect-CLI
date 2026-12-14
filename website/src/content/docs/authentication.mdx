@@ -227,8 +227,8 @@ Pass `--overwrite` to replace an existing destination file on export, or an
 existing cached session for that Apple Account on import. Isolate tests and
 automation with `ASC_WEB_SESSION_CACHE_DIR` and
 `ASC_WEB_SESSION_CACHE_BACKEND=file` so they cannot read or replace the
-operator's real session cache. An unset or `auto` backend still falls back to
-the keychain when the file cache is empty.
+operator's real session cache. An unset or `auto` backend saves sessions in the
+keychain when one is available, so it shares the operator's sessions.
 
 A runner that cannot answer prompts can create the session non-interactively
 instead: `ASC_WEB_PASSWORD` supplies the Apple Account password and

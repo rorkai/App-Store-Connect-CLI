@@ -17,6 +17,7 @@ import (
 
 	"github.com/99designs/keyring"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/keychainprompt"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/testguard"
 )
 
@@ -121,8 +122,9 @@ var (
 			},
 		})
 	}
-	sessionFileWrite   = writeSessionFileNoFollow
-	sessionInfoFetcher = getSessionInfo
+	sessionKeychainPromptSuppress = keychainprompt.Suppress
+	sessionFileWrite              = writeSessionFileNoFollow
+	sessionInfoFetcher            = getSessionInfo
 
 	// sessionCompareDeleteBarrier runs between the stamp comparison and the
 	// delete in DeleteSessionIfMatches. Tests set it to schedule a concurrent
@@ -174,16 +176,28 @@ func resolveBackendSelection() backendSelection {
 	case "file":
 		return backendSelection{backend: sessionBackendFile}
 	case "keychain":
-		// Allow explicit keychain mode to import sessions from the file cache
-		// so users can switch back after running on the default file-backed mode.
+		// Explicit keychain mode still reads the file cache, so sessions saved
+		// with the file backend keep working.
 		return backendSelection{backend: sessionBackendKeychain, fallbackFile: true}
-	case "", "auto":
-		// Default to file-backed web sessions so successful logins can be reused
-		// without recurring per-binary keychain approval prompts.
-		return backendSelection{backend: sessionBackendFile, fallbackKeychain: !auth.ShouldBypassKeychain()}
 	default:
+		// The default reads the file cache first so a session saved there is
+		// found; resolveWriteSelection decides where it is saved.
 		return backendSelection{backend: sessionBackendFile, fallbackKeychain: !auth.ShouldBypassKeychain()}
 	}
+}
+
+// resolveWriteSelection returns where a session is saved. The default backend
+// saves to the native credential store when one exists, leaving the file cache
+// as a place to read sessions from; saving removes the file copy.
+func resolveWriteSelection() backendSelection {
+	selection := resolveBackendSelection()
+	if selection.backend != sessionBackendFile || !selection.fallbackKeychain {
+		return selection
+	}
+	if _, err := openSessionKeyring(); isKeyringUnavailable(err) {
+		return backendSelection{backend: sessionBackendFile}
+	}
+	return backendSelection{backend: sessionBackendKeychain, fallbackFile: true}
 }
 
 func webSessionCacheDir() (string, error) {
@@ -386,15 +400,13 @@ func validateCachedSessionAccount(expected string, info *sessionInfo) error {
 	return nil
 }
 
-func readOnlyFileBackendSelection() backendSelection {
-	selection := resolveBackendSelection()
-	if selection.backend == sessionBackendOff {
-		return selection
-	}
-	// Deep validation is non-interactive. Read only file-backed caches so an
-	// automatic or explicitly selected Keychain backend cannot open a native
-	// authorization prompt.
-	return backendSelection{backend: sessionBackendFile}
+// readSessionWithoutPrompt runs a cache read with keychain prompts off. Deep
+// validation is non-interactive, so a keychain item that needs approval reads
+// as an error instead of opening a native authorization prompt.
+func readSessionWithoutPrompt[T any](read func() (T, bool, error)) (T, bool, error) {
+	restore := sessionKeychainPromptSuppress()
+	defer restore()
+	return read()
 }
 
 func loadSessionFromPersistedSession(sess persistedSession) (*AuthSession, bool, error) {
@@ -429,7 +441,7 @@ func PersistSession(session *AuthSession) error {
 		return nil
 	}
 
-	selection := resolveBackendSelection()
+	selection := resolveWriteSelection()
 	if selection.backend == sessionBackendOff {
 		return nil
 	}
@@ -550,13 +562,15 @@ func ResumeCachedSessionWithoutPersist(ctx context.Context, username string, tra
 		return nil, false, nil
 	}
 
-	selection := readOnlyFileBackendSelection()
+	selection := resolveBackendSelection()
 	if selection.backend == sessionBackendOff {
 		return nil, false, nil
 	}
 
-	key := webSessionCacheKey(username)
-	sess, _, ok, err := readSessionBySelection(selection, key)
+	sess, ok, err := readSessionWithoutPrompt(func() (persistedSession, bool, error) {
+		sess, _, ok, err := readSessionBySelection(selection, webSessionCacheKey(username))
+		return sess, ok, err
+	})
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -667,12 +681,15 @@ func ResumeLastCachedSessionWithoutPersist(ctx context.Context, transport http.R
 		ctx = context.Background()
 	}
 
-	selection := readOnlyFileBackendSelection()
+	selection := resolveBackendSelection()
 	if selection.backend == sessionBackendOff {
 		return nil, false, nil
 	}
 
-	sess, _, _, ok, err := readLastSessionBySelection(selection)
+	sess, ok, err := readSessionWithoutPrompt(func() (persistedSession, bool, error) {
+		sess, _, _, ok, err := readLastSessionBySelection(selection)
+		return sess, ok, err
+	})
 	if err != nil || !ok {
 		return nil, false, err
 	}
