@@ -20,6 +20,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleauth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/securitykey"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
@@ -1739,7 +1740,11 @@ func persistFreshResolvedSession(session *webcore.AuthSession) error {
 // webSessionCacheWriteError reports a session Apple issued that asc could not
 // save, so later web commands cannot reuse it.
 func webSessionCacheWriteError(stage string, err error) error {
-	err = fmt.Errorf("%s but failed to cache session: %w; make the web session cache writable (or point ASC_WEB_SESSION_CACHE_DIR at a writable directory), then re-run asc web auth login", stage, err)
+	if errors.Is(err, auth.ErrKeychainInteractionNotAllowed) || errors.Is(err, auth.ErrKeychainAccessDenied) {
+		err = fmt.Errorf("%s but failed to cache session: %w", stage, err)
+	} else {
+		err = fmt.Errorf("%s but failed to cache session: %w; make the web session cache writable (or point ASC_WEB_SESSION_CACHE_DIR at a writable directory), then re-run asc web auth login", stage, err)
+	}
 	return shared.WithDiagnostic(err, shared.DiagnosticDependencyFailed, "")
 }
 

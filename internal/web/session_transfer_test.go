@@ -724,7 +724,7 @@ func TestImportSessionBundleOverwritesMalformedKeychainStore(t *testing.T) {
 	}
 }
 
-func TestImportSessionBundleOverwriteRemovesDefaultKeychainFallback(t *testing.T) {
+func TestImportSessionBundleOverwriteDefaultBackendReplacesKeychainSession(t *testing.T) {
 	withArraySessionKeyring(t)
 	withSessionInfoStub(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
@@ -733,29 +733,33 @@ func TestImportSessionBundleOverwriteRemovesDefaultKeychainFallback(t *testing.T
 
 	bundle := validTestBundle(time.Now().Add(time.Hour))
 	key := webSessionCacheKey(bundle.AppleID)
-	if err := writeSessionToKeychain(key, persistedSession{
+	stale := persistedSession{
 		Version:   webSessionCacheVersion,
 		UpdatedAt: time.Now().UTC().Add(-time.Hour),
 		UserEmail: bundle.AppleID,
 		Cookies: map[string][]pCookie{
 			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-token", Path: "/"}},
 		},
-	}); err != nil {
+	}
+	if err := writeSessionToKeychain(key, stale); err != nil {
 		t.Fatalf("writeSessionToKeychain() error = %v", err)
+	}
+	if err := writeSessionToFile(key, stale); err != nil {
+		t.Fatalf("writeSessionToFile() error = %v", err)
 	}
 
 	if _, err := ImportSessionBundleWithOptions(bundle, true); err != nil {
 		t.Fatalf("ImportSessionBundleWithOptions() error = %v", err)
 	}
-	if _, ok, err := readSessionFromKeychain(key); err != nil {
-		t.Fatalf("readSessionFromKeychain() error = %v", err)
-	} else if ok {
-		t.Fatal("overwrite left the stale keychain fallback entry behind")
+	stored, ok, err := readSessionFromKeychain(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() = (%v, %v), want the imported session", ok, err)
 	}
-	if _, ok, err := readSessionFromFile(key); err != nil {
-		t.Fatalf("readSessionFromFile() error = %v", err)
-	} else if !ok {
-		t.Fatal("overwrite did not persist the imported file-backed session")
+	if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "token" {
+		t.Fatalf("keychain cookie = %q, want the imported token", got)
+	}
+	if _, ok, err := readSessionFromFile(key); err != nil || ok {
+		t.Fatalf("readSessionFromFile() = (%v, %v), want the stale session file removed", ok, err)
 	}
 }
 
@@ -878,44 +882,6 @@ func TestImportSessionBundleNoOverwriteDoesNotReplaceKeychainSession(t *testing.
 	}
 	if got := loaded.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "old-keychain-token" {
 		t.Fatalf("cached keychain cookie = %q, want old-keychain-token", got)
-	}
-}
-
-// The command-layer preflight can observe an empty file cache while another
-// process writes the same account to the keychain before import reaches its
-// final persistence boundary. The file backend's keychain fallback must treat
-// that writer as an occupied entry and preserve its last-session choice.
-func TestImportSessionBundleNoOverwritePreservesSessionWrittenDuringKeychainFallbackPreflight(t *testing.T) {
-	withArraySessionKeyring(t)
-	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
-	withStubbedSessionSharedLockRoot(t, t.TempDir())
-
-	key := webSessionCacheKey(webTestSessionEmail)
-	importer := backendSelection{backend: sessionBackendFile, fallbackKeychain: true}
-	writer := backendSelection{backend: sessionBackendKeychain}
-
-	if _, _, ok, err := readSessionBySelection(importer, key); err != nil || ok {
-		t.Fatalf("import preflight = (%v, %v), want an empty cache", ok, err)
-	}
-	if err := persistSessionBySelection(writer, key, webTestPersistedSession(t, "keychain-token", time.Now().UTC())); err != nil {
-		t.Fatalf("concurrent keychain writer error: %v", err)
-	}
-
-	err := persistImportedSessionBySelection(importer, key, webTestPersistedSession(t, "import-token", time.Now().UTC()), false)
-	if !errors.Is(err, os.ErrExist) {
-		t.Fatalf("no-overwrite import error = %v, want an atomic keychain-fallback conflict", err)
-	}
-	stored, ok, err := readSessionFromKeychain(key)
-	if err != nil || !ok {
-		t.Fatalf("readSessionFromKeychain() = (%v, %v), want the concurrent writer", ok, err)
-	}
-	if got := persistedMyacinfoCookieValue(stored, "https://appstoreconnect.apple.com/"); got != "keychain-token" {
-		t.Fatalf("keychain cookie = %q, want keychain-token", got)
-	}
-	last, ok, err := readLastSessionFromKeychain()
-	if err != nil || !ok || last.UserEmail != webTestSessionEmail {
-		t.Fatalf("readLastSessionFromKeychain() = (%+v, %v, %v), want the concurrent writer's marker", last, ok, err)
 	}
 }
 
@@ -1189,252 +1155,5 @@ func TestImportSessionBundleKeychainOverwriteDoesNotFallbackAfterCapture(t *test
 	}
 	if got := stored.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "old-token" {
 		t.Fatalf("file cookie = %q, want old-token", got)
-	}
-}
-
-func TestImportSessionBundleRestoresKeychainMirrorAfterFilePersistenceFails(t *testing.T) {
-	testKeyring := withArraySessionKeyring(t)
-	withSessionInfoStub(t)
-	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionBackendEnv, "")
-	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
-
-	bundle := validTestBundle(time.Now().Add(time.Hour))
-	key := webSessionCacheKey(bundle.AppleID)
-	if err := writeSessionToFile(key, persistedSession{
-		Version:   webSessionCacheVersion,
-		UpdatedAt: time.Now().UTC().Add(-time.Hour),
-		UserEmail: bundle.AppleID,
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-file-token", Path: "/"}},
-		},
-	}); err != nil {
-		t.Fatalf("writeSessionToFile() error = %v", err)
-	}
-	lastPath, err := webSessionLastFilePath()
-	if err != nil {
-		t.Fatalf("webSessionLastFilePath() error = %v", err)
-	}
-	lastRaw := []byte(`{"key":"` + key + `","version":1}` + "\n")
-	if err := os.WriteFile(lastPath, lastRaw, 0o640); err != nil {
-		t.Fatalf("write last-session pointer: %v", err)
-	}
-	sessionPath, err := webSessionFilePath(key)
-	if err != nil {
-		t.Fatalf("webSessionFilePath() error = %v", err)
-	}
-	previousSessionRaw, err := os.ReadFile(sessionPath)
-	if err != nil {
-		t.Fatalf("read previous session cache: %v", err)
-	}
-
-	keychainSession := persistedSession{
-		Version:   webSessionCacheVersion,
-		UpdatedAt: time.Now().UTC().Add(-time.Hour),
-		UserEmail: bundle.AppleID,
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-keychain-token", Path: "/"}},
-		},
-	}
-	if err := writeSessionToKeychain(key, keychainSession); err != nil {
-		t.Fatalf("writeSessionToKeychain() error = %v", err)
-	}
-	otherKey := webSessionCacheKey("other@example.com")
-	if err := writeSessionToKeychain(otherKey, persistedSession{
-		Version:   webSessionCacheVersion,
-		UpdatedAt: time.Now().UTC().Add(-2 * time.Hour),
-		UserEmail: "other@example.com",
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "other-token", Path: "/"}},
-		},
-	}); err != nil {
-		t.Fatalf("writeSessionToKeychain(other) error = %v", err)
-	}
-	keychainItem, err := testKeyring.Get(webSessionStoreItem)
-	if err != nil {
-		t.Fatalf("read previous keychain store: %v", err)
-	}
-	previousKeychainRaw := append([]byte(nil), keychainItem.Data...)
-
-	previousWrite := sessionFileWrite
-	sessionFileWrite = func(path string, file *os.File, data []byte, perm os.FileMode) error {
-		if strings.HasSuffix(path, ".tmp") && strings.Contains(filepath.Base(path), "session-") {
-			return errors.New("file replacement refused")
-		}
-		return previousWrite(path, file, data, perm)
-	}
-	t.Cleanup(func() { sessionFileWrite = previousWrite })
-
-	if _, err := ImportSessionBundleWithOptions(bundle, true); err == nil {
-		t.Fatal("ImportSessionBundleWithOptions() error = nil, want the file persistence failure")
-	}
-
-	gotSessionRaw, err := os.ReadFile(sessionPath)
-	if err != nil {
-		t.Fatalf("read restored session cache: %v", err)
-	}
-	if string(gotSessionRaw) != string(previousSessionRaw) {
-		t.Fatalf("restored session cache changed: got %q, want %q", gotSessionRaw, previousSessionRaw)
-	}
-	gotLastRaw, err := os.ReadFile(lastPath)
-	if err != nil {
-		t.Fatalf("read restored last-session pointer: %v", err)
-	}
-	if string(gotLastRaw) != string(lastRaw) {
-		t.Fatalf("restored last-session pointer changed: got %q, want %q", gotLastRaw, lastRaw)
-	}
-	restored, ok, err := readSessionFromKeychain(key)
-	if err != nil || !ok {
-		t.Fatalf("readSessionFromKeychain() = (%v, %v), want the restored mirror", ok, err)
-	}
-	if got := restored.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "old-keychain-token" {
-		t.Fatalf("restored keychain cookie = %q, want old-keychain-token", got)
-	}
-	other, ok, err := readSessionFromKeychain(otherKey)
-	if err != nil || !ok {
-		t.Fatalf("readSessionFromKeychain(other) = (%v, %v), want unrelated state preserved", ok, err)
-	}
-	if got := other.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "other-token" {
-		t.Fatalf("restored unrelated keychain cookie = %q, want other-token", got)
-	}
-	gotKeychainItem, err := testKeyring.Get(webSessionStoreItem)
-	if err != nil {
-		t.Fatalf("read restored keychain store: %v", err)
-	}
-	if string(gotKeychainItem.Data) != string(previousKeychainRaw) {
-		t.Fatalf("restored keychain store changed: got %q, want %q", gotKeychainItem.Data, previousKeychainRaw)
-	}
-}
-
-func TestImportSessionBundleRestoresPriorStateWhenLastPointerWriteFailsAfterSessionRename(t *testing.T) {
-	testKeyring := withArraySessionKeyring(t)
-	withSessionInfoStub(t)
-	t.Setenv(webSessionCacheEnabledEnv, "1")
-	t.Setenv(webSessionBackendEnv, "")
-	cacheDir := filepath.Join(t.TempDir(), "web-cache")
-	t.Setenv(webSessionCacheDirEnv, cacheDir)
-
-	bundle := validTestBundle(time.Now().Add(time.Hour))
-	key := webSessionCacheKey(bundle.AppleID)
-	old := persistedSession{
-		Version:    webSessionCacheVersion,
-		UpdatedAt:  time.Now().UTC().Add(-time.Hour),
-		Generation: "prior-generation",
-		UserEmail:  bundle.AppleID,
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-file-token", Path: "/"}},
-		},
-	}
-	if err := writeSessionToFile(key, old); err != nil {
-		t.Fatalf("writeSessionToFile() error = %v", err)
-	}
-
-	// Make the previous last-session pointer deliberately select another
-	// account. The rollback must restore its bytes, rather than merely point
-	// back at the account being replaced.
-	otherKey := webSessionCacheKey("other@example.com")
-	if err := writeSessionToFile(otherKey, persistedSession{
-		Version:   webSessionCacheVersion,
-		UpdatedAt: time.Now().UTC().Add(-2 * time.Hour),
-		UserEmail: "other@example.com",
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "other-file-token", Path: "/"}},
-		},
-	}); err != nil {
-		t.Fatalf("writeSessionToFile(other) error = %v", err)
-	}
-
-	// Keep a keychain mirror for the selected account and an unrelated account;
-	// the raw aggregate proves that rollback restored both entries and its
-	// previous last-session choice after the file rename already happened.
-	if err := writeSessionToKeychain(key, persistedSession{
-		Version:    webSessionCacheVersion,
-		UpdatedAt:  old.UpdatedAt,
-		Generation: old.Generation,
-		UserEmail:  old.UserEmail,
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-keychain-token", Path: "/"}},
-		},
-	}); err != nil {
-		t.Fatalf("writeSessionToKeychain() error = %v", err)
-	}
-	if err := writeSessionToKeychain(otherKey, persistedSession{
-		Version:   webSessionCacheVersion,
-		UpdatedAt: time.Now().UTC().Add(-2 * time.Hour),
-		UserEmail: "other@example.com",
-		Cookies: map[string][]pCookie{
-			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "other-keychain-token", Path: "/"}},
-		},
-	}); err != nil {
-		t.Fatalf("writeSessionToKeychain(other) error = %v", err)
-	}
-
-	sessionPath, err := webSessionFilePath(key)
-	if err != nil {
-		t.Fatalf("webSessionFilePath() error = %v", err)
-	}
-	priorSessionRaw, err := os.ReadFile(sessionPath)
-	if err != nil {
-		t.Fatalf("read prior session cache: %v", err)
-	}
-	lastPath, err := webSessionLastFilePath()
-	if err != nil {
-		t.Fatalf("webSessionLastFilePath() error = %v", err)
-	}
-	priorLastRaw, err := os.ReadFile(lastPath)
-	if err != nil {
-		t.Fatalf("read prior last-session pointer: %v", err)
-	}
-	priorStore, err := testKeyring.Get(webSessionStoreItem)
-	if err != nil {
-		t.Fatalf("read prior keychain store: %v", err)
-	}
-	priorStoreRaw := append([]byte(nil), priorStore.Data...)
-
-	previousWrite := sessionFileWrite
-	sessionWriteSucceeded := false
-	sessionFileWrite = func(path string, file *os.File, data []byte, perm os.FileMode) error {
-		base := filepath.Base(path)
-		if strings.Contains(base, "last.json-") {
-			if !sessionWriteSucceeded {
-				return errors.New("injected before session rename")
-			}
-			return errors.New("injected last-session pointer write failure")
-		}
-		err := previousWrite(path, file, data, perm)
-		if err == nil && strings.Contains(base, "session-"+key+".json-") {
-			sessionWriteSucceeded = true
-		}
-		return err
-	}
-	t.Cleanup(func() { sessionFileWrite = previousWrite })
-
-	if _, err := ImportSessionBundleWithOptions(bundle, true); err == nil {
-		t.Fatal("ImportSessionBundleWithOptions() error = nil, want the injected last-pointer failure")
-	}
-	if !sessionWriteSucceeded {
-		t.Fatal("fault injection did not reach the last-pointer write after the session temp write")
-	}
-
-	gotSessionRaw, err := os.ReadFile(sessionPath)
-	if err != nil {
-		t.Fatalf("read restored session cache: %v", err)
-	}
-	if string(gotSessionRaw) != string(priorSessionRaw) {
-		t.Fatalf("restored session cache changed: got %q, want %q", gotSessionRaw, priorSessionRaw)
-	}
-	gotLastRaw, err := os.ReadFile(lastPath)
-	if err != nil {
-		t.Fatalf("read restored last-session pointer: %v", err)
-	}
-	if string(gotLastRaw) != string(priorLastRaw) {
-		t.Fatalf("restored last-session pointer changed: got %q, want %q", gotLastRaw, priorLastRaw)
-	}
-	gotStore, err := testKeyring.Get(webSessionStoreItem)
-	if err != nil {
-		t.Fatalf("read restored keychain store: %v", err)
-	}
-	if string(gotStore.Data) != string(priorStoreRaw) {
-		t.Fatalf("restored keychain store changed: got %q, want %q", gotStore.Data, priorStoreRaw)
 	}
 }

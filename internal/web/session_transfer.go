@@ -580,7 +580,7 @@ func ImportSessionBundleWithOptions(bundle *SessionBundle, overwrite bool) (Sess
 		return SessionImportSummary{}, err
 	}
 
-	selection := resolveBackendSelection()
+	selection := resolveWriteSelection()
 	if selection.backend == sessionBackendOff {
 		return SessionImportSummary{}, ErrSessionCacheDisabled
 	}

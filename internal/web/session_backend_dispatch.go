@@ -2,7 +2,8 @@ package web
 
 import (
 	"errors"
-	"fmt"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
 func persistSessionBySelectionLocked(selection backendSelection, key string, sess persistedSession, mergeKeychain func(stored persistedSession) persistedSession) error {
@@ -17,7 +18,11 @@ func persistSessionBySelectionLocked(selection backendSelection, key string, ses
 			if selection.fallbackFile && isKeyringUnavailable(err) {
 				return writeSessionToFile(key, sess)
 			}
-			return err
+			return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+		}
+		if selection.fallbackFile {
+			// The keychain holds the session now, so no copy stays on disk.
+			return deleteMirroredSessionFromFile(key)
 		}
 		return nil
 	case sessionBackendFile:
@@ -41,7 +46,7 @@ func captureImportedSessionState(selection backendSelection, key string) (import
 		}
 		state.file = &fileState
 	}
-	if selection.backend == sessionBackendKeychain || selection.fallbackKeychain {
+	if selection.backend == sessionBackendKeychain {
 		keychainState, err := captureKeychainSessionState(key)
 		if err != nil {
 			return importedSessionState{}, err
@@ -74,7 +79,7 @@ func persistImportedSessionBySelection(selection backendSelection, key string, s
 		// Any selection that can inspect or mutate the aggregate keychain must
 		// hold the fail-closed shared lock. This also serializes a keychain
 		// collision check with the file O_EXCL create in fallback mode.
-		if selection.backend == sessionBackendKeychain || selection.fallbackKeychain {
+		if selection.backend == sessionBackendKeychain {
 			return withSessionStoreLock(func() error {
 				return persistImportedSessionBySelectionLocked(selection, key, sess, overwrite)
 			})
@@ -121,23 +126,12 @@ func persistImportedSessionBySelectionLocked(selection backendSelection, key str
 
 	case sessionBackendFile:
 		if !overwrite {
-			if selection.fallbackKeychain {
-				err := keychainSessionEntryCollisionUnlocked(key)
-				if !isKeyringUnavailable(err) && err != nil {
-					return fmt.Errorf("failed to inspect keychain session: %w", err)
-				}
-			}
 			return writeSessionToFileIfAbsent(key, sess)
 		}
 
 		state, err := captureImportedSessionState(selection, key)
 		if err != nil {
 			return err
-		}
-		if selection.fallbackKeychain {
-			if err := deleteSessionFromKeychainUnlocked(key, true); err != nil && !isKeyringUnavailable(err) {
-				return errors.Join(err, state.restore())
-			}
 		}
 		if err := writeSessionToFile(key, sess); err != nil {
 			return errors.Join(err, state.restore())

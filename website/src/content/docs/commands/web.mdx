@@ -413,8 +413,8 @@ live. A successful local import is therefore not proof that the copied session
 belongs to the named account or remains accepted by Apple.
 
 Isolate tests and automation with `ASC_WEB_SESSION_CACHE_DIR` and
-`ASC_WEB_SESSION_CACHE_BACKEND=file`. An unset or `auto` backend still falls
-back to the keychain when the file cache has no usable account identity.
+`ASC_WEB_SESSION_CACHE_BACKEND=file`. An unset or `auto` backend saves sessions
+in the keychain when one is available, so it shares the operator's sessions.
 
 ### Environment sessions without persistence
 

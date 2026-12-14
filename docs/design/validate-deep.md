@@ -11,7 +11,7 @@ asc validate --app "APP_ID" --version-id "VERSION_ID" --deep --apple-id "user@ex
 ```
 
 Default `asc validate` remains public-API-only. `--deep` first builds that same
-report and verifies first-of-type IAP attachment through the public API, then uses an existing file-backed Apple web session to replace web-only
+report and verifies first-of-type IAP attachment through the public API, then uses an existing cached Apple web session to replace web-only
 uncertainty with live evidence. It never starts an interactive login or opens
 Keychain. When no usable cached session exists, the report remains available
 but contains a warning-severity deep-validation finding. It includes an exact

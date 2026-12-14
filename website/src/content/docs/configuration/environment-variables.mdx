@@ -280,16 +280,20 @@ They do not replace `ASC_KEY_ID`, `ASC_ISSUER_ID`, or the other API credentials.
 <ParamField path="ASC_WEB_SESSION_CACHE_BACKEND" type="string">
   Session cache backend: `file`, `keychain`, `auto`, or `off`
 
-  Unset, `auto`, and unrecognized values select the file cache with a keychain
-  fallback when the file cache has no usable account identity. `file` restricts
-  caching to the cache directory, `keychain` uses the keychain but still reads
-  the file cache as a fallback, and `off`, `none`, or `disabled` disables
-  caching. A cache disabled through `ASC_WEB_SESSION_CACHE` wins over this
+  Unset, `auto`, and unrecognized values save sessions in the native credential
+  store (macOS Keychain, Windows Credential Manager, or a Linux secret service)
+  and remove any copy in the cache directory. Without a credential store, or
+  with `ASC_BYPASS_KEYCHAIN` set, they save to the cache directory instead.
+  Sessions already in the cache directory are still read, and move to the
+  credential store the next time they are saved. `file` restricts caching to
+  the cache directory, `keychain` uses the keychain but still reads the file
+  cache as a fallback, and `off`, `none`, or `disabled` disables caching. A cache disabled through `ASC_WEB_SESSION_CACHE` wins over this
   value.
 </ParamField>
 
 <ParamField path="ASC_WEB_SESSION_CACHE_DIR" type="string">
-  Directory for the file-backed `asc web` session cache
+  Directory for the file-backed `asc web` session cache, used when no native
+  credential store is available or `ASC_WEB_SESSION_CACHE_BACKEND=file` is set
 
   Default: `~/.asc/web`. Set it with `ASC_WEB_SESSION_CACHE_BACKEND=file` to
   keep tests and automation away from the operator's real session cache. The

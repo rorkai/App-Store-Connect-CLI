@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcli "github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/web"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
@@ -81,6 +82,14 @@ func TestRunWebAuthLoginSignInFailuresAreClassified(t *testing.T) {
 			wantExit:      ExitError,
 			wantStderr:    "failed to cache session: disk full; make the web session cache writable",
 			wantOutcome:   telemetry.OutcomeInternalError,
+			wantDiagnosis: shared.DiagnosticDependencyFailed,
+		},
+		{
+			name:          "session keychain needs approval",
+			persistErr:    auth.WrapKeychainAccessError(auth.ErrKeychainInteractionNotAllowed, "asc web auth login", "ASC_BYPASS_KEYCHAIN"),
+			wantExit:      ExitAuth,
+			wantStderr:    "failed to cache session: keychain interaction not allowed; run `asc web auth login` once in Terminal and choose \"Always Allow\", or set ASC_BYPASS_KEYCHAIN=1 to bypass the keychain\n",
+			wantOutcome:   telemetry.OutcomeAuthError,
 			wantDiagnosis: shared.DiagnosticDependencyFailed,
 		},
 	}
