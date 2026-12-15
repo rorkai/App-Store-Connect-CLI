@@ -526,7 +526,24 @@ func PersistSession(session *AuthSession) error {
 			switch mergeSource {
 			case CachedSessionSourceFile:
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
-					serialized = mergeNewer(current)
+					if selection.backend == sessionBackendKeychain {
+						if current.Generation != session.cachedGeneration && crossBackendCandidatePreservesUsability(serialized, current) {
+							candidate := clonePersistedSession(serialized)
+							keepUntouchedPersistedCookies(&candidate, current, updates)
+							if crossBackendCandidatePreservesUsability(serialized, candidate) {
+								serialized = candidate
+								merged = true
+								if current.UpdatedAt.After(freshestUpdatedAt) {
+									freshestUpdatedAt = current.UpdatedAt
+								}
+								if !serialized.UpdatedAt.After(current.UpdatedAt) {
+									serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
+								}
+							}
+						}
+					} else {
+						serialized = mergeNewer(current)
+					}
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
 					_ = tryMergeCrossBackend(current)
@@ -781,10 +798,31 @@ func eligibleCrossBackendSession(current persistedSession, session *AuthSession,
 	return true
 }
 
+func persistedSessionHasOlympusCookie(sess persistedSession, name string) bool {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return false
+	}
+	hydrateCookieJar(jar, sess)
+	targetURL, err := url.Parse(olympusSessionURL)
+	if err != nil {
+		return false
+	}
+	for _, cookie := range jar.Cookies(targetURL) {
+		if cookie.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func crossBackendCandidatePreservesUsability(base, candidate persistedSession) bool {
 	wantOlympus := len(hydratableSessions([]persistedSession{base})) > 0
 	wantCloudKit := persistedSessionHasCloudKitCookie(base)
 	if wantOlympus && len(hydratableSessions([]persistedSession{candidate})) == 0 {
+		return false
+	}
+	if persistedSessionHasOlympusCookie(base, "myacinfo") && !persistedSessionHasOlympusCookie(candidate, "myacinfo") {
 		return false
 	}
 	if wantCloudKit && !persistedSessionHasCloudKitCookie(candidate) {
