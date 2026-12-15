@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -618,5 +620,34 @@ func TestRunTelemetryClassificationWebFailures(t *testing.T) {
 			t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 		}
 		assertOutcome(t, *gotExit, *gotContext, ExitError, telemetry.OutcomeExpectedNegative, shared.DiagnosticInvalidInput, "--contract-config-id")
+	})
+}
+
+func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
+	base := telemetry.EventContext{OutcomeKind: telemetry.OutcomeInternalError}
+
+	t.Run("joined retryable transport error beats secondary ENOTDIR", func(t *testing.T) {
+		joined := errors.Join(
+			&asc.RetryableError{Err: errors.New("unexpected EOF")},
+			&os.PathError{Op: "mkdir", Path: "/tmp/file", Err: syscall.ENOTDIR},
+		)
+		got := enrichRuntimeFailureContext(base, joined)
+		if got.OutcomeKind != telemetry.OutcomeTransportError || got.FailureStage != telemetry.FailureStageRequest {
+			t.Fatalf("got = %+v, want transport_error/request", got)
+		}
+	})
+
+	t.Run("malformed path EISDIR classifies as invalid_input", func(t *testing.T) {
+		got := enrichRuntimeFailureContext(base, &os.PathError{Op: "read", Path: ".", Err: syscall.EISDIR})
+		if got.OutcomeKind != telemetry.OutcomeExpectedNegative || got.DiagnosticCode != string(shared.DiagnosticInvalidInput) {
+			t.Fatalf("got = %+v, want expected_negative/invalid_input", got)
+		}
+	})
+
+	t.Run("storage EIO remains internal execution failure", func(t *testing.T) {
+		got := enrichRuntimeFailureContext(base, &os.PathError{Op: "read", Path: "/tmp/img.png", Err: syscall.EIO})
+		if got.OutcomeKind != telemetry.OutcomeInternalError {
+			t.Fatalf("got = %+v, want internal_error preserved for EIO", got)
+		}
 	})
 }

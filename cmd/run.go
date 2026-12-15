@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"os/exec"
 	"slices"
@@ -547,50 +546,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		event.OutcomeKind = telemetry.OutcomeTransportError
 		return event
 	}
-	if errors.Is(err, syscall.EPIPE) {
-		event.OutcomeKind = telemetry.OutcomeCancelled
-		return event
-	}
-	if errors.Is(err, exec.ErrNotFound) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(shared.DiagnosticDependencyFailed)
-		}
-		return event
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(shared.DiagnosticFileNotFound)
-		}
-		return event
-	}
-	if errors.Is(err, fs.ErrPermission) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(shared.DiagnosticFilePermissionDenied)
-		}
-		return event
-	}
-	if code, ok := shared.LocalFileDiagnostic(err, ""); ok {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(code)
-		}
-		return event
-	}
-	if errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(shared.DiagnosticInvalidInput)
-		}
-		return event
-	}
 	if event.HTTPStatus == 0 {
 		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
 			event.FailureStage = telemetry.FailureStageRequest
@@ -619,6 +574,34 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 				return event
 			}
 		}
+	}
+	if errors.Is(err, syscall.EPIPE) {
+		event.OutcomeKind = telemetry.OutcomeCancelled
+		return event
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticDependencyFailed)
+		}
+		return event
+	}
+	if code, ok := shared.LocalFileDiagnostic(err, ""); ok {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(code)
+		}
+		return event
+	}
+	if errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticInvalidInput)
+		}
+		return event
 	}
 	return event
 }
