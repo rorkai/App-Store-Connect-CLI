@@ -48,7 +48,7 @@ func TestDefaultWebSessionSaveFallsBackToFileOnKeychainInteractionError(t *testi
 	t.Run("default mode falls back to file cache", func(t *testing.T) {
 		t.Setenv(webSessionBackendEnv, "")
 		sessCopy := sess
-		source, err := persistSessionBySelectionLocked(resolveWriteSelection(), webSessionCacheKey("ci@example.com"), &sessCopy, nil, nil)
+		source, err := persistSessionBySelectionLocked(resolveWriteSelection(), webSessionCacheKey("ci@example.com"), &sessCopy, nil)
 		if err != nil {
 			t.Fatalf("default-mode save failed on -25308: %v", err)
 		}
@@ -64,7 +64,7 @@ func TestDefaultWebSessionSaveFallsBackToFileOnKeychainInteractionError(t *testi
 	t.Run("explicit keychain mode still fails with access error", func(t *testing.T) {
 		t.Setenv(webSessionBackendEnv, "keychain")
 		sessCopy := sess
-		_, err := persistSessionBySelectionLocked(resolveWriteSelection(), webSessionCacheKey("ci@example.com"), &sessCopy, nil, nil)
+		_, err := persistSessionBySelectionLocked(resolveWriteSelection(), webSessionCacheKey("ci@example.com"), &sessCopy, nil)
 		if !errors.Is(err, auth.ErrKeychainInteractionNotAllowed) {
 			t.Fatalf("explicit keychain err = %v, want ErrKeychainInteractionNotAllowed", err)
 		}
@@ -97,7 +97,7 @@ func TestDefaultWebSessionSaveDoesNotFallbackOnExplicitUserDenial(t *testing.T) 
 		},
 	}
 
-	_, err := persistSessionBySelectionLocked(resolveWriteSelection(), key, &sess, nil, nil)
+	_, err := persistSessionBySelectionLocked(resolveWriteSelection(), key, &sess, nil)
 	if !errors.Is(err, auth.ErrKeychainAccessDenied) {
 		t.Fatalf("explicit denial err = %v, want ErrKeychainAccessDenied", err)
 	}
@@ -215,7 +215,7 @@ func TestDefaultWebSessionKeychainSaveClearsStaleFileLastPointer(t *testing.T) {
 			"https://appstoreconnect.apple.com": {{Name: "myacinfo", Value: "cookie-b"}},
 		},
 	}
-	if _, err := persistSessionBySelectionLocked(resolveWriteSelection(), keyB, &sessB, nil, nil); err != nil {
+	if _, err := persistSessionBySelectionLocked(resolveWriteSelection(), keyB, &sessB, nil); err != nil {
 		t.Fatalf("default-mode keychain save(B) error: %v", err)
 	}
 
@@ -257,7 +257,7 @@ func TestExplicitKeychainSavePreservesFileLastPointer(t *testing.T) {
 			"https://appstoreconnect.apple.com": {{Name: "myacinfo", Value: "cookie-b"}},
 		},
 	}
-	if _, err := persistSessionBySelectionLocked(resolveWriteSelection(), keyB, &sessExplicit, nil, nil); err != nil {
+	if _, err := persistSessionBySelectionLocked(resolveWriteSelection(), keyB, &sessExplicit, nil); err != nil {
 		t.Fatalf("explicit keychain save(B) error: %v", err)
 	}
 
@@ -740,5 +740,144 @@ func TestNewerFileBeatsOlderKeychainDuringMigration(t *testing.T) {
 	}
 	if cookies["myacinfo"] != "freshest-file-t2" {
 		t.Fatalf("expected freshest T2 file cookie to beat older T1 keychain cookie, got %+v", cookies)
+	}
+}
+
+func TestPostMigrationKeychainSavePreservesNewerFileRefresh(t *testing.T) {
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, dir)
+	withArraySessionKeyring(t)
+
+	email := "post-migrate-file@example.com"
+	key := webSessionCacheKey(email)
+	now := time.Now().UTC()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, _ := url.Parse("https://appstoreconnect.apple.com/")
+	jar.SetCookies(origin, []*http.Cookie{{Name: "myacinfo", Value: "initial-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}})
+	tracked := newSessionCookieTrackingJarWithCached(jar, &persistedSession{
+		Version:    webSessionCacheVersion,
+		Generation: "gen-t0",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "initial-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	})
+
+	authSess := &AuthSession{
+		Client:           &http.Client{Jar: tracked},
+		UserEmail:        email,
+		cachedSource:     CachedSessionSourceFile,
+		cachedGeneration: "gen-t0",
+		cachedUpdatedAt:  now.Add(-time.Minute),
+	}
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("initial migration PersistSession() error = %v", err)
+	}
+
+	// Another process writes a newer file session after migration.
+	if err := writeSessionToFile(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  time.Now().UTC().Add(time.Minute),
+		Generation: "gen-file-newer",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "peer-file-rotated", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToFile() error: %v", err)
+	}
+
+	tracked.SetCookies(origin, []*http.Cookie{{Name: "dqsid", Value: "local-dqsid", Path: "/", Expires: now.Add(24 * time.Hour)}})
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("second PersistSession() error = %v", err)
+	}
+
+	loaded, ok, err := readSessionFromKeychain(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() ok=%t err=%v", ok, err)
+	}
+	cookies := map[string]string{}
+	for _, c := range loaded.Cookies["https://appstoreconnect.apple.com/"] {
+		cookies[c.Name] = c.Value
+	}
+	if cookies["myacinfo"] != "peer-file-rotated" || cookies["dqsid"] != "local-dqsid" {
+		t.Fatalf("expected post-migration keychain save to preserve newer file refresh, got %+v", cookies)
+	}
+}
+
+func TestCrossBackendFallbackIgnoresAnonymousFileEntry(t *testing.T) {
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, dir)
+
+	origOpen := sessionKeyringOpen
+	sessionKeyringOpen = func() (keyring.Keyring, error) {
+		return failingSetKeyring{
+			Keyring: keyring.NewArrayKeyring(nil),
+			setErr:  errors.New("SecItemAdd failed (-25308)"),
+		}, nil
+	}
+	t.Cleanup(func() { sessionKeyringOpen = origOpen })
+
+	email := "named@example.com"
+	key := webSessionCacheKey(email)
+	now := time.Now().UTC()
+	if err := writeSessionToFile(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  now.Add(time.Minute),
+		Generation: "gen-anon",
+		UserEmail:  "",
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "anonymous-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToFile() error: %v", err)
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, _ := url.Parse("https://appstoreconnect.apple.com/")
+	jar.SetCookies(origin, []*http.Cookie{{Name: "myacinfo", Value: "validated-keychain-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}})
+	tracked := newSessionCookieTrackingJarWithCached(jar, &persistedSession{
+		Version:    webSessionCacheVersion,
+		Generation: "gen-keychain",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "validated-keychain-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	})
+
+	authSess := &AuthSession{
+		Client:           &http.Client{Jar: tracked},
+		UserEmail:        email,
+		cachedSource:     CachedSessionSourceKeychain,
+		cachedGeneration: "gen-keychain",
+		cachedUpdatedAt:  now,
+	}
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("PersistSession() error = %v", err)
+	}
+
+	loaded, ok, err := readSessionFromFile(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromFile() ok=%t err=%v", ok, err)
+	}
+	cookies := map[string]string{}
+	for _, c := range loaded.Cookies["https://appstoreconnect.apple.com/"] {
+		cookies[c.Name] = c.Value
+	}
+	if cookies["myacinfo"] != "validated-keychain-cookie" {
+		t.Fatalf("anonymous file entry must not overwrite validated keychain cookie, got %+v", cookies)
 	}
 }

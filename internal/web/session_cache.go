@@ -485,10 +485,7 @@ func PersistSession(session *AuthSession) error {
 	}
 	var savedSource CachedSessionSource
 	err = withSessionEntryLock(key, func() error {
-		var (
-			mergeKeychain func(persistedSession) persistedSession
-			mergeFile     func(persistedSession) persistedSession
-		)
+		var mergeKeychain func(persistedSession) persistedSession
 		if session.cachedGeneration != "" {
 			mergeSource := session.persistedSource
 			if mergeSource == CachedSessionSourceUnknown {
@@ -506,17 +503,23 @@ func PersistSession(session *AuthSession) error {
 					return serialized
 				}
 			case CachedSessionSourceKeychain:
-				mergeKeychain = mergeNewer
-				mergeFile = func(current persistedSession) persistedSession {
-					if shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
-						return mergeNewer(current)
+				fileMerged := false
+				if selection.backend == sessionBackendFile || selection.fallbackFile {
+					if current, ok, err := readSessionFromFile(key); err == nil && ok && shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
+						serialized = mergeNewer(current)
+						fileMerged = true
 					}
-					return serialized
+				}
+				mergeKeychain = func(current persistedSession) persistedSession {
+					if fileMerged && !current.UpdatedAt.After(freshestUpdatedAt) {
+						return serialized
+					}
+					return mergeNewer(current)
 				}
 			}
 		}
 		var persistErr error
-		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain, mergeFile)
+		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain)
 		return persistErr
 	})
 	if err != nil {
@@ -708,6 +711,10 @@ func matchesRejectedFileSession(current persistedSession, rejected *persistedSes
 
 func shouldMergeCrossBackendSession(current persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
 	if session == nil || current.Generation == session.cachedGeneration {
+		return false
+	}
+	currentEmail := strings.TrimSpace(current.UserEmail)
+	if currentEmail == "" || !strings.EqualFold(currentEmail, strings.TrimSpace(session.UserEmail)) {
 		return false
 	}
 	if matchesRejectedFileSession(current, session.rejectedFileSession) {
