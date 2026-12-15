@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -648,6 +649,17 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 		got := enrichRuntimeFailureContext(base, &os.PathError{Op: "read", Path: "/tmp/img.png", Err: syscall.EIO})
 		if got.OutcomeKind != telemetry.OutcomeInternalError {
 			t.Fatalf("got = %+v, want internal_error preserved for EIO", got)
+		}
+	})
+
+	t.Run("bare local DeadlineExceeded stays internal while URL timeout is transport", func(t *testing.T) {
+		localGot := enrichRuntimeFailureContext(base, fmt.Errorf("security unlock timed out: %w", context.DeadlineExceeded))
+		if localGot.OutcomeKind != telemetry.OutcomeInternalError {
+			t.Fatalf("local timeout got = %+v, want internal_error preserved", localGot)
+		}
+		netGot := enrichRuntimeFailureContext(base, &url.Error{Op: "Get", URL: "https://api.appstoreconnect.apple.com/v1/apps", Err: context.DeadlineExceeded})
+		if netGot.OutcomeKind != telemetry.OutcomeTransportError || netGot.FailureStage != telemetry.FailureStageRequest {
+			t.Fatalf("url timeout got = %+v, want transport_error/request", netGot)
 		}
 	})
 }
