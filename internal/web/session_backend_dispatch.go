@@ -23,6 +23,7 @@ func persistSessionBySelectionLocked(
 	key string,
 	sess *persistedSession,
 	mergeKeychain func(stored persistedSession) persistedSession,
+	keepFileMirror bool,
 ) (CachedSessionSource, error) {
 	switch selection.backend {
 	case sessionBackendOff:
@@ -41,7 +42,7 @@ func persistSessionBySelectionLocked(
 			}
 			return CachedSessionSourceUnknown, wrapped
 		}
-		if selection.fallbackFile {
+		if selection.fallbackFile && !keepFileMirror {
 			deleteErr := deleteMirroredSessionFromFile(key)
 			if selection.defaultMode {
 				return CachedSessionSourceKeychain, joinDeleteErrors(deleteErr, clearLastKeyInFile())

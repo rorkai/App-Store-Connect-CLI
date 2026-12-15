@@ -471,9 +471,14 @@ func PersistSession(session *AuthSession) error {
 	narrowPersistedCookieDomains(&serialized)
 	serialized.DeveloperTeamID = strings.TrimSpace(session.DeveloperTeamID)
 	serialized.ProviderID = session.ProviderID
-	if !session.cachedUpdatedAt.IsZero() && !serialized.UpdatedAt.After(session.cachedUpdatedAt) {
-		serialized.UpdatedAt = session.cachedUpdatedAt.Add(time.Nanosecond)
+	bumpSerializedUpdatedAt := func(target time.Time) {
+		if target.IsZero() || serialized.UpdatedAt.After(target) {
+			return
+		}
+		anchorMaxAgeCookiesAt(&serialized, serialized.UpdatedAt)
+		serialized.UpdatedAt = target.Add(time.Nanosecond)
 	}
+	bumpSerializedUpdatedAt(session.cachedUpdatedAt)
 	merged := false
 	if session.cachedSession != nil && session.cachedGeneration != "" && session.cachedSession.Generation != session.cachedGeneration {
 		keepUntouchedPersistedCookies(&serialized, *session.cachedSession, updates)
@@ -487,9 +492,7 @@ func PersistSession(session *AuthSession) error {
 			if current.UpdatedAt.After(freshestUpdatedAt) {
 				freshestUpdatedAt = current.UpdatedAt
 			}
-			if !serialized.UpdatedAt.After(current.UpdatedAt) {
-				serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
-			}
+			bumpSerializedUpdatedAt(current.UpdatedAt)
 		}
 		return serialized
 	}
@@ -510,14 +513,15 @@ func PersistSession(session *AuthSession) error {
 		if current.UpdatedAt.After(freshestUpdatedAt) {
 			freshestUpdatedAt = current.UpdatedAt
 		}
-		if !serialized.UpdatedAt.After(current.UpdatedAt) {
-			serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
-		}
+		bumpSerializedUpdatedAt(current.UpdatedAt)
 		return true
 	}
 	var savedSource CachedSessionSource
 	err = withSessionEntryLock(key, func() error {
-		var mergeKeychain func(persistedSession) persistedSession
+		var (
+			mergeKeychain  func(persistedSession) persistedSession
+			keepFileMirror bool
+		)
 		if session.cachedGeneration != "" {
 			mergeSource := session.persistedSource
 			if mergeSource == CachedSessionSourceUnknown {
@@ -527,19 +531,8 @@ func PersistSession(session *AuthSession) error {
 			case CachedSessionSourceFile:
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
 					if selection.backend == sessionBackendKeychain {
-						if current.Generation != session.cachedGeneration && persistedSessionHasUsableAuth(current) {
-							candidate := clonePersistedSession(serialized)
-							keepUntouchedPersistedCookies(&candidate, current, updates)
-							if crossBackendCandidatePreservesUsability(serialized, candidate) {
-								serialized = candidate
-								merged = true
-								if current.UpdatedAt.After(freshestUpdatedAt) {
-									freshestUpdatedAt = current.UpdatedAt
-								}
-								if !serialized.UpdatedAt.After(current.UpdatedAt) {
-									serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
-								}
-							}
+						if !tryMergeCrossBackend(current) && eligibleCrossBackendSession(current, session, freshestUpdatedAt) && persistedSessionHasUsableAuth(current) {
+							keepFileMirror = true
 						}
 					} else {
 						serialized = mergeNewer(current)
@@ -556,10 +549,19 @@ func PersistSession(session *AuthSession) error {
 				if selection.backend == sessionBackendFile || selection.defaultMode {
 					if current, ok, err := readSessionFromFile(key); err == nil && ok {
 						fileMerged = tryMergeCrossBackend(current)
+						if !fileMerged && eligibleCrossBackendSession(current, session, freshestUpdatedAt) && persistedSessionHasUsableAuth(current) {
+							keepFileMirror = true
+						}
 					}
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
-					if fileMerged && !current.UpdatedAt.After(freshestUpdatedAt) {
+					if fileMerged {
+						if !current.UpdatedAt.After(freshestUpdatedAt) {
+							return serialized
+						}
+						prevFileMerged := clonePersistedSession(serialized)
+						serialized = mergeNewer(current)
+						keepAdditionalPersistedCookies(&serialized, prevFileMerged, updates)
 						return serialized
 					}
 					return mergeNewer(current)
@@ -567,7 +569,7 @@ func PersistSession(session *AuthSession) error {
 			}
 		}
 		var persistErr error
-		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain)
+		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain, keepFileMirror)
 		return persistErr
 	})
 	if err != nil {
@@ -765,6 +767,62 @@ func persistedSessionHasCloudKitCookie(sess persistedSession) bool {
 		return false
 	}
 	return len(CloudKitConsoleJar(jar).Cookies(apiURL)) > 0
+}
+
+func anchorMaxAgeCookiesAt(sess *persistedSession, anchor time.Time) {
+	if sess == nil || anchor.IsZero() {
+		return
+	}
+	for origin, list := range sess.Cookies {
+		for i := range list {
+			if list[i].MaxAge > 0 {
+				list[i].Expires = anchor.Add(time.Duration(list[i].MaxAge) * time.Second)
+				list[i].MaxAge = 0
+			}
+		}
+		sess.Cookies[origin] = list
+	}
+}
+
+func keepAdditionalPersistedCookies(dst *persistedSession, extra persistedSession, updates map[trackedCookieKey]trackedCookieUpdate) {
+	if dst == nil || len(extra.Cookies) == 0 {
+		return
+	}
+	if dst.Cookies == nil {
+		dst.Cookies = make(map[string][]pCookie, len(extra.Cookies))
+	}
+	type cookieScopeKey struct {
+		origin string
+		name   string
+		domain string
+		path   string
+	}
+	scopeOf := func(tk trackedCookieKey) cookieScopeKey {
+		return cookieScopeKey{origin: tk.origin, name: tk.name, domain: tk.domain, path: tk.path}
+	}
+	existing := make(map[cookieScopeKey]struct{})
+	for origin, list := range dst.Cookies {
+		for _, c := range list {
+			existing[scopeOf(trackedCookieKeyForCookie(origin, c))] = struct{}{}
+		}
+	}
+	touchedScopes := make(map[cookieScopeKey]struct{}, len(updates))
+	for tk := range updates {
+		touchedScopes[scopeOf(tk)] = struct{}{}
+	}
+	for origin, list := range extra.Cookies {
+		for _, c := range list {
+			scope := scopeOf(trackedCookieKeyForCookie(origin, c))
+			if _, ok := existing[scope]; ok {
+				continue
+			}
+			if _, touched := touchedScopes[scope]; touched {
+				continue
+			}
+			dst.Cookies[origin] = append(dst.Cookies[origin], c)
+			existing[scope] = struct{}{}
+		}
+	}
 }
 
 func clonePersistedSession(sess persistedSession) persistedSession {
