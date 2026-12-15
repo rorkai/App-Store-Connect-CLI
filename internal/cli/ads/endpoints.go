@@ -519,10 +519,8 @@ func executeEndpointWithRetry(ctx context.Context, client *appleads.Client, spec
 
 func supportsConcurrentUpdateRetry(spec appleads.EndpointSpec) bool {
 	switch spec.Name {
-	case "platform-create-keyword",
-		"platform-update-keyword",
+	case "platform-update-keyword",
 		"platform-bulk-update-keywords",
-		"platform-create-negative-keyword",
 		"platform-update-negative-keyword",
 		"platform-bulk-update-negative-keywords":
 		return true

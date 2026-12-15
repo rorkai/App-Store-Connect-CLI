@@ -11,37 +11,51 @@ func shouldFallbackDefaultKeychainWrite(wrappedErr error) bool {
 	if wrappedErr == nil {
 		return false
 	}
-	if errors.Is(wrappedErr, auth.ErrKeychainInteractionNotAllowed) || errors.Is(wrappedErr, auth.ErrKeychainAccessDenied) {
+	if errors.Is(wrappedErr, auth.ErrKeychainInteractionNotAllowed) {
 		return true
 	}
 	msg := wrappedErr.Error()
 	return strings.Contains(msg, "(-25291)") || strings.Contains(msg, "(-25294)") || strings.Contains(msg, "(-34018)")
 }
 
-func persistSessionBySelectionLocked(selection backendSelection, key string, sess persistedSession, mergeKeychain func(stored persistedSession) persistedSession) error {
+func persistSessionBySelectionLocked(
+	selection backendSelection,
+	key string,
+	sess *persistedSession,
+	mergeKeychain func(stored persistedSession) persistedSession,
+) (CachedSessionSource, error) {
 	switch selection.backend {
 	case sessionBackendOff:
-		return nil
+		return CachedSessionSourceUnknown, nil
 	case sessionBackendKeychain:
 		err := withSessionStoreLock(func() error {
-			return writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{merge: mergeKeychain})
+			return writeSessionToKeychainUnlocked(key, *sess, keychainSessionWrite{merge: mergeKeychain})
 		})
 		if err != nil {
 			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
 			if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && shouldFallbackDefaultKeychainWrite(wrapped))) {
-				return writeSessionToFile(key, sess)
+				if writeErr := writeSessionToFile(key, *sess); writeErr != nil {
+					return CachedSessionSourceUnknown, writeErr
+				}
+				return CachedSessionSourceFile, nil
 			}
-			return wrapped
+			return CachedSessionSourceUnknown, wrapped
 		}
 		if selection.fallbackFile {
-			// The keychain holds the session now, so no copy or stale file last pointer stays on disk.
-			return joinDeleteErrors(deleteMirroredSessionFromFile(key), clearLastKeyInFile())
+			deleteErr := deleteMirroredSessionFromFile(key)
+			if selection.defaultMode {
+				return CachedSessionSourceKeychain, joinDeleteErrors(deleteErr, clearLastKeyInFile())
+			}
+			return CachedSessionSourceKeychain, deleteErr
 		}
-		return nil
+		return CachedSessionSourceKeychain, nil
 	case sessionBackendFile:
-		return writeSessionToFile(key, sess)
+		if err := writeSessionToFile(key, *sess); err != nil {
+			return CachedSessionSourceUnknown, err
+		}
+		return CachedSessionSourceFile, nil
 	default:
-		return nil
+		return CachedSessionSourceUnknown, nil
 	}
 }
 

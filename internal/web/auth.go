@@ -134,11 +134,13 @@ type AuthSession struct {
 	// loaded from, zero for a freshly logged-in session. It lets a caller that
 	// proves the loaded jar unusable delete only that entry, leaving a
 	// replacement another process persisted in the meantime intact.
-	cachedUpdatedAt  time.Time
-	cachedGeneration string
-	cachedSource     CachedSessionSource
-	cachedSession    *persistedSession
-	persistMu        sync.Mutex
+	cachedUpdatedAt     time.Time
+	cachedGeneration    string
+	cachedSource        CachedSessionSource
+	persistedSource     CachedSessionSource
+	rejectedFileSession *persistedSession
+	cachedSession       *persistedSession
+	persistMu           sync.Mutex
 
 	// Prepared 2FA delivery state so callers can request code delivery before prompting.
 	twoFactorMethod        string
