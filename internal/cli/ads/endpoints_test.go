@@ -1707,8 +1707,12 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 				})
 			}
 
+			body := `{"text":"example","matchType":"EXACT"}`
+			if strings.HasSuffix(path[len(path)-1], "-bulk") {
+				body = `{"items":[{"correlationId":"1","data":{"text":"example","matchType":"EXACT"}}]}`
+			}
 			file := filepath.Join(t.TempDir(), "kw.json")
-			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))
@@ -1751,8 +1755,12 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 				})
 			}
 
+			body := `{"text":"example","matchType":"EXACT"}`
+			if strings.HasSuffix(path[len(path)-1], "-bulk") {
+				body = `{"items":[{"correlationId":"1","data":{"text":"example","matchType":"EXACT"}}]}`
+			}
 			file := filepath.Join(t.TempDir(), "kw.json")
-			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))
@@ -1804,7 +1812,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 			})
 		}
 		file := filepath.Join(t.TempDir(), "kw.json")
-		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+		if err := os.WriteFile(file, []byte(`{"items":[{"correlationId":"1","data":{"text":"example","matchType":"EXACT"}}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords update-bulk")
@@ -1851,7 +1859,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 			})
 		}
 		file := filepath.Join(t.TempDir(), "kw.json")
-		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+		if err := os.WriteFile(file, []byte(`{"items":[{"correlationId":"1","data":{"text":"example","matchType":"EXACT"}}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords update-bulk")
@@ -1936,8 +1944,12 @@ func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T
 				})
 			}
 
+			body := `{"text":"example","matchType":"EXACT"}`
+			if strings.HasSuffix(path[len(path)-1], "-bulk") {
+				body = `{"items":[{"correlationId":"1","data":{"text":"example","matchType":"EXACT"}}]}`
+			}
 			file := filepath.Join(t.TempDir(), "kw.json")
-			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))

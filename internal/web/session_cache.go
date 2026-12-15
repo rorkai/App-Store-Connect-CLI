@@ -475,6 +475,10 @@ func PersistSession(session *AuthSession) error {
 		serialized.UpdatedAt = session.cachedUpdatedAt.Add(time.Nanosecond)
 	}
 	merged := false
+	if session.cachedSession != nil && session.cachedGeneration != "" && session.cachedSession.Generation != session.cachedGeneration {
+		keepUntouchedPersistedCookies(&serialized, *session.cachedSession, updates)
+		merged = true
+	}
 	freshestUpdatedAt := session.cachedUpdatedAt
 	mergeNewer := func(current persistedSession) persistedSession {
 		if current.Generation != session.cachedGeneration {
@@ -491,6 +495,9 @@ func PersistSession(session *AuthSession) error {
 	}
 	tryMergeCrossBackend := func(current persistedSession) bool {
 		if !eligibleCrossBackendSession(current, session, freshestUpdatedAt) {
+			return false
+		}
+		if !crossBackendCandidatePreservesUsability(serialized, current) {
 			return false
 		}
 		candidate := clonePersistedSession(serialized)

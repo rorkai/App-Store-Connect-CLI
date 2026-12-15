@@ -464,6 +464,7 @@ func TestDefaultWebSessionFallbackSkipsExpiredFileAndMergesLaterKeychainMigratio
 		},
 	})
 
+	tracked.SetCookies(origin, []*http.Cookie{{Name: "dqsid", Value: "local-update-during-fallback", Path: "/", Expires: now.Add(24 * time.Hour)}})
 	authSess := &AuthSession{
 		Client:           &http.Client{Jar: tracked},
 		UserEmail:        email,
@@ -479,8 +480,12 @@ func TestDefaultWebSessionFallbackSkipsExpiredFileAndMergesLaterKeychainMigratio
 	if err != nil || !ok {
 		t.Fatalf("readSessionFromFile() ok=%t err=%v", ok, err)
 	}
-	if len(loaded.Cookies["https://appstoreconnect.apple.com/"]) != 1 || loaded.Cookies["https://appstoreconnect.apple.com/"][0].Value != "live-cookie" {
-		t.Fatalf("expired file entry should not wipe validated cookies on fallback, got %+v", loaded.Cookies)
+	fallbackCookies := map[string]string{}
+	for _, c := range loaded.Cookies["https://appstoreconnect.apple.com/"] {
+		fallbackCookies[c.Name] = c.Value
+	}
+	if fallbackCookies["myacinfo"] != "live-cookie" || fallbackCookies["dqsid"] != "local-update-during-fallback" {
+		t.Fatalf("expired file entry should not wipe validated cookies on fallback, got %+v", fallbackCookies)
 	}
 
 	// Simulate another process migrating the fallback file to keychain with rotated cookies and deleting the file.
