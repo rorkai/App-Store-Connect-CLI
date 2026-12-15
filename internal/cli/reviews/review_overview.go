@@ -2,11 +2,13 @@ package reviews
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -185,22 +187,50 @@ Examples:
 				return fmt.Errorf("review doctor: %w", err)
 			}
 
-			snapshot, err := buildReviewSnapshot(requestCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
+			versionContext, err := resolveReviewVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, platformValue)
 			if err != nil {
 				return fmt.Errorf("review doctor: %w", err)
 			}
 
-			var report validation.Report
-			if snapshot.Version != nil {
-				report, err = reviewReadinessReportBuilder(requestCtx, d, validatecli.ReadinessOptions{
-					AppID:     resolvedAppID,
-					VersionID: snapshot.Version.ID,
-					Platform:  snapshot.Version.Platform,
-					Strict:    false,
-				})
-				if err != nil {
-					return fmt.Errorf("review doctor: %w", err)
+			var (
+				snapshot    reviewSnapshot
+				snapshotErr error
+				report      validation.Report
+				reportErr   error
+			)
+			if versionContext == nil {
+				snapshot, snapshotErr = completeReviewSnapshot(requestCtx, client, resolvedAppID, versionContext, platformValue)
+			} else {
+				workCtx, cancelWork := context.WithCancel(requestCtx)
+				var wg sync.WaitGroup
+				wg.Add(2)
+				go func() {
+					defer wg.Done()
+					snapshot, snapshotErr = completeReviewSnapshot(workCtx, client, resolvedAppID, versionContext, platformValue)
+					if snapshotErr != nil {
+						cancelWork()
+					}
+				}()
+				go func() {
+					defer wg.Done()
+					report, reportErr = reviewReadinessReportBuilder(workCtx, d, validatecli.ReadinessOptions{
+						AppID:     resolvedAppID,
+						VersionID: versionContext.ID,
+						Platform:  versionContext.Platform,
+						Strict:    false,
+					})
+					if reportErr != nil {
+						cancelWork()
+					}
+				}()
+				wg.Wait()
+				cancelWork()
+			}
+			if snapshotErr != nil || reportErr != nil {
+				if snapshotErr != nil && (!errors.Is(snapshotErr, context.Canceled) || reportErr == nil || errors.Is(reportErr, context.Canceled)) {
+					return fmt.Errorf("review doctor: %w", snapshotErr)
 				}
+				return fmt.Errorf("review doctor: %w", reportErr)
 			}
 
 			result := buildReviewDoctorResult(snapshot, report)
@@ -241,23 +271,17 @@ func resolveReviewOverviewFlags(d *shared.Deps, appID, version, versionID, platf
 }
 
 func buildReviewSnapshot(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (reviewSnapshot, error) {
-	snapshot := reviewSnapshot{AppID: appID}
-
 	versionContext, err := resolveReviewVersion(ctx, client, appID, version, versionID, platform)
 	if err != nil {
-		return snapshot, err
+		return reviewSnapshot{AppID: appID}, err
 	}
-	snapshot.Version = versionContext
+	return completeReviewSnapshot(ctx, client, appID, versionContext, platform)
+}
 
-	if versionContext != nil {
-		reviewDetailResp, err := client.GetAppStoreReviewDetailForVersion(ctx, versionContext.ID)
-		if err != nil {
-			if !asc.IsNotFound(err) {
-				return snapshot, fmt.Errorf("fetch review detail for version: %w", err)
-			}
-		} else {
-			snapshot.ReviewDetailID = strings.TrimSpace(reviewDetailResp.Data.ID)
-		}
+func completeReviewSnapshot(ctx context.Context, client *asc.Client, appID string, versionContext *reviewVersionContext, platform string) (reviewSnapshot, error) {
+	snapshot := reviewSnapshot{
+		AppID:   appID,
+		Version: versionContext,
 	}
 
 	submissionOpts := []asc.ReviewSubmissionsOption{asc.Limit[asc.ReviewSubmissionsOption](200)}
@@ -270,9 +294,57 @@ func buildReviewSnapshot(ctx context.Context, client *asc.Client, appID, version
 		submissionOpts = append(submissionOpts, asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}))
 	}
 
-	reviewSubmissions, err := shared.FetchAllReviewSubmissions(ctx, client, appID, submissionOpts...)
-	if err != nil {
-		return snapshot, fmt.Errorf("fetch review submissions: %w", err)
+	var (
+		reviewDetailResp  *asc.AppStoreReviewDetailResponse
+		reviewDetailErr   error
+		reviewSubmissions []asc.ReviewSubmissionResource
+		submissionsErr    error
+	)
+	if versionContext != nil {
+		workCtx, cancelWork := context.WithCancel(ctx)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			reviewDetailResp, reviewDetailErr = client.GetAppStoreReviewDetailForVersion(workCtx, versionContext.ID)
+			if reviewDetailErr != nil && !asc.IsNotFound(reviewDetailErr) {
+				cancelWork()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			reviewSubmissions, submissionsErr = shared.FetchAllReviewSubmissions(workCtx, client, appID, submissionOpts...)
+			if submissionsErr != nil {
+				cancelWork()
+			}
+		}()
+		wg.Wait()
+		cancelWork()
+	} else {
+		reviewSubmissions, submissionsErr = shared.FetchAllReviewSubmissions(ctx, client, appID, submissionOpts...)
+	}
+
+	var detailFailure error
+	if versionContext != nil {
+		if reviewDetailErr != nil {
+			if !asc.IsNotFound(reviewDetailErr) {
+				detailFailure = fmt.Errorf("fetch review detail for version: %w", reviewDetailErr)
+			}
+		} else if reviewDetailResp != nil {
+			snapshot.ReviewDetailID = strings.TrimSpace(reviewDetailResp.Data.ID)
+		}
+	}
+	if detailFailure != nil && submissionsErr != nil {
+		if errors.Is(detailFailure, context.Canceled) && !errors.Is(submissionsErr, context.Canceled) {
+			return snapshot, fmt.Errorf("fetch review submissions: %w", submissionsErr)
+		}
+		return snapshot, detailFailure
+	}
+	if detailFailure != nil {
+		return snapshot, detailFailure
+	}
+	if submissionsErr != nil {
+		return snapshot, fmt.Errorf("fetch review submissions: %w", submissionsErr)
 	}
 	selectedVersionID := ""
 	if versionContext != nil {

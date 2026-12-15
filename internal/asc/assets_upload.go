@@ -253,7 +253,7 @@ func ComputeChecksumFromReader(reader io.Reader, algorithm ChecksumAlgorithm) (*
 		return nil, fmt.Errorf("unsupported checksum algorithm %q", algorithm)
 	}
 
-	if _, err := io.Copy(hasher, reader); err != nil {
+	if err := copyWithChecksumBuffer(hasher, reader); err != nil {
 		return nil, err
 	}
 

@@ -38,6 +38,10 @@ func TestRecordKeepsEveryKeyAndTheNewestObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := Flush(); err != nil {
+		t.Fatal(err)
+	}
+
 	entries, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -59,8 +63,8 @@ func TestBusyLockKeepsTheObservationForTheNextFlush(t *testing.T) {
 	}{
 		{
 			name:    "Record",
-			setup:   func() error { return nil },
-			contend: func() error { return Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", base) },
+			setup:   func() error { return Record("KEY", "user-hour-lim:3600;user-hour-rem:2;", base) },
+			contend: func() error { return Record("KEY", "user-hour-lim:3600;user-hour-rem:1;", base.Add(writeInterval)) },
 		},
 		{
 			name:  "Flush",
@@ -117,8 +121,9 @@ func TestBusyLockKeepsTheObservationForTheNextFlush(t *testing.T) {
 	}
 }
 
-func TestRecordThrottlesWritesAndFlushWritesTheNewest(t *testing.T) {
-	t.Cleanup(SetDirForTest(t.TempDir()))
+func TestRecordBuffersFirstObservationAndFlushesOnIntervalOrFlush(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(SetDirForTest(dir))
 	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 	for i, remaining := range []int{100, 99, 98} {
@@ -126,8 +131,11 @@ func TestRecordThrottlesWritesAndFlushWritesTheNewest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if entries, err := Load(); err != nil || len(entries) != 1 || entries[0].Remaining != 100 {
-		t.Fatalf("expected only the first observation inside the write interval, got %+v, %v", entries, err)
+	if _, err := os.Stat(filepath.Join(dir, stateFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no disk write during initial writeInterval, stat err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, lockFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no lock file during initial writeInterval, stat err = %v", err)
 	}
 
 	if err := Flush(); err != nil {
@@ -136,6 +144,39 @@ func TestRecordThrottlesWritesAndFlushWritesTheNewest(t *testing.T) {
 	entries, err := Load()
 	if err != nil || len(entries) != 1 || entries[0].Remaining != 98 || !entries[0].ObservedAt.Equal(base.Add(time.Second)) {
 		t.Fatalf("expected Flush to write the newest held-back observation, got %+v, %v", entries, err)
+	}
+
+	if err := Record("KEY", "user-hour-lim:3600;user-hour-rem:97;", base.Add(time.Second+writeInterval)); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = Load()
+	if err != nil || len(entries) != 1 || entries[0].Remaining != 97 {
+		t.Fatalf("expected Record after writeInterval to write synchronously, got %+v, %v", entries, err)
+	}
+}
+
+func BenchmarkRecordHotPath(b *testing.B) {
+	b.Cleanup(SetDirForTest(b.TempDir()))
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := Record("KEY01", "user-hour-lim:3600;user-hour-rem:3412;", now); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func TestRecordPersistsImmediatelyWhenBudgetExhausted(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(SetDirForTest(dir))
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	if err := Record("KEY0", "user-hour-lim:3600;user-hour-rem:0;", now); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := Load()
+	if err != nil || len(entries) != 1 || entries[0].Remaining != 0 {
+		t.Fatalf("expected exhausted budget to persist immediately without Flush, got %+v, %v", entries, err)
 	}
 }
 

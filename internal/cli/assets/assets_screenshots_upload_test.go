@@ -1365,3 +1365,84 @@ func TestVersionLocalizationNotFoundRecoveryNeedsTheFlagAndItsResource(t *testin
 		})
 	}
 }
+
+func TestDeleteExistingScreenshotsCompletesInFlightDeletesOnPartialFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		secondStarted := make(chan struct{})
+		releaseSecond := make(chan struct{})
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method != http.MethodDelete {
+				t.Errorf("unexpected method: %s %s", req.Method, req.URL.Path)
+				return
+			}
+			switch req.URL.Path {
+			case "/v1/appScreenshots/shot-1":
+				<-secondStarted
+				writeAssetsTestJSON(w, http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"Cannot delete screenshot"}]}`)
+			case "/v1/appScreenshots/shot-2":
+				close(secondStarted)
+				<-releaseSecond
+				if req.Context().Err() != nil {
+					t.Errorf("in-flight delete was canceled by sibling failure: %v", req.Context().Err())
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			case "/v1/appScreenshots/shot-3":
+				t.Errorf("shot-3 should not be started after sibling failure")
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			}
+		}))
+
+		screenshots := []asc.Resource[asc.AppScreenshotAttributes]{
+			{ID: "shot-1", Attributes: asc.AppScreenshotAttributes{FileName: "1.png"}},
+			{ID: "shot-2", Attributes: asc.AppScreenshotAttributes{FileName: "2.png"}},
+			{ID: "shot-3", Attributes: asc.AppScreenshotAttributes{FileName: "3.png"}},
+		}
+
+		ctx := withScreenshotUploadConcurrency(context.Background(), 2)
+		var (
+			deleted []asc.AssetUploadResultItem
+			err     error
+		)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			deleted, err = deleteExistingScreenshots(ctx, client, screenshots)
+		}()
+
+		<-secondStarted
+		synctest.Wait()
+		close(releaseSecond)
+		<-done
+
+		if err == nil {
+			t.Fatal("expected delete error, got nil")
+		}
+		if len(deleted) != 1 || deleted[0].AssetID != "shot-2" {
+			t.Fatalf("expected in-flight shot-2 to finish and be reported as deleted, got %+v", deleted)
+		}
+	})
+
+	t.Run("returns context error when canceled before starting", func(t *testing.T) {
+		client := newAssetsUploadTestHandlerClient(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			t.Fatalf("unexpected request on canceled context: %s %s", req.Method, req.URL.Path)
+		}))
+		screenshots := []asc.Resource[asc.AppScreenshotAttributes]{
+			{ID: "shot-1", Attributes: asc.AppScreenshotAttributes{FileName: "1.png"}},
+			{ID: "shot-2", Attributes: asc.AppScreenshotAttributes{FileName: "2.png"}},
+		}
+		canceledCtx, cancel := context.WithCancel(withScreenshotUploadConcurrency(context.Background(), 2))
+		cancel()
+
+		deleted, err := deleteExistingScreenshots(canceledCtx, client, screenshots)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got %v", err)
+		}
+		if len(deleted) != 0 {
+			t.Fatalf("expected 0 deleted items, got %+v", deleted)
+		}
+	})
+}

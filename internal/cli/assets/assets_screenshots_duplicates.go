@@ -15,15 +15,6 @@ import (
 
 type screenshotPixelDigest [sha256.Size]byte
 
-func decodedScreenshotPixelDigest(path string) (screenshotPixelDigest, error) {
-	img, err := decodeScreenshotPixels(path)
-	if err != nil {
-		return screenshotPixelDigest{}, err
-	}
-
-	return screenshotPixelDigestFromImage(img), nil
-}
-
 func screenshotPixelDigestFromImage(img image.Image) screenshotPixelDigest {
 	bounds := img.Bounds()
 	hasher := sha256.New()

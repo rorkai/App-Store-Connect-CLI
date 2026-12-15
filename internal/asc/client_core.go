@@ -51,7 +51,11 @@ const (
 
 	defaultMaxIdleConns         = 128
 	defaultMaxIdleConnsPerHost  = 32
+	defaultHTTPReadBufferSize   = 32 * 1024
+	defaultHTTPWriteBufferSize  = 32 * 1024
 	defaultMutatingRequestLimit = 8
+
+	maxRateLimitCooldownStagger = 250 * time.Millisecond
 
 	// BulkMutatingRequestLimit is the client-wide ceiling on concurrent
 	// mutating requests. Ordinary writes are held to
@@ -726,6 +730,12 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 	clonedTransport := transport.Clone()
 	clonedTransport.MaxIdleConns = defaultMaxIdleConns
 	clonedTransport.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	if clonedTransport.ReadBufferSize < defaultHTTPReadBufferSize {
+		clonedTransport.ReadBufferSize = defaultHTTPReadBufferSize
+	}
+	if clonedTransport.WriteBufferSize < defaultHTTPWriteBufferSize {
+		clonedTransport.WriteBufferSize = defaultHTTPWriteBufferSize
+	}
 
 	return &http.Client{
 		Timeout:   timeout,
@@ -817,10 +827,20 @@ func usesBulkMutatingRequestLimit(ctx context.Context) bool {
 }
 
 func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
-	if retryAfter <= 0 || retryAfter > ResolveRetryOptions().MaxDelay {
+	opts := ResolveRetryOptions()
+	cooldown := retryAfter
+	if cooldown <= 0 {
+		cooldown = opts.BaseDelay
+		if cooldown <= 0 {
+			cooldown = DefaultBaseDelay
+		}
+		if opts.MaxDelay > 0 && cooldown > opts.MaxDelay {
+			cooldown = opts.MaxDelay
+		}
+	} else if opts.MaxDelay > 0 && cooldown > opts.MaxDelay {
 		return
 	}
-	until := time.Now().Add(retryAfter)
+	until := time.Now().Add(cooldown)
 	c.rateLimitMu.Lock()
 	if until.After(c.rateLimitUntil) {
 		c.rateLimitUntil = until
@@ -829,6 +849,8 @@ func (c *Client) recordRateLimitCooldown(retryAfter time.Duration) {
 }
 
 func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
+	waited := false
+	var maxObservedWait time.Duration
 	for {
 		c.rateLimitMu.Lock()
 		until := c.rateLimitUntil
@@ -836,7 +858,15 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 
 		wait := time.Until(until)
 		if wait <= 0 {
-			return nil
+			if !waited {
+				return nil
+			}
+			if err := rateLimitCooldownStaggerFn(ctx, maxObservedWait); err != nil {
+				return err
+			}
+			waited = false
+			maxObservedWait = 0
+			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -855,6 +885,10 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 			}
 		}
 
+		waited = true
+		if wait > maxObservedWait {
+			maxObservedWait = wait
+		}
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -862,5 +896,41 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 			return ctx.Err()
 		case <-timer.C:
 		}
+	}
+}
+
+var rateLimitCooldownStaggerFn = waitRateLimitCooldownStagger
+
+func waitRateLimitCooldownStagger(ctx context.Context, observedWait time.Duration) error {
+	maxStagger := min(observedWait/4, maxRateLimitCooldownStagger)
+	if maxStagger <= 0 {
+		return nil
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return context.DeadlineExceeded
+		}
+		if limit := remaining / 4; limit < maxStagger {
+			maxStagger = limit
+		}
+		if maxStagger <= 0 {
+			return nil
+		}
+	}
+	stagger := time.Duration(rand.Int63n(int64(maxStagger)))
+	if stagger <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(stagger)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }

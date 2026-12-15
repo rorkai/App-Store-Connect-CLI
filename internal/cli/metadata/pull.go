@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -259,7 +260,8 @@ Examples:
 				return fmt.Errorf("metadata pull: %w", err)
 			}
 			settingTarget := metadataSettingTarget{appInfoID: appInfoIDValue, versionID: versionIDValue}
-			for _, scope := range settingScopes {
+			if len(settingScopes) == 1 {
+				scope := settingScopes[0]
 				values, err := scope.fetch(ctx, d, client, settingTarget)
 				if err != nil {
 					return fmt.Errorf("metadata pull: read %s: %w", scope.name, err)
@@ -269,6 +271,52 @@ Examples:
 					return fmt.Errorf("metadata pull: %w", err)
 				}
 				plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+			} else if len(settingScopes) > 1 {
+				settingCtx, cancelSettings := context.WithCancel(ctx)
+				defer cancelSettings()
+				settingValues := make([]map[string]string, len(settingScopes))
+				settingErrs := make([]error, len(settingScopes))
+				var wg sync.WaitGroup
+				wg.Add(len(settingScopes))
+				for index, scope := range settingScopes {
+					go func(index int, scope metadataSettingScope) {
+						defer wg.Done()
+						values, err := scope.fetch(settingCtx, d, client, settingTarget)
+						if err != nil {
+							settingErrs[index] = fmt.Errorf("metadata pull: read %s: %w", scope.name, err)
+							cancelSettings()
+							return
+						}
+						settingValues[index] = values
+					}(index, scope)
+				}
+				wg.Wait()
+				var firstErr, canceledErr error
+				for _, err := range settingErrs {
+					if err == nil {
+						continue
+					}
+					if !errors.Is(err, context.Canceled) {
+						if firstErr == nil {
+							firstErr = err
+						}
+					} else if canceledErr == nil {
+						canceledErr = err
+					}
+				}
+				if firstErr != nil {
+					return firstErr
+				}
+				if canceledErr != nil {
+					return canceledErr
+				}
+				for index, scope := range settingScopes {
+					data, err := encodeMetadataSettingFile(scope, settingValues[index])
+					if err != nil {
+						return fmt.Errorf("metadata pull: %w", err)
+					}
+					plans = append(plans, WritePlan{Path: filepath.Join(dirValue, scope.fileName), Contents: data})
+				}
 			}
 			var assetFiles []storeassets.ExportFile
 			var assetWarnings []string

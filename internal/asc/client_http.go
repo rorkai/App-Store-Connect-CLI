@@ -574,12 +574,42 @@ func isTransientTransportError(err error) bool {
 		return true
 	}
 
-	return errors.Is(err, io.EOF) ||
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.Temporary() {
+		return true
+	}
+
+	if errors.Is(err, io.EOF) ||
 		errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, syscall.ECONNRESET) ||
 		errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.EPIPE)
+		errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+
+	return isTransientHTTPTransportMessage(err.Error())
+}
+
+func isTransientHTTPTransportMessage(msg string) bool {
+	if msg == "" {
+		return false
+	}
+	if strings.Contains(msg, "http: server closed idle connection") ||
+		strings.Contains(msg, "http2: server sent GOAWAY") ||
+		strings.Contains(msg, "http2: client connection lost") ||
+		strings.Contains(msg, "http2: response body closed") ||
+		strings.Contains(msg, "http2: transport received Server's graceful shutdown GOAWAY") {
+		return true
+	}
+	if strings.Contains(msg, "stream error:") &&
+		(strings.Contains(msg, "INTERNAL_ERROR") ||
+			strings.Contains(msg, "REFUSED_STREAM") ||
+			strings.Contains(msg, "ENHANCE_YOUR_CALM")) {
+		return true
+	}
+	return false
 }
 
 func isRetryableHTTPStatus(statusCode int) bool {

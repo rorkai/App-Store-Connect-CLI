@@ -28,8 +28,19 @@ const (
 	// uploadMaxIdleConnsPerHost keeps enough idle connections to the upload
 	// host so concurrent chunk uploads are not throttled by the Go transport
 	// default of 2 idle connections per host.
-	uploadMaxIdleConnsPerHost = 8
+	uploadMaxIdleConnsPerHost = 16
+
+	uploadReadBufferSize   = 64 * 1024
+	uploadWriteBufferSize  = 64 * 1024
+	checksumCopyBufferSize = 128 * 1024
 )
+
+var checksumBufferPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, checksumCopyBufferSize)
+		return &buf
+	},
+}
 
 // UploadOptions configure how upload operations are executed.
 type UploadOptions struct {
@@ -74,6 +85,12 @@ func newUploadTransport() (http.RoundTripper, *http.Transport) {
 		cloned := base.Clone()
 		if cloned.MaxIdleConnsPerHost < uploadMaxIdleConnsPerHost {
 			cloned.MaxIdleConnsPerHost = uploadMaxIdleConnsPerHost
+		}
+		if cloned.ReadBufferSize < uploadReadBufferSize {
+			cloned.ReadBufferSize = uploadReadBufferSize
+		}
+		if cloned.WriteBufferSize < uploadWriteBufferSize {
+			cloned.WriteBufferSize = uploadWriteBufferSize
 		}
 		return cloned, cloned
 	}
@@ -364,47 +381,103 @@ func VerifySourceFileChecksums(filePath string, expected *Checksums) (*Checksums
 }
 
 // VerifySourceFileChecksumsFromFile computes and compares API-provided
-// checksums against an already-opened source file.
+// checksums against an already-opened source file in a single streaming pass.
 func VerifySourceFileChecksumsFromFile(file *os.File, expected *Checksums) (*Checksums, error) {
 	if expected == nil {
 		return nil, nil
 	}
+	if expected.File == nil && expected.Composite == nil {
+		return nil, errors.New("no checksum algorithms provided")
+	}
+	if file == nil {
+		return nil, errors.New("checksum source file is required")
+	}
 
-	computed := &Checksums{}
+	var fileExpectedHash string
+	var fileHasher hash.Hash
 	if expected.File != nil {
-		expectedHash := strings.TrimSpace(expected.File.Hash)
-		if expectedHash == "" {
+		fileExpectedHash = strings.TrimSpace(expected.File.Hash)
+		if fileExpectedHash == "" {
 			return nil, errors.New("file checksum hash is missing")
 		}
-		sum, err := ComputeFileChecksumFromFile(file, expected.File.Algorithm)
+		var err error
+		fileHasher, err = newChecksumHasher(expected.File.Algorithm)
 		if err != nil {
 			return nil, err
 		}
-		if !strings.EqualFold(expectedHash, sum.Hash) {
-			return nil, fmt.Errorf("file checksum mismatch (expected %s, got %s)", expectedHash, sum.Hash)
+	}
+
+	var compositeExpectedHash string
+	var compositeHasher hash.Hash
+	sameAlgorithm := expected.File != nil && expected.Composite != nil && expected.File.Algorithm == expected.Composite.Algorithm
+	if expected.Composite != nil {
+		compositeExpectedHash = strings.TrimSpace(expected.Composite.Hash)
+		if compositeExpectedHash == "" && expected.File == nil {
+			return nil, errors.New("composite checksum hash is missing")
+		}
+		if compositeExpectedHash != "" && !sameAlgorithm {
+			if h, err := newChecksumHasher(expected.Composite.Algorithm); err == nil {
+				compositeHasher = h
+			} else if expected.File == nil {
+				return nil, err
+			}
+		}
+	}
+
+	var writer io.Writer
+	switch {
+	case fileHasher != nil && compositeHasher != nil:
+		writer = io.MultiWriter(fileHasher, compositeHasher)
+	case fileHasher != nil:
+		writer = fileHasher
+	case compositeHasher != nil:
+		writer = compositeHasher
+	}
+
+	if writer != nil {
+		fileInfo, err := file.Stat()
+		if err != nil {
+			return nil, fmt.Errorf("stat file for checksum: %w", err)
+		}
+		reader := io.NewSectionReader(file, 0, fileInfo.Size())
+		if err := copyWithChecksumBuffer(writer, reader); err != nil {
+			return nil, fmt.Errorf("compute checksum: %w", err)
+		}
+	}
+
+	computed := &Checksums{}
+	if expected.File != nil {
+		sum := &Checksum{
+			Hash:      hex.EncodeToString(fileHasher.Sum(nil)),
+			Algorithm: expected.File.Algorithm,
+		}
+		if !strings.EqualFold(fileExpectedHash, sum.Hash) {
+			return nil, fmt.Errorf("file checksum mismatch (expected %s, got %s)", fileExpectedHash, sum.Hash)
 		}
 		computed.File = sum
 	}
 	if expected.Composite != nil {
-		expectedHash := strings.TrimSpace(expected.Composite.Hash)
-		if expectedHash == "" {
+		if compositeExpectedHash == "" {
 			return nil, errors.New("composite checksum hash is missing")
 		}
-		sum := computed.File
-		if sum == nil || sum.Algorithm != expected.Composite.Algorithm {
-			var err error
-			sum, err = ComputeFileChecksumFromFile(file, expected.Composite.Algorithm)
-			if err != nil {
-				return nil, err
+		var sum *Checksum
+		if sameAlgorithm {
+			sum = computed.File
+		} else {
+			if compositeHasher == nil {
+				if _, err := newChecksumHasher(expected.Composite.Algorithm); err != nil {
+					return nil, err
+				}
+			}
+			sum = &Checksum{
+				Hash:      hex.EncodeToString(compositeHasher.Sum(nil)),
+				Algorithm: expected.Composite.Algorithm,
 			}
 		}
-		if !strings.EqualFold(expectedHash, sum.Hash) {
-			return nil, fmt.Errorf("composite checksum mismatch (expected %s, got %s)", expectedHash, sum.Hash)
+		if !strings.EqualFold(compositeExpectedHash, sum.Hash) {
+			return nil, fmt.Errorf("composite checksum mismatch (expected %s, got %s)", compositeExpectedHash, sum.Hash)
 		}
 		computed.Composite = sum
-	}
-	if computed.File == nil && computed.Composite == nil {
-		return nil, errors.New("no checksum algorithms provided")
 	}
 
 	return computed, nil
@@ -426,14 +499,9 @@ func ComputeFileChecksumFromFile(file *os.File, algorithm ChecksumAlgorithm) (*C
 	if file == nil {
 		return nil, errors.New("checksum source file is required")
 	}
-	var hash hash.Hash
-	switch algorithm {
-	case ChecksumAlgorithmMD5:
-		hash = md5.New()
-	case ChecksumAlgorithmSHA256:
-		hash = sha256.New()
-	default:
-		return nil, fmt.Errorf("unsupported checksum algorithm: %s", algorithm)
+	hasher, err := newChecksumHasher(algorithm)
+	if err != nil {
+		return nil, err
 	}
 
 	fileInfo, err := file.Stat()
@@ -441,12 +509,34 @@ func ComputeFileChecksumFromFile(file *os.File, algorithm ChecksumAlgorithm) (*C
 		return nil, fmt.Errorf("stat file for checksum: %w", err)
 	}
 	reader := io.NewSectionReader(file, 0, fileInfo.Size())
-	if _, err := io.Copy(hash, reader); err != nil {
+	if err := copyWithChecksumBuffer(hasher, reader); err != nil {
 		return nil, fmt.Errorf("compute checksum: %w", err)
 	}
 
 	return &Checksum{
-		Hash:      hex.EncodeToString(hash.Sum(nil)),
+		Hash:      hex.EncodeToString(hasher.Sum(nil)),
 		Algorithm: algorithm,
 	}, nil
+}
+
+func newChecksumHasher(algorithm ChecksumAlgorithm) (hash.Hash, error) {
+	switch algorithm {
+	case ChecksumAlgorithmMD5:
+		return md5.New(), nil
+	case ChecksumAlgorithmSHA256:
+		return sha256.New(), nil
+	default:
+		return nil, fmt.Errorf("unsupported checksum algorithm: %s", algorithm)
+	}
+}
+
+type checksumReaderOnly struct {
+	io.Reader
+}
+
+func copyWithChecksumBuffer(dst io.Writer, src io.Reader) error {
+	bufPtr := checksumBufferPool.Get().(*[]byte)
+	defer checksumBufferPool.Put(bufPtr)
+	_, err := io.CopyBuffer(dst, checksumReaderOnly{Reader: src}, *bufPtr)
+	return err
 }

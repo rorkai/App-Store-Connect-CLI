@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -282,13 +284,81 @@ func uploadScreenshotsWithConfig[T any](ctx context.Context, cfg screenshotUploa
 	return cfg.BuildResult(cfg.LocalizationID, set, false, results), nil
 }
 
+const screenshotDeleteConcurrency = 4
+
 func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screenshots []asc.Resource[asc.AppScreenshotAttributes]) ([]asc.AssetUploadResultItem, error) {
-	deleted := make([]asc.AssetUploadResultItem, 0, len(screenshots))
-	for _, screenshot := range screenshots {
-		if err := client.DeleteAppScreenshot(ctx, screenshot.ID); err != nil {
-			return deleted, err
+	if len(screenshots) == 0 {
+		return make([]asc.AssetUploadResultItem, 0), nil
+	}
+	concurrency := min(len(screenshots), min(screenshotDeleteConcurrency, screenshotUploadConcurrencyFromContext(ctx)))
+	if concurrency <= 1 {
+		deleted := make([]asc.AssetUploadResultItem, 0, len(screenshots))
+		for _, screenshot := range screenshots {
+			if err := client.DeleteAppScreenshot(ctx, screenshot.ID); err != nil {
+				return deleted, err
+			}
+			deleted = append(deleted, asc.AssetUploadResultItem{FileName: screenshot.Attributes.FileName, AssetID: screenshot.ID, State: "deleted"})
 		}
-		deleted = append(deleted, asc.AssetUploadResultItem{FileName: screenshot.Attributes.FileName, AssetID: screenshot.ID, State: "deleted"})
+		return deleted, nil
+	}
+
+	deletedFlags := make([]bool, len(screenshots))
+	errs := make([]error, len(screenshots))
+	var nextIndex atomic.Int64
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	wg.Add(concurrency)
+	for range concurrency {
+		go func() {
+			defer wg.Done()
+			for {
+				if stop.Load() || ctx.Err() != nil {
+					return
+				}
+				index := int(nextIndex.Add(1) - 1)
+				if index >= len(screenshots) {
+					return
+				}
+				if err := client.DeleteAppScreenshot(ctx, screenshots[index].ID); err != nil {
+					errs[index] = err
+					stop.Store(true)
+					return
+				}
+				deletedFlags[index] = true
+			}
+		}()
+	}
+	wg.Wait()
+
+	deleted := make([]asc.AssetUploadResultItem, 0, len(screenshots))
+	var firstErr error
+	var canceledErr error
+	for index, screenshot := range screenshots {
+		if deletedFlags[index] {
+			deleted = append(deleted, asc.AssetUploadResultItem{
+				FileName: screenshot.Attributes.FileName,
+				AssetID:  screenshot.ID,
+				State:    "deleted",
+			})
+		}
+		if err := errs[index]; err != nil {
+			if !errors.Is(err, context.Canceled) {
+				if firstErr == nil {
+					firstErr = err
+				}
+			} else if canceledErr == nil {
+				canceledErr = err
+			}
+		}
+	}
+	if firstErr != nil {
+		return deleted, firstErr
+	}
+	if canceledErr != nil {
+		return deleted, canceledErr
+	}
+	if len(deleted) < len(screenshots) && ctx.Err() != nil {
+		return deleted, ctx.Err()
 	}
 	return deleted, nil
 }
@@ -358,8 +428,6 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 		}
 	}
 
-	filtered := make([]string, 0, len(files))
-	skipped := make([]asc.AssetUploadResultItem, 0)
 	for _, filePath := range files {
 		for _, existing := range screenshots {
 			delivery := existing.Attributes.AssetDeliveryState
@@ -368,10 +436,44 @@ func filterScreenshotFilesByChecksum(files []string, screenshots []asc.Resource[
 			}
 			return nil, nil, failedScreenshotSkipError(filePath, existing, inspectCommand, inspectJSONCommand, true)
 		}
-		checksum, err := fileChecksum(filePath)
-		if err != nil {
+	}
+
+	checksums := make([]string, len(files))
+	checksumErrs := make([]error, len(files))
+	workers := min(len(files), max(1, runtime.GOMAXPROCS(0)))
+	if workers <= 1 {
+		for index, filePath := range files {
+			checksums[index], checksumErrs[index] = fileChecksum(filePath)
+			if checksumErrs[index] != nil {
+				return nil, nil, checksumErrs[index]
+			}
+		}
+	} else {
+		var nextIndex atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for {
+					index := int(nextIndex.Add(1) - 1)
+					if index >= len(files) {
+						return
+					}
+					checksums[index], checksumErrs[index] = fileChecksum(files[index])
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
+	filtered := make([]string, 0, len(files))
+	skipped := make([]asc.AssetUploadResultItem, 0)
+	for index, filePath := range files {
+		if err := checksumErrs[index]; err != nil {
 			return nil, nil, err
 		}
+		checksum := checksums[index]
 		matches := existingByChecksum[checksum]
 		for _, existing := range matches {
 			delivery := existing.Attributes.AssetDeliveryState

@@ -2,6 +2,7 @@ package localizations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -380,7 +381,18 @@ Examples:
 
 				appInfo := strings.TrimSpace(*appInfoID)
 				nextURLValue := nextValue
-				if nextValue != "" {
+				outputFormat := strings.ToLower(strings.TrimSpace(*output.Output))
+				nonJSONOutput := outputFormat != "" && outputFormat != "json"
+				if nonJSONOutput && nextValue == "" && !*paginate && *limit == 0 && appInfo == "" && len(appInfoFieldValues) == 0 && len(locales) == 0 {
+					resolvedInfoID, includedResp, err := fetchAppInfoWithIncludedLocalizations(requestCtx, d, client, resolvedAppID)
+					if err != nil {
+						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: %w", err), *appInfoID)
+					}
+					if includedResp != nil {
+						return d.PrintOutput(includedResp, *output.Output, *output.Pretty)
+					}
+					appInfo = resolvedInfoID
+				} else if nextValue != "" {
 					scopedNextURL, nextInfoID, nextErr := appInfoLocalizationsScopedURL(nextValue)
 					if nextErr != nil {
 						return d.UsageErrorf("localizations list: %v", nextErr)
@@ -450,6 +462,122 @@ Examples:
 			}
 		},
 	}
+}
+
+const appInfoLocalizationsIncludeLimit = 50
+
+// fetchAppInfoWithIncludedLocalizations resolves the default app info for appID
+// and requests its appInfoLocalizations inline so the common non-paginated list
+// completes in one HTTP request. When the included list is absent or may be
+// truncated at the include limit, it returns (appInfoID, nil, nil) so the caller
+// falls back to GetAppInfoLocalizations.
+func fetchAppInfoWithIncludedLocalizations(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, *asc.AppInfoLocalizationsResponse, error) {
+	resp, err := client.GetAppInfos(
+		ctx,
+		appID,
+		asc.WithAppInfoInclude([]string{"appInfoLocalizations"}),
+		asc.WithAppInfoLocalizationsIncludeLimit(appInfoLocalizationsIncludeLimit),
+	)
+	if err != nil {
+		return "", nil, err
+	}
+	if resp == nil {
+		return "", nil, fmt.Errorf("empty app infos response for app %q", appID)
+	}
+	if strings.TrimSpace(resp.Links.Next) != "" {
+		return "", nil, shared.MarkAmbiguousSelectionSample(shared.AmbiguousAppInfoError(appID, "--app-info", asc.AppInfoCandidates(resp.Data)))
+	}
+	if len(resp.Data) == 0 {
+		return "", nil, fmt.Errorf("no app info found for app %q", appID)
+	}
+
+	candidates := asc.AppInfoCandidates(resp.Data)
+	if current := asc.CurrentAppInfoCandidates(candidates); len(current) > 0 {
+		candidates = current
+	}
+	selectedID := ""
+	if len(candidates) == 1 {
+		selectedID = candidates[0].ID
+	} else if selected, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION"); ok {
+		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (PREPARE_FOR_SUBMISSION).\n", appID, selected)
+		selectedID = selected
+	} else {
+		return "", nil, shared.AmbiguousAppInfoError(appID, "--app-info", candidates)
+	}
+
+	var selectedAppInfo *asc.Resource[asc.AppInfoAttributes]
+	for index := range resp.Data {
+		if resp.Data[index].ID == selectedID {
+			selectedAppInfo = &resp.Data[index]
+			break
+		}
+	}
+	if selectedAppInfo == nil {
+		return selectedID, nil, nil
+	}
+	includedResp := extractIncludedAppInfoLocalizations(*selectedAppInfo, resp.Included)
+	return selectedID, includedResp, nil
+}
+
+func extractIncludedAppInfoLocalizations(appInfo asc.Resource[asc.AppInfoAttributes], rawIncluded json.RawMessage) *asc.AppInfoLocalizationsResponse {
+	if len(appInfo.Relationships) == 0 {
+		return nil
+	}
+	var relationships struct {
+		AppInfoLocalizations *struct {
+			Data  []asc.ResourceData `json:"data"`
+			Links struct {
+				Related string `json:"related,omitempty"`
+			} `json:"links,omitempty"`
+			Meta json.RawMessage `json:"meta,omitempty"`
+		} `json:"appInfoLocalizations"`
+	}
+	if err := json.Unmarshal(appInfo.Relationships, &relationships); err != nil || relationships.AppInfoLocalizations == nil || relationships.AppInfoLocalizations.Data == nil {
+		return nil
+	}
+	linkages := relationships.AppInfoLocalizations.Data
+	if len(linkages) >= appInfoLocalizationsIncludeLimit {
+		return nil
+	}
+	if total := asc.ParsePagingTotal(relationships.AppInfoLocalizations.Meta); total > len(linkages) {
+		return nil
+	}
+	links := asc.Links{Self: strings.TrimSpace(relationships.AppInfoLocalizations.Links.Related)}
+	meta := relationships.AppInfoLocalizations.Meta
+	if len(linkages) == 0 {
+		return &asc.AppInfoLocalizationsResponse{Data: []asc.Resource[asc.AppInfoLocalizationAttributes]{}, Links: links, Meta: meta}
+	}
+	if len(rawIncluded) == 0 {
+		return nil
+	}
+
+	var rawItems []json.RawMessage
+	if err := json.Unmarshal(rawIncluded, &rawItems); err != nil {
+		return nil
+	}
+	byID := make(map[string]asc.Resource[asc.AppInfoLocalizationAttributes], len(rawItems))
+	for _, rawItem := range rawItems {
+		var item asc.Resource[asc.AppInfoLocalizationAttributes]
+		if err := json.Unmarshal(rawItem, &item); err != nil {
+			continue
+		}
+		if item.Type == asc.ResourceTypeAppInfoLocalizations && strings.TrimSpace(item.ID) != "" {
+			byID[item.ID] = item
+		}
+	}
+
+	matched := make([]asc.Resource[asc.AppInfoLocalizationAttributes], 0, len(linkages))
+	for _, linkage := range linkages {
+		if linkage.Type != asc.ResourceTypeAppInfoLocalizations {
+			return nil
+		}
+		item, ok := byID[linkage.ID]
+		if !ok {
+			return nil
+		}
+		matched = append(matched, item)
+	}
+	return &asc.AppInfoLocalizationsResponse{Data: matched, Links: links, Meta: meta}
 }
 
 // resolveLocalizationsVersionString resolves a version string on the app.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -1096,8 +1097,36 @@ Examples:
 
 			resolvedVersionID := versionIDValue
 			var scope builds.VersionBuildScope
+			var (
+				prefetchedBuildProof    *asc.BuildResponse
+				prefetchedBuildProofErr error
+				hasPrefetchedBuildProof bool
+			)
 			if needsScope {
-				resolvedVersionID, scope, err = resolveAttachBuildVersion(ctx, d, client, appSelector, versionIDValue, versionValue, requestedPlatform)
+				if explicitBuildID, ok := build.ExplicitBuildIDWithoutWait(); ok {
+					parallelCtx, parallelCancel := context.WithCancel(ctx)
+					var wg sync.WaitGroup
+					wg.Add(2)
+					go func() {
+						defer wg.Done()
+						resolvedVersionID, scope, err = resolveAttachBuildVersion(parallelCtx, d, client, appSelector, versionIDValue, versionValue, requestedPlatform)
+						if err != nil {
+							parallelCancel()
+						}
+					}()
+					go func() {
+						defer wg.Done()
+						proofCtx, proofCancel := d.Timeout(parallelCtx)
+						defer proofCancel()
+						proofCtx = asc.WithNoRedirectReads(proofCtx)
+						prefetchedBuildProof, prefetchedBuildProofErr = client.GetBuild(proofCtx, explicitBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
+						hasPrefetchedBuildProof = true
+					}()
+					wg.Wait()
+					parallelCancel()
+				} else {
+					resolvedVersionID, scope, err = resolveAttachBuildVersion(ctx, d, client, appSelector, versionIDValue, versionValue, requestedPlatform)
+				}
 				if err != nil {
 					return fmt.Errorf("versions attach-build: %w", err)
 				}
@@ -1117,7 +1146,11 @@ Examples:
 			defer cancel()
 			if needsScope {
 				requestCtx = asc.WithNoRedirectReads(requestCtx)
-				if err := validateAttachBuildScope(requestCtx, client, buildID, scope); err != nil {
+				if hasPrefetchedBuildProof {
+					if err := validateAttachBuildScopeResponse(prefetchedBuildProof, prefetchedBuildProofErr, buildID, scope); err != nil {
+						return fmt.Errorf("versions attach-build: %w", err)
+					}
+				} else if err := validateAttachBuildScope(requestCtx, client, buildID, scope); err != nil {
 					return fmt.Errorf("versions attach-build: %w", err)
 				}
 			}
@@ -1247,6 +1280,10 @@ type attachBuildScopeRelationships struct {
 
 func validateAttachBuildScope(ctx context.Context, client *asc.Client, buildID string, scope builds.VersionBuildScope) error {
 	resp, err := client.GetBuild(ctx, buildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
+	return validateAttachBuildScopeResponse(resp, err, buildID, scope)
+}
+
+func validateAttachBuildScopeResponse(resp *asc.BuildResponse, err error, buildID string, scope builds.VersionBuildScope) error {
 	if err != nil {
 		return fmt.Errorf("failed to verify build %q app and marketing train: %w", buildID, err)
 	}
