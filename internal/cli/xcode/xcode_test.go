@@ -1765,6 +1765,62 @@ func TestXcodeExportWaitRequiresCredentialsBeforeDirectUpload(t *testing.T) {
 	}
 }
 
+func TestXcodeExportWaitUploadsWithASCAPIKey(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	keyPath := filepath.Join(dir, "AuthKey_KEY123.p8")
+	if err := os.WriteFile(keyPath, []byte("key"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+	ascKeyArgs := []string{"-authenticationKeyPath", keyPath, "-authenticationKeyID", "KEY123", "-authenticationKeyIssuerID", "issuer-1"}
+	tests := []struct {
+		name     string
+		credPath string
+		flags    []string
+		want     []string
+	}{
+		{name: "asc team key", credPath: keyPath, want: ascKeyArgs},
+		{name: "relative key path made absolute", credPath: "AuthKey_KEY123.p8", want: ascKeyArgs},
+		{
+			name:     "caller key wins",
+			credPath: keyPath,
+			flags:    []string{"--xcodebuild-flag=-authenticationKeyPath", "--xcodebuild-flag=Other.p8"},
+			want:     []string{"-authenticationKeyPath", "Other.p8"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			restore := overrideXcodeCommandTestHooks(t)
+			defer restore()
+
+			isDirectUploadExportOptionsFn = func(string) bool { return true }
+			resolveExportUploadCredentialsFn = func(string) (shared.ResolvedAuthCredentials, error) {
+				return shared.ResolvedAuthCredentials{KeyID: "KEY123", IssuerID: "issuer-1", KeyPath: tt.credPath}, nil
+			}
+			stop := errors.New("stop after export")
+			var got []string
+			runExport = func(_ context.Context, opts localxcode.ExportOptions) (*localxcode.ExportResult, error) {
+				got = opts.XcodebuildArgs
+				return nil, stop
+			}
+
+			d := newXcodeTestDeps(func() (*asc.Client, error) { return &asc.Client{}, nil })
+			cmd := newXcodeExportCommand(d)
+			cmd.FlagSet.SetOutput(io.Discard)
+			args := append([]string{"--archive-path", "Demo.xcarchive", "--export-options", "ExportOptions.plist", "--wait"}, tt.flags...)
+			if err := cmd.FlagSet.Parse(args); err != nil {
+				t.Fatalf("failed to parse flags: %v", err)
+			}
+			if err := cmd.Exec(context.Background(), nil); !errors.Is(err, stop) {
+				t.Fatalf("expected export to run, got %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("xcodebuild args = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestXcodeExportWaitPollsForUploadedBuild(t *testing.T) {
 	restore := overrideXcodeCommandTestHooks(t)
 	defer restore()
@@ -2401,7 +2457,11 @@ func overrideXcodeCommandTestHooks(t *testing.T) func() {
 	originalResolveBuildUploadID := resolveBuildUploadIDFn
 	originalWaitForDiscovery := waitForBuildByNumberOrUploadFailureFn
 	originalWaitForProcessing := waitForBuildProcessingFn
+	originalResolveExportUploadCredentials := resolveExportUploadCredentialsFn
 	runXcodeExportPreflight = func(context.Context) error { return nil }
+	resolveExportUploadCredentialsFn = func(string) (shared.ResolvedAuthCredentials, error) {
+		return shared.ResolvedAuthCredentials{}, nil
+	}
 
 	return func() {
 		runArchive = originalRunArchive
@@ -2415,6 +2475,7 @@ func overrideXcodeCommandTestHooks(t *testing.T) func() {
 		resolveBuildUploadIDFn = originalResolveBuildUploadID
 		waitForBuildByNumberOrUploadFailureFn = originalWaitForDiscovery
 		waitForBuildProcessingFn = originalWaitForProcessing
+		resolveExportUploadCredentialsFn = originalResolveExportUploadCredentials
 	}
 }
 
