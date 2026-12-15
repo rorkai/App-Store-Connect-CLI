@@ -38,6 +38,8 @@ func collectAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Cl
 			cancel()
 		})
 	}
+	reportWorkers := max(1, min(len(reports), analyticsInstanceFetchConcurrency))
+	segmentWorkers := max(1, analyticsSegmentFetchConcurrency/reportWorkers)
 	var wg sync.WaitGroup
 	var inFlight atomic.Int32
 	for index, report := range reports {
@@ -60,7 +62,7 @@ func collectAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Cl
 				inFlight.Add(-1)
 				<-sem
 			}()
-			reportResult, count, err := analyticsReportResult(workCtx, d, client, report, instanceOpts, includeSegments)
+			reportResult, count, err := analyticsReportResultWithConcurrency(workCtx, d, client, report, instanceOpts, includeSegments, segmentWorkers)
 			if err != nil {
 				recordError(err)
 				return
@@ -88,12 +90,12 @@ func collectAnalyticsReports(ctx context.Context, d *shared.Deps, client *asc.Cl
 	return collected, total, nil
 }
 
-func analyticsReportResult(ctx context.Context, d *shared.Deps, client *asc.Client, report asc.Resource[asc.AnalyticsReportAttributes], instanceOpts []asc.AnalyticsReportInstancesOption, includeSegments bool) (asc.AnalyticsReportGetReport, int, error) {
+func analyticsReportResultWithConcurrency(ctx context.Context, d *shared.Deps, client *asc.Client, report asc.Resource[asc.AnalyticsReportAttributes], instanceOpts []asc.AnalyticsReportInstancesOption, includeSegments bool, segmentConcurrency int) (asc.AnalyticsReportGetReport, int, error) {
 	instances, err := fetchAnalyticsReportInstancesFn(ctx, d, client, report.ID, instanceOpts...)
 	if err != nil {
 		return asc.AnalyticsReportGetReport{}, 0, fmt.Errorf("analytics view: failed to fetch instances: %w", err)
 	}
-	result, err := analyticsReportResultFromInstances(ctx, d, client, report, instances, includeSegments)
+	result, err := analyticsReportResultFromInstancesWithConcurrency(ctx, d, client, report, instances, includeSegments, segmentConcurrency)
 	if err != nil {
 		return asc.AnalyticsReportGetReport{}, 0, err
 	}
@@ -101,6 +103,10 @@ func analyticsReportResult(ctx context.Context, d *shared.Deps, client *asc.Clie
 }
 
 func analyticsReportResultFromInstances(ctx context.Context, d *shared.Deps, client *asc.Client, report asc.Resource[asc.AnalyticsReportAttributes], instances []asc.Resource[asc.AnalyticsReportInstanceAttributes], includeSegments bool) (asc.AnalyticsReportGetReport, error) {
+	return analyticsReportResultFromInstancesWithConcurrency(ctx, d, client, report, instances, includeSegments, analyticsSegmentFetchConcurrency)
+}
+
+func analyticsReportResultFromInstancesWithConcurrency(ctx context.Context, d *shared.Deps, client *asc.Client, report asc.Resource[asc.AnalyticsReportAttributes], instances []asc.Resource[asc.AnalyticsReportInstanceAttributes], includeSegments bool, segmentConcurrency int) (asc.AnalyticsReportGetReport, error) {
 	reportResult := asc.AnalyticsReportGetReport{
 		ID:          report.ID,
 		ReportType:  report.Attributes.ReportType,
@@ -162,7 +168,10 @@ func analyticsReportResultFromInstances(ctx context.Context, d *shared.Deps, cli
 		})
 	}
 
-	workers := min(len(instances), analyticsSegmentFetchConcurrency)
+	if segmentConcurrency <= 0 {
+		segmentConcurrency = analyticsSegmentFetchConcurrency
+	}
+	workers := min(len(instances), segmentConcurrency)
 	var nextIndex atomic.Int64
 	var wg sync.WaitGroup
 	wg.Add(workers)

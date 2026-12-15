@@ -772,3 +772,50 @@ func TestSelectReusableDraftReviewSubmission(t *testing.T) {
 		})
 	}
 }
+
+func TestCompleteReviewSnapshotPreservesRealErrorOverSiblingCancellation(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+
+	detailStarted := make(chan struct{})
+	transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case strings.Contains(req.URL.Path, "/appStoreReviewDetail"):
+			close(detailStarted)
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		case strings.Contains(req.URL.Path, "/reviewSubmissions"):
+			<-detailStarted
+			return reviewJSONResponse(http.StatusForbidden, `{"errors":[{"status":"403","code":"FORBIDDEN","title":"Forbidden","detail":"Missing review submissions permission"}]}`)
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+
+	client, err := asc.NewClientWithHTTPClient("KEY_ID", "ISSUER_ID", keyPath, &http.Client{Transport: transport})
+	if err != nil {
+		t.Fatalf("NewClientWithHTTPClient() error: %v", err)
+	}
+
+	_, err = completeReviewSnapshot(context.Background(), client, "123456789", &reviewVersionContext{ID: "ver-1", Platform: "IOS"}, "IOS")
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if errors.Is(err, context.Canceled) {
+		t.Fatalf("sibling cancellation hid real submissions error: %v", err)
+	}
+	if !strings.Contains(err.Error(), "fetch review submissions") {
+		t.Fatalf("expected submissions error, got: %v", err)
+	}
+}

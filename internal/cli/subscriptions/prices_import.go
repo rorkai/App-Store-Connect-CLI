@@ -259,32 +259,6 @@ Examples:
 				}
 			}
 
-			var preWriteTierCheckMu sync.Mutex
-			preWriteTierChecked := false
-			subscriptionHasAnyTiers := false
-
-			checkInitialTiersForRow := func(checkCtx context.Context, resolvedRow subscriptionPriceImportResolvedRow) error {
-				if resolvedRow.planType == asc.SubscriptionPlanTypeMonthly {
-					return nil
-				}
-				preWriteTierCheckMu.Lock()
-				if !preWriteTierChecked {
-					hasTiers, err := subscriptionHasPriceTiers(checkCtx, d, client, summary.SubscriptionID, nil)
-					if err != nil {
-						preWriteTierCheckMu.Unlock()
-						return err
-					}
-					subscriptionHasAnyTiers = hasTiers
-					preWriteTierChecked = true
-				}
-				hasAny := subscriptionHasAnyTiers
-				preWriteTierCheckMu.Unlock()
-				if !hasAny {
-					return nil
-				}
-				return requireSingleTierBulkPriceWrite(checkCtx, d, client, summary.SubscriptionID, []string{resolvedRow.territoryID})
-			}
-
 			createAttrsForRow := func(resolvedRow subscriptionPriceImportResolvedRow) asc.SubscriptionPriceCreateAttributes {
 				attrs := asc.SubscriptionPriceCreateAttributes{
 					StartDate: resolvedRow.startDate,
@@ -303,7 +277,7 @@ Examples:
 				attrs := createAttrsForRow(resolvedRow)
 				checkTiers := checkTiersForRow(resolvedRow)
 				if hadExistingPrices {
-					if err := checkInitialTiersForRow(ctx, resolvedRow); err != nil {
+					if err := checkTiers(ctx); err != nil {
 						return "", err
 					}
 				}
@@ -412,7 +386,7 @@ Examples:
 				resolvedRow.startDate = autoDate
 				checkTiers := checkTiersForRow(resolvedRow)
 				if hadExistingPrices {
-					if err := checkInitialTiersForRow(ctx, resolvedRow); err != nil {
+					if err := checkTiers(ctx); err != nil {
 						return resolvedRow, "", false, err
 					}
 				}

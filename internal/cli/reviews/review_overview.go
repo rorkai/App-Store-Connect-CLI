@@ -2,6 +2,7 @@ package reviews
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"slices"
@@ -225,10 +226,10 @@ Examples:
 				wg.Wait()
 				cancelWork()
 			}
-			if snapshotErr != nil {
-				return fmt.Errorf("review doctor: %w", snapshotErr)
-			}
-			if reportErr != nil {
+			if snapshotErr != nil || reportErr != nil {
+				if snapshotErr != nil && (!errors.Is(snapshotErr, context.Canceled) || reportErr == nil || errors.Is(reportErr, context.Canceled)) {
+					return fmt.Errorf("review doctor: %w", snapshotErr)
+				}
 				return fmt.Errorf("review doctor: %w", reportErr)
 			}
 
@@ -323,14 +324,24 @@ func completeReviewSnapshot(ctx context.Context, client *asc.Client, appID strin
 		reviewSubmissions, submissionsErr = shared.FetchAllReviewSubmissions(ctx, client, appID, submissionOpts...)
 	}
 
+	var detailFailure error
 	if versionContext != nil {
 		if reviewDetailErr != nil {
 			if !asc.IsNotFound(reviewDetailErr) {
-				return snapshot, fmt.Errorf("fetch review detail for version: %w", reviewDetailErr)
+				detailFailure = fmt.Errorf("fetch review detail for version: %w", reviewDetailErr)
 			}
 		} else if reviewDetailResp != nil {
 			snapshot.ReviewDetailID = strings.TrimSpace(reviewDetailResp.Data.ID)
 		}
+	}
+	if detailFailure != nil && submissionsErr != nil {
+		if errors.Is(detailFailure, context.Canceled) && !errors.Is(submissionsErr, context.Canceled) {
+			return snapshot, fmt.Errorf("fetch review submissions: %w", submissionsErr)
+		}
+		return snapshot, detailFailure
+	}
+	if detailFailure != nil {
+		return snapshot, detailFailure
 	}
 	if submissionsErr != nil {
 		return snapshot, fmt.Errorf("fetch review submissions: %w", submissionsErr)

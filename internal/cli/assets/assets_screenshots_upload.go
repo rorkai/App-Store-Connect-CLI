@@ -302,28 +302,26 @@ func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screensh
 		return deleted, nil
 	}
 
-	deleteCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
 	deletedFlags := make([]bool, len(screenshots))
 	errs := make([]error, len(screenshots))
 	var nextIndex atomic.Int64
+	var stop atomic.Bool
 	var wg sync.WaitGroup
 	wg.Add(concurrency)
 	for range concurrency {
 		go func() {
 			defer wg.Done()
 			for {
-				if deleteCtx.Err() != nil {
+				if stop.Load() || ctx.Err() != nil {
 					return
 				}
 				index := int(nextIndex.Add(1) - 1)
 				if index >= len(screenshots) {
 					return
 				}
-				if err := client.DeleteAppScreenshot(deleteCtx, screenshots[index].ID); err != nil {
+				if err := client.DeleteAppScreenshot(ctx, screenshots[index].ID); err != nil {
 					errs[index] = err
-					cancel()
+					stop.Store(true)
 					return
 				}
 				deletedFlags[index] = true
