@@ -861,7 +861,7 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 			if !waited {
 				return nil
 			}
-			if err := waitRateLimitCooldownStagger(ctx, maxObservedWait); err != nil {
+			if err := rateLimitCooldownStaggerFn(ctx, maxObservedWait); err != nil {
 				return err
 			}
 			waited = false
@@ -898,6 +898,8 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 		}
 	}
 }
+
+var rateLimitCooldownStaggerFn = waitRateLimitCooldownStagger
 
 func waitRateLimitCooldownStagger(ctx context.Context, observedWait time.Duration) error {
 	maxStagger := min(observedWait/4, maxRateLimitCooldownStagger)

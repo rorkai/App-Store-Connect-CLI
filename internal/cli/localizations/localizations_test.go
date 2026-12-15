@@ -43,6 +43,9 @@ func TestLocalizationsListAppInfoJSONPreservesCollectionEnvelope(t *testing.T) {
 
 	calledCollectionEndpoint := false
 	transport := localizationsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			t.Fatalf("unexpected method: %s %s", req.Method, req.URL.String())
+		}
 		switch req.URL.Path {
 		case "/v1/apps/100000001/appInfos":
 			if req.URL.Query().Get("include") != "" {
