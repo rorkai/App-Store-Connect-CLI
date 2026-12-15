@@ -36,7 +36,8 @@ var (
 	resolveBuildUploadIDFn                = func(ctx context.Context, client *asc.Client, appID, version, buildNumber, platform string, exportStartedAt, exportCompletedAt time.Time, pollInterval time.Duration) (string, error) {
 		return waitForBuildUploadID(ctx, client, appID, version, buildNumber, platform, exportStartedAt, exportCompletedAt, pollInterval)
 	}
-	waitForBuildProcessingFn = (*shared.Deps).WaitForBuildProcessingWithDetails
+	waitForBuildProcessingFn         = (*shared.Deps).WaitForBuildProcessingWithDetails
+	resolveExportUploadCredentialsFn = shared.ResolveAuthCredentials
 )
 
 const (
@@ -267,6 +268,8 @@ When ExportOptions.plist uses destination=upload, xcodebuild uploads directly
 to App Store Connect and asc returns archive metadata without writing a local
 artifact or requiring a destination path. Use --wait to generate direct-upload
 options and poll until the uploaded build appears and finishes processing.
+With --wait, the upload uses asc's team API key unless --xcodebuild-flag
+passes -authenticationKeyPath, -authenticationKeyID, and -authenticationKeyIssuerID.
 
 Examples:
   asc xcode export --archive-path .asc/artifacts/App.xcarchive --ipa-path .asc/artifacts/App.ipa
@@ -422,11 +425,17 @@ Examples:
 			}
 
 			var client *asc.Client
+			xcodebuildArgs := []string(xcodebuildFlags)
 			if *wait {
 				client, err = d.Client()
 				if err != nil {
 					return fmt.Errorf("xcode export: %w", err)
 				}
+				authArgs, err := exportUploadAuthArgs(xcodebuildArgs)
+				if err != nil {
+					return fmt.Errorf("xcode export: %w", err)
+				}
+				xcodebuildArgs = append(xcodebuildArgs, authArgs...)
 			}
 
 			exportCtx := ctx
@@ -446,7 +455,7 @@ Examples:
 				PKGPath:        trimmedPKGPath,
 				ExportDir:      osPath(d, strings.TrimSpace(*exportDir)),
 				Overwrite:      *overwrite,
-				XcodebuildArgs: []string(xcodebuildFlags),
+				XcodebuildArgs: xcodebuildArgs,
 				LogWriter:      d.IO.ChildStderr(),
 			})
 			if err != nil {
@@ -649,6 +658,35 @@ func resolveAltoolCredentials() (keyID, issuerID, p8FilePath string, err error) 
 		return "", "", "", fmt.Errorf("%w: altool needs a team API key with an issuer ID and a readable .p8 file; run 'asc auth login' or pass --api-key and --api-issuer", shared.ErrMissingAuth)
 	}
 	return strings.TrimSpace(creds.KeyID), strings.TrimSpace(creds.IssuerID), p8FilePath, nil
+}
+
+// exportUploadAuthArgs makes xcodebuild's direct upload use asc's team API key
+// instead of the Apple ID signed into Xcode, unless the caller passed their own.
+func exportUploadAuthArgs(passthrough []string) ([]string, error) {
+	for _, arg := range passthrough {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "-authenticationkey") {
+			return nil, nil
+		}
+	}
+	creds, err := resolveExportUploadCredentialsFn("")
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(creds.IssuerID) == "" {
+		return nil, nil
+	}
+	keyPath, err := shared.AltoolPrivateKeyPath(creds)
+	if err != nil || keyPath == "" {
+		return nil, err
+	}
+	if keyPath, err = filepath.Abs(keyPath); err != nil {
+		return nil, err
+	}
+	return []string{
+		"-authenticationKeyPath", keyPath,
+		"-authenticationKeyID", strings.TrimSpace(creds.KeyID),
+		"-authenticationKeyIssuerID", strings.TrimSpace(creds.IssuerID),
+	}, nil
 }
 
 // xcodeCommandError prefixes err with command and classifies a missing input
