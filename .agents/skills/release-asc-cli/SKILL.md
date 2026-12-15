@@ -99,11 +99,11 @@ Migration wording should name the replacement, for example: “App-scoped `--bui
 
 ## Draft the announcement
 
-Read [references/release-announcement.md](references/release-announcement.md) after the release is visibly published and the website changelog entry exists. Render the release film from the `asc-motion` template, then prepare the announcement thread. Create an external Typefully draft only when the request or established context authorizes that write; otherwise return the copy locally. Never schedule or publish the post unless the user explicitly asks.
+Read [references/release-announcement.md](references/release-announcement.md) after the release is visibly published and the website changelog entry exists. Render the release film from the `asc-motion` template, then prepare the announcement thread and return the finished posts locally in the handoff. Do not create external social drafts or schedule or publish posts.
 
 ## Clean up and hand off
 
-Remove only a clean temporary release worktree created by this run as part of its authorized cleanup; preserve unexpected changes. Report the released commit and tag, release URL, artifact verification, Homebrew and WinGet state, remaining blockers, website changelog state (edited, PR opened, merged, or live), and announcement status separately. An optional external draft does not prevent reporting a verified binary release.
+Remove only a clean temporary release worktree created by this run as part of its authorized cleanup; preserve unexpected changes. Report the released commit and tag, release URL, artifact verification, Homebrew and WinGet state, remaining blockers, website changelog state (edited, PR opened, merged, or live), and announcement status separately.
 
 ## Automation boundary
 
