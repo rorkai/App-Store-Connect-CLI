@@ -881,3 +881,189 @@ func TestCrossBackendFallbackIgnoresAnonymousFileEntry(t *testing.T) {
 		t.Fatalf("anonymous file entry must not overwrite validated keychain cookie, got %+v", cookies)
 	}
 }
+
+func TestExplicitKeychainRefreshDoesNotMergeNewerFileEntry(t *testing.T) {
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionBackendEnv, "keychain")
+	t.Setenv(webSessionCacheDirEnv, dir)
+	withArraySessionKeyring(t)
+
+	email := "explicit-keychain@example.com"
+	key := webSessionCacheKey(email)
+	now := time.Now().UTC()
+	if err := writeSessionToFile(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  now.Add(time.Minute),
+		Generation: "gen-unvalidated-file",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "bad-file-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToFile() error: %v", err)
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, _ := url.Parse("https://appstoreconnect.apple.com/")
+	jar.SetCookies(origin, []*http.Cookie{{Name: "myacinfo", Value: "valid-keychain-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}})
+	tracked := newSessionCookieTrackingJarWithCached(jar, &persistedSession{
+		Version:    webSessionCacheVersion,
+		Generation: "gen-keychain",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "valid-keychain-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	})
+
+	authSess := &AuthSession{
+		Client:           &http.Client{Jar: tracked},
+		UserEmail:        email,
+		cachedSource:     CachedSessionSourceKeychain,
+		cachedGeneration: "gen-keychain",
+		cachedUpdatedAt:  now,
+	}
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("PersistSession() error = %v", err)
+	}
+
+	loaded, ok, err := readSessionFromKeychain(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() ok=%t err=%v", ok, err)
+	}
+	if got := loaded.Cookies["https://appstoreconnect.apple.com/"][0].Value; got != "valid-keychain-cookie" {
+		t.Fatalf("explicit keychain refresh merged unvalidated file cookie %q, want valid-keychain-cookie", got)
+	}
+}
+
+func TestMergedFallbackTimestampIsMonotonic(t *testing.T) {
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, dir)
+
+	baseKeyring := keyring.NewArrayKeyring(nil)
+	allowSet := true
+	origOpen := sessionKeyringOpen
+	sessionKeyringOpen = func() (keyring.Keyring, error) {
+		if allowSet {
+			return baseKeyring, nil
+		}
+		return failingSetKeyring{
+			Keyring: baseKeyring,
+			setErr:  errors.New("SecItemAdd failed (-25308)"),
+		}, nil
+	}
+	t.Cleanup(func() { sessionKeyringOpen = origOpen })
+
+	email := "monotonic@example.com"
+	key := webSessionCacheKey(email)
+	future := time.Now().UTC().Add(5 * time.Minute)
+	if err := writeSessionToKeychain(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  future,
+		Generation: "gen-future",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "future-cookie", Path: "/", Expires: future.Add(24 * time.Hour)}},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToKeychain() error: %v", err)
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, _ := url.Parse("https://appstoreconnect.apple.com/")
+	jar.SetCookies(origin, []*http.Cookie{{Name: "myacinfo", Value: "old-cookie", Path: "/", Expires: future.Add(24 * time.Hour)}})
+	tracked := newSessionCookieTrackingJarWithCached(jar, &persistedSession{
+		Version:    webSessionCacheVersion,
+		Generation: "gen-old",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "old-cookie", Path: "/", Expires: future.Add(24 * time.Hour)}},
+		},
+	})
+	authSess := &AuthSession{
+		Client:           &http.Client{Jar: tracked},
+		UserEmail:        email,
+		cachedSource:     CachedSessionSourceKeychain,
+		cachedGeneration: "gen-old",
+		cachedUpdatedAt:  time.Now().UTC().Add(-time.Minute),
+	}
+
+	allowSet = false
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("PersistSession() error = %v", err)
+	}
+	loaded, ok, err := readSessionFromFile(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromFile() ok=%t err=%v", ok, err)
+	}
+	if !loaded.UpdatedAt.After(future) {
+		t.Fatalf("merged fallback UpdatedAt = %v, want strictly after merged keychain timestamp %v", loaded.UpdatedAt, future)
+	}
+}
+
+func TestCloudKitSessionMigrationSkipsASCOnlyKeychainEntry(t *testing.T) {
+	withStubbedSessionSharedLockRoot(t, t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, dir)
+	withArraySessionKeyring(t)
+
+	email := "cloudkit@example.com"
+	key := webSessionCacheKey(email)
+	now := time.Now().UTC()
+	if err := writeSessionToKeychain(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  now.Add(time.Minute),
+		Generation: "gen-asc-only",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {{Name: "myacinfo", Value: "asc-only-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToKeychain() error: %v", err)
+	}
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idmsaOrigin, _ := url.Parse("https://idmsa.apple.com/")
+	jar.SetCookies(idmsaOrigin, []*http.Cookie{{Name: "myacinfo", Value: "cloudkit-idmsa-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}})
+	tracked := newSessionCookieTrackingJarWithCached(jar, &persistedSession{
+		Version:    webSessionCacheVersion,
+		Generation: "gen-cloudkit-file",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://idmsa.apple.com/": {{Name: "myacinfo", Value: "cloudkit-idmsa-cookie", Path: "/", Expires: now.Add(24 * time.Hour)}},
+		},
+	})
+
+	authSess := &AuthSession{
+		Client:           &http.Client{Jar: tracked},
+		UserEmail:        email,
+		cachedSource:     CachedSessionSourceFile,
+		cachedGeneration: "gen-cloudkit-file",
+		cachedUpdatedAt:  now,
+	}
+	if err := PersistSession(authSess); err != nil {
+		t.Fatalf("PersistSession() error = %v", err)
+	}
+	loaded, ok, err := readSessionFromKeychain(key)
+	if err != nil || !ok {
+		t.Fatalf("readSessionFromKeychain() ok=%t err=%v", ok, err)
+	}
+	if !persistedSessionHasCloudKitCookie(loaded) {
+		t.Fatalf("expected migrated CloudKit session to preserve idmsa.apple.com myacinfo cookie, got %+v", loaded.Cookies)
+	}
+}

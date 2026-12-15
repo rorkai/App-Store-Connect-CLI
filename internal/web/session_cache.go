@@ -480,6 +480,9 @@ func PersistSession(session *AuthSession) error {
 			if current.UpdatedAt.After(freshestUpdatedAt) {
 				freshestUpdatedAt = current.UpdatedAt
 			}
+			if !serialized.UpdatedAt.After(current.UpdatedAt) {
+				serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
+			}
 		}
 		return serialized
 	}
@@ -497,15 +500,15 @@ func PersistSession(session *AuthSession) error {
 					serialized = mergeNewer(current)
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
-					if shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
+					if shouldMergeCrossBackendSession(current, serialized, session, freshestUpdatedAt) {
 						return mergeNewer(current)
 					}
 					return serialized
 				}
 			case CachedSessionSourceKeychain:
 				fileMerged := false
-				if selection.backend == sessionBackendFile || selection.fallbackFile {
-					if current, ok, err := readSessionFromFile(key); err == nil && ok && shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
+				if selection.backend == sessionBackendFile || selection.defaultMode {
+					if current, ok, err := readSessionFromFile(key); err == nil && ok && shouldMergeCrossBackendSession(current, serialized, session, freshestUpdatedAt) {
 						serialized = mergeNewer(current)
 						fileMerged = true
 					}
@@ -709,7 +712,20 @@ func matchesRejectedFileSession(current persistedSession, rejected *persistedSes
 	return !rejected.UpdatedAt.IsZero() && current.UpdatedAt.Equal(rejected.UpdatedAt)
 }
 
-func shouldMergeCrossBackendSession(current persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
+func persistedSessionHasCloudKitCookie(sess persistedSession) bool {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return false
+	}
+	hydrateCookieJar(jar, sess)
+	apiURL, err := url.Parse(cloudKitConsoleAPIBase)
+	if err != nil {
+		return false
+	}
+	return len(CloudKitConsoleJar(jar).Cookies(apiURL)) > 0
+}
+
+func shouldMergeCrossBackendSession(current, serialized persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
 	if session == nil || current.Generation == session.cachedGeneration {
 		return false
 	}
@@ -723,7 +739,15 @@ func shouldMergeCrossBackendSession(current persistedSession, session *AuthSessi
 	if !freshestUpdatedAt.IsZero() && !current.UpdatedAt.After(freshestUpdatedAt) {
 		return false
 	}
-	return len(hydratableSessions([]persistedSession{current})) > 0
+	wantOlympus := len(hydratableSessions([]persistedSession{serialized})) > 0
+	wantCloudKit := persistedSessionHasCloudKitCookie(serialized)
+	if wantOlympus && len(hydratableSessions([]persistedSession{current})) == 0 {
+		return false
+	}
+	if wantCloudKit && !persistedSessionHasCloudKitCookie(current) {
+		return false
+	}
+	return wantOlympus || wantCloudKit
 }
 
 // LoadLastCachedSession loads the last cached web session cookie jar without
