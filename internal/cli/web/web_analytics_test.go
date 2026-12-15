@@ -2,9 +2,11 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -426,6 +428,115 @@ func TestWebAnalyticsMetricsCommandOutputsJSON(t *testing.T) {
 
 	if !strings.Contains(stdout, "\"measure\":\"units\"") || !strings.Contains(stdout, "\"measure\":\"redownloads\"") {
 		t.Fatalf("expected measures in JSON output, got %q", stdout)
+	}
+	if strings.Contains(stdout, "dimensionFilters") {
+		t.Fatalf("expected unfiltered JSON output to omit dimensionFilters, got %q", stdout)
+	}
+}
+
+func TestWebAnalyticsMetricsCommandPassesDimensionFilters(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	origGetMeasures := getAnalyticsMeasuresFn
+	t.Cleanup(func() {
+		resolveSessionFn = origResolveSession
+		getAnalyticsMeasuresFn = origGetMeasures
+	})
+
+	resolveSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{Client: &http.Client{}}, "cache", nil
+	}
+
+	var gotReq webcore.AnalyticsMeasuresRequest
+	getAnalyticsMeasuresFn = func(ctx context.Context, client *webcore.Client, req webcore.AnalyticsMeasuresRequest) (*webcore.AnalyticsMeasuresResponse, error) {
+		gotReq = req
+		return &webcore.AnalyticsMeasuresResponse{
+			Size: 2,
+			Results: []webcore.AnalyticsMeasureResult{
+				{Measure: "iap", Total: floatPtr(12)},
+				{Measure: "proceeds", Total: floatPtr(84.5)},
+			},
+		}, nil
+	}
+
+	d, depsStdout, depsStderr := newWebTestDeps()
+	cmd := newWebAnalyticsMetricsCommand(d)
+	if err := cmd.FlagSet.Parse([]string{
+		"--app", "app-1",
+		"--start", "2025-12-24",
+		"--end", "2026-03-23",
+		"--measures", "iap,proceeds",
+		"--frequency", "day",
+		"--filter", "productPage=page-1",
+		"--filter", "campaignId=tok=1,2",
+		"--filter", "productPage=page-2",
+		"--filter", "productPage=page-1",
+		"--output", "json",
+	}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+
+	stdout, _ := runWithWebTestDeps(depsStdout, depsStderr, func() {
+		if err := cmd.Exec(context.Background(), nil); err != nil {
+			t.Fatalf("exec error: %v", err)
+		}
+	})
+
+	wantFilters := []webcore.AnalyticsDimensionFilter{
+		{"dimensionKey": "productPage", "optionKeys": []string{"page-1", "page-2"}},
+		{"dimensionKey": "campaignId", "optionKeys": []string{"tok=1,2"}},
+	}
+	if !reflect.DeepEqual(gotReq.DimensionFilters, wantFilters) {
+		t.Fatalf("DimensionFilters = %#v, want %#v", gotReq.DimensionFilters, wantFilters)
+	}
+
+	var decoded struct {
+		DimensionFilters []map[string]any `json:"dimensionFilters"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &decoded); err != nil {
+		t.Fatalf("json.Unmarshal stdout error: %v (stdout=%q)", err, stdout)
+	}
+	if len(decoded.DimensionFilters) != 2 {
+		t.Fatalf("expected 2 dimensionFilters in JSON output, got %#v", decoded.DimensionFilters)
+	}
+	if decoded.DimensionFilters[0]["dimensionKey"] != "productPage" || decoded.DimensionFilters[1]["dimensionKey"] != "campaignId" {
+		t.Fatalf("unexpected dimensionFilters in JSON output: %#v", decoded.DimensionFilters)
+	}
+}
+
+func TestWebAnalyticsMetricsCommandRejectsMalformedFilterBeforeSession(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	t.Cleanup(func() {
+		resolveSessionFn = origResolveSession
+	})
+	resolveSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		t.Fatal("resolveSession should not run when --filter is malformed")
+		return nil, "", nil
+	}
+
+	for _, raw := range []string{"productPage", "=page-1", "productPage=", "   =   "} {
+		t.Run(raw, func(t *testing.T) {
+			d, depsStdout, depsStderr := newWebTestDeps()
+			cmd := newWebAnalyticsMetricsCommand(d)
+			if err := cmd.FlagSet.Parse([]string{
+				"--app", "app-1",
+				"--start", "2025-12-24",
+				"--end", "2026-03-23",
+				"--measures", "iap",
+				"--filter", raw,
+			}); err != nil {
+				t.Fatalf("parse error: %v", err)
+			}
+
+			_, stderr := runWithWebTestDeps(depsStdout, depsStderr, func() {
+				err := cmd.Exec(context.Background(), nil)
+				if !errors.Is(err, flag.ErrHelp) {
+					t.Fatalf("expected flag.ErrHelp, got %v", err)
+				}
+			})
+			if !strings.Contains(stderr, "--filter") {
+				t.Fatalf("expected --filter in stderr, got %q", stderr)
+			}
+		})
 	}
 }
 

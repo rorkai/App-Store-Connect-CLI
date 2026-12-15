@@ -83,6 +83,55 @@ func TestGetAnalyticsMeasuresRequestsExpectedEndpointAndPayload(t *testing.T) {
 	}
 }
 
+func TestGetAnalyticsMeasuresSerializesDimensionFilters(t *testing.T) {
+	var gotPayload map[string]any
+	client := &Client{
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				body, err := io.ReadAll(req.Body)
+				if err != nil {
+					t.Fatalf("failed to read body: %v", err)
+				}
+				if err := json.Unmarshal(body, &gotPayload); err != nil {
+					t.Fatalf("failed to decode body: %v", err)
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"size":1,"results":[{"adamId":"app-1","measure":"iap","total":5}]}`)),
+					Request:    req,
+				}, nil
+			}),
+		},
+		baseURL:            analyticsAPIBaseURL,
+		minRequestInterval: 0,
+	}
+
+	_, err := client.GetAnalyticsMeasures(context.Background(), AnalyticsMeasuresRequest{
+		AppID:     "app-1",
+		StartDate: "2025-12-24",
+		EndDate:   "2026-03-23",
+		Measures:  []string{"iap"},
+		Frequency: "day",
+		DimensionFilters: []AnalyticsDimensionFilter{
+			{"dimensionKey": "productPage", "optionKeys": []string{"page-1"}},
+			{"dimensionKey": "campaignId", "optionKeys": []string{"camp-1"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("GetAnalyticsMeasures() error = %v", err)
+	}
+	rawFilters, ok := gotPayload["dimensionFilters"].([]any)
+	if !ok || len(rawFilters) != 2 {
+		t.Fatalf("dimensionFilters = %#v, want 2 entries", gotPayload["dimensionFilters"])
+	}
+	first, _ := rawFilters[0].(map[string]any)
+	second, _ := rawFilters[1].(map[string]any)
+	if first["dimensionKey"] != "productPage" || second["dimensionKey"] != "campaignId" {
+		t.Fatalf("unexpected serialized dimensionFilters: %#v", rawFilters)
+	}
+}
+
 func TestGetAnalyticsCohortsRequestsStringAdamID(t *testing.T) {
 	client := &Client{
 		httpClient: &http.Client{
