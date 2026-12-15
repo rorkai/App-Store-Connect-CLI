@@ -491,13 +491,19 @@ func PersistSession(session *AuthSession) error {
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
 					serialized = mergeNewer(current)
 				}
+				mergeKeychain = func(current persistedSession) persistedSession {
+					if shouldMergeCrossBackendSession(current, session) {
+						return mergeNewer(current)
+					}
+					return serialized
+				}
 			case CachedSessionSourceKeychain:
 				mergeKeychain = mergeNewer
 				mergeFile = func(current persistedSession) persistedSession {
-					if session.rejectedFileGeneration != "" && current.Generation == session.rejectedFileGeneration {
-						return serialized
+					if shouldMergeCrossBackendSession(current, session) {
+						return mergeNewer(current)
 					}
-					return mergeNewer(current)
+					return serialized
 				}
 			}
 		}
@@ -516,7 +522,7 @@ func PersistSession(session *AuthSession) error {
 	session.cachedUpdatedAt = serialized.UpdatedAt
 	if savedSource == CachedSessionSourceFile && session.cachedSource == CachedSessionSourceKeychain {
 		session.cachedSource = CachedSessionSourceFile
-		session.rejectedFileGeneration = ""
+		session.rejectedFileSession = nil
 	}
 	// After a merge the live jar still holds the older cookies, so later
 	// saves must keep merging instead of overwriting the newer entry.
@@ -672,8 +678,32 @@ func resumePersistedSessionWithKeychainFallback(
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {
 		return resumed, origin, ok, err
 	}
-	fallbackResumed.rejectedFileGeneration = sess.Generation
+	rejectedCopy := sess
+	fallbackResumed.rejectedFileSession = &rejectedCopy
 	return fallbackResumed, sessionEntryOriginKeychain, true, nil
+}
+
+func matchesRejectedFileSession(current persistedSession, rejected *persistedSession) bool {
+	if rejected == nil {
+		return false
+	}
+	if rejected.Generation != "" || current.Generation != "" {
+		return rejected.Generation != "" && current.Generation == rejected.Generation
+	}
+	return !rejected.UpdatedAt.IsZero() && current.UpdatedAt.Equal(rejected.UpdatedAt)
+}
+
+func shouldMergeCrossBackendSession(current persistedSession, session *AuthSession) bool {
+	if session == nil || current.Generation == session.cachedGeneration {
+		return false
+	}
+	if matchesRejectedFileSession(current, session.rejectedFileSession) {
+		return false
+	}
+	if !session.cachedUpdatedAt.IsZero() && !current.UpdatedAt.After(session.cachedUpdatedAt) {
+		return false
+	}
+	return len(hydratableSessions([]persistedSession{current})) > 0
 }
 
 // LoadLastCachedSession loads the last cached web session cookie jar without
