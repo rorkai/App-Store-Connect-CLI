@@ -541,9 +541,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		event.OutcomeKind = telemetry.OutcomeExpectedNegative
 		return event
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return event
-	}
 	if event.HTTPStatus == 0 {
 		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
 			event.FailureStage = telemetry.FailureStageRequest

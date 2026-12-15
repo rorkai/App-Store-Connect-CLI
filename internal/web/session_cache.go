@@ -486,9 +486,19 @@ func PersistSession(session *AuthSession) error {
 			mergeFile     func(persistedSession) persistedSession
 		)
 		if session.cachedGeneration != "" {
-			mergeFile = mergeNewer
-			if session.cachedSource == CachedSessionSourceKeychain {
+			switch session.cachedSource {
+			case CachedSessionSourceFile:
+				if current, ok, err := readSessionFromFile(key); err == nil && ok {
+					serialized = mergeNewer(current)
+				}
+			case CachedSessionSourceKeychain:
 				mergeKeychain = mergeNewer
+				mergeFile = func(current persistedSession) persistedSession {
+					if session.rejectedFileGeneration != "" && current.Generation == session.rejectedFileGeneration {
+						return serialized
+					}
+					return mergeNewer(current)
+				}
 			}
 		}
 		var persistErr error
@@ -506,6 +516,7 @@ func PersistSession(session *AuthSession) error {
 	session.cachedUpdatedAt = serialized.UpdatedAt
 	if savedSource == CachedSessionSourceFile && session.cachedSource == CachedSessionSourceKeychain {
 		session.cachedSource = CachedSessionSourceFile
+		session.rejectedFileGeneration = ""
 	}
 	// After a merge the live jar still holds the older cookies, so later
 	// saves must keep merging instead of overwriting the newer entry.
@@ -661,6 +672,7 @@ func resumePersistedSessionWithKeychainFallback(
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {
 		return resumed, origin, ok, err
 	}
+	fallbackResumed.rejectedFileGeneration = sess.Generation
 	return fallbackResumed, sessionEntryOriginKeychain, true, nil
 }
 

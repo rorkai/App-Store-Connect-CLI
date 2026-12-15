@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"runtime"
 	"strconv"
@@ -24,7 +23,6 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/telemetry"
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/urlsanitize"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -867,7 +865,7 @@ func runtimeFailureContext(analysis invocationAnalysis, err error, exitCode int)
 		eventContext.FailureStage = telemetry.FailureStageValidation
 	case shared.IsValidationError(err), errors.Is(err, shared.ErrPending), errors.Is(err, readonly.ErrRefused), exitCode == ExitReadOnly:
 		eventContext.FailureStage = telemetry.FailureStageValidation
-	case isTransportDeadlineExceeded(err), errfmt.IsNetworkFailure(err):
+	case errors.Is(err, context.DeadlineExceeded), errfmt.IsNetworkFailure(err):
 		eventContext.FailureStage = telemetry.FailureStageRequest
 	case eventContext.HTTPStatus == 409:
 		eventContext.ErrorKind = telemetry.ErrorKindAPIConflict
@@ -918,24 +916,11 @@ func runtimeOutcomeKind(err error, exitCode int, eventContext telemetry.EventCon
 		return telemetry.OutcomeNotFound
 	case eventContext.DiagnosticCode == string(shared.DiagnosticResourceConflict):
 		return telemetry.OutcomeConflict
-	case isTransportDeadlineExceeded(err), eventContext.FailureStage == telemetry.FailureStageRequest:
+	case errors.Is(err, context.DeadlineExceeded), eventContext.FailureStage == telemetry.FailureStageRequest:
 		return telemetry.OutcomeTransportError
 	default:
 		return telemetry.OutcomeInternalError
 	}
-}
-
-func isTransportDeadlineExceeded(err error) bool {
-	if !errors.Is(err, context.DeadlineExceeded) {
-		return false
-	}
-	if errors.Is(err, shared.ErrUploadDeadline) {
-		return true
-	}
-	_, isURLError := errors.AsType[*url.Error](err)
-	_, isTransportError := errors.AsType[*urlsanitize.TransportError](err)
-	_, isOpError := errors.AsType[*net.OpError](err)
-	return isURLError || isTransportError || isOpError
 }
 
 // unansweredAPIRequest returns the method and path of an App Store Connect API

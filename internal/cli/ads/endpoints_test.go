@@ -1947,8 +1947,15 @@ func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T
 			if err := fs.Set("confirm", "true"); err != nil {
 				t.Fatal(err)
 			}
-			if err := executeEndpoint(context.Background(), d, spec, flags); err == nil {
+			err := executeEndpoint(context.Background(), d, spec, flags)
+			if err == nil {
 				t.Fatal("expected 409 CONCURRENT_UPDATE error")
+			}
+			if !isConcurrentUpdateConflict(err) {
+				t.Fatalf("expected 409 CONCURRENT_UPDATE conflict error, got: %v", err)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "create-bulk") {
+				t.Fatalf("JSONRecoveryHint = %q, want create-bulk guidance", hint)
 			}
 			if attempts != 1 {
 				t.Fatalf("attempts = %d, want 1 (non-idempotent create must not retry)", attempts)
