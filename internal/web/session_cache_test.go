@@ -127,8 +127,7 @@ func writeSessionToKeychain(key string, sess persistedSession) error {
 
 func persistSessionBySelection(selection backendSelection, key string, sess persistedSession) error {
 	return withSessionEntryLock(key, func() error {
-		_, err := persistSessionBySelectionLocked(selection, key, &sess, nil, false)
-		return err
+		return persistSessionBySelectionLocked(selection, key, sess, nil)
 	})
 }
 
