@@ -631,6 +631,11 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			args: []string{"product-pages", "custom-pages", "versions", "list", "--page-id", "PAGE_1"},
 			want: "  --custom-page-id\n",
 		},
+		{
+			name: "notarization log output-file maps to file-only path destination",
+			args: []string{"notarization", "log", "--id", "SUBMISSION_ID", "--fetch", "--output-file", "./log.json"},
+			want: "  --path\n",
+		},
 	}
 
 	for _, test := range tests {

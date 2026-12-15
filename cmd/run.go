@@ -575,6 +575,22 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		}
 		return event
 	}
+	if code, ok := shared.LocalFileDiagnostic(err, ""); ok {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(code)
+		}
+		return event
+	}
+	if errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticInvalidInput)
+		}
+		return event
+	}
 	if event.HTTPStatus == 0 {
 		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
 			event.FailureStage = telemetry.FailureStageRequest
