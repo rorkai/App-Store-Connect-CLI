@@ -652,14 +652,25 @@ func TestEnrichRuntimeFailureContextPrecedence(t *testing.T) {
 		}
 	})
 
-	t.Run("bare local DeadlineExceeded stays internal while URL timeout is transport", func(t *testing.T) {
-		localGot := enrichRuntimeFailureContext(base, fmt.Errorf("security unlock timed out: %w", context.DeadlineExceeded))
-		if localGot.OutcomeKind != telemetry.OutcomeInternalError {
-			t.Fatalf("local timeout got = %+v, want internal_error preserved", localGot)
+	t.Run("bare local DeadlineExceeded stays internal while transport and upload timeouts are transport", func(t *testing.T) {
+		analysis := invocationAnalysis{shape: telemetry.InvocationShapeLeaf}
+		classify := func(err error) telemetry.EventContext {
+			return enrichRuntimeFailureContext(runtimeFailureContext(analysis, err, ExitError), err)
 		}
-		netGot := enrichRuntimeFailureContext(base, &url.Error{Op: "Get", URL: "https://api.appstoreconnect.apple.com/v1/apps", Err: context.DeadlineExceeded})
+
+		localGot := classify(fmt.Errorf("security unlock timed out: %w", context.DeadlineExceeded))
+		if localGot.OutcomeKind != telemetry.OutcomeInternalError || localGot.FailureStage == telemetry.FailureStageRequest {
+			t.Fatalf("local timeout got = %+v, want internal_error without request stage", localGot)
+		}
+
+		netGot := classify(&url.Error{Op: "Get", URL: "https://api.appstoreconnect.apple.com/v1/apps", Err: context.DeadlineExceeded})
 		if netGot.OutcomeKind != telemetry.OutcomeTransportError || netGot.FailureStage != telemetry.FailureStageRequest {
 			t.Fatalf("url timeout got = %+v, want transport_error/request", netGot)
+		}
+
+		uploadGot := classify(shared.MarkUploadDeadline(context.DeadlineExceeded))
+		if uploadGot.OutcomeKind != telemetry.OutcomeTransportError || uploadGot.FailureStage != telemetry.FailureStageRequest {
+			t.Fatalf("upload timeout got = %+v, want transport_error/request", uploadGot)
 		}
 	})
 }

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -543,12 +542,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		return event
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		_, isURLErr := errors.AsType[*url.Error](err)
-		_, isOpErr := errors.AsType[*net.OpError](err)
-		if isURLErr || isOpErr {
-			event.FailureStage = telemetry.FailureStageRequest
-			event.OutcomeKind = telemetry.OutcomeTransportError
-		}
 		return event
 	}
 	if event.HTTPStatus == 0 {

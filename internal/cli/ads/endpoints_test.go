@@ -1672,8 +1672,8 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 	t.Cleanup(func() { concurrentUpdateRetryDelays = previousDelays })
 
 	for _, path := range [][]string{
-		{"targeting-keywords", "create"},
-		{"negative-keywords", "create"},
+		{"targeting-keywords", "update-bulk"},
+		{"negative-keywords", "update-bulk"},
 	} {
 		t.Run(strings.Join(path, "-")+"/recovers", func(t *testing.T) {
 			setAdsResolverTestEnv(t)
@@ -1785,9 +1785,9 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 		concurrentUpdateRetryDelays = []time.Duration{5 * time.Second}
 		t.Cleanup(func() { concurrentUpdateRetryDelays = prev })
 
-		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "create")
+		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "update-bulk")
 		if !ok {
-			t.Fatal("missing targeting-keywords create spec")
+			t.Fatal("missing targeting-keywords update-bulk spec")
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		d := newAdsTestDeps()
@@ -1807,7 +1807,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords create")
+		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords update-bulk")
 		if err := fs.Set("file", file); err != nil {
 			t.Fatal(err)
 		}
@@ -1832,9 +1832,9 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 		t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
 		t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
 
-		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "create")
+		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "update-bulk")
 		if !ok {
-			t.Fatal("missing targeting-keywords create spec")
+			t.Fatal("missing targeting-keywords update-bulk spec")
 		}
 		attempts := 0
 		d := newAdsTestDeps()
@@ -1854,7 +1854,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords create")
+		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords update-bulk")
 		if err := fs.Set("file", file); err != nil {
 			t.Fatal(err)
 		}
@@ -1900,17 +1900,59 @@ func TestPlatformSuggestionQueryAllowsScalarEquals(t *testing.T) {
 	}
 }
 
-func TestSupportsConcurrentUpdateRetryExcludesBulkCreate(t *testing.T) {
+func TestExecuteEndpointDoesNotRetryKeywordCreateOnConcurrentUpdate(t *testing.T) {
+	previousDelays := concurrentUpdateRetryDelays
+	concurrentUpdateRetryDelays = []time.Duration{0, 0}
+	t.Cleanup(func() { concurrentUpdateRetryDelays = previousDelays })
+
 	for _, path := range [][]string{
+		{"targeting-keywords", "create"},
 		{"targeting-keywords", "create-bulk"},
+		{"negative-keywords", "create"},
 		{"negative-keywords", "create-bulk"},
 	} {
-		spec, ok := appleads.PlatformEndpointByCommandPath(path...)
-		if !ok {
-			t.Fatalf("missing endpoint %v", path)
-		}
-		if supportsConcurrentUpdateRetry(spec) {
-			t.Fatalf("supportsConcurrentUpdateRetry(%q) = true, want false for non-idempotent bulk create", spec.Name)
-		}
+		t.Run(strings.Join(path, "-"), func(t *testing.T) {
+			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_MAX_RETRIES", "3")
+			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+			spec, ok := appleads.PlatformEndpointByCommandPath(path...)
+			if !ok {
+				t.Fatalf("missing endpoint %v", path)
+			}
+			attempts := 0
+			d := newAdsTestDeps()
+			d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+			d.IO.Out = io.Discard
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					attempts++
+					return &http.Response{
+						StatusCode: http.StatusConflict,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"CONCURRENT_UPDATE","message":"Concurrent update"}}`)),
+					}, nil
+				})
+			}
+
+			file := filepath.Join(t.TempDir(), "kw.json")
+			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))
+			if err := fs.Set("file", file); err != nil {
+				t.Fatal(err)
+			}
+			if err := fs.Set("confirm", "true"); err != nil {
+				t.Fatal(err)
+			}
+			if err := executeEndpoint(context.Background(), d, spec, flags); err == nil {
+				t.Fatal("expected 409 CONCURRENT_UPDATE error")
+			}
+			if attempts != 1 {
+				t.Fatalf("attempts = %d, want 1 (non-idempotent create must not retry)", attempts)
+			}
+		})
 	}
 }

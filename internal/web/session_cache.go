@@ -479,19 +479,21 @@ func PersistSession(session *AuthSession) error {
 		}
 		return serialized
 	}
+	var savedSource CachedSessionSource
 	err = withSessionEntryLock(key, func() error {
-		var mergeKeychain func(persistedSession) persistedSession
+		var (
+			mergeKeychain func(persistedSession) persistedSession
+			mergeFile     func(persistedSession) persistedSession
+		)
 		if session.cachedGeneration != "" {
-			switch session.cachedSource {
-			case CachedSessionSourceFile:
-				if current, ok, err := readSessionFromFile(key); err == nil && ok {
-					mergeNewer(current)
-				}
-			case CachedSessionSourceKeychain:
+			mergeFile = mergeNewer
+			if session.cachedSource == CachedSessionSourceKeychain {
 				mergeKeychain = mergeNewer
 			}
 		}
-		return persistSessionBySelectionLocked(selection, key, serialized, mergeKeychain)
+		var persistErr error
+		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, serialized, mergeKeychain, mergeFile)
+		return persistErr
 	})
 	if err != nil {
 		return err
@@ -502,6 +504,9 @@ func PersistSession(session *AuthSession) error {
 	cached := serialized
 	session.cachedSession = &cached
 	session.cachedUpdatedAt = serialized.UpdatedAt
+	if savedSource == CachedSessionSourceFile && session.cachedSource == CachedSessionSourceKeychain {
+		session.cachedSource = CachedSessionSourceFile
+	}
 	// After a merge the live jar still holds the older cookies, so later
 	// saves must keep merging instead of overwriting the newer entry.
 	if !merged {
