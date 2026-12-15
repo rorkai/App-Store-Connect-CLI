@@ -491,7 +491,7 @@ func PersistSession(session *AuthSession) error {
 				mergeKeychain = mergeNewer
 			}
 		}
-		return persistSessionBySelectionLocked(selection, key, serialized, mergeKeychain)
+		return persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain)
 	})
 	if err != nil {
 		return err
