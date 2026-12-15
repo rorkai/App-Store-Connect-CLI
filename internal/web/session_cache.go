@@ -471,6 +471,9 @@ func PersistSession(session *AuthSession) error {
 	narrowPersistedCookieDomains(&serialized)
 	serialized.DeveloperTeamID = strings.TrimSpace(session.DeveloperTeamID)
 	serialized.ProviderID = session.ProviderID
+	if !session.cachedUpdatedAt.IsZero() && !serialized.UpdatedAt.After(session.cachedUpdatedAt) {
+		serialized.UpdatedAt = session.cachedUpdatedAt.Add(time.Nanosecond)
+	}
 	merged := false
 	freshestUpdatedAt := session.cachedUpdatedAt
 	mergeNewer := func(current persistedSession) persistedSession {
@@ -486,6 +489,25 @@ func PersistSession(session *AuthSession) error {
 		}
 		return serialized
 	}
+	tryMergeCrossBackend := func(current persistedSession) bool {
+		if !eligibleCrossBackendSession(current, session, freshestUpdatedAt) {
+			return false
+		}
+		candidate := clonePersistedSession(serialized)
+		keepUntouchedPersistedCookies(&candidate, current, updates)
+		if !crossBackendCandidatePreservesUsability(serialized, candidate) {
+			return false
+		}
+		serialized = candidate
+		merged = true
+		if current.UpdatedAt.After(freshestUpdatedAt) {
+			freshestUpdatedAt = current.UpdatedAt
+		}
+		if !serialized.UpdatedAt.After(current.UpdatedAt) {
+			serialized.UpdatedAt = current.UpdatedAt.Add(time.Nanosecond)
+		}
+		return true
+	}
 	var savedSource CachedSessionSource
 	err = withSessionEntryLock(key, func() error {
 		var mergeKeychain func(persistedSession) persistedSession
@@ -500,17 +522,14 @@ func PersistSession(session *AuthSession) error {
 					serialized = mergeNewer(current)
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
-					if shouldMergeCrossBackendSession(current, serialized, session, freshestUpdatedAt) {
-						return mergeNewer(current)
-					}
+					_ = tryMergeCrossBackend(current)
 					return serialized
 				}
 			case CachedSessionSourceKeychain:
 				fileMerged := false
 				if selection.backend == sessionBackendFile || selection.defaultMode {
-					if current, ok, err := readSessionFromFile(key); err == nil && ok && shouldMergeCrossBackendSession(current, serialized, session, freshestUpdatedAt) {
-						serialized = mergeNewer(current)
-						fileMerged = true
+					if current, ok, err := readSessionFromFile(key); err == nil && ok {
+						fileMerged = tryMergeCrossBackend(current)
 					}
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
@@ -725,7 +744,20 @@ func persistedSessionHasCloudKitCookie(sess persistedSession) bool {
 	return len(CloudKitConsoleJar(jar).Cookies(apiURL)) > 0
 }
 
-func shouldMergeCrossBackendSession(current, serialized persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
+func clonePersistedSession(sess persistedSession) persistedSession {
+	cloned := sess
+	if sess.Cookies != nil {
+		cloned.Cookies = make(map[string][]pCookie, len(sess.Cookies))
+		for origin, list := range sess.Cookies {
+			cp := make([]pCookie, len(list))
+			copy(cp, list)
+			cloned.Cookies[origin] = cp
+		}
+	}
+	return cloned
+}
+
+func eligibleCrossBackendSession(current persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
 	if session == nil || current.Generation == session.cachedGeneration {
 		return false
 	}
@@ -739,12 +771,16 @@ func shouldMergeCrossBackendSession(current, serialized persistedSession, sessio
 	if !freshestUpdatedAt.IsZero() && !current.UpdatedAt.After(freshestUpdatedAt) {
 		return false
 	}
-	wantOlympus := len(hydratableSessions([]persistedSession{serialized})) > 0
-	wantCloudKit := persistedSessionHasCloudKitCookie(serialized)
-	if wantOlympus && len(hydratableSessions([]persistedSession{current})) == 0 {
+	return true
+}
+
+func crossBackendCandidatePreservesUsability(base, candidate persistedSession) bool {
+	wantOlympus := len(hydratableSessions([]persistedSession{base})) > 0
+	wantCloudKit := persistedSessionHasCloudKitCookie(base)
+	if wantOlympus && len(hydratableSessions([]persistedSession{candidate})) == 0 {
 		return false
 	}
-	if wantCloudKit && !persistedSessionHasCloudKitCookie(current) {
+	if wantCloudKit && !persistedSessionHasCloudKitCookie(candidate) {
 		return false
 	}
 	return wantOlympus || wantCloudKit

@@ -1063,7 +1063,13 @@ func TestCloudKitSessionMigrationSkipsASCOnlyKeychainEntry(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("readSessionFromKeychain() ok=%t err=%v", ok, err)
 	}
-	if !persistedSessionHasCloudKitCookie(loaded) {
+	foundIDMSA := false
+	for _, c := range loaded.Cookies["https://idmsa.apple.com/"] {
+		if c.Name == "myacinfo" && c.Value == "cloudkit-idmsa-cookie" {
+			foundIDMSA = true
+		}
+	}
+	if !foundIDMSA {
 		t.Fatalf("expected migrated CloudKit session to preserve idmsa.apple.com myacinfo cookie, got %+v", loaded.Cookies)
 	}
 }
