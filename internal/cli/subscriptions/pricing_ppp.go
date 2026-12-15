@@ -191,6 +191,7 @@ Examples:
 
 			sourcePrices := &shared.ResolvedPricesResult{}
 			var unequalized []asc.SubscriptionPricingDeriveRow
+			unequalizedUnresolved := 0
 			for _, current := range currentPrices.Prices {
 				currentTerritory := strings.ToUpper(strings.TrimSpace(current.Territory))
 				equalized, ok := equalizedByTerritory[currentTerritory]
@@ -207,6 +208,7 @@ Examples:
 						row.Action = "error"
 						row.Status = "unresolved"
 						row.Error = fmt.Sprintf("%s: no equalized price for base price point %s", currentTerritory, basePricePointID)
+						unequalizedUnresolved++
 					}
 					unequalized = append(unequalized, row)
 					continue
@@ -266,6 +268,9 @@ Examples:
 				)
 				if planErr != nil {
 					return shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
+				}
+				if unequalizedUnresolved == result.Summary.Unresolved {
+					return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticStateNotReady, ""))
 				}
 				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
 			}

@@ -32,8 +32,12 @@ func TestWithIAPSetupPricePointHint(t *testing.T) {
 				t.Fatalf("hint = %q, want %q", hinted.Hint, want)
 			}
 		}
-		if got := shared.JSONRecoveryHint(err); got != hinted.Hint {
-			t.Fatalf("JSONRecoveryHint = %q, want %q", got, hinted.Hint)
+		jsonHint := shared.JSONRecoveryHint(err)
+		if !strings.Contains(jsonHint, "--iap-id IAP_ID --territory TERRITORY") {
+			t.Fatalf("JSONRecoveryHint = %q, want static placeholders", jsonHint)
+		}
+		if strings.Contains(jsonHint, "iap-123") || strings.Contains(jsonHint, "USA") {
+			t.Fatalf("JSONRecoveryHint leaked invocation values: %q", jsonHint)
 		}
 		if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticInvalidInput || diag.Parameter != "--price" {
 			t.Fatalf("diagnostic = (%+v, %v), want (%q, %q)", diag, ok, shared.DiagnosticInvalidInput, "--price")
@@ -50,8 +54,9 @@ func TestWithIAPSetupPricePointHint(t *testing.T) {
 		if hinted.Hint != want {
 			t.Fatalf("hint = %q, want %q", hinted.Hint, want)
 		}
-		if got := shared.JSONRecoveryHint(err); got != want {
-			t.Fatalf("JSONRecoveryHint = %q, want %q", got, want)
+		wantJSON := "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
+		if got := shared.JSONRecoveryHint(err); got != wantJSON {
+			t.Fatalf("JSONRecoveryHint = %q, want %q", got, wantJSON)
 		}
 	})
 }
@@ -72,8 +77,14 @@ func TestIAPSetupAvailableInNewTerritoriesRequiresTerritoriesHint(t *testing.T) 
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("err = %v, want flag.ErrHelp", err)
 	}
-	if !strings.Contains(stderr.String(), "--territories is required when --available-in-new-territories is provided") {
-		t.Fatalf("stderr = %q", stderr.String())
+	for _, want := range []string{
+		"--territories is required when --available-in-new-territories is provided",
+		"asc pricing territories list",
+		"asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories",
+	} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Fatalf("stderr = %q, want %q", stderr.String(), want)
+		}
 	}
 	hinted, ok := errors.AsType[*shared.HintedError](err)
 	if !ok {

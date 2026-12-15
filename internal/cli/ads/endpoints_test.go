@@ -1677,6 +1677,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 	} {
 		t.Run(strings.Join(path, "-")+"/recovers", func(t *testing.T) {
 			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_MAX_RETRIES", "3")
 			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
 			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
 
@@ -1727,6 +1728,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 
 		t.Run(strings.Join(path, "-")+"/exhausted_hint", func(t *testing.T) {
 			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_MAX_RETRIES", "3")
 			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
 			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
 
@@ -1775,6 +1777,7 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 
 	t.Run("preserves_409_on_cancel_during_backoff", func(t *testing.T) {
 		setAdsResolverTestEnv(t)
+		t.Setenv("ASC_MAX_RETRIES", "3")
 		t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
 		t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
 
@@ -1820,6 +1823,49 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 		}
 		if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "create-bulk") {
 			t.Fatalf("expected create-bulk JSON recovery hint on canceled 409, got: %q", hint)
+		}
+	})
+
+	t.Run("honors_max_retries_zero", func(t *testing.T) {
+		setAdsResolverTestEnv(t)
+		t.Setenv("ASC_MAX_RETRIES", "0")
+		t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+		t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "create")
+		if !ok {
+			t.Fatal("missing targeting-keywords create spec")
+		}
+		attempts := 0
+		d := newAdsTestDeps()
+		d.Timeout = func(c context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(c) }
+		d.IO.Out = io.Discard
+		d.HTTPTransport = func() http.RoundTripper {
+			return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				attempts++
+				return &http.Response{
+					StatusCode: http.StatusConflict,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"CONCURRENT_UPDATE","message":"Concurrent update"}}`)),
+				}, nil
+			})
+		}
+		file := filepath.Join(t.TempDir(), "kw.json")
+		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords create")
+		if err := fs.Set("file", file); err != nil {
+			t.Fatal(err)
+		}
+		if err := fs.Set("confirm", "true"); err != nil {
+			t.Fatal(err)
+		}
+		if err := executeEndpoint(context.Background(), d, spec, flags); err == nil {
+			t.Fatal("expected 409 error when retries are disabled")
+		}
+		if attempts != 1 {
+			t.Fatalf("attempts = %d, want 1 when ASC_MAX_RETRIES=0", attempts)
 		}
 	})
 }

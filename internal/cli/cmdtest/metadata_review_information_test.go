@@ -297,7 +297,7 @@ func TestMetadataReviewInformationUnsetPulledPasswordEnvHint(t *testing.T) {
 	}
 	for _, want := range []string{
 		"demoAccountPassword: environment variable ASC_DEMO_ACCOUNT_PASSWORD is not set",
-		"Hint: Set ASC_DEMO_ACCOUNT_PASSWORD in the environment, switch demoAccountPassword to @file:PATH, or remove demoAccountPassword from review-information.json to keep the existing App Store Connect value unchanged.",
+		"Hint: Set the referenced @env:NAME environment variable, switch demoAccountPassword to @file:PATH, or remove demoAccountPassword from review-information.json to keep the existing App Store Connect value unchanged.",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("stderr = %q, want %q", stderr, want)

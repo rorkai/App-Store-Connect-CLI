@@ -183,7 +183,7 @@ func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client
 		hint := fmt.Sprintf("Create one with asc analytics request --app %q --access-type ONGOING --reuse-existing, or add --create-request. Apple then needs up to 48 hours to produce the first reports.", appID)
 		return false, analyticsHintedError(err, hint)
 	}
-	request, err := createOrReuseAnalyticsReportRequest(requestCtx, client, appID, asc.AnalyticsAccessTypeOngoing)
+	request, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, appID, asc.AnalyticsAccessTypeOngoing)
 	if err != nil {
 		return false, err
 	}

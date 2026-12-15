@@ -3,6 +3,7 @@ package signing
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,13 +92,12 @@ func TestResolveExistingKeychainPathClassifiesMissingKeychain(t *testing.T) {
 }
 
 func TestClassifySigningInputErrorHandlesPreflightErrors(t *testing.T) {
-	err := classifySigningInputError(
-		&signingInputError{
-			parameter: "--profile",
-			code:      shared.DiagnosticInvalidInput,
-			err:       errors.New("provisioning profile is expired"),
-		},
-	)
+	fixture := newSigningRunFixture(t, signingRunFixtureOptions{profileExpired: true})
+	_, inspectErr := inspectSigningRunInputs(fixture.identity, []byte(fixture.password), fixture.profile, fixture.roots, fixture.now)
+	if inspectErr == nil {
+		t.Fatal("expected error for expired provisioning profile")
+	}
+	err := classifySigningInputError(inspectErr)
 	if !shared.IsValidationError(err) {
 		t.Fatalf("expected validation error, got %v", err)
 	}
@@ -107,13 +107,24 @@ func TestClassifySigningInputErrorHandlesPreflightErrors(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	missingReceipt := filepath.Join(dir, "missing", "receipt.json")
-	receiptErr := classifySigningInputError(signingInputReadError("--receipt", os.ErrNotExist))
+	roDir := filepath.Join(dir, "readonly")
+	if err := os.Mkdir(roDir, 0o500); err != nil {
+		t.Fatalf("mkdir readonly: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+	receiptPath := filepath.Join(roDir, "receipt.json")
+	rawReceiptErr := withSigningRunReceipt(io.Discard, receiptPath, func() (signingRunReceipt, error) {
+		return signingRunReceipt{}, nil
+	})
+	if rawReceiptErr == nil {
+		t.Fatal("expected receipt write failure")
+	}
+	receiptErr := classifySigningInputError(rawReceiptErr)
 	if !shared.IsValidationError(receiptErr) {
-		t.Fatalf("expected validation error for missing receipt dir %s, got %v", missingReceipt, receiptErr)
+		t.Fatalf("expected validation error for unwritable receipt path, got %v", receiptErr)
 	}
 	rDiag, ok := shared.DiagnosticFromError(receiptErr)
-	if !ok || rDiag.Code != shared.DiagnosticFileNotFound || rDiag.Parameter != "--receipt" {
-		t.Fatalf("receipt diagnostic = %+v (ok=%t), want file_not_found/--receipt", rDiag, ok)
+	if !ok || rDiag.Code != shared.DiagnosticFilePermissionDenied || rDiag.Parameter != "--receipt" {
+		t.Fatalf("receipt diagnostic = %+v (ok=%t), want file_permission_denied/--receipt", rDiag, ok)
 	}
 }

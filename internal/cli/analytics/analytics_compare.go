@@ -384,9 +384,28 @@ func reduceSalesPeriod(ctx context.Context, dates []string, results []chan sales
 	return aggregate, found, nil
 }
 
+func isAnalyticsNotReadyDiagnostic(err error) bool {
+	diag, ok := shared.DiagnosticFromError(err)
+	return ok && diag.Code == shared.DiagnosticStateNotReady
+}
+
 func joinCompareErrors(baselineErr, compErr error) error {
 	switch {
 	case baselineErr != nil && compErr != nil:
+		baselineNotReady := isAnalyticsNotReadyDiagnostic(baselineErr)
+		compNotReady := isAnalyticsNotReadyDiagnostic(compErr)
+		if baselineNotReady && !compNotReady {
+			return shared.NewErrorWithCause(
+				fmt.Errorf("analytics compare: baseline period: %s; comparison period: %s", baselineErr.Error(), compErr.Error()),
+				compErr,
+			)
+		}
+		if compNotReady && !baselineNotReady {
+			return shared.NewErrorWithCause(
+				fmt.Errorf("analytics compare: baseline period: %s; comparison period: %s", baselineErr.Error(), compErr.Error()),
+				baselineErr,
+			)
+		}
 		return fmt.Errorf("analytics compare: baseline period: %w; comparison period: %w", baselineErr, compErr)
 	case baselineErr != nil:
 		return fmt.Errorf("analytics compare: baseline period: %w", baselineErr)

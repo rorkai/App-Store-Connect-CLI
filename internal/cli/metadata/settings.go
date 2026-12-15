@@ -184,8 +184,8 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 			problems = append(problems, err.Error())
 			if envErr, ok := errors.AsType[unsetMetadataSecretEnvError](err); ok && secretEnvHint == "" {
 				secretEnvHint = fmt.Sprintf(
-					"Set %s in the environment, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
-					envErr.envName, envErr.fieldName, envErr.fieldName, scope.fileName,
+					"Set the referenced @env:NAME environment variable, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
+					envErr.fieldName, envErr.fieldName, scope.fileName,
 				)
 			}
 			continue

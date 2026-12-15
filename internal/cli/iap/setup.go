@@ -260,7 +260,7 @@ Examples:
 				return shared.WithDiagnostic(
 					shared.WithJSONRecoveryHint(
 						&shared.HintedError{
-							Err:  d.UsageError("--territories is required when --available-in-new-territories is provided"),
+							Err:  d.UsageError("--territories is required when --available-in-new-territories is provided. " + hint),
 							Hint: hint,
 						},
 						hint,
@@ -1373,14 +1373,16 @@ func withIAPSetupPricePointHint(err error, iapID, territory, price string) error
 		listCmd += " --territory " + safeTerritory
 	}
 	hint := fmt.Sprintf("List available price points with %s.", listCmd)
+	jsonHint := "List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY."
 	if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(price), 64); parseErr == nil && parsed == 0 {
 		scope := "this territory"
 		if safeTerritory != "" {
 			scope = safeTerritory
 		}
 		hint = fmt.Sprintf("Apple may not offer a 0 price point for this in-app purchase in %s. List available price points with %s, or omit pricing flags to configure pricing later.", scope, listCmd)
+		jsonHint = "Apple may not offer a 0 price point for this in-app purchase in this territory. List available price points with asc iap pricing price-points list --iap-id IAP_ID --territory TERRITORY, or omit pricing flags to configure pricing later."
 	}
-	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, jsonHint)
 }
 
 func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.InAppPurchaseLocalizationAttributes], bool, error) {

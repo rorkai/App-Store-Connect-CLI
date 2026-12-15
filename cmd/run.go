@@ -547,29 +547,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		event.OutcomeKind = telemetry.OutcomeTransportError
 		return event
 	}
-	if event.HTTPStatus == 0 {
-		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
-			event.FailureStage = telemetry.FailureStageRequest
-			event.OutcomeKind = telemetry.OutcomeTransportError
-			return event
-		}
-		var netErr net.Error
-		if errors.As(err, &netErr) {
-			event.FailureStage = telemetry.FailureStageRequest
-			event.OutcomeKind = telemetry.OutcomeTransportError
-			return event
-		}
-		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
-			if status := apiErr.HTTPStatusCode(); status >= 300 && status < 400 {
-				event.FailureStage = telemetry.FailureStageRequest
-				event.OutcomeKind = telemetry.OutcomeTransportError
-				if event.DiagnosticCode == "" {
-					event.DiagnosticCode = string(shared.DiagnosticRequestFailed)
-				}
-				return event
-			}
-		}
-	}
 	if errors.Is(err, syscall.EPIPE) {
 		event.OutcomeKind = telemetry.OutcomeCancelled
 		return event
@@ -597,6 +574,43 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 			event.DiagnosticCode = string(shared.DiagnosticFilePermissionDenied)
 		}
 		return event
+	}
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticInvalidInput)
+		}
+		return event
+	}
+	if event.HTTPStatus == 0 {
+		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
+			event.FailureStage = telemetry.FailureStageRequest
+			event.OutcomeKind = telemetry.OutcomeTransportError
+			return event
+		}
+		if _, isErrno := errors.AsType[syscall.Errno](err); !isErrno {
+			var netErr net.Error
+			if errors.As(err, &netErr) {
+				event.FailureStage = telemetry.FailureStageRequest
+				event.OutcomeKind = telemetry.OutcomeTransportError
+				return event
+			}
+		} else if _, isOpErr := errors.AsType[*net.OpError](err); isOpErr {
+			event.FailureStage = telemetry.FailureStageRequest
+			event.OutcomeKind = telemetry.OutcomeTransportError
+			return event
+		}
+		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+			if status := apiErr.HTTPStatusCode(); status >= 300 && status < 400 {
+				event.FailureStage = telemetry.FailureStageRequest
+				event.OutcomeKind = telemetry.OutcomeTransportError
+				if event.DiagnosticCode == "" {
+					event.DiagnosticCode = string(shared.DiagnosticRequestFailed)
+				}
+				return event
+			}
+		}
 	}
 	return event
 }

@@ -36,8 +36,6 @@ var flagSynonyms = map[string][]string{
 	"group-id":    {"group"},
 	"id":          {"availability", "app"},
 	"notes":       {"whats-new"},
-	"output-dir":  {"dir", "path"},
-	"output-file": {"file", "path"},
 	"page-id":     {"custom-page-id"},
 	"path":        {"file", "dir", "ipa"},
 	"submission":  {"id"},
@@ -61,12 +59,20 @@ type conditionalSynonym struct {
 
 // conditionalSynonyms holds the synonyms that depend on the target's help text.
 var conditionalSynonyms = map[string][]conditionalSynonym{
-	"path":        {{target: "output", when: isPathValuedUsage}},
-	"dir":         {{target: "output", when: isPathValuedUsage}},
-	"file":        {{target: "output", when: isPathValuedUsage}},
-	"output-dir":  {{target: "output", when: isPathValuedUsage}},
-	"output-file": {{target: "output", when: isPathValuedUsage}},
-	"format":      {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
+	"path": {{target: "output", when: isPathValuedUsage}},
+	"dir":  {{target: "output", when: isPathValuedUsage}},
+	"file": {{target: "output", when: isPathValuedUsage}},
+	"output-dir": {
+		{target: "output", when: isPathValuedUsage},
+		{target: "dir", when: isOutputDestinationUsage},
+		{target: "path", when: isOutputDestinationUsage},
+	},
+	"output-file": {
+		{target: "output", when: isPathValuedUsage},
+		{target: "file", when: isOutputDestinationUsage},
+		{target: "path", when: isOutputDestinationUsage},
+	},
+	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
 	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},
@@ -77,6 +83,12 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 // IPA", or "Output directory for signing files", and not a format selector such
 // as "Output format: json, table, markdown".
 var pathValuedUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(paths?|directory|directories|folder|destination)\b`}
+
+var outputDestinationUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(output|write|save|export|destination)\b`}
+
+func isOutputDestinationUsage(usage string) bool {
+	return isPathValuedUsage(usage) && outputDestinationUsagePattern.MatchString(usage)
+}
 
 // isPathValuedUsage reports whether a flag's help text describes a filesystem
 // destination rather than a value such as an output format.

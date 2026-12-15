@@ -18,6 +18,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
@@ -486,7 +487,12 @@ func executeEndpointWithRetry(ctx context.Context, client *appleads.Client, spec
 	if err == nil || !supportsConcurrentUpdateRetry(spec) || !isConcurrentUpdateConflict(err) {
 		return result, err
 	}
-	for _, delay := range concurrentUpdateRetryDelays {
+	retryOpts := asc.ResolveRetryOptions()
+	if retryOpts.MaxRetries <= 0 {
+		return result, err
+	}
+	maxRetries := min(len(concurrentUpdateRetryDelays), retryOpts.MaxRetries)
+	for _, delay := range concurrentUpdateRetryDelays[:maxRetries] {
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
 			return result, err
 		}

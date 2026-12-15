@@ -65,7 +65,7 @@ Examples:
 				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 
-				result, err := createOrReuseAnalyticsReportRequest(requestCtx, client, resolvedAppID, normalizedAccessType)
+				result, err := createOrReuseAnalyticsReportRequest(requestCtx, d, client, resolvedAppID, normalizedAccessType)
 				if err != nil {
 					return fmt.Errorf("analytics request: %w", err)
 				}
@@ -246,7 +246,7 @@ func validateAnalyticsRequestsCursor(next, appID string) error {
 	return nil
 }
 
-func createOrReuseAnalyticsReportRequest(ctx context.Context, client *asc.Client, appID string, accessType asc.AnalyticsAccessType) (*asc.AnalyticsReportRequestReuseResult, error) {
+func createOrReuseAnalyticsReportRequest(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, accessType asc.AnalyticsAccessType) (*asc.AnalyticsReportRequestReuseResult, error) {
 	requests, err := listAnalyticsReportRequestsForReuse(ctx, client, appID)
 	if err != nil {
 		return nil, err
@@ -256,7 +256,9 @@ func createOrReuseAnalyticsReportRequest(ctx context.Context, client *asc.Client
 		return analyticsReportRequestReuseResult(appID, request, false), nil
 	}
 
-	created, err := client.CreateAnalyticsReportRequest(ctx, appID, accessType)
+	createCtx, createCancel := d.Timeout(ctx)
+	created, err := client.CreateAnalyticsReportRequest(createCtx, appID, accessType)
+	createCancel()
 	if err != nil {
 		if !isAnalyticsReportRequestCreateConflict(err) {
 			return nil, fmt.Errorf("failed to create request: %w", err)
