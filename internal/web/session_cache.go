@@ -472,10 +472,14 @@ func PersistSession(session *AuthSession) error {
 	serialized.DeveloperTeamID = strings.TrimSpace(session.DeveloperTeamID)
 	serialized.ProviderID = session.ProviderID
 	merged := false
+	freshestUpdatedAt := session.cachedUpdatedAt
 	mergeNewer := func(current persistedSession) persistedSession {
 		if current.Generation != session.cachedGeneration {
 			keepUntouchedPersistedCookies(&serialized, current, updates)
 			merged = true
+			if current.UpdatedAt.After(freshestUpdatedAt) {
+				freshestUpdatedAt = current.UpdatedAt
+			}
 		}
 		return serialized
 	}
@@ -486,13 +490,17 @@ func PersistSession(session *AuthSession) error {
 			mergeFile     func(persistedSession) persistedSession
 		)
 		if session.cachedGeneration != "" {
-			switch session.cachedSource {
+			mergeSource := session.persistedSource
+			if mergeSource == CachedSessionSourceUnknown {
+				mergeSource = session.cachedSource
+			}
+			switch mergeSource {
 			case CachedSessionSourceFile:
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
 					serialized = mergeNewer(current)
 				}
 				mergeKeychain = func(current persistedSession) persistedSession {
-					if shouldMergeCrossBackendSession(current, session) {
+					if shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
 						return mergeNewer(current)
 					}
 					return serialized
@@ -500,7 +508,7 @@ func PersistSession(session *AuthSession) error {
 			case CachedSessionSourceKeychain:
 				mergeKeychain = mergeNewer
 				mergeFile = func(current persistedSession) persistedSession {
-					if shouldMergeCrossBackendSession(current, session) {
+					if shouldMergeCrossBackendSession(current, session, freshestUpdatedAt) {
 						return mergeNewer(current)
 					}
 					return serialized
@@ -508,7 +516,7 @@ func PersistSession(session *AuthSession) error {
 			}
 		}
 		var persistErr error
-		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, serialized, mergeKeychain, mergeFile)
+		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain, mergeFile)
 		return persistErr
 	})
 	if err != nil {
@@ -520,9 +528,14 @@ func PersistSession(session *AuthSession) error {
 	cached := serialized
 	session.cachedSession = &cached
 	session.cachedUpdatedAt = serialized.UpdatedAt
-	if savedSource == CachedSessionSourceFile && session.cachedSource == CachedSessionSourceKeychain {
-		session.cachedSource = CachedSessionSourceFile
-		session.rejectedFileSession = nil
+	if savedSource != CachedSessionSourceUnknown {
+		session.persistedSource = savedSource
+		if savedSource == CachedSessionSourceFile {
+			session.rejectedFileSession = nil
+			if session.cachedSource == CachedSessionSourceKeychain {
+				session.cachedSource = CachedSessionSourceFile
+			}
+		}
 	}
 	// After a merge the live jar still holds the older cookies, so later
 	// saves must keep merging instead of overwriting the newer entry.
@@ -693,14 +706,14 @@ func matchesRejectedFileSession(current persistedSession, rejected *persistedSes
 	return !rejected.UpdatedAt.IsZero() && current.UpdatedAt.Equal(rejected.UpdatedAt)
 }
 
-func shouldMergeCrossBackendSession(current persistedSession, session *AuthSession) bool {
+func shouldMergeCrossBackendSession(current persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
 	if session == nil || current.Generation == session.cachedGeneration {
 		return false
 	}
 	if matchesRejectedFileSession(current, session.rejectedFileSession) {
 		return false
 	}
-	if !session.cachedUpdatedAt.IsZero() && !current.UpdatedAt.After(session.cachedUpdatedAt) {
+	if !freshestUpdatedAt.IsZero() && !current.UpdatedAt.After(freshestUpdatedAt) {
 		return false
 	}
 	return len(hydratableSessions([]persistedSession{current})) > 0

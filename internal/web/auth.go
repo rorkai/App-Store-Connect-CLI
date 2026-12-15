@@ -137,6 +137,7 @@ type AuthSession struct {
 	cachedUpdatedAt     time.Time
 	cachedGeneration    string
 	cachedSource        CachedSessionSource
+	persistedSource     CachedSessionSource
 	rejectedFileSession *persistedSession
 	cachedSession       *persistedSession
 	persistMu           sync.Mutex

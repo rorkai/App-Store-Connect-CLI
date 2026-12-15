@@ -18,13 +18,13 @@ func shouldFallbackDefaultKeychainWrite(wrappedErr error) bool {
 	return strings.Contains(msg, "(-25291)") || strings.Contains(msg, "(-25294)") || strings.Contains(msg, "(-34018)")
 }
 
-func persistSessionToFileWithMerge(key string, sess persistedSession, mergeFile func(stored persistedSession) persistedSession) (CachedSessionSource, error) {
+func persistSessionToFileWithMerge(key string, sess *persistedSession, mergeFile func(stored persistedSession) persistedSession) (CachedSessionSource, error) {
 	if mergeFile != nil {
 		if current, ok, err := readSessionFromFile(key); err == nil && ok {
-			sess = mergeFile(current)
+			*sess = mergeFile(current)
 		}
 	}
-	if err := writeSessionToFile(key, sess); err != nil {
+	if err := writeSessionToFile(key, *sess); err != nil {
 		return CachedSessionSourceUnknown, err
 	}
 	return CachedSessionSourceFile, nil
@@ -33,7 +33,7 @@ func persistSessionToFileWithMerge(key string, sess persistedSession, mergeFile 
 func persistSessionBySelectionLocked(
 	selection backendSelection,
 	key string,
-	sess persistedSession,
+	sess *persistedSession,
 	mergeKeychain func(stored persistedSession) persistedSession,
 	mergeFile func(stored persistedSession) persistedSession,
 ) (CachedSessionSource, error) {
@@ -42,7 +42,7 @@ func persistSessionBySelectionLocked(
 		return CachedSessionSourceUnknown, nil
 	case sessionBackendKeychain:
 		err := withSessionStoreLock(func() error {
-			return writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{merge: mergeKeychain})
+			return writeSessionToKeychainUnlocked(key, *sess, keychainSessionWrite{merge: mergeKeychain})
 		})
 		if err != nil {
 			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
