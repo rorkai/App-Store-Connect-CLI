@@ -1,9 +1,116 @@
 package localizations
 
 import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
+
+type localizationsRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn localizationsRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func TestLocalizationsListAppInfoJSONPreservesCollectionEnvelope(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("marshal key: %v", err)
+	}
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+
+	calledCollectionEndpoint := false
+	transport := localizationsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.Path {
+		case "/v1/apps/100000001/appInfos":
+			if req.URL.Query().Get("include") != "" {
+				t.Errorf("JSON output should not request include=appInfoLocalizations, got query %q", req.URL.RawQuery)
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"appStoreState":"READY_FOR_SALE"}}]}`)),
+			}, nil
+		case "/v1/appInfos/info-1/appInfoLocalizations":
+			calledCollectionEndpoint = true
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"appInfoLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Demo"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/appInfos/info-1/appInfoLocalizations?cursor=abc","next":"https://api.appstoreconnect.apple.com/v1/appInfos/info-1/appInfoLocalizations?cursor=def"},"meta":{"paging":{"total":2,"limit":1}}}`)),
+			}, nil
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+
+	client, err := asc.NewClientWithHTTPClient("KEY_ID", "ISSUER_ID", keyPath, &http.Client{Transport: transport})
+	if err != nil {
+		t.Fatalf("NewClientWithHTTPClient() error: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	d := shared.DefaultDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.IO.Out = &stdout
+	d.IO.ErrOut = &stderr
+
+	cmd := newLocalizationsListCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--app", "100000001", "--type", "app-info", "--output", "json"}); err != nil {
+		t.Fatalf("parse flags: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("exec failed: %v (stderr=%q)", err, stderr.String())
+	}
+	if !calledCollectionEndpoint {
+		t.Fatal("expected JSON output to fetch /v1/appInfos/info-1/appInfoLocalizations directly")
+	}
+
+	var decoded struct {
+		Links struct {
+			Self string `json:"self"`
+			Next string `json:"next"`
+		} `json:"links"`
+		Meta struct {
+			Paging struct {
+				Total int `json:"total"`
+				Limit int `json:"limit"`
+			} `json:"paging"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode stdout json: %v (%q)", err, stdout.String())
+	}
+	if !strings.Contains(decoded.Links.Self, "cursor=abc") || !strings.Contains(decoded.Links.Next, "cursor=def") {
+		t.Fatalf("collection links not preserved: %+v", decoded.Links)
+	}
+	if decoded.Meta.Paging.Total != 2 || decoded.Meta.Paging.Limit != 1 {
+		t.Fatalf("collection meta not preserved: %+v", decoded.Meta.Paging)
+	}
+}
 
 func TestAppInfoAttemptedFieldsKeepsWhitespaceOnlyValues(t *testing.T) {
 	got := appInfoAttemptedFields(updateAppInfoParams{

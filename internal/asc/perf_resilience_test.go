@@ -222,6 +222,43 @@ func TestWaitRateLimitCooldownStaggerDeadlineAndCancel(t *testing.T) {
 	}
 }
 
+func TestWaitForRateLimitCooldownRechecksExtendedCooldownAfterStagger(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client := &Client{}
+		start := time.Now()
+		client.rateLimitUntil = start.Add(100 * time.Millisecond)
+
+		done := make(chan error, 1)
+		go func() {
+			done <- client.waitForRateLimitCooldown(context.Background())
+		}()
+
+		// Advance past the initial 100ms cooldown so the waiter enters the stagger
+		// window, then extend rateLimitUntil to simulate a sibling hitting another 429.
+		time.Sleep(105 * time.Millisecond)
+		synctest.Wait()
+
+		extendedUntil := start.Add(700 * time.Millisecond)
+		client.rateLimitMu.Lock()
+		client.rateLimitUntil = extendedUntil
+		client.rateLimitMu.Unlock()
+
+		select {
+		case err := <-done:
+			t.Fatalf("waiter returned early (%v) before extended cooldown at %v", err, time.Since(start))
+		default:
+		}
+
+		err := <-done
+		if err != nil {
+			t.Fatalf("waitForRateLimitCooldown() error = %v", err)
+		}
+		if time.Now().Before(extendedUntil) {
+			t.Fatalf("waiter returned at %v, before extended cooldown %v", time.Since(start), extendedUntil.Sub(start))
+		}
+	})
+}
+
 func TestTransportPreservesOperatorConfiguredBuffersWithoutMutatingDefault(t *testing.T) {
 	origDefault := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = origDefault })
