@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -356,10 +357,25 @@ func runKeychainStep(ctx context.Context, action string, stdin, secret []byte, a
 
 func keychainStepError(action string, stderr []byte, err error, secret []byte) error {
 	diagnostic := keychainSecurityDiagnostic(stderr, secret)
+	var wrapped error
 	if diagnostic == "" {
-		return fmt.Errorf("signing keychain %s: %w", action, err)
+		wrapped = fmt.Errorf("signing keychain %s: %w", action, err)
+	} else {
+		wrapped = fmt.Errorf("signing keychain %s: %s: %w", action, diagnostic, err)
 	}
-	return fmt.Errorf("signing keychain %s: %s: %w", action, diagnostic, err)
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return wrapped
+	}
+	lowerDiag := strings.ToLower(diagnostic)
+	if (action == "unlock" || action == "set-timeout" || action == "set-partition-list") &&
+		(strings.Contains(lowerDiag, "passphrase you entered is not correct") || strings.Contains(lowerDiag, "passphrase is not correct")) {
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticInvalidInput, "--keychain-password-file")
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) || errors.Is(err, exec.ErrNotFound) {
+		return shared.WithDiagnostic(shared.NewValidationError(wrapped), shared.DiagnosticDependencyFailed, "")
+	}
+	return wrapped
 }
 
 // keychainSecurityDiagnostic returns security's stderr with the password
@@ -420,19 +436,19 @@ func resolveExistingKeychainPath(d *shared.Deps, path, action string) (string, e
 	physical, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return "", shared.NewValidationError(fmt.Errorf("signing keychain %s: keychain %s does not exist", action, absolute))
+			return "", shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("signing keychain %s: keychain %s does not exist", action, absolute)), shared.DiagnosticFileNotFound, "--keychain")
 		}
-		return "", fmt.Errorf("signing keychain %s: resolve keychain: %w", action, err)
+		return "", shared.ClassifyLocalFileError(fmt.Errorf("signing keychain %s: resolve keychain: %w", action, err), "--keychain", "")
 	}
 	if reason := refusedKeychainPath(physical); reason != "" {
 		return "", d.UsageErrorf("signing keychain %s: %s", action, reason)
 	}
 	info, err := os.Stat(physical)
 	if err != nil {
-		return "", fmt.Errorf("signing keychain %s: inspect keychain: %w", action, err)
+		return "", shared.ClassifyLocalFileError(fmt.Errorf("signing keychain %s: inspect keychain: %w", action, err), "--keychain", "")
 	}
 	if !info.Mode().IsRegular() {
-		return "", shared.NewValidationError(fmt.Errorf("signing keychain %s: %s is not a keychain file", action, physical))
+		return "", shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("signing keychain %s: %s is not a keychain file", action, physical)), shared.DiagnosticFileInvalidFormat, "--keychain")
 	}
 	for _, protected := range protectedKeychainFiles() {
 		protectedInfo, err := os.Stat(protected)
@@ -496,7 +512,7 @@ func refuseDefaultKeychain(ctx context.Context, d *shared.Deps, resolved string)
 func readSigningKeychainPassword(d *shared.Deps, path, action string) ([]byte, error) {
 	data, err := readBoundedSigningRunFile(path, signingRunPasswordLimit, true)
 	if err != nil {
-		return nil, fmt.Errorf("signing keychain %s: read keychain password: %w", action, err)
+		return nil, classifySigningInputError(signingInputReadError("--keychain-password-file", fmt.Errorf("signing keychain %s: read keychain password: %w", action, err)))
 	}
 	password := trimSigningKeychainSecret(data)
 	if len(password) == 0 {

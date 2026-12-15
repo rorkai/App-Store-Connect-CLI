@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -273,13 +276,23 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	}
 
 	validV1 := json.RawMessage(`{"filters":[{"field":"id","operator":"EQUALS","value":"123"}],"sorting":[{"field":"id","order":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
+	validAppsReport := json.RawMessage(`{"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
+	validCategorySuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`)
+	validPhraseSuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"phrase","operator":"LIKE","value":["music"]}]}`)
 	validSearchTermPopularity := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}],"sorting":[{"field":"rankInGenre","sortOrder":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
 	legacyConditions := json.RawMessage(`{"conditions":null}`)
 	for _, spec := range querySpecs {
 		t.Run(strings.Join(spec.CommandPath, "-"), func(t *testing.T) {
 			validBody := validV1
-			if spec.BodyType == "SearchTermPopularityQueryRequest" {
+			switch {
+			case spec.BodyType == "SearchTermPopularityQueryRequest":
 				validBody = validSearchTermPopularity
+			case spec.BodyType == "AppsReportingRequest":
+				validBody = validAppsReport
+			case spec.Name == "platform-query-category-suggestions":
+				validBody = validCategorySuggestion
+			case spec.Name == "platform-query-phrase-suggestions":
+				validBody = validPhraseSuggestion
 			}
 			if err := validateEndpointBody(spec, validBody, false); err != nil {
 				t.Fatalf("valid Platform v1 query rejected: %v", err)
@@ -1463,4 +1476,343 @@ func setRequiredPathParams(t *testing.T, fs *flag.FlagSet, spec appleads.Endpoin
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestPlatformSuggestionQueryValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    []string
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "category empty filters",
+			path:    []string{"suggestions", "categories", "find"},
+			body:    `{"filters":[]}`,
+			wantErr: "requires filters",
+		},
+		{
+			name:    "category scalar value rejected",
+			path:    []string{"suggestions", "categories", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"}]}`,
+			wantErr: "non-empty JSON array of strings",
+		},
+		{
+			name:    "category search with EQUALS rejected",
+			path:    []string{"suggestions", "categories", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"EQUALS","value":["music"]}]}`,
+			wantErr: "operator IN or LIKE",
+		},
+		{
+			name:    "phrase suggestion missing promotedObjectType",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]}]}`,
+			wantErr: "promotedObjectId and promotedObjectType",
+		},
+		{
+			name: "category valid search",
+			path: []string{"suggestions", "categories", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,
+		},
+		{
+			name: "phrase valid suggestion",
+			path: []string{"suggestions", "phrases", "find"},
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			spec, ok := appleads.PlatformEndpointByCommandPath(test.path...)
+			if !ok {
+				t.Fatalf("missing platform endpoint %q", strings.Join(test.path, " "))
+			}
+			err := validateEndpointBody(spec, json.RawMessage(test.body), false)
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validateEndpointBody() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+			if hint := shared.JSONRecoveryHint(err); hint == "" {
+				t.Fatal("expected JSON recovery hint on suggestion validation failure")
+			}
+		})
+	}
+}
+
+func TestPlatformAppsReportValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    []string
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "missing timeRange",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"fields":["impressions"]}`,
+			wantErr: "timeRange is required",
+		},
+		{
+			name:    "invalid start date",
+			path:    []string{"reports", "apps", "search-terms"},
+			body:    `{"timeRange":{"start":"2026/08/01","end":"2026-08-05"}}`,
+			wantErr: "YYYY-MM-DD",
+		},
+		{
+			name:    "start after end",
+			path:    []string{"reports", "apps", "keywords"},
+			body:    `{"timeRange":{"start":"2026-08-10","end":"2026-08-05"}}`,
+			wantErr: "must not be after",
+		},
+		{
+			name:    "invalid timeZone",
+			path:    []string{"reports", "apps", "ad-groups"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"PST"}}`,
+			wantErr: "ORTZ or UTC",
+		},
+		{
+			name:    "invalid granularity",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05","granularity":"YEARLY"}}`,
+			wantErr: "HOURLY, DAILY, WEEKLY, MONTHLY",
+		},
+		{
+			name:    "empty metrics combined with groupBy",
+			path:    []string{"reports", "apps", "search-terms"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05"},"groupBy":["countryOrRegion"],"options":{"includeRows":["EMPTY_METRICS"]}}`,
+			wantErr: "cannot combine EMPTY_METRICS with groupBy",
+		},
+		{
+			name:    "invalid pagination pageSize",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05"},"pagination":{"offset":0,"pageSize":0}}`,
+			wantErr: "pagination.pageSize must be >= 1",
+		},
+		{
+			name: "valid report payload",
+			path: []string{"reports", "apps", "search-terms"},
+			body: `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"groupBy":["countryOrRegion"],"pagination":{"offset":0,"pageSize":20}}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			spec, ok := appleads.PlatformEndpointByCommandPath(test.path...)
+			if !ok {
+				t.Fatalf("missing platform endpoint %q", strings.Join(test.path, " "))
+			}
+			err := validateEndpointBody(spec, json.RawMessage(test.body), false)
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("validateEndpointBody() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestPlatformKeywordQueryFilterOperatorAndValueValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    []string
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "targeting missing value on EQUALS",
+			path:    []string{"targeting-keywords", "find"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS"}]}`,
+			wantErr: "requires a non-empty value",
+		},
+		{
+			name:    "targeting scalar value on IN",
+			path:    []string{"targeting-keywords", "find"},
+			body:    `{"filters":[{"field":"campaignId","operator":"IN","value":"123"}]}`,
+			wantErr: "requires a non-empty JSON array value",
+		},
+		{
+			name:    "negative value on IS_NULL rejected",
+			path:    []string{"negative-keywords", "find"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":"123"},{"field":"adGroupId","operator":"IS_NULL","value":"bad"}]}`,
+			wantErr: "must not include value",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			spec, ok := appleads.PlatformEndpointByCommandPath(test.path...)
+			if !ok {
+				t.Fatalf("missing platform endpoint %q", strings.Join(test.path, " "))
+			}
+			err := validateEndpointBody(spec, json.RawMessage(test.body), false)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateEndpointBody() error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
+	previousDelays := concurrentUpdateRetryDelays
+	concurrentUpdateRetryDelays = []time.Duration{0, 0}
+	t.Cleanup(func() { concurrentUpdateRetryDelays = previousDelays })
+
+	for _, path := range [][]string{
+		{"targeting-keywords", "create"},
+		{"negative-keywords", "create"},
+	} {
+		t.Run(strings.Join(path, "-")+"/recovers", func(t *testing.T) {
+			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+			spec, ok := appleads.PlatformEndpointByCommandPath(path...)
+			if !ok {
+				t.Fatalf("missing endpoint %v", path)
+			}
+			attempts := 0
+			d := newAdsTestDeps()
+			d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+			d.IO.Out = io.Discard
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					attempts++
+					if attempts < 2 {
+						return &http.Response{
+							StatusCode: http.StatusConflict,
+							Header:     http.Header{"Content-Type": []string{"application/json"}},
+							Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"CONCURRENT_UPDATE","message":"Concurrent update"}}`)),
+						}, nil
+					}
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"result":{"id":"kw-1"}}`)),
+					}, nil
+				})
+			}
+
+			file := filepath.Join(t.TempDir(), "kw.json")
+			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))
+			if err := fs.Set("file", file); err != nil {
+				t.Fatal(err)
+			}
+			if err := fs.Set("confirm", "true"); err != nil {
+				t.Fatal(err)
+			}
+			if err := executeEndpoint(context.Background(), d, spec, flags); err != nil {
+				t.Fatalf("executeEndpoint() error = %v, want recovery on retry", err)
+			}
+			if attempts != 2 {
+				t.Fatalf("attempts = %d, want 2", attempts)
+			}
+		})
+
+		t.Run(strings.Join(path, "-")+"/exhausted_hint", func(t *testing.T) {
+			setAdsResolverTestEnv(t)
+			t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+			t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+			spec, ok := appleads.PlatformEndpointByCommandPath(path...)
+			if !ok {
+				t.Fatalf("missing endpoint %v", path)
+			}
+			attempts := 0
+			d := newAdsTestDeps()
+			d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
+			d.IO.Out = io.Discard
+			d.HTTPTransport = func() http.RoundTripper {
+				return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					attempts++
+					return &http.Response{
+						StatusCode: http.StatusConflict,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"CONCURRENT_UPDATE","message":"Concurrent update"}}`)),
+					}, nil
+				})
+			}
+
+			file := filepath.Join(t.TempDir(), "kw.json")
+			if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs, flags := bindEndpointFlags(d, spec, strings.Join(path, " "))
+			if err := fs.Set("file", file); err != nil {
+				t.Fatal(err)
+			}
+			if err := fs.Set("confirm", "true"); err != nil {
+				t.Fatal(err)
+			}
+			err := executeEndpoint(context.Background(), d, spec, flags)
+			if err == nil {
+				t.Fatal("expected error after retries exhausted")
+			}
+			if attempts != 3 {
+				t.Fatalf("attempts = %d, want 3 (1 initial + 2 retries)", attempts)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "create-bulk") {
+				t.Fatalf("JSONRecoveryHint = %q, want create-bulk guidance", hint)
+			}
+		})
+	}
+
+	t.Run("preserves_409_on_cancel_during_backoff", func(t *testing.T) {
+		setAdsResolverTestEnv(t)
+		t.Setenv("ASC_ADS_ACCESS_TOKEN", "test-token")
+		t.Setenv("ASC_ADS_AD_ACCOUNT_ID", "123")
+
+		prev := concurrentUpdateRetryDelays
+		concurrentUpdateRetryDelays = []time.Duration{5 * time.Second}
+		t.Cleanup(func() { concurrentUpdateRetryDelays = prev })
+
+		spec, ok := appleads.PlatformEndpointByCommandPath("targeting-keywords", "create")
+		if !ok {
+			t.Fatal("missing targeting-keywords create spec")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		d := newAdsTestDeps()
+		d.Timeout = func(c context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(c) }
+		d.IO.Out = io.Discard
+		d.HTTPTransport = func() http.RoundTripper {
+			return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				cancel()
+				return &http.Response{
+					StatusCode: http.StatusConflict,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"error":{"code":"CONCURRENT_UPDATE","message":"Concurrent update"}}`)),
+				}, nil
+			})
+		}
+		file := filepath.Join(t.TempDir(), "kw.json")
+		if err := os.WriteFile(file, []byte(`{"text":"example","matchType":"EXACT"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		fs, flags := bindEndpointFlags(d, spec, "targeting-keywords create")
+		if err := fs.Set("file", file); err != nil {
+			t.Fatal(err)
+		}
+		if err := fs.Set("confirm", "true"); err != nil {
+			t.Fatal(err)
+		}
+		err := executeEndpoint(ctx, d, spec, flags)
+		if !isConcurrentUpdateConflict(err) {
+			t.Fatalf("expected preserved 409 CONCURRENT_UPDATE error on cancel, got: %v", err)
+		}
+		if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "create-bulk") {
+			t.Fatalf("expected create-bulk JSON recovery hint on canceled 409, got: %q", hint)
+		}
+	})
 }

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -455,10 +456,13 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 		result, err = client.PaginateAll(requestCtx, spec, pathParams, query, startOffset, pageSize, body)
 	} else {
-		result, err = client.Do(requestCtx, spec, pathParams, query, body)
+		result, err = executeEndpointWithRetry(requestCtx, client, spec, pathParams, query, body)
 	}
 	if err != nil {
 		requestErr := fmt.Errorf("ads %s: %w", strings.Join(spec.CommandPath, " "), err)
+		if isConcurrentUpdateConflict(err) {
+			return shared.WithJSONRecoveryHint(requestErr, "Another update is modifying this campaign or ad group concurrently. Retry sequentially or batch changes with create-bulk/update-bulk.")
+		}
 		switch spec.Name {
 		case "platform-query-category-suggestions":
 			return suggestionQueryError{error: requestErr, searchField: "category"}
@@ -469,6 +473,73 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		}
 	}
 	return d.PrintOutput(result, outputFormat, *flags.output.Pretty)
+}
+
+var concurrentUpdateRetryDelays = []time.Duration{
+	250 * time.Millisecond,
+	500 * time.Millisecond,
+	time.Second,
+}
+
+func executeEndpointWithRetry(ctx context.Context, client *appleads.Client, spec appleads.EndpointSpec, pathParams map[string]string, query url.Values, body json.RawMessage) (appleads.RawResponse, error) {
+	result, err := client.Do(ctx, spec, pathParams, query, body)
+	if err == nil || !supportsConcurrentUpdateRetry(spec) || !isConcurrentUpdateConflict(err) {
+		return result, err
+	}
+	for _, delay := range concurrentUpdateRetryDelays {
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= delay {
+			return result, err
+		}
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return result, fmt.Errorf("%w (retry interrupted: %v)", err, ctx.Err())
+			case <-timer.C:
+			}
+		} else if ctx.Err() != nil {
+			return result, fmt.Errorf("%w (retry interrupted: %v)", err, ctx.Err())
+		}
+		result, err = client.Do(ctx, spec, pathParams, query, body)
+		if err == nil || !isConcurrentUpdateConflict(err) {
+			return result, err
+		}
+	}
+	return result, err
+}
+
+func supportsConcurrentUpdateRetry(spec appleads.EndpointSpec) bool {
+	switch spec.Name {
+	case "platform-create-keyword",
+		"platform-bulk-create-keywords",
+		"platform-update-keyword",
+		"platform-bulk-update-keywords",
+		"platform-create-negative-keyword",
+		"platform-bulk-create-negative-keywords",
+		"platform-update-negative-keyword",
+		"platform-bulk-update-negative-keywords":
+		return true
+	default:
+		return false
+	}
+}
+
+func isConcurrentUpdateConflict(err error) bool {
+	apiErr, ok := errors.AsType[*appleads.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusConflict {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(apiErr.Code), "CONCURRENT_UPDATE") ||
+		strings.EqualFold(strings.TrimSpace(apiErr.MessageCode), "CONCURRENT_UPDATE") {
+		return true
+	}
+	for _, detail := range apiErr.Details {
+		if strings.EqualFold(strings.TrimSpace(detail.Code), "CONCURRENT_UPDATE") {
+			return true
+		}
+	}
+	return false
 }
 
 type suggestionQueryError struct {
@@ -737,6 +808,15 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		if err := validateKeywordQuerySelector(spec.Name, body); err != nil {
 			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
 		}
+	case "platform-query-category-suggestions", "platform-query-phrase-suggestions":
+		if err := validateSuggestionQuery(spec, body); err != nil {
+			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+		}
+	}
+	if spec.BodyType == "AppsReportingRequest" {
+		if err := validateAppsReportingRequest(body); err != nil {
+			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
+		}
 	}
 	if spec.Name != "platform-create-ad-account" && spec.Name != "platform-update-ad-account" {
 		return nil
@@ -781,8 +861,9 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 }
 
 type querySelectorFilter struct {
-	Field    string `json:"field"`
-	Operator string `json:"operator"`
+	Field    string          `json:"field"`
+	Operator string          `json:"operator"`
+	Value    json.RawMessage `json:"value"`
 }
 
 type legacyPlatformQueryMembers struct {
@@ -1011,6 +1092,11 @@ func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return fmt.Errorf("invalid QueryRequest selector filters: %w", err)
 	}
+	for _, filter := range payload.Filters {
+		if err := validateQuerySelectorFilter(filter); err != nil {
+			return err
+		}
+	}
 	switch specName {
 	case "platform-query-keywords":
 		for _, filter := range payload.Filters {
@@ -1039,6 +1125,173 @@ func validateKeywordQuerySelector(specName string, body json.RawMessage) error {
 			return nil
 		}
 		return fmt.Errorf("negative-keywords find requires a filter for id or adGroupId; campaign-level queries require campaignId plus an adGroupId filter with operator IS_NULL")
+	}
+	return nil
+}
+
+func validateQuerySelectorFilter(filter querySelectorFilter) error {
+	field := strings.TrimSpace(filter.Field)
+	operator := strings.TrimSpace(filter.Operator)
+	if field == "" {
+		return fmt.Errorf("each filter requires a non-empty field")
+	}
+	if operator == "" {
+		return fmt.Errorf("filter %q requires a non-empty operator", field)
+	}
+	rawValue := strings.TrimSpace(string(filter.Value))
+	switch operator {
+	case "IS_NULL", "IS_NOT_NULL":
+		if rawValue != "" && rawValue != "null" {
+			return fmt.Errorf("filter %q with operator %s must not include value", field, operator)
+		}
+		return nil
+	case "IN", "NOT_IN":
+		var items []json.RawMessage
+		if rawValue == "" || rawValue == "null" || json.Unmarshal(filter.Value, &items) != nil || len(items) == 0 {
+			return fmt.Errorf("filter %q with operator %s requires a non-empty JSON array value", field, operator)
+		}
+		return nil
+	default:
+		if rawValue == "" || rawValue == "null" || rawValue == `""` || rawValue == "[]" {
+			return fmt.Errorf("filter %q with operator %s requires a non-empty value", field, operator)
+		}
+		return nil
+	}
+}
+
+func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) error {
+	searchField := "category"
+	if spec.Name == "platform-query-phrase-suggestions" {
+		searchField = "phrase"
+	}
+	var payload struct {
+		Filters []querySelectorFilter `json:"filters"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return fmt.Errorf("invalid suggestion query filters: %w", err)
+	}
+	if len(payload.Filters) == 0 {
+		return fmt.Errorf("suggestions %s find requires filters with queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]", searchField)
+	}
+
+	var (
+		queryType          string
+		hasSearchFilter    bool
+		searchFilterOp     string
+		hasPromotedID      bool
+		hasPromotedObjType bool
+	)
+	for _, filter := range payload.Filters {
+		field := strings.TrimSpace(filter.Field)
+		operator := strings.TrimSpace(filter.Operator)
+		if field == "" {
+			return fmt.Errorf("each filter requires a non-empty field")
+		}
+		if operator == "" {
+			return fmt.Errorf("filter %q requires a non-empty operator", field)
+		}
+		var values []string
+		if err := json.Unmarshal(filter.Value, &values); err != nil || len(values) == 0 {
+			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings (for example [\"...\"])", field)
+		}
+		for _, v := range values {
+			if strings.TrimSpace(v) == "" {
+				return fmt.Errorf("filter %q value array must not contain empty strings", field)
+			}
+		}
+		switch field {
+		case "queryType":
+			if operator != "EQUALS" {
+				return fmt.Errorf("queryType filter must use operator EQUALS")
+			}
+			if len(values) != 1 || (values[0] != "SEARCH" && values[0] != "SUGGESTION") {
+				return fmt.Errorf("queryType filter value must be [\"SEARCH\"] or [\"SUGGESTION\"]")
+			}
+			queryType = values[0]
+		case searchField:
+			hasSearchFilter = true
+			searchFilterOp = operator
+		case "promotedObjectId":
+			hasPromotedID = true
+		case "promotedObjectType":
+			hasPromotedObjType = true
+		}
+	}
+
+	switch queryType {
+	case "":
+		return fmt.Errorf("filters must include queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]")
+	case "SEARCH":
+		if hasSearchFilter && searchFilterOp != "IN" && searchFilterOp != "LIKE" {
+			return fmt.Errorf("for queryType SEARCH, %s filter must use operator IN or LIKE (got %s)", searchField, searchFilterOp)
+		}
+	case "SUGGESTION":
+		if !hasPromotedID || !hasPromotedObjType {
+			return fmt.Errorf("queryType SUGGESTION requires promotedObjectId and promotedObjectType filters")
+		}
+	}
+	return nil
+}
+
+func validateAppsReportingRequest(body json.RawMessage) error {
+	var payload struct {
+		TimeRange *struct {
+			Start       string `json:"start"`
+			End         string `json:"end"`
+			TimeZone    string `json:"timeZone"`
+			Granularity string `json:"granularity"`
+		} `json:"timeRange"`
+		GroupBy []string `json:"groupBy"`
+		Options *struct {
+			IncludeRows []string `json:"includeRows"`
+		} `json:"options"`
+		Pagination *struct {
+			Offset   *int `json:"offset"`
+			PageSize *int `json:"pageSize"`
+		} `json:"pagination"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return fmt.Errorf("invalid AppsReportingRequest body: %w", err)
+	}
+	if payload.TimeRange == nil {
+		return fmt.Errorf("timeRange is required with start and end dates in YYYY-MM-DD format")
+	}
+	startStr := strings.TrimSpace(payload.TimeRange.Start)
+	endStr := strings.TrimSpace(payload.TimeRange.End)
+	if startStr == "" || endStr == "" {
+		return fmt.Errorf("timeRange.start and timeRange.end are required in YYYY-MM-DD format")
+	}
+	startDate, err := time.Parse("2006-01-02", startStr)
+	if err != nil {
+		return fmt.Errorf("timeRange.start must be a valid YYYY-MM-DD date")
+	}
+	endDate, err := time.Parse("2006-01-02", endStr)
+	if err != nil {
+		return fmt.Errorf("timeRange.end must be a valid YYYY-MM-DD date")
+	}
+	if startDate.After(endDate) {
+		return fmt.Errorf("timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
+	}
+	if tz := strings.TrimSpace(payload.TimeRange.TimeZone); tz != "" && tz != "ORTZ" && tz != "UTC" {
+		return fmt.Errorf("timeRange.timeZone must be ORTZ or UTC")
+	}
+	if g := strings.TrimSpace(payload.TimeRange.Granularity); g != "" {
+		switch g {
+		case "HOURLY", "DAILY", "WEEKLY", "MONTHLY":
+		default:
+			return fmt.Errorf("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
+		}
+	}
+	if payload.Options != nil && len(payload.GroupBy) > 0 && slices.Contains(payload.Options.IncludeRows, "EMPTY_METRICS") {
+		return fmt.Errorf("options.includeRows cannot combine EMPTY_METRICS with groupBy")
+	}
+	if payload.Pagination != nil {
+		if payload.Pagination.Offset != nil && *payload.Pagination.Offset < 0 {
+			return fmt.Errorf("pagination.offset must be >= 0")
+		}
+		if payload.Pagination.PageSize != nil && *payload.Pagination.PageSize < 1 {
+			return fmt.Errorf("pagination.pageSize must be >= 1")
+		}
 	}
 	return nil
 }

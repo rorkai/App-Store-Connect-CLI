@@ -148,7 +148,7 @@ Examples:
 				return fmt.Errorf("subscriptions pricing ppp: fetch current prices: %w", err)
 			}
 			if len(currentPrices.Prices) == 0 {
-				return fmt.Errorf("subscriptions pricing ppp: subscription has no current UPFRONT prices; initialize its pricing with `asc subscriptions pricing equalize` first")
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: subscription has no current UPFRONT prices; initialize its pricing with `asc subscriptions pricing equalize` first")), shared.DiagnosticStateNotReady, "")
 			}
 
 			if len(selected) > 0 {
@@ -160,7 +160,7 @@ Examples:
 				for _, territory := range selected {
 					row, exists := byTerritory[territory]
 					if !exists {
-						return fmt.Errorf("subscriptions pricing ppp: requested territory %s has no current price", territory)
+						return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: requested territory %s has no current price", territory)), shared.DiagnosticResourceNotFound, "--territory")
 					}
 					scoped = append(scoped, row)
 				}
@@ -174,7 +174,7 @@ Examples:
 			}
 			baseResolution, err := shared.ResolvePriceLadderPoint(baseCandidates[territory], basePriceValue, shared.PriceRoundingExact)
 			if err != nil {
-				return fmt.Errorf("subscriptions pricing ppp: --base-price %s in %s: %w", price, territory, err)
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing ppp: --base-price %s in %s: %w", price, territory, err)), shared.DiagnosticInvalidInput, "--base-price")
 			}
 			basePricePointID := baseResolution.PricePointID
 			price = baseResolution.CustomerPrice
@@ -220,7 +220,7 @@ Examples:
 			}
 
 			fmt.Fprintf(d.IO.ErrOut, "Resolving price points for %d territor%s...\n", len(sourcePrices.Prices), pluralizeEqualizeTerritories(len(sourcePrices.Prices)))
-			rows := buildSubscriptionPriceDerivePlan(
+			rows, planErr := buildSubscriptionPriceDerivePlan(
 				ctx,
 				d,
 				client,
@@ -259,11 +259,15 @@ Examples:
 				if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 					return err
 				}
-				return shared.NewReportedError(fmt.Errorf(
+				summaryErr := fmt.Errorf(
 					"subscriptions pricing ppp: %d territor%s could not be resolved; no changes were applied",
 					result.Summary.Unresolved,
 					pluralizeEqualizeTerritories(result.Summary.Unresolved),
-				))
+				)
+				if planErr != nil {
+					return shared.NewReportedError(shared.NewErrorWithCause(summaryErr, planErr))
+				}
+				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
 			}
 			if *dryRun {
 				return d.PrintOutput(result, *output.Output, *output.Pretty)

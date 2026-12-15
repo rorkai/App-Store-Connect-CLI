@@ -42,11 +42,17 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 				return shared.MissingRequiredUsageError("--app")
 			}
+			if _, err := asc.ValidateResourcePathSegment(resolvedAppID); err != nil {
+				return d.UsageErrorf("analytics request: --app: %v", err)
+			}
 			if strings.TrimSpace(*accessType) == "" {
 				return d.RequiredFlag("--access-type")
 			}
 			normalizedAccessType, err := normalizeAnalyticsAccessType(*accessType)
 			if err != nil {
+				return d.UsageError(err.Error())
+			}
+			if _, err := shared.ValidateOutputFormat(*output.Output, *output.Pretty); err != nil {
 				return d.UsageError(err.Error())
 			}
 
@@ -55,10 +61,10 @@ Examples:
 				return fmt.Errorf("analytics request: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
 			if *reuseExisting {
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
+				defer cancel()
+
 				result, err := createOrReuseAnalyticsReportRequest(requestCtx, client, resolvedAppID, normalizedAccessType)
 				if err != nil {
 					return fmt.Errorf("analytics request: %w", err)
@@ -66,6 +72,9 @@ Examples:
 
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
 			}
+
+			requestCtx, cancel := d.Timeout(ctx)
+			defer cancel()
 
 			response, err := client.CreateAnalyticsReportRequest(requestCtx, resolvedAppID, normalizedAccessType)
 			if err != nil {

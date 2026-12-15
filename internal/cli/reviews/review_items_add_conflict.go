@@ -19,7 +19,7 @@ import (
 // reasons arrive as meta.associatedErrors keyed by the resource that blocks it.
 const reviewItemNotReviewableCode = "STATE_ERROR.ENTITY_STATE_INVALID"
 
-var reviewItemOnAnotherSubmissionPattern = &lazyregexp.Regexp{Expr: `already added to another reviewSubmission with id ([0-9A-Za-z-]+)`}
+var reviewItemOnAnotherSubmissionPattern = &lazyregexp.Regexp{Expr: `already (?:added to|in) another reviewSubmission with id ([0-9A-Za-z-]+)`}
 
 // withReviewItemsAddConflictHint replaces the generic conflict hint of
 // review items add with what the 409 means. A submission that is no longer a
@@ -40,14 +40,24 @@ func withReviewItemsAddConflictHint(
 	if !ok || apiErr.StatusCode != http.StatusConflict {
 		return addErr
 	}
+	if strings.Contains(strings.ToLower(apiErr.Title+" "+apiErr.Detail), reviewSubmissionClosedText) {
+		return withReviewSubmissionClosedHint(ctx, client, submissionID, itemType, itemID, addErr)
+	}
 	if apiErr.Code == reviewItemNotReviewableCode {
 		hint, recovery := reviewItemNotReviewableHints(apiErr, itemType, itemID)
 		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: addErr, Hint: hint}, recovery)
 	}
-	if !strings.Contains(strings.ToLower(apiErr.Title+" "+apiErr.Detail), reviewSubmissionClosedText) {
-		return addErr
-	}
+	return addErr
+}
 
+func withReviewSubmissionClosedHint(
+	ctx context.Context,
+	client *asc.Client,
+	submissionID string,
+	itemType asc.ReviewSubmissionItemType,
+	itemID string,
+	addErr error,
+) error {
 	submission, err := client.GetReviewSubmission(ctx, submissionID, asc.WithReviewSubmissionInclude([]string{"app"}))
 	if err != nil {
 		return addErr

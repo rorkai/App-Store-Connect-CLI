@@ -262,7 +262,7 @@ func fetchDSYMBundles(ctx context.Context, d *shared.Deps, client *asc.Client, b
 	bundles, err := asc.PollUntil(ctx, selection.Poll, load)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, shared.WithDiagnostic(&dsymNotReadyError{BuildID: buildID}, shared.DiagnosticDSYMNotReady, "--wait")
+			return nil, shared.WithDiagnostic(shared.NewValidationError(&dsymNotReadyError{BuildID: buildID}), shared.DiagnosticDSYMNotReady, "--wait")
 		}
 		return nil, fmt.Errorf("builds dsyms: %w", err)
 	}
@@ -368,7 +368,7 @@ func saveOneDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root 
 		if length == size && remoteSum == sum {
 			return size, sum, true, nil
 		}
-		return 0, "", false, fmt.Errorf("output file already exists with different content")
+		return 0, "", false, shared.NewValidationError(fmt.Errorf("output file already exists with different content"))
 	}
 	written, err := downloadDSYMInRoot(downloadCtx, d, rawURL, root, fileName)
 	if err != nil {
@@ -474,7 +474,7 @@ func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root
 
 	written, err := root.CreateNewFrom(fileName, resp.Body, 0o600)
 	if errors.Is(err, os.ErrExist) {
-		return 0, fmt.Errorf("output file already exists: %s", fileName)
+		return 0, shared.NewValidationError(fmt.Errorf("output file already exists: %s", fileName))
 	}
 	return written, err
 }

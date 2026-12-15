@@ -2393,3 +2393,40 @@ func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthStatusSkipsRedundantKeychainAvailableProbe(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "0")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+
+	prevList := listCredentialSummaries
+	prevAvail := keychainAvailable
+	t.Cleanup(func() {
+		listCredentialSummaries = prevList
+		keychainAvailable = prevAvail
+	})
+	listCredentialSummaries = func() ([]authsvc.Credential, error) {
+		return []authsvc.Credential{{Name: "default", KeyID: "KEY123", IsDefault: true, Source: "keychain"}}, nil
+	}
+	availCalls := 0
+	keychainAvailable = func() (bool, error) {
+		availCalls++
+		return true, nil
+	}
+
+	var out bytes.Buffer
+	d := newAuthTestDeps()
+	d.IO.Out = &out
+	cmd := newAuthStatusCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--output", "json"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("auth status error: %v", err)
+	}
+	if availCalls != 0 {
+		t.Fatalf("keychainAvailable called %d times, want 0 when keychain credentials were already listed", availCalls)
+	}
+	if !strings.Contains(out.String(), `"storageBackend":"System Keychain"`) {
+		t.Fatalf("unexpected output: %s", out.String())
+	}
+}

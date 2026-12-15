@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -255,7 +256,18 @@ Examples:
 				return d.UsageError("--territories cannot be empty")
 			}
 			if *availableInNewTerritories && len(territoryValues) == 0 {
-				return d.UsageError("--territories is required when --available-in-new-territories is provided")
+				const hint = `Pass --territories (for example --territories "USA,GBR"), list valid territory IDs with asc pricing territories list, or enable all territories after creation with asc iap pricing availability set --iap-id IAP_ID --all-territories --available-in-new-territories.`
+				return shared.WithDiagnostic(
+					shared.WithJSONRecoveryHint(
+						&shared.HintedError{
+							Err:  d.UsageError("--territories is required when --available-in-new-territories is provided"),
+							Hint: hint,
+						},
+						hint,
+					),
+					shared.DiagnosticRequiredInputMissing,
+					"--territories",
+				)
 			}
 
 			opts := iapSetupOptions{
@@ -1340,7 +1352,35 @@ func resolveIAPSetupPricePoint(ctx context.Context, d *shared.Deps, client *asc.
 	if opts.Tier > 0 {
 		return shared.ResolvePricePointByTier(tiers, opts.Tier)
 	}
-	return shared.ResolvePricePointByPrice(tiers, opts.Price)
+	pricePointID, err := shared.ResolvePricePointByPrice(tiers, opts.Price)
+	if err != nil {
+		return "", withIAPSetupPricePointHint(err, iapID, opts.BaseTerritory, opts.Price)
+	}
+	return pricePointID, nil
+}
+
+func withIAPSetupPricePointHint(err error, iapID, territory, price string) error {
+	if err == nil {
+		return nil
+	}
+	safeIAPID := shared.SanitizeTerminal(strings.TrimSpace(iapID))
+	if safeIAPID == "" {
+		safeIAPID = "IAP_ID"
+	}
+	safeTerritory := shared.SanitizeTerminal(strings.TrimSpace(territory))
+	listCmd := fmt.Sprintf("asc iap pricing price-points list --iap-id %s", safeIAPID)
+	if safeTerritory != "" {
+		listCmd += " --territory " + safeTerritory
+	}
+	hint := fmt.Sprintf("List available price points with %s.", listCmd)
+	if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(price), 64); parseErr == nil && parsed == 0 {
+		scope := "this territory"
+		if safeTerritory != "" {
+			scope = safeTerritory
+		}
+		hint = fmt.Sprintf("Apple may not offer a 0 price point for this in-app purchase in %s. List available price points with %s, or omit pricing flags to configure pricing later.", scope, listCmd)
+	}
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, hint)
 }
 
 func findExistingIAPSetupLocalization(ctx context.Context, client *asc.Client, versionID, locale string) (asc.Resource[asc.InAppPurchaseLocalizationAttributes], bool, error) {

@@ -7,9 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"net"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -508,7 +512,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 				fmt.Fprint(d.IO.ErrOut, errfmt.FormatCommandStderr(commandName, runErr))
 			}
 			exitCode := ExitCodeFromError(runErr)
-			emit(exitCode, runtimeFailureContext(analysis, runErr, exitCode))
+			emit(exitCode, enrichRuntimeFailureContext(runtimeFailureContext(analysis, runErr, exitCode), runErr))
 			return exitCode
 		}
 		if errors.Is(runErr, flag.ErrHelp) {
@@ -519,7 +523,7 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		printUnknownSubcommandSuggestion(d.IO.ErrOut, analysis, commandName)
 		fmt.Fprint(d.IO.ErrOut, errfmt.FormatCommandStderr(commandName, runErr))
 		exitCode := ExitCodeFromError(runErr)
-		emit(exitCode, runtimeFailureContext(analysis, runErr, exitCode))
+		emit(exitCode, enrichRuntimeFailureContext(runtimeFailureContext(analysis, runErr, exitCode), runErr))
 		return exitCode
 	}
 
@@ -527,6 +531,74 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 		InvocationShape: analysis.shape,
 	})
 	return ExitSuccess
+}
+
+func enrichRuntimeFailureContext(event telemetry.EventContext, err error) telemetry.EventContext {
+	if err == nil || event.OutcomeKind != telemetry.OutcomeInternalError || shared.IsLocalProcessFailure(err) {
+		return event
+	}
+	if event.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) || event.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		return event
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		event.FailureStage = telemetry.FailureStageRequest
+		event.OutcomeKind = telemetry.OutcomeTransportError
+		return event
+	}
+	if event.HTTPStatus == 0 {
+		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
+			event.FailureStage = telemetry.FailureStageRequest
+			event.OutcomeKind = telemetry.OutcomeTransportError
+			return event
+		}
+		var netErr net.Error
+		if errors.As(err, &netErr) {
+			event.FailureStage = telemetry.FailureStageRequest
+			event.OutcomeKind = telemetry.OutcomeTransportError
+			return event
+		}
+		if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
+			if status := apiErr.HTTPStatusCode(); status >= 300 && status < 400 {
+				event.FailureStage = telemetry.FailureStageRequest
+				event.OutcomeKind = telemetry.OutcomeTransportError
+				if event.DiagnosticCode == "" {
+					event.DiagnosticCode = string(shared.DiagnosticRequestFailed)
+				}
+				return event
+			}
+		}
+	}
+	if errors.Is(err, syscall.EPIPE) {
+		event.OutcomeKind = telemetry.OutcomeCancelled
+		return event
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticDependencyFailed)
+		}
+		return event
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticFileNotFound)
+		}
+		return event
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		event.FailureStage = telemetry.FailureStageValidation
+		event.OutcomeKind = telemetry.OutcomeExpectedNegative
+		if event.DiagnosticCode == "" {
+			event.DiagnosticCode = string(shared.DiagnosticFilePermissionDenied)
+		}
+		return event
+	}
+	return event
 }
 
 // explainConfiguredAppScope adds the fix to a resource-outside-the-app error

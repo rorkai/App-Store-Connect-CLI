@@ -43,9 +43,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc pricing availability view --app APP_ID",
 			"asc pricing availability edit --app APP_ID --territory TERRITORIES --available true",
 		},
-		"privacy":  {"asc web privacy pull --app APP_ID"},
-		"beta":     {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
-		"feedback": {"asc testflight feedback list --app APP_ID"},
+		"app-privacy": {"asc web privacy pull --app APP_ID"},
+		"privacy":     {"asc web privacy pull --app APP_ID"},
+		"beta":        {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
+		"feedback":    {"asc testflight feedback list --app APP_ID"},
 
 		"app-info-localizations": {
 			"asc localizations list --app APP_ID --type app-info",
@@ -85,6 +86,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"iaps":                        {"asc iap list --app APP_ID"},
 		"products":                    {"asc iap list --app APP_ID", "asc subscriptions list --app APP_ID --paginate"},
 		"prices":                      {"asc pricing current --app APP_ID", "asc iap pricing summary --app APP_ID"},
+		"sales":                       {"asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"},
 		"territories":                 {"asc pricing territories list"},
 		"testers":                     {"asc testflight testers list --app APP_ID"},
 	},

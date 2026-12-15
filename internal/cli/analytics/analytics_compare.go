@@ -168,10 +168,9 @@ Examples:
 				return fmt.Errorf("analytics compare: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
-			appResp, err := client.GetApp(requestCtx, resolvedAppID)
+			appCtx, appCancel := d.Timeout(ctx)
+			appResp, err := client.GetApp(appCtx, resolvedAppID)
+			appCancel()
 			if err != nil {
 				return fmt.Errorf("analytics compare: %w", err)
 			}
@@ -189,10 +188,13 @@ Examples:
 				return fmt.Errorf("analytics compare: %w", err)
 			}
 
-			periods := fetchAndAggregate(requestCtx, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)
+			fetchCtx, fetchCancel := d.ReadSequenceTimeout(ctx)
+			defer fetchCancel()
+
+			periods := fetchAndAggregate(fetchCtx, client, resolvedVendor, scope, [][]string{baselineDates, compDates}, salesType, subType, freq, *byCurrency)
 			baseline, comparison := periods[0], periods[1]
 			if baseline.err != nil || comparison.err != nil {
-				return fmt.Errorf("analytics compare: %s", joinCompareErrors(baseline.err, comparison.err))
+				return joinCompareErrors(baseline.err, comparison.err)
 			}
 
 			resp := &compareResponse{
@@ -372,24 +374,24 @@ func reduceSalesPeriod(ctx context.Context, dates []string, results []chan sales
 
 	if found == 0 {
 		if len(missingDates) > 0 {
-			return aggregate, 0, fmt.Errorf("no reports available for the requested period (missing %s)", summarizeMissingReportDates(missingDates))
+			return aggregate, 0, analyticsNotReadyError(fmt.Errorf("no reports available for the requested period (missing %s)", summarizeMissingReportDates(missingDates)))
 		}
-		return aggregate, 0, fmt.Errorf("no reports available for the requested period")
+		return aggregate, 0, analyticsNotReadyError(fmt.Errorf("no reports available for the requested period"))
 	}
 	if found != len(dates) {
-		return aggregate, found, fmt.Errorf("requested range is incomplete: found %d of %d reports (missing %s)", found, len(dates), summarizeMissingReportDates(missingDates))
+		return aggregate, found, analyticsNotReadyError(fmt.Errorf("requested range is incomplete: found %d of %d reports (missing %s)", found, len(dates), summarizeMissingReportDates(missingDates)))
 	}
 	return aggregate, found, nil
 }
 
-func joinCompareErrors(baselineErr, compErr error) string {
+func joinCompareErrors(baselineErr, compErr error) error {
 	switch {
 	case baselineErr != nil && compErr != nil:
-		return fmt.Sprintf("baseline period: %v; comparison period: %v", baselineErr, compErr)
+		return fmt.Errorf("analytics compare: baseline period: %w; comparison period: %w", baselineErr, compErr)
 	case baselineErr != nil:
-		return fmt.Sprintf("baseline period: %v", baselineErr)
+		return fmt.Errorf("analytics compare: baseline period: %w", baselineErr)
 	default:
-		return fmt.Sprintf("comparison period: %v", compErr)
+		return fmt.Errorf("analytics compare: comparison period: %w", compErr)
 	}
 }
 

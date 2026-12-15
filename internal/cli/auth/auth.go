@@ -492,7 +492,7 @@ func privateKeyPermissionJSONHint(cause error, keyPath, flagName string) string 
 		return ""
 	}
 	if fix, err := authsvc.PrivateKeyFileFixFor(keyPath); err == nil && !fix.CanChangeMode {
-		return ""
+		return "Another user owns the file passed to " + flagName + ". Change ownership to your user and run chmod 600 on it."
 	}
 	return "Run chmod 600 on the file passed to " + flagName + ", or re-run asc auth login with --fix-permissions to let asc change it to 0600."
 }
@@ -1224,7 +1224,22 @@ Examples:
 			}
 
 			bypassKeychain := authsvc.ShouldBypassKeychain()
-			isKeychainAvailable, keychainErr := keychainAvailable()
+			hasKeychainCreds := false
+			for _, cred := range credentials {
+				if cred.Source == "keychain" {
+					hasKeychainCreds = true
+					break
+				}
+			}
+			var (
+				isKeychainAvailable bool
+				keychainErr         error
+			)
+			if !bypassKeychain && hasKeychainCreds {
+				isKeychainAvailable = true
+			} else {
+				isKeychainAvailable, keychainErr = keychainAvailable()
+			}
 			configPath, configErr := config.Path()
 			storageBackend := "System Keychain"
 			storageLocation := "system keychain"
@@ -1295,7 +1310,14 @@ Examples:
 			envComplete := shared.HasCompleteEnvironmentCredentials()
 			environmentNote := authStatusEnvironmentNote(profile, bypassKeychain, envProvided, envComplete, envKeyTypeValid)
 			activeEnvironmentSource := profile == "" && !bypassKeychain && envComplete && envKeyTypeValid
-			bearerToken := authStatusBearerToken(ctx, *validate)
+			bearerToken := func() *authStatusBearerTokenOutput {
+				if !*validate {
+					return authStatusBearerToken(ctx, false)
+				}
+				probeCtx, cancel := d.Timeout(ctx)
+				defer cancel()
+				return authStatusBearerToken(probeCtx, true)
+			}()
 
 			validationFailures := 0
 			var validationDiagnostic shared.Diagnostic
@@ -1340,7 +1362,12 @@ Examples:
 						StoredIn:  credentialStorageLabel(cred),
 					}
 					if *validate {
-						if err := statusValidateCredential(ctx, cred); err != nil {
+						err := func() error {
+							probeCtx, cancel := d.Timeout(ctx)
+							defer cancel()
+							return statusValidateCredential(probeCtx, cred)
+						}()
+						if err != nil {
 							if _, ok := errors.AsType[*permissionWarning](err); ok {
 								credentialEntry.Validation = "works"
 								credentialEntry.ValidationDetail = "insufficient permissions for " + credentialProbeName(cred.KeyType)

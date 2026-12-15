@@ -152,12 +152,15 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		}
 		return nil, shared.ClassifyLocalFileError(fmt.Errorf("failed to read %s: %w", path, err), parameter, shared.DiagnosticInvalidInput)
 	}
-	invalidSchema := func(format string, args ...any) error {
+	invalidSchemaWithHint := func(hintOverride, format string, args ...any) error {
 		err := d.UsageErrorf("invalid metadata schema in %s: %s", path, fmt.Sprintf(format, args...))
 		err = shared.WithDiagnostic(err, shared.DiagnosticFileInvalidFormat, parameter)
-		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter}
+		schemaErr := settingsSchemaError{error: err, filename: scope.fileName, scope: scope.name, parameter: parameter, hintOverride: hintOverride}
 		writeMetadataHint(d, schemaErr.hint())
 		return schemaErr
+	}
+	invalidSchema := func(format string, args ...any) error {
+		return invalidSchemaWithHint("", format, args...)
 	}
 	var raw map[string]json.RawMessage
 	if err := decodeMetadataSettingFields(data, &raw); err != nil {
@@ -165,6 +168,7 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 	}
 	values := make(map[string]string, len(raw))
 	var unknown, problems []string
+	var secretEnvHint string
 	for _, key := range slices.Sorted(maps.Keys(raw)) {
 		rawValue := raw[key]
 		field, ok := scope.field(key)
@@ -178,6 +182,12 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		value, err := decodeMetadataSettingValue(d, dir, field, rawValue)
 		if err != nil {
 			problems = append(problems, err.Error())
+			if envErr, ok := errors.AsType[unsetMetadataSecretEnvError](err); ok && secretEnvHint == "" {
+				secretEnvHint = fmt.Sprintf(
+					"Set %s in the environment, switch %s to @file:PATH, or remove %s from %s to keep the existing App Store Connect value unchanged.",
+					envErr.envName, envErr.fieldName, envErr.fieldName, scope.fileName,
+				)
+			}
 			continue
 		}
 		values[field.name] = value
@@ -199,7 +209,11 @@ func readMetadataSettingFile(d *shared.Deps, dir string, scope metadataSettingSc
 		problems = slices.Insert(problems, 0, fmt.Sprintf("unknown %s %s; %s fields: %s", noun, strings.Join(unknown, ", "), scope.name, strings.Join(names, ", ")))
 	}
 	if len(problems) > 0 {
-		return nil, invalidSchema("%s", strings.Join(problems, "; "))
+		hintOverride := ""
+		if len(unknown) == 0 && len(problems) == 1 && secretEnvHint != "" {
+			hintOverride = secretEnvHint
+		}
+		return nil, invalidSchemaWithHint(hintOverride, "%s", strings.Join(problems, "; "))
 	}
 	if scope.validate != nil {
 		if err := scope.validate(values, false); err != nil {
@@ -248,6 +262,16 @@ func decodeMetadataSettingValue(d *shared.Deps, dir string, field metadataSettin
 	}
 }
 
+type unsetMetadataSecretEnvError struct {
+	fieldName string
+	envName   string
+	message   string
+}
+
+func (e unsetMetadataSecretEnvError) Error() string {
+	return e.message
+}
+
 func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettingField, value string) (string, error) {
 	var resolved string
 	switch {
@@ -255,7 +279,11 @@ func resolveMetadataSecretValue(d *shared.Deps, dir string, field metadataSettin
 		envValue, err := d.ResolveFlagValueIndirection(field.name, value)
 		if err != nil {
 			reason := strings.TrimPrefix(err.Error(), "--"+field.name+": ")
-			return "", fmt.Errorf("%s: %s (set that environment variable, use @file:PATH, or omit %s to leave it unchanged)", field.name, reason, field.name)
+			msg := fmt.Sprintf("%s: %s (set that environment variable, use @file:PATH, or omit %s to leave it unchanged)", field.name, reason, field.name)
+			if envName := strings.TrimSpace(strings.TrimPrefix(value, "@env:")); envName != "" && (strings.Contains(reason, "is not set") || strings.Contains(reason, "is empty")) {
+				return "", unsetMetadataSecretEnvError{fieldName: field.name, envName: envName, message: msg}
+			}
+			return "", errors.New(msg)
 		}
 		resolved = envValue
 	case strings.HasPrefix(value, "@file:"):

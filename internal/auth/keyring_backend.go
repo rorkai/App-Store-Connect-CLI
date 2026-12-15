@@ -228,17 +228,23 @@ func listCredentialSummariesFromKeychain() ([]Credential, error) {
 		return nil, err
 	}
 
-	legacy, err := listCredentialSummariesFromLegacyKeychain()
-	if err == nil && len(legacy) > 0 {
-		existing := make(map[string]struct{}, len(credentials))
-		for _, cred := range credentials {
-			existing[cred.Name] = struct{}{}
-		}
-		for _, cred := range legacy {
-			if _, ok := existing[cred.Name]; ok {
-				continue
+	if !legacyKeychainMarkedEmpty() {
+		legacy, err := listCredentialSummariesFromLegacyKeychain()
+		if err == nil {
+			if len(legacy) == 0 {
+				markLegacyKeychainEmpty()
+			} else {
+				existing := make(map[string]struct{}, len(credentials))
+				for _, cred := range credentials {
+					existing[cred.Name] = struct{}{}
+				}
+				for _, cred := range legacy {
+					if _, ok := existing[cred.Name]; ok {
+						continue
+					}
+					credentials = append(credentials, cred)
+				}
 			}
-			credentials = append(credentials, cred)
 		}
 	}
 

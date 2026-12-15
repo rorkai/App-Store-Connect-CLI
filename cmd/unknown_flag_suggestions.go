@@ -29,16 +29,21 @@ var flagSynonyms = map[string][]string{
 	"build-id":    {"build", "build-number"},
 	"bundle":      {"bundle-id", "identifier"},
 	"bundle-id":   {"bundle", "identifier"},
+	"custom-page": {"custom-page-id"},
 	"dir":         {"path", "output-dir"},
 	"file":        {"ipa", "pkg", "path", "dir"},
 	"group":       {"group-id"},
 	"group-id":    {"group"},
 	"id":          {"availability", "app"},
 	"notes":       {"whats-new"},
+	"output-dir":  {"dir", "path"},
+	"output-file": {"file", "path"},
+	"page-id":     {"custom-page-id"},
 	"path":        {"file", "dir", "ipa"},
 	"submission":  {"id"},
 	"territories": {"territory"},
 	"territory":   {"territories"},
+	"timeout":     {"verify-timeout"},
 	"version":     {"version-id", "app-store-version-id"},
 	"version-id":  {"version", "app-store-version-id", "id"},
 
@@ -56,10 +61,12 @@ type conditionalSynonym struct {
 
 // conditionalSynonyms holds the synonyms that depend on the target's help text.
 var conditionalSynonyms = map[string][]conditionalSynonym{
-	"path":   {{target: "output", when: isPathValuedUsage}},
-	"dir":    {{target: "output", when: isPathValuedUsage}},
-	"file":   {{target: "output", when: isPathValuedUsage}},
-	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
+	"path":        {{target: "output", when: isPathValuedUsage}},
+	"dir":         {{target: "output", when: isPathValuedUsage}},
+	"file":        {{target: "output", when: isPathValuedUsage}},
+	"output-dir":  {{target: "output", when: isPathValuedUsage}},
+	"output-file": {{target: "output", when: isPathValuedUsage}},
+	"format":      {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
 	"pkg": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bpkg\b`}).MatchString}},
@@ -84,7 +91,7 @@ func isPathValuedUsage(usage string) bool {
 var identifierFlagNouns = map[string]struct{}{
 	"app": {}, "application": {}, "build": {}, "bundle": {}, "certificate": {},
 	"device": {}, "experience": {}, "group": {}, "item": {}, "key": {},
-	"localization": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
+	"localization": {}, "page": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
 	"submission": {}, "subscription": {}, "tester": {}, "territory": {},
 	"version": {}, "workflow": {},
 }

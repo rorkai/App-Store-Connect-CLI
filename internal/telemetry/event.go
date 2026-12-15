@@ -334,7 +334,9 @@ func normalizeOutcomeKind(eventContext EventContext, exitCode int) OutcomeKind {
 
 	switch eventContext.OutcomeKind {
 	case OutcomeExpectedNegative:
-		if eventContext.FailureStage == FailureStageValidation {
+		if eventContext.FailureStage == FailureStageValidation ||
+			eventContext.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) ||
+			eventContext.DiagnosticCode == string(shared.DiagnosticStateNotReady) {
 			return OutcomeExpectedNegative
 		}
 	case OutcomeUsageError:
@@ -344,13 +346,16 @@ func normalizeOutcomeKind(eventContext EventContext, exitCode int) OutcomeKind {
 	case OutcomeAuthError, OutcomeNotFound, OutcomeConflict, OutcomeAPIClientError, OutcomeAPIServerError, OutcomeCancelled, OutcomeInternalError:
 		return eventContext.OutcomeKind
 	case OutcomeTransportError:
-		if eventContext.FailureStage == FailureStageRequest {
+		if eventContext.FailureStage == FailureStageRequest || eventContext.FailureStage == FailureStageExecution {
 			return OutcomeTransportError
 		}
 	}
 
 	if exitCode == 2 && (eventContext.FailureStage == FailureStageParse || eventContext.FailureStage == FailureStageValidation) {
 		return OutcomeUsageError
+	}
+	if eventContext.DiagnosticCode == string(shared.DiagnosticDSYMNotReady) {
+		return OutcomeExpectedNegative
 	}
 	if eventContext.FailureStage == FailureStageRequest {
 		return OutcomeTransportError

@@ -512,15 +512,17 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 		return configCfg, "config", nil
 	}
 	if !isKeyringUnavailable(err) {
-		if isKeychainInteractionNotAllowedError(err) {
+		if allowsConfigFallbackForKeychainError(err) {
 			if selected, _, nameErr := selectedCredentialName(profile); nameErr == nil {
 				if cfg, configErr := getCredentialsFromConfig(selected); configErr == nil {
 					return cfg, "config", nil
 				}
 			}
-			// The config file has no copy of this key, so bypassing the
-			// keychain cannot recover.
-			return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, "")
+			if isKeychainInteractionNotAllowedError(err) {
+				// The config file has no copy of this key, so bypassing the
+				// keychain cannot recover.
+				return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, "")
+			}
 		}
 		return nil, "", WrapKeychainAccessError(err, keychainApprovalCommand, bypassKeychainEnv)
 	}
@@ -566,6 +568,29 @@ func WrapKeychainInteractionError(err error, grantCommand, bypassEnv string) err
 		return err
 	}
 	return WrapKeychainAccessError(err, grantCommand, bypassEnv)
+}
+
+// allowsConfigFallbackForKeychainError reports keychain errors caused by a
+// non-interactive, locked, or unreachable keychain session rather than an
+// explicit user denial or cancellation.
+func allowsConfigFallbackForKeychainError(err error) bool {
+	if isKeychainInteractionNotAllowedError(err) {
+		return true
+	}
+	if err == nil {
+		return false
+	}
+	// Non-interactive / headless / sandboxed macOS Security framework statuses:
+	// - errSecNotAvailable (-25291): no keychain available
+	// - errSecNoSuchKeychain (-25294): keychain does not exist
+	// - errSecMissingEntitlement (-34018): sandboxed process lacks keychain access
+	if code, ok := parseTrailingOSStatus(err.Error()); ok {
+		switch code {
+		case -25291, -25294, -34018:
+			return true
+		}
+	}
+	return false
 }
 
 // isKeychainInteractionNotAllowedError reports a keychain operation that
@@ -763,8 +788,19 @@ func legacyKeychainMarkedEmpty() bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func legacyKeychainHasCredentials() bool {
+func markLegacyKeychainEmpty() {
 	marker, _ := legacyKeychainEmptyMarkerPath()
+	if marker == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(marker), 0o700); err == nil {
+		if file, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
+			_ = file.Close()
+		}
+	}
+}
+
+func legacyKeychainHasCredentials() bool {
 	kr, err := legacyKeyringOpener()
 	if err != nil {
 		return false
@@ -773,12 +809,8 @@ func legacyKeychainHasCredentials() bool {
 	if err != nil {
 		return false
 	}
-	if len(names) == 0 && marker != "" {
-		if err := os.MkdirAll(filepath.Dir(marker), 0o700); err == nil {
-			if file, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
-				_ = file.Close()
-			}
-		}
+	if len(names) == 0 {
+		markLegacyKeychainEmpty()
 	}
 	return len(names) > 0
 }

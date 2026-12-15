@@ -878,3 +878,50 @@ func TestBuildEventWithContextNeverRecordsWebAppleIDEnvironmentValue(t *testing.
 		}
 	}
 }
+
+func TestBuildEventWithContextClassifiesDSYMNotReadyAndExecutionTimeout(t *testing.T) {
+	clearContextEnv(t)
+	setTelemetryTestHome(t)
+
+	dsymEvent, ok := BuildEventWithContext(
+		"asc builds dsyms",
+		"1.2.3",
+		time.Second,
+		1,
+		EventContext{
+			InvocationShape:  InvocationShapeLeaf,
+			ErrorKind:        ErrorKindOther,
+			FailureStage:     FailureStageExecution,
+			FailureParameter: "--wait",
+			DiagnosticCode:   string(shared.DiagnosticDSYMNotReady),
+		},
+	)
+	if !ok {
+		t.Fatal("expected event")
+	}
+	if dsymEvent.OutcomeKind != OutcomeExpectedNegative {
+		t.Fatalf("dsym_not_ready OutcomeKind = %q, want %q", dsymEvent.OutcomeKind, OutcomeExpectedNegative)
+	}
+	if dsymEvent.DiagnosticCode == nil || *dsymEvent.DiagnosticCode != string(shared.DiagnosticDSYMNotReady) {
+		t.Fatalf("dsym_not_ready DiagnosticCode = %v, want %q", dsymEvent.DiagnosticCode, shared.DiagnosticDSYMNotReady)
+	}
+
+	timeoutEvent, ok := BuildEventWithContext(
+		"asc signing run",
+		"1.2.3",
+		time.Second,
+		1,
+		EventContext{
+			InvocationShape: InvocationShapeLeaf,
+			ErrorKind:       ErrorKindOther,
+			FailureStage:    FailureStageExecution,
+			OutcomeKind:     OutcomeTransportError,
+		},
+	)
+	if !ok {
+		t.Fatal("expected event")
+	}
+	if timeoutEvent.OutcomeKind != OutcomeTransportError {
+		t.Fatalf("execution timeout OutcomeKind = %q, want %q", timeoutEvent.OutcomeKind, OutcomeTransportError)
+	}
+}
