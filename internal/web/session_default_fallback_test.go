@@ -169,8 +169,8 @@ func TestDefaultWebSessionFallbackMergesFileAndUpdatesCachedSource(t *testing.T)
 	if err := PersistSession(authSess); err != nil {
 		t.Fatalf("PersistSession() error = %v", err)
 	}
-	if authSess.cachedSource != CachedSessionSourceFile {
-		t.Fatalf("authSess.cachedSource = %v, want CachedSessionSourceFile", authSess.cachedSource)
+	if authSess.persistedSource != CachedSessionSourceFile {
+		t.Fatalf("authSess.persistedSource = %v, want CachedSessionSourceFile", authSess.persistedSource)
 	}
 	loaded, ok, err := readSessionFromFile(key)
 	if err != nil || !ok {
@@ -577,6 +577,20 @@ func TestPostMigrationSavePreservesNewerKeychainCookies(t *testing.T) {
 	}
 	if authSess.persistedSource != CachedSessionSourceKeychain {
 		t.Fatalf("persistedSource = %v, want CachedSessionSourceKeychain", authSess.persistedSource)
+	}
+
+	if err := writeSessionToKeychain(key, persistedSession{
+		Version:    webSessionCacheVersion,
+		UpdatedAt:  time.Now().UTC().Add(time.Minute),
+		Generation: "gen-keychain-t2",
+		UserEmail:  email,
+		Cookies: map[string][]pCookie{
+			"https://appstoreconnect.apple.com/": {
+				{Name: "myacinfo", Value: "peer-keychain-cookie", Path: "/", Expires: now.Add(24 * time.Hour)},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("writeSessionToKeychain() error: %v", err)
 	}
 
 	tracked.SetCookies(origin, []*http.Cookie{{Name: "dqsid", Value: "second-save-dqsid", Path: "/", Expires: now.Add(24 * time.Hour)}})

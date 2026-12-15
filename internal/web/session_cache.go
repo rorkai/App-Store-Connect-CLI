@@ -497,7 +497,7 @@ func PersistSession(session *AuthSession) error {
 		if !eligibleCrossBackendSession(current, session, freshestUpdatedAt) {
 			return false
 		}
-		if !crossBackendCandidatePreservesUsability(serialized, current) {
+		if !persistedSessionHasUsableAuth(current) {
 			return false
 		}
 		candidate := clonePersistedSession(serialized)
@@ -527,7 +527,7 @@ func PersistSession(session *AuthSession) error {
 			case CachedSessionSourceFile:
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
 					if selection.backend == sessionBackendKeychain {
-						if current.Generation != session.cachedGeneration && crossBackendCandidatePreservesUsability(serialized, current) {
+						if current.Generation != session.cachedGeneration && persistedSessionHasUsableAuth(current) {
 							candidate := clonePersistedSession(serialized)
 							keepUntouchedPersistedCookies(&candidate, current, updates)
 							if crossBackendCandidatePreservesUsability(serialized, candidate) {
@@ -545,9 +545,11 @@ func PersistSession(session *AuthSession) error {
 						serialized = mergeNewer(current)
 					}
 				}
-				mergeKeychain = func(current persistedSession) persistedSession {
-					_ = tryMergeCrossBackend(current)
-					return serialized
+				if session.cachedSource == CachedSessionSourceKeychain {
+					mergeKeychain = func(current persistedSession) persistedSession {
+						_ = tryMergeCrossBackend(current)
+						return serialized
+					}
 				}
 			case CachedSessionSourceKeychain:
 				fileMerged := false
@@ -581,9 +583,6 @@ func PersistSession(session *AuthSession) error {
 		session.persistedSource = savedSource
 		if savedSource == CachedSessionSourceFile {
 			session.rejectedFileSession = nil
-			if session.cachedSource == CachedSessionSourceKeychain {
-				session.cachedSource = CachedSessionSourceFile
-			}
 		}
 	}
 	// After a merge the live jar still holds the older cookies, so later
@@ -816,9 +815,16 @@ func persistedSessionHasOlympusCookie(sess persistedSession, name string) bool {
 	return false
 }
 
+func persistedSessionHasUsableAuth(sess persistedSession) bool {
+	return len(hydratableSessions([]persistedSession{sess})) > 0 || persistedSessionHasCloudKitCookie(sess)
+}
+
 func crossBackendCandidatePreservesUsability(base, candidate persistedSession) bool {
 	wantOlympus := len(hydratableSessions([]persistedSession{base})) > 0
 	wantCloudKit := persistedSessionHasCloudKitCookie(base)
+	if !wantOlympus && !wantCloudKit {
+		return persistedSessionHasUsableAuth(candidate)
+	}
 	if wantOlympus && len(hydratableSessions([]persistedSession{candidate})) == 0 {
 		return false
 	}
@@ -828,7 +834,7 @@ func crossBackendCandidatePreservesUsability(base, candidate persistedSession) b
 	if wantCloudKit && !persistedSessionHasCloudKitCookie(candidate) {
 		return false
 	}
-	return wantOlympus || wantCloudKit
+	return true
 }
 
 // LoadLastCachedSession loads the last cached web session cookie jar without
