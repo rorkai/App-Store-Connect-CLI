@@ -5,8 +5,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
+	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -177,64 +182,222 @@ func validateScreenshotAssets(d *shared.Deps, pathValue, displayType string) (*s
 	return result, nil
 }
 
+type screenshotFileCheckOutcome struct {
+	fileResult screenshotValidateFile
+	issues     []screenshotValidateIssue
+	hasError   bool
+	hasWarning bool
+	hasDigest  bool
+	digest     screenshotPixelDigest
+}
+
 // checkScreenshotFiles runs every local screenshot check on paths in upload
 // order and records the outcome in result. Uploads run it too, so validate
 // and upload accept and reject the same files.
 func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiDisplayType string) {
 	result.TotalFiles = len(paths)
+	if len(paths) == 0 {
+		return
+	}
+
+	outcomes := make([]screenshotFileCheckOutcome, len(paths))
+	workers := min(len(paths), max(1, runtime.GOMAXPROCS(0)))
+	if workers == 1 {
+		for index, filePath := range paths {
+			outcomes[index] = checkSingleScreenshotFile(index, filePath, apiDisplayType)
+		}
+	} else {
+		var nextIndex atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for {
+					index := int(nextIndex.Add(1) - 1)
+					if index >= len(paths) {
+						return
+					}
+					outcomes[index] = checkSingleScreenshotFile(index, paths[index], apiDisplayType)
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
 	seenPixelDigests := make(map[screenshotPixelDigest][]string, len(paths))
-	for index, filePath := range paths {
-		fileName := filepath.Base(filePath)
-		fileResult := screenshotValidateFile{
+	for index := range outcomes {
+		outcome := &outcomes[index]
+		for _, issue := range outcome.issues {
+			appendScreenshotValidateIssue(result, issue)
+		}
+		hasError := outcome.hasError
+		if !hasError && outcome.hasDigest {
+			hasError = checkDecodedPixelDuplicateDigest(
+				result,
+				outcome.fileResult.FilePath,
+				outcome.fileResult.FileName,
+				outcome.digest,
+				seenPixelDigests,
+			)
+		}
+
+		switch {
+		case hasError:
+			outcome.fileResult.Status = screenshotValidateSeverityError
+		case outcome.hasWarning:
+			outcome.fileResult.Status = screenshotValidateSeverityWarning
+		default:
+			outcome.fileResult.Status = "ok"
+		}
+
+		if !hasError {
+			result.ReadyFiles++
+		}
+		result.Files = append(result.Files, outcome.fileResult)
+	}
+}
+
+func checkSingleScreenshotFile(index int, filePath, apiDisplayType string) screenshotFileCheckOutcome {
+	fileName := filepath.Base(filePath)
+	outcome := screenshotFileCheckOutcome{
+		fileResult: screenshotValidateFile{
 			Order:    index + 1,
 			FilePath: filePath,
 			FileName: fileName,
-		}
+		},
+	}
 
-		hasError := false
-		hasWarning := false
-		if strings.HasPrefix(fileName, ".") {
-			fileResult.Hidden = true
-			hasWarning = true
-			appendScreenshotValidateIssue(result, screenshotValidateIssue{
-				Code:        "hidden_file",
-				Severity:    screenshotValidateSeverityWarning,
-				FilePath:    filePath,
-				FileName:    fileName,
-				Message:     fmt.Sprintf("hidden file %q will be included in upload ordering", fileName),
-				Remediation: "Rename or remove the hidden image before uploading if it is not a screenshot.",
-			})
-		}
+	if strings.HasPrefix(fileName, ".") {
+		outcome.fileResult.Hidden = true
+		outcome.hasWarning = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "hidden_file",
+			Severity:    screenshotValidateSeverityWarning,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     fmt.Sprintf("hidden file %q will be included in upload ordering", fileName),
+			Remediation: "Rename or remove the hidden image before uploading if it is not a screenshot.",
+		})
+	}
 
-		if err := asc.ValidateImageFile(filePath); err != nil {
-			hasError = true
-			appendScreenshotValidateIssue(result, screenshotValidateIssue{
-				Code:        "read_failure",
-				Severity:    screenshotValidateSeverityError,
-				FilePath:    filePath,
-				FileName:    fileName,
-				Message:     err.Error(),
-				Remediation: "Keep only regular, readable screenshot image files in the upload directory.",
-			})
-			fileResult.Status = screenshotValidateSeverityError
-			result.Files = append(result.Files, fileResult)
-			continue
-		}
+	if err := asc.ValidateImageFile(filePath); err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     err.Error(),
+			Remediation: "Keep only regular, readable screenshot image files in the upload directory.",
+		})
+		return outcome
+	}
 
-		if issue, found := screenshotImageFormatIssue(filePath, fileName); found {
-			hasError = true
-			appendScreenshotValidateIssue(result, issue)
-			if issue.Code != "alpha_channel" {
-				fileResult.Status = screenshotValidateSeverityError
-				result.Files = append(result.Files, fileResult)
-				continue
-			}
-		}
+	file, err := rootfs.OpenFile(filePath)
+	if err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     err.Error(),
+			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
+		})
+		return outcome
+	}
+	defer file.Close()
 
-		dimensions, format, err := asc.ReadImageDimensionsAndFormat(filePath)
-		if err != nil {
-			hasError = true
-			appendScreenshotValidateIssue(result, screenshotValidateIssue{
+	if _, formatErr := asc.ReadAppStoreImageFormatFrom(file); formatErr != nil {
+		outcome.hasError = true
+		issue := screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     fmt.Sprintf("%q: %v", filePath, formatErr),
+			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
+		}
+		if errors.Is(formatErr, asc.ErrAppStoreImageAlpha) {
+			issue.Code = "alpha_channel"
+			issue.Remediation = "Flatten this image onto an opaque background and re-export it as an RGB PNG or a JPEG without an alpha channel; App Store Connect rejects an alpha channel even when every pixel is opaque."
+		}
+		outcome.issues = append(outcome.issues, issue)
+		if issue.Code != "alpha_channel" {
+			return outcome
+		}
+	}
+
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     err.Error(),
+			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
+		})
+		return outcome
+	}
+
+	cfg, format, err := image.DecodeConfig(file)
+	if err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     fmt.Sprintf("decode image dimensions for %q: %v", filePath, err),
+			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
+		})
+		return outcome
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "read_failure",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     fmt.Sprintf("invalid image dimensions %dx%d for %q", cfg.Width, cfg.Height, filePath),
+			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
+		})
+		return outcome
+	}
+	outcome.fileResult.Width = cfg.Width
+	outcome.fileResult.Height = cfg.Height
+
+	if err := asc.ValidateImageFormatMatchesExtension(filePath, format); err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "format_mismatch",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     err.Error(),
+			Remediation: screenshotFormatMismatchRemediation(filePath, format),
+		})
+	}
+
+	if err := asc.ValidateScreenshotDimensionsForSize(filePath, cfg.Width, cfg.Height, apiDisplayType); err != nil {
+		outcome.hasError = true
+		outcome.issues = append(outcome.issues, screenshotValidateIssue{
+			Code:        "dimension_mismatch",
+			Severity:    screenshotValidateSeverityError,
+			FilePath:    filePath,
+			FileName:    fileName,
+			Message:     err.Error(),
+			Remediation: fmt.Sprintf("Resize or replace this file to match %s screenshot requirements.", apiDisplayType),
+		})
+	}
+
+	if !outcome.hasError {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			outcome.hasError = true
+			outcome.issues = append(outcome.issues, screenshotValidateIssue{
 				Code:        "read_failure",
 				Severity:    screenshotValidateSeverityError,
 				FilePath:    filePath,
@@ -242,55 +405,26 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 				Message:     err.Error(),
 				Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
 			})
-			fileResult.Status = screenshotValidateSeverityError
-			result.Files = append(result.Files, fileResult)
-			continue
+			return outcome
 		}
-		fileResult.Width = dimensions.Width
-		fileResult.Height = dimensions.Height
-
-		if err := asc.ValidateImageFormatMatchesExtension(filePath, format); err != nil {
-			hasError = true
-			appendScreenshotValidateIssue(result, screenshotValidateIssue{
-				Code:        "format_mismatch",
+		img, _, err := image.Decode(file)
+		if err != nil {
+			outcome.hasError = true
+			outcome.issues = append(outcome.issues, screenshotValidateIssue{
+				Code:        "read_failure",
 				Severity:    screenshotValidateSeverityError,
 				FilePath:    filePath,
 				FileName:    fileName,
-				Message:     err.Error(),
-				Remediation: screenshotFormatMismatchRemediation(filePath, format),
+				Message:     fmt.Sprintf("decode image pixels for %q: %v", filePath, err),
+				Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
 			})
+			return outcome
 		}
-
-		if err := asc.ValidateScreenshotDimensionsForSize(filePath, dimensions.Width, dimensions.Height, apiDisplayType); err != nil {
-			hasError = true
-			appendScreenshotValidateIssue(result, screenshotValidateIssue{
-				Code:        "dimension_mismatch",
-				Severity:    screenshotValidateSeverityError,
-				FilePath:    filePath,
-				FileName:    fileName,
-				Message:     err.Error(),
-				Remediation: fmt.Sprintf("Resize or replace this file to match %s screenshot requirements.", apiDisplayType),
-			})
-		}
-
-		if !hasError {
-			hasError = checkDecodedPixelDuplicate(result, filePath, fileName, seenPixelDigests)
-		}
-
-		switch {
-		case hasError:
-			fileResult.Status = screenshotValidateSeverityError
-		case hasWarning:
-			fileResult.Status = screenshotValidateSeverityWarning
-		default:
-			fileResult.Status = "ok"
-		}
-
-		if !hasError {
-			result.ReadyFiles++
-		}
-		result.Files = append(result.Files, fileResult)
+		outcome.digest = screenshotPixelDigestFromImage(img)
+		outcome.hasDigest = true
 	}
+
+	return outcome
 }
 
 const screenshotValidateHint = " Run asc screenshots validate --path SCREENSHOT_PATH --device-type DEVICE_TYPE for the full report."
@@ -331,36 +465,6 @@ func screenshotFilesError(result *screenshotValidateResult) error {
 	return shared.WithJSONRecoveryHint(markMediaInput(err, diagnostic), hint+screenshotValidateHint)
 }
 
-// screenshotImageFormatIssue runs the encoded-format and alpha check that
-// screenshot uploads repeat on the opened file just before reserving an asset.
-func screenshotImageFormatIssue(filePath, fileName string) (screenshotValidateIssue, bool) {
-	issue := screenshotValidateIssue{
-		Code:        "read_failure",
-		Severity:    screenshotValidateSeverityError,
-		FilePath:    filePath,
-		FileName:    fileName,
-		Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
-	}
-	file, err := rootfs.OpenFile(filePath)
-	if err != nil {
-		issue.Message = err.Error()
-		return issue, true
-	}
-	_, err = asc.ReadAppStoreImageFormatFrom(file)
-	if closeErr := file.Close(); err == nil && closeErr != nil {
-		err = closeErr
-	}
-	if err == nil {
-		return screenshotValidateIssue{}, false
-	}
-	issue.Message = fmt.Sprintf("%q: %v", filePath, err)
-	if errors.Is(err, asc.ErrAppStoreImageAlpha) {
-		issue.Code = "alpha_channel"
-		issue.Remediation = "Flatten this image onto an opaque background and re-export it as an RGB PNG or a JPEG without an alpha channel; App Store Connect rejects an alpha channel even when every pixel is opaque."
-	}
-	return issue, true
-}
-
 // screenshotFormatMismatchRemediation keeps the structured advice in step with
 // the message: a rename is only useful when screenshot uploads collect the
 // real format's extension, which they do for PNG and JPEG but not for GIF.
@@ -371,20 +475,7 @@ func screenshotFormatMismatchRemediation(filePath, format string) string {
 	return "Re-export this file in the format its extension names; screenshot uploads do not collect its real format."
 }
 
-func checkDecodedPixelDuplicate(result *screenshotValidateResult, filePath, fileName string, seenPixelDigests map[screenshotPixelDigest][]string) bool {
-	digest, err := decodedScreenshotPixelDigest(filePath)
-	if err != nil {
-		appendScreenshotValidateIssue(result, screenshotValidateIssue{
-			Code:        "read_failure",
-			Severity:    screenshotValidateSeverityError,
-			FilePath:    filePath,
-			FileName:    fileName,
-			Message:     err.Error(),
-			Remediation: "Replace this file with a valid PNG or JPEG screenshot.",
-		})
-		return true
-	}
-
+func checkDecodedPixelDuplicateDigest(result *screenshotValidateResult, filePath, fileName string, digest screenshotPixelDigest, seenPixelDigests map[screenshotPixelDigest][]string) bool {
 	duplicateOf, err := findDecodedScreenshotDuplicate(filePath, seenPixelDigests[digest])
 	if err != nil {
 		appendScreenshotValidateIssue(result, screenshotValidateIssue{

@@ -10,7 +10,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
-const analyticsInstanceFetchConcurrency = 8
+const (
+	analyticsInstanceFetchConcurrency = 8
+	analyticsSegmentFetchConcurrency  = 8
+)
 
 var (
 	analyticsInstanceFetchMaxInFlight atomic.Int32
@@ -105,30 +108,91 @@ func analyticsReportResultFromInstances(ctx context.Context, d *shared.Deps, cli
 		Category:    report.Attributes.Category,
 		Granularity: report.Attributes.Granularity,
 	}
-	for _, instance := range instances {
-		instanceResult := asc.AnalyticsReportGetInstance{
+	if len(instances) == 0 {
+		return reportResult, nil
+	}
+
+	reportResult.Instances = make([]asc.AnalyticsReportGetInstance, len(instances))
+	for index, instance := range instances {
+		reportResult.Instances[index] = asc.AnalyticsReportGetInstance{
 			ID:             instance.ID,
 			ReportDate:     instance.Attributes.ReportDate,
 			ProcessingDate: instance.Attributes.ProcessingDate,
 			Granularity:    instance.Attributes.Granularity,
 			Version:        instance.Attributes.Version,
 		}
-		if includeSegments {
-			segments, err := fetchAnalyticsReportSegments(ctx, d, client, instance.ID)
-			if err != nil {
-				return asc.AnalyticsReportGetReport{}, fmt.Errorf("analytics view: failed to fetch segments: %w", err)
-			}
-			for _, segment := range segments {
-				instanceResult.Segments = append(instanceResult.Segments, asc.AnalyticsReportGetSegment{
-					ID:                segment.ID,
-					DownloadURL:       segment.Attributes.URL,
-					Checksum:          segment.Attributes.Checksum,
-					SizeInBytes:       segment.Attributes.SizeInBytes,
-					URLExpirationDate: segment.Attributes.URLExpirationDate,
-				})
-			}
+	}
+	if !includeSegments {
+		return reportResult, nil
+	}
+
+	appendSegments := func(index int, segments []asc.Resource[asc.AnalyticsReportSegmentAttributes]) {
+		for _, segment := range segments {
+			reportResult.Instances[index].Segments = append(reportResult.Instances[index].Segments, asc.AnalyticsReportGetSegment{
+				ID:                segment.ID,
+				DownloadURL:       segment.Attributes.URL,
+				Checksum:          segment.Attributes.Checksum,
+				SizeInBytes:       segment.Attributes.SizeInBytes,
+				URLExpirationDate: segment.Attributes.URLExpirationDate,
+			})
 		}
-		reportResult.Instances = append(reportResult.Instances, instanceResult)
+	}
+
+	if len(instances) == 1 {
+		segments, err := fetchAnalyticsReportSegments(ctx, d, client, instances[0].ID)
+		if err != nil {
+			return asc.AnalyticsReportGetReport{}, fmt.Errorf("analytics view: failed to fetch segments: %w", err)
+		}
+		appendSegments(0, segments)
+		return reportResult, nil
+	}
+
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var firstErr error
+	var firstErrOnce sync.Once
+	recordError := func(err error) {
+		if err == nil {
+			return
+		}
+		firstErrOnce.Do(func() {
+			firstErr = err
+			cancel()
+		})
+	}
+
+	workers := min(len(instances), analyticsSegmentFetchConcurrency)
+	var nextIndex atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if workCtx.Err() != nil {
+					return
+				}
+				index := int(nextIndex.Add(1) - 1)
+				if index >= len(instances) {
+					return
+				}
+				segments, err := fetchAnalyticsReportSegments(workCtx, d, client, instances[index].ID)
+				if err != nil {
+					recordError(fmt.Errorf("analytics view: failed to fetch segments: %w", err))
+					return
+				}
+				appendSegments(index, segments)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if firstErr != nil {
+		return asc.AnalyticsReportGetReport{}, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return asc.AnalyticsReportGetReport{}, err
 	}
 	return reportResult, nil
 }

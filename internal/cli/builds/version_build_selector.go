@@ -106,6 +106,15 @@ func (s *VersionBuildSelector) NeedsScope() bool {
 	return s.buildIDValue() == ""
 }
 
+// ExplicitBuildIDWithoutWait returns the explicit --build-id when --wait is not set.
+func (s *VersionBuildSelector) ExplicitBuildIDWithoutWait() (string, bool) {
+	id := s.buildIDValue()
+	if id == "" || *s.wait {
+		return "", false
+	}
+	return id, true
+}
+
 // RequestedBuildNumber returns the explicit build number selector, if any.
 func (s *VersionBuildSelector) RequestedBuildNumber() string {
 	return s.buildNumberValue()

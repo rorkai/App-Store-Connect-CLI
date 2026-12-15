@@ -96,7 +96,9 @@ func Parse(header string) (limit, remaining int, ok bool) {
 
 // Record stores the budget from an X-Rate-Limit header for keyID. Headers
 // without a budget and empty key IDs are ignored. An older observation never
-// replaces a newer one written by another process.
+// replaces a newer one written by another process. The first observation for a
+// key and any updates within writeInterval are buffered in memory for Flush so
+// short-lived commands avoid synchronous file locking on the API hot path.
 func Record(keyID, header string, now time.Time) error {
 	keyID = strings.TrimSpace(keyID)
 	limit, remaining, ok := Parse(header)
@@ -105,12 +107,31 @@ func Record(keyID, header string, now time.Time) error {
 	}
 	obs := observation{limit: limit, remaining: remaining, at: now}
 	throttle.Lock()
-	if last, found := throttle.written[keyID]; found && now.Sub(last) < writeInterval {
+	if remaining == 0 {
+		if pending, hasPending := throttle.pending[keyID]; hasPending && pending.at.After(obs.at) {
+			obs = pending
+		}
+		throttle.written[keyID] = obs.at
+		delete(throttle.pending, keyID)
+		throttle.Unlock()
+		return writeOrHoldBack(keyID, obs)
+	}
+	last, found := throttle.written[keyID]
+	if !found {
+		throttle.written[keyID] = now
 		holdBack(keyID, obs)
 		throttle.Unlock()
 		return nil
 	}
-	throttle.written[keyID] = now
+	if now.Sub(last) < writeInterval {
+		holdBack(keyID, obs)
+		throttle.Unlock()
+		return nil
+	}
+	if pending, hasPending := throttle.pending[keyID]; hasPending && pending.at.After(obs.at) {
+		obs = pending
+	}
+	throttle.written[keyID] = obs.at
 	delete(throttle.pending, keyID)
 	throttle.Unlock()
 	return writeOrHoldBack(keyID, obs)
@@ -120,16 +141,18 @@ func Record(keyID, header string, now time.Time) error {
 func Flush() error {
 	throttle.Lock()
 	pending := throttle.pending
+	if len(pending) == 0 {
+		throttle.Unlock()
+		return nil
+	}
 	throttle.pending = map[string]observation{}
 	for keyID, obs := range pending {
-		throttle.written[keyID] = obs.at
+		if last, found := throttle.written[keyID]; !found || obs.at.After(last) {
+			throttle.written[keyID] = obs.at
+		}
 	}
 	throttle.Unlock()
-	var errs []error
-	for keyID, obs := range pending {
-		errs = append(errs, writeOrHoldBack(keyID, obs))
-	}
-	return errors.Join(errs...)
+	return writeBatchOrHoldBack(pending)
 }
 
 func writeOrHoldBack(keyID string, obs observation) error {
@@ -137,6 +160,28 @@ func writeOrHoldBack(keyID string, obs observation) error {
 	if errors.Is(err, errLockBusy) {
 		throttle.Lock()
 		holdBack(keyID, obs)
+		throttle.Unlock()
+	}
+	return err
+}
+
+func writeBatchOrHoldBack(batch map[string]observation) error {
+	err := withState(true, func(st *state) bool {
+		changed := false
+		for keyID, obs := range batch {
+			if existing, found := st.Keys[keyID]; found && existing.ObservedAt.After(obs.at) {
+				continue
+			}
+			st.Keys[keyID] = Entry{Limit: obs.limit, Remaining: obs.remaining, ObservedAt: obs.at.UTC()}
+			changed = true
+		}
+		return changed
+	})
+	if errors.Is(err, errLockBusy) {
+		throttle.Lock()
+		for keyID, obs := range batch {
+			holdBack(keyID, obs)
+		}
 		throttle.Unlock()
 	}
 	return err

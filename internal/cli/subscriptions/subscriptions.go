@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -509,19 +511,25 @@ func listSubscriptionsForApp(ctx context.Context, client *asc.Client, appID stri
 		}
 	}
 
-	result := &asc.SubscriptionsResponse{Data: []asc.Resource[asc.SubscriptionAttributes]{}}
-	for _, group := range groupsResp.Data {
-		subsResp, err := client.GetSubscriptions(ctx, group.ID, asc.Limit[asc.SubscriptionsOption](pageLimit))
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch subscriptions for group %s: %w", group.ID, err)
-		}
+	const subscriptionsListGroupConcurrency = 8
 
+	groups := groupsResp.Data
+	result := &asc.SubscriptionsResponse{Data: []asc.Resource[asc.SubscriptionAttributes]{}}
+	if len(groups) == 0 {
+		return result, nil
+	}
+
+	fetchGroup := func(groupCtx context.Context, groupID string) ([]asc.Resource[asc.SubscriptionAttributes], error) {
+		subsResp, err := client.GetSubscriptions(groupCtx, groupID, asc.Limit[asc.SubscriptionsOption](pageLimit))
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch subscriptions for group %s: %w", groupID, err)
+		}
 		if paginate {
-			paginatedSubs, err := asc.PaginateAll(ctx, subsResp, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-				return client.GetSubscriptions(ctx, group.ID, asc.NextURL[asc.SubscriptionsOption](nextURL))
+			paginatedSubs, err := asc.PaginateAll(groupCtx, subsResp, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+				return client.GetSubscriptions(pageCtx, groupID, asc.NextURL[asc.SubscriptionsOption](nextURL))
 			})
 			if err != nil {
-				return nil, fmt.Errorf("paginate subscriptions for group %s: %w", group.ID, err)
+				return nil, fmt.Errorf("paginate subscriptions for group %s: %w", groupID, err)
 			}
 			var ok bool
 			subsResp, ok = paginatedSubs.(*asc.SubscriptionsResponse)
@@ -529,8 +537,75 @@ func listSubscriptionsForApp(ctx context.Context, client *asc.Client, appID stri
 				return nil, fmt.Errorf("unexpected subscriptions response type %T", paginatedSubs)
 			}
 		}
+		return subsResp.Data, nil
+	}
 
-		result.Data = append(result.Data, subsResp.Data...)
+	if len(groups) == 1 {
+		data, err := fetchGroup(ctx, groups[0].ID)
+		if err != nil {
+			return nil, err
+		}
+		result.Data = append(result.Data, data...)
+		return result, nil
+	}
+
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	perGroup := make([][]asc.Resource[asc.SubscriptionAttributes], len(groups))
+	errs := make([]error, len(groups))
+	workers := min(len(groups), subscriptionsListGroupConcurrency)
+	var nextIndex atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if workCtx.Err() != nil {
+					return
+				}
+				index := int(nextIndex.Add(1) - 1)
+				if index >= len(groups) {
+					return
+				}
+				data, err := fetchGroup(workCtx, groups[index].ID)
+				if err != nil {
+					errs[index] = err
+					cancel()
+					return
+				}
+				perGroup[index] = data
+			}
+		}()
+	}
+	wg.Wait()
+
+	var firstErr error
+	var canceledErr error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, context.Canceled) {
+			if firstErr == nil {
+				firstErr = err
+			}
+		} else if canceledErr == nil {
+			canceledErr = err
+		}
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if canceledErr != nil {
+		return nil, canceledErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for _, data := range perGroup {
+		result.Data = append(result.Data, data...)
 	}
 	return result, nil
 }
