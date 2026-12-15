@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -80,6 +81,59 @@ func TestGetAnalyticsMeasuresRequestsExpectedEndpointAndPayload(t *testing.T) {
 	}
 	if resp.Results[0].Measure != "units" || resp.Results[1].Measure != "redownloads" {
 		t.Fatalf("unexpected parsed measures: %#v", resp.Results)
+	}
+}
+
+func TestGetAnalyticsMeasuresSerializesDimensionFilters(t *testing.T) {
+	var gotPayload map[string]any
+	client := &Client{
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				body, err := io.ReadAll(req.Body)
+				if err != nil {
+					t.Fatalf("failed to read body: %v", err)
+				}
+				if err := json.Unmarshal(body, &gotPayload); err != nil {
+					t.Fatalf("failed to decode body: %v", err)
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"size":1,"results":[{"adamId":"app-1","measure":"iap","total":5}]}`)),
+					Request:    req,
+				}, nil
+			}),
+		},
+		baseURL:            analyticsAPIBaseURL,
+		minRequestInterval: 0,
+	}
+
+	_, err := client.GetAnalyticsMeasures(context.Background(), AnalyticsMeasuresRequest{
+		AppID:     "app-1",
+		StartDate: "2025-12-24",
+		EndDate:   "2026-03-23",
+		Measures:  []string{"iap"},
+		Frequency: "day",
+		DimensionFilters: []AnalyticsDimensionFilter{
+			{"dimensionKey": "productPage", "optionKeys": []string{"page-1", "page-2"}},
+			{"dimensionKey": "campaignId", "optionKeys": []string{"camp,1=a"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("GetAnalyticsMeasures() error = %v", err)
+	}
+	wantFilters := []any{
+		map[string]any{
+			"dimensionKey": "productPage",
+			"optionKeys":   []any{"page-1", "page-2"},
+		},
+		map[string]any{
+			"dimensionKey": "campaignId",
+			"optionKeys":   []any{"camp,1=a"},
+		},
+	}
+	if !reflect.DeepEqual(gotPayload["dimensionFilters"], wantFilters) {
+		t.Fatalf("dimensionFilters = %#v, want %#v", gotPayload["dimensionFilters"], wantFilters)
 	}
 }
 

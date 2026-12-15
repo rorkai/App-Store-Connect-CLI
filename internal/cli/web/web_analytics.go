@@ -37,11 +37,12 @@ var (
 )
 
 type analyticsMetricsOutput struct {
-	AppID     string                             `json:"appId"`
-	StartDate string                             `json:"startDate"`
-	EndDate   string                             `json:"endDate"`
-	Frequency string                             `json:"frequency"`
-	Result    *webcore.AnalyticsMeasuresResponse `json:"result"`
+	AppID            string                             `json:"appId"`
+	StartDate        string                             `json:"startDate"`
+	EndDate          string                             `json:"endDate"`
+	Frequency        string                             `json:"frequency"`
+	DimensionFilters []webcore.AnalyticsDimensionFilter `json:"dimensionFilters,omitempty"`
+	Result           *webcore.AnalyticsMeasuresResponse `json:"result"`
 }
 
 type analyticsRetentionOutput struct {
@@ -199,6 +200,8 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 	appID, start, end := bindAnalyticsQueryFlags(fs)
 	measures := fs.String("measures", "", "Comma-separated measure keys")
 	frequency := fs.String("frequency", "day", "Frequency: day, week, month")
+	var filters shared.MultiStringFlag
+	fs.Var(&filters, "filter", "Dimension filter in key=value format, e.g. productPage=<id> or campaignId=<token> (repeatable)")
 
 	return &ffcli.Command{
 		Name:       "metrics",
@@ -207,6 +210,10 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `WEB SESSION WORKFLOWS
 
 	Query App Store Connect analytics measures over a custom date range.
+
+Examples:
+  asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures units,redownloads
+  asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures iap,proceeds --frequency day --filter "productPage=PAGE_ID" --filter "campaignId=CAMPAIGN_TOKEN"
 
 `,
 		FlagSet:   fs,
@@ -224,15 +231,20 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return err
 			}
+			dimensionFilters, err := parseAnalyticsDimensionFilters(d, filters)
+			if err != nil {
+				return err
+			}
 
 			result, err := runWebSessionRequestWith(ctx, d, sessionFlags, "Loading analytics measures", "analytics metrics", func(requestCtx context.Context, session *webcore.AuthSession) (*webcore.AnalyticsMeasuresResponse, error) {
 				client := newAnalyticsClientFn(session)
 				return getAnalyticsMeasuresFn(requestCtx, client, webcore.AnalyticsMeasuresRequest{
-					AppID:     resolvedAppID,
-					StartDate: startDate,
-					EndDate:   endDate,
-					Measures:  measureList,
-					Frequency: resolvedFrequency,
+					AppID:            resolvedAppID,
+					StartDate:        startDate,
+					EndDate:          endDate,
+					Measures:         measureList,
+					Frequency:        resolvedFrequency,
+					DimensionFilters: dimensionFilters,
 				})
 			})
 			if err != nil {
@@ -240,11 +252,12 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 			}
 
 			payload := analyticsMetricsOutput{
-				AppID:     resolvedAppID,
-				StartDate: startDate,
-				EndDate:   endDate,
-				Frequency: resolvedFrequency,
-				Result:    result,
+				AppID:            resolvedAppID,
+				StartDate:        startDate,
+				EndDate:          endDate,
+				Frequency:        resolvedFrequency,
+				DimensionFilters: dimensionFilters,
+				Result:           result,
 			}
 			return d.PrintOutputWithRenderers(
 				payload,
@@ -433,6 +446,68 @@ func resolveAnalyticsFrequency(d *shared.Deps, value string) (string, error) {
 		return "", d.UsageError("--" + err.Error())
 	}
 	return frequency, nil
+}
+
+func parseAnalyticsDimensionFilters(d *shared.Deps, rawFilters []string) ([]webcore.AnalyticsDimensionFilter, error) {
+	if len(rawFilters) == 0 {
+		return nil, nil
+	}
+	type filterEntry struct {
+		dimensionKey string
+		optionKeys   []string
+		seen         map[string]struct{}
+	}
+	entries := make([]*filterEntry, 0, len(rawFilters))
+	byKey := make(map[string]*filterEntry, len(rawFilters))
+	for _, raw := range rawFilters {
+		key, value, ok := strings.Cut(raw, "=")
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if !ok || key == "" || value == "" || strings.HasPrefix(key, "-") {
+			return nil, d.UsageError("--filter must be in key=value format (for example productPage=<id>)")
+		}
+		entry, exists := byKey[key]
+		if !exists {
+			entry = &filterEntry{
+				dimensionKey: key,
+				seen:         make(map[string]struct{}),
+			}
+			byKey[key] = entry
+			entries = append(entries, entry)
+		}
+		if _, dup := entry.seen[value]; dup {
+			continue
+		}
+		entry.seen[value] = struct{}{}
+		entry.optionKeys = append(entry.optionKeys, value)
+	}
+	result := make([]webcore.AnalyticsDimensionFilter, 0, len(entries))
+	for _, entry := range entries {
+		result = append(result, webcore.AnalyticsDimensionFilter{
+			"dimensionKey": entry.dimensionKey,
+			"optionKeys":   entry.optionKeys,
+		})
+	}
+	return result, nil
+}
+
+func formatAnalyticsDimensionFilters(filters []webcore.AnalyticsDimensionFilter) string {
+	parts := make([]string, 0, len(filters))
+	for _, filter := range filters {
+		key, _ := filter["dimensionKey"].(string)
+		values, _ := filter["optionKeys"].([]string)
+		if key == "" || len(values) == 0 {
+			continue
+		}
+		for _, value := range values {
+			formatted := value
+			if strings.ContainsAny(value, ",\" \t") {
+				formatted = strconv.Quote(value)
+			}
+			parts = append(parts, fmt.Sprintf("%s=%s", key, formatted))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func analyticsMeasureLabel(measure string) string {
@@ -856,6 +931,9 @@ func buildAnalyticsMetricsRows(payload analyticsMetricsOutput) [][]string {
 		{"Query", "End", payload.EndDate, "", ""},
 		{"Query", "Frequency", payload.Frequency, "", ""},
 	}
+	if formattedFilters := formatAnalyticsDimensionFilters(payload.DimensionFilters); formattedFilters != "" {
+		rows = append(rows, []string{"Query", "Filters", formattedFilters, "", ""})
+	}
 	if payload.Result == nil {
 		return rows
 	}
@@ -868,6 +946,10 @@ func renderAnalyticsMetricsTable(d *shared.Deps, payload analyticsMetricsOutput)
 	if payload.Result != nil {
 		results = payload.Result.Results
 	}
+	extraRows := [][]string{{"Frequency", payload.Frequency}}
+	if formattedFilters := formatAnalyticsDimensionFilters(payload.DimensionFilters); formattedFilters != "" {
+		extraRows = append(extraRows, []string{"Filters", formattedFilters})
+	}
 	return renderAnalyticsTableSections(
 		d,
 		analyticsQuerySection(
@@ -875,7 +957,7 @@ func renderAnalyticsMetricsTable(d *shared.Deps, payload analyticsMetricsOutput)
 			payload.AppID,
 			payload.StartDate,
 			payload.EndDate,
-			[]string{"Frequency", payload.Frequency},
+			extraRows...,
 		),
 		analyticsMeasureSummarySection("Measure Summary", results),
 	)
