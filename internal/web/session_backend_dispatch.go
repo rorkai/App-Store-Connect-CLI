@@ -23,11 +23,10 @@ func persistSessionBySelectionLocked(
 	key string,
 	sess *persistedSession,
 	mergeKeychain func(stored persistedSession) persistedSession,
-	keepFileMirror bool,
-) (CachedSessionSource, error) {
+) error {
 	switch selection.backend {
 	case sessionBackendOff:
-		return CachedSessionSourceUnknown, nil
+		return nil
 	case sessionBackendKeychain:
 		err := withSessionStoreLock(func() error {
 			return writeSessionToKeychainUnlocked(key, *sess, keychainSessionWrite{merge: mergeKeychain})
@@ -35,28 +34,22 @@ func persistSessionBySelectionLocked(
 		if err != nil {
 			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
 			if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && shouldFallbackDefaultKeychainWrite(wrapped))) {
-				if writeErr := writeSessionToFile(key, *sess); writeErr != nil {
-					return CachedSessionSourceUnknown, writeErr
-				}
-				return CachedSessionSourceFile, nil
+				return writeSessionToFile(key, *sess)
 			}
-			return CachedSessionSourceUnknown, wrapped
+			return wrapped
 		}
-		if selection.fallbackFile && !keepFileMirror {
+		if selection.fallbackFile {
 			deleteErr := deleteMirroredSessionFromFile(key)
 			if selection.defaultMode {
-				return CachedSessionSourceKeychain, joinDeleteErrors(deleteErr, clearLastKeyInFile())
+				return joinDeleteErrors(deleteErr, clearLastKeyInFile())
 			}
-			return CachedSessionSourceKeychain, deleteErr
+			return deleteErr
 		}
-		return CachedSessionSourceKeychain, nil
+		return nil
 	case sessionBackendFile:
-		if err := writeSessionToFile(key, *sess); err != nil {
-			return CachedSessionSourceUnknown, err
-		}
-		return CachedSessionSourceFile, nil
+		return writeSessionToFile(key, *sess)
 	default:
-		return CachedSessionSourceUnknown, nil
+		return nil
 	}
 }
 

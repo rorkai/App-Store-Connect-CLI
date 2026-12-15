@@ -471,106 +471,27 @@ func PersistSession(session *AuthSession) error {
 	narrowPersistedCookieDomains(&serialized)
 	serialized.DeveloperTeamID = strings.TrimSpace(session.DeveloperTeamID)
 	serialized.ProviderID = session.ProviderID
-	bumpSerializedUpdatedAt := func(target time.Time) {
-		if target.IsZero() || serialized.UpdatedAt.After(target) {
-			return
-		}
-		anchorMaxAgeCookiesAt(&serialized, serialized.UpdatedAt)
-		serialized.UpdatedAt = target.Add(time.Nanosecond)
-	}
-	bumpSerializedUpdatedAt(session.cachedUpdatedAt)
 	merged := false
-	if session.cachedSession != nil && session.cachedGeneration != "" && session.cachedSession.Generation != session.cachedGeneration {
-		keepUntouchedPersistedCookies(&serialized, *session.cachedSession, updates)
-		merged = true
-	}
-	freshestUpdatedAt := session.cachedUpdatedAt
 	mergeNewer := func(current persistedSession) persistedSession {
 		if current.Generation != session.cachedGeneration {
 			keepUntouchedPersistedCookies(&serialized, current, updates)
 			merged = true
-			if current.UpdatedAt.After(freshestUpdatedAt) {
-				freshestUpdatedAt = current.UpdatedAt
-			}
-			bumpSerializedUpdatedAt(current.UpdatedAt)
 		}
 		return serialized
 	}
-	tryMergeCrossBackend := func(current persistedSession) bool {
-		if !eligibleCrossBackendSession(current, session, freshestUpdatedAt) {
-			return false
-		}
-		if !persistedSessionHasUsableAuth(current) {
-			return false
-		}
-		candidate := clonePersistedSession(serialized)
-		keepUntouchedPersistedCookies(&candidate, current, updates)
-		if !crossBackendCandidatePreservesUsability(serialized, candidate) {
-			return false
-		}
-		serialized = candidate
-		merged = true
-		if current.UpdatedAt.After(freshestUpdatedAt) {
-			freshestUpdatedAt = current.UpdatedAt
-		}
-		bumpSerializedUpdatedAt(current.UpdatedAt)
-		return true
-	}
-	var savedSource CachedSessionSource
 	err = withSessionEntryLock(key, func() error {
-		var (
-			mergeKeychain  func(persistedSession) persistedSession
-			keepFileMirror bool
-		)
+		var mergeKeychain func(persistedSession) persistedSession
 		if session.cachedGeneration != "" {
-			mergeSource := session.persistedSource
-			if mergeSource == CachedSessionSourceUnknown {
-				mergeSource = session.cachedSource
-			}
-			switch mergeSource {
+			switch session.cachedSource {
 			case CachedSessionSourceFile:
 				if current, ok, err := readSessionFromFile(key); err == nil && ok {
-					if selection.backend == sessionBackendKeychain {
-						if !tryMergeCrossBackend(current) && eligibleCrossBackendSession(current, session, freshestUpdatedAt) && persistedSessionHasUsableAuth(current) {
-							keepFileMirror = true
-						}
-					} else {
-						serialized = mergeNewer(current)
-					}
-				}
-				if session.cachedSource == CachedSessionSourceKeychain {
-					mergeKeychain = func(current persistedSession) persistedSession {
-						_ = tryMergeCrossBackend(current)
-						return serialized
-					}
+					mergeNewer(current)
 				}
 			case CachedSessionSourceKeychain:
-				fileMerged := false
-				if selection.backend == sessionBackendFile || selection.defaultMode {
-					if current, ok, err := readSessionFromFile(key); err == nil && ok {
-						fileMerged = tryMergeCrossBackend(current)
-						if !fileMerged && eligibleCrossBackendSession(current, session, freshestUpdatedAt) && persistedSessionHasUsableAuth(current) {
-							keepFileMirror = true
-						}
-					}
-				}
-				mergeKeychain = func(current persistedSession) persistedSession {
-					if fileMerged {
-						if !current.UpdatedAt.After(freshestUpdatedAt) {
-							return serialized
-						}
-						prevFileMerged := clonePersistedSession(serialized)
-						serialized = mergeNewer(current)
-						keepAdditionalPersistedCookies(&serialized, prevFileMerged, updates)
-						return serialized
-					}
-					return mergeNewer(current)
-				}
+				mergeKeychain = mergeNewer
 			}
 		}
-		var persistErr error
-		savedSource, persistErr = persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain, keepFileMirror)
-		return persistErr
+		return persistSessionBySelectionLocked(selection, key, &serialized, mergeKeychain)
 	})
 	if err != nil {
 		return err
@@ -581,12 +502,6 @@ func PersistSession(session *AuthSession) error {
 	cached := serialized
 	session.cachedSession = &cached
 	session.cachedUpdatedAt = serialized.UpdatedAt
-	if savedSource != CachedSessionSourceUnknown {
-		session.persistedSource = savedSource
-		if savedSource == CachedSessionSourceFile {
-			session.rejectedFileSession = nil
-		}
-	}
 	// After a merge the live jar still holds the older cookies, so later
 	// saves must keep merging instead of overwriting the newer entry.
 	if !merged {
@@ -741,158 +656,7 @@ func resumePersistedSessionWithKeychainFallback(
 	if fallbackResumeErr != nil || !fallbackResumedOK || fallbackResumed == nil {
 		return resumed, origin, ok, err
 	}
-	rejectedCopy := sess
-	fallbackResumed.rejectedFileSession = &rejectedCopy
 	return fallbackResumed, sessionEntryOriginKeychain, true, nil
-}
-
-func matchesRejectedFileSession(current persistedSession, rejected *persistedSession) bool {
-	if rejected == nil {
-		return false
-	}
-	if rejected.Generation != "" || current.Generation != "" {
-		return rejected.Generation != "" && current.Generation == rejected.Generation
-	}
-	return !rejected.UpdatedAt.IsZero() && current.UpdatedAt.Equal(rejected.UpdatedAt)
-}
-
-func persistedSessionHasCloudKitCookie(sess persistedSession) bool {
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return false
-	}
-	hydrateCookieJar(jar, sess)
-	apiURL, err := url.Parse(cloudKitConsoleAPIBase)
-	if err != nil {
-		return false
-	}
-	return len(CloudKitConsoleJar(jar).Cookies(apiURL)) > 0
-}
-
-func anchorMaxAgeCookiesAt(sess *persistedSession, anchor time.Time) {
-	if sess == nil || anchor.IsZero() {
-		return
-	}
-	for origin, list := range sess.Cookies {
-		for i := range list {
-			if list[i].MaxAge > 0 {
-				list[i].Expires = anchor.Add(time.Duration(list[i].MaxAge) * time.Second)
-				list[i].MaxAge = 0
-			}
-		}
-		sess.Cookies[origin] = list
-	}
-}
-
-func keepAdditionalPersistedCookies(dst *persistedSession, extra persistedSession, updates map[trackedCookieKey]trackedCookieUpdate) {
-	if dst == nil || len(extra.Cookies) == 0 {
-		return
-	}
-	if dst.Cookies == nil {
-		dst.Cookies = make(map[string][]pCookie, len(extra.Cookies))
-	}
-	type cookieScopeKey struct {
-		origin string
-		name   string
-		domain string
-		path   string
-	}
-	scopeOf := func(tk trackedCookieKey) cookieScopeKey {
-		return cookieScopeKey{origin: tk.origin, name: tk.name, domain: tk.domain, path: tk.path}
-	}
-	existing := make(map[cookieScopeKey]struct{})
-	for origin, list := range dst.Cookies {
-		for _, c := range list {
-			existing[scopeOf(trackedCookieKeyForCookie(origin, c))] = struct{}{}
-		}
-	}
-	touchedScopes := make(map[cookieScopeKey]struct{}, len(updates))
-	for tk := range updates {
-		touchedScopes[scopeOf(tk)] = struct{}{}
-	}
-	for origin, list := range extra.Cookies {
-		for _, c := range list {
-			scope := scopeOf(trackedCookieKeyForCookie(origin, c))
-			if _, ok := existing[scope]; ok {
-				continue
-			}
-			if _, touched := touchedScopes[scope]; touched {
-				continue
-			}
-			dst.Cookies[origin] = append(dst.Cookies[origin], c)
-			existing[scope] = struct{}{}
-		}
-	}
-}
-
-func clonePersistedSession(sess persistedSession) persistedSession {
-	cloned := sess
-	if sess.Cookies != nil {
-		cloned.Cookies = make(map[string][]pCookie, len(sess.Cookies))
-		for origin, list := range sess.Cookies {
-			cp := make([]pCookie, len(list))
-			copy(cp, list)
-			cloned.Cookies[origin] = cp
-		}
-	}
-	return cloned
-}
-
-func eligibleCrossBackendSession(current persistedSession, session *AuthSession, freshestUpdatedAt time.Time) bool {
-	if session == nil || current.Generation == session.cachedGeneration {
-		return false
-	}
-	currentEmail := strings.TrimSpace(current.UserEmail)
-	if currentEmail == "" || !strings.EqualFold(currentEmail, strings.TrimSpace(session.UserEmail)) {
-		return false
-	}
-	if matchesRejectedFileSession(current, session.rejectedFileSession) {
-		return false
-	}
-	if !freshestUpdatedAt.IsZero() && !current.UpdatedAt.After(freshestUpdatedAt) {
-		return false
-	}
-	return true
-}
-
-func persistedSessionHasOlympusCookie(sess persistedSession, name string) bool {
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return false
-	}
-	hydrateCookieJar(jar, sess)
-	targetURL, err := url.Parse(olympusSessionURL)
-	if err != nil {
-		return false
-	}
-	for _, cookie := range jar.Cookies(targetURL) {
-		if cookie.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
-func persistedSessionHasUsableAuth(sess persistedSession) bool {
-	return len(hydratableSessions([]persistedSession{sess})) > 0 || persistedSessionHasCloudKitCookie(sess)
-}
-
-func crossBackendCandidatePreservesUsability(base, candidate persistedSession) bool {
-	wantOlympus := len(hydratableSessions([]persistedSession{base})) > 0
-	wantCloudKit := persistedSessionHasCloudKitCookie(base)
-	if !wantOlympus && !wantCloudKit {
-		return persistedSessionHasUsableAuth(candidate)
-	}
-	if wantOlympus && len(hydratableSessions([]persistedSession{candidate})) == 0 {
-		return false
-	}
-	if persistedSessionHasOlympusCookie(base, "myacinfo") && !persistedSessionHasOlympusCookie(candidate, "myacinfo") {
-		return false
-	}
-	if wantCloudKit && !persistedSessionHasCloudKitCookie(candidate) {
-		return false
-	}
-	return true
 }
 
 // LoadLastCachedSession loads the last cached web session cookie jar without
