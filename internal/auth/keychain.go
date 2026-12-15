@@ -770,7 +770,7 @@ func keychainCredentialNames(kr keyring.Keyring) ([]string, error) {
 
 // legacyKeychainEmptyMarkerPath names a file recording that the legacy "asc"
 // keychain held no credentials. Only releases before 0.9.0 wrote that keychain,
-// so lookups and listing paths stop probing it once confirmed empty.
+// so lookups and summary listings stop probing it once confirmed empty.
 var legacyKeychainEmptyMarkerPath = func() (string, error) {
 	path, err := config.GlobalPath()
 	if err != nil {
