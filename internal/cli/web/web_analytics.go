@@ -213,7 +213,7 @@ func newWebAnalyticsMetricsCommand(d *shared.Deps) *ffcli.Command {
 
 Examples:
   asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures units,redownloads
-  asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures iap,proceeds --frequency day --filter productPage=<page-id> --filter campaignId=<token>
+  asc web analytics metrics --app "123456789" --start 2025-12-24 --end 2026-03-23 --measures iap,proceeds --frequency day --filter "productPage=PAGE_ID" --filter "campaignId=CAMPAIGN_TOKEN"
 
 `,
 		FlagSet:   fs,
