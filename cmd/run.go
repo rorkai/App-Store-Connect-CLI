@@ -575,14 +575,6 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 		}
 		return event
 	}
-	if _, ok := errors.AsType[*fs.PathError](err); ok {
-		event.FailureStage = telemetry.FailureStageValidation
-		event.OutcomeKind = telemetry.OutcomeExpectedNegative
-		if event.DiagnosticCode == "" {
-			event.DiagnosticCode = string(shared.DiagnosticInvalidInput)
-		}
-		return event
-	}
 	if event.HTTPStatus == 0 {
 		if _, ok := errors.AsType[*asc.RetryableError](err); ok {
 			event.FailureStage = telemetry.FailureStageRequest

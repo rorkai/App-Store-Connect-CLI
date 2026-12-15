@@ -87,7 +87,14 @@ var pathValuedUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(paths?|directory|d
 var outputDestinationUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(output|write|save|export|destination)\b`}
 
 func isOutputDestinationUsage(usage string) bool {
-	return isPathValuedUsage(usage) && outputDestinationUsagePattern.MatchString(usage)
+	if !outputDestinationUsagePattern.MatchString(usage) {
+		return false
+	}
+	lower := strings.ToLower(usage)
+	if strings.Contains(lower, "output format") {
+		return false
+	}
+	return isPathValuedUsage(usage) || strings.Contains(lower, "file")
 }
 
 // isPathValuedUsage reports whether a flag's help text describes a filesystem

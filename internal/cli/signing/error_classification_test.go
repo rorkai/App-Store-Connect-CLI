@@ -106,25 +106,36 @@ func TestClassifySigningInputErrorHandlesPreflightErrors(t *testing.T) {
 		t.Fatalf("diagnostic = %+v (ok=%t), want invalid_input/--profile", diag, ok)
 	}
 
-	dir := t.TempDir()
-	roDir := filepath.Join(dir, "readonly")
-	if err := os.Mkdir(roDir, 0o500); err != nil {
-		t.Fatalf("mkdir readonly: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
-	receiptPath := filepath.Join(roDir, "receipt.json")
-	rawReceiptErr := withSigningRunReceipt(io.Discard, receiptPath, func() (signingRunReceipt, error) {
-		return signingRunReceipt{}, nil
+	t.Run("receipt permission denied", func(t *testing.T) {
+		dir := t.TempDir()
+		roDir := filepath.Join(dir, "readonly")
+		if err := os.Mkdir(roDir, 0o500); err != nil {
+			t.Fatalf("mkdir readonly: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+
+		probePath := filepath.Join(roDir, "probe")
+		if probeErr := os.WriteFile(probePath, []byte("x"), 0o600); probeErr == nil {
+			_ = os.Remove(probePath)
+			t.Skip("host filesystem does not enforce 0500 directory permissions")
+		} else if !errors.Is(probeErr, os.ErrPermission) {
+			t.Skipf("unexpected probe error %v; skipping permission-specific receipt assertion", probeErr)
+		}
+
+		receiptPath := filepath.Join(roDir, "receipt.json")
+		rawReceiptErr := withSigningRunReceipt(io.Discard, receiptPath, func() (signingRunReceipt, error) {
+			return signingRunReceipt{}, nil
+		})
+		if rawReceiptErr == nil {
+			t.Fatal("expected receipt write failure")
+		}
+		receiptErr := classifySigningInputError(rawReceiptErr)
+		if !shared.IsValidationError(receiptErr) {
+			t.Fatalf("expected validation error for unwritable receipt path, got %v", receiptErr)
+		}
+		rDiag, ok := shared.DiagnosticFromError(receiptErr)
+		if !ok || rDiag.Code != shared.DiagnosticFilePermissionDenied || rDiag.Parameter != "--receipt" {
+			t.Fatalf("receipt diagnostic = %+v (ok=%t), want file_permission_denied/--receipt", rDiag, ok)
+		}
 	})
-	if rawReceiptErr == nil {
-		t.Fatal("expected receipt write failure")
-	}
-	receiptErr := classifySigningInputError(rawReceiptErr)
-	if !shared.IsValidationError(receiptErr) {
-		t.Fatalf("expected validation error for unwritable receipt path, got %v", receiptErr)
-	}
-	rDiag, ok := shared.DiagnosticFromError(receiptErr)
-	if !ok || rDiag.Code != shared.DiagnosticFilePermissionDenied || rDiag.Parameter != "--receipt" {
-		t.Fatalf("receipt diagnostic = %+v (ok=%t), want file_permission_denied/--receipt", rDiag, ok)
-	}
 }
