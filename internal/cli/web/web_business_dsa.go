@@ -49,6 +49,9 @@ Example:
 				return err
 			}
 			result, err := client.GetDSAStatus(requestCtx, accountID)
+			if refusal := dsaBrokerRefusalError(command, err); refusal != nil {
+				return refusal
+			}
 			if err != nil {
 				return withWebAuthHint(err, command)
 			}

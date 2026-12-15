@@ -352,7 +352,10 @@ func readPasswordFromTerminal(ctx context.Context, terminal *os.File, writer io.
 // passwordPromptError reports a password prompt that produced no password.
 func passwordPromptError(reason string) error {
 	err := fmt.Errorf("%s; set %s to supply the password without a prompt", reason, webPasswordEnv)
-	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "")
+	return shared.WithJSONRecoveryHint(
+		shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, ""),
+		"Set "+webPasswordEnv+" or enter the Apple Account password in an interactive terminal.",
+	)
 }
 
 func promptPasswordInteractive(ctx context.Context) (string, error) {
@@ -406,7 +409,11 @@ func terminalPromptAvailable() bool {
 }
 
 func twoFactorInputError(err error, code shared.DiagnosticCode) error {
-	return shared.WithDiagnostic(shared.NewValidationError(err), code, "--two-factor-code-command")
+	wrapped := shared.WithDiagnostic(shared.NewValidationError(err), code, "--two-factor-code-command")
+	if code == shared.DiagnosticRequiredInputMissing {
+		return shared.WithJSONRecoveryHint(wrapped, "Run asc web auth login in a terminal for an interactive 2FA prompt, pass --two-factor-code-command, or set "+webTwoFactorCodeCommandEnv+".")
+	}
+	return wrapped
 }
 
 type twoFactorCodeRequestedAtContextKey struct{}
@@ -666,7 +673,10 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 // password step without one: `asc web auth login` without a password source,
 // or an interactive `web apps create` prompt answered with an empty password.
 func passwordRequiredUsageErrorWith(d *shared.Deps) error {
-	return d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s", webPasswordEnvDisplay()))
+	return shared.WithJSONRecoveryHint(
+		d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s", webPasswordEnvDisplay())),
+		"Set "+webPasswordEnv+" or run asc web auth login in an interactive terminal.",
+	)
 }
 
 // missingAppleIDUsageError is the usage error `asc web auth login` returns
@@ -1569,7 +1579,10 @@ func resolveWebSessionWithPolicy(ctx context.Context, d *shared.Deps, appleID, p
 	if !webPasswordProvided(resolvedPassword.value) {
 		if isWebSignIn(ctx) {
 			if webPromptsDisabled(ctx) {
-				return nil, "", d.UsageError("password is required with --no-prompt: set " + webPasswordEnv)
+				return nil, "", shared.WithJSONRecoveryHint(
+					d.UsageError("password is required with --no-prompt: set "+webPasswordEnv),
+					"Set "+webPasswordEnv+" when using --no-prompt, or omit --no-prompt in an interactive terminal.",
+				)
 			}
 			return nil, "", passwordRequiredUsageErrorWith(d)
 		}
@@ -1769,14 +1782,20 @@ func classifyWebAuthLoginError(err error) error {
 	case errors.As(err, &phoneSelection) && phoneSelection.RequestedID != 0:
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--two-factor-phone-id")
 	case errors.As(err, &phoneSelection):
-		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "--two-factor-phone-id")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticRequiredInputMissing, "--two-factor-phone-id"),
+			"Pass one of the listed phone IDs with --two-factor-phone-id or set "+webTwoFactorPhoneIDEnv+", then re-run asc web auth login.",
+		)
 	case errors.Is(err, appleauth.ErrNoTrustedPhoneNumbers):
 		err = fmt.Errorf("%w; this Apple Account offers no trusted phone number for verification: add one in the Apple Account settings, then re-run asc web auth login", err)
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	case errors.Is(err, errSecurityKeyPreflight):
 		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticDependencyFailed, "--two-factor-method")
 	default:
-		return shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, "")
+		return shared.WithJSONRecoveryHint(
+			shared.WithDiagnostic(err, shared.DiagnosticRequestFailed, ""),
+			"Verify the Apple Account credentials, 2FA code or method, and provider flags, then re-run asc web auth login.",
+		)
 	}
 }
 

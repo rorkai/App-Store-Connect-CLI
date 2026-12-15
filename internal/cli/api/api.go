@@ -765,6 +765,9 @@ var firstClassCommands = map[string]string{
 // requestError suggests a lookup for an uncertain build trigger. For rejected
 // requests, it points to the native command and any conflicting members.
 func requestError(err error, method, path, command string) error {
+	if errors.Is(err, asc.ErrRawPaginationNotCollection) {
+		return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticInvalidInput, "--paginate")
+	}
 	apiErr, ok := errors.AsType[*asc.APIError](err)
 	if !ok {
 		return err
@@ -1175,7 +1178,7 @@ func printResponse(w io.Writer, response []byte, pretty bool) error {
 		err = json.Compact(&formatted, response)
 	}
 	if err != nil {
-		return fmt.Errorf("api: response is not valid JSON: %w", err)
+		return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("api: response is not valid JSON: %w", err)), shared.DiagnosticRequestFailed, "")
 	}
 	out := formatted.Bytes()
 	if _, err := w.Write(out); err != nil {

@@ -2,6 +2,8 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -254,5 +256,96 @@ func TestListCredentialSummaries_IgnoresStaleStoredMetadata(t *testing.T) {
 	}
 	if creds[0].KeyID != "" || creds[0].IssuerID != "" {
 		t.Fatalf("expected stale stored metadata to be ignored, got %#v", creds[0])
+	}
+}
+
+func TestListCredentialSummaries_SkipsLegacyProbeOnceMarkedEmpty(t *testing.T) {
+	kr := &metadataKeyring{
+		metadata: map[string]keyring.Metadata{
+			keyringKey("personal"): {
+				Item: &keyring.Item{
+					Key:         keyringKey("personal"),
+					Label:       "ASC API Key (personal)",
+					Description: testCredentialMetadataDescription,
+				},
+			},
+		},
+	}
+	withMetadataKeyring(t, kr)
+
+	marker := filepath.Join(t.TempDir(), "legacy-keychain-empty")
+	previousMarker := legacyKeychainEmptyMarkerPath
+	legacyKeychainEmptyMarkerPath = func() (string, error) { return marker, nil }
+	t.Cleanup(func() { legacyKeychainEmptyMarkerPath = previousMarker })
+
+	legacyCalls := 0
+	legacyKeyringOpener = func() (keyring.Keyring, error) {
+		legacyCalls++
+		return keyring.NewArrayKeyring(nil), nil
+	}
+
+	if _, err := ListCredentialSummaries(); err != nil {
+		t.Fatalf("first ListCredentialSummaries() error: %v", err)
+	}
+	if legacyCalls != 1 {
+		t.Fatalf("first legacy calls = %d, want 1", legacyCalls)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("expected legacy empty marker to be written: %v", err)
+	}
+
+	if _, err := ListCredentialSummaries(); err != nil {
+		t.Fatalf("second ListCredentialSummaries() error: %v", err)
+	}
+	if legacyCalls != 1 {
+		t.Fatalf("second legacy calls = %d, want 1 (marker should skip legacy probe)", legacyCalls)
+	}
+}
+
+func TestGetCredentialsWithSource_FallsBackToConfigOnUnavailableKeychainOSStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		errText   string
+		wantError bool
+	}{
+		{name: "errSecNotAvailable falls back", errText: "Failed to query keychain: No keychain is available. (-25291)", wantError: false},
+		{name: "errSecNoSuchKeychain falls back", errText: "Failed to query keychain: (-25294)", wantError: false},
+		{name: "errSecMissingEntitlement falls back", errText: "Failed to query keychain: (-34018)", wantError: false},
+		{name: "explicit user denial stays denied", errText: "Failed to query keychain: The user name or passphrase you entered is not correct. (-25293)", wantError: true},
+		{name: "explicit user cancel stays error", errText: "Failed to query keychain: User canceled the operation. (-128)", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			cfg := &config.Config{
+				DefaultKeyName: "agent",
+				Keys:           []config.Credential{{Name: "agent", KeyID: "CFGKEY", IssuerID: "CFGISSUER", PrivateKeyPath: "/tmp/AuthKey.p8"}},
+			}
+			if err := config.SaveAt(configPath, cfg); err != nil {
+				t.Fatalf("SaveAt() error: %v", err)
+			}
+			previousKeyringOpener := keyringOpener
+			previousLegacyKeyringOpener := legacyKeyringOpener
+			t.Cleanup(func() {
+				keyringOpener = previousKeyringOpener
+				legacyKeyringOpener = previousLegacyKeyringOpener
+			})
+			keyringOpener = func() (keyring.Keyring, error) {
+				return failingKeyring{err: errors.New(tc.errText)}, nil
+			}
+			legacyKeyringOpener = func() (keyring.Keyring, error) { return nil, keyring.ErrNoAvailImpl }
+
+			got, source, err := GetCredentialsWithSource("")
+			if tc.wantError {
+				if err == nil {
+					t.Fatalf("GetCredentialsWithSource() succeeded with %+v, want error", got)
+				}
+				return
+			}
+			if err != nil || source != "config" || got.KeyID != "CFGKEY" {
+				t.Fatalf("GetCredentialsWithSource() = %+v, %q, %v; want config fallback CFGKEY", got, source, err)
+			}
+		})
 	}
 }

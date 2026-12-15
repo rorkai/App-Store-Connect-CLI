@@ -274,3 +274,33 @@ func TestMetadataReviewInformationRejectsUnsafePasswordSources(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataReviewInformationUnsetPulledPasswordEnvHint(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_DEMO_ACCOUNT_PASSWORD", "")
+	if err := os.Unsetenv("ASC_DEMO_ACCOUNT_PASSWORD"); err != nil {
+		t.Fatalf("unset ASC_DEMO_ACCOUNT_PASSWORD: %v", err)
+	}
+	asctest.NewRegistry(t).Install()
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "review-information.json"), []byte(`{"contactEmail":"review@example.com","demoAccountRequired":true,"demoAccountName":"demo","demoAccountPassword":"@env:ASC_DEMO_ACCOUNT_PASSWORD"}`), 0o644); err != nil {
+		t.Fatalf("write review information: %v", err)
+	}
+	stdout, stderr, runErr := runRootCommand(t, []string{
+		"metadata", "plan", "--app", "123456789", "--version", "1.2.3", "--dir", dir, "--include", "review-information",
+		"--review-dir", filepath.Join(t.TempDir(), "review"),
+	})
+	if !errors.Is(runErr, flag.ErrHelp) || stdout != "" {
+		t.Fatalf("err=%v stdout=%q stderr=%q", runErr, stdout, stderr)
+	}
+	for _, want := range []string{
+		"demoAccountPassword: environment variable ASC_DEMO_ACCOUNT_PASSWORD is not set",
+		"Hint: Set the referenced @env:NAME environment variable, switch demoAccountPassword to @file:PATH, or remove demoAccountPassword from review-information.json to keep the existing App Store Connect value unchanged.",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Fatalf("stderr = %q, want %q", stderr, want)
+		}
+	}
+}

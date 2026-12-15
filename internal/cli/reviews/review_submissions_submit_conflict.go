@@ -53,8 +53,16 @@ func readSubmissionAfterSubmitConflict(ctx context.Context, client *asc.Client, 
 // fails, or the 409 is another one, submitErr is returned unchanged.
 func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
 	apiErr, ok := errors.AsType[*asc.APIError](submitErr)
-	if !ok || apiErr.StatusCode != http.StatusConflict || !strings.Contains(apiErr.Detail, reviewSubmissionNeedsVersionText) {
+	if !ok || apiErr.StatusCode != http.StatusConflict {
 		return submitErr
+	}
+	if !strings.Contains(apiErr.Detail, reviewSubmissionNeedsVersionText) {
+		if hinted := withComplianceRequirementHint(submitErr); hinted != nil {
+			if _, ok := errors.AsType[*shared.HintedError](hinted); ok {
+				return hinted
+			}
+		}
+		return withSubmissionStateConflictHint(submission, submissionID, submitErr)
 	}
 	if submission == nil || submission.Data.Relationships == nil || submission.Data.Relationships.App == nil {
 		return submitErr
@@ -85,6 +93,35 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 	}
 	recovery += " After verifying the draft and version, add it with asc review items add --submission SUBMISSION_ID --item-type appStoreVersions --item-id VERSION_ID before submitting again."
 	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+}
+
+func withSubmissionStateConflictHint(submission *asc.ReviewSubmissionResponse, submissionID string, submitErr error) error {
+	if submission == nil {
+		return submitErr
+	}
+	state := strings.TrimSpace(string(submission.Data.Attributes.SubmissionState))
+	if state == "" || state == string(asc.ReviewSubmissionStateReadyForReview) {
+		return submitErr
+	}
+	appID := ""
+	if rel := submission.Data.Relationships; rel != nil && rel.App != nil {
+		appID = strings.TrimSpace(rel.App.Data.ID)
+	}
+	platform := strings.TrimSpace(string(submission.Data.Attributes.Platform))
+	switch asc.ReviewSubmissionState(state) {
+	case asc.ReviewSubmissionStateUnresolvedIssues:
+		hint := fmt.Sprintf("Submission %s has UNRESOLVED_ISSUES. List its items with `asc review items list --submission %s`, mark each REJECTED item resolved with `asc review items update --id ITEM_ID --resolved true` after fixing the issue, then resubmit with `asc review submissions-submit --id %s --confirm`.",
+			submissionID, submissionID, submissionID)
+		recovery := "Submission has UNRESOLVED_ISSUES. List items with asc review items list --submission SUBMISSION_ID, mark rejected items resolved with asc review items update --id ITEM_ID --resolved true, then resubmit with asc review submissions-submit --id SUBMISSION_ID --confirm."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+	case asc.ReviewSubmissionStateComplete, asc.ReviewSubmissionStateCompleting, asc.ReviewSubmissionStateCanceling:
+		hint := fmt.Sprintf("Submission %s is %s and cannot be submitted again. Create a new draft with `asc review submissions-create --app %s --platform %s`, add your items, and submit the new draft.",
+			submissionID, state, valueOrPlaceholder(appID, "APP_ID"), valueOrPlaceholder(platform, "PLATFORM"))
+		recovery := "This review submission is closed and cannot be submitted again. Create a new draft with asc review submissions-create --app APP_ID --platform PLATFORM, add items, and submit it."
+		return shared.WithJSONRecoveryHint(&shared.HintedError{Err: submitErr, Hint: hint}, recovery)
+	default:
+		return submitErr
+	}
 }
 
 // submissionVersionState prefers appVersionState, which replaces the

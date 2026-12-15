@@ -2,6 +2,8 @@ package subscriptions
 
 import (
 	"context"
+	"errors"
+	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -12,7 +14,7 @@ import (
 // newSubscriptionsVersionLocalizationsImportCommand creates or updates
 // subscription version localizations from a JSON file.
 func newSubscriptionsVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Command {
-	return shared.NewVersionLocalizationImportCommand(shared.VersionLocalizationImportConfig{
+	return newSubscriptionVersionLocalizationImportCommand(shared.VersionLocalizationImportConfig{
 		CommandPath:         "subscriptions versions localizations import",
 		VersionResourceType: "subscriptionVersions",
 		VersionFlagUsage:    "Subscription version ID",
@@ -28,7 +30,7 @@ func newSubscriptionsVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Co
 // newSubscriptionsGroupsVersionLocalizationsImportCommand creates or updates
 // subscription group version localizations from a JSON file.
 func newSubscriptionsGroupsVersionLocalizationsImportCommand(d *shared.Deps) *ffcli.Command {
-	return shared.NewVersionLocalizationImportCommand(shared.VersionLocalizationImportConfig{
+	return newSubscriptionVersionLocalizationImportCommand(shared.VersionLocalizationImportConfig{
 		CommandPath:         "subscriptions groups versions localizations import",
 		VersionResourceType: "subscriptionGroupVersions",
 		VersionFlagUsage:    "Subscription group version ID",
@@ -39,6 +41,62 @@ func newSubscriptionsGroupsVersionLocalizationsImportCommand(d *shared.Deps) *ff
 		Deps:                d,
 		Ops:                 subscriptionGroupVersionLocalizationImportOps,
 	})
+}
+
+// newSubscriptionVersionLocalizationImportCommand preserves the first write
+// failure on a multi-locale BatchWriteError so telemetry classifies the real
+// underlying API or transport failure instead of falling through to
+// internal_error while keeping exit code 1.
+func newSubscriptionVersionLocalizationImportCommand(config shared.VersionLocalizationImportConfig) *ffcli.Command {
+	var (
+		firstWriteErrMu sync.Mutex
+		firstWriteErr   error
+	)
+	recordWriteErr := func(err error) {
+		if err == nil {
+			return
+		}
+		firstWriteErrMu.Lock()
+		if firstWriteErr == nil {
+			firstWriteErr = err
+		}
+		firstWriteErrMu.Unlock()
+	}
+	baseOps := config.Ops
+	config.Ops = func(client *asc.Client) shared.VersionLocalizationImportOps {
+		ops := baseOps(client)
+		origCreate := ops.Create
+		ops.Create = func(ctx context.Context, versionID, locale string, values map[string]string) (string, error) {
+			id, err := origCreate(ctx, versionID, locale, values)
+			recordWriteErr(err)
+			return id, err
+		}
+		origUpdate := ops.Update
+		ops.Update = func(ctx context.Context, localizationID string, values map[string]string) error {
+			err := origUpdate(ctx, localizationID, values)
+			recordWriteErr(err)
+			return err
+		}
+		return ops
+	}
+	cmd := shared.NewVersionLocalizationImportCommand(config)
+	origExec := cmd.Exec
+	cmd.Exec = func(ctx context.Context, args []string) error {
+		firstWriteErrMu.Lock()
+		firstWriteErr = nil
+		firstWriteErrMu.Unlock()
+		err := origExec(ctx, args)
+		firstWriteErrMu.Lock()
+		cause := firstWriteErr
+		firstWriteErrMu.Unlock()
+		if err != nil && cause != nil {
+			if batchErr, ok := errors.AsType[*shared.BatchWriteError](err); ok && batchErr.Unwrap() == nil {
+				return shared.NewErrorWithCause(err, cause)
+			}
+		}
+		return err
+	}
+	return cmd
 }
 
 func subscriptionVersionLocalizationImportOps(client *asc.Client) shared.VersionLocalizationImportOps {

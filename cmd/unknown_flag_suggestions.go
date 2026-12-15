@@ -29,16 +29,19 @@ var flagSynonyms = map[string][]string{
 	"build-id":    {"build", "build-number"},
 	"bundle":      {"bundle-id", "identifier"},
 	"bundle-id":   {"bundle", "identifier"},
+	"custom-page": {"custom-page-id"},
 	"dir":         {"path", "output-dir"},
 	"file":        {"ipa", "pkg", "path", "dir"},
 	"group":       {"group-id"},
 	"group-id":    {"group"},
 	"id":          {"availability", "app"},
 	"notes":       {"whats-new"},
+	"page-id":     {"custom-page-id"},
 	"path":        {"file", "dir", "ipa"},
 	"submission":  {"id"},
 	"territories": {"territory"},
 	"territory":   {"territories"},
+	"timeout":     {"verify-timeout"},
 	"version":     {"version-id", "app-store-version-id"},
 	"version-id":  {"version", "app-store-version-id", "id"},
 
@@ -56,9 +59,19 @@ type conditionalSynonym struct {
 
 // conditionalSynonyms holds the synonyms that depend on the target's help text.
 var conditionalSynonyms = map[string][]conditionalSynonym{
-	"path":   {{target: "output", when: isPathValuedUsage}},
-	"dir":    {{target: "output", when: isPathValuedUsage}},
-	"file":   {{target: "output", when: isPathValuedUsage}},
+	"path": {{target: "output", when: isPathValuedUsage}},
+	"dir":  {{target: "output", when: isPathValuedUsage}},
+	"file": {{target: "output", when: isPathValuedUsage}},
+	"output-dir": {
+		{target: "output", when: isPathValuedUsage},
+		{target: "dir", when: isOutputDestinationUsage},
+		{target: "path", when: isOutputDestinationUsage},
+	},
+	"output-file": {
+		{target: "output", when: isPathValuedUsage},
+		{target: "file", when: isOutputDestinationUsage},
+		{target: "path", when: isOutputDestinationUsage},
+	},
 	"format": {{target: "output", when: func(usage string) bool { return !isPathValuedUsage(usage) }}},
 	// Only a `--path` whose help names the artifact, never a metadata directory.
 	"ipa": {{target: "path", when: (&lazyregexp.Regexp{Expr: `(?i)\bipa\b`}).MatchString}},
@@ -70,6 +83,19 @@ var conditionalSynonyms = map[string][]conditionalSynonym{
 // IPA", or "Output directory for signing files", and not a format selector such
 // as "Output format: json, table, markdown".
 var pathValuedUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(paths?|directory|directories|folder|destination)\b`}
+
+var outputDestinationUsagePattern = &lazyregexp.Regexp{Expr: `(?i)\b(output|write|save|export|destination)\b`}
+
+func isOutputDestinationUsage(usage string) bool {
+	if !outputDestinationUsagePattern.MatchString(usage) {
+		return false
+	}
+	lower := strings.ToLower(usage)
+	if strings.Contains(lower, "output format") {
+		return false
+	}
+	return isPathValuedUsage(usage) || strings.Contains(lower, "file")
+}
 
 // isPathValuedUsage reports whether a flag's help text describes a filesystem
 // destination rather than a value such as an output format.
@@ -84,7 +110,7 @@ func isPathValuedUsage(usage string) bool {
 var identifierFlagNouns = map[string]struct{}{
 	"app": {}, "application": {}, "build": {}, "bundle": {}, "certificate": {},
 	"device": {}, "experience": {}, "group": {}, "item": {}, "key": {},
-	"localization": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
+	"localization": {}, "page": {}, "product": {}, "profile": {}, "run": {}, "screenshot": {},
 	"submission": {}, "subscription": {}, "tester": {}, "territory": {},
 	"version": {}, "workflow": {},
 }

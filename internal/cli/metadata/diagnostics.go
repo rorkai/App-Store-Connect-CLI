@@ -11,9 +11,10 @@ import (
 
 type settingsSchemaError struct {
 	error
-	filename  string
-	scope     string
-	parameter string
+	filename     string
+	scope        string
+	parameter    string
+	hintOverride string
 }
 
 func (e settingsSchemaError) Unwrap() error { return e.error }
@@ -40,6 +41,9 @@ const (
 func (e settingsSchemaError) hint() string {
 	if e.parameter == "--file" {
 		return reviewDetailsFileSchemaHint
+	}
+	if e.hintOverride != "" {
+		return e.hintOverride
 	}
 	switch e.scope {
 	case appInfoDirName:

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -82,5 +83,52 @@ func TestWebBusinessDSAStatus(t *testing.T) {
 				t.Fatalf("stdout = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWebBusinessDSAStatusBrokerForbiddenExplainsLentSession(t *testing.T) {
+	t.Setenv("ASC_WEB_MIN_REQUEST_INTERVAL", "0")
+	originalResolve := resolveSessionFn
+	t.Cleanup(func() { resolveSessionFn = originalResolve })
+
+	const accountID = "abcde123-45ab-4cde-8fab-0123456789ab"
+	resolveSessionFn = func(context.Context, string, string, string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{
+			PublicProviderID: accountID,
+			Client: &http.Client{
+				Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					return nil, &webcore.BrokerError{
+						Status:  http.StatusForbidden,
+						Code:    "private-code",
+						Message: "private-contact",
+					}
+				}),
+			},
+		}, "broker", nil
+	}
+
+	d, stdout, _ := newWebTestDeps()
+	err := NewWebCommand(d).ParseAndRun(context.Background(), []string{"business", "dsa", "status", "--output", "json"})
+	if err == nil {
+		t.Fatal("expected broker 403 error, got nil")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+	if strings.Contains(err.Error(), "private-") || strings.Contains(strings.ToLower(err.Error()), accountID) {
+		t.Fatalf("error exposed private values: %v", err)
+	}
+	if !strings.Contains(err.Error(), "DSA status can't be read through the lent web session") {
+		t.Fatalf("error = %v, want lent-session explanation", err)
+	}
+	hinted, ok := errors.AsType[*shared.HintedError](err)
+	if !ok || !strings.Contains(hinted.Hint, "Digital Services Act") || !strings.Contains(hinted.Hint, "https://appstoreconnect.apple.com/business") {
+		t.Fatalf("hint = %+v, want actionable DSA broker hint", hinted)
+	}
+	if got := shared.JSONRecoveryHint(err); got != hinted.Hint {
+		t.Fatalf("JSONRecoveryHint = %q, want %q", got, hinted.Hint)
+	}
+	if diag, ok := shared.DiagnosticFromError(err); !ok || diag.Code != shared.DiagnosticDependencyFailed {
+		t.Fatalf("diagnostic = (%+v, %v), want %q", diag, ok, shared.DiagnosticDependencyFailed)
 	}
 }

@@ -449,7 +449,7 @@ func withSigningRunReceipt(
 	run func() (signingRunReceipt, error),
 ) error {
 	if err := preflightSigningRunReceipt(path); err != nil {
-		return fmt.Errorf("signing run: preflight receipt: %w", err)
+		return signingInputReadError("--receipt", fmt.Errorf("signing run: preflight receipt: %w", err))
 	}
 	receipt, runErr := run()
 	return finishSigningRunReceipt(stderr, path, receipt, runErr)
@@ -841,7 +841,7 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 		return nil, fmt.Errorf("load trusted roots for provisioning profile verification")
 	}
 	if err := signingRunProfileTrustFn(p7, roots, now); err != nil {
-		return nil, fmt.Errorf("verify profile signature: %w", err)
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("verify profile signature: %w", err)}
 	}
 	if len(p7.Content) == 0 {
 		return nil, signingInputDecodeError("--profile", fmt.Errorf("decode provisioning profile: signed content is empty"))
@@ -853,68 +853,68 @@ func inspectSigningRunInputs(identityData, identityPassword, profileData []byte,
 
 	profile.UUID = strings.TrimSpace(profile.UUID)
 	if !signingRunUUIDPattern.MatchString(profile.UUID) {
-		return nil, fmt.Errorf("provisioning profile UUID is missing or invalid")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile UUID is missing or invalid")}
 	}
 	if profile.ExpirationDate.IsZero() || !now.Before(profile.ExpirationDate) {
-		return nil, fmt.Errorf("provisioning profile is expired")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is expired")}
 	}
 	if !profile.CreationDate.IsZero() && profile.CreationDate.After(now) {
-		return nil, fmt.Errorf("provisioning profile creation date is in the future")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile creation date is in the future")}
 	}
 	if !slices.ContainsFunc(profile.Platform, func(value string) bool { return strings.EqualFold(strings.TrimSpace(value), "iOS") }) {
-		return nil, fmt.Errorf("provisioning profile does not target iOS")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile does not target iOS")}
 	}
 	if profile.ProvisionsAllDevices {
-		return nil, fmt.Errorf("provisioning profile is an enterprise profile, not release-testing")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is an enterprise profile, not release-testing")}
 	}
 	if value, exists := profile.Entitlements["get-task-allow"]; exists {
 		allowed, ok := value.(bool)
 		if !ok {
-			return nil, fmt.Errorf("provisioning profile get-task-allow entitlement must be a boolean")
+			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile get-task-allow entitlement must be a boolean")}
 		}
 		if allowed {
-			return nil, fmt.Errorf("provisioning profile is a development profile, not release-testing")
+			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile is a development profile, not release-testing")}
 		}
 	}
 	devices := make([]string, 0, len(profile.ProvisionedDevices))
 	for _, device := range profile.ProvisionedDevices {
 		device = strings.TrimSpace(device)
 		if device == "" {
-			return nil, fmt.Errorf("provisioning profile contains an empty registered device identifier")
+			return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile contains an empty registered device identifier")}
 		}
 		devices = append(devices, device)
 	}
 	if len(devices) == 0 {
-		return nil, fmt.Errorf("provisioning profile has no registered devices")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile has no registered devices")}
 	}
 
 	teamID, err := signingRunTeamID(profile.TeamIdentifier)
 	if err != nil {
-		return nil, err
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: err}
 	}
 	entitlementTeam, ok := profile.Entitlements["com.apple.developer.team-identifier"].(string)
 	if !ok || strings.TrimSpace(entitlementTeam) != teamID {
-		return nil, fmt.Errorf("provisioning profile entitlement team identifier does not match TeamIdentifier")
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("provisioning profile entitlement team identifier does not match TeamIdentifier")}
 	}
 	if !slices.Contains(certificate.Subject.OrganizationalUnit, teamID) {
-		return nil, fmt.Errorf("identity certificate organizational unit does not contain profile team %q", teamID)
+		return nil, &signingInputError{parameter: "--identity", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("identity certificate organizational unit does not contain profile team %q", teamID)}
 	}
 
 	bundleID, err := signingRunBundleID(profile, teamID)
 	if err != nil {
-		return nil, err
+		return nil, &signingInputError{parameter: "--profile", code: shared.DiagnosticInvalidInput, err: err}
 	}
 	embedded := false
 	for _, certificateDER := range profile.DeveloperCertificates {
 		if _, err := x509.ParseCertificate(certificateDER); err != nil {
-			return nil, fmt.Errorf("decode provisioning profile certificate: %w", err)
+			return nil, signingInputDecodeError("--profile", fmt.Errorf("decode provisioning profile certificate: %w", err))
 		}
 		if bytes.Equal(certificate.Raw, certificateDER) {
 			embedded = true
 		}
 	}
 	if !embedded {
-		return nil, fmt.Errorf("identity certificate is not embedded in provisioning profile")
+		return nil, &signingInputError{parameter: "--identity", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("identity certificate is not embedded in provisioning profile")}
 	}
 
 	profileDigest := sha256.Sum256(profileData)
@@ -977,10 +977,10 @@ func inspectSigningRunIdentity(identityData, identityPassword []byte, now time.T
 		certificate = candidate
 	}
 	if certificate == nil {
-		return nil, fmt.Errorf("identity private key does not match its certificate")
+		return nil, &signingInputError{parameter: "--identity", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("identity private key does not match its certificate")}
 	}
 	if now.Before(certificate.NotBefore) || !now.Before(certificate.NotAfter) {
-		return nil, fmt.Errorf("identity certificate is not valid at the current time")
+		return nil, &signingInputError{parameter: "--identity", code: shared.DiagnosticInvalidInput, err: fmt.Errorf("identity certificate is not valid at the current time")}
 	}
 
 	certificateDigestSHA1 := sha1.Sum(certificate.Raw)

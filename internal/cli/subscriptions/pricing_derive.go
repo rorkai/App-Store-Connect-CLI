@@ -155,7 +155,7 @@ Examples:
 				return fmt.Errorf("subscriptions pricing derive: fetch source prices: %w", err)
 			}
 			if len(sourcePrices.Prices) == 0 {
-				return fmt.Errorf("subscriptions pricing derive: source subscription has no current UPFRONT territory prices")
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing derive: source subscription has no current UPFRONT territory prices")), shared.DiagnosticStateNotReady, "")
 			}
 			targetPrices, err := fetchResolvedSubscriptionPrices(
 				ctx, d, client, targetID, 200, "", effectiveAt, asc.SubscriptionPlanTypeUpfront, territoryID,
@@ -174,11 +174,11 @@ Examples:
 				targetHasPricing = len(globalTargetPrices.Prices) > 0
 			}
 			if !targetHasPricing {
-				return fmt.Errorf("subscriptions pricing derive: target subscription has no current UPFRONT prices; initialize its pricing before deriving changes")
+				return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("subscriptions pricing derive: target subscription has no current UPFRONT prices; initialize its pricing before deriving changes")), shared.DiagnosticStateNotReady, "")
 			}
 
 			fmt.Fprintf(d.IO.ErrOut, "Resolving target price points for %d territor%s...\n", len(sourcePrices.Prices), pluralizeEqualizeTerritories(len(sourcePrices.Prices)))
-			rows := buildSubscriptionPriceDerivePlan(
+			rows, planErr := buildSubscriptionPriceDerivePlan(
 				ctx,
 				d,
 				client,
@@ -210,11 +210,15 @@ Examples:
 				if err := d.PrintOutput(result, *output.Output, *output.Pretty); err != nil {
 					return err
 				}
-				return shared.NewReportedError(fmt.Errorf(
+				summaryErr := fmt.Errorf(
 					"subscriptions pricing derive: %d territor%s could not be resolved; no changes were applied",
 					result.Summary.Unresolved,
 					pluralizeEqualizeTerritories(result.Summary.Unresolved),
-				))
+				)
+				if planErr != nil {
+					return shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
+				}
+				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
 			}
 			if *dryRun {
 				return d.PrintOutput(result, *output.Output, *output.Pretty)
@@ -283,11 +287,11 @@ func applyAndVerifySubscriptionPriceDeriveRows(
 ) (asc.SubscriptionPricingDeriveSummary, asc.SubscriptionPricingDeriveVerification, error) {
 	planned := countSubscriptionPriceDeriveRows(rows, "planned")
 	fmt.Fprintf(d.IO.ErrOut, "Setting %d %s%s (%d worker%s)...\n", planned, changeNoun, pluralizeSubscriptionPriceDeriveCount(planned), workers, pluralizeSubscriptionPriceDeriveCount(workers))
-	applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt)
+	applyCause := applySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, rows, workers, attrs, effectiveAt)
 	appliedCount := countSubscriptionPriceDeriveRows(rows, "applied")
 
 	fmt.Fprintf(d.IO.ErrOut, "Verifying %s...\n", verifyNoun)
-	verification, err := verifySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, effectiveAt, territory, rows)
+	verification, err := verifySubscriptionPriceDeriveRows(ctx, d, client, targetSubscriptionID, effectiveAt, territory, rows, applyCause)
 	summary := shared.SummarizePriceLadderRows(rows)
 	summary.Applied = appliedCount
 	return summary, verification, err
@@ -302,7 +306,7 @@ func applySubscriptionPriceDeriveRows(
 	workers int,
 	attrs asc.SubscriptionPriceCreateAttributes,
 	effectiveAt time.Time,
-) {
+) error {
 	changes := make([]equalization, 0, len(rows))
 	for _, row := range rows {
 		if row.Status != "planned" {
@@ -329,7 +333,12 @@ func applySubscriptionPriceDeriveRows(
 		}
 	}
 	failureByTerritory := make(map[string]error, len(failures))
+	var firstErr, refused error
 	for _, failure := range failures {
+		if firstErr == nil && failure.Err != nil {
+			firstErr = failure.Err
+		}
+		refused = shared.KeepReadOnlyRefusal(refused, failure.Err)
 		failureByTerritory[strings.ToUpper(strings.TrimSpace(failure.Target.Territory))] = failure.Err
 	}
 	for index := range rows {
@@ -344,6 +353,10 @@ func applySubscriptionPriceDeriveRows(
 		}
 		row.Status = "applied"
 	}
+	if refused != nil {
+		return refused
+	}
+	return firstErr
 }
 
 func verifySubscriptionPriceDeriveRows(
@@ -354,6 +367,7 @@ func verifySubscriptionPriceDeriveRows(
 	effectiveAt time.Time,
 	territory string,
 	rows []asc.SubscriptionPricingDeriveRow,
+	applyCause error,
 ) (asc.SubscriptionPricingDeriveVerification, error) {
 	preexistingFailed := countSubscriptionPriceDeriveRows(rows, "failed")
 	if countSubscriptionPriceDeriveRows(rows, "applied") == 0 {
@@ -366,7 +380,11 @@ func verifySubscriptionPriceDeriveRows(
 			Failed: preexistingFailed,
 		}
 		if preexistingFailed > 0 {
-			return verification, fmt.Errorf("%d territory update(s) failed before verification", preexistingFailed)
+			err := fmt.Errorf("%d territory update(s) failed before verification", preexistingFailed)
+			if applyCause != nil {
+				return verification, shared.NewBatchWriteError(err.Error(), applyCause)
+			}
+			return verification, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 		}
 		return verification, nil
 	}
@@ -431,7 +449,11 @@ func verifySubscriptionPriceDeriveRows(
 		Failed:   failed,
 	}
 	if failed > 0 {
-		return verification, fmt.Errorf("verification failed for %d territory update(s)", failed)
+		err := fmt.Errorf("verification failed for %d territory update(s)", failed)
+		if applyCause != nil {
+			return verification, shared.NewBatchWriteError(err.Error(), applyCause)
+		}
+		return verification, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 	}
 	return verification, nil
 }
@@ -463,9 +485,9 @@ func buildSubscriptionPriceDerivePlan(
 	multiplierFor func(territory string) (*big.Rat, bool),
 	rounding shared.PriceRounding,
 	workers int,
-) []asc.SubscriptionPricingDeriveRow {
+) ([]asc.SubscriptionPricingDeriveRow, error) {
 	if sourcePrices == nil {
-		return nil
+		return nil, nil
 	}
 	territories := make([]string, 0, len(sourcePrices.Prices))
 	seenTerritories := make(map[string]struct{}, len(sourcePrices.Prices))
@@ -525,7 +547,7 @@ func buildSubscriptionPriceDerivePlan(
 	sort.Slice(rows, func(i, j int) bool {
 		return rows[i].Territory < rows[j].Territory
 	})
-	return rows
+	return rows, candidatesErr
 }
 
 func fetchSubscriptionPriceDeriveCandidatesByTerritory(

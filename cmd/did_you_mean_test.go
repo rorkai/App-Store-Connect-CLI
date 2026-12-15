@@ -21,6 +21,15 @@ func TestRun_UnknownChildOffersSynonymSuggestions(t *testing.T) {
 		wantStderr string
 	}{
 		{
+			name: "app-privacy points at web privacy pull",
+			args: []string{"app-privacy"},
+			wantStderr: "Error: unknown command `asc app-privacy`\n" +
+				"Try:\n" +
+				"  asc web privacy pull --app APP_ID\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "versions latest maps to the canonical list and view forms",
 			args: []string{"versions", "latest"},
 			wantStderr: "Error: unknown command `asc versions latest`\n" +
@@ -1289,5 +1298,20 @@ func TestRun_UnknownChildBuildUUIDAndSynonyms(t *testing.T) {
 		if !strings.Contains(childStderr, "Try:\n") {
 			t.Fatalf("builds %s stderr = %q, expected Try suggestion", child, childStderr)
 		}
+	}
+}
+
+func TestRun_UnknownChildSalesPointsToAnalyticsSales(t *testing.T) {
+	resetReportFlags(t)
+	t.Setenv("DO_NOT_TRACK", "1")
+	const wantTry = "asc analytics sales --vendor VENDOR_NUMBER --type SALES --subtype SUMMARY --frequency DAILY"
+
+	stdout, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"sales"}, "1.0.0"); code != ExitUsage {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+		}
+	})
+	if stdout != "" || !strings.Contains(stderr, wantTry) {
+		t.Fatalf("stdout=%q stderr=%q, want %q", stdout, stderr, wantTry)
 	}
 }

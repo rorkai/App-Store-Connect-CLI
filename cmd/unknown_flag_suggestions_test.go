@@ -611,6 +611,31 @@ func TestUnknownFlagSuggestionsMapTerritoriesAndAppInfoID(t *testing.T) {
 			args: []string{"apps", "info", "territory-age-ratings", "list", "--app-info-id", "INFO_1"},
 			want: "  --info-id\n",
 		},
+		{
+			name: "analytics sales output-dir maps to path-valued output",
+			args: []string{"analytics", "sales", "--output-dir", "./reports"},
+			want: "  --output\n",
+		},
+		{
+			name: "metadata pull output-dir maps to dir",
+			args: []string{"metadata", "pull", "--app", "1234567890", "--version", "1.0", "--output-dir", "./metadata"},
+			want: "  --dir\n",
+		},
+		{
+			name: "builds upload timeout maps to verify-timeout",
+			args: []string{"builds", "upload", "--app", "1234567890", "--ipa", "app.ipa", "--timeout", "10m"},
+			want: "  --verify-timeout\n",
+		},
+		{
+			name: "custom-pages versions list page-id maps to custom-page-id",
+			args: []string{"product-pages", "custom-pages", "versions", "list", "--page-id", "PAGE_1"},
+			want: "  --custom-page-id\n",
+		},
+		{
+			name: "notarization log output-file maps to file-only path destination",
+			args: []string{"notarization", "log", "--id", "SUBMISSION_ID", "--fetch", "--output-file", "./log.json"},
+			want: "  --path\n",
+		},
 	}
 
 	for _, test := range tests {
