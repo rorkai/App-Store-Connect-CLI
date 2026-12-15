@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -114,21 +115,25 @@ func TestGetAnalyticsMeasuresSerializesDimensionFilters(t *testing.T) {
 		Measures:  []string{"iap"},
 		Frequency: "day",
 		DimensionFilters: []AnalyticsDimensionFilter{
-			{"dimensionKey": "productPage", "optionKeys": []string{"page-1"}},
-			{"dimensionKey": "campaignId", "optionKeys": []string{"camp-1"}},
+			{"dimensionKey": "productPage", "optionKeys": []string{"page-1", "page-2"}},
+			{"dimensionKey": "campaignId", "optionKeys": []string{"camp,1=a"}},
 		},
 	})
 	if err != nil {
 		t.Fatalf("GetAnalyticsMeasures() error = %v", err)
 	}
-	rawFilters, ok := gotPayload["dimensionFilters"].([]any)
-	if !ok || len(rawFilters) != 2 {
-		t.Fatalf("dimensionFilters = %#v, want 2 entries", gotPayload["dimensionFilters"])
+	wantFilters := []any{
+		map[string]any{
+			"dimensionKey": "productPage",
+			"optionKeys":   []any{"page-1", "page-2"},
+		},
+		map[string]any{
+			"dimensionKey": "campaignId",
+			"optionKeys":   []any{"camp,1=a"},
+		},
 	}
-	first, _ := rawFilters[0].(map[string]any)
-	second, _ := rawFilters[1].(map[string]any)
-	if first["dimensionKey"] != "productPage" || second["dimensionKey"] != "campaignId" {
-		t.Fatalf("unexpected serialized dimensionFilters: %#v", rawFilters)
+	if !reflect.DeepEqual(gotPayload["dimensionFilters"], wantFilters) {
+		t.Fatalf("dimensionFilters = %#v, want %#v", gotPayload["dimensionFilters"], wantFilters)
 	}
 }
 

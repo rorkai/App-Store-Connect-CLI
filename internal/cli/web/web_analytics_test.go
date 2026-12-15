@@ -513,7 +513,7 @@ func TestWebAnalyticsMetricsCommandRejectsMalformedFilterBeforeSession(t *testin
 		return nil, "", nil
 	}
 
-	for _, raw := range []string{"productPage", "=page-1", "productPage=", "   =   "} {
+	for _, raw := range []string{"productPage", "=page-1", "productPage=", "   =   ", "--provider-id=123", "-x=1"} {
 		t.Run(raw, func(t *testing.T) {
 			d, depsStdout, depsStderr := newWebTestDeps()
 			cmd := newWebAnalyticsMetricsCommand(d)

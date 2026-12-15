@@ -463,7 +463,7 @@ func parseAnalyticsDimensionFilters(d *shared.Deps, rawFilters []string) ([]webc
 		key, value, ok := strings.Cut(raw, "=")
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
-		if !ok || key == "" || value == "" {
+		if !ok || key == "" || value == "" || strings.HasPrefix(key, "-") {
 			return nil, d.UsageError("--filter must be in key=value format (for example productPage=<id>)")
 		}
 		entry, exists := byKey[key]
@@ -499,7 +499,13 @@ func formatAnalyticsDimensionFilters(filters []webcore.AnalyticsDimensionFilter)
 		if key == "" || len(values) == 0 {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s=%s", key, strings.Join(values, ",")))
+		for _, value := range values {
+			formatted := value
+			if strings.ContainsAny(value, ",\" \t") {
+				formatted = strconv.Quote(value)
+			}
+			parts = append(parts, fmt.Sprintf("%s=%s", key, formatted))
+		}
 	}
 	return strings.Join(parts, ", ")
 }
