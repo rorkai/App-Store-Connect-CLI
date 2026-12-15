@@ -64,6 +64,10 @@ type BatchWriteError struct {
 	cause   error
 }
 
+func NewBatchWriteError(summary string, cause error) error {
+	return &BatchWriteError{summary: summary, cause: cause}
+}
+
 func (e *BatchWriteError) Error() string { return e.summary }
 func (e *BatchWriteError) Unwrap() error { return e.cause }
 

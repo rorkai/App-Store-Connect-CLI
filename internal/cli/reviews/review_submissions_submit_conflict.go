@@ -57,6 +57,11 @@ func withSubmissionNeedsVersionHint(ctx context.Context, client *asc.Client, sub
 		return submitErr
 	}
 	if !strings.Contains(apiErr.Detail, reviewSubmissionNeedsVersionText) {
+		if hinted := withComplianceRequirementHint(submitErr); hinted != nil {
+			if _, ok := errors.AsType[*shared.HintedError](hinted); ok {
+				return hinted
+			}
+		}
 		return withSubmissionStateConflictHint(submission, submissionID, submitErr)
 	}
 	if submission == nil || submission.Data.Relationships == nil || submission.Data.Relationships.App == nil {

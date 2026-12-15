@@ -216,7 +216,7 @@ Examples:
 					pluralizeEqualizeTerritories(result.Summary.Unresolved),
 				)
 				if planErr != nil {
-					return shared.NewReportedError(shared.NewErrorWithCause(summaryErr, planErr))
+					return shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
 				}
 				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
 			}
@@ -382,7 +382,7 @@ func verifySubscriptionPriceDeriveRows(
 		if preexistingFailed > 0 {
 			err := fmt.Errorf("%d territory update(s) failed before verification", preexistingFailed)
 			if applyCause != nil {
-				return verification, shared.NewErrorWithCause(err, applyCause)
+				return verification, shared.NewBatchWriteError(err.Error(), applyCause)
 			}
 			return verification, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticStateNotReady, "")
 		}

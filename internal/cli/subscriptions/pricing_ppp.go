@@ -265,7 +265,7 @@ Examples:
 					pluralizeEqualizeTerritories(result.Summary.Unresolved),
 				)
 				if planErr != nil {
-					return shared.NewReportedError(shared.NewErrorWithCause(summaryErr, planErr))
+					return shared.NewReportedError(shared.NewBatchWriteError(summaryErr.Error(), planErr))
 				}
 				return shared.NewReportedError(shared.WithDiagnostic(shared.NewValidationError(summaryErr), shared.DiagnosticInvalidInput, "--round"))
 			}

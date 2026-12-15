@@ -495,11 +495,11 @@ func executeEndpointWithRetry(ctx context.Context, client *appleads.Client, spec
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return result, fmt.Errorf("%w (retry interrupted: %v)", err, ctx.Err())
+				return result, fmt.Errorf("%w (retry interrupted: %w)", err, ctx.Err())
 			case <-timer.C:
 			}
 		} else if ctx.Err() != nil {
-			return result, fmt.Errorf("%w (retry interrupted: %v)", err, ctx.Err())
+			return result, fmt.Errorf("%w (retry interrupted: %w)", err, ctx.Err())
 		}
 		result, err = client.Do(ctx, spec, pathParams, query, body)
 		if err == nil || !isConcurrentUpdateConflict(err) {
@@ -1191,7 +1191,15 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 			return fmt.Errorf("filter %q requires a non-empty operator", field)
 		}
 		var values []string
-		if err := json.Unmarshal(filter.Value, &values); err != nil || len(values) == 0 {
+		if err := json.Unmarshal(filter.Value, &values); err != nil {
+			var scalar string
+			if operator == "EQUALS" && json.Unmarshal(filter.Value, &scalar) == nil && strings.TrimSpace(scalar) != "" {
+				values = []string{scalar}
+			} else {
+				return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings (for example [\"...\"])", field)
+			}
+		}
+		if len(values) == 0 {
 			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings (for example [\"...\"])", field)
 		}
 		for _, v := range values {
@@ -1253,33 +1261,38 @@ func validateAppsReportingRequest(body json.RawMessage) error {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return fmt.Errorf("invalid AppsReportingRequest body: %w", err)
 	}
-	if payload.TimeRange == nil {
-		return fmt.Errorf("timeRange is required with start and end dates in YYYY-MM-DD format")
-	}
-	startStr := strings.TrimSpace(payload.TimeRange.Start)
-	endStr := strings.TrimSpace(payload.TimeRange.End)
-	if startStr == "" || endStr == "" {
-		return fmt.Errorf("timeRange.start and timeRange.end are required in YYYY-MM-DD format")
-	}
-	startDate, err := time.Parse("2006-01-02", startStr)
-	if err != nil {
-		return fmt.Errorf("timeRange.start must be a valid YYYY-MM-DD date")
-	}
-	endDate, err := time.Parse("2006-01-02", endStr)
-	if err != nil {
-		return fmt.Errorf("timeRange.end must be a valid YYYY-MM-DD date")
-	}
-	if startDate.After(endDate) {
-		return fmt.Errorf("timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
-	}
-	if tz := strings.TrimSpace(payload.TimeRange.TimeZone); tz != "" && tz != "ORTZ" && tz != "UTC" {
-		return fmt.Errorf("timeRange.timeZone must be ORTZ or UTC")
-	}
-	if g := strings.TrimSpace(payload.TimeRange.Granularity); g != "" {
-		switch g {
-		case "HOURLY", "DAILY", "WEEKLY", "MONTHLY":
-		default:
-			return fmt.Errorf("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
+	if payload.TimeRange != nil {
+		startStr := strings.TrimSpace(payload.TimeRange.Start)
+		endStr := strings.TrimSpace(payload.TimeRange.End)
+		var (
+			startDate time.Time
+			endDate   time.Time
+			err       error
+		)
+		if startStr != "" {
+			startDate, err = time.Parse("2006-01-02", startStr)
+			if err != nil {
+				return fmt.Errorf("timeRange.start must be a valid YYYY-MM-DD date")
+			}
+		}
+		if endStr != "" {
+			endDate, err = time.Parse("2006-01-02", endStr)
+			if err != nil {
+				return fmt.Errorf("timeRange.end must be a valid YYYY-MM-DD date")
+			}
+		}
+		if startStr != "" && endStr != "" && startDate.After(endDate) {
+			return fmt.Errorf("timeRange.start (%s) must not be after timeRange.end (%s)", startStr, endStr)
+		}
+		if tz := strings.TrimSpace(payload.TimeRange.TimeZone); tz != "" && tz != "ORTZ" && tz != "UTC" {
+			return fmt.Errorf("timeRange.timeZone must be ORTZ or UTC")
+		}
+		if g := strings.TrimSpace(payload.TimeRange.Granularity); g != "" {
+			switch g {
+			case "HOURLY", "DAILY", "WEEKLY", "MONTHLY":
+			default:
+				return fmt.Errorf("timeRange.granularity must be one of: HOURLY, DAILY, WEEKLY, MONTHLY")
+			}
 		}
 	}
 	if payload.Options != nil && len(payload.GroupBy) > 0 && slices.Contains(payload.Options.IncludeRows, "EMPTY_METRICS") {

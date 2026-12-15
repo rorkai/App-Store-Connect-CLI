@@ -160,3 +160,38 @@ func TestWithSubmissionNeedsVersionHintReportsLockedAndUnresolvedStates(t *testi
 		})
 	}
 }
+
+func TestWithSubmissionNeedsVersionHintPrefersComplianceHintOverStateHint(t *testing.T) {
+	complianceErr := &asc.APIError{
+		StatusCode: http.StatusConflict,
+		Code:       "ENTITY_ERROR.ATTRIBUTE.INVALID",
+		Title:      "Conflict",
+		Detail:     "The request cannot be fulfilled because of the state of another entity.",
+		AssociatedErrors: map[string][]asc.APIAssociatedError{
+			"/v1/appStoreVersions/ver-1": {
+				{
+					Code:   "STATE_ERROR.ENTITY_STATE_INVALID",
+					Detail: "You must provide compliance requirement information before submitting.",
+				},
+			},
+		},
+	}
+	submission := &asc.ReviewSubmissionResponse{
+		Data: asc.ReviewSubmissionResource{
+			ID: "sub-1",
+			Attributes: asc.ReviewSubmissionAttributes{
+				SubmissionState: asc.ReviewSubmissionStateUnresolvedIssues,
+				Platform:        asc.PlatformIOS,
+			},
+		},
+	}
+
+	got := withSubmissionNeedsVersionHint(context.Background(), nil, submission, "sub-1", complianceErr)
+	hinted, ok := errors.AsType[*shared.HintedError](got)
+	if !ok {
+		t.Fatalf("expected HintedError, got %T: %v", got, got)
+	}
+	if !strings.Contains(hinted.Hint, "compliance") {
+		t.Fatalf("expected compliance hint to take precedence over UNRESOLVED_ISSUES hint, got: %q", hinted.Hint)
+	}
+}

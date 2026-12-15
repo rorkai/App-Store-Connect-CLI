@@ -1492,9 +1492,9 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "requires filters",
 		},
 		{
-			name:    "category scalar value rejected",
+			name:    "category scalar value on IN rejected",
 			path:    []string{"suggestions", "categories", "find"},
-			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"}]}`,
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"IN","value":"music"}]}`,
 			wantErr: "non-empty JSON array of strings",
 		},
 		{
@@ -1551,10 +1551,14 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "missing timeRange",
-			path:    []string{"reports", "apps", "campaigns"},
-			body:    `{"fields":["impressions"]}`,
-			wantErr: "timeRange is required",
+			name: "missing timeRange is optional",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"fields":["impressions"],"groupBy":["countryOrRegion"]}`,
+		},
+		{
+			name: "partial timeRange with only start is allowed",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-08-01"},"fields":["impressions"]}`,
 		},
 		{
 			name:    "invalid start date",
@@ -1808,6 +1812,9 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := executeEndpoint(ctx, d, spec, flags)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected wrapped context.Canceled on cancel during backoff, got: %v", err)
+		}
 		if !isConcurrentUpdateConflict(err) {
 			t.Fatalf("expected preserved 409 CONCURRENT_UPDATE error on cancel, got: %v", err)
 		}
@@ -1815,4 +1822,15 @@ func TestExecuteEndpointRetriesKeywordConcurrentUpdate(t *testing.T) {
 			t.Fatalf("expected create-bulk JSON recovery hint on canceled 409, got: %q", hint)
 		}
 	})
+}
+
+func TestPlatformSuggestionQueryAllowsScalarEquals(t *testing.T) {
+	spec, ok := appleads.PlatformEndpointByCommandPath("suggestions", "phrases", "find")
+	if !ok {
+		t.Fatal("missing suggestions phrases find endpoint")
+	}
+	body := `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"phrase","operator":"LIKE","value":["photo"]}]}`
+	if err := validateEndpointBody(spec, json.RawMessage(body), false); err != nil {
+		t.Fatalf("validateEndpointBody() rejected scalar EQUALS value: %v", err)
+	}
 }
