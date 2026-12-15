@@ -861,7 +861,12 @@ func (c *Client) waitForRateLimitCooldown(ctx context.Context) error {
 			if !waited {
 				return nil
 			}
-			return waitRateLimitCooldownStagger(ctx, maxObservedWait)
+			if err := waitRateLimitCooldownStagger(ctx, maxObservedWait); err != nil {
+				return err
+			}
+			waited = false
+			maxObservedWait = 0
+			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return err

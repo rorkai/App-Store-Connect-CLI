@@ -191,6 +191,8 @@ type screenshotFileCheckOutcome struct {
 	digest     screenshotPixelDigest
 }
 
+const maxConcurrentScreenshotDecodes = 4
+
 // checkScreenshotFiles runs every local screenshot check on paths in upload
 // order and records the outcome in result. Uploads run it too, so validate
 // and upload accept and reject the same files.
@@ -201,7 +203,7 @@ func checkScreenshotFiles(result *screenshotValidateResult, paths []string, apiD
 	}
 
 	outcomes := make([]screenshotFileCheckOutcome, len(paths))
-	workers := min(len(paths), max(1, runtime.GOMAXPROCS(0)))
+	workers := min(len(paths), max(1, min(runtime.GOMAXPROCS(0), maxConcurrentScreenshotDecodes)))
 	if workers == 1 {
 		for index, filePath := range paths {
 			outcomes[index] = checkSingleScreenshotFile(index, filePath, apiDisplayType)

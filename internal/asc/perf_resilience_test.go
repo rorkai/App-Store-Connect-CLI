@@ -222,30 +222,62 @@ func TestWaitRateLimitCooldownStaggerDeadlineAndCancel(t *testing.T) {
 	}
 }
 
-func TestHTTPTransportBufferSizes(t *testing.T) {
-	httpClient := newDefaultHTTPClient(DefaultTimeout)
-	defaultTransport, ok := httpClient.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("expected *http.Transport, got %T", httpClient.Transport)
-	}
-	if defaultTransport.ReadBufferSize < defaultHTTPReadBufferSize || defaultTransport.WriteBufferSize < defaultHTTPWriteBufferSize {
-		t.Fatalf("default transport buffers = (%d, %d), want >= (%d, %d)",
-			defaultTransport.ReadBufferSize, defaultTransport.WriteBufferSize,
-			defaultHTTPReadBufferSize, defaultHTTPWriteBufferSize)
-	}
+func TestTransportPreservesOperatorConfiguredBuffersWithoutMutatingDefault(t *testing.T) {
+	origDefault := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origDefault })
 
-	_, uploadTransport := newUploadTransport()
-	if uploadTransport == nil {
-		t.Fatal("expected non-nil owned upload *http.Transport")
-	}
-	if uploadTransport.MaxIdleConnsPerHost < uploadMaxIdleConnsPerHost {
-		t.Fatalf("upload MaxIdleConnsPerHost = %d, want >= %d", uploadTransport.MaxIdleConnsPerHost, uploadMaxIdleConnsPerHost)
-	}
-	if uploadTransport.ReadBufferSize < uploadReadBufferSize || uploadTransport.WriteBufferSize < uploadWriteBufferSize {
-		t.Fatalf("upload transport buffers = (%d, %d), want >= (%d, %d)",
-			uploadTransport.ReadBufferSize, uploadTransport.WriteBufferSize,
-			uploadReadBufferSize, uploadWriteBufferSize)
-	}
+	t.Run("preserves larger operator-configured buffers", func(t *testing.T) {
+		custom := &http.Transport{
+			ReadBufferSize:  128 * 1024,
+			WriteBufferSize: 128 * 1024,
+		}
+		http.DefaultTransport = custom
+
+		httpClient := newDefaultHTTPClient(DefaultTimeout)
+		defaultTransport, ok := httpClient.Transport.(*http.Transport)
+		if !ok {
+			t.Fatalf("expected *http.Transport, got %T", httpClient.Transport)
+		}
+		if defaultTransport.ReadBufferSize != 128*1024 || defaultTransport.WriteBufferSize != 128*1024 {
+			t.Fatalf("default transport buffers = (%d, %d), want preserved (131072, 131072)",
+				defaultTransport.ReadBufferSize, defaultTransport.WriteBufferSize)
+		}
+
+		_, uploadTransport := newUploadTransport()
+		if uploadTransport == nil {
+			t.Fatal("expected non-nil owned upload *http.Transport")
+		}
+		if uploadTransport.ReadBufferSize != 128*1024 || uploadTransport.WriteBufferSize != 128*1024 {
+			t.Fatalf("upload transport buffers = (%d, %d), want preserved (131072, 131072)",
+				uploadTransport.ReadBufferSize, uploadTransport.WriteBufferSize)
+		}
+	})
+
+	t.Run("raises small buffers on clones without mutating original transport", func(t *testing.T) {
+		custom := &http.Transport{
+			ReadBufferSize:  4 * 1024,
+			WriteBufferSize: 4 * 1024,
+		}
+		http.DefaultTransport = custom
+
+		httpClient := newDefaultHTTPClient(DefaultTimeout)
+		defaultTransport := httpClient.Transport.(*http.Transport)
+		if defaultTransport.ReadBufferSize < 32*1024 || defaultTransport.WriteBufferSize < 32*1024 {
+			t.Fatalf("default transport buffers = (%d, %d), want >= 32 KiB",
+				defaultTransport.ReadBufferSize, defaultTransport.WriteBufferSize)
+		}
+
+		_, uploadTransport := newUploadTransport()
+		if uploadTransport.ReadBufferSize < 64*1024 || uploadTransport.WriteBufferSize < 64*1024 {
+			t.Fatalf("upload transport buffers = (%d, %d), want >= 64 KiB",
+				uploadTransport.ReadBufferSize, uploadTransport.WriteBufferSize)
+		}
+
+		if custom.ReadBufferSize != 4*1024 || custom.WriteBufferSize != 4*1024 {
+			t.Fatalf("original transport was mutated to (%d, %d), want (4096, 4096)",
+				custom.ReadBufferSize, custom.WriteBufferSize)
+		}
+	})
 }
 
 func TestVerifySourceFileChecksumsSinglePassErrorsAndSuccess(t *testing.T) {

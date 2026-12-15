@@ -381,7 +381,9 @@ Examples:
 
 				appInfo := strings.TrimSpace(*appInfoID)
 				nextURLValue := nextValue
-				if nextValue == "" && !*paginate && *limit == 0 && appInfo == "" && len(appInfoFieldValues) == 0 && len(locales) == 0 {
+				outputFormat := strings.ToLower(strings.TrimSpace(*output.Output))
+				nonJSONOutput := outputFormat != "" && outputFormat != "json"
+				if nonJSONOutput && nextValue == "" && !*paginate && *limit == 0 && appInfo == "" && len(appInfoFieldValues) == 0 && len(locales) == 0 {
 					resolvedInfoID, includedResp, err := fetchAppInfoWithIncludedLocalizations(requestCtx, d, client, resolvedAppID)
 					if err != nil {
 						return withAppInfoIDNotFoundRecovery(fmt.Errorf("localizations list: %w", err), *appInfoID)

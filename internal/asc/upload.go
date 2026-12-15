@@ -530,9 +530,13 @@ func newChecksumHasher(algorithm ChecksumAlgorithm) (hash.Hash, error) {
 	}
 }
 
+type checksumReaderOnly struct {
+	io.Reader
+}
+
 func copyWithChecksumBuffer(dst io.Writer, src io.Reader) error {
 	bufPtr := checksumBufferPool.Get().(*[]byte)
 	defer checksumBufferPool.Put(bufPtr)
-	_, err := io.CopyBuffer(dst, src, *bufPtr)
+	_, err := io.CopyBuffer(dst, checksumReaderOnly{Reader: src}, *bufPtr)
 	return err
 }

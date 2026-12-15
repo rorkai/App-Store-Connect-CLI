@@ -357,6 +357,9 @@ func deleteExistingScreenshots(ctx context.Context, client *asc.Client, screensh
 	if canceledErr != nil {
 		return deleted, canceledErr
 	}
+	if len(deleted) < len(screenshots) && ctx.Err() != nil {
+		return deleted, ctx.Err()
+	}
 	return deleted, nil
 }
 
