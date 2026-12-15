@@ -589,7 +589,11 @@ func isTransientTransportError(err error) bool {
 		return true
 	}
 
-	return isTransientHTTPTransportMessage(err.Error())
+	transportErr := err
+	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Err != nil {
+		transportErr = urlErr.Err
+	}
+	return isTransientHTTPTransportMessage(transportErr.Error())
 }
 
 func isTransientHTTPTransportMessage(msg string) bool {
@@ -599,7 +603,6 @@ func isTransientHTTPTransportMessage(msg string) bool {
 	if strings.Contains(msg, "http: server closed idle connection") ||
 		strings.Contains(msg, "http2: server sent GOAWAY") ||
 		strings.Contains(msg, "http2: client connection lost") ||
-		strings.Contains(msg, "http2: response body closed") ||
 		strings.Contains(msg, "http2: transport received Server's graceful shutdown GOAWAY") {
 		return true
 	}

@@ -1,11 +1,13 @@
 package ads
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -518,11 +520,9 @@ func executeEndpointWithRetry(ctx context.Context, client *appleads.Client, spec
 func supportsConcurrentUpdateRetry(spec appleads.EndpointSpec) bool {
 	switch spec.Name {
 	case "platform-create-keyword",
-		"platform-bulk-create-keywords",
 		"platform-update-keyword",
 		"platform-bulk-update-keywords",
 		"platform-create-negative-keyword",
-		"platform-bulk-create-negative-keywords",
 		"platform-update-negative-keyword",
 		"platform-bulk-update-negative-keywords":
 		return true
@@ -1196,32 +1196,48 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 		if operator == "" {
 			return fmt.Errorf("filter %q requires a non-empty operator", field)
 		}
-		var values []string
-		if err := json.Unmarshal(filter.Value, &values); err != nil {
-			var scalar string
-			if operator == "EQUALS" && json.Unmarshal(filter.Value, &scalar) == nil && strings.TrimSpace(scalar) != "" {
-				values = []string{scalar}
+		var rawValues []json.RawMessage
+		if err := json.Unmarshal(filter.Value, &rawValues); err != nil {
+			trimmedVal := bytes.TrimSpace(filter.Value)
+			if operator == "EQUALS" && len(trimmedVal) > 0 && trimmedVal[0] != '[' && trimmedVal[0] != '{' {
+				rawValues = []json.RawMessage{trimmedVal}
 			} else {
-				return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings (for example [\"...\"])", field)
+				return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 			}
 		}
-		if len(values) == 0 {
-			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings (for example [\"...\"])", field)
+		if len(rawValues) == 0 {
+			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 		}
-		for _, v := range values {
-			if strings.TrimSpace(v) == "" {
-				return fmt.Errorf("filter %q value array must not contain empty strings", field)
+		stringValues := make([]string, 0, len(rawValues))
+		for _, raw := range rawValues {
+			var strVal string
+			if err := json.Unmarshal(raw, &strVal); err == nil {
+				if strings.TrimSpace(strVal) == "" {
+					return fmt.Errorf("filter %q value array must not contain empty strings", field)
+				}
+				stringValues = append(stringValues, strVal)
+				continue
 			}
+			var numVal json.Number
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.UseNumber()
+			if err := dec.Decode(&numVal); err == nil && strings.TrimSpace(numVal.String()) != "" {
+				var extra any
+				if dec.Decode(&extra) == io.EOF {
+					continue
+				}
+			}
+			return fmt.Errorf("filter %q requires value to be a non-empty JSON array of strings or numbers", field)
 		}
 		switch field {
 		case "queryType":
 			if operator != "EQUALS" {
 				return fmt.Errorf("queryType filter must use operator EQUALS")
 			}
-			if len(values) != 1 || (values[0] != "SEARCH" && values[0] != "SUGGESTION") {
+			if len(rawValues) != 1 || len(stringValues) != 1 || (stringValues[0] != "SEARCH" && stringValues[0] != "SUGGESTION") {
 				return fmt.Errorf("queryType filter value must be [\"SEARCH\"] or [\"SUGGESTION\"]")
 			}
-			queryType = values[0]
+			queryType = stringValues[0]
 		case searchField:
 			hasSearchFilter = true
 			searchFilterOp = operator

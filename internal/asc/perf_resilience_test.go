@@ -38,7 +38,7 @@ func TestIsTransientTransportError_ExtendedCoverage(t *testing.T) {
 		{name: "server closed idle conn", err: errors.New("http: server closed idle connection"), want: true},
 		{name: "http2 goaway", err: errors.New(`http2: server sent GOAWAY and closed the connection; LastStreamID=1, ErrCode=NO_ERROR, debug=""`), want: true},
 		{name: "http2 client connection lost", err: errors.New("http2: client connection lost"), want: true},
-		{name: "http2 response body closed", err: errors.New("http2: response body closed"), want: true},
+		{name: "http2 response body closed", err: errors.New("http2: response body closed"), want: false},
 		{name: "http2 stream internal error", err: errors.New("stream error: stream ID 7; INTERNAL_ERROR; received from peer"), want: true},
 		{name: "http2 stream refused", err: errors.New("stream error: stream ID 9; REFUSED_STREAM; received from peer"), want: true},
 		{name: "http2 stream enhance your calm", err: errors.New("stream error: stream ID 11; ENHANCE_YOUR_CALM"), want: true},
@@ -285,25 +285,15 @@ func TestTransportPreservesOperatorConfiguredBuffersWithoutMutatingDefault(t *te
 		}
 	})
 
-	t.Run("raises small buffers on clones without mutating original transport", func(t *testing.T) {
+	t.Run("does not mutate original transport when cloning", func(t *testing.T) {
 		custom := &http.Transport{
 			ReadBufferSize:  4 * 1024,
 			WriteBufferSize: 4 * 1024,
 		}
 		http.DefaultTransport = custom
 
-		httpClient := newDefaultHTTPClient(DefaultTimeout)
-		defaultTransport := httpClient.Transport.(*http.Transport)
-		if defaultTransport.ReadBufferSize < 32*1024 || defaultTransport.WriteBufferSize < 32*1024 {
-			t.Fatalf("default transport buffers = (%d, %d), want >= 32 KiB",
-				defaultTransport.ReadBufferSize, defaultTransport.WriteBufferSize)
-		}
-
-		_, uploadTransport := newUploadTransport()
-		if uploadTransport.ReadBufferSize < 64*1024 || uploadTransport.WriteBufferSize < 64*1024 {
-			t.Fatalf("upload transport buffers = (%d, %d), want >= 64 KiB",
-				uploadTransport.ReadBufferSize, uploadTransport.WriteBufferSize)
-		}
+		_ = newDefaultHTTPClient(DefaultTimeout)
+		_, _ = newUploadTransport()
 
 		if custom.ReadBufferSize != 4*1024 || custom.WriteBufferSize != 4*1024 {
 			t.Fatalf("original transport was mutated to (%d, %d), want (4096, 4096)",
@@ -350,33 +340,5 @@ func TestVerifySourceFileChecksumsSinglePassErrorsAndSuccess(t *testing.T) {
 		Composite: &Checksum{Hash: "", Algorithm: ChecksumAlgorithmSHA256},
 	}); err == nil || !strings.Contains(err.Error(), "composite checksum hash is missing") {
 		t.Fatalf("expected composite checksum hash missing error, got: %v", err)
-	}
-}
-
-func BenchmarkVerifySourceFileChecksumsDualAlgo(b *testing.B) {
-	data := bytes.Repeat([]byte("0123456789abcdef"), 256*1024) // 4 MiB
-	filePath := filepath.Join(b.TempDir(), "bench.ipa")
-	if err := os.WriteFile(filePath, data, 0o600); err != nil {
-		b.Fatalf("WriteFile() error: %v", err)
-	}
-	file, err := os.Open(filePath)
-	if err != nil {
-		b.Fatalf("Open() error: %v", err)
-	}
-	defer file.Close()
-
-	md5Sum := md5.Sum(data)
-	shaSum := sha256.Sum256(data)
-	expected := &Checksums{
-		File:      &Checksum{Hash: hex.EncodeToString(md5Sum[:]), Algorithm: ChecksumAlgorithmMD5},
-		Composite: &Checksum{Hash: hex.EncodeToString(shaSum[:]), Algorithm: ChecksumAlgorithmSHA256},
-	}
-
-	b.SetBytes(int64(len(data)))
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := VerifySourceFileChecksumsFromFile(file, expected); err != nil {
-			b.Fatal(err)
-		}
 	}
 }

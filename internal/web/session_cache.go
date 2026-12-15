@@ -70,6 +70,7 @@ type backendSelection struct {
 	backend          sessionBackend
 	fallbackFile     bool
 	fallbackKeychain bool
+	defaultMode      bool
 }
 
 type persistedSession struct {
@@ -197,7 +198,7 @@ func resolveWriteSelection() backendSelection {
 	if _, err := openSessionKeyring(); isKeyringUnavailable(err) {
 		return backendSelection{backend: sessionBackendFile}
 	}
-	return backendSelection{backend: sessionBackendKeychain, fallbackFile: true}
+	return backendSelection{backend: sessionBackendKeychain, fallbackFile: true, defaultMode: true}
 }
 
 func webSessionCacheDir() (string, error) {

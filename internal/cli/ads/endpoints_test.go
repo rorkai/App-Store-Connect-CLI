@@ -1875,8 +1875,42 @@ func TestPlatformSuggestionQueryAllowsScalarEquals(t *testing.T) {
 	if !ok {
 		t.Fatal("missing suggestions phrases find endpoint")
 	}
-	body := `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"phrase","operator":"LIKE","value":["photo"]}]}`
-	if err := validateEndpointBody(spec, json.RawMessage(body), false); err != nil {
-		t.Fatalf("validateEndpointBody() rejected scalar EQUALS value: %v", err)
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "scalar string EQUALS",
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SEARCH"},{"field":"phrase","operator":"LIKE","value":["photo"]}]}`,
+		},
+		{
+			name: "numeric array promotedObjectId",
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":[123456]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+		},
+		{
+			name: "scalar numeric promotedObjectId",
+			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":"SUGGESTION"},{"field":"promotedObjectId","operator":"EQUALS","value":123456},{"field":"promotedObjectType","operator":"EQUALS","value":"APPSTORE_APP"}]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := validateEndpointBody(spec, json.RawMessage(tc.body), false); err != nil {
+				t.Fatalf("validateEndpointBody() rejected valid query: %v", err)
+			}
+		})
+	}
+}
+
+func TestSupportsConcurrentUpdateRetryExcludesBulkCreate(t *testing.T) {
+	for _, path := range [][]string{
+		{"targeting-keywords", "create-bulk"},
+		{"negative-keywords", "create-bulk"},
+	} {
+		spec, ok := appleads.PlatformEndpointByCommandPath(path...)
+		if !ok {
+			t.Fatalf("missing endpoint %v", path)
+		}
+		if supportsConcurrentUpdateRetry(spec) {
+			t.Fatalf("supportsConcurrentUpdateRetry(%q) = true, want false for non-idempotent bulk create", spec.Name)
+		}
 	}
 }

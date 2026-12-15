@@ -2,9 +2,21 @@ package web
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
+
+func shouldFallbackDefaultKeychainWrite(wrappedErr error) bool {
+	if wrappedErr == nil {
+		return false
+	}
+	if errors.Is(wrappedErr, auth.ErrKeychainInteractionNotAllowed) || errors.Is(wrappedErr, auth.ErrKeychainAccessDenied) {
+		return true
+	}
+	msg := wrappedErr.Error()
+	return strings.Contains(msg, "(-25291)") || strings.Contains(msg, "(-25294)") || strings.Contains(msg, "(-34018)")
+}
 
 func persistSessionBySelectionLocked(selection backendSelection, key string, sess persistedSession, mergeKeychain func(stored persistedSession) persistedSession) error {
 	switch selection.backend {
@@ -15,14 +27,15 @@ func persistSessionBySelectionLocked(selection backendSelection, key string, ses
 			return writeSessionToKeychainUnlocked(key, sess, keychainSessionWrite{merge: mergeKeychain})
 		})
 		if err != nil {
-			if selection.fallbackFile && isKeyringUnavailable(err) {
+			wrapped := auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+			if selection.fallbackFile && (isKeyringUnavailable(err) || (selection.defaultMode && shouldFallbackDefaultKeychainWrite(wrapped))) {
 				return writeSessionToFile(key, sess)
 			}
-			return auth.WrapKeychainAccessError(err, "asc web auth login", "ASC_BYPASS_KEYCHAIN")
+			return wrapped
 		}
 		if selection.fallbackFile {
-			// The keychain holds the session now, so no copy stays on disk.
-			return deleteMirroredSessionFromFile(key)
+			// The keychain holds the session now, so no copy or stale file last pointer stays on disk.
+			return joinDeleteErrors(deleteMirroredSessionFromFile(key), clearLastKeyInFile())
 		}
 		return nil
 	case sessionBackendFile:
