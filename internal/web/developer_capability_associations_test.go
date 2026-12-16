@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -100,12 +101,10 @@ func TestDeveloperCapabilityAssociationsRespectRelationshipShape(t *testing.T) {
 		t.Fatalf("null relationship shape error = %v", err)
 	}
 	current.Relationships["futureParentBundleId"] = json.RawMessage(`{"data":{"type":"wrong","id":"old-parent"}}`)
-	definitions, err := developerCapabilityAssociationDefinitions(metadata)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := validateDeveloperCapabilityAssociationValues(definitions, current); err == nil || !strings.Contains(err.Error(), `expected resource type "bundleIds"`) {
-		t.Fatalf("wrong association type error = %v", err)
+	_, err = applyDeveloperCapabilityAssociations(metadata, current, nil)
+	var inputErr *DeveloperCapabilityInputError
+	if err == nil || !strings.Contains(err.Error(), `expected resource type "bundleIds"`) || errors.As(err, &inputErr) {
+		t.Fatalf("wrong existing association type error = %#v, want a non-input error", err)
 	}
 }
 
