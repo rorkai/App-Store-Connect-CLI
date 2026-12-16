@@ -621,24 +621,53 @@ func TestPublishTestflightExistingBuildNumberResolvesAndWaits(t *testing.T) {
 	)
 }
 
-func TestPublishTestflightExistingBuildNumberRejectsAnotherPlatform(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
-	reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
-		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`))
-	reg.Register(asctest.GET("/v1/builds/build-42/app"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
-	reg.Register(asctest.GET("/v1/builds/build-42/preReleaseVersion"),
-		asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-42","attributes":{"platform":"MAC_OS"}}}`))
+func TestPublishTestflightExistingBuildRejectsAnotherPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		selector     []string
+		lookup       func(*asctest.Registry)
+		wantRequests []string
+	}{
+		{
+			name:     "build number",
+			selector: []string{"--build-number", "42"},
+			lookup: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/builds", "filter[app]=123", "filter[preReleaseVersion.platform]=IOS", "filter[processingState]=PROCESSING,FAILED,INVALID,VALID", "filter[version]=42", "limit=200", "sort=-uploadedDate"),
+					asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}]}`))
+			},
+			wantRequests: []string{"GET /v1/apps/123/betaGroups", "GET /v1/builds", "GET /v1/builds/build-42/app", "GET /v1/builds/build-42/preReleaseVersion"},
+		},
+		{
+			name:     "build id",
+			selector: []string{"--build-id", "build-42"},
+			lookup: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/builds/build-42"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"builds","id":"build-42","attributes":{"version":"42","processingState":"VALID"}}}`))
+			},
+			wantRequests: []string{"GET /v1/apps/123/betaGroups", "GET /v1/builds/build-42/app", "GET /v1/builds/build-42", "GET /v1/builds/build-42/preReleaseVersion"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/123/betaGroups", "limit=200"),
+				asctest.JSON(http.StatusOK, `{"data":[{"type":"betaGroups","id":"group-1","attributes":{"name":"Internal","isInternalGroup":true}}]}`))
+			tc.lookup(reg)
+			reg.Register(asctest.GET("/v1/builds/build-42/app"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"123"}}`))
+			reg.Register(asctest.GET("/v1/builds/build-42/preReleaseVersion"),
+				asctest.JSON(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"pr-42","attributes":{"platform":"MAC_OS"}}}`))
 
-	stdout, _, err := runRootWithDeps(t, stubClient(t, reg), "publish", "testflight", "--app", "123", "--build-number", "42", "--platform", "IOS", "--group", "Internal", "--test-notes", "Fixture", "--locale", "en-US")
-	if err == nil || !strings.Contains(stdout, `"failureCode":"build_platform_unverified"`) {
-		t.Fatalf("expected platform refusal, got stdout=%s err=%v", stdout, err)
+			args := append([]string{"publish", "testflight", "--app", "123"}, tc.selector...)
+			args = append(args, "--platform", "IOS", "--group", "Internal", "--test-notes", "Fixture", "--locale", "en-US")
+			stdout, _, err := runRootWithDeps(t, stubClient(t, reg), args...)
+			if err == nil || !strings.Contains(stdout, `"failureCode":"build_platform_unverified"`) {
+				t.Fatalf("expected platform refusal, got stdout=%s err=%v", stdout, err)
+			}
+			assertBuildsRequestOrder(t, reg, tc.wantRequests...)
+		})
 	}
-	assertBuildsRequestOrder(t, reg, "GET /v1/apps/123/betaGroups", "GET /v1/builds", "GET /v1/builds/build-42/app", "GET /v1/builds/build-42/preReleaseVersion")
 }
 
 func TestPublishTestflightExistingBuildNumberNotifyUsesBuildBetaNotificationsEndpoint(t *testing.T) {

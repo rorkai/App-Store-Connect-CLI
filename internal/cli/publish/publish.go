@@ -403,6 +403,12 @@ Examples:
 				if err := validatePublishBuildIdentity(buildResp, buildIDValue); err != nil {
 					return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildIDValue, "build_identity", "build_identity_mismatch", fmt.Errorf("publish testflight: %w", err))
 				}
+				if setFlags["platform"] {
+					resolvedVersionValue, err = verifyPublishBuildPlatform(requestCtx, client, buildIDValue, platformValue)
+					if err != nil {
+						return writePublishPreflightFailure(d, *output.Output, *output.Pretty, buildIDValue, "build_identity", "build_platform_unverified", fmt.Errorf("publish testflight: %w", err))
+					}
+				}
 				resolvedBuildNumberValue = strings.TrimSpace(buildResp.Data.Attributes.Version)
 			} else {
 				buildResp, err = findPublishBuildByNumber(requestCtx, d, client, resolvedPublishAppID, versionValue, buildNumberValue, normalizedPlatform)
