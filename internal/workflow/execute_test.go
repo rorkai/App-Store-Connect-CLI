@@ -54,6 +54,66 @@ func TestRun_SimpleEcho(t *testing.T) {
 	}
 }
 
+func TestRun_StepEnvInterpolatesStepOutputs(t *testing.T) {
+	def := &Definition{
+		Workflows: map[string]Workflow{
+			"main": {
+				Steps: []Step{
+					{
+						Name:    "s1",
+						Run:     `printf '{"val":"hello #world"}'`,
+						Outputs: map[string]string{"VAL": "$.val"},
+					},
+					{
+						Name: "s2",
+						Env:  map[string]string{"OUT": "${steps.s1.VAL}"},
+						Run:  `printf '%s' "$OUT"`,
+					},
+				},
+			},
+		},
+	}
+	opts := runOpts("main")
+
+	result, err := Run(context.Background(), def, opts)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if result.Status != "ok" {
+		t.Fatalf("status = %q, want ok", result.Status)
+	}
+	if got := opts.Stdout.(*bytes.Buffer).String(); !strings.HasSuffix(got, "hello #world") {
+		t.Fatalf("stdout = %q, want suffix %q", got, "hello #world")
+	}
+}
+
+func TestRun_StepEnvMissingOutputFails(t *testing.T) {
+	def := &Definition{
+		Workflows: map[string]Workflow{
+			"main": {
+				Steps: []Step{
+					{
+						Name:    "s1",
+						Run:     `printf '{"val":"ok"}'`,
+						Outputs: map[string]string{"VAL": "$.val"},
+					},
+					{
+						Name: "s2",
+						Env:  map[string]string{"OUT": "${steps.s1.MISSING}"},
+						Run:  `printf '%s' "$OUT"`,
+					},
+				},
+			},
+		},
+	}
+	opts := runOpts("main")
+
+	_, err := Run(context.Background(), def, opts)
+	if !errors.Is(err, ErrStepOutputUnavailable) {
+		t.Fatalf("Run error = %v, want ErrStepOutputUnavailable", err)
+	}
+}
+
 func TestRun_DryRun(t *testing.T) {
 	def := newTestDefinition()
 	opts := runOpts("main")
