@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -148,5 +149,73 @@ func TestExportSnapshotPreservesAssetFailureChecks(t *testing.T) {
 				t.Fatalf("failed discovery touched output: %v", err)
 			}
 		})
+	}
+}
+
+func TestImportReusesFetchedVersionLocalizations(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX executable fixture")
+	}
+	for _, command := range []string{"metadata", "migrate"} {
+		for _, empty := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/empty=%t", command, empty), func(t *testing.T) {
+				setupAuth(t)
+				t.Chdir(t.TempDir())
+				t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+				root := t.TempDir()
+				previewDir := filepath.Join(root, "app_previews", "en-US", "iphone_65")
+				if err := os.MkdirAll(previewDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(previewDir, "preview.mp4"), "fixture-video")
+				installValidStoreAssetProbe(t)
+
+				localizationRequests := 0
+				var previewIDs []string
+				installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					switch req.URL.Path {
+					case "/v1/appStoreVersions/VERSION_ID":
+						return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`), nil
+					case "/v1/apps/123456789/appStoreVersions":
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"versionString":"1.0","platform":"IOS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`), nil
+					case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
+						localizationRequests++
+						if got := req.URL.Query().Get("limit"); got != "200" {
+							t.Errorf("limit query = %q, want 200", got)
+						}
+						if empty {
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
+						}
+						return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US"}}]}`), nil
+					default:
+						if strings.HasPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/") && strings.HasSuffix(req.URL.Path, "/appPreviewSets") {
+							previewIDs = append(previewIDs, strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/v1/appStoreVersionLocalizations/"), "/appPreviewSets"))
+							return cloudKitJSONResponse(200, `{"data":[]}`), nil
+						}
+						return nil, fmt.Errorf("unexpected request %s", req.URL.Path)
+					}
+				}))
+
+				args := []string{"metadata", "push", "--app", "123456789", "--version", "1.0", "--dir", root, "--include", "previews", "--dry-run", "--output", "json"}
+				if command == "migrate" {
+					args = []string{"migrate", "import", "--app", "123456789", "--version-id", "VERSION_ID", "--fastlane-dir", root, "--dry-run", "--check-remote", "--output", "json"}
+				}
+				var runErr error
+				captureOutput(t, func() { runErr = RootCommand("test").ParseAndRun(context.Background(), args) })
+				if runErr != nil {
+					t.Fatal(runErr)
+				}
+				if localizationRequests != 1 {
+					t.Errorf("localization requests = %d, want 1", localizationRequests)
+				}
+				var wantIDs []string
+				if !empty {
+					wantIDs = []string{"LOC_EN"}
+				}
+				if !reflect.DeepEqual(previewIDs, wantIDs) {
+					t.Errorf("preview localization IDs = %v, want %v", previewIDs, wantIDs)
+				}
+			})
+		}
 	}
 }

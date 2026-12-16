@@ -262,7 +262,7 @@ func clipLocalizations(ctx context.Context, d *shared.Deps, c *asc.Client, id st
 
 func versionLocalizations(ctx context.Context, d *shared.Deps, c *asc.Client, id string) ([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], error) {
 	return pages(ctx, d, func(ctx context.Context, next string) (*asc.AppStoreVersionLocalizationsResponse, error) {
-		return c.GetAppStoreVersionLocalizations(ctx, id, asc.NextURL[asc.AppStoreVersionLocalizationsOption](next))
+		return c.GetAppStoreVersionLocalizations(ctx, id, asc.Limit[asc.AppStoreVersionLocalizationsOption](200), asc.NextURL[asc.AppStoreVersionLocalizationsOption](next))
 	})
 }
 
