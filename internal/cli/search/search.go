@@ -226,6 +226,9 @@ Examples:
 				fmt.Fprintf(d.IO.ErrOut, "Error: %v\n", err)
 				return flag.ErrHelp
 			}
+			if err := shared.ValidateBoundOutputFlags(fs); err != nil {
+				return d.UsageError(err.Error())
+			}
 			if len(args) == 0 {
 				fmt.Fprintln(d.IO.ErrOut, "Error: search query is required")
 				return shared.MissingRequiredUsageError("")
