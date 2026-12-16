@@ -378,7 +378,7 @@ func TestFetchReviewSubmissions_PaginateDetectsRepeatedNextURL(t *testing.T) {
 
 	client := newTestHistoryClient(t, transport)
 	d, _, _ := newReviewTestDeps(nil)
-	_, _, err := fetchReviewSubmissions(
+	_, _, _, err := fetchReviewSubmissions(
 		context.Background(),
 		d,
 		client,
@@ -394,6 +394,70 @@ func TestFetchReviewSubmissions_PaginateDetectsRepeatedNextURL(t *testing.T) {
 	}
 	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
 		t.Fatalf("expected ErrRepeatedPaginationURL, got: %v", err)
+	}
+}
+
+func TestReviewHistoryCommand_SecondPageSubmissions(t *testing.T) {
+	tests := []struct {
+		name        string
+		args        []string
+		wantIDs     []string
+		wantWarning string
+	}{
+		{name: "version filter reads every page", args: []string{"--version", "1.0"}, wantIDs: []string{"sub-1"}},
+		{name: "unfiltered first page warns about more pages", wantIDs: []string{"sub-2"}, wantWarning: "Warning: more pages exist (use --paginate)\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newTestHistoryClient(t, reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if strings.HasPrefix(req.URL.Path, "/v1/reviewSubmissions/") {
+					return historyItemsResponse(submissionIDFromItemsPath(req.URL.Path)), nil
+				}
+				if req.URL.Path != "/v1/apps/app-1/reviewSubmissions" {
+					return testJSONResponse(404, `{"errors":[{"status":"404"}]}`), nil
+				}
+				if req.URL.Query().Get("cursor") == "2" {
+					return testJSONResponse(200, `{
+						"data": [{"type": "reviewSubmissions", "id": "sub-1",
+							"attributes": {"state": "COMPLETE", "platform": "IOS", "submittedDate": "2026-01-01T00:00:00Z"},
+							"relationships": {"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-1"}}}}],
+						"included": [{"type": "appStoreVersions", "id": "ver-1", "attributes": {"versionString": "1.0", "platform": "IOS"}}],
+						"links": {"self": "/v1/apps/app-1/reviewSubmissions?cursor=2"}
+					}`), nil
+				}
+				return testJSONResponse(200, `{
+					"data": [{"type": "reviewSubmissions", "id": "sub-2",
+						"attributes": {"state": "COMPLETE", "platform": "IOS", "submittedDate": "2026-12-01T00:00:00Z"},
+						"relationships": {"appStoreVersionForReview": {"data": {"type": "appStoreVersions", "id": "ver-2"}}}}],
+					"included": [{"type": "appStoreVersions", "id": "ver-2", "attributes": {"versionString": "2.0", "platform": "IOS"}}],
+					"links": {
+						"self": "/v1/apps/app-1/reviewSubmissions",
+						"next": "https://api.appstoreconnect.apple.com/v1/apps/app-1/reviewSubmissions?cursor=2"
+					}
+				}`), nil
+			}))
+			d, stdout, stderr := newReviewTestDeps(func() (*asc.Client, error) { return client, nil })
+
+			args := append([]string{"--app", "app-1", "--output", "json"}, tt.args...)
+			if err := newReviewHistoryCommand(d).ParseAndRun(context.Background(), args); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			var entries []SubmissionHistoryEntry
+			if err := json.Unmarshal(stdout.Bytes(), &entries); err != nil {
+				t.Fatalf("parse stdout %q: %v", stdout.String(), err)
+			}
+			gotIDs := make([]string, 0, len(entries))
+			for _, entry := range entries {
+				gotIDs = append(gotIDs, entry.SubmissionID)
+			}
+			if strings.Join(gotIDs, ",") != strings.Join(tt.wantIDs, ",") {
+				t.Fatalf("entries = %v, want %v", gotIDs, tt.wantIDs)
+			}
+			if stderr.String() != tt.wantWarning {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), tt.wantWarning)
+			}
+		})
 	}
 }
 
@@ -441,7 +505,7 @@ func TestFetchReviewSubmissions_PaginateAnnotatesIncludedParseErrorWithPage(t *t
 
 	client := newTestHistoryClient(t, transport)
 	d, _, _ := newReviewTestDeps(nil)
-	_, _, err := fetchReviewSubmissions(
+	_, _, _, err := fetchReviewSubmissions(
 		context.Background(),
 		d,
 		client,
