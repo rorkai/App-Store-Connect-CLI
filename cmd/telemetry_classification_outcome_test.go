@@ -49,6 +49,7 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 	tests := []struct {
 		name          string
 		args          []string
+		envAppID      string
 		handler       http.HandlerFunc
 		wantExit      int
 		wantOutcome   telemetry.OutcomeKind
@@ -131,12 +132,26 @@ func TestRunTelemetryClassificationNotFoundPaths(t *testing.T) {
 			wantParam:     "--app",
 			wantStderrSub: "Hint: No app with this ID is visible to this API key.",
 		},
+		{
+			name:     "testflight groups list unknown app from ASC_APP_ID",
+			args:     []string{"testflight", "groups", "list"},
+			envAppID: "999999999",
+			handler: func(w http.ResponseWriter, req *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'apps' with id '999999999'"}]}`)
+			},
+			wantExit:      ExitNotFound,
+			wantOutcome:   telemetry.OutcomeNotFound,
+			wantParam:     "",
+			wantStderrSub: "Check --app, ASC_APP_ID, or app_id in your asc config",
+		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			resetReportFlags(t)
-			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_APP_ID", test.envAppID)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 			server := httptest.NewServer(test.handler)
 			defer server.Close()
