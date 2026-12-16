@@ -9,9 +9,3 @@ func ResolveAppStoreVersionState(attrs asc.AppStoreVersionAttributes) string {
 	}
 	return attrs.AppStoreState
 }
-
-// IsLiveAppStoreVersionState reports whether a resolved version state means
-// the version is live on the App Store.
-func IsLiveAppStoreVersionState(state string) bool {
-	return asc.IsLiveAppStoreVersionState(state)
-}

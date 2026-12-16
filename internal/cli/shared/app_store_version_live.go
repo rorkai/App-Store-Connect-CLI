@@ -27,7 +27,7 @@ const (
 // deprecated appStoreState only when appVersionState is absent, matching
 // ResolveAppStoreVersionState and the status and review next actions.
 func IsLiveAppStoreVersion(attrs asc.AppStoreVersionAttributes) bool {
-	return IsLiveAppStoreVersionState(ResolveAppStoreVersionState(attrs))
+	return asc.IsLiveAppStoreVersionState(ResolveAppStoreVersionState(attrs))
 }
 
 // IsLiveOrPreorderAppStoreVersion reports whether a version is live or listed
