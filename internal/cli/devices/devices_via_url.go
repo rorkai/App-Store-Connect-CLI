@@ -50,6 +50,8 @@ type deviceURLServer struct {
 	timeout    func(context.Context) (context.Context, context.CancelFunc)
 	publicURL  string
 	seen       map[string]struct{}
+	inFlight   map[string]chan struct{}
+	slotWait   chan struct{}
 	devices    []asc.DeviceURLRegistration
 	mu         sync.Mutex
 	outputRows []deviceBatchRecord
@@ -152,7 +154,7 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	}
 	serverState.mu.Lock()
 	defer serverState.mu.Unlock()
-	serverState.stopped = true
+	serverState.stopLocked()
 	if !options.Confirm {
 		if err := writeDeviceRegistrationBatch(options.OutputFile, serverState.outputRows); err != nil {
 			return nil, err
@@ -350,69 +352,173 @@ func (server *deviceURLServer) acceptDevice(ctx context.Context, token, udid, pr
 		}
 	}
 	record = asc.DeviceURLRegistration{Name: name, UDID: udid, Platform: server.platform, Status: "collected"}
+
 	server.mu.Lock()
-	defer server.mu.Unlock()
-	if server.stopped || server.limitReached {
-		return record, errDeviceRegistrationSessionEnded
-	}
-	if err := server.claimCallbackToken(token, normalized); err != nil {
-		return record, err
-	}
+	locked := true
 	defer func() {
-		if err != nil {
-			if server.failures == nil {
-				server.failures = map[string]asc.DeviceURLRegistration{}
-			}
-			record.Status = "failed"
-			record.Error = err.Error()
-			server.failures[normalized] = record
-		} else {
-			delete(server.failures, normalized)
-			// The token is spent once its device is recorded; replays are refused.
-			delete(server.callbackTokens, token)
+		if locked {
+			server.mu.Unlock()
 		}
-		server.streamArrival(record)
 	}()
-	if err := ctx.Err(); err != nil {
-		return record, err
-	}
-	if _, ok := server.seen[normalized]; ok {
-		record.Status = "skipped"
-		return record, nil
-	}
-	if server.confirm {
-		if server.client == nil {
-			return record, fmt.Errorf("registration client unavailable")
+
+	for {
+		if server.stopped || server.limitReached {
+			return record, errDeviceRegistrationSessionEnded
 		}
-		requestCtx, cancel := server.timeout(ctx)
-		defer cancel()
-		existing, err := findExistingDeviceByNormalizedUDID(requestCtx, server.client, udid, server.platform)
-		if err != nil {
+		if err := server.claimCallbackToken(token, normalized); err != nil {
 			return record, err
 		}
-		if existing != nil {
+		if err := ctx.Err(); err != nil {
+			server.finishArrivalLocked(token, normalized, &record, err)
+			return record, err
+		}
+		if _, ok := server.seen[normalized]; ok {
 			record.Status = "skipped"
-			record.DeviceID = existing.Data.ID
-			server.seen[normalized] = struct{}{}
-			server.devices = append(server.devices, record)
+			server.finishArrivalLocked(token, normalized, &record, nil)
 			return record, nil
 		}
-		created, err := server.client.CreateDevice(requestCtx, asc.DeviceCreateAttributes{
-			Name:     name,
-			UDID:     udid,
-			Platform: asc.DevicePlatform(server.platform),
-		})
-		if err != nil {
+		if waitCh, ok := server.inFlight[normalized]; ok {
+			server.mu.Unlock()
+			locked = false
+			select {
+			case <-waitCh:
+			case <-ctx.Done():
+			}
+			server.mu.Lock()
+			locked = true
+			continue
+		}
+		if server.maxDevices > 0 && server.accepted+len(server.inFlight) >= server.maxDevices {
+			if len(server.inFlight) == 0 {
+				return record, errDeviceRegistrationSessionEnded
+			}
+			if server.slotWait == nil {
+				server.slotWait = make(chan struct{})
+			}
+			waitCh := server.slotWait
+			server.mu.Unlock()
+			locked = false
+			select {
+			case <-waitCh:
+			case <-ctx.Done():
+			}
+			server.mu.Lock()
+			locked = true
+			continue
+		}
+		break
+	}
+
+	if server.confirm {
+		if server.client == nil {
+			err = fmt.Errorf("registration client unavailable")
+			server.finishArrivalLocked(token, normalized, &record, err)
 			return record, err
 		}
-		record.Status = "registered"
-		record.DeviceID = created.Data.ID
+		if server.inFlight == nil {
+			server.inFlight = map[string]chan struct{}{}
+		}
+		done := make(chan struct{})
+		server.inFlight[normalized] = done
+		server.mu.Unlock()
+		locked = false
+
+		var status, deviceID string
+		func() {
+			defer func() {
+				server.mu.Lock()
+				locked = true
+				server.finishInFlightLocked(normalized, done)
+			}()
+			status, deviceID, err = server.registerDeviceConfirm(ctx, name, udid)
+		}()
+
+		if err != nil {
+			server.finishArrivalLocked(token, normalized, &record, err)
+			return record, err
+		}
+		record.Status = status
+		record.DeviceID = deviceID
+		if status == "skipped" {
+			server.seen[normalized] = struct{}{}
+			server.devices = append(server.devices, record)
+			server.finishArrivalLocked(token, normalized, &record, nil)
+			return record, nil
+		}
 	}
+
 	server.seen[normalized] = struct{}{}
 	server.devices = append(server.devices, record)
 	server.outputRows = append(server.outputRows, deviceBatchRecord{UDID: udid, Name: name, Platform: server.platform})
 	server.countAcceptedDevice()
+	server.finishArrivalLocked(token, normalized, &record, nil)
 	return record, nil
+}
+
+func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, udid string) (string, string, error) {
+	requestCtx, cancel := server.timeout(ctx)
+	defer cancel()
+	existing, err := findExistingDeviceByNormalizedUDID(requestCtx, server.client, udid, server.platform)
+	if err != nil {
+		return "", "", err
+	}
+	if existing != nil {
+		return "skipped", existing.Data.ID, nil
+	}
+	created, err := server.client.CreateDevice(requestCtx, asc.DeviceCreateAttributes{
+		Name:     name,
+		UDID:     udid,
+		Platform: asc.DevicePlatform(server.platform),
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return "registered", created.Data.ID, nil
+}
+
+// stopLocked ends the session and waits for in-flight registrations, so a
+// device App Store Connect already created is recorded before the summary.
+// The caller must hold server.mu.
+func (server *deviceURLServer) stopLocked() {
+	server.stopped = true
+	if server.slotWait != nil {
+		close(server.slotWait)
+		server.slotWait = nil
+	}
+	for len(server.inFlight) > 0 {
+		var done chan struct{}
+		for _, ch := range server.inFlight {
+			done = ch
+			break
+		}
+		server.mu.Unlock()
+		<-done
+		server.mu.Lock()
+	}
+}
+
+func (server *deviceURLServer) finishInFlightLocked(normalized string, done chan struct{}) {
+	delete(server.inFlight, normalized)
+	close(done)
+	if server.slotWait != nil {
+		close(server.slotWait)
+		server.slotWait = nil
+	}
+}
+
+func (server *deviceURLServer) finishArrivalLocked(token, normalized string, record *asc.DeviceURLRegistration, err error) {
+	if err != nil {
+		if server.failures == nil {
+			server.failures = map[string]asc.DeviceURLRegistration{}
+		}
+		record.Status = "failed"
+		record.Error = err.Error()
+		server.failures[normalized] = *record
+	} else {
+		delete(server.failures, normalized)
+		delete(server.callbackTokens, token)
+	}
+	server.streamArrival(*record)
 }
 
 // countAcceptedDevice records a newly registered or collected device and ends
