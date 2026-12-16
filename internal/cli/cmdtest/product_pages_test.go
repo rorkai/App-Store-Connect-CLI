@@ -20,19 +20,19 @@ func TestProductPagesUsageErrors(t *testing.T) {
 		{
 			name:    "ExperimentsCreateRequiresVersionID",
 			args:    []string{"product-pages", "experiments", "create", "--name", "Icon Test", "--traffic-proportion", "50"},
-			wantErr: "--version-id is required for v1 experiments; for v2 experiments pass --v2 --app APP_ID",
+			wantErr: "--version-id is required for v1 experiments; for v2 experiments pass --v2 --app APP_ID --platform IOS\n",
 			deps:    true,
 		},
 		{
 			name:    "ExperimentsListAppRequiresV2",
 			args:    []string{"product-pages", "experiments", "list", "--app", "app-1"},
-			wantErr: "--app requires --v2",
+			wantErr: "--app requires --v2. Run asc product-pages experiments list --v2 --app APP_ID, or",
 			deps:    true,
 		},
 		{
 			name:    "ExperimentsCreateAppWithVersionIDRequiresV2",
 			args:    []string{"product-pages", "experiments", "create", "--app", "app-1", "--version-id", "ver-1", "--name", "Icon Test", "--traffic-proportion", "50"},
-			wantErr: "--app requires --v2",
+			wantErr: "--app requires --v2. Run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or",
 			deps:    true,
 		},
 		{
