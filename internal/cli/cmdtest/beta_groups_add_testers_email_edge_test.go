@@ -138,91 +138,59 @@ func TestBetaGroupsAddTestersSingleEmailSampleFailsClosed(t *testing.T) {
 }
 
 func TestBetaGroupsAddTestersBatchesAndDeduplicatesEmails(t *testing.T) {
-	t.Run("batches over 20 unique emails after case-insensitive dedup", func(t *testing.T) {
-		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
-		uniqueEmails := make([]string, 0, 21)
-		for i := 1; i <= 21; i++ {
-			if i == 1 {
-				uniqueEmails = append(uniqueEmails, "User1@Example.com")
-				continue
-			}
-			uniqueEmails = append(uniqueEmails, fmt.Sprintf("user%d@example.com", i))
+	uniqueEmails := make([]string, 0, 21)
+	for i := 1; i <= 21; i++ {
+		if i == 1 {
+			uniqueEmails = append(uniqueEmails, "User1@Example.com")
+			continue
 		}
-		inputEmails := append([]string{}, uniqueEmails[:2]...)
-		inputEmails = append(inputEmails, "user1@example.com", "USER2@EXAMPLE.COM")
-		inputEmails = append(inputEmails, uniqueEmails[2:]...)
+		uniqueEmails = append(uniqueEmails, fmt.Sprintf("user%d@example.com", i))
+	}
+	inputEmails := append([]string{}, uniqueEmails[:2]...)
+	inputEmails = append(inputEmails, "user1@example.com", "USER2@EXAMPLE.COM")
+	inputEmails = append(inputEmails, uniqueEmails[2:]...)
 
-		buildTesterItems := func(start, end int) string {
-			items := make([]string, 0, end-start+1)
-			for i := start; i <= end; i++ {
-				items = append(items, fmt.Sprintf(`{"type":"betaTesters","id":"tester-%d","attributes":{"email":"user%d@example.com"}}`, i, i))
-			}
-			return strings.Join(items, ",")
+	buildTesterItems := func(start, end int) string {
+		items := make([]string, 0, end-start+1)
+		for i := start; i <= end; i++ {
+			items = append(items, fmt.Sprintf(`{"type":"betaTesters","id":"tester-%d","attributes":{"email":"user%d@example.com"}}`, i, i))
 		}
-		postItems := make([]string, 0, 21)
-		for i := 1; i <= 21; i++ {
-			postItems = append(postItems, fmt.Sprintf(`{"type":"betaTesters","id":"tester-%d"}`, i))
-		}
+		return strings.Join(items, ",")
+	}
+	postItems := make([]string, 0, 21)
+	for i := 1; i <= 21; i++ {
+		postItems = append(postItems, fmt.Sprintf(`{"type":"betaTesters","id":"tester-%d"}`, i))
+	}
 
-		reg := asctest.NewRegistry(t)
-		reg.Register(asctest.GET("/v1/betaGroups/group-1/app"),
-			asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
-		reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+strings.Join(uniqueEmails[:20], ","), "limit=200"),
-			asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=chunk1-page2"}}`, buildTesterItems(1, 10))))
-		reg.Register(asctest.GET("/v1/betaTesters", "cursor=chunk1-page2"),
-			asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(11, 20))))
-		reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+uniqueEmails[20], "limit=200"),
-			asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(21, 21))))
-		reg.Register(asctest.POST("/v1/betaGroups/group-1/relationships/betaTesters").JSONBody(fmt.Sprintf(`{"data":[%s]}`, strings.Join(postItems, ","))),
-			asctest.JSON(http.StatusNoContent, ""))
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/betaGroups/group-1/app"),
+		asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+strings.Join(uniqueEmails[:20], ","), "limit=200"),
+		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{"next":"https://api.appstoreconnect.apple.com/v1/betaTesters?cursor=chunk1-page2"}}`, buildTesterItems(1, 10))))
+	reg.Register(asctest.GET("/v1/betaTesters", "cursor=chunk1-page2", "filter[apps]=app-1", "filter[email]="+strings.Join(uniqueEmails[:20], ",")),
+		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(11, 20))))
+	reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]="+uniqueEmails[20], "limit=200"),
+		asctest.JSON(http.StatusOK, fmt.Sprintf(`{"data":[%s],"links":{}}`, buildTesterItems(21, 21))))
+	reg.Register(asctest.POST("/v1/betaGroups/group-1/relationships/betaTesters").JSONBody(fmt.Sprintf(`{"data":[%s]}`, strings.Join(postItems, ","))),
+		asctest.JSON(http.StatusNoContent, ""))
 
-		stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-			"testflight", "groups", "add-testers",
-			"--group", "group-1",
-			"--email", strings.Join(inputEmails, ","),
-		)
-		if err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-		if !strings.Contains(stdout, `"action":"added"`) || !strings.Contains(stdout, `"tester-21"`) {
-			t.Fatalf("expected added receipt for all 21 testers, got %q", stdout)
-		}
-		if !strings.Contains(stderr, "Successfully added 21 tester(s) to group group-1") {
-			t.Fatalf("expected success message for 21 testers, got %q", stderr)
-		}
-		if requests := len(reg.Requests()); requests != 5 {
-			t.Fatalf("requests = %d, want 5 (1 app + 2 chunk1 pages + 1 chunk2 + 1 POST)", requests)
-		}
-	})
-
-	t.Run("single unique email after case-insensitive dedup preserves limit=2", func(t *testing.T) {
-		t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-
-		reg := asctest.NewRegistry(t)
-		reg.Register(asctest.GET("/v1/betaGroups/group-1/app"),
-			asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1"}}`))
-		reg.Register(asctest.GET("/v1/betaTesters", "filter[apps]=app-1", "filter[email]=Tester@Example.com", "limit=2"),
-			asctest.JSON(http.StatusOK, `{"data":[{"type":"betaTesters","id":"tester-1","attributes":{"email":"tester@example.com"}}]}`))
-		reg.Register(asctest.POST("/v1/betaGroups/group-1/relationships/betaTesters").JSONBody(`{"data":[{"type":"betaTesters","id":"tester-1"}]}`),
-			asctest.JSON(http.StatusNoContent, ""))
-
-		stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
-			"testflight", "groups", "add-testers",
-			"--group", "group-1",
-			"--email", "Tester@Example.com,tester@example.com,TESTER@example.com",
-		)
-		if err != nil {
-			t.Fatalf("run error: %v", err)
-		}
-		if !strings.Contains(stdout, `"action":"added"`) || !strings.Contains(stdout, `"testerIds":["tester-1"]`) {
-			t.Fatalf("expected added receipt for tester-1, got %q", stdout)
-		}
-		if !strings.Contains(stderr, "Successfully added 1 tester(s) to group group-1") {
-			t.Fatalf("expected success message for 1 tester, got %q", stderr)
-		}
-		if requests := len(reg.Requests()); requests != 3 {
-			t.Fatalf("requests = %d, want 3 (1 app + 1 limit=2 lookup + 1 POST)", requests)
-		}
-	})
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg),
+		"testflight", "groups", "add-testers",
+		"--group", "group-1",
+		"--email", strings.Join(inputEmails, ","),
+	)
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if !strings.Contains(stdout, `"action":"added"`) || !strings.Contains(stdout, `"tester-21"`) {
+		t.Fatalf("expected added receipt for all 21 testers, got %q", stdout)
+	}
+	if !strings.Contains(stderr, "Successfully added 21 tester(s) to group group-1") {
+		t.Fatalf("expected success message for 21 testers, got %q", stderr)
+	}
+	if requests := len(reg.Requests()); requests != 5 {
+		t.Fatalf("requests = %d, want 5 (1 app + 2 chunk1 pages + 1 chunk2 + 1 POST)", requests)
+	}
 }

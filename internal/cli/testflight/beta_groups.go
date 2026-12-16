@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -1488,9 +1489,15 @@ func resolveBetaGroupTesterEmails(
 		}
 
 		all, err := asc.PaginateAll(ctx, first, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			canonical, err := shared.BindCollectionNextURL(ctx, client, nextURL, "/v1/betaTesters", url.Values{
+				"filter[apps]": {appID}, "filter[email]": {emailFilter},
+			})
+			if err != nil {
+				return nil, err
+			}
 			pageCtx, pageCancel := d.Timeout(ctx)
 			defer pageCancel()
-			return client.GetBetaTesters(pageCtx, appID, asc.NextURL[asc.BetaTestersOption](nextURL))
+			return client.GetBetaTesters(pageCtx, appID, asc.NextURL[asc.BetaTestersOption](canonical))
 		})
 		if err != nil {
 			return nil, fmt.Errorf("beta-groups add-testers: failed to resolve tester emails %q: %w", emailFilter, err)
@@ -1516,11 +1523,10 @@ func resolveBetaGroupTesterEmails(
 			}
 			if len(matches) > 1 {
 				return nil, d.AmbiguousUsageError(fmt.Errorf("%s: %w", shared.RewriteUsageMessage(ctx, "beta-groups add-testers"), &shared.AmbiguousSelectionError{
-					Kind:                "tester",
-					Description:         fmt.Sprintf("email %q", testerEmail),
-					Flag:                "--tester",
-					Candidates:          shared.BetaTesterCandidates(matches),
-					CandidatesAreSample: false,
+					Kind:        "tester",
+					Description: fmt.Sprintf("email %q", testerEmail),
+					Flag:        "--tester",
+					Candidates:  shared.BetaTesterCandidates(matches),
 				}))
 			}
 			resolved = append(resolved, matches[0].ID)
