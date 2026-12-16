@@ -615,10 +615,7 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 				return resolvedCredentials{}, noDefaultProfileError("no default profile is selected", names)
 			}
 		}
-		if path, err := config.Path(); err == nil {
-			return resolvedCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
-		}
-		return resolvedCredentials{}, missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
+		return resolvedCredentials{}, missingAuthenticationError()
 	}
 	if config.IsIndividualCredentialKeyType(actualKeyType) {
 		actualIssuerID = ""
@@ -711,10 +708,42 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 			return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected", names)
 		}
 	}
-	if path, pathErr := config.Path(); pathErr == nil {
-		return ResolvedAuthCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
+	return ResolvedAuthCredentials{}, missingAuthenticationError()
+}
+
+// missingAuthenticationError says what to do when no usable credentials
+// resolve: create the config file, complete the profiles it holds, or add a
+// key to it.
+func missingAuthenticationError() error {
+	path, err := config.Path()
+	if err != nil {
+		return missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
 	}
-	return ResolvedAuthCredentials{}, missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
+	if _, err := os.Stat(path); err != nil {
+		return missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
+	}
+	var incomplete []string
+	if cfg, err := config.Load(); err == nil {
+		for _, key := range cfg.Keys {
+			var missing []string
+			if strings.TrimSpace(key.KeyID) == "" {
+				missing = append(missing, "key_id")
+			}
+			if strings.TrimSpace(key.IssuerID) == "" && !config.IsIndividualCredentialKeyType(key.KeyType) {
+				missing = append(missing, "issuer_id")
+			}
+			if key.PrivateKeyPath == "" {
+				missing = append(missing, "private_key_path")
+			}
+			if name := strings.TrimSpace(key.Name); name != "" && len(missing) > 0 {
+				incomplete = append(incomplete, fmt.Sprintf("profile %q in the config file is missing %s", name, strings.Join(missing, " and ")))
+			}
+		}
+	}
+	if len(incomplete) > 0 {
+		return missingAuthError{msg: SanitizeTerminal(fmt.Sprintf("missing authentication: %s. Add the missing fields to %s, or run 'asc auth login'", strings.Join(incomplete, "; "), path))}
+	}
+	return missingAuthError{msg: fmt.Sprintf("missing authentication: %s has no API key. Run 'asc auth login', or add a key to that file", path)}
 }
 
 func resolveCompleteEnvCredentialMetadata() (ResolvedAuthCredentials, bool) {
