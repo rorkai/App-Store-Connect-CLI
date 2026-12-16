@@ -224,6 +224,32 @@ func TestRunMissingReportVendorJSONGuidance(t *testing.T) {
 	}
 }
 
+func TestRunMissingRequiredFlagJSONHintNamesFlag(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DO_NOT_TRACK", "1")
+	for _, tc := range []struct {
+		args []string
+		flag string
+	}{
+		{args: []string{"builds", "add-groups", "--build-id", "BUILD_ID"}, flag: "--group"},
+		{args: []string{"versions", "view"}, flag: "--version-id"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			d := shared.DefaultDeps()
+			var stdout, stderr bytes.Buffer
+			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
+			code := RunWithDeps(append([]string{"--error-format=json"}, tc.args...), "test", d)
+			var result struct{ Error jsonError }
+			if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "required_input_missing" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			}
+			if want := "Pass " + tc.flag + "."; !strings.HasPrefix(result.Error.Hint, want) {
+				t.Fatalf("hint = %q, want it to start with %q", result.Error.Hint, want)
+			}
+		})
+	}
+}
+
 func TestRunSubscriptionDescriptionLengthJSONGuidance(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 	t.Setenv("DO_NOT_TRACK", "1")
