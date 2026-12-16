@@ -481,7 +481,7 @@ func TestTestFlightListsPaginateFromNext(t *testing.T) {
 			singlePage: true,
 		},
 		{
-			args:     []string{"testflight", "review", "submissions", "list", "--build-id", "build-1"},
+			args:     []string{"testflight", "review", "submissions", "list"},
 			deps:     true,
 			firstURL: "https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions?cursor=AQ&limit=200",
 			dataType: "betaAppReviewSubmissions",
