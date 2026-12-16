@@ -327,17 +327,35 @@ func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheEmpty(t 
 	}
 }
 
-func TestDefaultCachedAppleIDAutoBackendReportsUnreadableKeychain(t *testing.T) {
-	t.Setenv(webSessionBackendEnv, "auto")
-	t.Setenv(webSessionCacheDirEnv, t.TempDir())
-	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+func TestDefaultCachedAppleIDAutoBackendKeychainReadFailures(t *testing.T) {
 	readErr := errors.New("keychain unlock refused")
-	prev := sessionKeyringOpen
-	sessionKeyringOpen = func() (keyring.Keyring, error) { return nil, readErr }
-	t.Cleanup(func() { sessionKeyringOpen = prev })
+	for _, test := range []struct {
+		name    string
+		setup   func(t *testing.T)
+		wantErr error
+	}{
+		{"unreadable keychain is reported", func(t *testing.T) {
+			prev := sessionKeyringOpen
+			sessionKeyringOpen = func() (keyring.Keyring, error) { return nil, readErr }
+			t.Cleanup(func() { sessionKeyringOpen = prev })
+		}, readErr},
+		{"malformed keychain store reads as empty like the file cache", func(t *testing.T) {
+			kr := withArraySessionKeyring(t)
+			if err := kr.Set(keyring.Item{Key: webSessionStoreItem, Data: []byte("{")}); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrNoCachedSession},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(webSessionBackendEnv, "auto")
+			t.Setenv(webSessionCacheDirEnv, t.TempDir())
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+			test.setup(t)
 
-	if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, readErr) {
-		t.Fatalf("DefaultCachedAppleID() error = %v, want the keychain read error", err)
+			if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, test.wantErr) {
+				t.Fatalf("DefaultCachedAppleID() error = %v, want %v", err, test.wantErr)
+			}
+		})
 	}
 }
 
