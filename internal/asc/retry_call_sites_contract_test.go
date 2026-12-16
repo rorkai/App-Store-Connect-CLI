@@ -25,6 +25,7 @@ var reviewedRetrySites = map[string]string{
 	"internal/asc/client_http.go:doAppBuildUploadsRead":                                      "GET",
 	"internal/asc/client_http.go:doIdempotentMutation":                                       "full-replacement writes; its call sites are checked separately",
 	"internal/asc/client_http.go:doMutation":                                                 "callers pass isRateLimitRejection, or IsRetryable from doIdempotentMutation",
+	"internal/asc/client_http.go:doStream":                                                   "GET; only error responses are replayed, never a body handed to the caller",
 	"internal/asc/download_retry.go:RetryDownload":                                           "unauthenticated download reads",
 	"internal/asc/upload.go:executeUploadOperation":                                          "replays only PUT byte ranges to presigned upload URLs",
 	"internal/itunes/retry.go:do":                                                            "retries are disabled unless the request is GET or HEAD",
