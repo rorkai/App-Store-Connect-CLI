@@ -152,15 +152,17 @@ func TestGetApps_RateLimitedIncludesRetryAfter(t *testing.T) {
 }
 
 func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
-	const hint = "hourly request limit of 3500 is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour"
+	const hourlyHint = "hourly request limit of 3500 is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour"
+	const shortTermHint = "wait before retrying, or raise ASC_MAX_RETRIES or ASC_BASE_DELAY so asc backs off longer; --retry-log shows each retry"
 	tests := []struct {
 		name      string
 		rateLimit string
-		wantHint  bool
+		wantHint  string
+		avoidHint string
 	}{
-		{name: "no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: true},
-		{name: "requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:500;"},
-		{name: "header absent"},
+		{name: "no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint},
+		{name: "requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:500;", wantHint: shortTermHint, avoidHint: hourlyHint},
+		{name: "header absent", wantHint: shortTermHint, avoidHint: hourlyHint},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,8 +177,11 @@ func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
-			if got := strings.Contains(err.Error(), hint); got != tt.wantHint {
-				t.Fatalf("hint present = %v, want %v; error: %v", got, tt.wantHint, err)
+			if !strings.Contains(err.Error(), tt.wantHint) {
+				t.Fatalf("expected hint %q, got: %v", tt.wantHint, err)
+			}
+			if strings.Contains(err.Error(), tt.avoidHint) {
+				t.Fatalf("unexpected hint %q in: %v", tt.avoidHint, err)
 			}
 		})
 	}
