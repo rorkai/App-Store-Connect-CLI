@@ -408,6 +408,7 @@ type validatedOutputValue struct {
 	allowed       []string
 	defaultKind   string
 	staticDefault *string
+	explicit      bool
 	constraints   *CommandConstraints
 	requirements  *CommandRuntimeRequirements
 }
@@ -424,6 +425,7 @@ func (v *validatedOutputValue) Set(value string) error {
 		return fmt.Errorf("output flag is not initialized")
 	}
 	*v.value = value
+	v.explicit = true
 	return nil
 }
 
@@ -435,6 +437,10 @@ func (v *validatedOutputValue) Validate() error {
 	pretty := false
 	if v.pretty != nil {
 		pretty = *v.pretty
+	}
+	// The table default only means stdout is a terminal; --pretty asks for JSON.
+	if pretty && !v.explicit && v.defaultKind == "dynamic" && defaultOutputFromEnv(io.Discard) == "" {
+		*v.value = "json"
 	}
 
 	_, err := validateOutputFormatAllowed(v.name, *v.value, pretty, v.allowed...)

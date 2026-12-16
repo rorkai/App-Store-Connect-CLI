@@ -32,15 +32,33 @@ func TestDepsBindOutputFlagsDefaultFollowsStdoutTTY(t *testing.T) {
 
 	for _, tt := range []struct {
 		stdoutTTY bool
+		args      []string
 		want      string
+		wantErr   string
 	}{
 		{stdoutTTY: true, want: "table"},
 		{stdoutTTY: false, want: "json"},
+		{stdoutTTY: true, args: []string{"--pretty"}, want: "json"},
+		{stdoutTTY: true, args: []string{"--output", "table", "--pretty"}, wantErr: "--pretty is only valid with JSON output"},
 	} {
 		d := &Deps{IO: &IO{StdoutTTY: tt.stdoutTTY}}
-		output := d.BindOutputFlags(flag.NewFlagSet("list", flag.ContinueOnError))
+		fs := flag.NewFlagSet("list", flag.ContinueOnError)
+		output := d.BindOutputFlags(fs)
+		if err := fs.Parse(tt.args); err != nil {
+			t.Fatalf("parse %v: %v", tt.args, err)
+		}
+		err := ValidateBoundOutputFlags(fs)
+		if tt.wantErr != "" {
+			if err == nil || err.Error() != tt.wantErr {
+				t.Fatalf("StdoutTTY=%t %v: error = %v, want %q", tt.stdoutTTY, tt.args, err, tt.wantErr)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("StdoutTTY=%t %v: unexpected error: %v", tt.stdoutTTY, tt.args, err)
+		}
 		if *output.Output != tt.want {
-			t.Fatalf("StdoutTTY=%t: default output = %q, want %q", tt.stdoutTTY, *output.Output, tt.want)
+			t.Fatalf("StdoutTTY=%t %v: output = %q, want %q", tt.stdoutTTY, tt.args, *output.Output, tt.want)
 		}
 	}
 }
