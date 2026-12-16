@@ -3625,6 +3625,9 @@ func TestRun_AuthTokenAmbiguousProfilesReturnAuthExit(t *testing.T) {
 }
 
 func TestRun_AuthTokenRejectsPermissiveKeyFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file mode permissions are not enforced on Windows")
+	}
 	resetReportFlags(t)
 
 	tempDir := t.TempDir()
@@ -3673,6 +3676,9 @@ func TestRun_AuthTokenRejectsPermissiveKeyFile(t *testing.T) {
 }
 
 func TestRun_PermissiveEnvKeyFileHintsChmod(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file mode permissions are not enforced on Windows")
+	}
 	resetReportFlags(t)
 
 	tempDir := t.TempDir()
