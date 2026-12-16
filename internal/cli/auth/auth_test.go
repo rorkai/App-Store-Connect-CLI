@@ -605,6 +605,14 @@ func TestAuthLoginCommand(t *testing.T) {
 				return "--private-key " + filepath.Join(home, "Downloads", "AuthKey_ABCDE12345.p8")
 			},
 		},
+		{
+			name:       "browser-renamed key in Downloads is quoted for the shell",
+			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey_ABCDE12345 (1).p8" },
+			downloaded: true,
+			wantStderr: func(home, _ string) string {
+				return "--private-key '" + filepath.Join(home, "Downloads", "AuthKey_ABCDE12345 (1).p8") + "'\n"
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -614,7 +622,7 @@ func TestAuthLoginCommand(t *testing.T) {
 				if err := os.MkdirAll(filepath.Join(home, "Downloads"), 0o700); err != nil {
 					t.Fatalf("MkdirAll() error: %v", err)
 				}
-				if err := os.WriteFile(filepath.Join(home, "Downloads", "AuthKey_ABCDE12345.p8"), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(home, "Downloads", filepath.Base(test.keyPath(home, ""))), nil, 0o600); err != nil {
 					t.Fatalf("WriteFile() error: %v", err)
 				}
 			}
