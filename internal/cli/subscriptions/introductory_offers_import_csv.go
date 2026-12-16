@@ -292,6 +292,9 @@ func resolveSubscriptionIntroductoryOfferImportRows(d *shared.Deps,
 		if endDate == "" {
 			endDate = defaults.endDate
 		}
+		if err := shared.ValidateEndAfterStart("start_date", startDate, "end_date", endDate); err != nil {
+			return nil, d.UsageErrorf("row %d: %v", row.row, err)
+		}
 
 		planType := row.planType
 		if planType == "" {
