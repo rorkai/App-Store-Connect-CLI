@@ -579,6 +579,7 @@ func TestAuthLoginCommand(t *testing.T) {
 		}
 	})
 
+	const downloadsKeyHintWithoutCommand = "Hint: the key is in Downloads; re-run with --private-key set to its full path.\n"
 	for _, test := range []struct {
 		name       string
 		keyPath    func(home, repo string) string
@@ -602,6 +603,9 @@ func TestAuthLoginCommand(t *testing.T) {
 			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey_ABCDE12345.p8" },
 			downloaded: true,
 			wantStderr: func(home, _ string) string {
+				if runtime.GOOS == "windows" {
+					return downloadsKeyHintWithoutCommand
+				}
 				return "--private-key " + filepath.Join(home, "Downloads", "AuthKey_ABCDE12345.p8")
 			},
 		},
@@ -610,8 +614,17 @@ func TestAuthLoginCommand(t *testing.T) {
 			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey_ABCDE12345 (1).p8" },
 			downloaded: true,
 			wantStderr: func(home, _ string) string {
+				if runtime.GOOS == "windows" {
+					return downloadsKeyHintWithoutCommand
+				}
 				return "--private-key '" + filepath.Join(home, "Downloads", "AuthKey_ABCDE12345 (1).p8") + "'\n"
 			},
+		},
+		{
+			name:       "Downloads key path that cannot be quoted gets no command",
+			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey_ABCDE12345\u202e.p8" },
+			downloaded: true,
+			wantStderr: func(string, string) string { return downloadsKeyHintWithoutCommand },
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
