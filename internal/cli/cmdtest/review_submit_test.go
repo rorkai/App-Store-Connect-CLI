@@ -424,8 +424,8 @@ func registerModernReviewSubmitFlow(reg *asctest.Registry) {
 	reg.Register(asctest.PATCH("/v1/reviewSubmissions/review-sub-1").JSONBody(`{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"submitted":true}}}`), asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"review-sub-1","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-04-08T00:00:00Z"}}}`))
 }
 
-// Each step of review submit gets its own request timeout, so reads that use
-// most of ASC_TIMEOUT before the final submit cannot leave it no time.
+// Each step of review submit gets its own request timeout, so requests that
+// use most of ASC_TIMEOUT before the final submit cannot leave it no time.
 func TestReviewSubmitGivesEachStepItsOwnRequestTimeout(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
@@ -435,17 +435,15 @@ func TestReviewSubmitGivesEachStepItsOwnRequestTimeout(t *testing.T) {
 
 	reg := asctest.NewRegistry(t)
 	registerModernReviewSubmitFlow(reg)
-	slowReads := roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Method == http.MethodGet {
-			time.Sleep(time.Second)
-		}
+	slowRequests := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		time.Sleep(time.Second)
 		return reg.RoundTrip(req)
 	})
 
 	var stdout string
 	var err error
 	synctest.Test(t, func(t *testing.T) {
-		stdout, _, err = runRootWithDeps(t, stubClient(t, slowReads), "review", "submit",
+		stdout, _, err = runRootWithDeps(t, stubClient(t, slowRequests), "review", "submit",
 			"--app", "app-1",
 			"--version", "1.2.3",
 			"--build-id", "build-1",

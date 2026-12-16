@@ -55,12 +55,6 @@ type SubmitResolvedVersionResult struct {
 	Messages    []string                          `json:"messages,omitempty"`
 }
 
-// SubmissionLocalizationPreflightWith runs the submission-blocking
-// localization preflight used by submit-style App Store review flows on d.
-func SubmissionLocalizationPreflightWith(ctx context.Context, d *shared.Deps, client *asc.Client, appID, versionID, platform, retryCommand string) error {
-	return runSubmissionLocalizationPreflight(ctx, d, client, appID, versionID, platform, 0, "", retryCommand)
-}
-
 // SubmissionLocalizationPreflightWithTimeout runs localization preflight with
 // an explicit request budget when the caller needs a per-phase timeout.
 func SubmissionLocalizationPreflightWithTimeout(
@@ -72,12 +66,6 @@ func SubmissionLocalizationPreflightWithTimeout(
 	retryCommand string,
 ) error {
 	return runSubmissionLocalizationPreflight(ctx, d, client, appID, versionID, platform, requestTimeout, "", retryCommand)
-}
-
-// SubmissionSubscriptionPreflightWith runs the advisory subscription preflight
-// used by submit-style App Store review flows on d.
-func SubmissionSubscriptionPreflightWith(ctx context.Context, d *shared.Deps, client *asc.Client, appID, retryCommand string) {
-	runSubmissionSubscriptionPreflight(ctx, d, client, appID, 0, retryCommand)
 }
 
 // SubmissionAgeRatingPreflightWith runs the age rating declaration check on d.
@@ -425,13 +413,12 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		return result, nil
 	}
 
-	submitCtx, submitCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
-	defer submitCancel()
-
 	submissionIDToSubmit := strings.TrimSpace(preparedSubmission.reuseSubmissionID)
 	createdSubmissionID := ""
 	if submissionIDToSubmit == "" {
-		reviewSubmission, createErr := client.CreateReviewSubmission(submitCtx, appID, asc.Platform(platform))
+		createCtx, createCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+		reviewSubmission, createErr := client.CreateReviewSubmission(createCtx, appID, asc.Platform(platform))
+		createCancel()
 		if createErr != nil {
 			var partialErr *asc.ReviewSubmissionCreatePartialError
 			if errors.As(createErr, &partialErr) && partialErr.Response != nil &&
@@ -461,8 +448,9 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 
 	if !preparedSubmission.reuseSubmissionHasVersion {
 		var addedVersionItemID string
+		addCtx, addCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 		submissionIDToSubmit, addedVersionItemID, err = addVersionToSubmissionOrRecover(
-			submitCtx,
+			addCtx,
 			d.IO.ErrOut,
 			client,
 			submissionIDToSubmit,
@@ -471,9 +459,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			platform,
 			emit,
 		)
+		addCancel()
 		if err != nil {
 			if hasSubscriptions && draftChoice.Created {
-				err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+				err = RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
 			} else if createdSubmissionID != "" {
 				preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 			}
@@ -493,7 +482,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			}
 			draftChoice = ReviewSubscriptionDraftChoice{ID: submissionIDToSubmit, Created: false}
 			if len(subPlan.Planned) > 0 {
-				if err := refreshPlannedItemsForRecoveredDraft(submitCtx, client, &subPlan, submissionIDToSubmit); err != nil {
+				refreshCtx, refreshCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+				err := refreshPlannedItemsForRecoveredDraft(refreshCtx, client, &subPlan, submissionIDToSubmit)
+				refreshCancel()
+				if err != nil {
 					return result, fmt.Errorf("submit review: %w", err)
 				}
 			}
@@ -501,7 +493,9 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	}
 
 	if len(subPlan.Planned) > 0 {
-		stagedResults, err := ApplyReviewSubscriptionItems(submitCtx, d, client, subPlan.Drafts, draftChoice, subPlan.Planned, runAddedItems, emit)
+		stageCtx, stageCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+		stagedResults, err := ApplyReviewSubscriptionItems(stageCtx, d, client, subPlan.Drafts, draftChoice, subPlan.Planned, runAddedItems, emit)
+		stageCancel()
 		if err != nil {
 			return result, fmt.Errorf("submit review: stage subscription items: %w", err)
 		}
@@ -512,17 +506,19 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 		}
 	}
 
+	verifyCtx, verifyCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
 	finalItems, err := verifyReviewSubmissionForSubmit(
-		submitCtx,
+		verifyCtx,
 		client,
 		submissionIDToSubmit,
 		appID,
 		platform,
 		versionID,
 	)
+	verifyCancel()
 	if err != nil {
 		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
-			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+			err = RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
 		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
@@ -533,8 +529,10 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 	emitUnnamedReviewItems(emit, submissionIDToSubmit, versionID, unnamedFinal, false)
 
 	dispatched := false
-	finalCtx := asc.WithMutationDispatchObserver(submitCtx, func() { dispatched = true })
+	finalCtx, finalCancel := submitResolvedVersionPhaseContext(ctx, opts.RequestTimeout)
+	finalCtx = asc.WithMutationDispatchObserver(finalCtx, func() { dispatched = true })
 	submitResp, err := client.SubmitReviewSubmission(finalCtx, submissionIDToSubmit)
+	finalCancel()
 	if err != nil {
 		if !dispatched || !reviewSubmissionRejected(err) {
 			if submissionIDToSubmit == createdSubmissionID {
@@ -546,7 +544,7 @@ func submitResolvedVersion(ctx context.Context, d *shared.Deps, client *asc.Clie
 			return result, fmt.Errorf("submit review: %w", err)
 		}
 		if hasSubscriptions && (len(runAddedItems) > 0 || draftChoice.Created) {
-			err = RollbackReviewSubscriptionItems(submitCtx, d, client, draftChoice, runAddedItems, err, emit)
+			err = RollbackReviewSubscriptionItems(ctx, d, client, draftChoice, runAddedItems, err, emit)
 		} else if submissionIDToSubmit == createdSubmissionID {
 			preserveCreatedReviewSubmission(d.IO.ErrOut, createdSubmissionID, emit)
 		}
