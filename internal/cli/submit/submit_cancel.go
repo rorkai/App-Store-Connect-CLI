@@ -86,9 +86,13 @@ Examples:
 				// Prefer the app relationship on the version itself so a stale
 				// ASC_APP_ID/config value does not misdirect the modern lookup.
 				resolvedAppID := ""
+				platform := ""
 				var finished *asc.ReviewSubmissionResource
 				versionResp, ownerErr := client.GetAppStoreVersion(requestCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 				if ownerErr == nil {
+					if versionResp != nil {
+						platform = string(versionResp.Data.Attributes.Platform)
+					}
 					resolvedAppID, ownerErr = resolveAppIDFromVersionResponse(versionResp)
 				}
 				if explicitAppID != "" && ownerErr == nil && explicitAppID != resolvedAppID {
@@ -99,7 +103,7 @@ Examples:
 				}
 
 				if resolvedAppID != "" {
-					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID)
+					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID, platform)
 					if findErr != nil {
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {

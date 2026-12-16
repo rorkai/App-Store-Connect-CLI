@@ -105,7 +105,7 @@ func TestSubmitStatusCommand_ByIDUsesReviewSubmissionEndpoint(t *testing.T) {
 	}
 
 	wantRequests := []string{
-		"GET /v1/reviewSubmissions/review-submission-123",
+		"GET /v1/reviewSubmissions/review-submission-123?include=appStoreVersionForReview",
 		"GET /v1/appStoreVersions/version-123",
 	}
 	if !reflect.DeepEqual(requests, wantRequests) {
@@ -195,7 +195,7 @@ func TestSubmitStatusCommand_ByIDIgnoresInaccessibleItemLookup(t *testing.T) {
 			}
 
 			wantRequests := []string{
-				"GET /v1/reviewSubmissions/review-submission-123",
+				"GET /v1/reviewSubmissions/review-submission-123?include=appStoreVersionForReview",
 				"GET /v1/reviewSubmissions/review-submission-123/items?fields%5BreviewSubmissionItems%5D=state%2CappStoreVersion&include=appStoreVersion&limit=200",
 			}
 			if !reflect.DeepEqual(requests, wantRequests) {
@@ -316,7 +316,7 @@ func TestSubmitStatusCommand_ByVersionIDUsesReviewSubmissionsForCurrentSubmissio
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-123/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-123/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 	}
 	if !reflect.DeepEqual(requests, wantRequests) {
 		t.Fatalf("unexpected requests: got %v want %v", requests, wantRequests)
@@ -408,7 +408,7 @@ func TestSubmitStatusCommand_ByVersionIDFallsBackToLegacyRelationshipAndVersionS
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-123/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-123/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"GET /v1/appStoreVersions/version-123/appStoreVersionSubmission",
 	}
 	if !reflect.DeepEqual(requests, wantRequests) {
@@ -501,7 +501,7 @@ func TestSubmitStatusCommand_ByVersionIDFallsBackWhenReviewSubmissionListingIsFo
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-123/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-123/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"GET /v1/appStoreVersions/version-123/appStoreVersionSubmission",
 	}
 	if !reflect.DeepEqual(requests, wantRequests) {
@@ -711,7 +711,7 @@ func TestSubmitCancelCommand_ByVersionIDIgnoresStaleEnvAppIDForModernLookup(t *t
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"PATCH /v1/reviewSubmissions/review-submission-123",
 	}
 	if !reflect.DeepEqual(requests, wantRequests) {
@@ -882,7 +882,7 @@ func TestSubmitCancelCommand_ByVersionIDModernLookupTimeoutRefreshesLegacyFallba
 
 	wantRequests := []string{
 		"GET /v1/appStoreVersions/version-123?include=app",
-		"GET /v1/apps/app-1/reviewSubmissions?include=appStoreVersionForReview&limit=200",
+		"GET /v1/apps/app-1/reviewSubmissions?filter%5Bplatform%5D=IOS&include=appStoreVersionForReview&limit=200",
 		"GET /v1/appStoreVersions/version-123/appStoreVersionSubmission",
 		"PATCH /v1/reviewSubmissions/legacy-submission-123",
 		"DELETE /v1/appStoreVersionSubmissions/legacy-submission-123",
@@ -1183,7 +1183,7 @@ func TestFindReviewSubmissionForVersion_FallsBackToSubmissionItems(t *testing.T)
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123")
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1217,7 +1217,7 @@ func TestFindReviewSubmissionForVersion_ContinuesAfterPerSubmissionLookupErrors(
 						"type": "reviewSubmissions",
 						"id": "broken-submission",
 						"attributes": {
-							"state": "COMPLETE"
+							"state": "IN_REVIEW"
 						}
 					},
 					{
@@ -1251,7 +1251,7 @@ func TestFindReviewSubmissionForVersion_ContinuesAfterPerSubmissionLookupErrors(
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123")
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1310,7 +1310,7 @@ func TestFindReviewSubmissionForVersion_PrefersCurrentSubmissionOverHistoricalMa
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123")
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1352,7 +1352,7 @@ func TestFindReviewSubmissionForVersion_PropagatesUnexpectedLookupErrors(t *test
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123")
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err == nil {
 		t.Fatal("expected lookup error, got nil")
 	}
@@ -1361,6 +1361,156 @@ func TestFindReviewSubmissionForVersion_PropagatesUnexpectedLookupErrors(t *test
 	}
 	if !strings.Contains(err.Error(), "Server Error") {
 		t.Fatalf("expected server error to propagate, got %v", err)
+	}
+}
+
+func TestFindReviewSubmissionForVersion_SortsBeforeProbingAndFiltersPlatform(t *testing.T) {
+	itemsRequests := 0
+	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-123/reviewSubmissions":
+			if got := req.URL.Query().Get("filter[platform]"); got != "IOS" {
+				return nil, fmt.Errorf("expected filter[platform]=IOS, got %q", got)
+			}
+			return submitJSONResponse(http.StatusOK, `{
+				"data": [
+					{
+						"type": "reviewSubmissions",
+						"id": "unlinked-1",
+						"attributes": {
+							"state": "COMPLETE",
+							"submittedDate": "2026-03-14T10:00:00Z"
+						}
+					},
+					{
+						"type": "reviewSubmissions",
+						"id": "unlinked-2",
+						"attributes": {
+							"state": "COMPLETE",
+							"submittedDate": "2026-03-15T10:00:00Z"
+						}
+					},
+					{
+						"type": "reviewSubmissions",
+						"id": "linked-target",
+						"attributes": {
+							"state": "IN_REVIEW",
+							"submittedDate": "2026-03-16T10:00:00Z"
+						},
+						"relationships": {
+							"appStoreVersionForReview": {
+								"data": {
+									"type": "appStoreVersions",
+									"id": "version-123"
+								}
+							}
+						}
+					}
+				],
+				"links": {"self": "https://api.appstoreconnect.apple.com/v1/apps/app-123/reviewSubmissions"}
+			}`)
+		case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/items"):
+			itemsRequests++
+			t.Fatalf("unexpected /items probe before checking higher-priority linked submission: %s", req.URL.Path)
+			return nil, nil
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+		}
+	}))
+
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "IOS")
+	if err != nil {
+		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
+	}
+	if submission == nil || submission.ID != "linked-target" {
+		t.Fatalf("expected linked-target, got %+v", submission)
+	}
+	if itemsRequests != 0 {
+		t.Fatalf("expected 0 /items requests, got %d", itemsRequests)
+	}
+}
+
+func TestSubmitStatusCommand_ByIDIncludesAppStoreVersionForReview(t *testing.T) {
+	setupSubmitAuth(t)
+
+	transport := submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/review-submission-123":
+			includes := strings.Split(req.URL.Query().Get("include"), ",")
+			hasInclude := false
+			for _, inc := range includes {
+				if inc == "appStoreVersionForReview" {
+					hasInclude = true
+					break
+				}
+			}
+			if !hasInclude {
+				return submitJSONResponse(http.StatusOK, `{
+					"data": {
+						"type": "reviewSubmissions",
+						"id": "review-submission-123",
+						"attributes": {
+							"state": "IN_REVIEW",
+							"submittedDate": "2026-03-16T10:00:00Z"
+						}
+					}
+				}`)
+			}
+			return submitJSONResponse(http.StatusOK, `{
+				"data": {
+					"type": "reviewSubmissions",
+					"id": "review-submission-123",
+					"attributes": {
+						"state": "IN_REVIEW",
+						"submittedDate": "2026-03-16T10:00:00Z"
+					},
+					"relationships": {
+						"appStoreVersionForReview": {
+							"data": {
+								"type": "appStoreVersions",
+								"id": "version-123"
+							}
+						}
+					}
+				}
+			}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/reviewSubmissions/review-submission-123/items":
+			t.Fatalf("unexpected /items fallback when include=appStoreVersionForReview is requested")
+			return nil, nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-123":
+			return submitJSONResponse(http.StatusOK, `{
+				"data": {
+					"type": "appStoreVersions",
+					"id": "version-123",
+					"attributes": {
+						"versionString": "1.2.3",
+						"platform": "IOS",
+						"appStoreState": "IN_REVIEW"
+					}
+				}
+			}`)
+		default:
+			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+		}
+	})
+
+	d, stdoutBuf := newSubmitTestDeps(t, transport)
+	cmd := newSubmitStatusCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.FlagSet.Parse([]string{"--id", "review-submission-123", "--output", "json"}); err != nil {
+		t.Fatalf("failed to parse flags: %v", err)
+	}
+
+	if err := cmd.Exec(context.Background(), nil); err != nil {
+		t.Fatalf("expected command to succeed, got %v", err)
+	}
+
+	var result asc.AppStoreVersionSubmissionStatusResult
+	if err := json.Unmarshal(stdoutBuf.Bytes(), &result); err != nil {
+		t.Fatalf("json.Unmarshal() error: %v\nstdout=%s", err, stdoutBuf.String())
+	}
+	if result.ID != "review-submission-123" || result.VersionID != "version-123" || result.VersionString != "1.2.3" {
+		t.Fatalf("unexpected result: %+v", result)
 	}
 }
 

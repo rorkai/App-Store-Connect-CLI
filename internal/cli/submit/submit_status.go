@@ -81,11 +81,11 @@ Examples:
 			}
 			result := &asc.AppStoreVersionSubmissionStatusResult{}
 			if resolvedSubmissionID != "" {
-				var submissionOpts []asc.ReviewSubmissionOption
+				includes := []string{"appStoreVersionForReview"}
 				if scopeAppID != "" {
-					submissionOpts = append(submissionOpts, asc.WithReviewSubmissionInclude([]string{"app"}))
+					includes = append([]string{"app"}, includes...)
 				}
-				reviewSubmission, reviewErr := client.GetReviewSubmission(requestCtx, resolvedSubmissionID, submissionOpts...)
+				reviewSubmission, reviewErr := client.GetReviewSubmission(requestCtx, resolvedSubmissionID, asc.WithReviewSubmissionInclude(includes))
 				if reviewErr != nil {
 					if asc.IsNotFound(reviewErr) {
 						return shared.WithDiagnostic(
@@ -144,7 +144,7 @@ Examples:
 				applyVersionStatus(result, versionResp)
 
 				if appID, appErr := resolveAppIDFromVersionResponse(versionResp); appErr == nil {
-					reviewSubmission, reviewErr := findReviewSubmissionForVersion(requestCtx, client, appID, resolvedVersionID)
+					reviewSubmission, reviewErr := findReviewSubmissionForVersion(requestCtx, client, appID, resolvedVersionID, string(versionResp.Data.Attributes.Platform))
 					if reviewErr != nil {
 						if !shouldIgnoreReviewSubmissionVersionLookupError(reviewErr) {
 							return fmt.Errorf("submit status: %w", reviewErr)
@@ -348,39 +348,29 @@ func reviewSubmissionVersionIDFromItems(items []asc.ReviewSubmissionItemResource
 	return ""
 }
 
-func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, appID, versionID string) (*asc.ReviewSubmissionResource, error) {
+func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, appID, versionID, platform string) (*asc.ReviewSubmissionResource, error) {
 	appID = strings.TrimSpace(appID)
 	versionID = strings.TrimSpace(versionID)
+	platform = strings.TrimSpace(platform)
 	if appID == "" || versionID == "" || client == nil {
 		return nil, nil
 	}
 
-	resp, err := client.GetReviewSubmissions(
-		ctx,
-		appID,
+	opts := []asc.ReviewSubmissionsOption{
 		asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}),
 		asc.Limit[asc.ReviewSubmissionsOption](200),
-	)
+	}
+	if platform != "" {
+		opts = append(opts, asc.WithReviewSubmissionsPlatforms([]string{platform}))
+	}
+	resp, err := client.GetReviewSubmissions(ctx, appID, opts...)
 	if err != nil {
 		return nil, err
 	}
 
-	var candidates []asc.ReviewSubmissionResource
+	var submissions []asc.ReviewSubmissionResource
 	for {
-		for i := range resp.Data {
-			submission := resp.Data[i]
-			submissionVersionID, err := resolveReviewSubmissionVersionID(ctx, client, &submission)
-			if err != nil {
-				if !shouldIgnoreReviewSubmissionVersionLookupError(err) {
-					return nil, err
-				}
-				continue
-			}
-			if submissionVersionID == versionID {
-				candidates = append(candidates, submission)
-			}
-		}
-
+		submissions = append(submissions, resp.Data...)
 		nextURL := strings.TrimSpace(resp.Links.Next)
 		if nextURL == "" {
 			break
@@ -391,15 +381,25 @@ func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, app
 		}
 	}
 
-	if len(candidates) == 0 {
-		return nil, nil
-	}
-
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return reviewSubmissionSortKey(candidates[i]).less(reviewSubmissionSortKey(candidates[j]))
+	// Probe in priority order so the first match wins without resolving
+	// lower-ranked submissions through their /items.
+	sort.SliceStable(submissions, func(i, j int) bool {
+		return reviewSubmissionSortKey(submissions[i]).less(reviewSubmissionSortKey(submissions[j]))
 	})
-	best := candidates[0]
-	return &best, nil
+	for i := range submissions {
+		submission := submissions[i]
+		submissionVersionID, err := resolveReviewSubmissionVersionID(ctx, client, &submission)
+		if err != nil {
+			if !shouldIgnoreReviewSubmissionVersionLookupError(err) {
+				return nil, err
+			}
+			continue
+		}
+		if submissionVersionID == versionID {
+			return &submission, nil
+		}
+	}
+	return nil, nil
 }
 
 func shouldIgnoreReviewSubmissionVersionLookupError(err error) bool {
