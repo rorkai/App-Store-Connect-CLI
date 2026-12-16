@@ -122,6 +122,11 @@ func TestReviewCommandSubmissionsValidationErrors(t *testing.T) {
 			args:    []string{"review", "history", "unexpected", "--app", "app-1"},
 			wantErr: `unexpected argument "unexpected"`,
 		},
+		{
+			name:    "review history rejects limit with version",
+			args:    []string{"review", "history", "--app", "app-1", "--version", "1.2.0", "--limit", "5"},
+			wantErr: "Error: --limit cannot be used with --version",
+		},
 	}
 
 	for _, test := range tests {

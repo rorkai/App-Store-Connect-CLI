@@ -48,7 +48,7 @@ func newReviewHistoryCommand(d *shared.Deps) *ffcli.Command {
 	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID)")
 	platform := fs.String("platform", "", "Filter by platform: IOS, MAC_OS, TV_OS, VISION_OS (comma-separated)")
 	state := fs.String("state", "", "Filter by state (comma-separated)")
-	version := fs.String("version", "", "Filter by version string (e.g. 1.2.0)")
+	version := fs.String("version", "", "Filter by version string (e.g. 1.2.0); reads every page")
 	limit := fs.Int("limit", 0, shared.LimitFlagUsage(200))
 	paginate := fs.Bool("paginate", false, shared.PaginateFlagUsage)
 	output := d.BindOutputFlags(fs)
@@ -72,6 +72,10 @@ Examples:
 		Exec: func(ctx context.Context, args []string) error {
 			if err := d.ValidatePaginationFlags(ctx, fs, "review history", 200); err != nil {
 				return err
+			}
+			versionFilter := strings.TrimSpace(*version)
+			if versionFilter != "" && shared.FlagProvided(fs, "limit") {
+				return shared.WithDiagnostic(d.UsageError("--limit cannot be used with --version"), shared.DiagnosticConflictingInput, "--limit")
 			}
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
@@ -103,7 +107,6 @@ Examples:
 				asc.WithReviewSubmissionsStates(states),
 				asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}),
 			}
-			versionFilter := strings.TrimSpace(*version)
 			fetchAllPages := *paginate || versionFilter != ""
 			if fetchAllPages {
 				opts = append(opts, asc.Limit[asc.ReviewSubmissionsOption](200))
