@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"strings"
@@ -706,21 +707,28 @@ func findAppTagByID(ctx context.Context, client *asc.Client, appID, tagID string
 		return nil, err
 	}
 
-	for {
-		for _, item := range resp.Data {
+	var match *asc.AppTagResponse
+	errFound := errors.New("app tag found")
+	err = asc.PaginateEach(ctx, resp, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetAppTags(ctx, appID, asc.NextURL[asc.AppTagsOption](nextURL))
+	}, func(page asc.PaginatedResponse) error {
+		tags, ok := page.(*asc.AppTagsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected response type %T", page)
+		}
+		for _, item := range tags.Data {
 			if item.ID == tagID {
-				return &asc.AppTagResponse{Data: item}, nil
+				match = &asc.AppTagResponse{Data: item}
+				return errFound
 			}
 		}
-
-		if resp.Links.Next == "" {
-			break
-		}
-
-		resp, err = client.GetAppTags(ctx, appID, asc.NextURL[asc.AppTagsOption](resp.Links.Next))
-		if err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if errors.Is(err, errFound) {
+		return match, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	return nil, fmt.Errorf("tag %q not found", tagID)
