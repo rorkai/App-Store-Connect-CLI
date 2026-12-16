@@ -78,7 +78,8 @@ Examples:
 			return func() error {
 				statusInput := shared.SplitCSVUpper(*status)
 				if len(statusInput) == 0 && strings.TrimSpace(next.String()) == "" {
-					return d.RequiredFlag("--status")
+					fmt.Fprintf(d.IO.ErrOut, "Error: --status is required; pass one or more of %s, comma-separated (for example --status DRAFT,SUBMITTED)\n", strings.Join(nominationStateList(), ", "))
+					return shared.MissingRequiredUsageError("--status")
 				}
 				if err := shared.ValidateSort(*sort, nominationSortList()...); err != nil {
 					return d.UsageErrorf("nominations list: %v", err)
