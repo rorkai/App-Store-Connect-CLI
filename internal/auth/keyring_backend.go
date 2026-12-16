@@ -84,12 +84,14 @@ func storedKeychainMetadataMatches(entry config.KeychainMetadata, modifiedAt tim
 
 func loadStoredKeychainMetadata() map[string]config.KeychainMetadata {
 	stored := map[string]config.KeychainMetadata{}
+	// persistKeychainMetadata writes DefaultWritePath, so its entries are read
+	// last and replace stale ones left in the active config.
 	paths := make([]string, 0, 2)
-	if defaultPath, err := config.DefaultWritePath(); err == nil && strings.TrimSpace(defaultPath) != "" {
-		paths = append(paths, defaultPath)
-	}
-	if activePath, err := config.Path(); err == nil && strings.TrimSpace(activePath) != "" && (len(paths) == 0 || activePath != paths[0]) {
+	if activePath, err := config.Path(); err == nil && strings.TrimSpace(activePath) != "" {
 		paths = append(paths, activePath)
+	}
+	if defaultPath, err := config.DefaultWritePath(); err == nil && strings.TrimSpace(defaultPath) != "" && (len(paths) == 0 || defaultPath != paths[0]) {
+		paths = append(paths, defaultPath)
 	}
 	for _, path := range paths {
 		cfg, err := config.LoadAt(path)

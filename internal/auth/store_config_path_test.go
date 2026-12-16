@@ -169,7 +169,8 @@ func TestPersistKeychainMetadataWithoutOverrideKeepsGlobalConfig(t *testing.T) {
 	globalPath, workDir := isolateConfigStoreHome(t)
 	t.Setenv("ASC_CONFIG_PATH", "")
 	localPath := filepath.Join(workDir, ".asc", "config.json")
-	if err := config.SaveAt(localPath, &config.Config{AppID: "123"}); err != nil {
+	staleLocal := config.KeychainMetadata{Name: "Global", KeyID: "OLDKEY", IssuerID: "OLDISS", KeyType: config.CredentialKeyTypeTeam, ModifiedAt: "2025-01-01T00:00:00Z"}
+	if err := config.SaveAt(localPath, &config.Config{AppID: "123", KeychainMetadata: []config.KeychainMetadata{staleLocal}}); err != nil {
 		t.Fatalf("SaveAt(local) error: %v", err)
 	}
 
@@ -185,8 +186,8 @@ func TestPersistKeychainMetadataWithoutOverrideKeepsGlobalConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAt(local) error: %v", err)
 	}
-	if len(localCfg.KeychainMetadata) != 0 {
-		t.Fatalf("expected no keychain metadata in repo-local config, got %+v", localCfg.KeychainMetadata)
+	if len(localCfg.KeychainMetadata) != 1 || localCfg.KeychainMetadata[0] != staleLocal {
+		t.Fatalf("expected repo-local keychain metadata unchanged, got %+v", localCfg.KeychainMetadata)
 	}
 	globalCfg, err := config.LoadAt(globalPath)
 	if err != nil {
@@ -195,8 +196,7 @@ func TestPersistKeychainMetadataWithoutOverrideKeepsGlobalConfig(t *testing.T) {
 	if len(globalCfg.KeychainMetadata) != 1 || globalCfg.KeychainMetadata[0].Name != "Global" {
 		t.Fatalf("expected keychain metadata in global config, got %+v", globalCfg.KeychainMetadata)
 	}
-	stored := loadStoredKeychainMetadata()
-	if _, ok := stored["Global"]; !ok {
-		t.Fatalf("expected loadStoredKeychainMetadata() to find Global in global config, got %+v", stored)
+	if stored := loadStoredKeychainMetadata(); stored["Global"].KeyID != "KEY123" {
+		t.Fatalf("expected loadStoredKeychainMetadata() to prefer the global entry over the stale repo-local one, got %+v", stored)
 	}
 }
