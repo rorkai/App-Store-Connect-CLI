@@ -657,6 +657,22 @@ func screenshotMutationAppUsageError(d *shared.Deps, appValue string, err error)
 	return shared.WithJSONRecoveryHint(screenshotUsageError(d, err.Error(), code, "--app"), hint)
 }
 
+func screenshotVersionByID(ctx context.Context, client *asc.Client, versionID, platform string) (string, string, string, error) {
+	resp, err := client.GetAppStoreVersion(asc.WithNoRedirectReads(ctx), versionID, asc.WithAppStoreVersionInclude([]string{"app"}))
+	if err != nil {
+		return "", "", "", err
+	}
+	appID, err := asc.AppStoreVersionAppID(resp)
+	if err != nil {
+		return "", "", "", err
+	}
+	version, err := shared.VerifyOwnedAppStoreVersionResponse(resp, appID, versionID, platform)
+	if err != nil {
+		return "", "", "", err
+	}
+	return appID, strings.TrimSpace(version.Attributes.VersionString), strings.TrimSpace(string(version.Attributes.Platform)), nil
+}
+
 func screenshotVersionWithoutLocalizationsError(versionID string) error {
 	return fmt.Errorf(
 		"no App Store version localizations found for version %s; create one with: asc localizations create --version %s --locale en-US",
@@ -854,7 +870,7 @@ func NewAssetsScreenshotsUploadCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("upload", flag.ExitOnError)
 
 	localizationID := shared.BindResourceIDFlag(fs, "version-localization", "appStoreVersionLocalizations", "App Store version localization ID")
-	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env)")
+	appID := fs.String("app", "", "App Store Connect app ID (or ASC_APP_ID env); optional with a version ID unless --replace")
 	version := fs.String("version", "", "App Store version ID or numeric version string for app-scoped uploads")
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "appStoreVersions", "App Store version ID for app-scoped fan-out uploads")
 	platform := fs.String("platform", "", "Platform for app-scoped uploads: IOS, MAC_OS, TV_OS, VISION_OS (defaults to IOS for version strings; IDs use their actual platform)")
@@ -897,6 +913,9 @@ locale directories under --path. In fan-out mode, the immediate children of
 and only files matching --device-type are uploaded. This supports layouts like
 ./screenshots/en-US/iphone/*.png, or ./screenshots/iphone/en-US/*.png when
 --path points to ./screenshots/iphone.
+
+With a version ID (--version-id, or --version given an ID), --app may be
+omitted unless --replace is set; the app is read from the version.
 
 App-scoped uploads, with or without --locale, print the fan-out result
 (appId, version, versionId, platform, displayType, and one "localizations"
@@ -1183,7 +1202,8 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 
 	if locID == "" {
 		resolvedAppValue := strings.TrimSpace(appSelector.Value)
-		if resolvedAppValue == "" {
+		versionIDSelected := versionIDValue != "" || (versionValue != "" && !shared.IsAppStoreVersionString(versionValue))
+		if resolvedAppValue == "" && (opts.Replace || !versionIDSelected) {
 			fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 			return nil, shared.WithJSONRecoveryHint(shared.MissingRequiredUsageError("--app"), screenshotUploadAppHint(opts.Replace))
 		}
@@ -1345,13 +1365,19 @@ func executeScreenshotUploadCommand(ctx context.Context, d *shared.Deps, opts sc
 	defer cancel()
 
 	resolvedAppID := appFlagValue
-	if !opts.Replace {
-		resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
-		if err != nil {
-			return nil, err
+	resolvedVersionID := versionIDValue
+	var resolvedVersion, resolvedPlatform string
+	if !opts.Replace && strings.TrimSpace(appSelector.Value) == "" {
+		resolvedAppID, resolvedVersion, resolvedPlatform, err = screenshotVersionByID(requestCtx, client, versionIDValue, normalizedPlatform)
+	} else {
+		if !opts.Replace {
+			resolvedAppID, err = shared.ResolveScopedAppID(requestCtx, client, appSelector)
+			if err != nil {
+				return nil, err
+			}
 		}
+		resolvedVersionID, resolvedVersion, resolvedPlatform, err = resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
 	}
-	resolvedVersionID, resolvedVersion, resolvedPlatform, err := resolveScreenshotPlanVersion(requestCtx, client, resolvedAppID, versionValue, versionIDValue, normalizedPlatform)
 	if err != nil {
 		return nil, screenshotVersionSelectorError(err, opts.Version)
 	}
