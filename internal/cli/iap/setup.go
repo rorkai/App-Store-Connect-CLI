@@ -1453,14 +1453,23 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 			return "", false, err
 		}
 	}
+	wantPricePointID := normalizeIAPPricePointComparisonID(pricePointID)
 	for _, entry := range entries {
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
-			strings.TrimSpace(entry.PricePointID) == pricePointID &&
+			normalizeIAPPricePointComparisonID(entry.PricePointID) == wantPricePointID &&
 			strings.TrimSpace(entry.StartDate) == opts.StartDate {
 			return scheduleID, true, nil
 		}
 	}
 	return scheduleID, false, nil
+}
+
+func normalizeIAPPricePointComparisonID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if meta, ok := decodeIAPPriceResourceMetadata(trimmed); ok && strings.TrimSpace(meta.PricePointID) != "" {
+		return strings.TrimSpace(meta.PricePointID)
+	}
+	return trimmed
 }
 
 // findExistingIAPSetupAvailability returns the existing availability ID, or ""
