@@ -26,7 +26,7 @@ Examples:
   asc subscriptions price-points list --subscription-id "SUB_ID"
   asc subscriptions price-points view --price-point-id "PRICE_POINT_ID"
   asc subscriptions price-points equalizations --price-point-id "PRICE_POINT_ID"
-  asc subscriptions price-points adjusted-equalizations --price-point-id "PRICE_POINT_ID"`,
+  asc subscriptions price-points adjusted-equalizations --price-point-id "PRICE_POINT_ID" --upfront-price-point-id "UPFRONT_PRICE_POINT_ID" --plan-type MONTHLY`,
 	},
 		newSubscriptionsPricePointsListCommand(d),
 		newSubscriptionsPricePointsGetCommand(d),
