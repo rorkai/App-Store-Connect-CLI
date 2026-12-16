@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -27,6 +28,10 @@ type assetLibraryVideoNoWaitKey struct{}
 func WithAssetLibraryVideoNoWait(ctx context.Context) context.Context {
 	return context.WithValue(ctx, assetLibraryVideoNoWaitKey{}, true)
 }
+
+// ErrAssetLibraryVideoCommitNotConfirmed reports a --no-wait upload whose
+// commit App Store Connect has not confirmed yet.
+var ErrAssetLibraryVideoCommitNotConfirmed = errors.New("upload commit not confirmed")
 
 type assetLibraryVideoUploadResponse struct {
 	Data struct {
@@ -182,7 +187,7 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 			}
 		}
 		if committedState == "" || committedState == "AWAITING_UPLOAD" {
-			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("video %s upload commit not confirmed (state %q)", result.VideoID, committedState))
+			return result, WithUploadPhase(UploadPhaseCommit, fmt.Errorf("video %s %w (state %q)", result.VideoID, ErrAssetLibraryVideoCommitNotConfirmed, committedState))
 		}
 		result.Uploaded = true
 		result.State = committedState

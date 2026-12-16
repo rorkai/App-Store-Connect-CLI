@@ -261,7 +261,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 					return err
 				}
 				if staged.SourceKey != plan.Entries[i].SourceKey {
-					return fmt.Errorf("source changed during snapshot: %s", entry.File)
+					return shared.WithDiagnostic(shared.NewValidationError(fmt.Errorf("source changed during snapshot: %s", entry.File)), shared.DiagnosticResourceConflict, "")
 				}
 			}
 			if err = validateCreativeApplyTargets(plan, manifest, j.receipt, *replace); err != nil {

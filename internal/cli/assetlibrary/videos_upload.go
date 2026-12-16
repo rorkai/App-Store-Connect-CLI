@@ -164,6 +164,9 @@ Examples:
 			}
 		}
 		if uploadErr != nil {
+			if errors.Is(uploadErr, asc.ErrAssetLibraryVideoCommitNotConfirmed) {
+				uploadErr = shared.WithDiagnostic(shared.NewValidationError(uploadErr), shared.DiagnosticStateNotReady, "")
+			}
 			if errors.Is(uploadCtx.Err(), context.DeadlineExceeded) {
 				return fmt.Errorf("asset-library videos upload operation: %w", uploadErr)
 			}
