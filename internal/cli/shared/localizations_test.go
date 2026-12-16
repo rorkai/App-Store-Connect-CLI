@@ -374,3 +374,21 @@ func TestValidateAppInfoLocalizationKeys(t *testing.T) {
 		}
 	})
 }
+
+func TestNormalizeLocalizationTypeAcceptsAppInfoSpellings(t *testing.T) {
+	for value, want := range map[string]string{
+		"app-info": LocalizationTypeAppInfo,
+		"appInfo":  LocalizationTypeAppInfo,
+		"app_info": LocalizationTypeAppInfo,
+		"APP_INFO": LocalizationTypeAppInfo,
+		"Version":  LocalizationTypeVersion,
+	} {
+		got, err := NormalizeLocalizationType(value)
+		if err != nil || got != want {
+			t.Fatalf("NormalizeLocalizationType(%q) = %q, %v; want %q", value, got, err, want)
+		}
+	}
+	if _, err := NormalizeLocalizationType("app-infos"); err == nil {
+		t.Fatal("NormalizeLocalizationType(app-infos) succeeded, want an error naming the accepted types")
+	}
+}
