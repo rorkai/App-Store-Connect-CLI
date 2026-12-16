@@ -701,7 +701,7 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 		ctx,
 		submissionID,
 		asc.WithReviewSubmissionItemsInclude(reviewSubmissionItemLinkages),
-		asc.WithReviewSubmissionItemsFields(reviewSubmissionItemLinkages),
+		asc.WithReviewSubmissionItemsFields(reviewSubmissionItemFields),
 		asc.Limit[asc.ReviewSubmissionItemsOption](200),
 	)
 	if err != nil {
@@ -769,6 +769,8 @@ func summarizeReviewSubmissionItemsWithPageLimit(
 // App Store Connect reviews together with it.
 var reviewSubmissionItemLinkages = []string{"appStoreVersion", "subscriptionGroupVersion", "subscriptionVersion"}
 
+var reviewSubmissionItemFields = []string{"state", "appStoreVersion", "subscriptionGroupVersion", "subscriptionVersion"}
+
 // stagedSubscriptionItem reports whether item holds only a subscription or
 // subscription group version, as `asc web review subscriptions attach
 // --review-items` stages next to the app version, and names it. Such items
@@ -802,6 +804,9 @@ func accumulateReviewSubmissionItemSummary(summary *reviewSubmissionItemSummary,
 
 	targetVersionID = strings.TrimSpace(targetVersionID)
 	for _, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Attributes.State), "REMOVED") {
+			continue
+		}
 		summary.hasItems = true
 
 		versionID := reviewSubmissionItemVersionID(item)

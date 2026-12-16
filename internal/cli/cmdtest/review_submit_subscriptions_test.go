@@ -58,7 +58,7 @@ func registerDraftLookups(reg *asctest.Registry, draftID, itemsJSON string) {
 	draftList := `{"data":[{"type":"reviewSubmissions","id":"` + draftID + `","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"}}],"links":{"self":"/v1/apps/app-1/reviewSubmissions"}}`
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[platform]=IOS", "filter[state]=READY_FOR_REVIEW", "include=appStoreVersionForReview", "limit=200"),
 		asctest.JSON(http.StatusOK, draftList))
-	reg.Register(asctest.GET("/v1/reviewSubmissions/"+draftID+"/items", "fields[reviewSubmissionItems]=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"),
+	reg.Register(asctest.GET("/v1/reviewSubmissions/"+draftID+"/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"),
 		asctest.JSON(http.StatusOK, itemsJSON))
 	reg.Register(asctest.GET("/v1/apps/app-1/reviewSubmissions", "filter[state]=READY_FOR_REVIEW", "limit=200"),
 		asctest.JSON(http.StatusOK, draftList))
@@ -69,7 +69,7 @@ func registerDraftLookups(reg *asctest.Registry, draftID, itemsJSON string) {
 func registerSubmissionReadAndItems(reg *asctest.Registry, submissionID, itemsJSON string) {
 	reg.Register(asctest.GET("/v1/reviewSubmissions/"+submissionID, "include=app"),
 		asctest.JSON(http.StatusOK, `{"data":{"type":"reviewSubmissions","id":"`+submissionID+`","attributes":{"state":"READY_FOR_REVIEW","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}}}`))
-	reg.Register(asctest.GET("/v1/reviewSubmissions/"+submissionID+"/items", "fields[reviewSubmissionItems]=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"),
+	reg.Register(asctest.GET("/v1/reviewSubmissions/"+submissionID+"/items", "fields[reviewSubmissionItems]=state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "limit=200"),
 		asctest.JSON(http.StatusOK, itemsJSON))
 }
 
