@@ -256,7 +256,7 @@ func versionUsesNextAppInfo(versionState string) bool {
 		return false
 	}
 	switch strings.ToUpper(strings.TrimSpace(versionState)) {
-	case "", "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE":
+	case "", "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE", "DEVELOPER_REMOVED_FROM_SALE":
 		return false
 	default:
 		return true
