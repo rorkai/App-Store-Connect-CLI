@@ -3,6 +3,8 @@ package shared
 import (
 	"fmt"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 var appStoreVersionPlatforms = map[string]struct{}{
@@ -47,6 +49,27 @@ func NormalizeAppStoreVersionPlatform(value string) (string, error) {
 		return "", fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
 	}
 	return normalized, nil
+}
+
+// ValidateBetaFeedbackPlatformFilters checks the --app-platform and
+// --device-platform filters of TestFlight crash and feedback lists. App Store
+// Connect accepts one platform per filter.
+func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) error {
+	for _, filter := range []struct{ flag, value string }{
+		{"--app-platform", appPlatform},
+		{"--device-platform", devicePlatform},
+	} {
+		values := SplitCSV(filter.value)
+		if len(values) > 1 {
+			return fmt.Errorf("%s accepts one platform; run a separate request for each platform", filter.flag)
+		}
+		for _, value := range values {
+			if _, ok := appStoreVersionPlatforms[asc.NormalizeBetaFeedbackPlatform(value)]; !ok {
+				return fmt.Errorf("%s must be one of: %s", filter.flag, strings.Join(appStoreVersionPlatformList(), ", "))
+			}
+		}
+	}
+	return nil
 }
 
 // NormalizeAppStoreVersionPlatforms validates multiple platform values.
