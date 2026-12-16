@@ -108,6 +108,15 @@ Examples:
 					"--dir",
 				)
 			}
+			dirRoot, err := rootfs.New(dirValue)
+			if err != nil {
+				return shared.WithDiagnostic(
+					d.UsageErrorf("--dir must be a directory; %v. Pass a new or existing directory, for example: --dir ./metadata", err),
+					shared.DiagnosticInvalidInput,
+					"--dir",
+				)
+			}
+			_ = dirRoot.Close()
 
 			platformValue := strings.TrimSpace(*platform)
 			if platformValue != "" {
