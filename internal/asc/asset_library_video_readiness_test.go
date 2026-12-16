@@ -73,9 +73,13 @@ func TestCreativeVideoPlacementReadinessPreservesStandaloneUploads(t *testing.T)
 			}
 			file := createTempAssetFile(t, []byte("abc"))
 			defer file.Close()
-			result, err := client.UploadAssetLibraryVideoWithCategory(ctx, io.Discard, "library", "clip.mp4", file, 3, category, "", "00:00:00:00", nil)
+			var stderr strings.Builder
+			result, err := client.UploadAssetLibraryVideoWithCategory(ctx, &stderr, "library", "clip.mp4", file, 3, category, "", "00:00:00:00", nil)
 			if (tc.wantError == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantError)) {
 				t.Fatalf("err=%v want=%q", err, tc.wantError)
+			}
+			if !strings.Contains(stderr.String(), "Video video1 uploaded; waiting for App Store Connect processing") {
+				t.Fatalf("stderr = %q, want a processing wait notice naming the video", stderr.String())
 			}
 			if result.VideoID != "video1" || !result.Uploaded || result.Ready != (err == nil) || len(calls) != 2+tc.polls || transfers.Load() != 1 {
 				t.Fatalf("result=%+v calls=%v transfers=%d", result, calls, transfers.Load())
