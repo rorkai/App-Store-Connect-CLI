@@ -1464,9 +1464,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 			return "", false, err
 		}
 	}
+	wantPricePointID := iapPricePointKey(pricePointID)
 	for _, entry := range entries {
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
-			strings.TrimSpace(entry.PricePointID) == pricePointID &&
+			iapPricePointKey(entry.PricePointID) == wantPricePointID &&
 			strings.TrimSpace(entry.StartDate) == opts.StartDate {
 			return scheduleID, true, nil
 		}
