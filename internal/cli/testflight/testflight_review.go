@@ -352,7 +352,7 @@ Examples:
 				return fmt.Errorf("testflight review submissions list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaAppReviewSubmissionsOption{

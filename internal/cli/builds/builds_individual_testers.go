@@ -74,7 +74,7 @@ Examples:
 				return fmt.Errorf("builds individual-testers list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			buildID := ""

@@ -108,7 +108,7 @@ Examples:
 				return fmt.Errorf("versions links: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			// A next-page URL replaces the version path in the request, so a

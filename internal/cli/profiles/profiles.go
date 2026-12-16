@@ -675,7 +675,7 @@ func downloadAllProfiles(ctx context.Context, d *shared.Deps, dir string, opts [
 	if err != nil {
 		return fmt.Errorf("profiles download: %w", err)
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	paginated, err := d.PaginateWithSpinner(requestCtx,
 		func(ctx context.Context) (asc.PaginatedResponse, error) { return client.GetProfiles(ctx, opts...) },

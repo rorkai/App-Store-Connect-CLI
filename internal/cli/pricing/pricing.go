@@ -111,7 +111,7 @@ Examples:
 				return fmt.Errorf("pricing territories list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.TerritoriesOption{
@@ -207,7 +207,7 @@ Examples:
 				return fmt.Errorf("pricing price-points: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			territoryIDs, err := shared.NormalizeASCTerritoryCSV(*territory)
@@ -493,7 +493,7 @@ Examples:
 				return fmt.Errorf("%s: %w", cmdPath, err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			scheduleReadError := func(err error) error {

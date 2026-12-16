@@ -124,7 +124,7 @@ Examples:
 				return fmt.Errorf("testflight metrics beta-tester-usages: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.BetaTesterUsagesOption{
