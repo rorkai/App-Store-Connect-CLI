@@ -666,6 +666,13 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			forbid:    []string{"BADPLAT"},
 		},
 		{
+			name:      "missing app names apps list",
+			args:      []string{"insights", "weekly"},
+			exit:      ExitUsage,
+			kind:      "usage_error",
+			wantHints: []string{"asc apps list", "--app"},
+		},
+		{
 			name:      "analytics sales unsupported tuple",
 			args:      []string{"analytics", "sales", "--vendor", "12345678", "--type", "SALES", "--subtype", "DETAILED", "--frequency", "DAILY"},
 			exit:      ExitUsage,

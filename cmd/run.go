@@ -516,6 +516,9 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 			return exitCode
 		}
 		if errors.Is(runErr, flag.ErrHelp) {
+			if hint := shared.AppRequiredRecoveryHint(runErr); hint != "" {
+				fmt.Fprintf(d.IO.ErrOut, "Hint: %s\n", hint)
+			}
 			printUnknownSubcommandSuggestion(d.IO.ErrOut, analysis, commandName)
 			emit(ExitUsage, validationFailureContext(analysis, runErr))
 			return ExitUsage
