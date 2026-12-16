@@ -92,6 +92,7 @@ func newUploadTransport() (http.RoundTripper, *http.Transport) {
 		if cloned.WriteBufferSize < uploadWriteBufferSize {
 			cloned.WriteBufferSize = uploadWriteBufferSize
 		}
+		CheckConnectionHealth(cloned)
 		return cloned, cloned
 	}
 	return transport, nil
