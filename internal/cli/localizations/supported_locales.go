@@ -58,7 +58,7 @@ Examples:
 				return fmt.Errorf("localizations supported-locales: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			firstPage, err := client.GetAppStoreVersionLocalizations(requestCtx, vid, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))

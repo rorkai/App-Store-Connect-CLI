@@ -91,7 +91,7 @@ Examples:
 				return fmt.Errorf("build-localizations list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			// A links.next URL already names its version, so --build-id is

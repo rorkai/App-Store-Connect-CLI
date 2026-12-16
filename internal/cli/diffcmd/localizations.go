@@ -90,7 +90,7 @@ Modes:
 			var sourceValues map[string]map[string]string
 			var targetValues map[string]map[string]string
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			if hasPath {

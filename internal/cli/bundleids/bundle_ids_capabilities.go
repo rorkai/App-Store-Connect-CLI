@@ -84,7 +84,7 @@ Examples:
 				return fmt.Errorf("bundle-ids capabilities list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.BundleIDCapabilitiesOption{

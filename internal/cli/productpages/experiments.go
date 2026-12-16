@@ -110,7 +110,7 @@ Examples:
 					return fmt.Errorf("experiments list: %w", err)
 				}
 
-				requestCtx, cancel := d.Timeout(ctx)
+				requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 				defer cancel()
 
 				opts := []asc.AppStoreVersionExperimentsV2Option{
@@ -151,7 +151,7 @@ Examples:
 				return fmt.Errorf("experiments list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.AppStoreVersionExperimentsOption{

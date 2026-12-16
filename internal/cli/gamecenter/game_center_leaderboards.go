@@ -181,7 +181,7 @@ Examples:
 				return fmt.Errorf("game-center leaderboards list: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			gcDetailID := ""

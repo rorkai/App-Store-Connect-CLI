@@ -679,7 +679,7 @@ func runDetailsMetrics(ctx context.Context, d *shared.Deps, name string, fs *fla
 		return fmt.Errorf("game-center details metrics %s: %w", name, err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	opts := []asc.GCMatchmakingMetricsOption{
