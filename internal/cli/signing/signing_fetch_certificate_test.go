@@ -278,6 +278,123 @@ func TestSigningFetchCreatesCertificateThenSkipsOnRerun(t *testing.T) {
 	}
 }
 
+func TestSigningFetchMinimumValidityDaysReplacesExpiringCertificate(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "missing.json"))
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	const expiringCertificate = `{"type":"certificates","id":"cert-old","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2026-01-06T00:00:00Z","certificateContent":"Y2VydA=="}}`
+	for _, test := range []struct {
+		name            string
+		args            []string
+		wantProfileID   string
+		wantCertificate string
+		wantPosts       int
+	}{
+		{name: "default keeps the expiring certificate", wantProfileID: "profile-old", wantCertificate: "cert-old"},
+		{name: "thirty days replaces it", args: []string{"--minimum-validity-days", "30"}, wantProfileID: "profile-new", wantCertificate: "cert-new", wantPosts: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			posts := 0
+			var profileCertificateID string
+			client := newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
+				switch {
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
+					return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds/bundle-1/profiles":
+					return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"profiles","id":"profile-old","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2026-01-06T00:00:00Z","profileContent":"cHJvZmlsZQ=="}}]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/profiles/profile-old/certificates":
+					return signingFetchJSONResponse(http.StatusOK, `{"data":[`+expiringCertificate+`]}`)
+				case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates":
+					return signingFetchJSONResponse(http.StatusOK, `{"data":[`+expiringCertificate+`]}`)
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/certificates":
+					posts++
+					var payload struct {
+						Data struct {
+							Attributes struct {
+								CSRContent string `json:"csrContent"`
+							} `json:"attributes"`
+						} `json:"data"`
+					}
+					if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+						t.Fatal(err)
+					}
+					der, err := base64.StdEncoding.DecodeString(payload.Data.Attributes.CSRContent)
+					if err != nil {
+						t.Fatal(err)
+					}
+					csr, err := x509.ParseCertificateRequest(der)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"certificates","id":"cert-new","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2027-01-01T00:00:00Z","certificateContent":"`+issuedCertificateContent(t, csr)+`"}}}`)
+				case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
+					posts++
+					var payload struct {
+						Data struct {
+							Relationships struct {
+								Certificates struct {
+									Data []struct {
+										ID string `json:"id"`
+									} `json:"data"`
+								} `json:"certificates"`
+							} `json:"relationships"`
+						} `json:"data"`
+					}
+					if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+						t.Fatal(err)
+					}
+					if len(payload.Data.Relationships.Certificates.Data) == 1 {
+						profileCertificateID = payload.Data.Relationships.Certificates.Data[0].ID
+					}
+					return signingFetchJSONResponse(http.StatusCreated, `{"data":{"type":"profiles","id":"profile-new","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2027-01-01T00:00:00Z","profileContent":"cHJvZmlsZQ=="}}}`)
+				default:
+					t.Fatalf("unexpected %s %s", req.Method, req.URL.Path)
+					return nil
+				}
+			})
+			password := filepath.Join(t.TempDir(), "password")
+			if err := os.WriteFile(password, []byte("secret"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			d, stdout, _ := newSigningTestDeps()
+			d.Now = func() time.Time { return now }
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			cmd := newSigningFetchCommand(d)
+			cmd.FlagSet.SetOutput(io.Discard)
+			if err := cmd.Parse(append([]string{
+				"--bundle-id", "com.example.app",
+				"--profile-type", "IOS_APP_STORE",
+				"--create-missing",
+				"--create-missing-certificate",
+				"--identity-password-file", password,
+				"--output", t.TempDir(),
+				"--format", "json",
+			}, test.args...)); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Run(context.Background()); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			var result struct {
+				ProfileID      string   `json:"profileId"`
+				CertificateIDs []string `json:"certificateIds"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if result.ProfileID != test.wantProfileID || len(result.CertificateIDs) != 1 || result.CertificateIDs[0] != test.wantCertificate {
+				t.Fatalf("result = %+v, want profile %s with certificate %s", result, test.wantProfileID, test.wantCertificate)
+			}
+			if posts != test.wantPosts {
+				t.Fatalf("posts = %d, want %d", posts, test.wantPosts)
+			}
+			if test.wantPosts > 0 && profileCertificateID != "cert-new" {
+				t.Fatalf("created profile certificate = %q, want cert-new", profileCertificateID)
+			}
+		})
+	}
+}
+
 func TestSigningFetchCreateMissingCertificateType(t *testing.T) {
 	for _, test := range []struct {
 		name            string
