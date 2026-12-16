@@ -146,7 +146,7 @@ func readDesiredEntitlements(d *shared.Deps, path string, ignoreUnknown bool) ([
 	for _, key := range keys {
 		item, ok := catalog[key]
 		if !ok {
-			if !ignoreUnknown {
+			if !ignoreUnknown && !needsNoCapability(key) {
 				return nil, d.UsageErrorf("unknown entitlement key %q; pass --ignore-unknown to skip it", key)
 			}
 			selected = append(selected, desiredEntitlement{spec: entitlementCapability{Key: key}, value: raw[key]})

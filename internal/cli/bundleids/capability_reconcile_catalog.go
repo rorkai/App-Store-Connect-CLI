@@ -1,6 +1,10 @@
 package bundleids
 
-import "github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+import (
+	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+)
 
 var dataProtectionOptions = map[string]string{
 	"NSFileProtectionComplete":                             "COMPLETE_PROTECTION",
@@ -63,6 +67,41 @@ func entitlementCapabilityCatalog() []entitlementCapability {
 		{Key: "com.apple.developer.kernel.increased-memory-limit", UnsupportedCapability: "INCREASED_MEMORY_LIMIT", ValueKind: entitlementValueBoolean},
 		{Key: "com.apple.developer.kernel.increased-debugging-memory-limit", UnsupportedCapability: "INCREASED_MEMORY_LIMIT_DEBUGGING", ValueKind: entitlementValueBoolean},
 	}
+}
+
+// noCapabilityEntitlements are signing, keychain, App Sandbox and Hardened
+// Runtime keys that no bundle ID capability controls.
+var noCapabilityEntitlements = map[string]struct{}{
+	"application-identifier":                     {},
+	"beta-reports-active":                        {},
+	"com.apple.application-identifier":           {},
+	"com.apple.developer.team-identifier":        {},
+	"com.apple.security.app-sandbox":             {},
+	"com.apple.security.automation.apple-events": {},
+	"com.apple.security.print":                   {},
+	"get-task-allow":                             {},
+	"keychain-access-groups":                     {},
+}
+
+var noCapabilityEntitlementPrefixes = []string{
+	"com.apple.security.assets.",
+	"com.apple.security.cs.",
+	"com.apple.security.device.",
+	"com.apple.security.files.",
+	"com.apple.security.network.",
+	"com.apple.security.personal-information.",
+}
+
+func needsNoCapability(key string) bool {
+	if _, ok := noCapabilityEntitlements[key]; ok {
+		return true
+	}
+	for _, prefix := range noCapabilityEntitlementPrefixes {
+		if strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func iCloudServicesSettings(value any) []asc.CapabilitySetting {
