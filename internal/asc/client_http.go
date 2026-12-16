@@ -1020,7 +1020,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 	if err := c.waitForRateLimitCooldown(ctx); err != nil {
 		return nil, err
 	}
-	req, _, err := c.newRequest(ctx, "GET", path, nil)
+	req, keyID, err := c.newRequest(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1036,6 +1036,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 		}
 		return nil, requestErr
 	}
+	_ = ratebudget.Record(keyID, resp.Header.Get("X-Rate-Limit"), time.Now())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()

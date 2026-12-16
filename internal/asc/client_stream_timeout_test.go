@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/ratebudget"
 )
 
 func TestDoStreamNoAuthUsesRequestContextInsteadOfClientTimeout(t *testing.T) {
@@ -301,4 +303,21 @@ func (w *pipeResponseWriter) WriteHeader(status int) {
 func (w *pipeResponseWriter) Write(p []byte) (int, error) {
 	w.WriteHeader(http.StatusOK)
 	return w.body.Write(p)
+}
+
+func TestDoStreamRecordsRateBudget(t *testing.T) {
+	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
+	response := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"X-Rate-Limit": {"user-hour-lim:3600;user-hour-rem:42;"}},
+		Body:       http.NoBody,
+	}
+	client := newTestClient(t, nil, response)
+
+	resp, err := client.doStream(context.Background(), "/v1/salesReports", "application/a-gzip")
+	if err != nil {
+		t.Fatalf("doStream() error = %v", err)
+	}
+	_ = resp.Body.Close()
+	assertRateBudgetEntries(t, map[string]int{"KEY123": 42})
 }
