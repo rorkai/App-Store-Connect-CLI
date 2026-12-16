@@ -144,6 +144,16 @@ func TestReadDesiredEntitlementsMapsCapabilities(t *testing.T) {
 			wantErr:      []string{"unknown entitlement key"},
 		},
 		{
+			name: "keys without a capability are ignored",
+			entitlements: map[string]any{
+				"aps-environment":                                  "development",
+				"keychain-access-groups":                           []string{"$(AppIdentifierPrefix)com.example.app"},
+				"com.apple.security.app-sandbox":                   true,
+				"com.apple.security.files.user-selected.read-only": true,
+			},
+			want: []string{"PUSH_NOTIFICATIONS", "", "", ""},
+		},
+		{
 			name:         "known unmanaged memory limit",
 			entitlements: map[string]any{"com.apple.developer.kernel.increased-memory-limit": true},
 			want:         []string{""},
