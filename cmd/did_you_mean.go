@@ -111,6 +111,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc ads ad-accounts": {
 		"list": {"asc ads auth discover --output json"},
 	},
+	"asc ads auth": {
+		"list": {"asc ads auth status", "asc ads auth switch --name NAME"},
+	},
 	"asc age-rating": {
 		"list":   {"asc age-rating view --app APP_ID", "asc age-rating view --app-info-id APP_INFO_ID"},
 		"set":    {"asc age-rating edit --app APP_ID --kids-age-band KIDS_AGE_BAND", "asc age-rating view --app APP_ID"},
@@ -123,6 +126,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"show":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"view":   {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
 		"get":    {"asc web business agreements list --output json", "asc web agreements status", "asc agreements territories list --id EULA_ID"},
+	},
+	"asc analytics requests": {
+		"create": {"asc analytics request --app APP_ID --access-type ONGOING"},
 	},
 	"asc app-events localizations screenshots": {
 		"add":    {"asc app-events screenshots create --localization-id LOCALIZATION_ID --path FILE_PATH --asset-type EVENT_CARD"},
@@ -153,7 +159,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"get": {"asc apps info relationships view --app APP_ID"},
 	},
 	"asc app-setup info": {
-		"get": {"asc apps info view --app APP_ID --include app,appInfoLocalizations"},
+		"list": {"asc apps info list --app APP_ID", "asc apps info view --app APP_ID"},
+		"get":  {"asc apps info view --app APP_ID --include app,appInfoLocalizations"},
 	},
 	"asc app-setup pricing": {
 		"get": {"asc pricing current --app APP_ID"},
@@ -239,6 +246,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 
 		"get-encryption-declaration": {"asc encryption declarations list --app APP_ID --build-id BUILD_ID"},
 	},
+	"asc builds uploads": {
+		"create": {"asc builds upload --app APP_ID --ipa IPA_PATH"},
+	},
 	"asc builds test-notes": {
 		"set": {
 			"asc builds test-notes update --build-id BUILD_ID --locale LOCALE --whats-new TEXT",
@@ -246,6 +256,7 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 	},
 	"asc bundle-ids capabilities": {
+		"enable": {"asc bundle-ids capabilities add --bundle BUNDLE_RESOURCE_ID --capability CAPABILITY_TYPE"},
 		"view":   {"asc bundle-ids capabilities list --bundle BUNDLE_RESOURCE_ID"},
 		"create": {"asc bundle-ids capabilities add --bundle BUNDLE_RESOURCE_ID --capability CAPABILITY_TYPE"},
 	},
@@ -373,6 +384,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc signing": {
 		"profiles": {"asc profiles list", "asc signing fetch --bundle-id BUNDLE_ID --profile-type IOS_APP_STORE --output ./signing"},
 	},
+	"asc storekit auth": {
+		"list": {"asc storekit auth status"},
+	},
 	"asc subscriptions": {
 		"add": {
 			"asc subscriptions create --group-id GROUP_ID --reference-name NAME --product-id PRODUCT_ID --subscription-period PERIOD",
@@ -381,6 +395,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc subscriptions versions list --subscription-id SUBSCRIPTION_ID",
 			"asc subscriptions versions images list --version-id VERSION_ID",
 			"asc subscriptions versions images upload --version-id VERSION_ID --file FILE_PATH",
+		},
+		"submit": {
+			"asc review submissions-create --app APP_ID --platform IOS",
+			"asc review items add --submission SUBMISSION_ID --item-type subscriptionVersions --item-id SUBSCRIPTION_VERSION_ID",
+			"asc review submissions-submit --id SUBMISSION_ID --confirm",
 		},
 	},
 	"asc subscriptions groups": {
@@ -439,6 +458,10 @@ var unknownChildSynonyms = map[string]map[string][]string{
 			"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME",
 			"asc testflight groups add-testers --group GROUP_ID --email EMAIL",
 		},
+		"build-localizations": {"asc build-localizations list --build-id BUILD_ID", "asc builds test-notes list --build-id BUILD_ID"},
+	},
+	"asc testflight feedback": {
+		"crashes": {"asc testflight crashes list --app APP_ID"},
 	},
 	"asc testflight testers": {
 		"create": {"asc testflight testers add --app APP_ID --email EMAIL --group GROUP_NAME"},
@@ -485,6 +508,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	"asc web apps": {
 		"list": {"asc apps list", "asc web removed-apps list --paginate"},
 	},
+	"asc web bundle-ids": {
+		"create": {"asc bundle-ids create --identifier BUNDLE_ID --name NAME --platform IOS"},
+	},
 	"asc web business": {
 		"status": {"asc web business agreements list --output json", "asc web business dsa status --output json"},
 	},
@@ -505,6 +531,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		},
 	},
 	"asc xcode-cloud build-runs": {
+		"create":  {"asc xcode-cloud run --app APP_ID --workflow WORKFLOW_NAME --branch BRANCH", "asc xcode-cloud run --workflow-id WORKFLOW_ID --git-reference-id REF_ID"},
+		"start":   {"asc xcode-cloud run --app APP_ID --workflow WORKFLOW_NAME --branch BRANCH", "asc xcode-cloud run --workflow-id WORKFLOW_ID --git-reference-id REF_ID"},
 		"actions": {"asc xcode-cloud actions --run-id BUILD_RUN_ID"},
 	},
 }
