@@ -291,6 +291,16 @@ func WithFeedbackOSVersions(versions []string) FeedbackOption {
 	}
 }
 
+// NormalizeBetaFeedbackPlatform returns the platform value the crash and
+// feedback platform filters send for value.
+func NormalizeBetaFeedbackPlatform(value string) string {
+	normalized := normalizeBetaFeedbackPlatforms([]string{value})
+	if len(normalized) == 0 {
+		return ""
+	}
+	return normalized[0]
+}
+
 func normalizeBetaFeedbackPlatforms(platforms []string) []string {
 	normalized := normalizeUpperList(platforms)
 	for i, platform := range normalized {
