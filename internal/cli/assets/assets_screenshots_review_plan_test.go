@@ -13,16 +13,98 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	reviewshots "github.com/rudrankriyam/App-Store-Connect-CLI/internal/screenshots"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/uploadlock"
 )
+
+func TestExecuteScreenshotReviewPlanApplyUploadsASetConcurrently(t *testing.T) {
+	setupAssetsPlanAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+	t.Cleanup(uploadlock.SetDirForTest(t.TempDir()))
+
+	outputDir := t.TempDir()
+	file1 := writeAssetsTestPNGWithSize(t, outputDir, "01-home.png", 1242, 2688)
+	file2 := writeAssetsTestPNGWithSize(t, outputDir, "02-details.png", 1242, 2688)
+	writeAssetsReviewManifest(t, filepath.Join(outputDir, defaultReviewManifestFile), reviewshots.ReviewManifest{
+		GeneratedAt: "2026-03-16T00:00:00Z",
+		FramedDir:   outputDir,
+		OutputDir:   outputDir,
+		Entries: []reviewshots.ReviewEntry{
+			{Key: "e1", ScreenshotID: "home", Locale: "en-US", FramedPath: file1, FramedRelative: "01-home.png", DisplayTypes: []string{"APP_IPHONE_65"}, ValidAppStoreSize: true, Status: "ready"},
+			{Key: "e2", ScreenshotID: "details", Locale: "en-US", FramedPath: file2, FramedRelative: "02-details.png", DisplayTypes: []string{"APP_IPHONE_65"}, ValidAppStoreSize: true, Status: "ready"},
+		},
+	})
+	if err := reviewshots.SaveApprovals(filepath.Join(outputDir, defaultReviewApprovalFile), map[string]bool{"e1": true, "e2": true}); err != nil {
+		t.Fatalf("SaveApprovals() error: %v", err)
+	}
+
+	origTransport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = origTransport })
+	http.DefaultTransport = assetsUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-123":
+			return assetsJSONResponse(http.StatusOK, `{"data":{"type":"appStoreVersions","id":"version-123","attributes":{"versionString":"1.2.3","platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/version-123/appStoreVersionLocalizations":
+			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-en/appScreenshotSets":
+			return assetsJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+			return assetsJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-1/relationships/appScreenshots":
+			return assetsJSONResponse(http.StatusNoContent, ``)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+			return assetsJSONResponse(http.StatusNotFound, `{}`)
+		}
+	})
+
+	previous := uploadOneScreenshot
+	t.Cleanup(func() { uploadOneScreenshot = previous })
+	var inFlight, maxInFlight atomic.Int32
+	uploadOneScreenshot = func(_ context.Context, _ io.Writer, _ *asc.Client, _, filePath, _ string, _ openedScreenshotFiles) (asc.AssetUploadResultItem, screenshotPendingAsset, error) {
+		current := inFlight.Add(1)
+		for {
+			seen := maxInFlight.Load()
+			if current <= seen || maxInFlight.CompareAndSwap(seen, current) {
+				break
+			}
+		}
+		time.Sleep(time.Millisecond)
+		inFlight.Add(-1)
+		return asc.AssetUploadResultItem{AssetID: filepath.Base(filePath), FileName: filepath.Base(filePath)}, screenshotPendingAsset{}, nil
+	}
+
+	var err error
+	synctest.Test(t, func(*testing.T) {
+		_, err = executeScreenshotReviewPlan(context.Background(), newAssetsClientTestDeps(shared.GetASCClient), screenshotReviewPlanOptions{
+			AppID:           "123456789",
+			VersionID:       "version-123",
+			ReviewOutputDir: outputDir,
+			Apply:           true,
+			Confirm:         true,
+		})
+	})
+	if err != nil {
+		t.Fatalf("executeScreenshotReviewPlan(apply) error = %v", err)
+	}
+	if got := maxInFlight.Load(); got != 2 {
+		t.Fatalf("max concurrent screenshot uploads in one set = %d, want 2", got)
+	}
+}
 
 func TestExecuteScreenshotReviewPlanPlanModeReturnsBeforeUploadWhenBlockingIssuesExist(t *testing.T) {
 	setupAssetsPlanAuth(t)

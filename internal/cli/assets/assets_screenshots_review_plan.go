@@ -230,6 +230,7 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 	if err != nil {
 		return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
 	}
+	defer client.CloseUploadConnections()
 
 	requestCtx, cancel := d.Timeout(ctx)
 	defer cancel()
@@ -436,11 +437,22 @@ func executeScreenshotReviewPlan(ctx context.Context, d *shared.Deps, opts scree
 		return result, nil
 	}
 
+	if opts.Apply {
+		releaseLock, err := acquireAssetUploadLock(d)(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("screenshots %s: %w", reviewPlanVerb(opts.Apply), err)
+		}
+		defer releaseLock()
+	}
+
 	// Screenshot uploads must not inherit the short per-request deadline used
 	// for the lookups above: each group reserves, uploads, commits and then
 	// polls asset delivery. Derive the upload budget from the un-deadlined
 	// parent so uploadScreenshots can apply the upload timeout per group.
-	uploadParentCtx := asc.WithNoRedirectReads(shared.ContextWithoutTimeout(ctx))
+	uploadParentCtx := withScreenshotUploadConcurrency(
+		asc.WithNoRedirectReads(shared.ContextWithoutTimeout(ctx)),
+		defaultScreenshotUploadConcurrency,
+	)
 	for _, key := range groupKeys {
 		files := cloneSortedFiles(groupedFiles[key])
 		uploadResult, err := uploadScreenshots(uploadParentCtx, d, client, key.localizationID, key.displayType, files, opts.SkipExisting, opts.Replace, !opts.Apply)
