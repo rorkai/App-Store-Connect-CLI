@@ -279,7 +279,8 @@ func TestXcodeTestJUnitAttributesFailuresToVariants(t *testing.T) {
 }
 
 // Trimmed from `xcresulttool get test-results tests` on Xcode 27.3 for a
-// package with an XCTest class and a nested Swift Testing suite.
+// package with an XCTest class and a nested Swift Testing suite, plus a case
+// whose first failure has no sourceLocation.
 const junitSourceLocationCasesFixture = `{
   "testNodes": [{
     "nodeType": "Test Plan", "name": "Lib-Package", "result": "Failed",
@@ -289,6 +290,10 @@ const junitSourceLocationCasesFixture = `{
         {"nodeType": "Test Suite", "name": "XCLibTests", "result": "Failed", "children": [
           {"nodeType": "Test Case", "nodeIdentifier": "XCLibTests/testFails()", "name": "testFails()", "result": "Failed", "durationInSeconds": 0.31, "children": [
             {"nodeType": "Failure Message", "name": "XCTAssertEqual failed: (\"1\") is not equal to (\"2\") - xc mismatch", "sourceLocation": {"filePath": "/tmp/Pkg/Tests/LibTests/LibTests.swift", "lineNumber": 5}}
+          ]},
+          {"nodeType": "Test Case", "nodeIdentifier": "XCLibTests/testUnlocatedFirst()", "name": "testUnlocatedFirst()", "result": "Failed", "durationInSeconds": 0.02, "children": [
+            {"nodeType": "Failure Message", "name": "first failure without location"},
+            {"nodeType": "Failure Message", "name": "second failure", "sourceLocation": {"filePath": "/tmp/Pkg/Tests/LibTests/LibTests.swift", "lineNumber": 9}}
           ]}
         ]},
         {"nodeType": "Test Suite", "name": "Outer", "result": "Failed", "children": [
@@ -308,7 +313,7 @@ func TestXcodeTestJUnitReportsFailureLocationAndNestedSuite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse cases: %v", err)
 	}
-	summary := &localxcode.TestSummary{Total: 2, Failed: 2, Cases: cases}
+	summary := &localxcode.TestSummary{Total: 3, Failed: 3, Cases: cases}
 	reportFile := filepath.Join(t.TempDir(), "junit.xml")
 	t.Cleanup(SetXCResultSummaryLoaderForTesting(func(context.Context, string) (*localxcode.TestSummary, error) {
 		return summary, nil
@@ -345,6 +350,7 @@ func TestXcodeTestJUnitReportsFailureLocationAndNestedSuite(t *testing.T) {
 	const file = "/tmp/Pkg/Tests/LibTests/LibTests.swift"
 	want := []testCase{
 		{Name: "testFails()", Classname: "XCLibTests", Failure: &failure{Message: `XCTAssertEqual failed: ("1") is not equal to ("2") - xc mismatch`, File: file, Line: "5"}},
+		{Name: "testUnlocatedFirst()", Classname: "XCLibTests", Failure: &failure{Message: "first failure without location"}},
 		{Name: "nested()", Classname: "Outer.Inner", Failure: &failure{Message: "Expectation failed: one() == 3\none() → 1", File: file, Line: "7"}},
 	}
 	if len(suite.TestCases) != len(want) {
