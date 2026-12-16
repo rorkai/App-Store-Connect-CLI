@@ -3672,6 +3672,51 @@ func TestRun_AuthTokenRejectsPermissiveKeyFile(t *testing.T) {
 	}
 }
 
+func TestRun_PermissiveEnvKeyFileHintsChmod(t *testing.T) {
+	resetReportFlags(t)
+
+	tempDir := t.TempDir()
+	keyPath := filepath.Join(tempDir, "AuthKey.p8")
+	writeRunTestECDSAPEM(t, keyPath)
+	if err := os.Chmod(keyPath, 0o644); err != nil {
+		t.Fatalf("Chmod() error: %v", err)
+	}
+
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(tempDir, "config.json"))
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_PROFILE", "")
+	t.Setenv("ASC_KEY_ID", "KEY123")
+	t.Setenv("ASC_ISSUER_ID", "ISS456")
+	t.Setenv("ASC_PRIVATE_KEY_PATH", keyPath)
+	t.Setenv("ASC_PRIVATE_KEY", "")
+	t.Setenv("ASC_PRIVATE_KEY_B64", "")
+	resetSelectedProfile(t)
+
+	_, stderr := captureCommandOutput(t, func() {
+		if code := Run([]string{"apps", "list"}, "1.0.0"); code != ExitAuth {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitAuth)
+		}
+	})
+	if !strings.Contains(stderr, "Hint: Other users can read the private key file. Run chmod 600") || strings.Contains(stderr, "create one at") {
+		t.Fatalf("text stderr = %q, want the chmod hint instead of the create-a-key hint", stderr)
+	}
+
+	_, stderr = captureCommandOutput(t, func() {
+		if code := Run([]string{"--error-format", "json", "apps", "list"}, "1.0.0"); code != ExitAuth {
+			t.Fatalf("Run() exit code = %d, want %d", code, ExitAuth)
+		}
+	})
+	var envelope struct {
+		Error jsonError `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(stderr), &envelope); err != nil {
+		t.Fatalf("JSON stderr = %q: %v", stderr, err)
+	}
+	if envelope.Error.Type != "file_permissions_insecure" || !strings.Contains(envelope.Error.Hint, "chmod 600") || strings.Contains(stderr, keyPath) {
+		t.Fatalf("JSON stderr = %q, want a path-free chmod 600 hint", stderr)
+	}
+}
+
 func TestWriteJUnitReport(t *testing.T) {
 	resetReportFlags(t)
 
