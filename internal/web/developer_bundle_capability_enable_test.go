@@ -29,6 +29,7 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 		reverseLinks bool
 		patchStatus  int
 		wantErr      string
+		wantFlag     string
 		wantPatch    bool
 	}{
 		{name: "CarPlay Audio", capability: "CARPLAY_PLAYABLE_CONTENT", wantPatch: true},
@@ -40,11 +41,11 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 		{name: "unrelated linkage duplicate", capability: "CARPLAY_PLAYABLE_CONTENT", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `{"type":"cloudContainers","id":"cloud-1"}`, `{"type":"cloudContainers","id":"cloud-1"},{"type":"cloudContainers","id":"cloud-1"}`), wantErr: "invalid or duplicate relationship linkage"},
 		{name: "unknown unrelated linkage preserved", capability: "CARPLAY_PLAYABLE_CONTENT", currentBody: strings.ReplaceAll(developerBundleResponseWithICloudOnly(), `{"type":"cloudContainers","id":"cloud-1"}`, `{"type":"cloudContainers","id":"cloud-1"},{"unknown":"kept"}`), wantPatch: true},
 		{name: "required settings supplied", capability: "DATA_PROTECTION", metadata: settingMetadata, settings: settings, wantPatch: true},
-		{name: "required settings missing", capability: "DATA_PROTECTION", metadata: settingMetadata, wantErr: "DATA_PROTECTION_PERMISSION_LEVEL"},
+		{name: "required settings missing", capability: "DATA_PROTECTION", metadata: settingMetadata, wantErr: "DATA_PROTECTION_PERMISSION_LEVEL", wantFlag: "--settings-json"},
 		{name: "configured enabled duplicate selected", capability: "DATA_PROTECTION", metadata: settingMetadata, currentBody: configuredDuplicate},
-		{name: "required association missing", capability: "DATA_CONTAINER_ACCESS", metadata: `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":1,"allowedInstances":"SINGLE"}]`, wantErr: "associatedBundleIds"},
+		{name: "required association missing", capability: "DATA_CONTAINER_ACCESS", metadata: `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":1,"allowedInstances":"SINGLE"}]`, wantErr: "associatedBundleIds", wantFlag: "--associations-json"},
 		{name: "required association supplied", capability: "DATA_CONTAINER_ACCESS", metadata: `,"associations":[{"relationshipName":"associatedBundleIds","relationshipType":"bundleIds","minInstances":1,"maxLimit":1,"allowedInstances":"SINGLE"}]`, associations: map[string][]string{"associatedBundleIds": {"related-1"}}, wantPatch: true},
-		{name: "opt-in required", capability: "APPROVED_BUT_OPT_IN_REQUIRED", metadata: `,"optInRequired":true`, wantErr: "opt-in"},
+		{name: "opt-in required", capability: "APPROVED_BUT_OPT_IN_REQUIRED", metadata: `,"optInRequired":true`, wantErr: "opt-in", wantFlag: "--capability"},
 		{name: "save did not enable target", capability: "CARPLAY_PLAYABLE_CONTENT", verifyBody: developerBundleResponseWithPCCAndICloud(false), wantErr: "could not be verified", wantPatch: true},
 		{name: "save dropped unrelated capability", capability: "CARPLAY_PLAYABLE_CONTENT", verifyBody: developerBundleResponse(true), wantErr: "could not be verified", wantPatch: true},
 		{name: "ambiguous save applied", capability: "CARPLAY_PLAYABLE_CONTENT", patchStatus: http.StatusServiceUnavailable, wantPatch: true},
@@ -103,6 +104,10 @@ func TestEnableDeveloperBundleIDCapabilityUsesMetadataAndVerifiesSave(t *testing
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				var inputErr *DeveloperCapabilityInputError
+				if isInput := errors.As(err, &inputErr); isInput != (tc.wantFlag != "") || (isInput && inputErr.Flag != tc.wantFlag) {
+					t.Fatalf("input error = %+v, want flag %q", inputErr, tc.wantFlag)
 				}
 				if tc.wantPatch {
 					var unverified *DeveloperBundleIDCapabilityUnverifiedError

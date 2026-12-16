@@ -47,10 +47,10 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 	for name, ids := range requested {
 		definition, ok := definitions[name]
 		if !ok {
-			return capability, fmt.Errorf("unknown capability association %q", name)
+			return capability, developerCapabilityInputErrorf("--associations-json", "unknown capability association %q", name)
 		}
 		if ids == nil {
-			return capability, fmt.Errorf("capability association %q must be an array of resource ids, got null", name)
+			return capability, developerCapabilityInputErrorf("--associations-json", "capability association %q must be an array of resource ids, got null", name)
 		}
 		existing, many, err := developerCapabilityAssociationResources(capability.Relationships[name])
 		if err != nil {
@@ -73,7 +73,7 @@ func applyDeveloperCapabilityAssociations(metadata developerCapabilityMetadataAt
 		var data any = resources
 		if !many {
 			if len(resources) > 1 {
-				return capability, fmt.Errorf("capability association %q allows at most one resource", name)
+				return capability, developerCapabilityInputErrorf("--associations-json", "capability association %q allows at most one resource", name)
 			}
 			data = nil
 			if len(resources) == 1 {
@@ -98,24 +98,24 @@ func validateDeveloperCapabilityAssociationValues(definitions map[string]develop
 			return fmt.Errorf("capability association %q: %w", name, err)
 		}
 		if len(resources) < definition.MinInstances {
-			return fmt.Errorf("capability association %q requires at least %d resource(s); provide --associations-json or configure the association in Developer Portal", name, definition.MinInstances)
+			return developerCapabilityInputErrorf("--associations-json", "capability association %q requires at least %d resource(s); provide --associations-json or configure the association in Developer Portal", name, definition.MinInstances)
 		}
 		if definition.AllowedInstances == "SINGLE" && len(resources) > 1 {
-			return fmt.Errorf("capability association %q allows at most one resource", name)
+			return developerCapabilityInputErrorf("--associations-json", "capability association %q allows at most one resource", name)
 		}
 		if definition.MaxLimit != nil && len(resources) > *definition.MaxLimit {
-			return fmt.Errorf("capability association %q allows at most %d resources", name, *definition.MaxLimit)
+			return developerCapabilityInputErrorf("--associations-json", "capability association %q allows at most %d resources", name, *definition.MaxLimit)
 		}
 		seen := make(map[string]struct{}, len(resources))
 		for _, resource := range resources {
 			if strings.TrimSpace(resource.ID) == "" {
-				return fmt.Errorf("capability association %q has an empty resource id", name)
+				return developerCapabilityInputErrorf("--associations-json", "capability association %q has an empty resource id", name)
 			}
 			if resource.Type != definition.RelationshipType {
-				return fmt.Errorf("capability association %q expected resource type %q, received %q", name, definition.RelationshipType, resource.Type)
+				return developerCapabilityInputErrorf("--associations-json", "capability association %q expected resource type %q, received %q", name, definition.RelationshipType, resource.Type)
 			}
 			if _, duplicate := seen[resource.ID]; duplicate {
-				return fmt.Errorf("capability association %q repeats resource %q", name, resource.ID)
+				return developerCapabilityInputErrorf("--associations-json", "capability association %q repeats resource %q", name, resource.ID)
 			}
 			seen[resource.ID] = struct{}{}
 		}
