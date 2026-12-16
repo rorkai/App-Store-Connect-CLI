@@ -48,7 +48,11 @@ func TestRunAdsSuggestionQueryJSONError(t *testing.T) {
 
 			d := shared.DefaultDeps()
 			d.HTTPTransport = func() http.RoundTripper { return &rewriteHostTransport{target: target} }
-			d.IO.In = strings.NewReader(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]}]}`)
+			body := `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]}]}`
+			if tt.searchField != "" {
+				body = `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"` + tt.searchField + `","operator":"LIKE","value":["fit"]}]}`
+			}
+			d.IO.In = strings.NewReader(body)
 			var stdout, stderr bytes.Buffer
 			d.IO.Out, d.IO.ErrOut = &stdout, &stderr
 			args := []string{"--error-format=json", "ads", "suggestions", tt.kind, "find", "--file", "-", "--ad-account", "12345"}

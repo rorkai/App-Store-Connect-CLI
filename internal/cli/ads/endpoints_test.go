@@ -1510,6 +1510,24 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "promotedObjectId and promotedObjectType",
 		},
 		{
+			name:    "category search without category filter",
+			path:    []string{"suggestions", "categories", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]}]}`,
+			wantErr: "queryType SEARCH requires a category filter",
+		},
+		{
+			name:    "phrase suggestion with unsupported promotedObjectType",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APP"]}]}`,
+			wantErr: "promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND",
+		},
+		{
+			name:    "phrase suggestion with IN on promotedObjectId",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"IN","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
+			wantErr: "promotedObjectId filter must use operator EQUALS",
+		},
+		{
 			name: "category valid search",
 			path: []string{"suggestions", "categories", "find"},
 			body: `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`,

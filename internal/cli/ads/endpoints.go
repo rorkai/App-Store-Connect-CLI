@@ -1239,9 +1239,19 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 		case searchField:
 			hasSearchFilter = true
 			searchFilterOp = operator
-		case "promotedObjectId":
-			hasPromotedID = true
-		case "promotedObjectType":
+		case "promotedObjectId", "promotedObjectType":
+			if operator != "EQUALS" {
+				return fmt.Errorf("%s filter must use operator EQUALS", field)
+			}
+			if field == "promotedObjectId" {
+				hasPromotedID = true
+				continue
+			}
+			for _, value := range stringValues {
+				if value != "APPSTORE_APP" && value != "BUSINESS_BRAND" {
+					return fmt.Errorf("promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND (got %q)", value)
+				}
+			}
 			hasPromotedObjType = true
 		}
 	}
@@ -1250,7 +1260,10 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 	case "":
 		return fmt.Errorf("filters must include queryType EQUALS [\"SEARCH\"] or [\"SUGGESTION\"]")
 	case "SEARCH":
-		if hasSearchFilter && searchFilterOp != "IN" && searchFilterOp != "LIKE" {
+		if !hasSearchFilter {
+			return fmt.Errorf("queryType SEARCH requires a %s filter with operator IN or LIKE", searchField)
+		}
+		if searchFilterOp != "IN" && searchFilterOp != "LIKE" {
 			return fmt.Errorf("for queryType SEARCH, %s filter must use operator IN or LIKE (got %s)", searchField, searchFilterOp)
 		}
 	case "SUGGESTION":
