@@ -291,9 +291,9 @@ func WithFeedbackOSVersions(versions []string) FeedbackOption {
 	}
 }
 
-// NormalizeBetaFeedbackPlatform returns the platform value the crash and
-// feedback platform filters send for value.
-func NormalizeBetaFeedbackPlatform(value string) string {
+// NormalizePlatformName returns the API platform value for value, reading
+// Apple's OS names (macOS, tvOS, visionOS) as MAC_OS, TV_OS, and VISION_OS.
+func NormalizePlatformName(value string) string {
 	normalized := normalizeBetaFeedbackPlatforms([]string{value})
 	if len(normalized) == 0 {
 		return ""

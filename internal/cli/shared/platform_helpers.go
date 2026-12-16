@@ -22,7 +22,7 @@ var bundleIDPlatformValues = map[string]asc.BundleIDPlatform{
 
 // NormalizePlatform validates and normalizes a platform string.
 func NormalizePlatform(value string) (asc.Platform, error) {
-	normalized := strings.ToUpper(strings.TrimSpace(value))
+	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
 		return "", fmt.Errorf("--platform is required")
 	}

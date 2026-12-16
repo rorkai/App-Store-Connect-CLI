@@ -41,7 +41,7 @@ var appStoreVersionStates = map[string]struct{}{
 
 // NormalizeAppStoreVersionPlatform validates a single platform value.
 func NormalizeAppStoreVersionPlatform(value string) (string, error) {
-	normalized := strings.ToUpper(strings.TrimSpace(value))
+	normalized := asc.NormalizePlatformName(value)
 	if normalized == "" {
 		return "", fmt.Errorf("--platform is required")
 	}
@@ -64,7 +64,7 @@ func ValidateBetaFeedbackPlatformFilters(appPlatform, devicePlatform string) err
 			return fmt.Errorf("%s accepts one platform; run a separate request for each platform", filter.flag)
 		}
 		for _, value := range values {
-			if _, ok := appStoreVersionPlatforms[asc.NormalizeBetaFeedbackPlatform(value)]; !ok {
+			if _, ok := appStoreVersionPlatforms[asc.NormalizePlatformName(value)]; !ok {
 				return fmt.Errorf("%s must be one of: %s", filter.flag, strings.Join(appStoreVersionPlatformList(), ", "))
 			}
 		}
@@ -77,12 +77,15 @@ func NormalizeAppStoreVersionPlatforms(values []string) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
+	platforms := make([]string, 0, len(values))
 	for _, value := range values {
-		if _, ok := appStoreVersionPlatforms[value]; !ok {
+		platform := asc.NormalizePlatformName(value)
+		if _, ok := appStoreVersionPlatforms[platform]; !ok {
 			return nil, fmt.Errorf("--platform must be one of: %s", strings.Join(appStoreVersionPlatformList(), ", "))
 		}
+		platforms = append(platforms, platform)
 	}
-	return values, nil
+	return platforms, nil
 }
 
 // NormalizeAppStoreVersionStates validates multiple state values.
