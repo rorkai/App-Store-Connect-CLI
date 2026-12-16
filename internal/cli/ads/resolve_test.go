@@ -1,12 +1,18 @@
 package ads
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
 
@@ -226,4 +232,45 @@ func setAdsResolverTestEnv(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	t.Setenv("ASC_ADS_BYPASS_KEYCHAIN", "1")
+}
+
+func TestEnvCredentialsAcceptSecretStoreKeyShapes(t *testing.T) {
+	keyPEM := testPrivateKeyPEM(t)
+	for _, tc := range []struct {
+		name, value string
+	}{
+		{"escaped newlines", strings.ReplaceAll(keyPEM, "\n", `\n`)},
+		{"flattened onto one line", strings.ReplaceAll(keyPEM, "\n", " ")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, name := range []string{"ASC_ADS_ORG_ID", "ASC_ADS_AD_ACCOUNT_ID", "ASC_ADS_PRIVATE_KEY_PATH", "ASC_ADS_PRIVATE_KEY", "ASC_ADS_PRIVATE_KEY_B64"} {
+				t.Setenv(name, "")
+			}
+			t.Setenv("ASC_ADS_CLIENT_ID", "SEARCHADS.client")
+			t.Setenv("ASC_ADS_TEAM_ID", "SEARCHADS.team")
+			t.Setenv("ASC_ADS_KEY_ID", "key-id")
+			t.Setenv("ASC_ADS_PRIVATE_KEY", tc.value)
+
+			credentials, ok, err := envCredentials()
+			if err != nil || !ok {
+				t.Fatalf("envCredentials() ok=%v err=%v", ok, err)
+			}
+			if _, err := auth.LoadPrivateKeyFromPEM([]byte(credentials.PrivateKeyPEM)); err != nil {
+				t.Fatalf("ASC_ADS_PRIVATE_KEY does not parse: %v", err)
+			}
+		})
+	}
+}
+
+func testPrivateKeyPEM(t *testing.T) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }

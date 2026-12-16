@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
@@ -142,7 +143,7 @@ func envCredentials() (appleads.Credentials, bool, error) {
 		TeamID:         strings.TrimSpace(os.Getenv("ASC_ADS_TEAM_ID")),
 		KeyID:          strings.TrimSpace(os.Getenv("ASC_ADS_KEY_ID")),
 		PrivateKeyPath: strings.TrimSpace(os.Getenv("ASC_ADS_PRIVATE_KEY_PATH")),
-		PrivateKeyPEM:  strings.TrimSpace(os.Getenv("ASC_ADS_PRIVATE_KEY")),
+		PrivateKeyPEM:  auth.NormalizePrivateKeyPEM(strings.TrimSpace(os.Getenv("ASC_ADS_PRIVATE_KEY"))),
 		OrgID:          strings.TrimSpace(rawOrgID),
 		AdAccountID:    strings.TrimSpace(rawAdAccountID),
 	}

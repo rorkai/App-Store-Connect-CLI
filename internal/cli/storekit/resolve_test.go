@@ -1,10 +1,16 @@
 package storekit
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
@@ -64,5 +70,39 @@ func TestResolveCredentialsWithoutProfileRejectsIncompleteEnvironmentCredentials
 	_, _, err := resolveCredentialsWithSource(commonFlags{})
 	if err == nil || !strings.Contains(err.Error(), "incomplete StoreKit environment credentials") {
 		t.Fatalf("resolveCredentialsWithSource() error = %v", err)
+	}
+}
+
+func TestCredentialsFromEnvironmentAcceptSecretStoreKeyShapes(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	for _, tc := range []struct {
+		name, value string
+	}{
+		{"escaped newlines", strings.ReplaceAll(keyPEM, "\n", `\n`)},
+		{"flattened onto one line", strings.ReplaceAll(keyPEM, "\n", " ")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ASC_STOREKIT_PRIVATE_KEY_PATH", "")
+			t.Setenv("ASC_STOREKIT_PRIVATE_KEY_B64", "")
+			t.Setenv("ASC_STOREKIT_KEY_ID", "key-id")
+			t.Setenv("ASC_STOREKIT_ISSUER_ID", "issuer-id")
+			t.Setenv("ASC_STOREKIT_PRIVATE_KEY", tc.value)
+
+			credentials, ok, err := credentialsFromEnvironment()
+			if err != nil || !ok {
+				t.Fatalf("credentialsFromEnvironment() ok=%v err=%v", ok, err)
+			}
+			if _, err := auth.LoadPrivateKeyFromPEM([]byte(credentials.PrivateKeyPEM)); err != nil {
+				t.Fatalf("ASC_STOREKIT_PRIVATE_KEY does not parse: %v", err)
+			}
+		})
 	}
 }
