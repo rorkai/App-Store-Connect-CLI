@@ -324,7 +324,11 @@ func TestClassify_AppNotFoundByBundleIDHintsNumericAppID(t *testing.T) {
 			id:       "com.example.app",
 			wantHint: "App IDs are numeric. Find this app's ID with `asc apps list --bundle-id \"com.example.app\"` and pass that instead.",
 		},
-		{name: "numeric app ID", id: "123456789"},
+		{
+			name:     "numeric app ID",
+			id:       "123456789",
+			wantHint: "No app with this ID is visible to this API key. Check --app or ASC_APP_ID, and that the key belongs to the app's team; find app IDs with `asc apps list`.",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
