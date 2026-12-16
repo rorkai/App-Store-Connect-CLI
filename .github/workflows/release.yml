@@ -459,6 +459,8 @@ jobs:
         include:
           - check: windows
             runner: windows-latest
+          - check: telemetry-windows
+            runner: windows-latest
           - check: security-key
             runner: macos-latest
     steps:

@@ -44,6 +44,9 @@ NATIVE_CHECKS = {
         "packages+=(./internal/cli/cmdtest)",
         'go test -race -tags fido2 -p=4 -parallel=4 -count=1 "${packages[@]}"',
     )),
+    "telemetry-windows": ("telemetry-windows-tests", "windows-latest", (
+        "go test -short ./internal/telemetry",
+    )),
     "windows": ("build-windows", "windows-latest", (
         "export CGO_ENABLED=0",
         "GOOS=windows GOARCH=amd64 go build",
@@ -302,22 +305,42 @@ def assert_native_script_rejects_weakened_checks() -> None:
         raise AssertionError(f"guard accepts native checks with {command!r} removed")
 
 
+def go_dependencies(packages: set[str], goos: str) -> set[str]:
+    """Module-relative directories of everything the packages' tests build against."""
+    listing = subprocess.run(
+        ["go", "list", "-test", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}",
+         *(f"./{package}" for package in sorted(packages))],
+        cwd=ROOT, env={**os.environ, "GOOS": goos, "CGO_ENABLED": "0"}, check=True, capture_output=True, text=True,
+    ).stdout
+    return {Path(line).relative_to(ROOT).as_posix() for line in listing.splitlines() if line}
+
+
 def assert_native_selection_covers_tested_packages() -> None:
-    """A PR that edits a natively tested package must run that package's native tests."""
+    """A PR that edits code beneath a native test must run it, or the package must be listed as neutral."""
     script = NATIVE_SCRIPT.read_text()
     for check, (job, runner, _) in NATIVE_CHECKS.items():
         # PRs skip cmdtest here because the Linux shards run all of it.
         tested = set(re.findall(r"\./(internal/[a-z0-9/]+)", native_function(script, check))) - {"internal/cli/cmdtest"}
         assert tested, f"{check} must test something"
-        missing = tested - ci_change_scope.NATIVE_CHECK_PACKAGES[check]
+        listed = ci_change_scope.NATIVE_CHECK_PACKAGES[check]
+        missing = {package for package in tested if not ci_change_scope.within(package + "/", listed)}
+        missing |= {
+            package
+            for package in go_dependencies(tested, runner.replace("macos-latest", "darwin").replace("windows-latest", "windows"))
+            if not ci_change_scope.within(package + "/", listed | ci_change_scope.NATIVE_NEUTRAL_PACKAGES)
+        }
         assert not missing, f"scripts/ci_change_scope.py: {check} must also cover {sorted(missing)}"
         block = job_block(PR_WORKFLOW.read_text(), job)
         assert f"runs-on: {runner}" in block
         assert f"contains(needs.changes.outputs.native_checks, '\"{check}\"')" in block
-        assert f"run: bash scripts/ci_native_checks.sh {check} --fast" in block
-        assert f"command: bash scripts/ci_native_checks.sh {check}\n" in job_block(MAIN_WORKFLOW.read_text(), "build-platforms"), (
-            f"main must run {check} in full"
-        )
+        main_workflow = MAIN_WORKFLOW.read_text()
+        if check == "telemetry-windows":
+            assert f"run: bash scripts/ci_native_checks.sh {check}\n" in block
+            main_command = f"run: bash scripts/ci_native_checks.sh {check}\n" in job_block(main_workflow, job)
+        else:
+            assert f"run: bash scripts/ci_native_checks.sh {check} --fast" in block
+            main_command = f"command: bash scripts/ci_native_checks.sh {check}\n" in job_block(main_workflow, "build-platforms")
+        assert main_command, f"main must run {check} in full"
     every = json.dumps(sorted(ci_change_scope.NATIVE_CHECK_PACKAGES), separators=(",", ":"))
     assert f"'native_checks={every}'" in job_block(PR_WORKFLOW.read_text(), "changes"), (
         "a PR that changes CI itself must run every native check"
@@ -326,7 +349,7 @@ def assert_native_selection_covers_tested_packages() -> None:
     release = RELEASE_WORKFLOW.read_text()
     native = job_block(release, "native-checks")
     assert 'bash scripts/ci_native_checks.sh "$CHECK"\n' in native, "the release must run native checks in full"
-    for check, runner in (("windows", "windows-latest"), ("security-key", "macos-latest")):
+    for check, runner in (("windows", "windows-latest"), ("telemetry-windows", "windows-latest"), ("security-key", "macos-latest")):
         assert f"- check: {check}\n            runner: {runner}" in native
     assert "      - native-checks\n" in job_block(release, "build")
     assert "needs.native-checks.result == 'success'" in job_block(release, "build")
@@ -349,7 +372,6 @@ def assert_pr_gates_enforce_selected_native_checks() -> None:
     build = step_script(job_block(workflow, "build"), "Verify selected builds")
     tests = step_script(job_block(workflow, "unit-tests"), "Verify selected tests")
     jobs = {check: f"needs.{job}.result" for check, (job, _, _) in NATIVE_CHECKS.items()}
-    jobs["telemetry-windows"] = "needs.telemetry-windows-tests.result"
     for check, job in jobs.items():
         for selected in (False, True):
             for outcome in ("success", "skipped", "failure", "cancelled"):
@@ -377,6 +399,7 @@ def assert_pr_gates_enforce_selected_native_checks() -> None:
 def assert_pr_change_detection_ignores_main() -> None:
     changes = job_block(PR_WORKFLOW.read_text(), "changes")
     assert "fetch-depth: 2" in changes
+    assert "grep -q '^native_checks=\\['" in changes, "a missing selection must fail instead of selecting nothing"
     assert 'files="$(git diff --name-only --no-renames HEAD^1 HEAD)"' in changes, (
         "diff the merge commit against main, or a PR behind main selects everything main changed"
     )
@@ -471,7 +494,7 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
 
     build = job_block(workflow, "build")
     assert "if: always()" in build
-    for job in (linux, "ordinary-build", *(job for job, _, _ in NATIVE_CHECKS.values() if path == PR_WORKFLOW)):
+    for job in (linux, "ordinary-build", *(job for job, _, _ in NATIVE_CHECKS.values() if path == PR_WORKFLOW and job.startswith("build-"))):
         assert re.search(rf"needs: \[[^]]*\b{job}\b", build), f"{path}: build must wait for {job}"
         assert f"needs.{job}.result" in build, f"{path}: build must require {job}"
 

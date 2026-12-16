@@ -4,7 +4,7 @@
 # main and the release always repeat.
 set -euo pipefail
 
-check="${1:?usage: ci_native_checks.sh <macos|security-key|windows> [--fast]}"
+check="${1:?usage: ci_native_checks.sh <macos|security-key|telemetry-windows|windows> [--fast]}"
 fast="${2:-}"
 if [ -n "$fast" ] && [ "$fast" != "--fast" ]; then
   echo "unknown option: $fast" >&2
@@ -43,6 +43,10 @@ security_key() {
   go test -race -tags fido2 -p=4 -parallel=4 -count=1 "${packages[@]}" -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
 }
 
+telemetry_windows() {
+  go test -short ./internal/telemetry
+}
+
 windows() {
   export CGO_ENABLED=0
   GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_windows_amd64.exe .
@@ -62,6 +66,7 @@ output="$(mktemp)"
 case "$check" in
   macos) macos 2>&1 | tee "$output" ;;
   security-key) security_key 2>&1 | tee "$output" ;;
+  telemetry-windows) telemetry_windows 2>&1 | tee "$output" ;;
   windows) windows 2>&1 | tee "$output" ;;
   *) echo "unknown check: $check" >&2; exit 2 ;;
 esac

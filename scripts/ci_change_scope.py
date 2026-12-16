@@ -20,44 +20,77 @@ TELEMETRY_PREFIX = "internal/telemetry/"
 TELEMETRY_CLI_PREFIX = "internal/cli/telemetry/"
 
 # Checks that need a macOS or Windows runner, and the packages that select each
-# one on a PR: those it tests plus the credential and file code beneath them.
-# Main and the release run every check whatever changed, and PRs always vet the
-# darwin and windows sources on Linux.
+# one on a PR: those it tests and everything beneath them. Main and the release
+# run every check whatever changed, and PRs always vet the darwin and windows
+# sources on Linux. scripts/test_ci_workflows.py compares these lists with Go's
+# dependency graph, so a new dependency must be added here.
+NATIVE_FOUNDATIONS = {
+    "internal/artifacts",
+    "internal/ascterritory",
+    "internal/auth",
+    "internal/boundedio",
+    "internal/config",
+    "internal/credentialenv",
+    "internal/deviceset",
+    "internal/diagnosticoutput",
+    "internal/distribution",
+    "internal/infoplist",
+    "internal/keychainprompt",
+    "internal/lazyregexp",
+    "internal/pppindex",
+    "internal/ratebudget",
+    "internal/readonly",
+    "internal/rootfs",
+    "internal/screenshotcatalog",
+    "internal/secureopen",
+    "internal/testguard",
+    "internal/urlsanitize",
+}
 NATIVE_CHECK_PACKAGES = {
-    "macos": {
-        "internal/artifacts",
-        "internal/auth",
+    "macos": NATIVE_FOUNDATIONS | {
         "internal/cli/certificates",
-        "internal/config",
-        "internal/rootfs",
         "internal/screenshots",
-        "internal/secureopen",
     },
-    "security-key": {
+    "security-key": NATIVE_FOUNDATIONS | {
         "internal/appleauth",
+        "internal/asctest",
         "internal/cli/web",
+        "internal/handlertest",
+        "internal/metadataurl",
         "internal/securitykey",
         "internal/web",
     },
-    "telemetry-windows": {
-        "internal/config",
-        "internal/rootfs",
-        "internal/secureopen",
+    "telemetry-windows": NATIVE_FOUNDATIONS | {
         "internal/telemetry",
     },
-    "windows": {
-        "internal/auth",
+    "windows": NATIVE_FOUNDATIONS | {
+        "internal/appleauth",
+        "internal/asctest",
         "internal/cli/auth",
         "internal/cli/certificates",
         "internal/cli/shared",
         "internal/cli/xcode",
-        "internal/config",
-        "internal/rootfs",
+        "internal/handlertest",
         "internal/screenshots",
-        "internal/secureopen",
+        "internal/securitykey",
         "internal/workflow",
         "internal/xcode",
     },
+}
+# Dependencies of the native tests that do not select them. These change in
+# every other PR and hold almost no platform code; a file that does hold some
+# selects the macOS and Windows checks by its own content.
+NATIVE_NEUTRAL_PACKAGES = {
+    "internal/asc",
+    "internal/cli/pricing",
+    "internal/cli/sandbox",
+    "internal/cli/schema",
+    "internal/cli/shared",
+    "internal/cli/submit",
+    "internal/cli/validate",
+    "internal/validation",
+    "internal/web",
+    "internal/xcode",
 }
 PLATFORM_SOURCE = re.compile(
     r"^//go:build .*\b(?:cgo|darwin|linux|unix|windows)\b|\bruntime\.GOOS\b", re.MULTILINE
@@ -113,6 +146,10 @@ def affects_website(paths: Iterable[str]) -> bool:
     return any(path_kind(path.strip()) == "website" for path in paths if path.strip())
 
 
+def within(path: str, packages: Iterable[str]) -> bool:
+    return any(path.startswith(package + "/") for package in packages)
+
+
 def native_checks(paths: Iterable[str], root: Path = REPO_ROOT) -> list[str]:
     """Select the native checks a change can affect, and all of them when unsure."""
     every = set(NATIVE_CHECK_PACKAGES)
@@ -128,7 +165,7 @@ def native_checks(paths: Iterable[str], root: Path = REPO_ROOT) -> list[str]:
         selected.update(
             check
             for check, packages in NATIVE_CHECK_PACKAGES.items()
-            if any(path.startswith(package + "/") for package in packages)
+            if within(path, packages)
         )
         if not path.endswith(".go"):
             continue

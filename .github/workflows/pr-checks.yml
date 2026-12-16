@@ -60,6 +60,10 @@ jobs:
             wall|docs|website|telemetry|full) ;;
             *) echo "invalid CI scope: $scope" >&2; exit 1 ;;
           esac
+          if ! grep -q '^native_checks=\[' <<< "$selection"; then
+            echo "change detection selected no native check list" >&2
+            exit 1
+          fi
           printf '%s\n' "$selection" >> "$GITHUB_OUTPUT"
 
   wall-only-check:
@@ -313,7 +317,8 @@ jobs:
           workload: telemetry-windows-tests
 
       - name: Run telemetry tests
-        run: go test -short ./internal/telemetry
+        run: bash scripts/ci_native_checks.sh telemetry-windows
+        shell: bash
 
   unit-tests:
     needs: [changes, unit-test-shards, telemetry-linux-tests, telemetry-windows-tests]
