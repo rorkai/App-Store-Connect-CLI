@@ -48,6 +48,11 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"beta":        {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
 		"feedback":    {"asc testflight feedback list --app APP_ID"},
 		"crashes":     {"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+		"assets": {
+			"asc screenshots list --app APP_ID --version VERSION",
+			"asc video-previews list --version-localization VERSION_LOCALIZATION_ID",
+		},
+		"phased-release": {"asc versions phased-release view --version-id VERSION_ID"},
 		"offers": {
 			"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
 			"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
