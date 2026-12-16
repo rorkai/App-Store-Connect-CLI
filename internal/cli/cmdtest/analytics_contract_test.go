@@ -218,8 +218,18 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 		name      string
 		frequency string
 		date      string
+		existing  bool
 		wantErr   string
+		wantExit  int
 	}{
+		{
+			name:      "existing output file",
+			frequency: "DAILY",
+			date:      "2024-01-20",
+			existing:  true,
+			wantErr:   "output file already exists",
+			wantExit:  rootcmd.ExitError,
+		},
 		{
 			name:      "monthly",
 			frequency: "MONTHLY",
@@ -242,25 +252,37 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 				return nil, errors.New("client construction should not be attempted")
 			}
 
-			stdout, stderr, runErr := runRootWithDeps(t, client,
+			args := []string{
 				"analytics", "sales",
 				"--vendor", "12345678",
 				"--type", "SALES",
 				"--subtype", "SUMMARY",
 				"--frequency", test.frequency,
 				"--date", test.date,
-			)
-			if !errors.Is(runErr, flag.ErrHelp) {
+			}
+			if test.existing {
+				path := filepath.Join(t.TempDir(), "sales.tsv.gz")
+				if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--output", path)
+			}
+			wantExit := test.wantExit
+			if wantExit == 0 {
+				wantExit = rootcmd.ExitUsage
+			}
+			stdout, stderr, runErr := runRootWithDeps(t, client, args...)
+			if wantExit == rootcmd.ExitUsage && !errors.Is(runErr, flag.ErrHelp) {
 				t.Fatalf("expected usage error, got %v", runErr)
 			}
-			if got := rootcmd.ExitCodeFromError(runErr); got != rootcmd.ExitUsage {
-				t.Fatalf("exit code = %d, want %d", got, rootcmd.ExitUsage)
+			if got := rootcmd.ExitCodeFromError(runErr); got != wantExit {
+				t.Fatalf("exit code = %d, want %d (err %v)", got, wantExit, runErr)
 			}
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if !bytes.Contains([]byte(stderr), []byte(test.wantErr)) {
-				t.Fatalf("expected stderr to contain %q, got %q", test.wantErr, stderr)
+			if !bytes.Contains([]byte(stderr), []byte(test.wantErr)) && (runErr == nil || !bytes.Contains([]byte(runErr.Error()), []byte(test.wantErr))) {
+				t.Fatalf("expected stderr or error to contain %q, got %q, %v", test.wantErr, stderr, runErr)
 			}
 			if clientFactoryCalls != 0 {
 				t.Fatalf("client factory calls = %d, want 0", clientFactoryCalls)
