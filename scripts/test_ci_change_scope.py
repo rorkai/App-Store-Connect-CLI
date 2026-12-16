@@ -117,10 +117,16 @@ class ChangeScopeTest(unittest.TestCase):
     def test_native_checks_follow_the_code_they_cover(self) -> None:
         every = ["macos", "security-key", "telemetry-windows", "windows"]
         sources = {
+            "cmd/run.go": "package cmd",
             "internal/cli/iap/iap.go": "package iap",
             "internal/cli/paths/paths.go": "package paths\nvar windows = runtime.GOOS == \"windows\"",
             "internal/keychain/keychain.go": "package keychain",
             "internal/keychain/native.go": '//go:build darwin && cgo\n\npackage keychain\n\nimport "C"',
+            "internal/cli/shared/safe_write.go": "package shared",
+            "internal/cli/shared/other.go": "package shared",
+            "internal/key/key.go": "//go:build fido2\n\npackage key",
+            "internal/keychain/native_darwin.c": "int x;",
+            "internal/lock/lock_arm64.go": "package lock",
             "internal/lock/lock_windows.go": "package lock",
             "internal/lock/lock_other.go": "//go:build !windows\n\npackage lock",
             "internal/telemetry/client.go": "package telemetry",
@@ -140,7 +146,14 @@ class ChangeScopeTest(unittest.TestCase):
                 (["internal/telemetry/client.go"], ["telemetry-windows"]),
                 (["internal/screenshots/testdata/golden.json"], ["macos", "windows"]),
                 (["internal/cli/paths/paths.go"], ["macos", "windows"]),
+                (["cmd/run.go"], ["windows"]),
+                (["internal/cli/shared/other.go"], ["windows"]),
+                (["internal/cli/shared/safe_write.go"], ["macos", "windows"]),
+                (["internal/key/key.go"], ["security-key"]),
+                (["internal/lock/lock_arm64.go"], ["macos", "windows"]),
                 (["internal/lock/lock_windows.go"], ["macos", "windows"]),
+                # Go compiles C and assembly that no Go file names.
+                (["internal/keychain/native_darwin.c"], every),
                 (["internal/lock/lock_other.go"], ["macos", "windows"]),
                 # Only a macOS build compiles the cgo file beside this one.
                 (["internal/keychain/keychain.go"], ["macos"]),

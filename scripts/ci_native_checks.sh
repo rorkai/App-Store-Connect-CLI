@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # Build the CLI and run the tests that need a native macOS or Windows host.
-# Shared by PR, main, and release CI. PRs pass --fast to skip the Intel macOS
-# build, which main and the release repeat.
+# Shared by PR, main, and release CI.
 set -euo pipefail
 
-check="${1:?usage: ci_native_checks.sh <macos [--fast]|security-key|telemetry-windows|windows>}"
-fast="${2:-}"
-if [ -n "$fast" ] && [ "$check $fast" != "macos --fast" ]; then
-  echo "unsupported option for $check: $fast" >&2
+if [ "$#" -ne 1 ]; then
+  echo "usage: ci_native_checks.sh <macos|security-key|telemetry-windows|windows>" >&2
   exit 2
 fi
 export ASC_BYPASS_KEYCHAIN=1
@@ -23,9 +20,7 @@ macos() {
   go test -short -count=1 ./internal/secureopen -run 'NoInherit'
   go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'
   MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_macos_arm64 .
-  if [ -z "$fast" ]; then
-    MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_macos_amd64 .
-  fi
+  MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_macos_amd64 .
 }
 
 security_key() {
@@ -58,12 +53,12 @@ windows() {
 
 mkdir -p build
 output="$(mktemp)"
-case "$check" in
+case "$1" in
   macos) macos 2>&1 | tee "$output" ;;
   security-key) security_key 2>&1 | tee "$output" ;;
   telemetry-windows) telemetry_windows 2>&1 | tee "$output" ;;
   windows) windows 2>&1 | tee "$output" ;;
-  *) echo "unknown check: $check" >&2; exit 2 ;;
+  *) echo "unknown check: $1" >&2; exit 2 ;;
 esac
 if grep -F '[no tests to run]' "$output"; then
   echo "a go test -run pattern above matches no test" >&2

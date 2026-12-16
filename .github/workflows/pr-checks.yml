@@ -60,7 +60,7 @@ jobs:
             wall|docs|website|telemetry|full) ;;
             *) echo "invalid CI scope: $scope" >&2; exit 1 ;;
           esac
-          if ! grep -q '^native_checks=\[' <<< "$selection"; then
+          if ! grep -q '^native_checks=\[.*\]$' <<< "$selection"; then
             echo "change detection selected no native check list" >&2
             exit 1
           fi
@@ -303,7 +303,7 @@ jobs:
 
   telemetry-windows-tests:
     needs: changes
-    if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope) && contains(needs.changes.outputs.native_checks, '"telemetry-windows"')
+    if: needs.changes.outputs.scope == 'telemetry' || contains(needs.changes.outputs.native_checks, '"telemetry-windows"')
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -324,31 +324,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify selected tests
+        env:
+          NATIVE_CHECKS: ${{ needs.changes.outputs.native_checks }}
         run: |
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "change detection result: ${{ needs.changes.result }}"
             exit 1
           fi
+          if [[ "$NATIVE_CHECKS" != "["*"]" ]]; then
+            echo "change detection returned no native check list: $NATIVE_CHECKS"
+            exit 1
+          fi
 
+          windows="${{ needs.telemetry-windows-tests.result }}"
           case "${{ needs.changes.outputs.scope }}" in
             full)
-              windows="${{ needs.telemetry-windows-tests.result }}"
-              if [ "$windows" = "skipped" ] && [ "${{ contains(needs.changes.outputs.native_checks, '"telemetry-windows"') }}" = "false" ]; then
+              results="${{ needs.unit-test-shards.result }}"
+              # Skipping is fine only for a check that was not selected.
+              if [ "$windows" = "skipped" ] && [[ "$NATIVE_CHECKS" != *'"telemetry-windows"'* ]]; then
                 windows="success"
               fi
-              results="${{ needs.unit-test-shards.result }} $windows"
               ;;
-            telemetry)
-              results="${{ needs.telemetry-linux-tests.result }} ${{ needs.telemetry-windows-tests.result }}"
-              ;;
-            *)
+            telemetry) results="${{ needs.telemetry-linux-tests.result }}" ;;
+            wall|docs|website)
               echo "No general Go tests required for ${{ needs.changes.outputs.scope }} changes"
               exit 0
               ;;
+            *)
+              echo "unknown scope: ${{ needs.changes.outputs.scope }}"
+              exit 1
+              ;;
           esac
 
-          if [ "$results" != "success success" ]; then
-            echo "selected test results: $results"
+          if [ "$results $windows" != "success success" ]; then
+            echo "selected test results: $results $windows"
             exit 1
           fi
 
@@ -366,16 +375,17 @@ jobs:
         with:
           workload: build-Linux
 
-      # Main and the release also build arm64, which has no source of its own.
       - name: Build for Linux
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_linux_amd64 .
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_linux_amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_linux_arm64 .
 
   # These jobs need slow or scarce runners, so each runs only when
   # scripts/ci_change_scope.py finds that the PR can affect it. Main and the
-  # release run all of them in full.
+  # release run all of them.
   build-macos:
     needs: changes
-    if: needs.changes.outputs.scope == 'full' && contains(needs.changes.outputs.native_checks, '"macos"')
+    if: contains(needs.changes.outputs.native_checks, '"macos"')
     name: build (macOS)
     runs-on: macos-latest
     steps:
@@ -388,11 +398,11 @@ jobs:
           workload: build-macOS
 
       - name: Build and test on macOS
-        run: bash scripts/ci_native_checks.sh macos --fast
+        run: bash scripts/ci_native_checks.sh macos
 
   build-security-key:
     needs: changes
-    if: needs.changes.outputs.scope == 'full' && contains(needs.changes.outputs.native_checks, '"security-key"')
+    if: contains(needs.changes.outputs.native_checks, '"security-key"')
     name: build (security-key macOS)
     runs-on: macos-latest
     env:
@@ -413,7 +423,7 @@ jobs:
 
   build-windows:
     needs: changes
-    if: needs.changes.outputs.scope == 'full' && contains(needs.changes.outputs.native_checks, '"windows"')
+    if: contains(needs.changes.outputs.native_checks, '"windows"')
     name: build (Windows)
     runs-on: windows-latest
     steps:
@@ -460,34 +470,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify selected builds
+        env:
+          NATIVE_CHECKS: ${{ needs.changes.outputs.native_checks }}
         run: |
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "change detection result: ${{ needs.changes.result }}"
             exit 1
           fi
+          if [[ "$NATIVE_CHECKS" != "["*"]" ]]; then
+            echo "change detection returned no native check list: $NATIVE_CHECKS"
+            exit 1
+          fi
 
           case "${{ needs.changes.outputs.scope }}" in
-            full)
-              result="${{ needs.build-linux.result }}"
-              while read -r check selected outcome; do
-                # A selected check must pass; skipping it counts as a failure.
-                if [ "$outcome" = "success" ] || { [ "$selected" = "false" ] && [ "$outcome" = "skipped" ]; }; then
-                  continue
-                fi
-                echo "$check: selected=$selected result=$outcome"
-                result="failure"
-              done <<'CHECKS'
-          macos ${{ contains(needs.changes.outputs.native_checks, '"macos"') }} ${{ needs.build-macos.result }}
-          security-key ${{ contains(needs.changes.outputs.native_checks, '"security-key"') }} ${{ needs.build-security-key.result }}
-          windows ${{ contains(needs.changes.outputs.native_checks, '"windows"') }} ${{ needs.build-windows.result }}
-          CHECKS
-              ;;
+            full) result="${{ needs.build-linux.result }}" ;;
             telemetry) result="${{ needs.ordinary-build.result }}" ;;
+            wall|docs|website)
+              echo "No ordinary CLI build required for ${{ needs.changes.outputs.scope }} changes"
+              result="success"
+              ;;
             *)
-              echo "No CLI build required for ${{ needs.changes.outputs.scope }} changes"
-              exit 0
+              echo "unknown scope: ${{ needs.changes.outputs.scope }}"
+              exit 1
               ;;
           esac
+
+          verify_native() {
+            # Skipping is fine only for a check that was not selected.
+            if [ "$2" = "success" ] || { [ "$2" = "skipped" ] && [[ "$NATIVE_CHECKS" != *"\"$1\""* ]]; }; then
+              return
+            fi
+            echo "$1 result: $2"
+            result="failure"
+          }
+          verify_native macos "${{ needs.build-macos.result }}"
+          verify_native security-key "${{ needs.build-security-key.result }}"
+          verify_native windows "${{ needs.build-windows.result }}"
 
           if [ "$result" != "success" ]; then
             echo "selected build result: $result"

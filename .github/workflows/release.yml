@@ -487,8 +487,11 @@ jobs:
         run: |
           if [ -f scripts/ci_native_checks.sh ]; then
             bash scripts/ci_native_checks.sh "$CHECK"
+          elif grep -q 'asc_dev_windows_amd64.exe' .github/workflows/pr-checks.yml; then
+            echo "::notice::Release source predates scripts/ci_native_checks.sh; every PR ran the native checks"
           else
-            echo "::notice::Release source predates scripts/ci_native_checks.sh; its PRs ran every native check"
+            echo "::error::Release source has no native checks"
+            exit 1
           fi
         shell: bash
 

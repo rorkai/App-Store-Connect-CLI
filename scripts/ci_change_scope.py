@@ -19,8 +19,8 @@ WEBSITE_PREFIX = "website/"
 TELEMETRY_PREFIX = "internal/telemetry/"
 TELEMETRY_CLI_PREFIX = "internal/cli/telemetry/"
 
-# Checks that need a macOS or Windows runner, and the packages that select each
-# one on a PR: those it tests and everything beneath them. Main and the release
+# Checks that need a macOS or Windows runner, and the packages or files that
+# select each one on a PR: those it tests and everything beneath them. Main and the release
 # run every check whatever changed, and PRs always vet the darwin and windows
 # sources on Linux. scripts/test_ci_workflows.py compares these lists with Go's
 # dependency graph, so a new dependency must be added here.
@@ -49,6 +49,8 @@ NATIVE_FOUNDATIONS = {
 NATIVE_CHECK_PACKAGES = {
     "macos": NATIVE_FOUNDATIONS | {
         "internal/cli/certificates",
+        # Certificate exports set their macOS ACL through this writer.
+        "internal/cli/shared/safe_write.go",
         "internal/screenshots",
     },
     "security-key": NATIVE_FOUNDATIONS | {
@@ -64,10 +66,14 @@ NATIVE_CHECK_PACKAGES = {
         "internal/telemetry",
     },
     "windows": NATIVE_FOUNDATIONS | {
+        # The credential smoke runs the built CLI, which Go's dependency graph
+        # of the test does not show.
+        "cmd",
         "internal/appleauth",
         "internal/asctest",
         "internal/cli/auth",
         "internal/cli/certificates",
+        "internal/cli/registry",
         "internal/cli/shared",
         "internal/cli/xcode",
         "internal/handlertest",
@@ -93,9 +99,12 @@ NATIVE_NEUTRAL_PACKAGES = {
     "internal/xcode",
 }
 PLATFORM_SOURCE = re.compile(
-    r"^//go:build .*\b(?:cgo|darwin|linux|unix|windows)\b|\bruntime\.GOOS\b", re.MULTILINE
+    r"^//go:build .*\b(?:amd64|arm64|cgo|darwin|linux|unix|windows)\b|\bruntime\.(?:GOOS|GOARCH)\b", re.MULTILINE
 )
-PLATFORM_SUFFIX = re.compile(r"_(?:darwin|linux|windows)(?:_[a-z0-9]+)?(?:_test)?\.go$")
+PLATFORM_SUFFIX = re.compile(r"_(?:darwin|linux|windows|amd64|arm64)(?:_(?:amd64|arm64))?(?:_test)?\.go$")
+SECURITY_KEY_SOURCE = re.compile(r"^//go:build .*\bfido2\b", re.MULTILINE)
+# Go compiles these into a package without any Go file naming them.
+COMPILED_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".m", ".h", ".hh", ".hpp", ".hxx", ".s", ".S", ".sx", ".syso")
 
 
 def path_kind(path: str) -> str:
@@ -147,13 +156,14 @@ def affects_website(paths: Iterable[str]) -> bool:
 
 
 def within(path: str, packages: Iterable[str]) -> bool:
-    return any(path.startswith(package + "/") for package in packages)
+    return any(path == package or path.startswith(package + "/") for package in packages)
 
 
 def native_checks(paths: Iterable[str], root: Path = REPO_ROOT) -> list[str]:
     """Select the native checks a change can affect, and all of them when unsure."""
     every = set(NATIVE_CHECK_PACKAGES)
     selected: set[str] = set()
+    directories: set[Path] = set()
     normalized = [path.strip() for path in paths if path.strip()]
     if not normalized:
         return sorted(every)
@@ -167,17 +177,27 @@ def native_checks(paths: Iterable[str], root: Path = REPO_ROOT) -> list[str]:
             for check, packages in NATIVE_CHECK_PACKAGES.items()
             if within(path, packages)
         )
+        if path.endswith(COMPILED_SUFFIXES):
+            return sorted(every)
         if not path.endswith(".go"):
             continue
         source = root / path
         if not source.is_file():
             # Deleted, so its build constraints are unknown.
             return sorted(every)
-        if PLATFORM_SUFFIX.search(path) or PLATFORM_SOURCE.search(source.read_text(errors="replace")):
+        content = source.read_text(errors="replace")
+        if PLATFORM_SUFFIX.search(path) or PLATFORM_SOURCE.search(content):
             selected.update(("macos", "windows"))
-        # vet on Linux skips cgo files, so only a macOS build compiles them.
-        if any('import "C"' in sibling.read_text(errors="replace") for sibling in source.parent.glob("*.go")):
-            selected.add("macos")
+        if SECURITY_KEY_SOURCE.search(content):
+            selected.add("security-key")
+        directories.add(source.parent)
+    # vet on Linux skips cgo files, so only a macOS build compiles them.
+    if "macos" not in selected and any(
+        'import "C"' in sibling.read_text(errors="replace")
+        for directory in directories
+        for sibling in directory.glob("*.go")
+    ):
+        selected.add("macos")
     return sorted(selected)
 
 
