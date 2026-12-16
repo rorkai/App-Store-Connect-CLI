@@ -159,10 +159,13 @@ func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 		rateLimit string
 		wantHint  string
 		avoidHint string
+		stream    bool
 	}{
 		{name: "no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint},
 		{name: "requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:500;", wantHint: shortTermHint, avoidHint: hourlyHint},
 		{name: "header absent", wantHint: shortTermHint, avoidHint: hourlyHint},
+		{name: "streamed report no requests remaining", rateLimit: "user-hour-lim:3500;user-hour-rem:0;", wantHint: hourlyHint, avoidHint: shortTermHint, stream: true},
+		{name: "streamed report header absent", wantHint: shortTermHint, avoidHint: hourlyHint, stream: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -173,7 +176,12 @@ func TestGetApps_RateLimitedReportsExhaustedHourlyLimit(t *testing.T) {
 			}
 			client := newTestClient(t, nil, response)
 
-			_, err := client.GetApps(context.Background())
+			var err error
+			if tt.stream {
+				_, err = client.doStream(context.Background(), "https://api.appstoreconnect.apple.com/v1/salesReports", "application/a-gzip")
+			} else {
+				_, err = client.GetApps(context.Background())
+			}
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
