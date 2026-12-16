@@ -661,8 +661,12 @@ func resolveAltoolCredentials() (keyID, issuerID, p8FilePath string, err error) 
 }
 
 // exportUploadAuthArgs makes xcodebuild's direct upload use asc's team API key
-// instead of the Apple ID signed into Xcode, unless the caller passed their own.
+// instead of the Apple ID signed into Xcode, unless the caller passed their own
+// or asc talks to App Store Connect with an external bearer token.
 func exportUploadAuthArgs(passthrough []string) ([]string, error) {
+	if token, command := shared.BearerTokenEnv(); token != "" || command != "" {
+		return nil, nil
+	}
 	for _, arg := range passthrough {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "-authenticationkey") {
 			return nil, nil
