@@ -493,8 +493,10 @@ Examples:
 				)
 			}
 
+			failed := 0
 			for _, item := range toDelete {
 				if err := deleteLocalProfileFile(item.Path); err != nil {
+					failed++
 					result.Skipped++
 					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: err.Error()})
 					continue
@@ -503,13 +505,23 @@ Examples:
 				result.DeletedItems = append(result.DeletedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path})
 			}
 
-			return d.PrintOutputWithRenderers(
+			if err := d.PrintOutputWithRenderers(
 				result,
 				*output.Output,
 				*output.Pretty,
 				func() error { return renderLocalCleanResult(d.IO.Out, result, false) },
 				func() error { return renderLocalCleanResult(d.IO.Out, result, true) },
-			)
+			); err != nil {
+				return err
+			}
+			if failed > 0 {
+				noun := "profile"
+				if failed > 1 {
+					noun = "profiles"
+				}
+				return shared.NewReportedError(fmt.Errorf("profiles local clean: %d expired %s could not be deleted; see the skipped items for the reason", failed, noun))
+			}
+			return nil
 		},
 	}
 }

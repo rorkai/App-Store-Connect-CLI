@@ -447,36 +447,63 @@ func TestScanLocalProfilesIncludesBothProfileExtensions(t *testing.T) {
 }
 
 func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
-	root := t.TempDir()
-	installDir := filepath.Join(root, "installed")
-	const uuid = "01234567-89ab-cdef-0123-456789abcdef"
-	data, err := plist.Marshal(map[string]any{
-		"UUID":           uuid,
-		"Name":           "Expired Mac App Store",
-		"TeamIdentifier": []string{"TEAM123"},
-		"Platform":       []string{"OSX"},
-		"ExpirationDate": time.Now().Add(-time.Hour),
-		"Entitlements":   map[string]any{"application-identifier": "TEAM123.com.example.mac"},
-	}, plist.XMLFormat)
-	if err != nil {
-		t.Fatalf("marshal profile fixture: %v", err)
+	tests := []struct {
+		name            string
+		readOnlyDir     bool
+		wantErr         string
+		wantProfileGone bool
+	}{
+		{name: "deletes expired profile", wantProfileGone: true},
+		{name: "fails when the profile cannot be deleted", readOnlyDir: true, wantErr: "1 expired profile could not be deleted"},
 	}
-	profilePath := filepath.Join(installDir, uuid+".provisionprofile")
-	if err := os.MkdirAll(installDir, 0o755); err != nil {
-		t.Fatalf("create install dir: %v", err)
-	}
-	if err := os.WriteFile(profilePath, data, 0o600); err != nil {
-		t.Fatalf("write profile fixture: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.readOnlyDir && (runtime.GOOS == "windows" || os.Geteuid() == 0) {
+				t.Skip("directory permissions do not block deletion on Windows or as root")
+			}
+			root := t.TempDir()
+			installDir := filepath.Join(root, "installed")
+			const uuid = "01234567-89ab-cdef-0123-456789abcdef"
+			data, err := plist.Marshal(map[string]any{
+				"UUID":           uuid,
+				"Name":           "Expired Mac App Store",
+				"TeamIdentifier": []string{"TEAM123"},
+				"Platform":       []string{"OSX"},
+				"ExpirationDate": time.Now().Add(-time.Hour),
+				"Entitlements":   map[string]any{"application-identifier": "TEAM123.com.example.mac"},
+			}, plist.XMLFormat)
+			if err != nil {
+				t.Fatalf("marshal profile fixture: %v", err)
+			}
+			profilePath := filepath.Join(installDir, uuid+".provisionprofile")
+			if err := os.MkdirAll(installDir, 0o755); err != nil {
+				t.Fatalf("create install dir: %v", err)
+			}
+			if err := os.WriteFile(profilePath, data, 0o600); err != nil {
+				t.Fatalf("write profile fixture: %v", err)
+			}
+			if tt.readOnlyDir {
+				if err := os.Chmod(installDir, 0o555); err != nil {
+					t.Fatalf("make install dir read-only: %v", err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(installDir, 0o755) })
+			}
 
-	cmd := newProfilesLocalCleanCommand(newTestDeps())
-	if err := cmd.Parse([]string{"--install-dir", installDir, "--expired", "--confirm", "--output", "json"}); err != nil {
-		t.Fatalf("parse clean flags: %v", err)
-	}
-	if err := cmd.Run(context.Background()); err != nil {
-		t.Fatalf("clean expired macOS profile: %v", err)
-	}
-	if _, err := os.Stat(profilePath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expired macOS profile still exists (err=%v)", err)
+			cmd := newProfilesLocalCleanCommand(newTestDeps())
+			if err := cmd.Parse([]string{"--install-dir", installDir, "--expired", "--confirm", "--output", "json"}); err != nil {
+				t.Fatalf("parse clean flags: %v", err)
+			}
+			err = cmd.Run(context.Background())
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("clean expired macOS profile: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("clean error = %v, want %q", err, tt.wantErr)
+			}
+			_, statErr := os.Stat(profilePath)
+			if gone := errors.Is(statErr, os.ErrNotExist); gone != tt.wantProfileGone {
+				t.Fatalf("profile removed = %t, want %t (stat err=%v)", gone, tt.wantProfileGone, statErr)
+			}
+		})
 	}
 }
