@@ -224,9 +224,10 @@ func newSubscriptionsVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Co
 	locale := fs.String("locale", "", "Localization locale")
 	name := fs.String("name", "", "Localized display name")
 	var description optionalString
-	fs.Var(&description, "description", "Localized description (may be empty)")
+	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", subscriptionDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "create", ShortUsage: "asc subscriptions versions localizations create [flags]", ShortHelp: "Create a version-scoped localization.",
 		LongHelp: `Create a localization associated with a subscription version.
@@ -245,6 +246,9 @@ Any other 409 keeps failing.`, FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 			}
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
+			}
+			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
+				return err
 			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
@@ -285,10 +289,11 @@ func newSubscriptionsVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Co
 	id := shared.BindResourceIDFlag(fs, "id", "subscriptionLocalizations", "Subscription localization ID")
 	var name, description optionalString
 	fs.Var(&name, "name", "Localized display name (may be empty)")
-	fs.Var(&description, "description", "Localized description (may be empty)")
+	fs.Var(&description, "description", fmt.Sprintf("Localized description (may be empty, at most %d characters)", subscriptionDescriptionMaxLength))
 	clearName := fs.Bool("clear-name", false, "Set the localized display name to null")
 	clearDescription := fs.Bool("clear-description", false, "Set the localized description to null")
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, subscriptionDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "update", ShortUsage: "asc subscriptions versions localizations update [flags]", ShortHelp: "Update a version-scoped localization.",
 		LongHelp: `Update a version-scoped subscription localization. Locale is immutable.
@@ -309,6 +314,9 @@ Examples:
 			}
 			if !name.set && !description.set && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, &name, &description, clearName, clearDescription)
+			}
+			if err := validateSubscriptionDescriptionLength(d, description.value); err != nil {
+				return err
 			}
 			attrs := asc.SubscriptionLocalizationV2UpdateAttributes{}
 			if name.set {

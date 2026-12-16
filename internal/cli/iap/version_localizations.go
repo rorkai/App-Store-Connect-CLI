@@ -118,9 +118,10 @@ func newIAPVersionLocalizationsCreateCommand(d *shared.Deps) *ffcli.Command {
 	versionID := shared.BindResourceIDFlag(fs, "version-id", "inAppPurchaseVersions", "In-app purchase version ID")
 	name := fs.String("name", "", "Localization name")
 	locale := fs.String("locale", "", "Locale (for example, en-US)")
-	description := fs.String("description", "", "Description")
+	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", iapDescriptionMaxLength))
 	ifExists := shared.BindIfExistsFlag(fs, shared.IfExistsSkip)
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "create", ShortUsage: `asc iap versions localizations create --version-id "VERSION_ID" --name "Name" --locale "en-US"`, ShortHelp: "Create a localization for an IAP version.",
 		LongHelp: `Create a localization for an IAP version.
@@ -144,6 +145,9 @@ Examples:
 			localeValue := strings.TrimSpace(*locale)
 			if localeValue == "" {
 				return d.RequiredFlag("--locale")
+			}
+			if err := validateIAPDescriptionLength(d, *description); err != nil {
+				return err
 			}
 			ifExistsMode, err := d.ParseIfExistsMode(*ifExists, shared.IfExistsSkip)
 			if err != nil {
@@ -232,9 +236,10 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 	shared.BindFlagAlias(fs, "id", "localization-id")
 	name := fs.String("name", "", "Localization name")
 	clearName := fs.Bool("clear-name", false, "Clear the localization name")
-	description := fs.String("description", "", "Description")
+	description := fs.String("description", "", fmt.Sprintf("Description (at most %d characters)", iapDescriptionMaxLength))
 	clearDescription := fs.Bool("clear-description", false, "Clear the description")
 	output := d.BindOutputFlags(fs)
+	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
 	return &ffcli.Command{
 		Name: "update", ShortUsage: `asc iap versions localizations update --localization-id "LOCALIZATION_ID" [flags]`, ShortHelp: "Update a version-scoped IAP localization.", LongHelp: "Update a version-scoped IAP localization.\n\nExamples:\n  asc iap versions localizations update --localization-id \"LOCALIZATION_ID\" --name \"New Name\"\n  asc iap versions localizations update --localization-id \"LOCALIZATION_ID\" --clear-description", FlagSet: fs, UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -251,6 +256,9 @@ func newIAPVersionLocalizationsUpdateCommand(d *shared.Deps) *ffcli.Command {
 			}
 			if !nameSet && !descriptionSet && !*clearName && !*clearDescription {
 				return d.UpdateFlagRequired(fs, name, clearName, description, clearDescription)
+			}
+			if err := validateIAPDescriptionLength(d, *description); err != nil {
+				return err
 			}
 			attrs := asc.InAppPurchaseLocalizationUpdateAttributes{}
 			if nameSet {
