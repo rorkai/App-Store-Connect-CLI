@@ -125,17 +125,16 @@ func TestAnalyticsDownloadAllSegments(t *testing.T) {
 			}
 		}
 	}
-	countAfterRetry := requests.Load()
-	if countAfterRetry < 7 || countAfterRetry > 8 {
-		t.Fatalf("requests during failed attempt and successful retry = %d, want 7 or 8", countAfterRetry)
+	if count := requests.Load(); count != 8 {
+		t.Fatalf("requests during failed attempt and successful retry = %d, want 8", count)
 	}
 
 	stdout, stderr, code = runWithDeps(t, client, args...)
 	if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, "output directory already exists") {
 		t.Fatalf("existing destination: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	if count := requests.Load(); count != countAfterRetry {
-		t.Fatalf("conflict made API requests: got %d requests, want %d", count, countAfterRetry)
+	if count := requests.Load(); count != 8 {
+		t.Fatalf("conflict made API requests: got %d requests, want 8", count)
 	}
 
 	missingParent := filepath.Join(parent, "missing")
@@ -144,8 +143,8 @@ func TestAnalyticsDownloadAllSegments(t *testing.T) {
 	if code != rootcmd.ExitError || stdout != "" || stderr != wantMissing {
 		t.Fatalf("missing parent: code=%d stdout=%q stderr=%q, want %q", code, stdout, stderr, wantMissing)
 	}
-	if count := requests.Load(); count != countAfterRetry {
-		t.Fatalf("missing parent made API requests: got %d requests, want %d", count, countAfterRetry)
+	if count := requests.Load(); count != 8 {
+		t.Fatalf("missing parent made API requests: got %d requests, want 8", count)
 	}
 
 	stdout, stderr, code = runWithDeps(t, client, append(base, "--output-dir", filepath.Join(parent, "table"), "--output-format", "table")...)

@@ -117,6 +117,56 @@ func acquireAnalyticsDownloadSlot(ctx context.Context, sem chan struct{}) error 
 	}
 }
 
+// runAnalyticsDownloads runs fn for indices 0..n-1 in order, with at most
+// cap(sem) calls in flight. A failure cancels only later indices, so the
+// returned error is the one a sequential loop would have hit first.
+func runAnalyticsDownloads(ctx context.Context, n int, sem chan struct{}, fn func(context.Context, int) error) error {
+	ctxs := make([]context.Context, n)
+	cancels := make([]context.CancelFunc, n)
+	for i := range n {
+		ctxs[i], cancels[i] = context.WithCancel(ctx)
+	}
+	defer func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}()
+	errs := make([]error, n)
+	var mu sync.Mutex
+	failed := n
+	record := func(i int, err error) {
+		errs[i] = err
+		mu.Lock()
+		defer mu.Unlock()
+		if i < failed {
+			for _, cancel := range cancels[i+1 : failed] {
+				cancel()
+			}
+			failed = i
+		}
+	}
+	var wg sync.WaitGroup
+	for i := range n {
+		if err := acquireAnalyticsDownloadSlot(ctxs[i], sem); err != nil {
+			record(i, err)
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			if err := fn(ctxs[i], i); err != nil {
+				record(i, err)
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (*asc.AnalyticsReportInstanceDownloadResult, error) {
 	return downloadAnalyticsInstanceWithClient(ctx, d, nil, requestID, instanceID, outputDir, decompress, nil)
 }
@@ -192,37 +242,16 @@ func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, cl
 		RequestID: requestID, InstanceID: instanceID, OutputDir: outputDir,
 		Segments: make([]asc.AnalyticsReportSegmentDownload, len(segments)),
 	}
-	segCtx, cancelSegments := context.WithCancel(ctx)
-	defer cancelSegments()
-	var firstErr error
-	var firstErrOnce sync.Once
-	recordErr := func(err error) {
-		firstErrOnce.Do(func() {
-			firstErr = err
-			cancelSegments()
-		})
-	}
-	var wg sync.WaitGroup
-	for i, segment := range segments {
-		name := fmt.Sprintf("segment-%03d.txt", i+1)
-		wg.Add(1)
-		go func(index int, name string, segment asc.Resource[asc.AnalyticsReportSegmentAttributes]) {
-			defer wg.Done()
-			if err := acquireAnalyticsDownloadSlot(segCtx, segmentSem); err != nil {
-				return
-			}
-			defer func() { <-segmentSem }()
-			file, err := stageAnalyticsSegment(segCtx, d, client, staging, outputDir, name, segment, decompress)
-			if err != nil {
-				recordErr(fmt.Errorf("segment %q: %w", segment.ID, err))
-				return
-			}
-			result.Segments[index] = file
-		}(i, name, segment)
-	}
-	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
+	if err := runAnalyticsDownloads(ctx, len(segments), segmentSem, func(ctx context.Context, i int) error {
+		segment := segments[i]
+		file, err := stageAnalyticsSegment(ctx, d, client, staging, outputDir, fmt.Sprintf("segment-%03d.txt", i+1), segment, decompress)
+		if err != nil {
+			return fmt.Errorf("segment %q: %w", segment.ID, err)
+		}
+		result.Segments[i] = file
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

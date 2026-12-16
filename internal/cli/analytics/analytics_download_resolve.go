@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -148,46 +147,19 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 		}
 	}()
 	result.Instances = make([]asc.AnalyticsReportInstanceDownload, len(instances))
-	downloadCtx, cancelDownloads := context.WithCancel(ctx)
-	defer cancelDownloads()
-	instanceSem := make(chan struct{}, analyticsDownloadConcurrency)
 	segmentSem := make(chan struct{}, analyticsDownloadConcurrency)
-	var firstErr error
-	var firstErrOnce sync.Once
-	recordErr := func(err error) {
-		firstErrOnce.Do(func() {
-			firstErr = err
-			cancelDownloads()
-		})
-	}
-	var wg sync.WaitGroup
-	for i, instance := range instances {
+	if err := runAnalyticsDownloads(ctx, len(instances), make(chan struct{}, analyticsDownloadConcurrency), func(ctx context.Context, i int) error {
+		instance := instances[i]
 		name := sanitizeAnalyticsFilenameComponent(instance.Attributes.ProcessingDate + "_" + instance.ID)
-		wg.Add(1)
-		go func(index int, instance asc.Resource[asc.AnalyticsReportInstanceAttributes], name string) {
-			defer wg.Done()
-			if err := acquireAnalyticsDownloadSlot(downloadCtx, instanceSem); err != nil {
-				return
-			}
-			defer func() { <-instanceSem }()
-			saved, err := downloadAnalyticsInstanceWithClient(downloadCtx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), opts.decompress, segmentSem)
-			if err != nil {
-				recordErr(fmt.Errorf("instance %q: %w", instance.ID, err))
-				return
-			}
-			result.Instances[index] = asc.AnalyticsReportInstanceDownload{
-				InstanceID:     instance.ID,
-				ProcessingDate: instance.Attributes.ProcessingDate,
-				OutputDir:      saved.OutputDir,
-				Segments:       saved.Segments,
-			}
-		}(i, instance, name)
-	}
-	wg.Wait()
-	if firstErr != nil {
-		return firstErr
-	}
-	if err := ctx.Err(); err != nil {
+		saved, err := downloadAnalyticsInstanceWithClient(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), opts.decompress, segmentSem)
+		if err != nil {
+			return fmt.Errorf("instance %q: %w", instance.ID, err)
+		}
+		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
+			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: saved.OutputDir, Segments: saved.Segments,
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	if err := checkAnalyticsStagingDirectory(parent, destination, info); err != nil {
