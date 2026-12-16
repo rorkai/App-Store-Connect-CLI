@@ -610,7 +610,7 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		if err := incompleteEnvCredentialsError(actualKeyID, actualIssuerID, actualKeyPath+actualKeyPEM, actualKeyType); err != nil {
 			return resolvedCredentials{}, err
 		}
-		if noDefaultProfile {
+		if noDefaultProfile && len(storedProfileNames()) > 0 {
 			return resolvedCredentials{}, noDefaultProfileError("no default profile is selected")
 		}
 		if path, err := config.Path(); err == nil {
@@ -704,7 +704,7 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}, nil
 	}
 
-	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) {
+	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) && len(storedProfileNames()) > 0 {
 		return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected")
 	}
 	if path, pathErr := config.Path(); pathErr == nil {
