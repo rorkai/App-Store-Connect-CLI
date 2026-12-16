@@ -47,7 +47,10 @@ const (
 // name that did not resolve: retrying unchanged fails the same way.
 const BlockedNetworkHint = "The request never left this machine: the connection was blocked or the host name did not resolve. If asc runs in a sandbox without network access (for example an AI agent's), allow network access for asc and run it again; otherwise check your connection, firewall, VPN, and proxy settings (HTTPS_PROXY)."
 
-func forbiddenRoleHint(path string) string {
+func forbiddenRoleHint(path string, err error) string {
+	if hint := analyticsForbiddenHint(err); hint != "" {
+		return hint
+	}
 	switch {
 	case path == "asc analytics sales":
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
@@ -66,6 +69,30 @@ var provisioningCommandGroups = []string{
 	"asc pass-type-ids",
 	"asc merchant-ids",
 	"asc signing",
+}
+
+// analyticsForbiddenHint names the role a rejected Analytics Reports request
+// needs, from the request path, so `asc api` and the analytics commands get
+// the same answer. Apple documents that only Admin manages report requests,
+// and that Admin, Finance, and Sales and Reports read their reports.
+func analyticsForbiddenHint(err error) string {
+	apiErr, ok := errors.AsType[*asc.APIError](err)
+	if !ok || apiErr == nil {
+		return ""
+	}
+	_, requestPath := apiErr.RejectedRequest()
+	segments := strings.Split(strings.Trim(requestPath, "/"), "/")
+	if len(segments) < 2 {
+		return ""
+	}
+	switch {
+	case segments[len(segments)-1] == "analyticsReportRequests",
+		len(segments) == 3 && segments[1] == "analyticsReportRequests":
+		return "The API key likely lacks the Admin role: Apple lets only Admin keys manage analytics report requests, while Finance and Sales and Reports keys can only read the reports of a request an Admin created. Run asc auth status to inspect your active profile."
+	case segments[1] == "analyticsReportRequests", segments[1] == "analyticsReports", segments[1] == "analyticsReportInstances", segments[1] == "analyticsReportSegments":
+		return "The API key likely lacks access to analytics reports, which needs a Team API key with the Admin, Finance, or Sales and Reports role. Run asc auth status to inspect your active profile."
+	}
+	return ""
 }
 
 func isProvisioningCommandPath(path string) bool {
@@ -203,7 +230,7 @@ func classify(path string, err error) ClassifiedError {
 	}
 
 	if errors.Is(err, asc.ErrForbidden) {
-		hint := forbiddenRoleHint(path)
+		hint := forbiddenRoleHint(path, err)
 		if hint == "" {
 			hint = genericForbiddenHint
 		}
@@ -483,7 +510,7 @@ func JSONRecoveryHint(path string, err error) string {
 		if containsPrivacyError(err) || strings.TrimSpace(apiErr.Remediation) != "" {
 			return ""
 		}
-		return forbiddenRoleHint(path)
+		return forbiddenRoleHint(path, err)
 	case status == http.StatusConflict:
 		return conflictNextStep(path, err)
 	case status == http.StatusGone:

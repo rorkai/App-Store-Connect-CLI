@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -958,6 +959,32 @@ func TestAPIRendersAppleErrorsWithStatusExitCode(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "There is no resource of type 'apps' with id '999'") {
 		t.Fatalf("stderr = %q, want Apple error detail", stderr)
+	}
+}
+
+func TestAPIForbiddenAnalyticsNamesTheRole(t *testing.T) {
+	const forbidden = `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","title":"This request is forbidden for security reasons","detail":"The API key in use does not allow this request"}]}`
+	for _, test := range []struct {
+		path string
+		want string
+	}{
+		{path: "/v1/apps/123/analyticsReportRequests", want: "lacks the Admin role"},
+		{path: "/v1/analyticsReportRequests/R1/reports", want: "Admin, Finance, or Sales and Reports role"},
+	} {
+		t.Run(test.path, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != test.path {
+					t.Errorf("request = %s %s, want GET %s", r.Method, r.URL.Path, test.path)
+				}
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(forbidden))
+			}))
+			t.Cleanup(server.Close)
+			_, stderr, _ := runWithDeps(t, stubServerClient(t, server), "api", "GET", test.path)
+			if !strings.Contains(stderr, test.want) {
+				t.Fatalf("stderr = %q, want %q", stderr, test.want)
+			}
+		})
 	}
 }
 

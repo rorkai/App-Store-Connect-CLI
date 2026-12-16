@@ -206,7 +206,7 @@ func TestRunAnalyticsInstanceLookupHint(t *testing.T) {
 			detail:  "The API key does not have access to this resource",
 			exit:    ExitAuth,
 			outcome: telemetry.OutcomeAuthError,
-			hint:    "Check that your API key has the right role/permissions for this operation in App Store Connect.",
+			hint:    "The API key likely lacks access to analytics reports, which needs a Team API key with the Admin, Finance, or Sales and Reports role. Run asc auth status to inspect your active profile.",
 		},
 	}
 	for _, test := range tests {
