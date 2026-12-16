@@ -503,7 +503,11 @@ func printPrivateKeyNotFoundHint(d *shared.Deps, cause error, keyPath string) {
 	}
 	downloaded := filepath.Join(home, "Downloads", filepath.Base(keyPath))
 	if info, err := os.Stat(downloaded); err == nil && info.Mode().IsRegular() {
-		fmt.Fprintf(d.IO.ErrOut, "Hint: the key is in Downloads; re-run with --private-key %s\n", shared.SanitizeTerminal(downloaded))
+		arg, ok := shared.ShellQuote(downloaded)
+		if !ok {
+			arg = shared.SanitizeTerminal(downloaded)
+		}
+		fmt.Fprintf(d.IO.ErrOut, "Hint: the key is in Downloads; re-run with --private-key %s\n", arg)
 	}
 }
 
