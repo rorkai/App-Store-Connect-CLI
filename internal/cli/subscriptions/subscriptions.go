@@ -2071,12 +2071,21 @@ Examples:
 
 			resp, err := client.GetSubscriptionAvailabilityForSubscription(requestCtx, subscriptionValue, option)
 			if err != nil {
+				if asc.IsMissingResourceOfType(err, "subscriptionAvailabilities") {
+					return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability view", subscriptionValue)
+				}
 				return fmt.Errorf("subscriptions pricing availability view: failed to fetch: %w", err)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+func reportSubscriptionAvailabilityNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
+	safeID := asc.SanitizeTerminalText(subscriptionID)
+	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no availability configured yet; create it with: asc subscriptions pricing availability edit --subscription-id %s --territories \"USA\"\n", safeID, safeID)
+	return shared.NewNotConfiguredReportedError(fmt.Errorf("%s: subscription %q has no availability configured", commandName, subscriptionID))
 }
 
 // newSubscriptionsAvailabilityAvailableTerritoriesCommand returns the available territories subcommand.
@@ -2156,6 +2165,9 @@ Examples:
 				availability, fetchErr := client.GetSubscriptionAvailabilityForSubscription(availabilityCtx, subscriptionValue)
 				availabilityCancel()
 				if fetchErr != nil {
+					if asc.IsMissingResourceOfType(fetchErr, "subscriptionAvailabilities") {
+						return reportSubscriptionAvailabilityNotConfigured(d, "subscriptions pricing availability available-territories", subscriptionValue)
+					}
 					return fmt.Errorf("subscriptions pricing availability available-territories: failed to resolve availability: %w", fetchErr)
 				}
 				if availability == nil || strings.TrimSpace(availability.Data.ID) == "" {
