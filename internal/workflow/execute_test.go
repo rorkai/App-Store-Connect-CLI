@@ -115,6 +115,7 @@ func TestRun_StepEnvMissingOutputFails(t *testing.T) {
 }
 
 func TestRun_SkippedStepDoesNotResolveStepEnv(t *testing.T) {
+	t.Setenv("DEPLOY", "false")
 	def := &Definition{
 		Workflows: map[string]Workflow{
 			"main": {
