@@ -35,6 +35,7 @@ func newSubscriptionsIntroductoryOffersImportCommand(d *shared.Deps) *ffcli.Comm
 	dryRun := fs.Bool("dry-run", false, "Read the subscription's existing offers, validate input against them, and print the summary without writing anything")
 	confirm := fs.Bool("confirm", false, "Confirm creating introductory offers (required unless --dry-run)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue with the remaining rows when creating an offer fails; rows that overlap existing offers stop the import before any offer is created")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -120,6 +121,9 @@ Examples:
 				return err
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
+				return err
+			}
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			rows, err := readSubscriptionIntroductoryOffersImportCSV(d, *inputPath)
@@ -218,7 +222,7 @@ Examples:
 				return overlapErr
 			}
 
-			for _, row := range resolvedRows {
+			createRow := func(row subscriptionIntroductoryOfferImportResolvedRow) (reconciledMutationStatus, error) {
 				attrs := asc.SubscriptionIntroductoryOfferCreateAttributes{
 					Duration:                   asc.SubscriptionOfferDuration(row.offerDuration),
 					OfferMode:                  asc.SubscriptionOfferMode(row.offerMode),
@@ -231,26 +235,57 @@ Examples:
 				if row.endDate != "" {
 					attrs.EndDate = row.endDate
 				}
+				return runReconciledMutation(
+					ctx,
+					d,
+					func(readbackCtx context.Context) (bool, error) {
+						refreshed, err := fetchSubscriptionIntroductoryOfferImportState(readbackCtx, d, client, summary.SubscriptionID)
+						if err != nil {
+							return false, err
+						}
+						return refreshed.matches(row), nil
+					},
+					func(mutationCtx context.Context) error {
+						_, err := client.CreateSubscriptionIntroductoryOffer(mutationCtx, summary.SubscriptionID, attrs, row.territory, row.pricePointID)
+						return err
+					},
+				)
+			}
 
+			// Rows that match neither an existing offer nor an earlier row do not
+			// depend on each other, so they are created concurrently. Rows that
+			// repeat an earlier row wait for it below, and are skipped once it exists.
+			type importRowOutcome struct {
+				done   bool
+				status reconciledMutationStatus
+				err    error
+			}
+			outcomes := make([]importRowOutcome, len(resolvedRows))
+			if numWorkers := effectiveIntroductoryOfferWorkers(*workers, *continueOnError); numWorkers > 1 {
+				planned := &subscriptionIntroductoryOfferImportStateIndex{offers: slices.Clone(stateIndex.offers), now: stateIndex.now}
+				var independent []int
+				for i, row := range resolvedRows {
+					if !planned.matches(row) {
+						planned.add(row)
+						independent = append(independent, i)
+					}
+				}
+				runBoundedWorkers(len(independent), numWorkers, func(index int) {
+					rowIndex := independent[index]
+					status, err := createRow(resolvedRows[rowIndex])
+					outcomes[rowIndex] = importRowOutcome{done: true, status: status, err: err}
+				})
+			}
+
+			for i, row := range resolvedRows {
 				status := reconciledMutationSkipped
 				var rowErr error
 				if !stateIndex.matches(row) {
-					status, rowErr = runReconciledMutation(
-						ctx,
-						d,
-						func(readbackCtx context.Context) (bool, error) {
-							refreshed, err := fetchSubscriptionIntroductoryOfferImportState(readbackCtx, d, client, summary.SubscriptionID)
-							if err != nil {
-								return false, err
-							}
-							stateIndex = refreshed
-							return stateIndex.matches(row), nil
-						},
-						func(mutationCtx context.Context) error {
-							_, err := client.CreateSubscriptionIntroductoryOffer(mutationCtx, summary.SubscriptionID, attrs, row.territory, row.pricePointID)
-							return err
-						},
-					)
+					if outcomes[i].done {
+						status, rowErr = outcomes[i].status, outcomes[i].err
+					} else {
+						status, rowErr = createRow(row)
+					}
 				}
 				if rowErr != nil {
 					appendSubscriptionIntroductoryOfferImportFailure(summary, row, rowErr)

@@ -10,8 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -25,12 +28,13 @@ func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T
 		http.DefaultTransport = originalTransport
 	})
 
-	requestCount := 0
+	var requestCount atomic.Int32
+	var seen sync.Map
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		}
-		requestCount++
+		requestCount.Add(1)
 		if req.Method != http.MethodPost {
 			t.Fatalf("expected POST, got %s", req.Method)
 		}
@@ -57,17 +61,11 @@ func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T
 			t.Fatalf("expected numberOfPeriods 1, got %#v", attrs["numberOfPeriods"])
 		}
 
-		switch requestCount {
-		case 1:
-			if territory != "USA" {
-				t.Fatalf("expected USA territory, got %#v", territory)
-			}
-		case 2:
-			if territory != "AFG" {
-				t.Fatalf("expected AFG territory, got %#v", territory)
-			}
-		default:
-			t.Fatalf("unexpected request count %d", requestCount)
+		if territory != "USA" && territory != "AFG" {
+			t.Errorf("unexpected territory %#v", territory)
+		}
+		if _, dup := seen.LoadOrStore(territory, true); dup {
+			t.Errorf("territory %#v created twice", territory)
 		}
 
 		body := `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`
@@ -121,8 +119,76 @@ func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T
 	if summary.Total != 2 || summary.Created != 2 || summary.Failed != 0 {
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
-	if requestCount != 2 {
-		t.Fatalf("expected 2 requests, got %d", requestCount)
+	if requestCount.Load() != 2 {
+		t.Fatalf("expected 2 requests, got %d", requestCount.Load())
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersImport_CreatesRowsConcurrentlyInRowOrder(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	var inFlight, maxInFlight, posts atomic.Int32
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
+			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		}
+		if req.Method != http.MethodPost || req.URL.Path != "/v1/subscriptionIntroductoryOffers" {
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+		}
+		current := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			seen := maxInFlight.Load()
+			if current <= seen || maxInFlight.CompareAndSwap(seen, current) {
+				break
+			}
+		}
+		posts.Add(1)
+		time.Sleep(time.Second)
+		return jsonHTTPResponse(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`), nil
+	}))
+
+	csvPath := writeTempIntroOffersCSV(t, "territory\nUSA\nCAN\nGBR\nAUS\nDEU\nFRA\nUSA\n")
+	stdout, stderr, err := runCommandOnFakeClock(t, []string{
+		"subscriptions", "offers", "introductory", "import",
+		"--subscription-id", "8000000003",
+		"--input", csvPath,
+		"--offer-duration", "ONE_WEEK",
+		"--offer-mode", "FREE_TRIAL",
+		"--number-of-periods", "1",
+		"--workers", "3",
+		"--confirm",
+	})
+	if err != nil {
+		t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+	}
+
+	var summary struct {
+		Created int `json:"created"`
+		Skipped int `json:"skipped"`
+		Results []struct {
+			Row       int    `json:"row"`
+			Territory string `json:"territory"`
+			Status    string `json:"status"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &summary); err != nil {
+		t.Fatalf("parse JSON summary: %v", err)
+	}
+	if posts.Load() != 6 || summary.Created != 6 || summary.Skipped != 1 {
+		t.Fatalf("expected 6 creates and the repeated USA row skipped, got posts=%d summary=%+v", posts.Load(), summary)
+	}
+	if got := maxInFlight.Load(); got != 3 {
+		t.Fatalf("expected 3 concurrent creates, got %d", got)
+	}
+	for i, result := range summary.Results {
+		if result.Row != i+1 {
+			t.Fatalf("expected results in row order, got %+v", summary.Results)
+		}
+	}
+	if last := summary.Results[6]; last.Territory != "USA" || last.Status != "skipped" {
+		t.Fatalf("expected the repeated USA row to be skipped, got %+v", last)
 	}
 }
 
@@ -197,34 +263,35 @@ func TestSubscriptionsIntroductoryOffersImport_PartialFailureReturnsReportedErro
 		http.DefaultTransport = originalTransport
 	})
 
-	requestCount := 0
+	var requestCount atomic.Int32
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		}
-		requestCount++
+		requestCount.Add(1)
 		if req.Method != http.MethodPost || req.URL.Path != "/v1/subscriptionIntroductoryOffers" {
 			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
 		}
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
 
-		switch requestCount {
-		case 1, 3:
+		switch {
+		case !strings.Contains(string(body), `"id":"AFG"`):
 			body := `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`
 			return &http.Response{
 				StatusCode: http.StatusCreated,
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case 2:
+		default:
 			body := `{"errors":[{"status":"422","title":"Unprocessable Entity","detail":"invalid intro offer"}]}`
 			return &http.Response{
 				StatusCode: http.StatusUnprocessableEntity,
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		default:
-			t.Fatalf("unexpected request count %d", requestCount)
-			return nil, nil
 		}
 	})
 
@@ -278,8 +345,8 @@ func TestSubscriptionsIntroductoryOffersImport_PartialFailureReturnsReportedErro
 	if len(summary.Failures) != 1 || summary.Failures[0].Row != 2 {
 		t.Fatalf("expected one row-2 failure, got %+v", summary.Failures)
 	}
-	if requestCount != 3 {
-		t.Fatalf("expected 3 requests, got %d", requestCount)
+	if requestCount.Load() != 3 {
+		t.Fatalf("expected 3 requests, got %d", requestCount.Load())
 	}
 }
 
