@@ -155,22 +155,26 @@ func endpointLongHelp(node *commandNode, path []string) string {
 	if node.spec == nil {
 		return fmt.Sprintf("%s\n\nExamples:\n  asc ads %s --help", endpointGroupHelp(node.name), strings.Join(path, " "))
 	}
-	examples := []string{"  asc ads " + strings.Join(path, " ")}
+	example := "  asc ads " + strings.Join(path, " ")
+	optional := ""
 	for _, param := range node.spec.PathParams {
 		if param.ContextValue {
 			continue
 		}
-		examples[0] += fmt.Sprintf(" --%s %s", param.Flag, strings.ToUpper(param.Flag))
+		example += fmt.Sprintf(" --%s %s", param.Flag, strings.ToUpper(param.Flag))
 	}
 	for _, param := range node.spec.QueryParams {
 		if !param.Required {
 			continue
 		}
-		if param.Type == appleads.ParamBool {
-			examples[0] += fmt.Sprintf(" --%s", param.Flag)
-			continue
+		switch {
+		case param.Type == appleads.ParamBool:
+			example += fmt.Sprintf(" --%s", param.Flag)
+		case len(param.Allowed) > 0:
+			example += fmt.Sprintf(" --%s %s", param.Flag, param.Allowed[0])
+		default:
+			example += fmt.Sprintf(" --%s %s", param.Flag, strings.ToUpper(strings.ReplaceAll(param.Flag, "-", "_")))
 		}
-		examples[0] += fmt.Sprintf(" --%s %s", param.Flag, strings.ToUpper(strings.ReplaceAll(param.Flag, "-", "_")))
 	}
 	if node.spec.BodyKind != appleads.BodyNone {
 		bodyFile := node.spec.BodyFileExample
@@ -178,26 +182,30 @@ func endpointLongHelp(node *commandNode, path []string) string {
 			bodyFile = "payload.json"
 		}
 		if node.spec.BodyOptional && !node.spec.CLIRequiresBody {
-			examples[0] += " [--file " + bodyFile + "]"
+			optional += " --file " + bodyFile
 		} else {
-			examples[0] += " --file " + bodyFile
+			example += " --file " + bodyFile
 		}
 	}
 	switch {
 	case node.spec.RequiresConfirm || node.spec.RiskConfirm:
 		if node.spec.RiskConfirm && node.spec.RiskConfirmBodyField != "" && !node.spec.RequiresConfirm {
-			examples[0] += " [--confirm]"
+			optional += " --confirm"
 		} else {
-			examples[0] += " --confirm"
+			example += " --confirm"
 		}
 	case node.spec.ConfirmBodyField != "":
-		examples[0] += " [--confirm]"
+		optional += " --confirm"
 	}
 	switch node.spec.Context {
 	case appleads.ContextAdAccount:
-		examples[0] += " --ad-account AD_ACCOUNT_ID"
+		example += " --ad-account AD_ACCOUNT_ID"
 	case appleads.ContextAdAccountOptional:
-		examples[0] += " [--ad-account AD_ACCOUNT_ID]"
+		optional += " --ad-account AD_ACCOUNT_ID"
+	}
+	examples := []string{example}
+	if optional != "" {
+		examples = append(examples, example+optional)
 	}
 	help := fmt.Sprintf("%s\n\nEndpoint: %s %s", endpointShortHelp(node), node.spec.Method, node.spec.Path)
 	if node.spec.Name == "platform-search-apps" {
