@@ -187,7 +187,7 @@ func executeScreenshotReplacement(ctx context.Context, cfg screenshotUploadConfi
 		}
 		plan.Checksums[path] = checksum.Hash
 		if previous != nil && !strings.EqualFold(previous.Replacement.Checksums[path], checksum.Hash) {
-			return asc.AppScreenshotUploadResult{}, fmt.Errorf("replacement source changed after failure: %q", path)
+			return asc.AppScreenshotUploadResult{}, screenshotStateConflict(fmt.Errorf("replacement source changed after failure: %q", path))
 		}
 	}
 	if previous == nil {

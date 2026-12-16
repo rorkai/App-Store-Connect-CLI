@@ -1010,9 +1010,9 @@ func uploadPreviewAsset(ctx context.Context, client *asc.Client, setID, filePath
 			err := fmt.Errorf("preview %s delivery failed: %s", created.Data.ID, formatAssetErrors(stateErrs))
 			return result, asc.WithUploadPhase(asc.UploadPhaseProcessing, shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, ""))
 		case "":
-			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("preview %s upload commit not confirmed: missing delivery state", created.Data.ID))
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, uploadCommitNotConfirmed(previewCommitHint(fmt.Errorf("preview %s upload commit not confirmed: missing delivery state", created.Data.ID))))
 		case "AWAITING_UPLOAD":
-			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, fmt.Errorf("preview %s upload commit not confirmed: delivery state %q", created.Data.ID, state))
+			return result, asc.WithUploadPhase(asc.UploadPhaseCommit, uploadCommitNotConfirmed(previewCommitHint(fmt.Errorf("preview %s upload commit not confirmed: delivery state %q", created.Data.ID, state))))
 		}
 		return result, nil
 	}
@@ -1215,6 +1215,12 @@ func getAllAppPreviews(ctx context.Context, client *asc.Client, setID string) ([
 		return nil, fmt.Errorf("unexpected app previews response")
 	}
 	return allPages.Data, nil
+}
+
+const previewCommitRecovery = "App Store Connect has not confirmed the preview upload. Check the set with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID`, then rerun the upload for any preview that is missing."
+
+func previewCommitHint(err error) error {
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: previewCommitRecovery}, previewCommitRecovery)
 }
 
 type previewAssetUploadFunc func(context.Context, *asc.Client, string, string) (asc.AssetUploadResultItem, error)

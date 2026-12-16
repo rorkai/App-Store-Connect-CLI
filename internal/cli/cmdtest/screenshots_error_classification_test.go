@@ -71,32 +71,28 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 			wantParameter: "--locale",
 		},
 		{
-			name: "delivery failed",
-			args: []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
-			responses: func(t *testing.T) ([]string, roundTripFunc) {
-				file := writeCmdtestScreenshotPNG(t, t.TempDir(), "01-home.png")
-				return []string{"--path", file}, func(req *http.Request) (*http.Response, error) {
-					switch {
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
-						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
-					case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
-						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
-					case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
-						return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, cmdtestFileSize(t, file)))
-					case req.Method == http.MethodPut && req.URL.Host == "upload.example":
-						return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
-					case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-1":
-						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploaded":true,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
-					case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-1":
-						return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"assetDeliveryState":{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"bad size"}]}}}}`)
-					}
-					t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
-					return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
-				}
-			},
+			name:        "delivery failed",
+			args:        []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
+			responses:   screenshotCommitCheckResponses(`{"state":"FAILED","errors":[{"code":"IMAGE_INCORRECT_DIMENSIONS","description":"bad size"}]}`, ""),
 			wantMessage: "screenshot new-1 delivery failed: IMAGE_INCORRECT_DIMENSIONS",
 			wantExit:    rootcmd.ExitError,
 			wantCode:    shared.DiagnosticFileInvalidFormat,
+		},
+		{
+			name:        "uploaded checksum differs",
+			args:        []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
+			responses:   screenshotCommitCheckResponses(`{"state":"UPLOAD_COMPLETE"}`, strings.Repeat("a", 32)),
+			wantMessage: "pending screenshot source checksum does not match for asset new-1",
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticResourceConflict,
+		},
+		{
+			name:        "commit not confirmed",
+			args:        []string{"screenshots", "upload", "--version-localization", "LOC_123", "--device-type", "IPHONE_65", "--no-wait", "--output", "json"},
+			responses:   screenshotCommitCheckResponses(`{"state":"AWAITING_UPLOAD"}`, ""),
+			wantMessage: `screenshot new-1 upload commit not confirmed: delivery state "AWAITING_UPLOAD"`,
+			wantExit:    rootcmd.ExitError,
+			wantCode:    shared.DiagnosticStateNotReady,
 		},
 		{
 			name: "preview delivery failed",
@@ -163,5 +159,31 @@ func TestScreenshotsErrorsCarryDiagnostics(t *testing.T) {
 				t.Fatalf("diagnostic = %+v (ok=%v), want %s on %q", diagnostic, ok, test.wantCode, test.wantParameter)
 			}
 		})
+	}
+}
+
+// screenshotCommitCheckResponses fakes a one-file screenshots upload --no-wait
+// whose single post-commit read returns deliveryState and sourceFileChecksum.
+func screenshotCommitCheckResponses(deliveryState, sourceFileChecksum string) func(t *testing.T) ([]string, roundTripFunc) {
+	return func(t *testing.T) ([]string, roundTripFunc) {
+		file := writeCmdtestScreenshotPNG(t, t.TempDir(), "01-home.png")
+		return []string{"--path", file}, func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/LOC_123/appScreenshotSets":
+				return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-1","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}}],"links":{}}`)
+			case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/v1/appScreenshotSets/set-1/"):
+				return screenshotsUploadJSONResponse(http.StatusOK, `{"data":[],"links":{}}`)
+			case req.Method == http.MethodPost && req.URL.Path == "/v1/appScreenshots":
+				return screenshotsUploadJSONResponse(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploadOperations":[{"method":"PUT","url":"https://upload.example/new-1","length":%d,"offset":0}]}}}`, cmdtestFileSize(t, file)))
+			case req.Method == http.MethodPut && req.URL.Host == "upload.example":
+				return screenshotsUploadJSONResponse(http.StatusOK, `{}`)
+			case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshots/new-1":
+				return screenshotsUploadJSONResponse(http.StatusOK, `{"data":{"type":"appScreenshots","id":"new-1","attributes":{"uploaded":true,"assetDeliveryState":{"state":"UPLOAD_COMPLETE"}}}}`)
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshots/new-1":
+				return screenshotsUploadJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"appScreenshots","id":"new-1","attributes":{"sourceFileChecksum":%q,"assetDeliveryState":%s}}}`, sourceFileChecksum, deliveryState))
+			}
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return screenshotsUploadJSONResponse(http.StatusNotFound, `{"errors":[]}`)
+		}
 	}
 }
