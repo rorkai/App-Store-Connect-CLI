@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,8 +97,9 @@ func TestSerializedGetReportsApprovalAndWaitsForAnotherRunsPrompt(t *testing.T) 
 		{name: "lock free reads the item", wantQueries: 1},
 		{name: "missing item", queryErr: gokeychain.ErrorItemNotFound, wantErr: keyring.ErrKeyNotFound, wantQueries: 1},
 		{name: "interaction not allowed", queryErr: gokeychain.ErrorInteractionNotAllowed, wantErr: ErrInteractionNotAllowed, wantQueries: 1},
-		{name: "approval denied", queryErr: gokeychain.ErrorAuthFailed, wantErr: ErrInteractionNotAllowed, wantQueries: 1},
-		{name: "dialog cancelled", queryErr: gokeychain.Error(-128), wantErr: ErrInteractionNotAllowed, wantQueries: 1},
+		{name: "approval denied", queryErr: gokeychain.ErrorAuthFailed, wantErr: ErrAccessDenied, wantQueries: 1},
+		{name: "dialog cancelled", queryErr: gokeychain.Error(-128), wantErr: ErrAccessDenied, wantQueries: 1},
+		{name: "no keychain available", queryErr: gokeychain.ErrorNotAvailable, wantErr: keyring.ErrKeyNotFound, wantQueries: 1},
 		{name: "lock held past the wait fails without prompting", held: true, timer: expired, wantErr: ErrInteractionNotAllowed},
 	}
 	for _, test := range tests {
@@ -175,5 +177,68 @@ func TestSerializedWritesDoNotPromptOrWaitForTheLock(t *testing.T) {
 	}
 	if *calls != 2 || *restores != 2 {
 		t.Fatalf("Suppress calls/restores = %d/%d, want 2/2", *calls, *restores)
+	}
+}
+
+type blockingSetKeyring struct {
+	keyring.Keyring
+	entered, release chan struct{}
+}
+
+func (k blockingSetKeyring) Set(keyring.Item) error {
+	close(k.entered)
+	<-k.release
+	return nil
+}
+
+func TestTimedOutReadKeepsPromptsOffWhenAnOverlappingWriteFinishes(t *testing.T) {
+	var stateMu sync.Mutex
+	allowed := true
+	previousGet, previousSet := interactionAllowed, setInteractionAllowed
+	interactionAllowed = func() (bool, bool) {
+		stateMu.Lock()
+		defer stateMu.Unlock()
+		return allowed, true
+	}
+	setInteractionAllowed = func(value bool) bool {
+		stateMu.Lock()
+		defer stateMu.Unlock()
+		allowed = value
+		return true
+	}
+	t.Cleanup(func() { interactionAllowed, setInteractionAllowed = previousGet, previousSet })
+	promptsAllowed := func() bool {
+		stateMu.Lock()
+		defer stateMu.Unlock()
+		return allowed
+	}
+
+	dir := t.TempDir()
+	holdPromptLock(t, dir)
+	expired := make(chan time.Time)
+	close(expired)
+	restore := serialize(dir, time.Minute, func(time.Duration) <-chan time.Time { return expired })
+
+	kr := blockingSetKeyring{entered: make(chan struct{}), release: make(chan struct{})}
+	g := guard{Keyring: kr, query: func(string) ([]gokeychain.QueryResult, error) {
+		t.Error("keychain queried while another run holds the lock")
+		return nil, nil
+	}}
+	written := make(chan error, 1)
+	go func() { written <- g.Set(keyring.Item{Key: "asc:credential:test"}) }()
+	<-kr.entered
+	if _, err := g.Get("asc:credential:test"); !errors.Is(err, ErrInteractionNotAllowed) {
+		t.Fatalf("Get() error = %v, want %v", err, ErrInteractionNotAllowed)
+	}
+	close(kr.release)
+	if err := <-written; err != nil {
+		t.Fatalf("Set() error = %v", err)
+	}
+	if promptsAllowed() || !suppressed.Load() {
+		t.Fatal("prompts back on after the write while the timed-out read still turns them off")
+	}
+	restore()
+	if !promptsAllowed() || suppressed.Load() {
+		t.Fatal("prompts still off after the run restored them")
 	}
 }

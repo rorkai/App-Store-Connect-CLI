@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -32,6 +33,27 @@ var (
 	// switched to.
 	timedOutRestore atomic.Pointer[func()]
 	suppressFn      = Suppress
+
+	// suppressMu guards suppressCount and suppressOwned: prompts stay off
+	// until every Suppress has been restored.
+	suppressMu    sync.Mutex
+	suppressCount int
+	suppressOwned bool
+
+	interactionAllowed = func() (allowed, ok bool) {
+		var value C.Boolean
+		if C.SecKeychainGetUserInteractionAllowed(&value) != C.errSecSuccess {
+			return false, false
+		}
+		return value != 0, true
+	}
+	setInteractionAllowed = func(allowed bool) bool {
+		var value C.Boolean
+		if allowed {
+			value = 1
+		}
+		return C.SecKeychainSetUserInteractionAllowed(value) == C.errSecSuccess
+	}
 )
 
 const lockFileName = "keychain-prompt.lock"
@@ -130,28 +152,34 @@ func (g guard) serializedGet(c *serialConfig, key string) (keyring.Item, error) 
 		abandoned.Store(true)
 		// The abandoned read may still hold the lock and its dialog; later
 		// reads in this process fail fast instead of waiting on it again.
+		// Prompts go off before reads stop being serialized, so no read in
+		// between can prompt without a time limit.
+		restore := suppressFn()
 		if serialized.CompareAndSwap(c, nil) {
-			restore := suppressFn()
 			timedOutRestore.Store(&restore)
+		} else {
+			restore()
 		}
 		return keyring.Item{}, fmt.Errorf("%w: no approval within %s", ErrInteractionNotAllowed, c.timeout)
 	}
 }
 
-// read is keyring's Get with the keychain's status kept: an item that needs
-// approval, or whose approval was denied or cancelled, reports
-// ErrInteractionNotAllowed instead of keyring.ErrKeyNotFound.
+// read is keyring's Get with the keychain's status kept for an item that
+// needs approval, whose approval dialog was denied or cancelled; any other
+// failure is keyring.ErrKeyNotFound, as keyring reports it.
 func (g guard) read(key string) (keyring.Item, error) {
 	results, err := g.query(key)
 	var status gokeychain.Error
-	if errors.As(err, &status) && needsApproval(status) {
-		return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
+	if errors.As(err, &status) {
+		switch status {
+		case gokeychain.ErrorInteractionNotAllowed:
+			return keyring.Item{}, fmt.Errorf("%w (%d)", ErrInteractionNotAllowed, status)
+		case gokeychain.ErrorAuthFailed, errUserCanceled:
+			return keyring.Item{}, fmt.Errorf("%w (%d)", ErrAccessDenied, status)
+		}
 	}
-	if errors.Is(err, gokeychain.ErrorItemNotFound) || err == nil && len(results) == 0 {
+	if err != nil || len(results) == 0 {
 		return keyring.Item{}, keyring.ErrKeyNotFound
-	}
-	if err != nil {
-		return keyring.Item{}, err
 	}
 	return keyring.Item{
 		Key:         key,
@@ -161,29 +189,39 @@ func (g guard) read(key string) (keyring.Item, error) {
 	}, nil
 }
 
-func needsApproval(status gokeychain.Error) bool {
-	switch status {
-	case gokeychain.ErrorInteractionNotAllowed, gokeychain.ErrorAuthFailed, errUserCanceled:
-		return true
-	}
-	return false
-}
-
 // errUserCanceled is errSecUserCanceled: the approval dialog was cancelled.
 const errUserCanceled = gokeychain.Error(-128)
 
 // Suppress turns off keychain prompts for this process until the returned
-// function is called.
+// function is called. Prompts come back on only after every Suppress still in
+// effect has been restored, and only if this package turned them off.
 func Suppress() (restore func()) {
-	var allowed C.Boolean
-	if C.SecKeychainGetUserInteractionAllowed(&allowed) != C.errSecSuccess || allowed == 0 ||
-		C.SecKeychainSetUserInteractionAllowed(0) != C.errSecSuccess {
-		return func() {}
+	suppressMu.Lock()
+	defer suppressMu.Unlock()
+	if suppressCount == 0 {
+		allowed, ok := interactionAllowed()
+		if !ok {
+			return func() {}
+		}
+		suppressOwned = allowed && setInteractionAllowed(false)
 	}
-	suppressed.Store(true)
+	suppressCount++
+	suppressed.Store(suppressOwned)
+	var once sync.Once
 	return func() {
-		suppressed.Store(false)
-		C.SecKeychainSetUserInteractionAllowed(1)
+		once.Do(func() {
+			suppressMu.Lock()
+			defer suppressMu.Unlock()
+			suppressCount--
+			if suppressCount > 0 {
+				return
+			}
+			if suppressOwned {
+				setInteractionAllowed(true)
+			}
+			suppressOwned = false
+			suppressed.Store(false)
+		})
 	}
 }
 

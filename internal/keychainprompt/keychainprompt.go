@@ -9,3 +9,7 @@ import "errors"
 // ErrInteractionNotAllowed reports a keychain item that needs the user's
 // approval while prompts are off, or that was not approved in time.
 var ErrInteractionNotAllowed = errors.New("keychain interaction not allowed")
+
+// ErrAccessDenied reports a keychain approval dialog the user denied or
+// cancelled.
+var ErrAccessDenied = errors.New("keychain access denied")
