@@ -112,7 +112,7 @@ func validateDeveloperCapabilityAssociationValues(definitions map[string]develop
 				return developerCapabilityInputErrorf("--associations-json", "capability association %q has an empty resource id", name)
 			}
 			if resource.Type != definition.RelationshipType {
-				return developerCapabilityInputErrorf("--associations-json", "capability association %q expected resource type %q, received %q", name, definition.RelationshipType, resource.Type)
+				return fmt.Errorf("capability association %q expected resource type %q, received %q", name, definition.RelationshipType, resource.Type)
 			}
 			if _, duplicate := seen[resource.ID]; duplicate {
 				return developerCapabilityInputErrorf("--associations-json", "capability association %q repeats resource %q", name, resource.ID)
