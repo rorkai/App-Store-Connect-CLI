@@ -582,19 +582,22 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 	}
 }
 
-func TestTestFlightBetaTestersAddRejectsBuildFromAnotherApp(t *testing.T) {
+func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
+	addArgs := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "New Group", "--create-missing-groups", "--build-id", "other-build"}
 	for _, test := range []struct {
 		name, owner, message string
 		code                 int
+		args                 []string
 	}{
-		{"other app", `{"data":{"type":"apps","id":"other-app"}}`, "does not belong", 2},
-		{"missing app", `{"data":null}`, "no verified owning app", 1},
-		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", 1},
+		{"other app", `{"data":{"type":"apps","id":"other-app"}}`, "does not belong", 2, addArgs},
+		{"missing app", `{"data":null}`, "no verified owning app", 1, addArgs},
+		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", 1, addArgs},
+		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/builds/other-build/relationships/app"), asctest.JSON(http.StatusOK, test.owner))
-			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), "testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "New Group", "--create-missing-groups", "--build-id", "other-build")
+			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
 			if code != test.code || stdout != "" || !strings.Contains(stderr, test.message) {
 				t.Fatalf("stdout=%q stderr=%q code=%d", stdout, stderr, code)
 			}
