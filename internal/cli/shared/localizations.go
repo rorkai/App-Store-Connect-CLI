@@ -194,10 +194,12 @@ type appInfoLocalizationClient interface {
 }
 
 func NormalizeLocalizationType(value string) (string, error) {
-	normalized := strings.ToLower(strings.TrimSpace(value))
+	normalized := strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(strings.TrimSpace(value)))
 	switch normalized {
-	case LocalizationTypeVersion, LocalizationTypeAppInfo:
-		return normalized, nil
+	case LocalizationTypeVersion:
+		return LocalizationTypeVersion, nil
+	case "appinfo":
+		return LocalizationTypeAppInfo, nil
 	default:
 		return "", fmt.Errorf("--type must be %q or %q", LocalizationTypeVersion, LocalizationTypeAppInfo)
 	}
