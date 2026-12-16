@@ -678,7 +678,7 @@ func buildReviewStatusResult(snapshot reviewSnapshot) reviewStatusResult {
 
 	if snapshot.LatestSubmission == nil {
 		switch {
-		case shared.IsLiveAppStoreVersionState(versionState):
+		case asc.IsLiveAppStoreVersionState(versionState):
 			result.NextAction = "No action needed."
 		case versionState == "PENDING_DEVELOPER_RELEASE":
 			result.NextAction = "Release the approved version when ready."
@@ -742,7 +742,7 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 	}
 
 	versionInReview := isInReviewAppStoreVersionState(snapshot.Version.State)
-	if versionInReview || shared.IsLiveAppStoreVersionState(snapshot.Version.State) {
+	if versionInReview || asc.IsLiveAppStoreVersionState(snapshot.Version.State) {
 		// A version that is live or already in App Review does not need another submission.
 		// Keep all other readiness findings and leave submission validation intact.
 		report.Checks = slices.DeleteFunc(slices.Clone(report.Checks), func(check validation.CheckResult) bool {
@@ -799,7 +799,7 @@ func buildReviewDoctorResult(snapshot reviewSnapshot, report validation.Report) 
 		result.NextAction = result.BlockingChecks[0].Message
 	case versionInReview || strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateWaitingForReview)) || strings.EqualFold(result.ReviewState, string(asc.ReviewSubmissionStateInReview)):
 		result.NextAction = "The version is in App Review. Track progress with `" + reviewStatusCommand(snapshot.AppID) + "`."
-	case shared.IsLiveAppStoreVersionState(snapshot.Version.State):
+	case asc.IsLiveAppStoreVersionState(snapshot.Version.State):
 		result.NextAction = "No action needed."
 	default:
 		result.NextAction = "No public-API submission blockers detected. Run `" + reviewDeclarationsListCommand(snapshot.AppID) + "` before submission."
@@ -850,7 +850,7 @@ func reviewDoctorCoverageWarnings(appID string) []reviewCoverageWarning {
 
 func reviewPostCompleteAction(versionState string) string {
 	switch {
-	case shared.IsLiveAppStoreVersionState(versionState):
+	case asc.IsLiveAppStoreVersionState(versionState):
 		return "No action needed."
 	case strings.EqualFold(strings.TrimSpace(versionState), "PENDING_DEVELOPER_RELEASE"):
 		return "Release the approved version when ready."

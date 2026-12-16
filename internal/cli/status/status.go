@@ -1758,7 +1758,7 @@ func resolveNextAction(resp *dashboardResponse, blockers []string) string {
 		switch {
 		case state == "PREPARE_FOR_SUBMISSION":
 			return "Prepare metadata and submit for review."
-		case shared.IsLiveAppStoreVersionState(state):
+		case asc.IsLiveAppStoreVersionState(state):
 			return "No action needed."
 		}
 	}

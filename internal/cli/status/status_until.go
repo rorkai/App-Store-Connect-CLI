@@ -61,7 +61,7 @@ func evaluateUntil(until string, resp *dashboardResponse, changed bool) untilChe
 			state = strings.ToUpper(strings.TrimSpace(resp.AppStore.State))
 		}
 		switch {
-		case until == untilReadyForSale && shared.IsLiveAppStoreVersionState(state):
+		case until == untilReadyForSale && asc.IsLiveAppStoreVersionState(state):
 			return untilCheck{outcome: untilReadyForSale, state: state, positive: true}
 		case until == untilReviewDone && isApprovedAppStoreState(state):
 			return untilCheck{outcome: "approved", state: state, positive: true}
@@ -104,7 +104,7 @@ func isApprovedAppStoreState(state string) bool {
 	case "ACCEPTED", "PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION", "PROCESSING_FOR_APP_STORE", "PREORDER_READY_FOR_SALE", "PENDING_CONTRACT":
 		return true
 	}
-	return shared.IsLiveAppStoreVersionState(state)
+	return asc.IsLiveAppStoreVersionState(state)
 }
 
 func finishUntil(d *shared.Deps, until string, check untilCheck, polls int, output string, pretty bool) (*asc.StatusUntilResult, error) {
