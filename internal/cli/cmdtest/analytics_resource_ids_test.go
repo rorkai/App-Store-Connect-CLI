@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
@@ -86,7 +87,9 @@ func TestAnalyticsDownloadDefaultPathsSeparateExplicitSegments(t *testing.T) {
 		firstReport   = "first-segment-data"
 		secondReport  = "second-segment-data"
 	)
+	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests.Add(1)
 		switch req.URL.Path {
 		case "/v1/analyticsReportInstances/" + instanceID + "/segments":
 			w.Header().Set("Content-Type", "application/json")
@@ -134,9 +137,13 @@ func TestAnalyticsDownloadDefaultPathsSeparateExplicitSegments(t *testing.T) {
 	if err := os.WriteFile(firstPath, []byte(savedReport), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	before := requests.Load()
 	stdout, stderr, code := download(firstSegment)
-	if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, "output file already exists") {
+	if code != rootcmd.ExitError || stdout != "" || !strings.Contains(stderr, "output file already exists") || !strings.Contains(stderr, "Pass a new file path to --output") {
 		t.Fatalf("retry exited %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if got := requests.Load() - before; got != 0 {
+		t.Fatalf("retry onto an existing file made %d API requests, want 0", got)
 	}
 	if data, err := os.ReadFile(firstPath); err != nil || string(data) != savedReport {
 		t.Fatalf("retry changed %q: got %q, %v; want %q", firstPath, data, err, savedReport)

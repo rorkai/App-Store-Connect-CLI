@@ -663,6 +663,9 @@ Examples:
 
 			defaultOutput := analyticsDownloadDefaultOutput(*requestID, *instanceID, *segmentID)
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".csv", *decompress)
+			if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+				return fmt.Errorf("analytics download: %w", err)
+			}
 
 			client, err := d.Client()
 			if err != nil {
