@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,9 +76,9 @@ func TestPublishBuildNumberFloorCombinesRemoteHistory(t *testing.T) {
 		{"explicit unchanged", "", "", "", "5", "5", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			requests := 0
+			var requests atomic.Int32
 			swapTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				requests++
+				requests.Add(1)
 				if req.Method != http.MethodGet {
 					t.Fatalf("unexpected mutation: %s", req.Method)
 				}
@@ -116,8 +117,8 @@ func TestPublishBuildNumberFloorCombinesRemoteHistory(t *testing.T) {
 			if err != nil || got != tc.want {
 				t.Fatalf("number=%q error=%v, want %q", got, err, tc.want)
 			}
-			if tc.explicit != "" && requests != 0 {
-				t.Fatalf("explicit number made %d requests", requests)
+			if tc.explicit != "" && requests.Load() != 0 {
+				t.Fatalf("explicit number made %d requests", requests.Load())
 			}
 		})
 	}
