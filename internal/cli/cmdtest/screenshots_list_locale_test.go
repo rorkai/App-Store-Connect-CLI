@@ -56,6 +56,14 @@ func screenshotsListTestClient(t *testing.T, handler http.HandlerFunc) func() (*
 }
 
 func TestScreenshotsListWithoutLocaleListsEveryLocalization(t *testing.T) {
+	for _, extra := range [][]string{nil, {"--paginate"}} {
+		t.Run(strings.Join(append([]string{"version"}, extra...), "_"), func(t *testing.T) {
+			screenshotsListWithoutLocaleListsEveryLocalization(t, extra)
+		})
+	}
+}
+
+func screenshotsListWithoutLocaleListsEveryLocalization(t *testing.T, extra []string) {
 	client := screenshotsListTestClient(t, func(w http.ResponseWriter, req *http.Request) {
 		switch req.URL.Path {
 		case "/v1/apps/123456789/appStoreVersions":
@@ -78,12 +86,12 @@ func TestScreenshotsListWithoutLocaleListsEveryLocalization(t *testing.T) {
 		}
 	})
 
-	stdout, stderr, runErr := runRootWithDeps(t, client, []string{
+	stdout, stderr, runErr := runRootWithDeps(t, client, append([]string{
 		"screenshots", "list",
 		"--app", "123456789",
 		"--version", "1.2.3",
 		"--output", "json",
-	}...)
+	}, extra...)...)
 	if runErr != nil {
 		t.Fatalf("screenshots list error: %v (stderr %q)", runErr, stderr)
 	}

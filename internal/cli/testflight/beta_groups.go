@@ -108,7 +108,7 @@ var betaGroupRecruitmentCriteriaFieldsValues = []string{
 // Flag sets for `testflight groups list --build-id` conflicts. Help, validation,
 // and tests share these slices so a newly rejected flag cannot land undocumented.
 var (
-	betaGroupsListMembershipPageControlFlags = []string{"global", "limit", "next", "paginate"}
+	betaGroupsListMembershipPageControlFlags = []string{"global", "limit", "next"}
 	betaGroupsListNameSortFlags              = []string{"name", "sort"}
 	betaGroupsListQuerySurfaceFlags          = []string{
 		"id",
@@ -124,7 +124,7 @@ var (
 		"testers-limit",
 		"builds-limit",
 	}
-	betaGroupsListBuildIDCompatibleFlags = []string{"app", "internal", "external"}
+	betaGroupsListBuildIDCompatibleFlags = []string{"app", "internal", "external", "paginate"}
 )
 
 func joinDashedFlagNames(names []string) string {
@@ -249,8 +249,9 @@ The top-level endpoint also supports --id, --public-link-enabled,
 --recruitment-criteria-fields to shape related resources. --testers-limit and
 --builds-limit cap included beta testers and builds respectively.
 --build-id membership lookup is compatible only with --app, --internal, and --external
-among query flags. Output flags still apply. It rejects page controls
-(--global, --limit, --next, --paginate), --name, --sort,
+among query flags. It always reads every page, so --paginate is accepted.
+Output flags still apply. It rejects page controls
+(--global, --limit, --next), --name, --sort,
 and query-surface flags (--id, --public-link-enabled, --public-link-limit-enabled,
 --public-link, --fields, --app-fields, --build-fields, --tester-fields,
 --recruitment-criteria-fields, --include, --testers-limit, and --builds-limit).

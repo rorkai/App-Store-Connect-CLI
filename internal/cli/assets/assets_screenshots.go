@@ -380,7 +380,7 @@ func NewAssetsScreenshotsListCommand(d *shared.Deps) *ffcli.Command {
 	setID := shared.BindResourceIDFlag(fs, "set-id", "appScreenshotSets", "App screenshot set ID; prints Apple's appScreenshots response unmodified")
 	fields := fs.String("fields", "", "With --set-id: appScreenshots fields, comma-separated: "+strings.Join(screenshotSetListFields, ", "))
 	limit := fs.Int("limit", 0, "With --set-id: maximum results per page (1-200; 0 uses server default)")
-	paginate := fs.Bool("paginate", false, "With --set-id: fetch all pages and aggregate the collection")
+	paginate := fs.Bool("paginate", false, "Fetch all pages and aggregate the collection (always on without --set-id)")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -403,7 +403,8 @@ and "sets" keys empty, and table output gains a leading Locale column. Pass
 --set-id lists the screenshots of one screenshot set in the set's order and
 prints Apple's GET /v1/appScreenshotSets/{id}/appScreenshots response
 unmodified, including assetDeliveryState warnings and uploadOperations.
---fields, --limit, and --paginate apply only to --set-id.
+--fields and --limit apply only to --set-id. The other modes always read every
+page, so --paginate is accepted there too.
 
 Examples:
   asc screenshots list --version-localization "VERSION_LOCALIZATION_ID"
@@ -429,9 +430,6 @@ Examples:
 			}
 			if *limit != 0 {
 				selected = append(selected, "--limit")
-			}
-			if *paginate {
-				selected = append(selected, "--paginate")
 			}
 			if len(selected) > 0 {
 				hint := "Remove " + strings.Join(selected, " and ") + " or list a single set with asc screenshots list --set-id SET_ID."
