@@ -19,6 +19,8 @@ import (
 
 const ratingsAppSearchLimit = 200
 
+const ratingsAppNotFoundHint = "Ratings come from the public App Store, so the app must be live there. --app takes the app's numeric App Store ID, exact bundle ID, or exact App Store name; find the ID with `asc apps list --output json` and use a data[].id."
+
 type ratingsBundleLookupError struct {
 	cause error
 }
@@ -97,7 +99,7 @@ func executeRatingsWithClient(ctx context.Context, d *shared.Deps, client *itune
 	resolvedAppID, err := resolveRatingsAppID(resolveCtx, client, appID, country)
 	resolveCancel()
 	if err != nil {
-		return fmt.Errorf("reviews ratings: %w", err)
+		return shared.WithNotFoundRecovery(fmt.Errorf("reviews ratings: %w", err), "--app", ratingsAppNotFoundHint)
 	}
 
 	if all {
@@ -192,7 +194,7 @@ func executeSingleRatings(ctx context.Context, d *shared.Deps, client *itunes.Cl
 func executeAllRatings(ctx context.Context, d *shared.Deps, client *itunes.Client, appID string, workers int, output string, pretty bool) error {
 	global, err := client.GetAllRatings(ctx, appID, workers, d.Timeout)
 	if err != nil {
-		return fmt.Errorf("reviews ratings: %w", err)
+		return shared.WithNotFoundRecovery(fmt.Errorf("reviews ratings: %w", err), "--app", ratingsAppNotFoundHint)
 	}
 	return d.PrintOutputWithRenderers(
 		global,

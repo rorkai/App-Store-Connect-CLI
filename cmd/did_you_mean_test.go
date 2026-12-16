@@ -267,6 +267,19 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
 		},
 		{
+			args:  []string{"assets"},
+			group: "asc",
+			want: []string{
+				"asc screenshots list --app APP_ID --version VERSION",
+				"asc video-previews list --version-localization VERSION_LOCALIZATION_ID",
+			},
+		},
+		{
+			args:  []string{"phased-release"},
+			group: "asc",
+			want:  []string{"asc versions phased-release view --version-id VERSION_ID"},
+		},
+		{
 			args:  []string{"offers"},
 			group: "asc",
 			want: []string{

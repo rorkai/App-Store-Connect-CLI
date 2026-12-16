@@ -734,9 +734,10 @@ func TestBuildsAddGroupsRejectsUnsafeSelectedProviderIDBeforeMutation(t *testing
 
 func TestBuildsAddGroups404ExplainsBuildVsGroupMissingWithoutExtraGets(t *testing.T) {
 	tests := []struct {
-		name     string
-		body     string
-		wantHint string
+		name          string
+		body          string
+		wantHint      string
+		wantParameter string
 	}{
 		{
 			name:     "build assignment 404",
@@ -744,9 +745,10 @@ func TestBuildsAddGroups404ExplainsBuildVsGroupMissingWithoutExtraGets(t *testin
 			wantHint: "--include buildBetaDetail,betaGroups",
 		},
 		{
-			name:     "beta group 404",
-			body:     `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaGroups' with id 'group-1'"}]}`,
-			wantHint: `asc testflight groups list --app "app-1"`,
+			name:          "beta group 404",
+			body:          `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'betaGroups' with id 'group-1'"}]}`,
+			wantHint:      `asc testflight groups list --app "app-1"`,
+			wantParameter: "--group",
 		},
 		{
 			name:     "unclassified 404",
@@ -784,6 +786,9 @@ func TestBuildsAddGroups404ExplainsBuildVsGroupMissingWithoutExtraGets(t *testin
 			if got := shared.JSONRecoveryHint(runErr); got == "" {
 				t.Fatal("expected JSON recovery hint on 404 failure")
 			}
+			if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != tc.wantParameter {
+				t.Fatalf("diagnostic = %+v (ok=%v), want resource_not_found on %q", diagnostic, ok, tc.wantParameter)
+			}
 		})
 	}
 }
@@ -795,6 +800,7 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 		detailBody   string
 		wantHint     string
 		rejectHint   string
+		wantCode     shared.DiagnosticCode
 	}{
 		{
 			name:         "build has no buildBetaDetail",
@@ -802,6 +808,7 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			detailBody:   `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'buildBetaDetails' with id 'build-1'"}]}`,
 			wantHint:     "has no TestFlight record",
 			rejectHint:   "still propagating",
+			wantCode:     shared.DiagnosticStateNotReady,
 		},
 		{
 			name:         "build has a buildBetaDetail",
@@ -809,6 +816,7 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			detailBody:   addGroupsReadyDetailBody,
 			wantHint:     "--include buildBetaDetail,betaGroups",
 			rejectHint:   "has no TestFlight record",
+			wantCode:     shared.DiagnosticResourceNotFound,
 		},
 		{
 			name:         "cannot read buildBetaDetail",
@@ -816,6 +824,7 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			detailBody:   `{"errors":[{"status":"403","code":"FORBIDDEN_ERROR","detail":"Access denied"}]}`,
 			wantHint:     "--include buildBetaDetail,betaGroups",
 			rejectHint:   "still propagating",
+			wantCode:     shared.DiagnosticResourceNotFound,
 		},
 	}
 
@@ -840,6 +849,9 @@ func TestBuildsAddGroupsInternal404NamesMissingTestFlightRecord(t *testing.T) {
 			}
 			if got := shared.JSONRecoveryHint(runErr); !strings.Contains(got, tc.wantHint) || strings.Contains(got, tc.rejectHint) {
 				t.Fatalf("JSON recovery hint = %q, want %q and not %q", got, tc.wantHint, tc.rejectHint)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(runErr); !ok || diagnostic.Code != tc.wantCode || diagnostic.Parameter != "" {
+				t.Fatalf("diagnostic = %+v (ok=%v), want %s without a parameter", diagnostic, ok, tc.wantCode)
 			}
 		})
 	}
