@@ -46,6 +46,8 @@ func forbiddenRoleHint(path string) string {
 	switch {
 	case path == "asc analytics sales":
 		return "The API key likely lacks Sales and Trends access, which needs a Team API key with the Admin, Finance, or Sales role; Individual API keys cannot access Sales and Trends. Run asc auth status to inspect your active profile."
+	case path == "asc analytics request" || path == "asc analytics requests" || strings.HasPrefix(path, "asc analytics requests "):
+		return "The API key likely lacks the Admin role, which App Store Connect requires to list, create, or delete analytics report requests; Sales and Reports or Finance keys can only read the reports of an existing request. Run asc auth status to inspect your active profile."
 	case isProvisioningCommandPath(path):
 		return "The API key likely lacks provisioning access, which needs a Team API key with Access to Certificates, Identifiers & Profiles (Admin, or an authorized App Manager or Developer role); Individual API keys cannot access provisioning endpoints. Run asc auth status to inspect your active profile."
 	default:

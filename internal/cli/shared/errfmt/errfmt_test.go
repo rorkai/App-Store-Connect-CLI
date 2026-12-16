@@ -496,6 +496,8 @@ func TestForbiddenRoleHintsAndSalesBadRequest(t *testing.T) {
 		{path: "asc certificates list", err: forbidden, want: []string{"likely", "Access to Certificates, Identifiers & Profiles", "asc auth status"}},
 		{path: "asc signing fetch", err: forbidden, want: []string{"likely", "Access to Certificates, Identifiers & Profiles", "asc auth status"}},
 		{path: "asc analytics sales", err: forbidden, want: []string{"likely", "Admin, Finance, or Sales role", "asc auth status"}},
+		{path: "asc analytics requests", err: forbidden, want: []string{"likely", "Admin role", "Sales and Reports or Finance", "asc auth status"}},
+		{path: "asc analytics request", err: forbidden, want: []string{"likely", "Admin role", "Sales and Reports or Finance", "asc auth status"}},
 		{path: "asc analytics sales", err: salesBadReq, want: []string{"--vendor, --type, --subtype, --frequency, and --date", "If --type is INSTALLS"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
