@@ -343,8 +343,14 @@ func usageErrorTo(stderr io.Writer, message string) error {
 	if trimmed != "" {
 		fmt.Fprintf(stderr, "Error: %s\n", trimmed)
 	}
-	return classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
+	err := classifiedUsageError{kind: classifyUsageMessage(trimmed), message: trimmed}
+	if match := requiredFlagMessage.FindStringSubmatch(trimmed); match != nil {
+		return WithDiagnostic(err, DiagnosticRequiredInputMissing, match[1])
+	}
+	return err
 }
+
+var requiredFlagMessage = &lazyregexp.Regexp{Expr: `^(--[a-z0-9][a-z0-9-]*) is required$`}
 
 // UsageErrorf formats and returns a usage-class validation error.
 func UsageErrorf(format string, args ...any) error {

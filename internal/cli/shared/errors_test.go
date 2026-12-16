@@ -25,6 +25,9 @@ func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	if got := ClassifyUsageError(usageErr); got != UsageErrorMissingRequired {
 		t.Fatalf("ClassifyUsageError() = %q, want %q", got, UsageErrorMissingRequired)
 	}
+	if got, ok := DiagnosticFromError(usageErr); !ok || got.Code != DiagnosticRequiredInputMissing || got.Parameter != "--app" {
+		t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for --app", got, ok)
+	}
 	if !strings.Contains(stderr, "Error: --app is required") {
 		t.Fatalf("UsageError() stderr = %q", stderr)
 	}

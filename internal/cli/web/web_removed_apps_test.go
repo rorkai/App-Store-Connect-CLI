@@ -182,6 +182,9 @@ func TestWebRemovedAppsRestoreValidationBeforeAuth(t *testing.T) {
 			if gotErr == nil || !strings.Contains(gotErr.Error(), tc.want) {
 				t.Fatalf("expected %q in %v", tc.want, gotErr)
 			}
+			if hint := shared.JSONRecoveryHint(gotErr); tc.name == "app" && !strings.Contains(hint, "asc web removed-apps list") {
+				t.Fatalf("JSON hint = %q, want it to point at asc web removed-apps list", hint)
+			}
 		})
 	}
 	if authCalled {
