@@ -1774,12 +1774,16 @@ func TestXcodeExportWaitUploadsWithASCAPIKey(t *testing.T) {
 	}
 	ascKeyArgs := []string{"-authenticationKeyPath", keyPath, "-authenticationKeyID", "KEY123", "-authenticationKeyIssuerID", "issuer-1"}
 	tests := []struct {
-		name     string
-		credPath string
-		flags    []string
-		want     []string
+		name      string
+		credPath  string
+		credErr   error
+		bearerEnv string
+		flags     []string
+		want      []string
 	}{
 		{name: "asc team key", credPath: keyPath, want: ascKeyArgs},
+		{name: "bearer token keeps the Xcode account", credPath: keyPath, bearerEnv: "ASC_BEARER_TOKEN"},
+		{name: "bearer token command without a key", credErr: errors.New("no key"), bearerEnv: "ASC_BEARER_TOKEN_COMMAND"},
 		{name: "relative key path made absolute", credPath: "AuthKey_KEY123.p8", want: ascKeyArgs},
 		{
 			name:     "caller key wins",
@@ -1792,10 +1796,15 @@ func TestXcodeExportWaitUploadsWithASCAPIKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			restore := overrideXcodeCommandTestHooks(t)
 			defer restore()
+			t.Setenv("ASC_BEARER_TOKEN", "")
+			t.Setenv("ASC_BEARER_TOKEN_COMMAND", "")
+			if tt.bearerEnv != "" {
+				t.Setenv(tt.bearerEnv, "token")
+			}
 
 			isDirectUploadExportOptionsFn = func(string) bool { return true }
 			resolveExportUploadCredentialsFn = func(string) (shared.ResolvedAuthCredentials, error) {
-				return shared.ResolvedAuthCredentials{KeyID: "KEY123", IssuerID: "issuer-1", KeyPath: tt.credPath}, nil
+				return shared.ResolvedAuthCredentials{KeyID: "KEY123", IssuerID: "issuer-1", KeyPath: tt.credPath}, tt.credErr
 			}
 			stop := errors.New("stop after export")
 			var got []string
