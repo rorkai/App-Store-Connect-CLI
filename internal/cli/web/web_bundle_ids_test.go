@@ -15,6 +15,7 @@ import (
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	webcore "github.com/rudrankriyam/App-Store-Connect-CLI/internal/web"
 )
 
@@ -638,6 +639,47 @@ func TestWebBundleIDCapabilitiesEnablePersistsTeamWhenPortalResponseIsAmbiguous(
 	}
 	if persistCalls != 1 {
 		t.Fatalf("persist calls = %d, want 1 so a later retry without --developer-team still targets the team that may have enabled the capability", persistCalls)
+	}
+}
+
+func TestWebBundleIDCapabilitiesEnableClassifiesRejectedCapabilityInput(t *testing.T) {
+	origResolveSession := resolveSessionFn
+	origNewWebClient := newWebClientFn
+	origEnable := enableDeveloperBundleIDCapabilityFn
+	origPersist := persistWebSessionFn
+	t.Cleanup(func() {
+		resolveSessionFn = origResolveSession
+		newWebClientFn = origNewWebClient
+		enableDeveloperBundleIDCapabilityFn = origEnable
+		persistWebSessionFn = origPersist
+	})
+
+	resolveSessionFn = func(ctx context.Context, appleID, password, twoFactorCode string) (*webcore.AuthSession, string, error) {
+		return &webcore.AuthSession{}, "cache", nil
+	}
+	newWebClientFn = func(session *webcore.AuthSession) *webcore.Client {
+		return &webcore.Client{}
+	}
+	persistWebSessionFn = func(*webcore.AuthSession) error { return nil }
+	enableDeveloperBundleIDCapabilityFn = func(context.Context, *webcore.Client, webcore.DeveloperBundleIDCapabilityEnableRequest) (*webcore.DeveloperBundleIDCapabilityEnableResult, error) {
+		return nil, &webcore.DeveloperCapabilityInputError{Flag: "--settings-json", Err: errors.New(`capability setting "LEVEL" requires at least 1 enabled option(s)`)}
+	}
+
+	d, depsStdout, depsStderr := newWebTestDeps()
+	cmd := newWebBundleIDCapabilitiesEnableCommand(d)
+	if err := cmd.FlagSet.Parse([]string{"--bundle-id", "bundle-1", "--capability", "DATA_PROTECTION", "--confirm"}); err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	var runErr error
+	_, _ = runWithWebTestDeps(depsStdout, depsStderr, func() {
+		runErr = cmd.Exec(context.Background(), nil)
+	})
+	if want := `web bundle-ids capabilities enable failed: capability setting "LEVEL" requires at least 1 enabled option(s)`; runErr == nil || runErr.Error() != want {
+		t.Fatalf("error = %v, want %q", runErr, want)
+	}
+	diagnostic, ok := shared.DiagnosticFromError(runErr)
+	if !shared.IsValidationError(runErr) || !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--settings-json" {
+		t.Fatalf("expected an invalid_input validation error for --settings-json, got %v (%+v)", runErr, diagnostic)
 	}
 }
 

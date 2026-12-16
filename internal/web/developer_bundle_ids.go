@@ -157,7 +157,7 @@ func (c *Client) EnableDeveloperBundleIDCapability(ctx context.Context, req Deve
 		}, nil
 	}
 	if capabilityMetadata.OptInRequired {
-		return nil, fmt.Errorf("capability %q requires opt-in in Developer Portal before enabling", req.Capability)
+		return nil, developerCapabilityInputErrorf("--capability", "capability %q requires opt-in in Developer Portal before enabling", req.Capability)
 	}
 	teamID := c.developerPortalTeamID()
 	if teamID == "" {
@@ -410,11 +410,11 @@ func (c *Client) editableDeveloperCapability(ctx context.Context, bundleID, capa
 			continue
 		}
 		if capability.Attributes.Editable == nil || !*capability.Attributes.Editable {
-			return DeveloperCapability{}, fmt.Errorf("capability %q is not editable in Developer Portal for this account", capability.ID)
+			return DeveloperCapability{}, developerCapabilityInputErrorf("--capability", "capability %q is not editable in Developer Portal for this account", capability.ID)
 		}
 		return capability, nil
 	}
-	return DeveloperCapability{}, fmt.Errorf("capability %q is not available in Developer Portal for this account", capabilityID)
+	return DeveloperCapability{}, developerCapabilityInputErrorf("--capability", "capability %q is not available in Developer Portal for this account", capabilityID)
 }
 
 func (c *Client) loadDeveloperBundleID(ctx context.Context, bundleID string) (developerBundleIDResponse, error) {

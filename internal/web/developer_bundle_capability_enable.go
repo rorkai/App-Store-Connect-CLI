@@ -8,6 +8,22 @@ import (
 	"strings"
 )
 
+// DeveloperCapabilityInputError reports a capability, setting, or association
+// that Apple's capability metadata rejects before any write is sent. Flag names
+// the command input that has to change.
+type DeveloperCapabilityInputError struct {
+	Flag string
+	Err  error
+}
+
+func (e *DeveloperCapabilityInputError) Error() string { return e.Err.Error() }
+
+func (e *DeveloperCapabilityInputError) Unwrap() error { return e.Err }
+
+func developerCapabilityInputErrorf(flag, format string, args ...any) error {
+	return &DeveloperCapabilityInputError{Flag: flag, Err: fmt.Errorf(format, args...)}
+}
+
 func validateDeveloperBundleIDEnableSettings(target developerResource, metadata developerCapabilityMetadataAttributes, requested []BundleIDCapabilitySetting) error {
 	if requested != nil {
 		return validateDeveloperCapabilitySettings(metadata, requested)

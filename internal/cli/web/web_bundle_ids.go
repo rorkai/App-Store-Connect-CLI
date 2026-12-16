@@ -438,6 +438,9 @@ Authentication:
 				if errors.As(err, &unverified) {
 					fmt.Fprintf(d.IO.ErrOut, "Warning: enabling %s on Bundle ID %s may have changed the App ID. Inspect the Bundle ID before retrying.\n", resolvedCapability, resolvedBundleID)
 				}
+				if inputErr, ok := errors.AsType[*webcore.DeveloperCapabilityInputError](err); ok {
+					return shared.WithDiagnostic(shared.NewValidationError(withWebAuthHint(err, "web bundle-ids capabilities enable")), shared.DiagnosticInvalidInput, inputErr.Flag)
+				}
 				return withWebAuthHint(err, "web bundle-ids capabilities enable")
 			}
 			if result == nil {
