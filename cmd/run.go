@@ -21,6 +21,7 @@ import (
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -1467,9 +1468,23 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "asc apps info list makes a single request and has no --paginate; omit --paginate for the first page, or fetch all pages with asc api GET /v1/apps/APP_ID/appInfos --paginate."
 	case commandName == "asc localizations create" && flagName == "type":
 		return "asc localizations create creates App Store version localizations (--version VERSION_ID, or --app APP_ID --version VERSION). Create a new app-info locale with asc apps rename --app APP_ID --locale LOCALE --name TITLE (or sync files with asc metadata push), or update an existing app-info locale with asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE."
+	case (flagName == "key-id" || flagName == "issuer-id" || flagName == "private-key") && !hasOwnCredentialFlags(commandName):
+		return "App Store Connect API key credentials are not command flags. Store the key once with " + auth.LoginCommandExample + ", or set ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_PATH for one run."
 	default:
 		return ""
 	}
+}
+
+// hasOwnCredentialFlags reports whether a command family takes credentials of
+// another service as flags, so a misplaced credential flag there is not an
+// App Store Connect API key.
+func hasOwnCredentialFlags(commandName string) bool {
+	for _, family := range []string{"asc ads", "asc storekit", "asc cloudkit", "asc web", "asc signing", "asc certificates", "asc alternative-distribution"} {
+		if commandName == family || strings.HasPrefix(commandName, family+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 func priceScheduleIncludeHint(commandName string) string {
