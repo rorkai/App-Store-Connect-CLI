@@ -387,16 +387,36 @@ func TestResolveAppInfoID_AutoSelectsNextVersionAppInfo(t *testing.T) {
 }
 
 func TestResolveAppInfoID_SkipsReplacedAppInfo(t *testing.T) {
-	client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
-		return appResolutionJSONResponse(`{"data":[
-			{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
-			{"type":"appInfos","id":"info-old","attributes":{"state":"REPLACED_WITH_NEW_INFO"}}
-		]}`)
-	})
+	tests := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "state",
+			body: `{"data":[
+				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
+				{"type":"appInfos","id":"info-old","attributes":{"state":"REPLACED_WITH_NEW_INFO"}}
+			]}`,
+		},
+		{
+			name: "legacy appStoreState",
+			body: `{"data":[
+				{"type":"appInfos","id":"info-live","attributes":{"appStoreState":"READY_FOR_SALE"}},
+				{"type":"appInfos","id":"info-old","attributes":{"appStoreState":"REPLACED_WITH_NEW_VERSION"}}
+			]}`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+				return appResolutionJSONResponse(tc.body)
+			})
 
-	id, err := DefaultDeps().ResolveAppInfoID(context.Background(), client, "123456789", "")
-	if err != nil || id != "info-live" {
-		t.Fatalf("ResolveAppInfoID() = %q, %v; want info-live", id, err)
+			id, err := DefaultDeps().ResolveAppInfoID(context.Background(), client, "123456789", "")
+			if err != nil || id != "info-live" {
+				t.Fatalf("ResolveAppInfoID() = %q, %v; want info-live", id, err)
+			}
+		})
 	}
 }
 

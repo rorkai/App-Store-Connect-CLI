@@ -132,7 +132,7 @@ func validateAppInfoCandidatesNextURL(nextURL, appID string) error {
 func CurrentAppInfoCandidates(candidates []AppInfoCandidate) []AppInfoCandidate {
 	current := make([]AppInfoCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
-		if strings.EqualFold(candidate.State, "REPLACED_WITH_NEW_INFO") {
+		if strings.EqualFold(candidate.State, "REPLACED_WITH_NEW_INFO") || strings.EqualFold(candidate.State, "REPLACED_WITH_NEW_VERSION") {
 			continue
 		}
 		current = append(current, candidate)
