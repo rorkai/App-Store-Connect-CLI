@@ -114,7 +114,7 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 	if err := recordAssetLibraryCheckpoint(ctx, AssetLibraryCheckpointReserved, result.VideoID, reserved.Data.Type); err != nil {
 		return result, WithUploadPhase(UploadPhaseReserve, err)
 	}
-	if err := UploadAssetFromFile(ctx, file, fileSize, reserved.Data.Attributes.UploadOperations); err != nil {
+	if err := c.UploadAssetFromFile(ctx, file, fileSize, reserved.Data.Attributes.UploadOperations); err != nil {
 		return result, WithUploadPhase(UploadPhaseTransfer, fmt.Errorf("transfer video %s: %w", result.VideoID, err))
 	}
 	if err := recordAssetLibraryCheckpoint(ctx, AssetLibraryCheckpointTransferred, result.VideoID, reserved.Data.Type); err != nil {

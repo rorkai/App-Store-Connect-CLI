@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -50,6 +51,46 @@ func TestClientAssetUploadsReuseConnections(t *testing.T) {
 	}
 	if got := connections.Load(); got != 1 {
 		t.Fatalf("successive assets opened %d connections, want 1", got)
+	}
+}
+
+func TestAssetLibraryUploadsReuseConnections(t *testing.T) {
+	server, connections := uploadPoolServer(t)
+	file := createTempAssetFile(t, []byte("abc"))
+	defer file.Close()
+	client := &Client{
+		keyID:      "KEY123",
+		issuerID:   "ISS456",
+		privateKey: testHTTPPrivateKey(t),
+		httpClient: &http.Client{
+			Timeout: time.Second,
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				var body string
+				switch req.Method {
+				case http.MethodPost:
+					body = fmt.Sprintf(`{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)
+				case http.MethodPatch, http.MethodGet:
+					body = `{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"spec-1","imageAsset":{"width":100,"height":100}}}}`
+				default:
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(body)),
+					Request:    req,
+				}, nil
+			}),
+		},
+	}
+	defer client.CloseUploadConnections()
+	for range 2 {
+		if _, err := client.UploadAssetLibraryImageWithCategory(context.Background(), io.Discard, "app-1", "test.png", file, 3, "APP_SCREENSHOTS_AND_PREVIEWS", "", nil); err != nil {
+			t.Fatalf("UploadAssetLibraryImageWithCategory() error = %v", err)
+		}
+	}
+	if got := connections.Load(); got != 1 {
+		t.Fatalf("asset library uploads opened %d connections, want 1", got)
 	}
 }
 
