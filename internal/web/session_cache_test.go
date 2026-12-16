@@ -3697,6 +3697,20 @@ func TestNamedSessionLookupsReportUnreadableKeychain(t *testing.T) {
 	}
 }
 
+func TestTryResumeSessionReadsMalformedKeychainStoreAsNoSession(t *testing.T) {
+	kr := withArraySessionKeyring(t)
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+	if err := kr.Set(keyring.Item{Key: webSessionStoreItem, Data: []byte("{")}); err != nil {
+		t.Fatalf("seed malformed keychain store: %v", err)
+	}
+
+	if _, ok, err := TryResumeSession(context.Background(), webTestSessionEmail); ok || err != nil {
+		t.Fatalf("TryResumeSession ok=%v error=%v, want no session and no error", ok, err)
+	}
+}
+
 func TestSourceSpecificSessionReadsHonorDisabledCache(t *testing.T) {
 	kr := withArraySessionKeyring(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")
