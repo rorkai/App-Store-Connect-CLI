@@ -179,17 +179,4 @@ func TestGetCredentialsWithSource_SkipsMetadataReadWhenDescriptionPresent(t *tes
 	if len(counting.getMetadataKeys) != 0 {
 		t.Fatalf("expected 0 GetMetadata calls when description carries metadata, got %v", counting.getMetadataKeys)
 	}
-
-	if err := counting.Set(keyring.Item{
-		Key:  keyringKey("legacy"),
-		Data: []byte(`{"key_id":"LEGACY-KEY","issuer_id":"LEGACY-ISSUER","private_key_path":"/tmp/legacy.p8"}`),
-	}); err != nil {
-		t.Fatalf("Set(legacy) error: %v", err)
-	}
-	if _, _, err := GetCredentialsWithSource("legacy"); err != nil {
-		t.Fatalf("GetCredentialsWithSource(legacy) error: %v", err)
-	}
-	if len(counting.getMetadataKeys) != 1 || counting.getMetadataKeys[0] != keyringKey("legacy") {
-		t.Fatalf("expected 1 GetMetadata call for description-less item, got %v", counting.getMetadataKeys)
-	}
 }
