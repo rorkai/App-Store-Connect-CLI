@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"howett.net/plist"
@@ -886,167 +887,159 @@ func TestDeviceURLConfirmDoesNotBlockEnrollProfileOrOtherCallbacksDuringAPI(t *t
 
 func TestDeviceURLConcurrentSameUDIDAndMaxDevicesSafety(t *testing.T) {
 	t.Run("same_udid_dedupes", func(t *testing.T) {
-		entered := make(chan struct{})
-		release := make(chan struct{})
-		var enteredOnce, releaseOnce sync.Once
-		releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
-		defer releaseFn()
+		synctest.Test(t, func(t *testing.T) {
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			var enteredOnce, releaseOnce sync.Once
+			releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
+			defer releaseFn()
 
-		var posts atomic.Int32
-		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
-			if req.Method == http.MethodGet {
-				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			var posts atomic.Int32
+			client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+				if req.Method == http.MethodGet {
+					return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+				}
+				enteredOnce.Do(func() { close(entered) })
+				<-release
+				id := posts.Add(1)
+				return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
+			})
+
+			server := &deviceURLServer{
+				token:    "token",
+				platform: "IOS",
+				confirm:  true,
+				client:   client,
+				timeout:  shared.ContextWithTimeout,
+				seen:     map[string]struct{}{},
 			}
-			enteredOnce.Do(func() { close(entered) })
-			<-release
-			id := posts.Add(1)
-			return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
-		})
+			tokens := []string{
+				mustDeviceCallbackToken(t, server),
+				mustDeviceCallbackToken(t, server),
+				mustDeviceCallbackToken(t, server),
+			}
+			udids := []string{"ABCDEF0123456789", "abcdef01-2345-6789", "ABCDEF0123456789"}
+			recorders := make([]*httptest.ResponseRecorder, len(tokens))
 
-		server := &deviceURLServer{
-			token:    "token",
-			platform: "IOS",
-			confirm:  true,
-			client:   client,
-			timeout:  shared.ContextWithTimeout,
-			seen:     map[string]struct{}{},
-		}
-		tokens := []string{
-			mustDeviceCallbackToken(t, server),
-			mustDeviceCallbackToken(t, server),
-			mustDeviceCallbackToken(t, server),
-		}
-		udids := []string{"ABCDEF0123456789", "abcdef01-2345-6789", "ABCDEF0123456789"}
-		recorders := make([]*httptest.ResponseRecorder, len(tokens))
+			var wg sync.WaitGroup
+			runOne := func(i int) {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					rec := httptest.NewRecorder()
+					req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[i], strings.NewReader(`{"UDID":"`+udids[i]+`","PRODUCT":"iPhone"}`))
+					server.callback(rec, req)
+					recorders[i] = rec
+				}()
+			}
 
-		var wg sync.WaitGroup
-		runOne := func(i int) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				rec := httptest.NewRecorder()
-				req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[i], strings.NewReader(`{"UDID":"`+udids[i]+`","PRODUCT":"iPhone"}`))
-				server.callback(rec, req)
-				recorders[i] = rec
-			}()
-		}
+			runOne(0)
+			synctest.Wait()
+			select {
+			case <-entered:
+			default:
+				t.Fatal("first request did not enter ASC API")
+			}
+			runOne(1)
+			runOne(2)
 
-		runOne(0)
-		select {
-		case <-entered:
-		case <-time.After(5 * time.Second):
-			t.Fatal("first request did not enter ASC API")
-		}
-		runOne(1)
-		runOne(2)
-
-		deadline := time.Now().Add(5 * time.Second)
-		for {
+			synctest.Wait()
 			server.mu.Lock()
 			ready := server.callbackTokens[tokens[1]] != "" && server.callbackTokens[tokens[2]] != ""
 			server.mu.Unlock()
-			if ready {
-				break
-			}
-			if time.Now().After(deadline) {
+			if !ready {
 				t.Fatal("concurrent same-UDID requests did not claim tokens while first was in-flight")
 			}
-			runtime.Gosched()
-		}
 
-		releaseFn()
-		wg.Wait()
+			releaseFn()
+			wg.Wait()
 
-		if got := posts.Load(); got != 1 {
-			t.Fatalf("posts = %d, want 1", got)
-		}
-		var registered, skipped int
-		for i, rec := range recorders {
-			if rec.Code != http.StatusOK {
-				t.Fatalf("request %d status = %d body = %s", i, rec.Code, rec.Body.String())
+			if got := posts.Load(); got != 1 {
+				t.Fatalf("posts = %d, want 1", got)
 			}
-			var record asc.DeviceURLRegistration
-			if err := json.Unmarshal(rec.Body.Bytes(), &record); err != nil {
-				t.Fatalf("request %d decode error: %v", i, err)
+			var registered, skipped int
+			for i, rec := range recorders {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("request %d status = %d body = %s", i, rec.Code, rec.Body.String())
+				}
+				var record asc.DeviceURLRegistration
+				if err := json.Unmarshal(rec.Body.Bytes(), &record); err != nil {
+					t.Fatalf("request %d decode error: %v", i, err)
+				}
+				switch record.Status {
+				case "registered":
+					registered++
+				case "skipped":
+					skipped++
+				default:
+					t.Fatalf("request %d unexpected status %q", i, record.Status)
+				}
 			}
-			switch record.Status {
-			case "registered":
-				registered++
-			case "skipped":
-				skipped++
-			default:
-				t.Fatalf("request %d unexpected status %q", i, record.Status)
+			if registered != 1 || skipped != 2 {
+				t.Fatalf("registered = %d skipped = %d, want 1 and 2", registered, skipped)
 			}
-		}
-		if registered != 1 || skipped != 2 {
-			t.Fatalf("registered = %d skipped = %d, want 1 and 2", registered, skipped)
-		}
-		if len(server.devices) != 1 {
-			t.Fatalf("len(server.devices) = %d, want 1", len(server.devices))
-		}
+			if len(server.devices) != 1 {
+				t.Fatalf("len(server.devices) = %d, want 1", len(server.devices))
+			}
+		})
 	})
 
 	t.Run("max_devices_enforced", func(t *testing.T) {
-		const (
-			maxDevices = 2
-			total      = 5
-		)
-		entered := make(chan struct{}, total)
-		release := make(chan struct{})
-		var releaseOnce sync.Once
-		releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
-		defer releaseFn()
+		synctest.Test(t, func(t *testing.T) {
+			const (
+				maxDevices = 2
+				total      = 5
+			)
+			entered := make(chan struct{}, total)
+			release := make(chan struct{})
+			var releaseOnce sync.Once
+			releaseFn := func() { releaseOnce.Do(func() { close(release) }) }
+			defer releaseFn()
 
-		var posts atomic.Int32
-		client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
-			if req.Method == http.MethodGet {
-				return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+			var posts atomic.Int32
+			client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+				if req.Method == http.MethodGet {
+					return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+				}
+				entered <- struct{}{}
+				<-release
+				id := posts.Add(1)
+				return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
+			})
+
+			server := &deviceURLServer{
+				token:      "token",
+				platform:   "IOS",
+				confirm:    true,
+				client:     client,
+				timeout:    shared.ContextWithTimeout,
+				seen:       map[string]struct{}{},
+				maxDevices: maxDevices,
+				limitDone:  make(chan struct{}),
 			}
-			entered <- struct{}{}
-			<-release
-			id := posts.Add(1)
-			return deviceURLJSON(http.StatusCreated, fmt.Sprintf(`{"data":{"type":"devices","id":"dev-%d"}}`, id))
-		})
-
-		server := &deviceURLServer{
-			token:      "token",
-			platform:   "IOS",
-			confirm:    true,
-			client:     client,
-			timeout:    shared.ContextWithTimeout,
-			seen:       map[string]struct{}{},
-			maxDevices: maxDevices,
-			limitDone:  make(chan struct{}),
-		}
-		tokens := make([]string, total)
-		for i := range tokens {
-			tokens[i] = mustDeviceCallbackToken(t, server)
-		}
-		recorders := make([]*httptest.ResponseRecorder, total)
-
-		var wg sync.WaitGroup
-		for i := 0; i < total; i++ {
-			wg.Add(1)
-			go func(idx int) {
-				defer wg.Done()
-				rec := httptest.NewRecorder()
-				udid := fmt.Sprintf("UDID0000000%d", idx)
-				req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[idx], strings.NewReader(`{"UDID":"`+udid+`","PRODUCT":"iPhone"}`))
-				server.callback(rec, req)
-				recorders[idx] = rec
-			}(i)
-		}
-
-		for i := 0; i < maxDevices; i++ {
-			select {
-			case <-entered:
-			case <-time.After(5 * time.Second):
-				t.Fatalf("only %d/%d requests entered ASC API", i, maxDevices)
+			tokens := make([]string, total)
+			for i := range tokens {
+				tokens[i] = mustDeviceCallbackToken(t, server)
 			}
-		}
+			recorders := make([]*httptest.ResponseRecorder, total)
 
-		deadline := time.Now().Add(5 * time.Second)
-		for {
+			var wg sync.WaitGroup
+			for i := 0; i < total; i++ {
+				wg.Add(1)
+				go func(idx int) {
+					defer wg.Done()
+					rec := httptest.NewRecorder()
+					udid := fmt.Sprintf("UDID0000000%d", idx)
+					req := httptest.NewRequest(http.MethodPost, "/callback?token="+tokens[idx], strings.NewReader(`{"UDID":"`+udid+`","PRODUCT":"iPhone"}`))
+					server.callback(rec, req)
+					recorders[idx] = rec
+				}(i)
+			}
+
+			synctest.Wait()
+			if got := len(entered); got != maxDevices {
+				t.Fatalf("%d requests entered ASC API concurrently, want %d", got, maxDevices)
+			}
 			server.mu.Lock()
 			claimed := 0
 			for _, tok := range tokens {
@@ -1055,53 +1048,43 @@ func TestDeviceURLConcurrentSameUDIDAndMaxDevicesSafety(t *testing.T) {
 				}
 			}
 			server.mu.Unlock()
-			if claimed == total {
-				break
-			}
-			if time.Now().After(deadline) {
+			if claimed != total {
 				t.Fatalf("only %d/%d requests claimed tokens", claimed, total)
 			}
-			runtime.Gosched()
-		}
 
-		select {
-		case <-entered:
-			t.Fatal("more than --max-devices requests entered ASC API concurrently")
-		default:
-		}
+			releaseFn()
+			wg.Wait()
 
-		releaseFn()
-		wg.Wait()
-
-		select {
-		case <-server.limitDone:
-		case <-time.After(5 * time.Second):
-			t.Fatal("limitDone was not closed after reaching --max-devices")
-		}
-
-		if got := posts.Load(); got != maxDevices {
-			t.Fatalf("posts = %d, want %d", got, maxDevices)
-		}
-		var okCount, goneCount int
-		for i, rec := range recorders {
-			switch rec.Code {
-			case http.StatusOK:
-				if !strings.Contains(rec.Body.String(), `"registered"`) {
-					t.Fatalf("request %d unexpected 200 body: %s", i, rec.Body.String())
-				}
-				okCount++
-			case http.StatusGone:
-				goneCount++
+			select {
+			case <-server.limitDone:
 			default:
-				t.Fatalf("request %d unexpected status %d body = %s", i, rec.Code, rec.Body.String())
+				t.Fatal("limitDone was not closed after reaching --max-devices")
 			}
-		}
-		if okCount != maxDevices || goneCount != total-maxDevices {
-			t.Fatalf("ok = %d gone = %d, want %d and %d", okCount, goneCount, maxDevices, total-maxDevices)
-		}
-		if len(server.devices) != maxDevices || server.accepted != maxDevices || !server.limitReached {
-			t.Fatalf("devices = %d accepted = %d limitReached = %v", len(server.devices), server.accepted, server.limitReached)
-		}
+
+			if got := posts.Load(); got != maxDevices {
+				t.Fatalf("posts = %d, want %d", got, maxDevices)
+			}
+			var okCount, goneCount int
+			for i, rec := range recorders {
+				switch rec.Code {
+				case http.StatusOK:
+					if !strings.Contains(rec.Body.String(), `"registered"`) {
+						t.Fatalf("request %d unexpected 200 body: %s", i, rec.Body.String())
+					}
+					okCount++
+				case http.StatusGone:
+					goneCount++
+				default:
+					t.Fatalf("request %d unexpected status %d body = %s", i, rec.Code, rec.Body.String())
+				}
+			}
+			if okCount != maxDevices || goneCount != total-maxDevices {
+				t.Fatalf("ok = %d gone = %d, want %d and %d", okCount, goneCount, maxDevices, total-maxDevices)
+			}
+			if len(server.devices) != maxDevices || server.accepted != maxDevices || !server.limitReached {
+				t.Fatalf("devices = %d accepted = %d limitReached = %v", len(server.devices), server.accepted, server.limitReached)
+			}
+		})
 	})
 }
 
