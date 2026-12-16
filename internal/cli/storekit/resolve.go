@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 	storekitapi "github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
@@ -126,7 +127,7 @@ func credentialsFromEnvironment() (storekitapi.Credentials, bool, error) {
 		KeyID:          strings.TrimSpace(os.Getenv("ASC_STOREKIT_KEY_ID")),
 		IssuerID:       strings.TrimSpace(os.Getenv("ASC_STOREKIT_ISSUER_ID")),
 		PrivateKeyPath: strings.TrimSpace(os.Getenv("ASC_STOREKIT_PRIVATE_KEY_PATH")),
-		PrivateKeyPEM:  strings.TrimSpace(os.Getenv("ASC_STOREKIT_PRIVATE_KEY")),
+		PrivateKeyPEM:  auth.NormalizePrivateKeyPEM(strings.TrimSpace(os.Getenv("ASC_STOREKIT_PRIVATE_KEY"))),
 		BundleID:       strings.TrimSpace(os.Getenv("ASC_STOREKIT_BUNDLE_ID")),
 	}
 	encoded := strings.TrimSpace(os.Getenv("ASC_STOREKIT_PRIVATE_KEY_B64"))
