@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 // App Store Connect rejects U+2764 and U+FE0F in whatsNew with "Text for
@@ -19,11 +21,13 @@ func TestTestNotesWritersRejectCharactersAppStoreConnectRefusesWithoutRequests(t
 	const notes = "Roll the die ❤️"
 
 	tests := []struct {
-		name string
-		args func(t *testing.T) []string
+		name      string
+		parameter string
+		args      func(t *testing.T) []string
 	}{
 		{
-			name: "builds test-notes create",
+			name:      "builds test-notes create",
+			parameter: "--whats-new",
 			args: func(*testing.T) []string {
 				return []string{
 					"builds", "test-notes", "create",
@@ -34,7 +38,8 @@ func TestTestNotesWritersRejectCharactersAppStoreConnectRefusesWithoutRequests(t
 			},
 		},
 		{
-			name: "builds test-notes update",
+			name:      "builds test-notes update",
+			parameter: "--whats-new",
 			args: func(*testing.T) []string {
 				return []string{
 					"builds", "test-notes", "update",
@@ -44,7 +49,8 @@ func TestTestNotesWritersRejectCharactersAppStoreConnectRefusesWithoutRequests(t
 			},
 		},
 		{
-			name: "builds upload",
+			name:      "builds upload",
+			parameter: "--test-notes",
 			args: func(t *testing.T) []string {
 				return []string{
 					"builds", "upload",
@@ -58,7 +64,8 @@ func TestTestNotesWritersRejectCharactersAppStoreConnectRefusesWithoutRequests(t
 			},
 		},
 		{
-			name: "publish testflight",
+			name:      "publish testflight",
+			parameter: "--test-notes",
 			args: func(*testing.T) []string {
 				return []string{
 					"publish", "testflight",
@@ -96,6 +103,10 @@ func TestTestNotesWritersRejectCharactersAppStoreConnectRefusesWithoutRequests(t
 
 			if !errors.Is(runErr, flag.ErrHelp) {
 				t.Fatalf("run error = %v, want usage-class failure", runErr)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(runErr)
+			if !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != test.parameter {
+				t.Fatalf("diagnostic = %#v, %v; want %s for %s", diagnostic, ok, shared.DiagnosticInvalidInput, test.parameter)
 			}
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)

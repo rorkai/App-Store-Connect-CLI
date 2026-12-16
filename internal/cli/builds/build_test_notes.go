@@ -245,7 +245,7 @@ Examples:
 			if whatsNewValue == "" {
 				return d.RequiredFlag("--whats-new")
 			}
-			whatsNewValue, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, whatsNewValue)
+			whatsNewValue, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, "--whats-new", whatsNewValue)
 			if normalizeErr != nil {
 				return fmt.Errorf("builds test-notes create: %w", normalizeErr)
 			}
@@ -312,7 +312,7 @@ Examples:
 			if whatsNewValue == "" {
 				return d.UpdateFlagRequired(fs, whatsNew)
 			}
-			whatsNewValue, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, whatsNewValue)
+			whatsNewValue, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, "--whats-new", whatsNewValue)
 			if normalizeErr != nil {
 				return fmt.Errorf("builds test-notes update: %w", normalizeErr)
 			}

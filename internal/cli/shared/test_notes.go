@@ -191,13 +191,14 @@ func describeTestNotesRune(r rune) string {
 }
 
 // NormalizeTestNotesForCommand normalizes What to Test notes for a command,
-// writing the one-line notice or the usage diagnostic to w. It returns the text
-// the caller must submit and store in any retry payload.
-func NormalizeTestNotesForCommand(w io.Writer, notes string) (string, error) {
+// writing the one-line notice or the usage diagnostic to w. A rejection names
+// parameter, the flag that carried the notes. It returns the text the caller
+// must submit and store in any retry payload.
+func NormalizeTestNotesForCommand(w io.Writer, parameter, notes string) (string, error) {
 	normalization, err := NormalizeTestNotes(notes)
 	if err != nil {
 		fmt.Fprintf(w, "Error: %s\n", err.Error())
-		return "", err
+		return "", WithDiagnostic(err, DiagnosticInvalidInput, parameter)
 	}
 	if notice := normalization.Notice(); notice != "" {
 		fmt.Fprintln(w, notice)
