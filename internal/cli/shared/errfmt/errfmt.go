@@ -41,7 +41,7 @@ const (
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
-	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app or ASC_APP_ID, and that the key belongs to the app's team; find app IDs with `asc apps list`."
+	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app, ASC_APP_ID, or app_id in your asc config, and that the key belongs to the app's team; find app IDs with `asc apps list`."
 )
 
 // BlockedNetworkHint covers a connection the local system refused or a host
