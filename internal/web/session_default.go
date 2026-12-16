@@ -118,7 +118,8 @@ func listSessionsBySelectionWithSource(selection backendSelection) ([]persistedS
 		if err != nil {
 			// Sessions are saved in the keychain by default, so one that cannot
 			// be read may hold the caller's session; report it, not an empty cache.
-			if isKeyringUnavailable(err) {
+			// A malformed store holds no resumable session, like a malformed file entry.
+			if isKeyringUnavailable(err) || errors.Is(err, errMalformedSessionStore) {
 				return nil, CachedSessionSourceFile, nil
 			}
 			return nil, CachedSessionSourceKeychain, auth.WrapKeychainAccessError(err, "asc web auth login", "")
