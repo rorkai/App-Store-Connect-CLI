@@ -533,13 +533,7 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
-			if resp.StatusCode == http.StatusTooManyRequests {
-				if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 {
-					statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
-				} else {
-					statusErr.message += " (" + shortTermRateLimitHint + ")"
-				}
-			}
+			appendRateLimitHint(statusErr, resp.StatusCode, rateLimit)
 			return nil, &RetryableError{
 				Err:        statusErr,
 				RetryAfter: retryAfter,
@@ -743,6 +737,17 @@ func shouldLimitMutatingMethod(method string) bool {
 }
 
 const shortTermRateLimitHint = "wait before retrying, or raise ASC_MAX_RETRIES or ASC_BASE_DELAY so asc backs off longer; --retry-log shows each retry"
+
+func appendRateLimitHint(statusErr *retryableStatusError, statusCode int, rateLimit string) {
+	if statusCode != http.StatusTooManyRequests {
+		return
+	}
+	if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 {
+		statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
+	} else {
+		statusErr.message += " (" + shortTermRateLimitHint + ")"
+	}
+}
 
 func buildRetryableError(statusCode int, retryAfter time.Duration, respBody []byte) *retryableStatusError {
 	return buildRetryableErrorWithSource(statusCode, retryAfter, respBody, "App Store Connect")
@@ -1041,6 +1046,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
+			appendRateLimitHint(statusErr, resp.StatusCode, resp.Header.Get("X-Rate-Limit"))
 			return nil, &RetryableError{Err: statusErr, RetryAfter: retryAfter}
 		}
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
