@@ -72,14 +72,14 @@ func validateExistingPath(pathValue, suffix, flagName string) error {
 	}
 	normalized := filepath.Clean(trimmed)
 	if !strings.EqualFold(filepath.Ext(normalized), suffix) {
-		return fmt.Errorf("%s must end with %s", flagName, suffix)
+		return inputErrorf(flagName, "%s must end with %s", flagName, suffix)
 	}
 	info, err := statInputPath(normalized, flagName)
 	if err != nil {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("%s must point to a directory", flagName)
+		return inputErrorf(flagName, "%s must point to a directory", flagName)
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func validateExistingFile(pathValue, flagName string) error {
 		return err
 	}
 	if info.IsDir() {
-		return fmt.Errorf("%s must point to a file", flagName)
+		return inputErrorf(flagName, "%s must point to a file", flagName)
 	}
 	return nil
 }
