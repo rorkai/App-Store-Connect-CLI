@@ -163,7 +163,7 @@ Examples:
 				Name:     nameValue,
 				Subtitle: subtitleValue,
 			}) {
-				return d.UsageErrorf("--%s exceeds %d %s", issue.Field, issue.Limit, issue.Unit)
+				return d.UsageError("--" + issue.Message())
 			}
 
 			client, err := d.Client()

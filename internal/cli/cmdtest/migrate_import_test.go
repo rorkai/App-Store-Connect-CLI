@@ -454,13 +454,13 @@ func TestMigrateImportRejectsLocalValidationBeforeClientCreation(t *testing.T) {
 			name:      "app name length",
 			file:      "name.txt",
 			value:     strings.Repeat("n", validation.LimitName+1),
-			wantError: `migrate import: locale "ja": name exceeds 30 characters`,
+			wantError: `migrate import: locale "ja": name is 31 characters; App Store Connect allows at most 30. Remove at least 1 character.`,
 		},
 		{
 			name:      "app subtitle length",
 			file:      "subtitle.txt",
 			value:     strings.Repeat("s", validation.LimitSubtitle+1),
-			wantError: `migrate import: locale "ja": subtitle exceeds 30 characters`,
+			wantError: `migrate import: locale "ja": subtitle is 31 characters; App Store Connect allows at most 30. Remove at least 1 character.`,
 		},
 	}
 

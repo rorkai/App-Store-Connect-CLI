@@ -207,10 +207,8 @@ var appInfoLengthCheckIDs = map[string]string{
 
 func metadataLengthCheck(id string, issue MetadataLengthIssue, locale, resourceType, resourceID string) CheckResult {
 	label := MetadataFieldLabel(issue.Field)
-	verb := "exceeds"
-	if issue.Field == "keywords" {
-		verb = "exceed"
-	}
+	labeled := issue
+	labeled.Field = label
 
 	return CheckResult{
 		ID:           id,
@@ -219,7 +217,7 @@ func metadataLengthCheck(id string, issue MetadataLengthIssue, locale, resourceT
 		Field:        issue.Field,
 		ResourceType: resourceType,
 		ResourceID:   resourceID,
-		Message:      fmt.Sprintf("%s %s %d %s", label, verb, issue.Limit, issue.Unit),
+		Message:      labeled.Message(),
 		Remediation:  fmt.Sprintf("Shorten %s to %d %s or fewer", label, issue.Limit, issue.Unit),
 	}
 }

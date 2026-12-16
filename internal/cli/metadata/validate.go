@@ -589,10 +589,8 @@ func metadataMinimumLengthValidateIssue(scope, filePath, locale, version string,
 }
 
 func metadataLengthValidateIssue(scope, filePath, locale, version string, issue validation.MetadataLengthIssue) ValidateIssue {
-	verb := "exceeds"
-	if issue.Field == "keywords" {
-		verb = "exceed"
-	}
+	labeled := issue
+	labeled.Field = validation.MetadataFieldLabel(issue.Field)
 	severity := issueSeverityError
 	if validation.MetadataLengthSeverity(issue.Field) == validation.SeverityWarning {
 		severity = issueSeverityWarning
@@ -605,7 +603,7 @@ func metadataLengthValidateIssue(scope, filePath, locale, version string, issue 
 		Version:  version,
 		Field:    issue.Field,
 		Severity: severity,
-		Message:  fmt.Sprintf("%s %s %d %s", validation.MetadataFieldLabel(issue.Field), verb, issue.Limit, issue.Unit),
+		Message:  labeled.Message(),
 		Length:   issue.Length,
 		Limit:    issue.Limit,
 	}
