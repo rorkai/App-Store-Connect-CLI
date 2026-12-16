@@ -581,6 +581,11 @@ Examples:
 					value := *preOrderEnabled
 					attrsValue.PreOrderEnabled = &value
 				}
+				if attrsValue.PublishStartDate != nil && attrsValue.PublishEndDate != nil {
+					if err := shared.ValidateEndNotBeforeStart("--publish-start-date", *attrsValue.PublishStartDate, "--publish-end-date", *attrsValue.PublishEndDate); err != nil {
+						return d.UsageError(err.Error())
+					}
+				}
 				attrs = &attrsValue
 			}
 
