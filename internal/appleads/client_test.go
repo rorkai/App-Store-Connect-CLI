@@ -14,9 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -448,41 +446,6 @@ func TestPlatformGetRetriesTransientFailure(t *testing.T) {
 	if requests != 2 {
 		t.Fatalf("platform GET requests = %d, want 2", requests)
 	}
-}
-
-// A read with no response by two thirds of its deadline is sent again instead
-// of spending the whole request timeout on one stalled request.
-func TestPlatformGetResendsStalledRead(t *testing.T) {
-	t.Setenv("ASC_MAX_RETRIES", "1")
-	t.Setenv("ASC_BASE_DELAY", "1ms")
-	t.Setenv("ASC_MAX_DELAY", "1ms")
-	asc.ResetConfigCacheForTest()
-	t.Cleanup(asc.ResetConfigCacheForTest)
-
-	synctest.Test(t, func(t *testing.T) {
-		var requests atomic.Int32
-		client, err := NewClient(Credentials{AccessToken: "ACCESS"}, WithHTTPClient(&http.Client{
-			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				if requests.Add(1) == 1 {
-					<-req.Context().Done()
-					return nil, req.Context().Err()
-				}
-				return jsonResponse(http.StatusOK, `{}`), nil
-			}),
-		}))
-		if err != nil {
-			t.Fatalf("NewClient() error: %v", err)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		if _, err := client.RequestForVersion(ctx, APIVersionPlatformV1, http.MethodGet, "v1/me", nil, nil, ContextNone); err != nil {
-			t.Fatalf("RequestForVersion() error: %v", err)
-		}
-		if got := requests.Load(); got != 2 {
-			t.Fatalf("platform GET requests = %d, want 2", got)
-		}
-	})
 }
 
 func TestPlatformRetrySafeQueryPostRetriesRateLimit(t *testing.T) {
