@@ -140,12 +140,15 @@ Examples:
 			}
 			defaultOutput := fmt.Sprintf("sales_report_%s_%s.tsv.gz", outputDate, string(salesType))
 			compressedPath, decompressedPath := shared.ResolveReportOutputPaths(*output, defaultOutput, ".tsv", *decompress)
-			if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
-				return fmt.Errorf("analytics sales: %w", err)
+			if !*allowMissing {
+				if err := checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); err != nil {
+					return fmt.Errorf("analytics sales: %w", err)
+				}
 			}
 
+			var outputErr error
 			compressedSize, err := d.DownloadReportToFile(ctx, compressedPath, func(requestCtx context.Context, client *asc.Client) (*asc.ReportDownload, error) {
-				return client.GetSalesReport(requestCtx, asc.SalesReportParams{
+				report, err := client.GetSalesReport(requestCtx, asc.SalesReportParams{
 					VendorNumber:  vendorNumber,
 					ReportType:    salesType,
 					ReportSubType: subType,
@@ -153,7 +156,18 @@ Examples:
 					ReportDate:    reportDate,
 					Version:       reportVersion,
 				})
+				if err != nil || !*allowMissing {
+					return report, err
+				}
+				if outputErr = checkAnalyticsOutputFilesAvailable(d, compressedPath, decompressedPath); outputErr != nil {
+					_ = report.Body.Close()
+					return nil, outputErr
+				}
+				return report, nil
 			})
+			if outputErr != nil {
+				return fmt.Errorf("analytics sales: %w", outputErr)
+			}
 			if err != nil {
 				if *allowMissing && isMissingSalesReportError(err) {
 					available := false

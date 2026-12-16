@@ -19,18 +19,26 @@ import (
 
 func TestAnalyticsSalesAllowMissingReturnsStructuredResultWithoutFile(t *testing.T) {
 	t.Run("no sales", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "There were no sales for the date specified.")
+		assertSalesReportUnavailable(t, "There were no sales for the date specified.", false)
 	})
 	t.Run("not published yet", func(t *testing.T) {
-		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.")
+		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", false)
+	})
+	t.Run("not published yet with existing output file", func(t *testing.T) {
+		assertSalesReportUnavailable(t, "Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time.", true)
 	})
 }
 
-func assertSalesReportUnavailable(t *testing.T, detail string) {
+func assertSalesReportUnavailable(t *testing.T, detail string, existing bool) {
 	t.Helper()
 	client, requestCount := newSalesReportNotFoundTestClient(t, detail)
 
 	outputPath := filepath.Join(t.TempDir(), "missing.tsv.gz")
+	if existing {
+		if err := os.WriteFile(outputPath, []byte("saved"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stdout, stderr, runErr := runRootWithDeps(t, client,
 		"analytics", "sales",
 		"--vendor", "12345678",
@@ -51,7 +59,11 @@ func assertSalesReportUnavailable(t *testing.T, detail string) {
 	if *requestCount != 1 {
 		t.Fatalf("request count = %d, want 1", *requestCount)
 	}
-	if _, err := os.Stat(outputPath); !errors.Is(err, os.ErrNotExist) {
+	if existing {
+		if data, err := os.ReadFile(outputPath); err != nil || string(data) != "saved" {
+			t.Fatalf("existing output file = %q, %v; want unchanged", data, err)
+		}
+	} else if _, err := os.Stat(outputPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("output file stat error = %v, want not-exist", err)
 	}
 
