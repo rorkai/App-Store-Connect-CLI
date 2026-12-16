@@ -603,15 +603,23 @@ func enrichRuntimeFailureContext(event telemetry.EventContext, err error) teleme
 }
 
 // tagMissingApp classifies App Store Connect's 404 for the app itself, which
-// an unknown app ID, or one from another team, causes on any command scoped
-// by --app. It names --app only when the user passed it; otherwise the ID came
-// from ASC_APP_ID or the config.
+// an unknown app ID, or one from another team, causes. On a command scoped by
+// --app it names --app only when the user passed it; otherwise the ID came
+// from ASC_APP_ID or the config. A command without --app took the ID from
+// another flag, so its hint does not point at the app defaults.
 func tagMissingApp(err error, command *ffcli.Command) error {
-	if command == nil || command.FlagSet == nil || command.FlagSet.Lookup("app") == nil {
+	if command == nil || command.FlagSet == nil {
 		return err
 	}
 	if _, ok := shared.DiagnosticFromError(err); ok || !asc.IsMissingResourceOfType(err, "apps") {
 		return err
+	}
+	if command.FlagSet.Lookup("app") == nil {
+		hint := errfmt.AppIDNotFoundHint(err)
+		if _, hinted := errors.AsType[*shared.HintedError](err); hinted || hint == "" {
+			return err
+		}
+		return shared.WithNotFoundRecovery(err, "", hint)
 	}
 	parameter := ""
 	command.FlagSet.Visit(func(f *flag.Flag) {

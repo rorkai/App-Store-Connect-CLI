@@ -42,7 +42,18 @@ const (
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
 	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app, ASC_APP_ID, or app_id in your asc config, and that the key belongs to the app's team; find app IDs with `asc apps list`."
+	appIDNotFoundHint    = "No app with this ID is visible to this API key. Check the ID and that the key belongs to the app's team; find app IDs with `asc apps list`."
 )
+
+// AppIDNotFoundHint is the unknown-app hint for a command without --app,
+// where the app ID came from another flag rather than the app defaults.
+func AppIDNotFoundHint(err error) string {
+	apiErr, _ := errors.AsType[*asc.APIError](err)
+	if _, ok := appNotFoundID(apiErr); !ok || appNotFoundBundleID(apiErr) != "" {
+		return ""
+	}
+	return appIDNotFoundHint
+}
 
 // BlockedNetworkHint covers a connection the local system refused or a host
 // name that did not resolve: retrying unchanged fails the same way.
