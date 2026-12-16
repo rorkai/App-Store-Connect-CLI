@@ -20,6 +20,10 @@ import (
 
 func TestMetadataPullValidationErrors(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
+	fileDir := filepath.Join(t.TempDir(), "metadata.json")
+	if err := os.WriteFile(fileDir, []byte("{}"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
 
 	tests := []struct {
 		name          string
@@ -52,6 +56,11 @@ func TestMetadataPullValidationErrors(t *testing.T) {
 			name:    "invalid include",
 			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", "./metadata", "--include", "screenshots"},
 			wantErr: "Error: --include supports localizations, app-clip, previews",
+		},
+		{
+			name:    "dir is a file",
+			args:    []string{"metadata", "pull", "--app", "123456789", "--version", "1.2.3", "--dir", fileDir},
+			wantErr: "Error: --dir must be a directory",
 		},
 	}
 
