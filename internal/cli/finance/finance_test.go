@@ -19,6 +19,7 @@ func TestFinanceReportsWaitsForPreparation(t *testing.T) {
 	t.Setenv("ASC_CONFIG_PATH", t.TempDir()+"/config.json")
 	t.Setenv("ASC_TIMEOUT", "")
 	t.Setenv("ASC_UPLOAD_TIMEOUT", "1m")
+	t.Setenv("ASC_MAX_RETRIES", "0")
 	token, err := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix()}).SigningString()
 	if err != nil {
 		t.Fatal(err)

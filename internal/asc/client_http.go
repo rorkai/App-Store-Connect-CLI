@@ -997,6 +997,12 @@ func validateAnalyticsDownloadURL(downloadURL string) error {
 }
 
 func (c *Client) doStream(ctx context.Context, path string, accept string) (*http.Response, error) {
+	return WithRetry(ctx, func() (*http.Response, error) {
+		return c.doStreamOnce(ctx, path, accept)
+	}, ResolveRetryOptions())
+}
+
+func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (*http.Response, error) {
 	if err := c.validateRequest(ctx, http.MethodGet, path); err != nil {
 		return nil, err
 	}
@@ -1013,14 +1019,24 @@ func (c *Client) doStream(ctx context.Context, path string, accept string) (*htt
 
 	resp, err := doStreamingRequest(c.httpClient, req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		requestErr := fmt.Errorf("request failed: %w", err)
+		if isTransientTransportError(err) {
+			return nil, &RetryableError{Err: requestErr}
+		}
+		return nil, requestErr
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if resp.StatusCode == http.StatusTooManyRequests {
-			c.recordRateLimitCooldown(parseRetryAfterHeader(resp.Header.Get("Retry-After")))
-		}
 		respBody, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if isRetryableHTTPStatus(resp.StatusCode) {
+			retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
+			if resp.StatusCode == http.StatusTooManyRequests {
+				c.recordRateLimitCooldown(retryAfter)
+			}
+			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
+			statusErr.apiErr.recordRequest(resp)
+			return nil, &RetryableError{Err: statusErr, RetryAfter: retryAfter}
+		}
 		if err := c.parseAuthenticatedResponseError(respBody, resp); err != nil {
 			return nil, err
 		}
