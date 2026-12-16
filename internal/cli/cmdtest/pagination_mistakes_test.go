@@ -379,7 +379,7 @@ func TestListsCheckParentBeforeFilters(t *testing.T) {
 		{args: []string{"iap", "promoted-purchases", "list", "--iap-fields", "BOGUS_VALUE"}, wantErr: "--app is required (or set ASC_APP_ID)"},
 		{args: []string{"localizations", "list", "--app-info-fields", "BOGUS_VALUE"}, wantErr: "--version is required for version localizations (or pass --app to use the app's editable or live version)"},
 		{args: []string{"localizations", "screenshot-sets", "list", "--include", "BOGUS_VALUE"}, wantErr: "--localization-id is required"},
-		{args: []string{"nominations", "list", "--sort", "BOGUS_VALUE"}, wantErr: "--status is required"},
+		{args: []string{"nominations", "list", "--sort", "BOGUS_VALUE"}, wantErr: "--status is required; pass one or more of DRAFT, SUBMITTED, ARCHIVED, comma-separated (for example --status DRAFT,SUBMITTED)"},
 		{args: []string{"pricing", "price-points", "equalizations", "--include", "BOGUS_VALUE"}, wantErr: "--price-point is required"},
 		{args: []string{"product-pages", "custom-pages", "list", "--app-fields", "BOGUS_VALUE"}, wantErr: "--app is required (or set ASC_APP_ID)"},
 		{args: []string{"product-pages", "custom-pages", "localizations", "list", "--include", "BOGUS_VALUE"}, wantErr: "--custom-page-version-id is required"},
