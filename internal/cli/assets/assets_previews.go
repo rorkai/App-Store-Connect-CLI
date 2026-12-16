@@ -1474,7 +1474,6 @@ func filterExistingPreviewFiles(files []string, previews []asc.Resource[asc.AppP
 		if err != nil {
 			return nil, nil, err
 		}
-		checksum = strings.ToLower(strings.TrimSpace(checksum))
 		if matches := existingByChecksum[checksum]; len(matches) > 0 {
 			for _, existing := range matches {
 				if isFailedPreview(existing.Attributes) {
