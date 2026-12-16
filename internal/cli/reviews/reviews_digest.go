@@ -369,13 +369,50 @@ type reviewDigestVersionScanResult struct {
 	err        error
 }
 
+// reviewDigestPageMatches records, for one page of versions, the lowest
+// version index that matched each review so far.
+type reviewDigestPageMatches struct {
+	mu         sync.Mutex
+	firstIndex map[string]int
+	total      int
+}
+
+func (m *reviewDigestPageMatches) record(index int, reviewID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if prev, ok := m.firstIndex[reviewID]; !ok || index < prev {
+		m.firstIndex[reviewID] = index
+	}
+}
+
+// completeThrough reports whether versions up to index already account for
+// every review, so the serial scan would have stopped by then.
+func (m *reviewDigestPageMatches) completeThrough(index int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.firstIndex) < m.total {
+		return false
+	}
+	for _, first := range m.firstIndex {
+		if first > index {
+			return false
+		}
+	}
+	return true
+}
+
 func scanReviewDigestVersion(
 	ctx context.Context,
 	client *asc.Client,
+	index int,
 	version asc.Resource[asc.AppStoreVersionAttributes],
 	cursor time.Time,
 	unassigned map[string]struct{},
+	matches *reviewDigestPageMatches,
 ) ([]string, error) {
+	if matches.completeThrough(index - 1) {
+		return nil, nil
+	}
 	firstReviews, err := client.GetAppStoreVersionCustomerReviews(ctx, version.ID, asc.WithReviewSort("-createdDate"), asc.Limit[asc.ReviewOption](200))
 	if err != nil {
 		return nil, fmt.Errorf("version %q: %w", version.ID, err)
@@ -399,11 +436,12 @@ func scanReviewDigestVersion(
 				if _, duplicate := seen[item.ID]; !duplicate {
 					seen[item.ID] = struct{}{}
 					matchedIDs = append(matchedIDs, item.ID)
-					if len(seen) == len(unassigned) {
-						return errReviewDigestVersionsComplete
-					}
+					matches.record(index, item.ID)
 				}
 			}
+		}
+		if matches.completeThrough(index) {
+			return errReviewDigestVersionsComplete
 		}
 		return nil
 	}
@@ -413,7 +451,7 @@ func scanReviewDigestVersion(
 	if err := asc.PaginateEach(ctx, firstReviews, fetchReviews, consumeReviews); err != nil &&
 		!errors.Is(err, errReviewDigestReachedCursor) &&
 		!errors.Is(err, errReviewDigestVersionsComplete) {
-		return nil, fmt.Errorf("version %q: %w", version.ID, err)
+		return matchedIDs, fmt.Errorf("version %q: %w", version.ID, err)
 	}
 	return matchedIDs, nil
 }
@@ -442,8 +480,11 @@ func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID 
 		}
 
 		unassigned := make(map[string]struct{}, len(byID)-len(assigned))
+		matches := &reviewDigestPageMatches{firstIndex: make(map[string]int, len(byID)), total: len(byID)}
 		for id := range byID {
-			if !assigned[id] {
+			if assigned[id] {
+				matches.firstIndex[id] = -1
+			} else {
 				unassigned[id] = struct{}{}
 			}
 		}
@@ -454,21 +495,19 @@ func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID 
 		pageCtx, cancelPage := context.WithCancel(ctx)
 		defer cancelPage()
 
-		workerCount := min(reviewDigestVersionWorkers, len(response.Data))
-		jobs := make(chan int)
+		jobs := make(chan int, len(response.Data))
 		results := make(chan reviewDigestVersionScanResult, len(response.Data))
 
 		var workers sync.WaitGroup
-		workers.Add(workerCount)
-		for range workerCount {
-			go func() {
-				defer workers.Done()
+		for range min(reviewDigestVersionWorkers, len(response.Data)) {
+			workers.Go(func() {
 				for index := range jobs {
-					if pageCtx.Err() != nil {
-						return
-					}
 					version := response.Data[index]
-					matchedIDs, err := scanReviewDigestVersion(pageCtx, client, version, cursor, unassigned)
+					if err := pageCtx.Err(); err != nil {
+						results <- reviewDigestVersionScanResult{index: index, version: version, err: err}
+						continue
+					}
+					matchedIDs, err := scanReviewDigestVersion(pageCtx, client, index, version, cursor, unassigned, matches)
 					results <- reviewDigestVersionScanResult{
 						index:      index,
 						version:    version,
@@ -476,46 +515,32 @@ func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID 
 						err:        err,
 					}
 				}
-			}()
+			})
 		}
 
-		go func() {
-			defer close(jobs)
-			for index := range response.Data {
-				select {
-				case <-pageCtx.Done():
-					return
-				case jobs <- index:
-				}
+		dispatched := 0
+		dispatch := func(nextCommit int) {
+			for dispatched < len(response.Data) && dispatched < nextCommit+reviewDigestVersionWorkers {
+				jobs <- dispatched
+				dispatched++
 			}
-		}()
-
-		done := make(chan struct{})
-		go func() {
-			workers.Wait()
-			close(results)
-			close(done)
-		}()
+		}
 
 		pending := make(map[int]reviewDigestVersionScanResult)
 		nextCommit := 0
 		var pageErr error
+		dispatch(nextCommit)
 
-		for res := range results {
+		for pageErr == nil && nextCommit < len(response.Data) {
+			res := <-results
 			pending[res.index] = res
-			for {
+			for pageErr == nil {
 				ready, ok := pending[nextCommit]
 				if !ok {
 					break
 				}
 				delete(pending, nextCommit)
 				nextCommit++
-
-				if ready.err != nil {
-					pageErr = ready.err
-					cancelPage()
-					break
-				}
 
 				group := asc.CustomerReviewDigestVersion{
 					VersionID: ready.version.ID,
@@ -539,26 +564,22 @@ func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID 
 					group.AverageRating = roundReviewDigestAverage(ratingSum, group.Count)
 					groups = append(groups, group)
 				}
-				if len(assigned) == len(byID) {
+				switch {
+				case len(assigned) == len(byID):
 					pageErr = errReviewDigestVersionsComplete
-					cancelPage()
-					break
+				case ready.err != nil:
+					pageErr = ready.err
 				}
 			}
-			if pageErr != nil {
-				break
+			if pageErr == nil {
+				dispatch(nextCommit)
 			}
 		}
 
 		cancelPage()
-		<-done
-		if pageErr != nil {
-			return pageErr
-		}
-		if nextCommit < len(response.Data) && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return nil
+		close(jobs)
+		workers.Wait()
+		return pageErr
 	}
 	fetchVersions := func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return client.GetAppStoreVersions(ctx, appID, asc.NextURL[asc.AppStoreVersionsOption](nextURL))
