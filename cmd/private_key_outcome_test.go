@@ -94,7 +94,13 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			name:       "config that holds no credentials",
 			config:     `{"app_id":"123"}`,
 			configMode: 0o600,
-			wantStderr: "missing authentication. Run 'asc auth login'",
+			wantStderr: "config.json has no API key. Run 'asc auth login', or add a key to that file",
+		},
+		{
+			name:       "only saved profile without a private key",
+			config:     `{"keys":[{"name":"a","key_id":"KEY123","issuer_id":"ISSUER123"}]}`,
+			configMode: 0o600,
+			wantStderr: `profile "a" in the config file is missing private_key_path`,
 		},
 		{
 			name:          "unparsable config file",
