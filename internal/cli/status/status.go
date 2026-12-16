@@ -295,6 +295,9 @@ rows still print and the command then exits 1.`,
 			if *maxPolls > 0 && !watching {
 				return d.UsageError("--max-polls requires --watch")
 			}
+			if !watching && shared.FlagProvided(fs, "poll-interval") {
+				return d.UsageError("--poll-interval requires --watch")
+			}
 			normalizedPlatform := ""
 			if strings.TrimSpace(*platform) != "" {
 				normalizedPlatform, err = shared.NormalizeAppStoreVersionPlatform(*platform)

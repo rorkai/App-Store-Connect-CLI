@@ -313,6 +313,11 @@ func TestStatusUntilUsageErrors(t *testing.T) {
 			want: "--timeout requires --until",
 		},
 		{
+			name: "poll interval without watch",
+			args: []string{},
+			want: "--poll-interval requires --watch",
+		},
+		{
 			name: "notify without until",
 			args: []string{"--watch", "--notify", "webhook"},
 			want: "--notify requires --until",
@@ -357,7 +362,7 @@ func TestStatusJSONIncludesNextCommands(t *testing.T) {
 		"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody("PENDING_DEVELOPER_RELEASE")},
 	})
 
-	stdout, stderr, code := runStatusUntil(t, client, "--include", "appstore", "--output", "json")
+	stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--include", "appstore", "--output", "json")
 	if code != cmd.ExitSuccess {
 		t.Fatalf("exit code = %d, want 0; stderr=%q", code, stderr)
 	}
@@ -386,7 +391,7 @@ func TestStatusSuggestsReviewSubmissionOnlyForEligibleBuildAudience(t *testing.T
 				"/v1/apps/123456789/appStoreVersions": {statusUntilVersionsBody("PREPARE_FOR_SUBMISSION")},
 			})
 
-			stdout, stderr, code := runStatusUntil(t, client, "--include", "builds,appstore", "--output", "json")
+			stdout, stderr, code := runWithDeps(t, client, "status", "--app", "123456789", "--include", "builds,appstore", "--output", "json")
 			if code != cmd.ExitSuccess {
 				t.Fatalf("exit = %d, want 0; stderr=%q", code, stderr)
 			}

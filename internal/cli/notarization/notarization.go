@@ -1493,6 +1493,9 @@ Examples:
 			if err != nil || timeoutDuration <= 0 {
 				return d.UsageError("notarization submit: --timeout must be a valid positive duration (e.g. 30m, 1h)")
 			}
+			if !*wait && shared.FlagProvided(fs, "poll-interval", "timeout") {
+				return d.UsageError("notarization submit: --timeout and --poll-interval require --wait")
+			}
 
 			// Preserve the explicit symlink error while relying on the no-follow
 			// open below for the actual security boundary.

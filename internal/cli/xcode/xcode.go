@@ -289,6 +289,9 @@ Examples:
 			if *wait && *pollInterval <= 0 {
 				return d.UsageError("--poll-interval must be greater than 0")
 			}
+			if !*wait && shared.FlagProvided(fs, "poll-interval") {
+				return d.UsageError("--poll-interval requires --wait")
+			}
 			if *timeout < 0 {
 				return d.UsageError("--timeout must be zero or greater")
 			}

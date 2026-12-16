@@ -154,6 +154,9 @@ Examples:
 			if *wait && *pollInterval <= 0 {
 				return d.UsageError("--poll-interval must be greater than 0")
 			}
+			if !*wait && shared.FlagProvided(fs, "poll-interval") {
+				return d.UsageError("--poll-interval requires --wait")
+			}
 			if *doctor && !*wait {
 				return d.UsageError("--doctor requires --wait")
 			}
@@ -395,6 +398,9 @@ Examples:
 			}
 			if *wait && *pollInterval <= 0 {
 				return d.UsageError("--poll-interval must be greater than 0")
+			}
+			if !*wait && shared.FlagProvided(fs, "poll-interval") {
+				return d.UsageError("--poll-interval requires --wait")
 			}
 
 			client, err := d.Client()

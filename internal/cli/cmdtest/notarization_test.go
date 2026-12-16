@@ -93,6 +93,16 @@ func TestNotarizationValidationErrors(t *testing.T) {
 			wantErr: "Error: notarization submit: --timeout must be a valid positive duration (e.g. 30m, 1h)",
 		},
 		{
+			name:    "submit poll interval without wait",
+			args:    []string{"notarization", "submit", "--file", "/tmp/test.zip", "--poll-interval", "5s"},
+			wantErr: "Error: notarization submit: --timeout and --poll-interval require --wait",
+		},
+		{
+			name:    "submit timeout without wait",
+			args:    []string{"notarization", "submit", "--file", "/tmp/test.zip", "--timeout", "1h"},
+			wantErr: "Error: notarization submit: --timeout and --poll-interval require --wait",
+		},
+		{
 			name:    "list negative limit",
 			args:    []string{"notarization", "list", "--limit", "-1"},
 			wantErr: "Error: notarization list: --limit must not be negative",

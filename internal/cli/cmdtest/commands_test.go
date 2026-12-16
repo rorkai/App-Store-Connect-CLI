@@ -4160,6 +4160,16 @@ func TestXcodeCloudMutualExclusiveFlags(t *testing.T) {
 			args:    []string{"xcode-cloud", "status", "--run-id", "RUN_ID", "--wait", "--poll-interval", "0s"},
 			wantErr: "--poll-interval must be greater than 0",
 		},
+		{
+			name:    "xcode-cloud run poll-interval without wait",
+			args:    []string{"xcode-cloud", "run", "--workflow-id", "WF_ID", "--branch", "main", "--poll-interval", "5s"},
+			wantErr: "--poll-interval requires --wait",
+		},
+		{
+			name:    "xcode-cloud status poll-interval without wait",
+			args:    []string{"xcode-cloud", "status", "--run-id", "RUN_ID", "--poll-interval", "5s"},
+			wantErr: "--poll-interval requires --wait",
+		},
 	}
 
 	for _, test := range tests {
