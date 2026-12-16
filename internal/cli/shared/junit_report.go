@@ -16,6 +16,8 @@ type JUnitTestCase struct {
 	Skipped   bool          // Whether the test was skipped
 	Failure   string        // Failure type (empty if passed)
 	Message   string        // Failure message or skip reason
+	File      string        // Failure source file (optional)
+	Line      int           // Failure source line (optional)
 	SystemOut string        // Standard output
 	SystemErr string        // Standard error
 }
@@ -120,6 +122,8 @@ type testCaseXML struct {
 type failureXML struct {
 	Message string `xml:"message,attr"`
 	Type    string `xml:"type,attr"`
+	File    string `xml:"file,attr,omitempty"`
+	Line    int    `xml:"line,attr,omitempty"`
 }
 
 type skippedXML struct {
@@ -141,6 +145,8 @@ func (tc JUnitTestCase) toXML() testCaseXML {
 		xml.Failure = &failureXML{
 			Message: tc.Message,
 			Type:    tc.Failure,
+			File:    tc.File,
+			Line:    tc.Line,
 		}
 	}
 
