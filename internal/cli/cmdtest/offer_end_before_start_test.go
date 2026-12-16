@@ -53,6 +53,14 @@ func TestEndDateBeforeStartDateFailsBeforeAnyRequest(t *testing.T) {
 			wantErr: "--publish-end-date must not be before --publish-start-date",
 		},
 		{
+			name: "nominations update",
+			args: []string{
+				"nominations", "update", "--id", "NOM_ID", "--submitted=false",
+				"--publish-start-date", "2027-03-01T08:00:00Z", "--publish-end-date", "2027-01-01T08:00:00Z",
+			},
+			wantErr: "--publish-end-date must not be before --publish-start-date",
+		},
+		{
 			name: "introductory import row",
 			args: []string{
 				"subscriptions", "offers", "introductory", "import",
