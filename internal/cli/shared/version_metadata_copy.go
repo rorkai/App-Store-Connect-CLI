@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
+
+const versionMetadataCopyConcurrency = 4
 
 // VersionMetadataCopyOptions defines a metadata carry-forward operation between App Store versions.
 type VersionMetadataCopyOptions struct {
@@ -88,13 +92,23 @@ func CopyVersionMetadataFromSource(
 		return nil, err
 	}
 
-	sourceLocalizations, err := listAllAppStoreVersionLocalizations(ctx, client, sourceVersion.ID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list source localizations: %w", err)
+	var (
+		sourceLocalizations, destinationLocalizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes]
+		sourceErr, destinationErr                     error
+		lists                                         sync.WaitGroup
+	)
+	lists.Go(func() {
+		sourceLocalizations, sourceErr = listAllAppStoreVersionLocalizations(ctx, client, sourceVersion.ID)
+	})
+	lists.Go(func() {
+		destinationLocalizations, destinationErr = listAllAppStoreVersionLocalizations(ctx, client, strings.TrimSpace(opts.DestinationVersionID))
+	})
+	lists.Wait()
+	if sourceErr != nil {
+		return nil, fmt.Errorf("failed to list source localizations: %w", sourceErr)
 	}
-	destinationLocalizations, err := listAllAppStoreVersionLocalizations(ctx, client, strings.TrimSpace(opts.DestinationVersionID))
-	if err != nil {
-		return nil, fmt.Errorf("failed to list destination localizations: %w", err)
+	if destinationErr != nil {
+		return nil, fmt.Errorf("failed to list destination localizations: %w", destinationErr)
 	}
 
 	destinationByLocale := make(map[string]string, len(destinationLocalizations))
@@ -112,6 +126,12 @@ func CopyVersionMetadataFromSource(
 		SelectedFields:  append([]string(nil), opts.SelectedFields...),
 	}
 
+	type localeCopy struct {
+		locale        string
+		destinationID string
+		attributes    asc.AppStoreVersionLocalizationAttributes
+	}
+	var copies []localeCopy
 	for _, sourceLocalization := range sourceLocalizations {
 		locale := strings.TrimSpace(sourceLocalization.Attributes.Locale)
 		if locale == "" {
@@ -128,14 +148,36 @@ func CopyVersionMetadataFromSource(
 		if copiedFields == 0 {
 			continue
 		}
-
-		if !opts.DryRun {
-			if _, err := client.UpdateAppStoreVersionLocalization(ctx, destinationLocalizationID, attributes.UpdateAttributes()); err != nil {
-				return nil, fmt.Errorf("failed to copy metadata for locale %q: %w", locale, err)
-			}
-		}
+		copies = append(copies, localeCopy{locale: locale, destinationID: destinationLocalizationID, attributes: attributes})
 		summary.CopiedLocales++
 		summary.CopiedFieldUpdates += copiedFields
+	}
+
+	if !opts.DryRun {
+		copyErrs := make([]error, len(copies))
+		var failed atomic.Bool
+		limiter := make(chan struct{}, versionMetadataCopyConcurrency)
+		var writes sync.WaitGroup
+		for index, item := range copies {
+			limiter <- struct{}{}
+			if failed.Load() {
+				<-limiter
+				break
+			}
+			writes.Go(func() {
+				defer func() { <-limiter }()
+				if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
+					copyErrs[index] = fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
+					failed.Store(true)
+				}
+			})
+		}
+		writes.Wait()
+		for _, err := range copyErrs {
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	return summary, nil
