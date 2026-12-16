@@ -83,26 +83,31 @@ func storedKeychainMetadataMatches(entry config.KeychainMetadata, modifiedAt tim
 }
 
 func loadStoredKeychainMetadata() map[string]config.KeychainMetadata {
-	path, err := config.Path()
-	if err != nil {
-		return map[string]config.KeychainMetadata{}
+	stored := map[string]config.KeychainMetadata{}
+	paths := make([]string, 0, 2)
+	if defaultPath, err := config.DefaultWritePath(); err == nil && strings.TrimSpace(defaultPath) != "" {
+		paths = append(paths, defaultPath)
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		return map[string]config.KeychainMetadata{}
+	if activePath, err := config.Path(); err == nil && strings.TrimSpace(activePath) != "" && (len(paths) == 0 || activePath != paths[0]) {
+		paths = append(paths, activePath)
 	}
-	stored := make(map[string]config.KeychainMetadata, len(cfg.KeychainMetadata))
-	for _, entry := range cfg.KeychainMetadata {
-		name := strings.TrimSpace(entry.Name)
-		if name == "" {
+	for _, path := range paths {
+		cfg, err := config.LoadAt(path)
+		if err != nil {
 			continue
 		}
-		entry.Name = name
-		entry.KeyID = strings.TrimSpace(entry.KeyID)
-		entry.IssuerID = strings.TrimSpace(entry.IssuerID)
-		entry.KeyType = normalizedStoredKeyType(entry.KeyType)
-		entry.ModifiedAt = strings.TrimSpace(entry.ModifiedAt)
-		stored[name] = entry
+		for _, entry := range cfg.KeychainMetadata {
+			name := strings.TrimSpace(entry.Name)
+			if name == "" {
+				continue
+			}
+			entry.Name = name
+			entry.KeyID = strings.TrimSpace(entry.KeyID)
+			entry.IssuerID = strings.TrimSpace(entry.IssuerID)
+			entry.KeyType = normalizedStoredKeyType(entry.KeyType)
+			entry.ModifiedAt = strings.TrimSpace(entry.ModifiedAt)
+			stored[name] = entry
+		}
 	}
 	return stored
 }
@@ -112,7 +117,7 @@ func persistKeychainMetadata(cred Credential) {
 	if name == "" {
 		return
 	}
-	path, err := config.Path()
+	path, err := config.DefaultWritePath()
 	if err != nil {
 		return
 	}

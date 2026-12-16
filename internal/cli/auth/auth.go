@@ -598,7 +598,7 @@ func loginStorageMessage(bypassKeychain, local bool) (string, error) {
 	if keychainAvailable {
 		return "Storing credentials in system keychain", nil
 	}
-	path, err := config.Path()
+	path, err := config.DefaultWritePath()
 	if err != nil {
 		return "", err
 	}
@@ -979,7 +979,7 @@ Examples:
 				if *local {
 					targetConfigPath, err = config.LocalPath()
 				} else {
-					targetConfigPath, err = config.Path()
+					targetConfigPath, err = config.DefaultWritePath()
 				}
 				if err != nil {
 					return fmt.Errorf("auth export-to-config: %w", err)
