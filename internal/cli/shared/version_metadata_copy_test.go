@@ -3,10 +3,14 @@ package shared
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
@@ -67,4 +71,62 @@ func TestFindSourceAppStoreVersionResolvesVersionIDAndClassifiesNotFound(t *test
 			t.Fatalf("findSourceAppStoreVersion(%s) diagnostic = %+v (ok=%v), want invalid_input on --copy-metadata-from", mismatchID, diag, ok)
 		}
 	}
+}
+
+func TestCopyVersionMetadataFromSourceBoundsConcurrentLocaleWrites(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const locales = 10
+		var inFlight, maxInFlight, patches atomic.Int32
+		localizations := func(prefix string) string {
+			items := make([]string, locales)
+			for i := range items {
+				items[i] = fmt.Sprintf(`{"type":"appStoreVersionLocalizations","id":"%s-%d","attributes":{"locale":"l%d","description":"d%d"}}`, prefix, i, i, i)
+			}
+			return `{"data":[` + strings.Join(items, ",") + `]}`
+		}
+		respond := func(status int, body string) *http.Response {
+			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}
+		}
+		client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appStoreVersions":
+				return respond(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"ver-source","attributes":{"versionString":"1.0","platform":"IOS"}}]}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-source/appStoreVersionLocalizations":
+				return respond(http.StatusOK, localizations("src")), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/ver-new/appStoreVersionLocalizations":
+				return respond(http.StatusOK, localizations("dst")), nil
+			case req.Method == http.MethodPatch:
+				current := inFlight.Add(1)
+				defer inFlight.Add(-1)
+				for {
+					seen := maxInFlight.Load()
+					if current <= seen || maxInFlight.CompareAndSwap(seen, current) {
+						break
+					}
+				}
+				patches.Add(1)
+				time.Sleep(time.Second)
+				return respond(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"x","attributes":{}}}`), nil
+			}
+			t.Errorf("unexpected request %s %s", req.Method, req.URL)
+			return respond(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`), nil
+		})
+
+		summary, err := CopyVersionMetadataFromSource(context.Background(), client, VersionMetadataCopyOptions{
+			AppID:                "app-1",
+			Platform:             "IOS",
+			SourceVersion:        "1.0",
+			DestinationVersionID: "ver-new",
+			SelectedFields:       []string{"description"},
+		})
+		if err != nil {
+			t.Fatalf("CopyVersionMetadataFromSource() error = %v", err)
+		}
+		if summary.CopiedLocales != locales || patches.Load() != locales {
+			t.Fatalf("copied %d locales with %d PATCHes, want %d", summary.CopiedLocales, patches.Load(), locales)
+		}
+		if got := maxInFlight.Load(); got != versionMetadataCopyConcurrency {
+			t.Fatalf("max concurrent PATCHes = %d, want %d", got, versionMetadataCopyConcurrency)
+		}
+	})
 }
