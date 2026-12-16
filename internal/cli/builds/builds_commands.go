@@ -429,9 +429,10 @@ Examples:
 				if *wait || testNotesValue != "" {
 					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 					defer waitCancel()
+					resumeSelector := fmt.Sprintf("--app %q --version %q --build-number %q --platform %s", resolvedAppID, versionValue, buildNumberValue, platformValue)
 					waitError := func(err error) error {
 						if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-							err = fmt.Errorf("upload %s is committed, but build %s (%s) was not ready within %s; keep waiting with: asc builds wait --app %q --build-number %q --platform %s --timeout 30m: %w", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue, resolvedAppID, buildNumberValue, platformValue, err)
+							err = fmt.Errorf("upload %s is committed, but build %s (%s) was not ready within %s; keep waiting with: asc builds wait %s --timeout 30m: %w", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue, resumeSelector, err)
 						}
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
@@ -444,6 +445,7 @@ Examples:
 						return asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue))
 					}
 					result.BuildID = buildResp.Data.ID
+					resumeSelector = fmt.Sprintf("--build-id %q", buildResp.Data.ID)
 
 					if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)

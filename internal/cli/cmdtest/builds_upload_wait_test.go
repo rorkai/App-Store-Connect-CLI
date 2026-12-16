@@ -734,7 +734,7 @@ func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *tes
 	if !errors.Is(runErr, context.DeadlineExceeded) {
 		t.Fatalf("expected deadline error, got %v", runErr)
 	}
-	want := `upload upload-1 is committed, but build 42 (1.0.0) was not ready within 30m0s; keep waiting with: asc builds wait --app "123456789" --build-number "42" --platform IOS --timeout 30m`
+	want := `upload upload-1 is committed, but build 42 (1.0.0) was not ready within 30m0s; keep waiting with: asc builds wait --app "123456789" --version "1.0.0" --build-number "42" --platform IOS --timeout 30m`
 	if !strings.Contains(runErr.Error(), want) {
 		t.Fatalf("expected error to contain %q, got %q", want, runErr.Error())
 	}
