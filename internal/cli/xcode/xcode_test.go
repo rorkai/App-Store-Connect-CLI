@@ -2353,12 +2353,17 @@ func TestFindRecentBuildUploadIDStopsOnRepeatedNextLink(t *testing.T) {
 		http.DefaultTransport = originalTransport
 	})
 
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	requests := 0
 	http.DefaultTransport = xcodeCommandRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if err := req.Context().Err(); err != nil {
 			return nil, err
 		}
 		requests++
+		if requests > 2 {
+			cancel()
+		}
 		if req.URL.Path != "/v1/apps/app-123/buildUploads" {
 			return nil, fmt.Errorf("unexpected path: %s", req.URL.Path)
 		}
@@ -2371,8 +2376,6 @@ func TestFindRecentBuildUploadIDStopsOnRepeatedNextLink(t *testing.T) {
 	})
 
 	client := newXcodeCommandTestClient(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	_, found, err := findRecentBuildUploadID(ctx, client, "app-123", "1.2.3", "42", "IOS", time.Time{}, time.Time{})
 	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
 		t.Fatalf("findRecentBuildUploadID() error = %v, want %v", err, asc.ErrRepeatedPaginationURL)

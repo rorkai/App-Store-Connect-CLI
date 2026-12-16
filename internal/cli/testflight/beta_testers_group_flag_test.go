@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -94,9 +93,14 @@ func TestResolveBetaGroupIDs_SingleFetchResolvesAllTokens(t *testing.T) {
 }
 
 func TestResolveBetaGroupIDs_StopsOnRepeatedNextLink(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	requests := 0
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests++
+		if requests > 2 {
+			cancel()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]any{
 			"data":  []map[string]any{{"type": "betaGroups", "id": "group-beta", "attributes": map[string]any{"name": "Beta"}}},
@@ -107,8 +111,6 @@ func TestResolveBetaGroupIDs_StopsOnRepeatedNextLink(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	client := newBetaGroupResolutionClient(t, server)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 
 	_, err := resolveBetaGroupIDs(ctx, client, "123456789", "Beta")
 	if !errors.Is(err, asc.ErrRepeatedPaginationURL) {
