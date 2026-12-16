@@ -32,7 +32,7 @@ func TestSigningInventoryPageSizeReducesRequests(t *testing.T) {
 			return signingInventoryIDs(profiles), err
 		}},
 		{"profile certificates", "/v1/profiles/profile-main/certificates", "certificates", func(ctx context.Context, client *asc.Client) ([]string, error) {
-			response, err := findProfileCertificates(ctx, client, "profile-main", "IOS_DISTRIBUTION", clock)
+			response, err := findProfileCertificates(ctx, client, "profile-main", "IOS_DISTRIBUTION", clock, false)
 			if err != nil {
 				return nil, err
 			}

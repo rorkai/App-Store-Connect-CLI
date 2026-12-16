@@ -994,7 +994,7 @@ func TestRunSigningSyncBatchReusesCreatedCertificateWhenLookupLags(t *testing.T)
 			if err != nil {
 				t.Fatalf("parse issued certificate: %v", err)
 			}
-			signingFetchWriteJSON(t, w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"certificates","id":"certificate-new","attributes":{"serialNumber":"new-serial","certificateType":"IOS_DISTRIBUTION","expirationDate":"2100-01-01T00:00:00Z","certificateContent":%q}}}`, certificateContent))
+			signingFetchWriteJSON(t, w, http.StatusCreated, fmt.Sprintf(`{"data":{"type":"certificates","id":"certificate-new","attributes":{"serialNumber":"new-serial","certificateType":"IOS_DISTRIBUTION","expirationDate":%q,"certificateContent":%q}}}`, createdCertificate.NotAfter.UTC().Format(time.RFC3339), certificateContent))
 		case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
 			if createdCertificate == nil {
 				t.Fatal("profile create occurred before certificate response")
@@ -1049,6 +1049,9 @@ func TestRunSigningSyncBatchReusesCreatedCertificateWhenLookupLags(t *testing.T)
 			CreateMissingCertificate: true,
 			IdentityPassword:         []byte("identity-password"),
 			BundleIDs:                []string{"com.example.b", "com.example.a"},
+			// The new certificate expires inside the window, yet later
+			// targets must reuse it instead of issuing another.
+			MinimumCertificateValidity: 400 * 24 * time.Hour,
 		})
 	})
 	if err != nil {

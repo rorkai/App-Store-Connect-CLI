@@ -441,7 +441,7 @@ func TestSigningFetchPaginationRejectsRepeatedNextURL(t *testing.T) {
 			path:     "/v1/profiles/profile-main/certificates",
 			response: `{"data":[],"links":{"next":"https://api.appstoreconnect.apple.com/v1/profiles/profile-main/certificates?cursor=repeat"}}`,
 			fetch: func(ctx context.Context, client *asc.Client) error {
-				_, err := findProfileCertificates(ctx, client, "profile-main", "", time.Now)
+				_, err := findProfileCertificates(ctx, client, "profile-main", "", time.Now, false)
 				return err
 			},
 			wantSecond: "https://api.appstoreconnect.apple.com/v1/profiles/profile-main/certificates?cursor=repeat",
@@ -518,7 +518,7 @@ func TestSigningFetchPaginationFollowsDistinctNextURLs(t *testing.T) {
 			first:  `{"data":[{"type":"certificates","id":"cert-1","attributes":{"certificateType":"IOS_DISTRIBUTION"}}],"links":{"next":"https://api.appstoreconnect.apple.com/v1/profiles/profile-main/certificates?cursor=page-2"}}`,
 			second: `{"data":[{"type":"certificates","id":"cert-2","attributes":{"certificateType":"IOS_DISTRIBUTION"}}],"links":{}}`,
 			fetch: func(ctx context.Context, client *asc.Client) (int, error) {
-				response, err := findProfileCertificates(ctx, client, "profile-main", "", time.Now)
+				response, err := findProfileCertificates(ctx, client, "profile-main", "", time.Now, false)
 				if err != nil {
 					return 0, err
 				}
@@ -1234,6 +1234,13 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 			name:            "profile certificate expiring inside the minimum validity",
 			profiles:        `{"type":"profiles","id":"profile-old","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2026-01-06T00:00:00Z"}}`,
 			certificates:    `{"type":"certificates","id":"cert-expiring","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2026-01-06T00:00:00Z"}}`,
+			minimumValidity: 30 * 24 * time.Hour,
+			wantErr:         "certificates must stay valid for at least 30 more days",
+		},
+		{
+			name:            "profile certificate without a known expiry",
+			profiles:        `{"type":"profiles","id":"profile-old","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2026-01-06T00:00:00Z"}}`,
+			certificates:    `{"type":"certificates","id":"cert-unknown","attributes":{"certificateType":"DISTRIBUTION","activated":true,"certificateContent":"Y2VydA=="}}`,
 			minimumValidity: 30 * 24 * time.Hour,
 			wantErr:         "certificates must stay valid for at least 30 more days",
 		},
