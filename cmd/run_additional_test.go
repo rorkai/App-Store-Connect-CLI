@@ -2002,6 +2002,31 @@ func TestRun_ResourceSelectorGuidance(t *testing.T) {
 			args: []string{"localizations", "create", "--app", "123456789", "--type", "DO_NOT_PRINT"},
 			want: []string{"creates App Store version localizations", "asc apps rename --app APP_ID --locale LOCALE --name TITLE", "asc metadata push", "asc localizations update --type app-info --app APP_ID --locale LOCALE --subtitle SUBTITLE"},
 		},
+		{
+			name: "ads ad-groups find campaign",
+			args: []string{"ads", "ad-groups", "find", "--campaign", "DO_NOT_PRINT"},
+			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}`},
+		},
+		{
+			name: "ads targeting-keywords find campaign id",
+			args: []string{"ads", "targeting-keywords", "find", "--campaign-id", "DO_NOT_PRINT"},
+			want: []string{"--file", `{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}`},
+		},
+		{
+			name: "ads auth status ads profile",
+			args: []string{"ads", "auth", "status", "--ads-profile", "DO_NOT_PRINT"},
+			want: []string{"Omit --ads-profile", "every stored Apple Ads profile", "asc ads auth discover --ads-profile NAME"},
+		},
+		{
+			name: "versions list version fields",
+			args: []string{"versions", "list", "--app", "123456789", "--version-fields", "DO_NOT_PRINT"},
+			want: []string{"Omit --version-fields", `asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState"`},
+		},
+		{
+			name: "subscriptions plan availability show plan type",
+			args: []string{"subscriptions", "pricing", "plan-availability", "show", "--subscription-id", "SUB_1", "--plan-type", "DO_NOT_PRINT"},
+			want: []string{"Omit --plan-type", "every billing plan", "asc subscriptions pricing plan-availability set"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, mode := range []string{"text", "json"} {

@@ -1408,6 +1408,14 @@ func targetedUnknownFlagHint(commandName, flagName string) string {
 		return "Find a workflow with asc xcode-cloud workflows list --app APP_ID, then run asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
 	case commandName == "asc xcode-cloud workflows view" && flagName == "include":
 		return "asc xcode-cloud workflows view has no --include. Inspect the repository with asc xcode-cloud workflows repository --id WORKFLOW_ID, or list runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID."
+	case (commandName == "asc ads ad-groups find" || commandName == "asc ads targeting-keywords find") && (flagName == "campaign" || flagName == "campaign-id"):
+		return `Filter by campaign in the JSON query passed to --file: {"filters":[{"field":"campaignId","operator":"EQUALS","value":CAMPAIGN_ID}]}.`
+	case commandName == "asc ads auth status" && flagName == "ads-profile":
+		return "Omit --ads-profile: asc ads auth status lists every stored Apple Ads profile (add --validate to check each one). To check one profile's access, run asc ads auth discover --ads-profile NAME."
+	case commandName == "asc versions list" && flagName == "version-fields":
+		return `Omit --version-fields to list full versions. To request sparse version fields, use asc api GET /v1/apps/APP_ID/appStoreVersions --query "fields[appStoreVersions]=versionString,appStoreState".`
+	case commandName == "asc subscriptions pricing plan-availability show" && flagName == "plan-type":
+		return "Omit --plan-type: show prints every billing plan availability of the subscription. --plan-type selects the plan for asc subscriptions pricing plan-availability set."
 	case commandName == "asc builds list" && (flagName == "group" || flagName == "group-id"):
 		return "List builds in a beta group with asc testflight groups builds list --group-id GROUP_ID, or view beta groups for a build with asc builds groups list --build-id BUILD_ID."
 	case commandName == "asc builds groups list" && flagName == "paginate":
