@@ -131,7 +131,7 @@ func newWebRemovedAppsRestoreCommand(d *shared.Deps) *ffcli.Command {
 		Exec: func(ctx context.Context, args []string) error {
 			id, mode := strings.TrimSpace(*app), strings.ToLower(strings.TrimSpace(*access))
 			if id == "" {
-				return d.UsageError("--app is required")
+				return shared.WithJSONRecoveryHint(d.UsageError("--app is required"), "Find the removed app's ID with `asc web removed-apps list` and pass it with --app.")
 			}
 			if mode != "limited" && mode != "full" {
 				return d.UsageError("--access must be limited or full")
