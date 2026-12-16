@@ -462,6 +462,7 @@ func TestTestFlightGroupsListBuildMembershipRejectsPageControlsAndGlobal(t *test
 		{"--limit", "0"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/betaGroups?cursor=next"},
 		{"--next", ""},
+		{"--paginate=false"},
 	}
 
 	for _, extra := range tests {
