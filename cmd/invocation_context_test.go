@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -445,6 +446,83 @@ func TestAnalyzeInvocationPreservesRawTokens(t *testing.T) {
 	if got.command != root || got.shape != telemetry.InvocationShapeUnknownChild || got.unknownToken != " builds " {
 		t.Fatalf("analyzeInvocation() = %+v, want root unknown child with raw token", got)
 	}
+}
+
+func TestAnalyzeInvocationStopsFlagParsingAtTerminator(t *testing.T) {
+	root := RootCommand("1.0.0")
+
+	t.Run("leaf command stops flag parsing after terminator", func(t *testing.T) {
+		got := analyzeInvocation(root, []string{"search", "--limit=abc", "--", "--app"})
+		if got.command == nil || got.command.Name != "search" || got.shape != telemetry.InvocationShapeLeaf || got.unknownFlag || got.unknownToken != "" {
+			t.Fatalf("analyzeInvocation() = %+v, want search leaf without unknown flag", got)
+		}
+	})
+
+	t.Run("group command treats unknown token after terminator as unknown child", func(t *testing.T) {
+		got := analyzeInvocation(root, []string{"apps", "--", "--unknown"})
+		if got.command == nil || got.command.Name != "apps" || got.shape != telemetry.InvocationShapeUnknownChild || got.unknownFlag || got.unknownToken != "--unknown" {
+			t.Fatalf("analyzeInvocation() = %+v, want apps unknown child --unknown", got)
+		}
+	})
+
+	t.Run("group command descends into direct subcommand after terminator", func(t *testing.T) {
+		got := analyzeInvocation(root, []string{"apps", "--", "list", "--unknown"})
+		if got.command == nil || got.command.Name != "list" || got.shape != telemetry.InvocationShapeLeaf || !got.unknownFlag || got.unknownToken != "--unknown" || got.unknownIndex != 3 {
+			t.Fatalf("analyzeInvocation() = %+v, want apps list unknown flag --unknown at index 3", got)
+		}
+	})
+
+	t.Run("bare terminator on group command keeps bare group shape", func(t *testing.T) {
+		got := analyzeInvocation(root, []string{"apps", "--"})
+		if got.command == nil || got.command.Name != "apps" || got.shape != telemetry.InvocationShapeBareGroup || got.unknownFlag || got.unknownToken != "" {
+			t.Fatalf("analyzeInvocation() = %+v, want apps bare group", got)
+		}
+	})
+
+	t.Run("Run exits with usage for unknown token after terminator on group", func(t *testing.T) {
+		resetReportFlags(t)
+		stdout, stderr := captureCommandOutput(t, func() {
+			if code := Run([]string{"apps", "--", "--unknown"}, "1.0.0"); code != ExitUsage {
+				t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+			}
+		})
+		if stdout != "" {
+			t.Fatalf("stdout = %q, want empty", stdout)
+		}
+		if !strings.Contains(stderr, "Error: unknown command `asc apps --unknown`") {
+			t.Fatalf("stderr = %q, want unknown command error", stderr)
+		}
+	})
+
+	t.Run("Run emits invalid value telemetry instead of unknown flag after terminator", func(t *testing.T) {
+		resetReportFlags(t)
+		original := emitTelemetry
+		t.Cleanup(func() { emitTelemetry = original })
+		var calls int
+		var gotExit int
+		var gotContext telemetry.EventContext
+		emitTelemetry = func(_, _ string, _ time.Duration, exitCode int, eventContext telemetry.EventContext) {
+			calls++
+			gotExit = exitCode
+			gotContext = eventContext
+		}
+
+		_, _ = captureCommandOutput(t, func() {
+			if code := Run([]string{"search", "--limit=abc", "--", "--app"}, "1.0.0"); code != ExitUsage {
+				t.Fatalf("Run() exit code = %d, want %d", code, ExitUsage)
+			}
+		})
+
+		if calls != 1 || gotExit != ExitUsage {
+			t.Fatalf("telemetry calls = %d exit = %d, want 1 and %d", calls, gotExit, ExitUsage)
+		}
+		if gotContext.ErrorKind != telemetry.ErrorKindInvalidValue ||
+			gotContext.FailureStage != telemetry.FailureStageParse ||
+			gotContext.OutcomeKind != telemetry.OutcomeUsageError ||
+			gotContext.FailureParameter != "" {
+			t.Fatalf("telemetry context = %+v, want invalid_value parse usage error with empty parameter", gotContext)
+		}
+	})
 }
 
 func TestCommonCommandPathRecoveryDestinationsExist(t *testing.T) {
