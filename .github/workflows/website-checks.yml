@@ -36,3 +36,6 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run build
+
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache

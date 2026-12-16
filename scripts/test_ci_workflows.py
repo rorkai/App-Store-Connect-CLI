@@ -941,20 +941,26 @@ def assert_workload_cache_action(action: str) -> None:
     assert "uses: actions/cache/restore@v6" in restore_mod.group(1), "PR runs must not save Go modules cache"
     assert f"key: {mod_key}" in restore_mod.group(1)
 
-    prefix = "go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-"
-    assert action.count("key: " + prefix + "${{ github.sha }}") == 2, "save newly compiled source entries"
-    assert action.count("restore-keys: |\n          " + prefix) == 2, "restore only a compatible workload cache"
-    save = re.search(r"- name: Cache Go compilation\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
-    restore = re.search(r"- name: Restore Go compilation\n(.*?)(?=\n    - |\Z)", action, re.DOTALL)
-    assert save is not None and "if: " + main_push in save.group(1), "only main pushes may save the workload cache"
-    assert "uses: actions/cache@v6" in save.group(1)
-    assert "${{ steps.paths.outputs.module-cache }}" not in save.group(1), "workload compilation cache must not duplicate GOMODCACHE"
-    assert restore is not None, "other events must restore the workload cache"
-    windows_build_exclusion = "(runner.os != 'Windows' || inputs.workload != 'build-Windows')"
-    assert "if: " + main_push + " && " + windows_build_exclusion in save.group(1), "Windows builds must not save the oversized workload cache"
-    assert "if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && " + windows_build_exclusion in restore.group(1), "Windows builds must not restore the oversized workload cache"
+    prefix = "go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+    restore = re.search(r"- name: Restore Go compilation\n(.*?)(?=\n    (?:- |#)|\Z)", action, re.DOTALL)
+    assert restore is not None, "every event must restore the workload cache"
     assert "uses: actions/cache/restore@v6" in restore.group(1), "PR runs must not save workload caches"
+    assert "key: " + prefix + "${{ github.sha }}" in restore.group(1)
+    assert "restore-keys: |\n          " + prefix in restore.group(1), "restore only a compatible workload cache"
     assert "${{ steps.paths.outputs.module-cache }}" not in restore.group(1), "workload compilation restore must not duplicate GOMODCACHE"
+    mark = re.search(r"- name: Mark restored Go compilation entries as unused\n(.*)", action, re.DOTALL)
+    assert mark is not None and f"if: {main_push}" in mark.group(1)
+    assert "BUILD_CACHE_KEY: " + prefix + "${{ github.sha }}" in mark.group(1), "save under the key that restore looks up"
+
+
+def assert_workload_cache_save_action(action: str) -> None:
+    main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    drop, save = action.split("\n    - name: ")[1:]
+    for step in (drop, save):
+        assert f"if: {main_push}\n" in step, "only main pushes may save the workload cache"
+    assert "! -newermt" in drop and "rm -rf" in drop, "saving unused entries grows the cache on every push"
+    assert "uses: actions/cache/save@v6" in save
+    assert "path: ${{ env.GO_WORKLOAD_CACHE }}\n" in save and "key: ${{ env.GO_WORKLOAD_CACHE_KEY }}" in save
 
 
 def assert_ci_workload_caches() -> None:
@@ -962,7 +968,15 @@ def assert_ci_workload_caches() -> None:
     assert action_path.is_file(), "missing workload-scoped Go cache action"
     action = action_path.read_text()
     assert_workload_cache_action(action)
+    assert_workload_cache_save_action((ROOT / ".github/actions/save-go-cache/action.yml").read_text())
     assert_go_toolchain_workflows([(action_path, action)])
+    assert "save-go-cache" not in PR_WORKFLOW.read_text(), "PR runs must not save workload caches"
+    for path in (MAIN_WORKFLOW, WEBSITE_WORKFLOW, ROOT / ".github/workflows/codeql.yml"):
+        for job in re.split(r"(?m)^(?=  [a-z][a-z-]*:\n)", path.read_text()):
+            if "uses: ./.github/actions/setup-go-cache" in job:
+                assert job.rstrip().endswith("uses: ./.github/actions/save-go-cache"), (
+                    f"{path}: {job.split(':', 1)[0].strip()} must save its compiled cache as its last step"
+                )
     for token in ("runner.os", "runner.arch", "steps.go.outputs.go-version", "inputs.workload", "'go.sum'", "github.sha"):
         try:
             assert_workload_cache_action(action.replace(token, "removed"))

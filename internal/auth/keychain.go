@@ -510,6 +510,9 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 				if cfg, configErr := getCredentialsFromConfig(selected); configErr == nil {
 					return cfg, "config", nil
 				}
+				if cfg, ok := credentialsFromRecordedKeyFile(selected); ok {
+					return cfg, "config", nil
+				}
 			}
 			if isKeychainInteractionNotAllowedError(err) {
 				// The config file has no copy of this key, so bypassing the
@@ -824,6 +827,7 @@ func selectCredential(profile string, credentials []Credential) (Credential, boo
 }
 
 func maybeBackfillCredentialMetadata(cred Credential) {
+	recordKeychainKeyFile(cred)
 	if !cred.MetadataNeedsBackfill {
 		return
 	}

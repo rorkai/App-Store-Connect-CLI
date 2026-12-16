@@ -714,7 +714,10 @@ Examples:
 			requestCtx, cancel = migrateRequestContext(ctx, d)
 			appInfos, err := client.GetAppInfos(requestCtx, resolvedAppID)
 			cancel()
-			if err == nil && len(appInfos.Data) > 0 {
+			if err != nil {
+				return fmt.Errorf("migrate export: failed to fetch app info: %w", err)
+			}
+			if len(appInfos.Data) > 0 {
 				appInfoID := shared.SelectBestAppInfoID(appInfos)
 				if strings.TrimSpace(appInfoID) == "" {
 					return fmt.Errorf("migrate export: failed to select app info for app")

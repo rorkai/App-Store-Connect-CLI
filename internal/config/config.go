@@ -179,6 +179,11 @@ type KeychainMetadata struct {
 	IssuerID   string `json:"issuer_id"`
 	KeyType    string `json:"key_type,omitempty"`
 	ModifiedAt string `json:"modified_at,omitempty"`
+	// PrivateKeyPath names the key file the stored key was read from, and
+	// PublicKeySHA256 the SHA-256 of that key's public key, so a run that
+	// cannot read the keychain can use the file while it still holds the key.
+	PrivateKeyPath  string `json:"private_key_path,omitempty"`
+	PublicKeySHA256 string `json:"public_key_sha256,omitempty"`
 }
 
 // AdsKeychainMetadata stores non-secret metadata for keychain-backed Apple Ads credentials.

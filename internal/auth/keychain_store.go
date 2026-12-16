@@ -136,6 +136,14 @@ func storeCredentialPayload(name string, payload credentialPayload, storeConfig 
 			// Log but don't fail - keychain is the authoritative storage
 			_ = err
 		}
+		recordKeychainKeyFile(Credential{
+			Name:           name,
+			KeyID:          payload.KeyID,
+			IssuerID:       payload.IssuerID,
+			PrivateKeyPath: payload.PrivateKeyPath,
+			PrivateKeyPEM:  payload.PrivateKeyPEM,
+			KeyType:        payload.KeyType,
+		})
 		return saveDefaultName(name)
 	} else if !isKeyringUnavailable(err) {
 		return err
