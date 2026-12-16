@@ -416,6 +416,12 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
 	},
+	"asc asset-library images upload": {
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another image in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library images list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
+	},
+	"asc asset-library videos upload": {
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another video in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library videos list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
+	},
 	"asc iap versions create": {
 		"STATE_ERROR.ALREADY_EXISTS": "An in-app purchase has one version in progress at a time. Inspect the version Apple names with `asc iap versions view --version-id VERSION_ID` and change that version instead of creating another.",
 	},
