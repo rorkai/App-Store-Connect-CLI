@@ -102,14 +102,17 @@ jobs:
 
       - name: Cache Go tools
         id: go-tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-${{ runner.arch }}-go-tools-${{ steps.go-tool-versions.outputs.key }}
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: make tools
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          GOCACHE="$tmp" make tools
 
       - name: Check formatting
         run: |
@@ -163,17 +166,20 @@ jobs:
 
       - name: Cache Go tools
         id: go-tools-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-${{ runner.arch }}-go-tools-${{ steps.go-tool-versions.outputs.key }}
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: make tools
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          GOCACHE="$tmp" make tools
 
       - name: Cache lint analysis
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.golangci-cache
           key: golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.yml') }}-${{ github.sha }}

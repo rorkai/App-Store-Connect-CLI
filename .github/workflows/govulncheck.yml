@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'push' && github.ref || github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   govulncheck:
@@ -35,13 +35,51 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v7
+      - id: go
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           go-download-base-url: https://dl.google.com/go
-          cache: true
+          cache: false
+
+      - name: Locate Go module cache
+        id: paths
+        run: printf 'module-cache=%s\n' "$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go modules
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.paths.outputs.module-cache }}
+          key: gomod-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
+      - name: Resolve govulncheck version
+        id: govulncheck-version
+        run: |
+          version="$(sed -n -E 's/^GOVULNCHECK_VERSION \?= (v[0-9][^ ]*)$/\1/p' Makefile)"
+          case "$version" in
+            v*) ;;
+            *) echo "unable to read GOVULNCHECK_VERSION from Makefile" >&2; exit 1 ;;
+          esac
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache govulncheck binary
+        id: govulncheck-cache-main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/govulncheck
+          key: ${{ runner.os }}-${{ runner.arch }}-govulncheck-${{ steps.go.outputs.go-version }}-${{ steps.govulncheck-version.outputs.version }}
+
+      - name: Restore govulncheck binary
+        id: govulncheck-cache-restore
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/go/bin/govulncheck
+          key: ${{ runner.os }}-${{ runner.arch }}-govulncheck-${{ steps.go.outputs.go-version }}-${{ steps.govulncheck-version.outputs.version }}
 
       - name: Install govulncheck
+        if: steps.govulncheck-cache-main.outputs.cache-hit != 'true' && steps.govulncheck-cache-restore.outputs.cache-hit != 'true'
         run: make install-govulncheck
 
       - name: Scan Go dependencies and reachable code paths

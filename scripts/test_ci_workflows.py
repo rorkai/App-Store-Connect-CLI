@@ -221,6 +221,8 @@ def assert_govulncheck_version_source() -> None:
     assert "run: make install-govulncheck" in workflow
     assert "golang.org/x/vuln/cmd/govulncheck@" not in workflow
     assert "govulncheck@latest" not in makefile
+    assert "cache: true" not in workflow, "govulncheck must not save setup-go caches on PRs"
+    assert "uses: actions/cache/restore@v6" in workflow, "govulncheck must restore caches on PRs"
 
 
 def job_block(workflow: str, job: str) -> str:
@@ -898,7 +900,7 @@ def assert_test_result_cache_disabled() -> None:
 
 
 def assert_go_tool_cache_identity() -> None:
-    for path in (PR_WORKFLOW, MAIN_WORKFLOW):
+    for path, expected_uses in ((PR_WORKFLOW, "uses: actions/cache/restore@v6"), (MAIN_WORKFLOW, "uses: actions/cache@v6")):
         workflow = path.read_text()
         keys = [line for line in workflow.splitlines() if "key:" in line and "go-tools" in line]
         assert keys, f"{path}: missing tool cache"
@@ -907,22 +909,79 @@ def assert_go_tool_cache_identity() -> None:
             assert "steps.go-tool-versions.outputs.key" in key, f"{path}: tool cache must key on tool and Go versions"
             assert "hashFiles('Makefile'" not in key, f"{path}: unrelated Makefile edits must not rebuild tools"
         assert "GOFUMPT|GOLANGCI_LINT" in workflow and "go env GOVERSION" in workflow
+        for job_name in ("quality-checks", "lint"):
+            job = job_block(workflow, job_name)
+            cache = re.search(r"- name: Cache Go tools\n(.*?)(?=\n      - )", job, re.DOTALL)
+            assert cache is not None and expected_uses in cache.group(1), (
+                f"{path}: {job_name} tool cache must use {expected_uses}"
+            )
+            install = re.search(r"- name: Install tooling\n(.*?)(?=\n      - )", job, re.DOTALL)
+            assert install is not None and 'GOCACHE="$tmp" make tools' in install.group(1), (
+                f"{path}: {job_name} must isolate tool compilation from GOCACHE"
+            )
 
 
 def assert_lint_analysis_cache() -> None:
     prefix = "golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.yml') }}-"
-    for path in (PR_WORKFLOW, MAIN_WORKFLOW):
+    for path, expected_uses in ((PR_WORKFLOW, "uses: actions/cache/restore@v6"), (MAIN_WORKFLOW, "uses: actions/cache@v6")):
         quality = job_block(path.read_text(), "lint")
         cache = re.search(r"- name: Cache lint analysis\n(.*?)(?=\n      - )", quality, re.DOTALL)
         assert cache is not None, f"{path}: persist the actual lint analysis cache"
         block = cache.group(1)
-        assert "uses: actions/cache@v6" in block
+        assert expected_uses in block, f"{path}: lint analysis cache must use {expected_uses}"
         assert "path: ${{ github.workspace }}/.golangci-cache" in block
         assert "key: " + prefix + "${{ github.sha }}" in block
         assert "restore-keys: |\n            " + prefix in block
-        lint = re.search(r"- name: Run lint\n(.*?)(?=\n          - name:|\Z)", quality, re.DOTALL)
+        lint = re.search(r"- name: Run lint\n(.*?)(?=\n      - name:|\Z)", quality, re.DOTALL)
         assert lint is not None and "make lint" in lint.group(1)
         assert "cache-hit" not in lint.group(1), f"{path}: restored analysis must not skip lint"
+
+
+def assert_go_cache_purge_contract() -> None:
+    sha_a = "a" * 40
+    sha_b = "b" * 40
+    sample_caches = [
+        {"id": 1, "key": f"go-v1-Linux-X64-1.27.5-lint-hash-{sha_a}", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 2, "key": f"go-v2-Linux-X64-1.27.5-lint-hash-{sha_a}", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 3, "key": f"go-v2-Linux-X64-1.27.5-lint-hash-{sha_b}", "created_at": "2026-01-02T00:00:00Z"},
+        {"id": 4, "key": f"golangci-Linux-X64-hash-{sha_a}", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 5, "key": f"golangci-Linux-X64-hash-{sha_b}", "created_at": "2026-01-02T00:00:00Z"},
+        {"id": 6, "key": f"go-v2-Linux-X64-1.27.5-codeql-hash-{sha_a}", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 7, "key": f"go-v2-Linux-X64-1.27.5-codeql-hash-{sha_b}", "created_at": "2026-01-02T00:00:00Z"},
+        {"id": 8, "key": "gomod-v1-Linux-hash", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 9, "key": "Linux-X64-go-tools-go1.27.5-v0.12.0-v2.14.0", "created_at": "2026-01-01T00:00:00Z"},
+        {"id": 10, "key": "nix-Linux-hash", "created_at": "2026-01-01T00:00:00Z"},
+    ]
+    for path, expected_ids in (
+        (MAIN_WORKFLOW, (1, 2, 4)),
+        (ROOT / ".github/workflows/codeql.yml", (6,)),
+    ):
+        workflow = path.read_text()
+        purge = job_block(workflow, "purge-go-caches")
+        assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in purge
+        assert "actions: write" in purge
+        assert "go build" not in purge and "go test" not in purge
+        non_purge = workflow.replace(purge, "")
+        assert "actions: write" not in non_purge, f"{path}: only purge-go-caches may request actions: write"
+        script = textwrap.dedent(purge.split("run: |\n", 1)[1])
+        for is_latest in (True, False):
+            with tempfile.TemporaryDirectory(prefix="asc-go-cache-purge-") as directory:
+                root = Path(directory)
+                (root / "caches.json").write_text(json.dumps([{"actions_caches": sample_caches}]))
+                gh = root / "gh"
+                gh.write_text('#!/bin/sh\ncase "$*" in *git/ref/heads/main*) echo main-tip ;; *GET*) cat caches.json ;; *) printf "%s\\n" "$*" >> deletions ;; esac\n')
+                gh.chmod(0o755)
+                env = dict(
+                    os.environ,
+                    PATH=directory + os.pathsep + os.environ["PATH"],
+                    GITHUB_REPOSITORY="owner/repo",
+                    GITHUB_SHA="main-tip" if is_latest else "old-tip",
+                )
+                subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root, env=env, check=True)
+                deletions = root / "deletions"
+                actual = deletions.read_text() if deletions.exists() else ""
+                expected = "".join(f"api --method DELETE repos/owner/repo/actions/caches/{cid}\n" for cid in expected_ids) if is_latest else ""
+                assert actual == expected, f"{path} (is_latest={is_latest}): got:\n{actual}\nwant:\n{expected}"
 
 
 def assert_workload_cache_action(action: str) -> None:
@@ -1079,6 +1138,7 @@ updates:
     assert_selected_xcode_smoke_is_opt_in()
     assert_security_target_contract()
     assert_nix_cache_contract()
+    assert_go_cache_purge_contract()
 
     print("CI workflow contracts passed")
 

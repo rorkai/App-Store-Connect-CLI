@@ -7,9 +7,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: main-branch-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       website_affected: ${{ steps.scope.outputs.website_affected }}
@@ -22,19 +29,32 @@ jobs:
       - name: Detect change scope
         id: scope
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
           before="${{ github.event.before }}"
           after="${{ github.sha }}"
-          if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ]; then
-            git fetch --no-tags --depth=1 origin "$before"
-            files="$(git diff --name-only --no-renames "$before" "$after")"
+          last_success="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/main-branch.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
+          base="$before"
+          if [ -n "$last_success" ] && [ "$last_success" != "$after" ]; then
+            base="$last_success"
+          fi
+
+          force_full=false
+          files=""
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ]; then
+            if git fetch --no-tags --depth=1 --filter=blob:none origin "$base" 2>/dev/null && \
+               files="$(git diff --name-only --no-renames "$base" "$after" 2>/dev/null)"; then
+              :
+            else
+              force_full=true
+            fi
           else
             files="$(git diff-tree --no-commit-id --name-only --no-renames -r "$after")"
           fi
 
-          force_full=false
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/*|scripts/ci_change_scope.py|scripts/test_ci_change_scope.py|scripts/test_ci_workflows.py)
@@ -111,7 +131,10 @@ jobs:
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: make tools
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          GOCACHE="$tmp" make tools
 
       - name: Check formatting
         run: |
@@ -175,7 +198,10 @@ jobs:
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: make tools
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          GOCACHE="$tmp" make tools
 
       - name: Cache lint analysis
         uses: actions/cache@v6
@@ -493,3 +519,40 @@ jobs:
             echo "selected build result: $result"
             exit 1
           fi
+
+  purge-go-caches:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, wall-only-check, website-checks, format-and-lint, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Purge superseded Go and lint caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [ "$main_tip" = "$GITHUB_SHA" ] || exit 0
+          caches=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches" \
+            -f ref=refs/heads/main -f per_page=100)
+          ids=$(jq -r '
+            [.[].actions_caches[]] as $all |
+            (
+              [$all[] | select(.key | startswith("go-v1-")) | .id],
+              (
+                [$all[] | select(
+                  ((.key | test("^go-v2-.+-[0-9a-f]{40}$")) and ((.key | contains("-codeql-")) | not)) or
+                  (.key | test("^golangci-.+-[0-9a-f]{40}$"))
+                ) | . + {prefix: (.key | sub("[0-9a-f]{40}$"; ""))}]
+                | group_by(.prefix)[]
+                | (max_by(.created_at)) as $latest
+                | .[] | select(.id != $latest.id and .created_at <= $latest.created_at) | .id
+              )
+            ) | if type == "array" then .[] else . end
+          ' <<< "$caches")
+          while IFS= read -r id; do
+            [ -z "$id" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+          done <<< "$ids"

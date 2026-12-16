@@ -26,8 +26,8 @@ permissions:
   security-events: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'push' && github.ref || github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   analyze:
@@ -79,3 +79,32 @@ jobs:
       - name: Save Go cache
         if: ${{ matrix.language == 'go' }}
         uses: ./.github/actions/save-go-cache
+
+  purge-go-caches:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Purge superseded CodeQL Go caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [ "$main_tip" = "$GITHUB_SHA" ] || exit 0
+          caches=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches" \
+            -f ref=refs/heads/main -f per_page=100)
+          ids=$(jq -r '
+            [.[].actions_caches[] | select(.key | test("^go-v2-.+-codeql-.+-[0-9a-f]{40}$"))
+              | . + {prefix: (.key | sub("[0-9a-f]{40}$"; ""))}]
+            | group_by(.prefix)[]
+            | (max_by(.created_at)) as $latest
+            | .[] | select(.id != $latest.id and .created_at <= $latest.created_at) | .id
+          ' <<< "$caches")
+          while IFS= read -r id; do
+            [ -z "$id" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+          done <<< "$ids"
