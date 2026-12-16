@@ -514,7 +514,7 @@ func TestLocalizationsUpdateAppInfoFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	reg.Install()
 	reg.Register(asctest.GET("/v1/apps/100000001/appInfos"),
 		asctest.JSON(http.StatusOK, `{"data":[
-				{"type":"appInfos","id":"appinfo-live","attributes":{"state":"READY_FOR_SALE"}},
+				{"type":"appInfos","id":"appinfo-review","attributes":{"state":"WAITING_FOR_REVIEW"}},
 				{"type":"appInfos","id":"appinfo-rejected","attributes":{"state":"REJECTED"}}
 			]}`))
 
@@ -538,7 +538,7 @@ func TestLocalizationsUpdateAppInfoFailsWhenAppInfoIsAmbiguous(t *testing.T) {
 	for _, want := range []string{
 		`2 app infos match app "100000001"; pass --app-info with one of:`,
 		`asc apps info list --app "100000001"`,
-		"READY_FOR_SALE",
+		"WAITING_FOR_REVIEW",
 		"REJECTED",
 	} {
 		if !strings.Contains(runErr.Error(), want) {

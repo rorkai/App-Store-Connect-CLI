@@ -25,9 +25,16 @@ func TestAgeRatingViewResolvesAppInfoWhileNewVersionIsPrepared(t *testing.T) {
 			wantStderr: "auto-selected info-edit (PREPARE_FOR_SUBMISSION)",
 		},
 		{
-			name:         "names --app-info-id when no editable app info exists",
-			appInfos:     `{"data":[{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-review","attributes":{"state":"WAITING_FOR_REVIEW"}}],"links":{}}`,
-			wantErrParts: []string{"pass --app-info-id with one of:", "info-live", "info-review"},
+			name:       "selects the next version's app info while it waits for review",
+			appInfos:   `{"data":[{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-review","attributes":{"state":"WAITING_FOR_REVIEW"}}],"links":{}}`,
+			appInfoID:  "info-review",
+			wantStdout: `"id":"decl-info-review"`,
+			wantStderr: "auto-selected info-review (WAITING_FOR_REVIEW)",
+		},
+		{
+			name:         "names --app-info-id when no single next-version app info exists",
+			appInfos:     `{"data":[{"type":"appInfos","id":"info-ios","attributes":{"state":"WAITING_FOR_REVIEW"}},{"type":"appInfos","id":"info-mac","attributes":{"state":"IN_REVIEW"}}],"links":{}}`,
+			wantErrParts: []string{"pass --app-info-id with one of:", "info-ios", "info-mac"},
 		},
 		{
 			name:       "ignores historical app infos",

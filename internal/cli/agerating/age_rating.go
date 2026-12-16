@@ -518,9 +518,9 @@ func conflictingAppInfoVersionError(d *shared.Deps) error {
 	)
 }
 
-// While a new version is being prepared, an app has a live and an editable app
-// info; like Deps.ResolveAppInfoIDWithFlag, select the editable one. Unlike it,
-// read every page.
+// While a new version is in flight, an app has a live app info and one for the
+// next version; like Deps.ResolveAppInfoIDWithFlag, select the next version's.
+// Unlike it, read every page.
 func resolveAppInfoIDForApp(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, error) {
 	candidates, err := client.ListAppInfoCandidatesForApp(ctx, appID)
 	if err != nil {
@@ -538,9 +538,9 @@ func resolveAppInfoIDForApp(ctx context.Context, d *shared.Deps, client *asc.Cli
 	if len(current) == 1 && current[0].ID != "" {
 		return current[0].ID, nil
 	}
-	if editableID, ok := asc.AutoResolveAppInfoIDByVersionState(current, "PREPARE_FOR_SUBMISSION"); ok {
-		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (PREPARE_FOR_SUBMISSION).\n", appID, editableID)
-		return editableID, nil
+	if selected, ok := shared.AutoSelectAppInfo(current); ok {
+		fmt.Fprintf(d.IO.ErrOut, "Multiple app infos found for app %s, auto-selected %s (%s).\n", appID, selected.ID, selected.State)
+		return selected.ID, nil
 	}
 	return "", shared.WithDiagnostic(
 		shared.WithJSONRecoveryHint(

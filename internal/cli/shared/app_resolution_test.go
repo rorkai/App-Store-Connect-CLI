@@ -345,29 +345,44 @@ func TestResolveAppInfoIDRejectsEmptySample(t *testing.T) {
 	}
 }
 
-func TestResolveAppInfoID_AutoSelectsEditableFromMultiple(t *testing.T) {
-	client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
-		return appResolutionJSONResponse(`{"data":[
-			{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_SALE"}},
-			{"type":"appInfos","id":"info-editable","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}
-		]}`)
-	})
+func TestResolveAppInfoID_AutoSelectsNextVersionAppInfo(t *testing.T) {
+	tests := []struct {
+		name  string
+		body  string
+		want  string
+		state string
+	}{
+		{
+			name:  "prepare for submission",
+			body:  `{"data":[{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_SALE"}},{"type":"appInfos","id":"info-next","attributes":{"state":"PREPARE_FOR_SUBMISSION"}}]}`,
+			state: "PREPARE_FOR_SUBMISSION",
+		},
+		{
+			name:  "next version in review",
+			body:  `{"data":[{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-next","attributes":{"state":"IN_REVIEW"}}]}`,
+			state: "IN_REVIEW",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newAppResolutionTestClient(t, func(req *http.Request) (*http.Response, error) {
+				return appResolutionJSONResponse(tc.body)
+			})
 
-	var (
-		id  string
-		err error
-	)
-	stderr := captureAppResolutionStderr(t, func() {
-		id, err = DefaultDeps().ResolveAppInfoID(context.Background(), client, "123456789", "")
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if id != "info-editable" {
-		t.Fatalf("expected info-editable, got %q", id)
-	}
-	if !strings.Contains(stderr, "auto-selected info-editable (PREPARE_FOR_SUBMISSION)") {
-		t.Fatalf("expected PREPARE_FOR_SUBMISSION selection message, got %q", stderr)
+			var (
+				id  string
+				err error
+			)
+			stderr := captureAppResolutionStderr(t, func() {
+				id, err = DefaultDeps().ResolveAppInfoID(context.Background(), client, "123456789", "")
+			})
+			if err != nil || id != "info-next" {
+				t.Fatalf("ResolveAppInfoID() = %q, %v; want info-next", id, err)
+			}
+			if want := "auto-selected info-next (" + tc.state + ")"; !strings.Contains(stderr, want) {
+				t.Fatalf("stderr %q missing %q", stderr, want)
+			}
+		})
 	}
 }
 
@@ -391,14 +406,6 @@ func TestResolveAppInfoID_ReturnsErrorWhenMultipleRemainAmbiguous(t *testing.T) 
 		responseBody   string
 		wantSubstrings []string
 	}{
-		{
-			name: "non-live without prepare for submission",
-			responseBody: `{"data":[
-				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_SALE"}},
-				{"type":"appInfos","id":"info-review","attributes":{"state":"IN_REVIEW"}}
-			]}`,
-			wantSubstrings: []string{`2 app infos match app "123456789"; pass --app-info with one of:`, "READY_FOR_SALE", "IN_REVIEW"},
-		},
 		{
 			name: "all live candidates",
 			responseBody: `{"data":[
