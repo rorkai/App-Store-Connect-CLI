@@ -3,10 +3,12 @@ package cmdtest
 import (
 	"errors"
 	"flag"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -105,5 +107,28 @@ func TestNominationsValidationErrors(t *testing.T) {
 				t.Fatalf("expected error %q, got %q", test.wantErr, stderr)
 			}
 		})
+	}
+}
+
+// TestNominationsListResolvesAppSelectors checks that --app accepts a bundle ID
+// like the other --app flags: it is looked up and the numeric app ID, not the
+// bundle ID, goes into filter[relatedApps].
+func TestNominationsListResolvesAppSelectors(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_APP_ID", "")
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/apps", "filter[bundleId]=com.example.app", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"apps","id":"123456789","attributes":{"name":"Example","bundleId":"com.example.app"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/apps"}}`))
+	reg.Register(asctest.GET("/v1/nominations", "filter[state]=DRAFT", "filter[relatedApps]=123456789,987654321"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"nominations","id":"nom-1","attributes":{"name":"Launch","type":"APP_LAUNCH","state":"DRAFT"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/nominations"}}`))
+
+	stdout, stderr := captureOutput(t, func() {
+		if code := cmd.Run([]string{"nominations", "list", "--status", "DRAFT", "--app", "com.example.app,987654321", "--output", "json"}, "1.2.3"); code != cmd.ExitSuccess {
+			t.Fatalf("exit code = %d, want %d", code, cmd.ExitSuccess)
+		}
+	})
+	if !strings.Contains(stdout, `"id":"nom-1"`) || stderr != "" {
+		t.Fatalf("stdout = %q, stderr = %q", stdout, stderr)
 	}
 }
