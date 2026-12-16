@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -357,6 +358,10 @@ func transportClient(t *testing.T, rt http.RoundTripper) func() (*asc.Client, er
 }
 
 func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshTimeouts(t *testing.T) {
+	synctest.Test(t, testPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshTimeouts)
+}
+
+func testPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshTimeouts(t *testing.T) {
 	var (
 		mu              sync.Mutex
 		patchCounts     = make(map[string]int)

@@ -1101,6 +1101,10 @@ func TestUploadVersionLocalizationsWithWarnings_RequiresWhatsNewWhenConfigured(t
 }
 
 func TestUploadVersionLocalizations_BoundedConcurrencyAndDeterministicOrder(t *testing.T) {
+	synctest.Test(t, testUploadVersionLocalizations_BoundedConcurrencyAndDeterministicOrder)
+}
+
+func testUploadVersionLocalizations_BoundedConcurrencyAndDeterministicOrder(t *testing.T) {
 	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
 	existing := make([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], 0, len(locales))
 	valuesByLocale := make(map[string]map[string]string, len(locales))
