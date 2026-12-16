@@ -29,7 +29,10 @@ func newBundleIDsCapabilitiesReconcileCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Reconcile bundle ID capabilities from an entitlements file.",
 		LongHelp: `Reconcile bundle ID capabilities from an entitlements file.
 
-plan shows add, update, keep, and unmanaged actions. apply requires --confirm.
+plan shows add, update, keep, unmanaged, and ignored actions. apply requires
+--confirm. ignored marks entitlement keys that no bundle ID capability
+controls, such as signing, keychain, App Sandbox and Hardened Runtime keys, and
+unknown keys skipped with --ignore-unknown; apply leaves them unchanged.
 Identifier linkage is reported separately as unverified because the public API
 cannot read group, merchant or container assignments. Apply changes capability
 states only; it does not assign identifiers. Use the explicit Developer Portal
