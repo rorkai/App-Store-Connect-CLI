@@ -104,6 +104,9 @@ func (c *Client) UploadGameCenterChallengeImage(ctx context.Context, localizatio
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
 	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
+	}
 
 	result := &GameCenterChallengeImageUploadResult{
 		ID:             committed.Data.ID,

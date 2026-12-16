@@ -82,6 +82,9 @@ func (c *Client) UploadGameCenterAchievementImageV2(ctx context.Context, localiz
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
 	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
+	}
 
 	result := &GameCenterAchievementImageUploadResult{
 		ID:             committed.Data.ID,
@@ -171,6 +174,9 @@ func (c *Client) UploadGameCenterLeaderboardImageV2(ctx context.Context, localiz
 	committed, err := c.UpdateGameCenterLeaderboardImageV2(ctx, imageID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
+	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
 	}
 
 	result := &GameCenterLeaderboardImageUploadResult{
@@ -319,6 +325,9 @@ func (c *Client) UploadGameCenterLeaderboardSetImageV2(ctx context.Context, loca
 	committed, err := c.UpdateGameCenterLeaderboardSetImageV2(ctx, imageID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
+	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
 	}
 
 	result := &GameCenterLeaderboardSetImageUploadResult{

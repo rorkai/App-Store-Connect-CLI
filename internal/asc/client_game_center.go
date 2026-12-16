@@ -108,6 +108,9 @@ func (c *Client) UploadGameCenterLeaderboardImage(ctx context.Context, localizat
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit image upload: %w", err)
 	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
+	}
 
 	state := ""
 	if committed.Data.Attributes.AssetDeliveryState != nil {
@@ -161,6 +164,9 @@ func (c *Client) UploadGameCenterAchievementImage(ctx context.Context, localizat
 	committed, err := c.UpdateGameCenterAchievementImage(ctx, imageID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit image upload: %w", err)
+	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
 	}
 
 	state := ""
@@ -216,6 +222,9 @@ func (c *Client) UploadGameCenterLeaderboardSetImage(ctx context.Context, locali
 	committed, err := c.UpdateGameCenterLeaderboardSetImage(ctx, imageID, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
+	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
 	}
 
 	result := &GameCenterLeaderboardSetImageUploadResult{
@@ -318,4 +327,32 @@ func (c *Client) CreateGameCenterLeaderboardV2(ctx context.Context, gcDetailID s
 	}
 
 	return sendJSON[GameCenterLeaderboardResponse](ctx, c, writeRequest{Method: http.MethodPost, Path: "/v2/gameCenterLeaderboards", Payload: payload})
+}
+
+// gameCenterImageDeliveryError reports an image that App Store Connect could
+// not process after the upload was committed.
+func gameCenterImageDeliveryError(imageID string, state *AssetDeliveryState) error {
+	if state == nil || !strings.EqualFold(strings.TrimSpace(state.State), "FAILED") {
+		return nil
+	}
+	details := make([]string, 0, len(state.Errors))
+	for _, item := range state.Errors {
+		text := strings.TrimSpace(item.Description)
+		if text == "" {
+			text = strings.TrimSpace(item.Message)
+		}
+		switch {
+		case item.Code != "" && text != "":
+			details = append(details, item.Code+": "+text)
+		case item.Code != "":
+			details = append(details, item.Code)
+		case text != "":
+			details = append(details, text)
+		}
+	}
+	reason := "unknown error"
+	if len(details) > 0 {
+		reason = strings.Join(details, "; ")
+	}
+	return fmt.Errorf("image %s delivery failed: %s; delete it, then upload a corrected file", imageID, reason)
 }
