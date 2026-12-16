@@ -174,7 +174,8 @@ func readSessionFromFileWithKeychainFallbackOrigin(key string, fallbackKeychain 
 
 	sess, ok, keychainErr := readSessionFromKeychain(key)
 	if keychainErr != nil {
-		if err != nil || isKeyringUnavailable(keychainErr) {
+		// A malformed store holds no resumable session, like a malformed file entry.
+		if err != nil || isKeyringUnavailable(keychainErr) || errors.Is(keychainErr, errMalformedSessionStore) {
 			return persistedSession{}, sessionEntryOriginNone, false, err
 		}
 		// Sessions are saved in the keychain by default, so an unreadable
