@@ -881,6 +881,15 @@ type iapPriceResourceMetadata struct {
 	EndDate      string
 }
 
+// iapPricePointKey returns the tier code inside an Apple-encoded price or price
+// point ID, so the two compare equal; other IDs compare as given.
+func iapPricePointKey(id string) string {
+	if meta, ok := decodeIAPPriceResourceMetadata(id); ok && meta.PricePointID != "" {
+		return meta.PricePointID
+	}
+	return strings.TrimSpace(id)
+}
+
 func decodeIAPPriceResourceMetadata(resourceID string) (iapPriceResourceMetadata, bool) {
 	resourceID = strings.TrimSpace(resourceID)
 	if resourceID == "" {

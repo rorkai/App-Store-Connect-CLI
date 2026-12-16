@@ -3,6 +3,7 @@ package cmdtest
 import (
 	"context"
 	"crypto/md5"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -1763,6 +1764,7 @@ type iapSetupCatalogFake struct {
 	priceScheduleID    string
 	priceBaseTerritory string
 	pricePointID       string
+	priceID            string
 
 	screenshotID       string
 	screenshotName     string
@@ -1789,8 +1791,8 @@ func (f *iapSetupCatalogFake) RoundTrip(req *http.Request) (*http.Response, erro
 		if f.priceScheduleID == "" {
 			return jsonHTTPResponse(http.StatusNotFound, iapSetupNotFoundBody), nil
 		}
-		return jsonHTTPResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"inAppPurchasePriceSchedules","id":%q,"relationships":{"baseTerritory":{"data":{"type":"territories","id":%q}}}},"included":[{"type":"inAppPurchasePrices","id":"price-1","attributes":{"startDate":null,"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":%q}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":%q}}}}]}`,
-			f.priceScheduleID, f.priceBaseTerritory, f.priceBaseTerritory, f.pricePointID)), nil
+		return jsonHTTPResponse(http.StatusOK, fmt.Sprintf(`{"data":{"type":"inAppPurchasePriceSchedules","id":%q,"relationships":{"baseTerritory":{"data":{"type":"territories","id":%q}}}},"included":[{"type":"inAppPurchasePrices","id":%q,"attributes":{"startDate":null,"manual":true},"relationships":{"territory":{"data":{"type":"territories","id":%q}},"inAppPurchasePricePoint":{"data":{"type":"inAppPurchasePricePoints","id":%q}}}}]}`,
+			f.priceScheduleID, f.priceBaseTerritory, f.priceID, f.priceBaseTerritory, f.pricePointID)), nil
 	case req.Method == http.MethodPost && path == "/v2/inAppPurchases":
 		var payload asc.InAppPurchaseV2CreateRequest
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
@@ -1992,6 +1994,16 @@ func TestIAPSetupRejectsBadReviewScreenshotBeforeAnyRequest(t *testing.T) {
 	}, requests, fmt.Sprintf("invalid --review-screenshot: lstat %s: no such file or directory", path))
 }
 
+// iapSetupPricePointID and iapSetupPriceID build price point and price IDs the
+// way App Store Connect returns them: unpadded base64url JSON naming the tier.
+func iapSetupPricePointID(tier string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-1","t":"USA","p":"` + tier + `"}`))
+}
+
+func iapSetupPriceID(tier string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-1","t":"USA","p":"` + tier + `","sd":0.0,"ed":0.0}`))
+}
+
 // newExistingIAPSetupCatalog returns a catalog whose in-app purchase "coins"
 // already has everything existingIAPSetupArgs requests.
 func newExistingIAPSetupCatalog(t *testing.T) *iapSetupCatalogFake {
@@ -2003,7 +2015,8 @@ func newExistingIAPSetupCatalog(t *testing.T) *iapSetupCatalogFake {
 		localizations:      []asc.InAppPurchaseLocalizationAttributes{{Locale: "en-US", Name: "Coins", Description: "A pile of coins"}},
 		priceScheduleID:    "sched-1",
 		priceBaseTerritory: "USA",
-		pricePointID:       "pp-1",
+		pricePointID:       iapSetupPricePointID("10035"),
+		priceID:            iapSetupPriceID("10035"),
 		availabilityID:     "avail-1",
 		availableInNew:     true,
 		territories:        []string{"USA", "CAN", "GBR"},
@@ -2022,7 +2035,7 @@ func existingIAPSetupArgs(t *testing.T) []string {
 	return []string{
 		"iap", "setup", "--app", "app-1", "--type", "CONSUMABLE", "--reference-name", "Coins", "--product-id", "coins", "--review-note", "Buy from the shop",
 		"--locale", "en-US", "--display-name", "Coins", "--description", "A pile of coins",
-		"--price-point-id", "pp-1", "--base-territory", "USA",
+		"--price-point-id", iapSetupPricePointID("10035"), "--base-territory", "USA",
 		"--territories", "US,Canada", "--available-in-new-territories", "--review-screenshot", imagePath,
 		"--no-verify", "--output", "json",
 	}
@@ -2062,7 +2075,7 @@ func TestIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T) {
 		steps = append(steps, step.Name+":"+step.Status+":"+step.ID)
 	}
 	wantSteps := []string{
-		"create_iap:completed:iap-1", "create_version:completed:ver-1", "create_localization:completed:loc-1", "resolve_price_point:completed:pp-1",
+		"create_iap:completed:iap-1", "create_version:completed:ver-1", "create_localization:completed:loc-1", "resolve_price_point:completed:" + iapSetupPricePointID("10035"),
 		"create_price_schedule:completed:sched-1", "set_availability:completed:avail-1", "upload_review_screenshot:completed:shot-1", "verify_state:skipped:",
 	}
 	if !slices.Equal(steps, wantSteps) {
@@ -2079,7 +2092,9 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 	}{
 		{name: "reference name", mutate: func(f *iapSetupCatalogFake) { f.iap.Name = "Gold" }, failedStep: "create_iap", wantError: "asc iap update --id iap-1 --ref-name"},
 		{name: "localization description", mutate: func(f *iapSetupCatalogFake) { f.localizations[0].Description = "Old copy" }, failedStep: "create_localization", wantError: "asc iap versions localizations update --localization-id loc-1 --description"},
-		{name: "price point", mutate: func(f *iapSetupCatalogFake) { f.pricePointID = "pp-2" }, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
+		{name: "price point", mutate: func(f *iapSetupCatalogFake) {
+			f.pricePointID, f.priceID = iapSetupPricePointID("10036"), iapSetupPriceID("10036")
+		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
 		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
