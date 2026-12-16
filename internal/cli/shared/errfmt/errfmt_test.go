@@ -445,6 +445,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "asc certificates list --certificate-type TYPE", "asc certificates revoke --id CERT_ID --confirm"},
 		},
 		{
+			name:        "bundle ids create identifier unavailable",
+			commandPath: "asc bundle-ids create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc bundle-ids list --identifier IDENTIFIER", "--name"},
+		},
+		{
 			name:        "analytics request state conflict",
 			commandPath: "asc analytics request",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
