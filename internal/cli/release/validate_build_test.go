@@ -46,8 +46,8 @@ func TestExecuteStageRejectsBuildOwnedByAnotherAppBeforeMutating(t *testing.T) {
 			mutations = append(mutations, req.Method+" "+req.URL.Path)
 		}
 		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_OTHER/relationships/app":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"APP_OTHER"}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_OTHER":
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_OTHER", "APP_OTHER", "IOS", "APP_STORE_ELIGIBLE"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_123/appStoreVersions":
 			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"IOS"}}]}`)
 		default:
@@ -117,10 +117,8 @@ func TestExecuteStageRejectsBuildPlatformMismatchBeforeMutating(t *testing.T) {
 			mutations = append(mutations, req.Method+" "+req.URL.Path)
 		}
 		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/relationships/app":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"APP_123"}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/preReleaseVersion":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":"IOS"}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123":
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_123/appStoreVersions":
 			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"MAC_OS","appStoreState":"PREPARE_FOR_SUBMISSION"}}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_123/build":
@@ -165,8 +163,8 @@ func TestExecuteStageRejectsBuildPlatformMismatchBeforeMutating(t *testing.T) {
 	if len(mutations) != 0 {
 		t.Fatalf("expected no mutating requests, got %v (requests: %v)", mutations, requestOrder)
 	}
-	if len(requestOrder) < 2 || requestOrder[0] != "GET /v1/builds/BUILD_123/relationships/app" || requestOrder[1] != "GET /v1/builds/BUILD_123/preReleaseVersion" {
-		t.Fatalf("expected app ownership then platform preflight, got %v", requestOrder)
+	if len(requestOrder) < 1 || requestOrder[0] != "GET /v1/builds/BUILD_123" {
+		t.Fatalf("expected the build preflight first, got %v", requestOrder)
 	}
 }
 
@@ -199,10 +197,8 @@ func TestExecuteStageDryRunRejectsBuildPlatformMismatchBeforeMutating(t *testing
 	http.DefaultTransport = releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requestOrder = append(requestOrder, req.Method+" "+req.URL.Path)
 		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/relationships/app":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"APP_123"}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/preReleaseVersion":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":"IOS"}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123":
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"))
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
 		}
@@ -242,15 +238,15 @@ func TestExecuteStageDryRunRejectsBuildPlatformMismatchBeforeMutating(t *testing
 	if _, statErr := os.Stat(checkpointPath); !os.IsNotExist(statErr) {
 		t.Fatalf("dry-run should not create a checkpoint, stat error = %v", statErr)
 	}
-	if len(requestOrder) != 2 || requestOrder[0] != "GET /v1/builds/BUILD_123/relationships/app" || requestOrder[1] != "GET /v1/builds/BUILD_123/preReleaseVersion" {
-		t.Fatalf("expected only the ownership and platform reads, got %v", requestOrder)
+	if len(requestOrder) != 1 || requestOrder[0] != "GET /v1/builds/BUILD_123" {
+		t.Fatalf("expected only the build read, got %v", requestOrder)
 	}
 }
 
-// TestExecuteStageRejectsBuildPlatformLookupErrorBeforeMutating proves an
-// error while resolving the build platform is reported by validate_build and
-// cannot fall through to version or metadata mutations.
-func TestExecuteStageRejectsBuildPlatformLookupErrorBeforeMutating(t *testing.T) {
+// TestExecuteStageRejectsBuildLookupErrorBeforeMutating proves an error while
+// reading the build is reported by validate_build and cannot fall through to
+// version or metadata mutations.
+func TestExecuteStageRejectsBuildLookupErrorBeforeMutating(t *testing.T) {
 	d := releaseTestDeps()
 	origMetadataExecutor := metadataPushExecutor
 	origReadinessBuilder := readinessReportBuilder
@@ -280,9 +276,7 @@ func TestExecuteStageRejectsBuildPlatformLookupErrorBeforeMutating(t *testing.T)
 			mutations = append(mutations, req.Method+" "+req.URL.Path)
 		}
 		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/relationships/app":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"APP_123"}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/preReleaseVersion":
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123":
 			return releaseJSONResponse(http.StatusBadRequest, `{"errors":[{"status":"400","code":"BAD_REQUEST","title":"Bad Request"}]}`)
 		default:
 			return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
@@ -302,25 +296,25 @@ func TestExecuteStageRejectsBuildPlatformLookupErrorBeforeMutating(t *testing.T)
 		CheckpointFile: filepath.Join(t.TempDir(), "stage-checkpoint.json"),
 	})
 	if err == nil {
-		t.Fatal("executeStage() error = nil, want a platform lookup error")
+		t.Fatal("executeStage() error = nil, want a build lookup error")
 	}
 	if !strings.Contains(err.Error(), "validate build") || !strings.Contains(err.Error(), "BUILD_123") {
-		t.Fatalf("expected a validate-build platform lookup error, got %v", err)
+		t.Fatalf("expected a validate-build lookup error, got %v", err)
 	}
 	if result.FailedStep != stepValidateBuild || len(result.Steps) != 1 {
 		t.Fatalf("expected the pipeline to stop at the build check, got status %q step %q steps %#v", result.Status, result.FailedStep, result.Steps)
 	}
 	if metadataCalled {
-		t.Fatal("metadata must not run when build platform lookup fails")
+		t.Fatal("metadata must not run when the build lookup fails")
 	}
 	if readinessCalled {
-		t.Fatal("readiness must not run when build platform lookup fails")
+		t.Fatal("readiness must not run when the build lookup fails")
 	}
 	if len(mutations) != 0 {
 		t.Fatalf("expected no mutating requests, got %v (requests: %v)", mutations, requestOrder)
 	}
-	if len(requestOrder) != 2 || requestOrder[0] != "GET /v1/builds/BUILD_123/relationships/app" || requestOrder[1] != "GET /v1/builds/BUILD_123/preReleaseVersion" {
-		t.Fatalf("expected app ownership then platform reads, got %v", requestOrder)
+	if len(requestOrder) != 1 || requestOrder[0] != "GET /v1/builds/BUILD_123" {
+		t.Fatalf("expected only the build read, got %v", requestOrder)
 	}
 }
 
@@ -341,7 +335,7 @@ func TestExecuteStageDryRunRejectsUnknownBuild(t *testing.T) {
 	}
 
 	http.DefaultTransport = releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_TYPO/relationships/app" {
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_TYPO" {
 			return releaseJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"Not Found"}]}`)
 		}
 		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
@@ -397,14 +391,12 @@ func TestExecuteStageValidatesBuildOnceBeforeAttaching(t *testing.T) {
 	requestOrder := make([]string, 0, 4)
 	http.DefaultTransport = releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		requestOrder = append(requestOrder, req.Method+" "+req.URL.Path)
-		switch {
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/relationships/app":
+		if strings.HasPrefix(req.URL.Path, "/v1/builds/") {
 			buildLookups++
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"apps","id":"APP_123"}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/preReleaseVersion":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":"IOS"}}}`)
-		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"}}}`)
+		}
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123" && req.URL.Query().Get("include") == "app,preReleaseVersion":
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"))
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_123/appStoreVersions":
 			return releaseJSONResponse(http.StatusOK, `{"data":[{"type":"appStoreVersions","id":"VERSION_123","attributes":{"versionString":"2.4.0","platform":"IOS"}}]}`)
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersions/VERSION_123/build":
@@ -442,7 +434,7 @@ func TestExecuteStageValidatesBuildOnceBeforeAttaching(t *testing.T) {
 	if !ok || details["buildPlatform"] != "IOS" {
 		t.Fatalf("expected build platform in validation details, got %#v", result.Steps[0].Details)
 	}
-	if requestOrder[0] != "GET /v1/builds/BUILD_123/relationships/app" {
+	if requestOrder[0] != "GET /v1/builds/BUILD_123" {
 		t.Fatalf("expected the build to be resolved before anything else, got %v", requestOrder)
 	}
 }
@@ -467,7 +459,7 @@ func TestExecuteStageRejectsInternalOnlyBuildBeforeMutating(t *testing.T) {
 		}
 		switch req.Method + " " + req.URL.Path {
 		case "GET /v1/builds/BUILD_123":
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","processingState":"VALID","buildAudienceType":"INTERNAL_ONLY"}}}`)
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "IOS", "INTERNAL_ONLY"))
 		case "GET /v1/apps/APP_123/appStoreVersions":
 			return releaseJSONResponse(http.StatusOK, `{"data":[]}`)
 		case "POST /v1/appStoreVersions":

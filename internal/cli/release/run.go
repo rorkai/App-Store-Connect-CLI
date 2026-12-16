@@ -324,7 +324,11 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	// fails the run (and the dry-run preview) instead of the version being left
 	// half-updated.
 	if err := runStep(stepValidateBuild, "Pass a --build-id that exists, belongs to --app, and matches --platform (try `asc builds list --app <id>`).", func() (stepOutcome, error) {
-		buildAppID, buildErr := resolveBuildOwningApp(requestCtx, client, opts.BuildID)
+		build, buildErr := readBuildForValidation(requestCtx, client, opts.BuildID)
+		if buildErr != nil {
+			return stepOutcome{}, fmt.Errorf("validate build: %w", buildErr)
+		}
+		buildAppID, buildErr := buildOwningApp(build, opts.BuildID)
 		if buildErr != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", buildErr)
 		}
@@ -337,7 +341,7 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			)
 		}
 
-		buildPlatform, platformErr := resolveBuildPlatform(requestCtx, client, opts.BuildID)
+		buildPlatform, platformErr := buildPreReleasePlatform(build, opts.BuildID)
 		if platformErr != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", platformErr)
 		}
@@ -356,10 +360,6 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 			)
 		}
 
-		build, err := client.GetBuild(requestCtx, opts.BuildID)
-		if err != nil {
-			return stepOutcome{}, fmt.Errorf("validate build: %w", err)
-		}
 		if err := shared.RequireAppStoreBuildAudience(build); err != nil {
 			return stepOutcome{}, fmt.Errorf("validate build: %w", err)
 		}
@@ -687,49 +687,67 @@ func executePipeline(ctx context.Context, d *shared.Deps, opts runOptions) (runR
 	return result, nil
 }
 
-// resolveBuildOwningApp reads the build's app linkage, which both proves the
-// build exists and reports the app that owns it.
-func resolveBuildOwningApp(ctx context.Context, client *asc.Client, buildID string) (string, error) {
+// readBuildForValidation reads the build with its app and pre-release version
+// in one request, which both proves the build exists and carries everything
+// the build preflight checks.
+func readBuildForValidation(ctx context.Context, client *asc.Client, buildID string) (*asc.BuildResponse, error) {
 	trimmedBuildID := strings.TrimSpace(buildID)
 	if trimmedBuildID == "" {
-		return "", fmt.Errorf("build ID is required")
+		return nil, fmt.Errorf("build ID is required")
 	}
-	linkage, err := client.GetBuildAppRelationship(ctx, trimmedBuildID)
+	build, err := client.GetBuild(ctx, trimmedBuildID, asc.WithBuildInclude([]string{"app", "preReleaseVersion"}))
 	if err != nil {
 		if asc.IsNotFound(err) {
-			return "", fmt.Errorf("build %s was not found", trimmedBuildID)
+			return nil, fmt.Errorf("build %s was not found", trimmedBuildID)
 		}
-		return "", fmt.Errorf("resolve app for build %s: %w", trimmedBuildID, err)
+		return nil, fmt.Errorf("resolve app for build %s: %w", trimmedBuildID, err)
 	}
-	if linkage == nil || strings.TrimSpace(linkage.Data.ID) == "" {
-		return "", fmt.Errorf("build %s is missing a related app ID", trimmedBuildID)
-	}
-	return strings.TrimSpace(linkage.Data.ID), nil
+	return build, nil
 }
 
-// resolveBuildPlatform reads the build's pre-release version metadata so the
-// selected build cannot be staged into a version for another platform.
-func resolveBuildPlatform(ctx context.Context, client *asc.Client, buildID string) (string, error) {
-	trimmedBuildID := strings.TrimSpace(buildID)
-	if trimmedBuildID == "" {
-		return "", fmt.Errorf("build ID is required")
-	}
+type buildValidationRelationships struct {
+	App               asc.Relationship `json:"app"`
+	PreReleaseVersion asc.Relationship `json:"preReleaseVersion"`
+}
 
-	preReleaseVersion, err := client.GetBuildPreReleaseVersion(ctx, trimmedBuildID)
-	if err != nil {
-		if asc.IsNotFound(err) {
-			return "", fmt.Errorf("build %s pre-release version was not found", trimmedBuildID)
+func buildRelationships(build *asc.BuildResponse) buildValidationRelationships {
+	var relationships buildValidationRelationships
+	if build != nil && len(build.Data.Relationships) > 0 {
+		_ = json.Unmarshal(build.Data.Relationships, &relationships)
+	}
+	return relationships
+}
+
+// buildOwningApp reports the app that owns the build.
+func buildOwningApp(build *asc.BuildResponse, buildID string) (string, error) {
+	appID := strings.TrimSpace(buildRelationships(build).App.Data.ID)
+	if appID == "" {
+		return "", fmt.Errorf("build %s is missing a related app ID", strings.TrimSpace(buildID))
+	}
+	return appID, nil
+}
+
+// buildPreReleasePlatform reads the build's included pre-release version so the
+// selected build cannot be staged into a version for another platform.
+func buildPreReleasePlatform(build *asc.BuildResponse, buildID string) (string, error) {
+	trimmedBuildID := strings.TrimSpace(buildID)
+	preReleaseVersionID := strings.TrimSpace(buildRelationships(build).PreReleaseVersion.Data.ID)
+	var included []asc.Resource[asc.PrereleaseVersionAttributes]
+	if preReleaseVersionID != "" && len(build.Included) > 0 {
+		if err := json.Unmarshal(build.Included, &included); err != nil {
+			return "", fmt.Errorf("resolve platform for build %s: %w", trimmedBuildID, err)
 		}
-		return "", fmt.Errorf("resolve platform for build %s: %w", trimmedBuildID, err)
 	}
-	if preReleaseVersion == nil {
-		return "", fmt.Errorf("build %s returned an empty pre-release version", trimmedBuildID)
+	for _, resource := range included {
+		if resource.Type != asc.ResourceTypePreReleaseVersions || strings.TrimSpace(resource.ID) != preReleaseVersionID {
+			continue
+		}
+		if platform := strings.TrimSpace(string(resource.Attributes.Platform)); platform != "" {
+			return platform, nil
+		}
+		break
 	}
-	platform := strings.TrimSpace(string(preReleaseVersion.Data.Attributes.Platform))
-	if platform == "" {
-		return "", fmt.Errorf("build %s pre-release version has no platform", trimmedBuildID)
-	}
-	return platform, nil
+	return "", fmt.Errorf("build %s pre-release version has no platform", trimmedBuildID)
 }
 
 func releaseReadinessSuccessMessage(report validation.Report, dryRun bool) string {
