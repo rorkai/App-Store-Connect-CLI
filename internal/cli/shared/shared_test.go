@@ -2693,7 +2693,7 @@ func TestMissingAuthenticationErrorPointsToLoginWhenKeychainIsInUse(t *testing.T
 	}
 }
 
-func TestReadOnlyFlagFalseOverridesEarlierTrue(t *testing.T) {
+func TestReadOnlyFlagFalseCannotDisableEarlierTrue(t *testing.T) {
 	t.Cleanup(func() { readonly.SetFlagEnabled(false) })
 	t.Setenv("ASC_READ_ONLY", "")
 
@@ -2702,7 +2702,7 @@ func TestReadOnlyFlagFalseOverridesEarlierTrue(t *testing.T) {
 	if err := fs.Parse([]string{"--read-only", "--read-only=false"}); err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if readonly.Enabled() {
-		t.Fatal("expected --read-only=false to disable read-only mode")
+	if !readonly.Enabled() {
+		t.Fatal("expected --read-only=false to leave an earlier --read-only in effect")
 	}
 }

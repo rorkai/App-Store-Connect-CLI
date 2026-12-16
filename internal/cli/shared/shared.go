@@ -161,7 +161,9 @@ func (readOnlyFlag) Set(value string) error {
 	if err != nil {
 		return fmt.Errorf("invalid boolean value %q for --%s", value, readonly.FlagName)
 	}
-	readonly.SetFlagEnabled(enabled)
+	if enabled {
+		readonly.SetFlagEnabled(true)
+	}
 	return nil
 }
 
