@@ -138,6 +138,35 @@ func TestRun_SkippedStepDoesNotResolveStepEnv(t *testing.T) {
 	}
 }
 
+func TestRun_StepIfSeesStepEnvResolvedFromOutputs(t *testing.T) {
+	for _, cond := range []string{`$READY == "true"`, "READY"} {
+		t.Run(cond, func(t *testing.T) {
+			def := &Definition{
+				Workflows: map[string]Workflow{
+					"main": {
+						Steps: []Step{
+							{Name: "check", Run: `printf '{"ready":true}'`, Outputs: map[string]string{"READY": "$.ready"}},
+							{Name: "ship", If: cond, Env: map[string]string{"READY": "${steps.check.READY}"}, Run: `printf 'shipped'`},
+						},
+					},
+				},
+			}
+			opts := runOpts("main")
+
+			result, err := Run(context.Background(), def, opts)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if got := result.Steps[1].Status; got != "ok" {
+				t.Fatalf("ship status = %q, want ok", got)
+			}
+			if got := opts.Stdout.(*bytes.Buffer).String(); !strings.HasSuffix(got, "shipped") {
+				t.Fatalf("stdout = %q, want suffix %q", got, "shipped")
+			}
+		})
+	}
+}
+
 func TestRun_DryRun(t *testing.T) {
 	def := newTestDefinition()
 	opts := runOpts("main")
