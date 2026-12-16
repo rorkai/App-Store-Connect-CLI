@@ -1,10 +1,11 @@
-// Package keychainprompt turns off macOS Keychain prompts for runs that have
-// no terminal, so a keychain item this binary is not yet trusted to read fails
-// instead of opening an "Always Allow" dialog nobody may be there to answer.
+// Package keychainprompt limits macOS Keychain prompts for runs that have no
+// terminal: it turns them off where nobody can answer an "Always Allow" dialog,
+// and elsewhere makes concurrent runs wait on one dialog instead of each
+// opening their own.
 package keychainprompt
 
 import "errors"
 
 // ErrInteractionNotAllowed reports a keychain item that needs the user's
-// approval while prompts are off.
+// approval while prompts are off, or that was not approved in time.
 var ErrInteractionNotAllowed = errors.New("keychain interaction not allowed")

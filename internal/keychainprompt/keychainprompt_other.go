@@ -2,10 +2,19 @@
 
 package keychainprompt
 
-import "github.com/99designs/keyring"
+import (
+	"time"
+
+	"github.com/99designs/keyring"
+)
 
 // Suppress does nothing outside macOS cgo builds.
 func Suppress() (restore func()) {
+	return func() {}
+}
+
+// Serialize does nothing outside macOS cgo builds.
+func Serialize(string, time.Duration) (restore func()) {
 	return func() {}
 }
 
