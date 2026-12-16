@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -47,10 +48,13 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	reportsPath := "/v1/analyticsReportRequests/" + analyticsResolveOngoingID + "/reports"
+	var requestsMu sync.Mutex
 	var requests []string
 	var lateSizeMismatch atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requestsMu.Lock()
 		requests = append(requests, req.URL.Path+"?"+req.URL.RawQuery)
+		requestsMu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch req.URL.Path + "?" + req.URL.RawQuery {
 		case "/v1/apps/123456789/analyticsReportRequests?limit=200":
@@ -108,13 +112,18 @@ func TestAnalyticsDownloadResolvesReport(t *testing.T) {
 	}
 
 	lateSizeMismatch.Store(false)
+	requestsMu.Lock()
 	requests = nil
+	requestsMu.Unlock()
 	stdout, stderr, code = runAnalyticsResolve(t, server, args...)
 	if code != 0 || stderr != "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	if len(requests) != 8 {
-		t.Fatalf("made %d requests, want 8: %v", len(requests), requests)
+	requestsMu.Lock()
+	gotRequests := slices.Clone(requests)
+	requestsMu.Unlock()
+	if len(gotRequests) != 8 {
+		t.Fatalf("made %d requests, want 8: %v", len(gotRequests), gotRequests)
 	}
 
 	var receipt asc.AnalyticsReportResolvedDownloadResult

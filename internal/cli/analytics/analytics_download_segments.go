@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -101,7 +102,26 @@ func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *
 	return rootfs.Root{}, nil, "", "", err
 }
 
-func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
+const analyticsDownloadConcurrency = 4
+
+func acquireAnalyticsDownloadSlot(ctx context.Context, sem chan struct{}) error {
+	select {
+	case sem <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-sem
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (*asc.AnalyticsReportInstanceDownloadResult, error) {
+	return downloadAnalyticsInstanceWithClient(ctx, d, nil, requestID, instanceID, outputDir, decompress, nil)
+}
+
+func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, client *asc.Client, requestID, instanceID, outputDir string, decompress bool, segmentSem chan struct{}) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
 	outputDir = filepath.Clean(outputDir)
 	root, parent, parentPath, destination, err := openAnalyticsOutputParent(d, outputDir)
 	if err != nil {
@@ -110,11 +130,20 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 	defer root.Close()
 	defer parent.Close()
 
-	client, err := d.Client()
-	if err != nil {
+	if client == nil {
+		client, err = d.Client()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if segmentSem == nil {
+		segmentSem = make(chan struct{}, analyticsDownloadConcurrency)
+	}
+	if err := acquireAnalyticsDownloadSlot(ctx, segmentSem); err != nil {
 		return nil, err
 	}
 	segments, err := analyticsDownloadSegments(ctx, d, client, instanceID, "")
+	<-segmentSem
 	if err != nil {
 		return nil, err
 	}
@@ -161,15 +190,39 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 
 	result := &asc.AnalyticsReportInstanceDownloadResult{
 		RequestID: requestID, InstanceID: instanceID, OutputDir: outputDir,
-		Segments: make([]asc.AnalyticsReportSegmentDownload, 0, len(segments)),
+		Segments: make([]asc.AnalyticsReportSegmentDownload, len(segments)),
 	}
+	segCtx, cancelSegments := context.WithCancel(ctx)
+	defer cancelSegments()
+	var firstErr error
+	var firstErrOnce sync.Once
+	recordErr := func(err error) {
+		firstErrOnce.Do(func() {
+			firstErr = err
+			cancelSegments()
+		})
+	}
+	var wg sync.WaitGroup
 	for i, segment := range segments {
 		name := fmt.Sprintf("segment-%03d.txt", i+1)
-		file, err := stageAnalyticsSegment(ctx, d, client, staging, outputDir, name, segment, decompress)
-		if err != nil {
-			return nil, fmt.Errorf("segment %q: %w", segment.ID, err)
-		}
-		result.Segments = append(result.Segments, file)
+		wg.Add(1)
+		go func(index int, name string, segment asc.Resource[asc.AnalyticsReportSegmentAttributes]) {
+			defer wg.Done()
+			if err := acquireAnalyticsDownloadSlot(segCtx, segmentSem); err != nil {
+				return
+			}
+			defer func() { <-segmentSem }()
+			file, err := stageAnalyticsSegment(segCtx, d, client, staging, outputDir, name, segment, decompress)
+			if err != nil {
+				recordErr(fmt.Errorf("segment %q: %w", segment.ID, err))
+				return
+			}
+			result.Segments[index] = file
+		}(i, name, segment)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
