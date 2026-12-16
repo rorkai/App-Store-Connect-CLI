@@ -66,8 +66,8 @@ asc --help
 ### 1. Install
 
 ```bash
-# Homebrew (recommended)
-brew install asc
+# Homebrew (recommended): the signed and notarized release
+brew install rorkai/tap/asc
 
 # Install script (macOS/Linux)
 curl -fsSL https://asccli.sh/install | bash
