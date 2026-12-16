@@ -2360,16 +2360,16 @@ func NormalizeDate(value, flagName string) (string, error) {
 	return normalizeDate(value, flagName)
 }
 
-// ValidateEndAfterStart reports an error when both normalized values are set
-// and end is not after start. Values are YYYY-MM-DD dates or RFC3339
+// ValidateEndNotBeforeStart reports an error when both normalized values are
+// set and end is before start. Values are YYYY-MM-DD dates or RFC3339
 // timestamps; a value that does not parse is left to the caller's format check.
-func ValidateEndAfterStart(startName, start, endName, end string) error {
+func ValidateEndNotBeforeStart(startName, start, endName, end string) error {
 	startTime, startOK := parseStartEndValue(start)
 	endTime, endOK := parseStartEndValue(end)
-	if !startOK || !endOK || endTime.After(startTime) {
+	if !startOK || !endOK || !endTime.Before(startTime) {
 		return nil
 	}
-	return fmt.Errorf("%s must be after %s", endName, startName)
+	return fmt.Errorf("%s must not be before %s", endName, startName)
 }
 
 func parseStartEndValue(value string) (time.Time, bool) {

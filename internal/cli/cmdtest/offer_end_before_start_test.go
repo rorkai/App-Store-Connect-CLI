@@ -2,10 +2,11 @@ package cmdtest
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestEndDateNotAfterStartDateFailsBeforeAnyRequest(t *testing.T) {
+func TestEndDateBeforeStartDateFailsBeforeAnyRequest(t *testing.T) {
 	t.Setenv("ASC_APP_ID", "")
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
 
@@ -30,22 +31,17 @@ func TestEndDateNotAfterStartDateFailsBeforeAnyRequest(t *testing.T) {
 				"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1",
 				"--start-date", "2027-02-01", "--end-date", "2027-01-01",
 			},
-			wantErr: "--end-date must be after --start-date",
+			wantErr: "--end-date must not be before --start-date",
 		},
 		{
 			name:    "win-back create",
 			args:    append(append([]string{}, winBackCreate...), "--start-date", "2027-02-01", "--end-date", "2027-01-01"),
-			wantErr: "subscriptions offers win-back create: --end-date must be after --start-date",
-		},
-		{
-			name:    "win-back create same day",
-			args:    append(append([]string{}, winBackCreate...), "--start-date", "2027-02-01", "--end-date", "2027-02-01"),
-			wantErr: "subscriptions offers win-back create: --end-date must be after --start-date",
+			wantErr: "subscriptions offers win-back create: --end-date must not be before --start-date",
 		},
 		{
 			name:    "win-back update",
 			args:    []string{"subscriptions", "offers", "win-back", "update", "--id", "WB_ID", "--start-date", "2027-02-01", "--end-date", "2027-01-01"},
-			wantErr: "subscriptions offers win-back update: --end-date must be after --start-date",
+			wantErr: "subscriptions offers win-back update: --end-date must not be before --start-date",
 		},
 		{
 			name: "nominations create",
@@ -54,7 +50,7 @@ func TestEndDateNotAfterStartDateFailsBeforeAnyRequest(t *testing.T) {
 				"--description", "desc", "--submitted=false",
 				"--publish-start-date", "2027-03-01T08:00:00Z", "--publish-end-date", "2027-01-01T08:00:00Z",
 			},
-			wantErr: "--publish-end-date must be after --publish-start-date",
+			wantErr: "--publish-end-date must not be before --publish-start-date",
 		},
 		{
 			name: "introductory import row",
@@ -64,7 +60,7 @@ func TestEndDateNotAfterStartDateFailsBeforeAnyRequest(t *testing.T) {
 				"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1",
 				"--input", writeTempIntroOffersCSV(t, "territory,start_date,end_date\nUSA,2027-02-01,2027-01-01\n"),
 			},
-			wantErr: "row 1: end_date must be after start_date",
+			wantErr: "row 1: end_date must not be before start_date",
 		},
 	}
 
@@ -73,4 +69,19 @@ func TestEndDateNotAfterStartDateFailsBeforeAnyRequest(t *testing.T) {
 			assertUsageExitCodeWithDeps(t, test.args, test.wantErr)
 		})
 	}
+
+	t.Run("same-day window passes the check", func(t *testing.T) {
+		stdout, stderr, err := runRootWithDeps(t, nil,
+			"subscriptions", "offers", "introductory", "create",
+			"--subscription-id", "8000000003", "--territory", "USA", "--dry-run",
+			"--offer-duration", "ONE_MONTH", "--offer-mode", "FREE_TRIAL", "--number-of-periods", "1",
+			"--start-date", "2027-02-01", "--end-date", "2027-02-01",
+		)
+		if err != nil {
+			t.Fatalf("run error: %v (stderr=%q)", err, stderr)
+		}
+		if !strings.Contains(stdout, `"created":1`) {
+			t.Fatalf("expected a dry-run summary, got %q", stdout)
+		}
+	})
 }

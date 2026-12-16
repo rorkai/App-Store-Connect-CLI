@@ -332,7 +332,7 @@ Timeouts:
 					return flag.ErrHelp
 				}
 			}
-			if err := shared.ValidateEndAfterStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
+			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
 				return d.UsageError(err.Error())
 			}
 

@@ -408,7 +408,7 @@ Examples:
 					return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
 				}
 			}
-			if err := shared.ValidateEndAfterStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
+			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
 				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
 			}
 
@@ -654,7 +654,7 @@ Examples:
 			}
 
 			if attrs.StartDate != nil && attrs.EndDate != nil {
-				if err := shared.ValidateEndAfterStart("--start-date", *attrs.StartDate, "--end-date", *attrs.EndDate); err != nil {
+				if err := shared.ValidateEndNotBeforeStart("--start-date", *attrs.StartDate, "--end-date", *attrs.EndDate); err != nil {
 					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
 				}
 			}

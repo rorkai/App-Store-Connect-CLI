@@ -349,7 +349,7 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
 			}
-			if err := shared.ValidateEndAfterStart("--publish-start-date", normalizedPublishStart, "--publish-end-date", normalizedPublishEnd); err != nil {
+			if err := shared.ValidateEndNotBeforeStart("--publish-start-date", normalizedPublishStart, "--publish-end-date", normalizedPublishEnd); err != nil {
 				return d.UsageError(err.Error())
 			}
 
