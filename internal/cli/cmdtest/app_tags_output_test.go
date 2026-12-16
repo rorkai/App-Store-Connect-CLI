@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
@@ -148,6 +149,45 @@ func TestAppTagsListPaginateRejectsRepeatedNextURL(t *testing.T) {
 	}
 	if stdout != "" {
 		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+}
+
+func TestAppTagsViewRejectsRepeatedNextURL(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	const repeatedNextURL = "https://api.appstoreconnect.apple.com/v1/apps/app-1/appTags?cursor=AQ"
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/apps/app-1/appTags", "limit=200"), asctest.JSON(http.StatusOK, `{
+				"data":[{"type":"appTags","id":"tag-1"}],
+				"links":{"next":"`+repeatedNextURL+`"}
+			}`))
+	reg.Register(asctest.GET("/v1/apps/app-1/appTags", "cursor=AQ"), asctest.JSON(http.StatusOK, `{
+				"data":[{"type":"appTags","id":"tag-2"}],
+				"links":{"next":"`+repeatedNextURL+`"}
+			}`))
+
+	_, root, capture := appsDeps(t, reg)
+	root.FlagSet.SetOutput(io.Discard)
+
+	var runErr error
+	stdout, _ := capture(func() {
+		if err := root.Parse([]string{"app-tags", "view", "--app", "app-1", "--id", "tag-missing"}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		runErr = root.Run(context.Background())
+	})
+
+	if !errors.Is(runErr, asc.ErrRepeatedPaginationURL) {
+		t.Fatalf("expected ErrRepeatedPaginationURL, got %v", runErr)
+	}
+	if stdout != "" {
+		t.Fatalf("expected empty stdout, got %q", stdout)
+	}
+	if len(reg.Requests()) != 2 {
+		t.Fatalf("expected 2 requests, got %d", len(reg.Requests()))
 	}
 }
 

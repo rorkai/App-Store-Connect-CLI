@@ -706,18 +706,28 @@ func findAppTagByID(ctx context.Context, client *asc.Client, appID, tagID string
 		return nil, err
 	}
 
-	for {
+	seenNext := make(map[string]struct{})
+	page := 1
+	for resp != nil {
 		for _, item := range resp.Data {
 			if item.ID == tagID {
 				return &asc.AppTagResponse{Data: item}, nil
 			}
 		}
 
-		if resp.Links.Next == "" {
+		nextURL := strings.TrimSpace(resp.Links.Next)
+		if nextURL == "" {
 			break
 		}
 
-		resp, err = client.GetAppTags(ctx, appID, asc.NextURL[asc.AppTagsOption](resp.Links.Next))
+		nextIdentity := asc.PaginationURLIdentity(nextURL)
+		if _, ok := seenNext[nextIdentity]; ok {
+			return nil, fmt.Errorf("page %d: %w", page+1, asc.ErrRepeatedPaginationURL)
+		}
+		seenNext[nextIdentity] = struct{}{}
+		page++
+
+		resp, err = client.GetAppTags(ctx, appID, asc.NextURL[asc.AppTagsOption](nextURL))
 		if err != nil {
 			return nil, err
 		}
