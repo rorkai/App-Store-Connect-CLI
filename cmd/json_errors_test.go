@@ -521,14 +521,14 @@ func TestRunScreenshotsListPaginationJSONHint(t *testing.T) {
 	d := shared.DefaultDeps()
 	var stdout, stderr bytes.Buffer
 	d.IO.Out, d.IO.ErrOut = &stdout, &stderr
-	args := []string{"--error-format=json", "screenshots", "list", "--version", "version-1", "--paginate"}
+	args := []string{"--error-format=json", "screenshots", "list", "--version", "version-1", "--limit", "10"}
 	code := RunWithDeps(args, "test", d)
 	var result struct{ Error jsonError }
 	if code != ExitUsage || stdout.Len() != 0 || json.Unmarshal(stderr.Bytes(), &result) != nil || result.Error.Type != "usage_error" || result.Error.ExitCode != ExitUsage {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
 	hint := result.Error.Hint
-	if !strings.Contains(hint, "--paginate") || !strings.Contains(hint, "--set-id") || strings.Contains(hint, "--fields") || strings.Contains(hint, "--limit") || strings.Contains(hint, "version-1") {
+	if !strings.Contains(hint, "--limit") || !strings.Contains(hint, "--set-id") || strings.Contains(hint, "--fields") || strings.Contains(hint, "version-1") {
 		t.Fatalf("unexpected pagination guidance: %q", hint)
 	}
 }
