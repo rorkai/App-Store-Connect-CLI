@@ -3107,6 +3107,11 @@ func TestAppsValidationErrors(t *testing.T) {
 			wantErr: "Error: --content-rights must be DOES_NOT_USE_THIRD_PARTY_CONTENT or USES_THIRD_PARTY_CONTENT",
 		},
 		{
+			name:    "apps update invalid primary locale",
+			args:    []string{"apps", "update", "--id", "APP_ID", "--primary-locale", "english"},
+			wantErr: `Error: apps update: invalid locale "english": must match pattern like en or en-US`,
+		},
+		{
 			name:    "apps search-keywords list missing app",
 			args:    []string{"apps", "search-keywords", "list"},
 			wantErr: "--app is required",
