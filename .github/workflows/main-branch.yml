@@ -265,15 +265,13 @@ jobs:
       matrix:
         include:
           - name: packages 1/2
-            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -v -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --split ./internal/cli/signing --split ./internal/xcode --split-workers 4 --shard-index 0 --shard-total 2 -- -v -vet=off
           - name: packages 2/2
-            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 1 --shard-total 2 -- -v -vet=off
-          - name: cmd
-            command: go test -v -vet=off ./cmd
-          - name: cmdtest 1/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -v -vet=off
-          - name: cmdtest 2/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 1 --shard-total 2 -- -v -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --split ./internal/cli/signing --split ./internal/xcode --split-workers 4 --shard-index 1 --shard-total 2 -- -v -vet=off
+          - name: cmd-and-cmdtest
+            command: |
+              go test -v -vet=off ./cmd
+              python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 0 --shard-total 1 --workers 4 -- -v -vet=off
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -407,7 +405,7 @@ jobs:
               CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
               export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
               go build -tags fido2 -o build/asc_dev_fido2_macos .
-              ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web ./internal/cli/cmdtest -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
+              ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -493,3 +491,34 @@ jobs:
             echo "selected build result: $result"
             exit 1
           fi
+
+  purge-go-caches:
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, wall-only-check, website-checks, format-and-lint, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Purge superseded Go and lint caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [ "$main_tip" = "$GITHUB_SHA" ] || exit 0
+          caches=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches" \
+            -f ref=refs/heads/main -f per_page=100)
+          ids=$(jq -r '
+            [.[].actions_caches[] | select(
+              ((.key | test("^go-v2-.+-[0-9a-f]{40}$")) and ((.key | contains("-codeql-")) | not)) or
+              (.key | test("^golangci-.+-[0-9a-f]{40}$"))
+            ) | . + {prefix: (.key | sub("[0-9a-f]{40}$"; ""))}]
+            | group_by(.prefix)[]
+            | (max_by(.created_at)) as $latest
+            | .[] | select(.id != $latest.id and .created_at <= $latest.created_at) | .id
+          ' <<< "$caches")
+          while IFS= read -r id; do
+            [ -z "$id" ] && continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || true
+          done <<< "$ids"
