@@ -174,16 +174,28 @@ func readSessionFromFileWithKeychainFallbackOrigin(key string, fallbackKeychain 
 
 	sess, ok, keychainErr := readSessionFromKeychain(key)
 	if keychainErr != nil {
-		if err != nil {
+		if err != nil || isKeyringUnavailable(keychainErr) {
 			return persistedSession{}, sessionEntryOriginNone, false, err
 		}
-		return persistedSession{}, sessionEntryOriginNone, false, nil
+		// Sessions are saved in the keychain by default, so an unreadable
+		// keychain may hold this account's session.
+		return persistedSession{}, sessionEntryOriginNone, false, &sessionKeychainReadError{err: auth.WrapKeychainAccessError(keychainErr, "asc web auth login", "")}
 	}
 	if err != nil && !ok {
 		return persistedSession{}, sessionEntryOriginNone, false, err
 	}
 	return sess, sessionEntryOriginWhenFound(sessionEntryOriginKeychain, ok), ok, nil
 }
+
+// sessionKeychainReadError is a keychain read that failed while looking up an
+// account the file cache does not hold.
+type sessionKeychainReadError struct {
+	err error
+}
+
+func (e *sessionKeychainReadError) Error() string { return e.err.Error() }
+
+func (e *sessionKeychainReadError) Unwrap() error { return e.err }
 
 func sessionEntryOriginWhenFound(origin sessionEntryOrigin, found bool) sessionEntryOrigin {
 	if !found {
