@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestLocalizationsSearchKeywordsValidationErrors(t *testing.T) {
@@ -208,4 +209,27 @@ func TestAppInfoIncludeValidationErrors(t *testing.T) {
 	}
 
 	runValidationTests(t, tests)
+}
+
+func TestAppInfoViewFlagConflictsNameTheFlag(t *testing.T) {
+	t.Setenv("ASC_APP_ID", "")
+
+	for _, test := range []struct {
+		args          []string
+		wantParameter string
+	}{
+		{[]string{"apps", "info", "view", "--info-id", "info-1"}, "--info-id"},
+		{[]string{"apps", "info", "view", "--include", "ageRatingDeclaration", "--app", "123", "--version", "1.2.3", "--platform", "IOS"}, "--include"},
+	} {
+		t.Run(test.wantParameter, func(t *testing.T) {
+			_, _, err := runRootWithDeps(t, nil, test.args...)
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("error = %v, want usage error", err)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != shared.DiagnosticConflictingInput || diagnostic.Parameter != test.wantParameter {
+				t.Fatalf("diagnostic = %+v (ok=%v), want conflicting_input for %s", diagnostic, ok, test.wantParameter)
+			}
+		})
+	}
 }

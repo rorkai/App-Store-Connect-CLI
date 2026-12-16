@@ -135,8 +135,7 @@ Examples:
 			}
 			appInfoMode := len(includeValues) > 0 || len(fieldValues) > 0
 			if infoIDValue != "" && !appInfoMode {
-				fmt.Fprintln(d.IO.ErrOut, "Error: --info-id requires --include, --fields, or --age-rating-fields")
-				return flag.ErrHelp
+				return shared.WithDiagnostic(d.UsageError("--info-id requires --include, --fields, or --age-rating-fields"), shared.DiagnosticConflictingInput, "--info-id")
 			}
 
 			platforms, err := shared.NormalizeAppStoreVersionPlatforms(shared.SplitCSVUpper(*platform))
@@ -169,8 +168,7 @@ Examples:
 					} else if len(ageRatingFieldValues) > 0 {
 						flagName = "--age-rating-fields"
 					}
-					fmt.Fprintf(d.IO.ErrOut, "Error: %s cannot be used with version localization flags\n", flagName)
-					return flag.ErrHelp
+					return shared.WithDiagnostic(d.UsageErrorf("%s cannot be used with version localization flags", flagName), shared.DiagnosticConflictingInput, flagName)
 				}
 			}
 
