@@ -83,7 +83,7 @@ that cannot be derived from the report are marked unavailable.
 Examples:
   asc insights weekly --app "123456789" --source analytics --week "2026-02-16"
   asc insights weekly --app "123456789" --source sales --week "2026-02-16" --vendor "12345678"
-  asc insights weekly --app "123456789" --source sales --week "2026-02-16" --output table`,
+  asc insights weekly --app "123456789" --source sales --week "2026-02-16" --vendor "12345678" --output table`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
