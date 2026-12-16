@@ -142,11 +142,13 @@ func TestListsReportNextWithTheirOwnPath(t *testing.T) {
 func TestListsReportNextConflictsWithTheirOwnPath(t *testing.T) {
 	runPaginationMistakeCases(t, []paginationMistakeCase{
 		{args: []string{"apps", "info", "view", "--app", "123456789", "--next", paginationMistakeNextURL, "--age-rating-fields", "123456789"}, wantErr: "apps info view: --next cannot be combined with --age-rating-fields"},
+		{args: []string{"apps", "info", "view", "--app", "123456789", "--next", paginationMistakeNextURL, "--locale", "en-US"}, wantErr: "apps info view: --next cannot be combined with --locale"},
 		{args: []string{"apps", "list", "--next", paginationMistakeNextURL, "--app-info-fields", "123456789"}, wantErr: "apps list: --next cannot be combined with --app-info-fields"},
 		{args: []string{"asset-library", "images", "list", "--library-id", "123456789", "--next", paginationMistakeNextURL, "--category", "123456789"}, wantErr: "asset-library images list: --next cannot be combined with --category"},
 		{args: []string{"asset-library", "placements", "list", "--image-id", "123456789", "--next", paginationMistakeNextURL, "--state", "FAILED"}, wantErr: "asset-library placements list: --next cannot be combined with --state"},
 		{args: []string{"asset-library", "placements", "list", "--version-localization-id", "123456789", "--next", paginationMistakeNextURL, "--image-id", "123456789"}, wantErr: "asset-library placements list: --next cannot be combined with --image-id"},
 		{args: []string{"asset-library", "videos", "list", "--library-id", "123456789", "--next", paginationMistakeNextURL, "--category", "123456789"}, wantErr: "asset-library videos list: --next cannot be combined with --category"},
+		{args: []string{"build-localizations", "list", "--build-id", "123456789", "--next", paginationMistakeNextURL, "--locale", "en-US"}, wantErr: "build-localizations list: --next cannot be combined with --locale"},
 		{args: []string{"iap", "pricing", "price-points", "list", "--iap-id", "123456789", "--next", paginationMistakeNextURL, "--include", "123456789"}, wantErr: "iap pricing price-points list: --next cannot be combined with --include"},
 		{args: []string{"iap", "promoted-purchases", "list", "--app", "123456789", "--next", paginationMistakeNextURL, "--iap-fields", "123456789"}, wantErr: "iap promoted-purchases list: --next cannot be combined with --iap-fields"},
 		{args: []string{"product-pages", "custom-pages", "list", "--app", "123456789", "--next", paginationMistakeNextURL, "--app-fields", "123456789"}, wantErr: "product-pages custom-pages list: --next cannot be combined with --app-fields"},

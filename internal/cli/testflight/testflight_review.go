@@ -342,7 +342,8 @@ Examples:
 			}
 			buildValue := strings.TrimSpace(*buildID)
 			appValue := strings.TrimSpace(*appFlag)
-			if buildValue == "" && appValue == "" {
+			nextURL := strings.TrimSpace(*next)
+			if buildValue == "" && appValue == "" && nextURL == "" {
 				return d.RequiredFlag("--build-id")
 			}
 
@@ -354,23 +355,23 @@ Examples:
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
 
-			buildIDs := []string{buildValue}
-			if appValue != "" {
-				buildIDs, err = reviewSubmissionsAppBuildIDs(requestCtx, client, appValue, buildValue)
-				if err != nil {
-					return fmt.Errorf("testflight review submissions list: %w", err)
-				}
-				if len(buildIDs) == 0 {
-					return d.PrintOutput(&asc.BetaAppReviewSubmissionsResponse{Data: []asc.Resource[asc.BetaAppReviewSubmissionAttributes]{}}, *output.Output, *output.Pretty)
-				}
-			}
-
 			opts := []asc.BetaAppReviewSubmissionsOption{
 				asc.Limit[asc.BetaAppReviewSubmissionsOption](*limit),
-				asc.NextURL[asc.BetaAppReviewSubmissionsOption](*next),
+				asc.NextURL[asc.BetaAppReviewSubmissionsOption](nextURL),
 			}
-
-			opts = append(opts, asc.WithBetaAppReviewSubmissionsBuildIDs(buildIDs))
+			if nextURL == "" {
+				buildIDs := []string{buildValue}
+				if appValue != "" {
+					buildIDs, err = reviewSubmissionsAppBuildIDs(requestCtx, client, appValue, buildValue)
+					if err != nil {
+						return fmt.Errorf("testflight review submissions list: %w", err)
+					}
+					if len(buildIDs) == 0 {
+						return d.PrintOutput(&asc.BetaAppReviewSubmissionsResponse{Data: []asc.Resource[asc.BetaAppReviewSubmissionAttributes]{}}, *output.Output, *output.Pretty)
+					}
+				}
+				opts = append(opts, asc.WithBetaAppReviewSubmissionsBuildIDs(buildIDs))
+			}
 
 			if *paginate {
 				paginateOpts := append(opts, asc.Limit[asc.BetaAppReviewSubmissionsOption](200))

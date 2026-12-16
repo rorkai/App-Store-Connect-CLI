@@ -99,7 +99,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "apps info view", 200, "fields", "age-rating-fields"); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "apps info view", 200, "fields", "age-rating-fields", "locale"); err != nil {
 				return err
 			}
 			infoIDValue := strings.TrimSpace(*infoID)

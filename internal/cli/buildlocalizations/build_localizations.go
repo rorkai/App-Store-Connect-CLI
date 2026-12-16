@@ -71,7 +71,7 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
-			if err := d.ValidatePaginationFlags(ctx, fs, "build-localizations list", 200); err != nil {
+			if err := d.ValidatePaginationFlags(ctx, fs, "build-localizations list", 200, "locale"); err != nil {
 				return err
 			}
 
