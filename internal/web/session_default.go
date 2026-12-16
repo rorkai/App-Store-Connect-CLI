@@ -8,6 +8,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
 // ErrNoCachedSession reports that default Apple ID resolution found no cached
@@ -114,9 +116,12 @@ func listSessionsBySelectionWithSource(selection backendSelection) ([]persistedS
 		}
 		fallback, err := listSessionsFromKeychain()
 		if err != nil {
-			// Mirror the last-session lookup: a keychain that cannot be read
-			// leaves the empty file result standing instead of failing.
-			return nil, CachedSessionSourceFile, nil
+			// Sessions are saved in the keychain by default, so one that cannot
+			// be read may hold the caller's session; report it, not an empty cache.
+			if isKeyringUnavailable(err) {
+				return nil, CachedSessionSourceFile, nil
+			}
+			return nil, CachedSessionSourceKeychain, auth.WrapKeychainAccessError(err, "asc web auth login", "")
 		}
 		return hydratableSessions(fallback), CachedSessionSourceKeychain, nil
 	default:
