@@ -2010,7 +2010,7 @@ func TestNoDefaultProfileErrorSurvivesProfileListing(t *testing.T) {
 		return []auth.Credential{{Name: "work"}, {Name: "personal"}}, nil
 	}
 	const withNames = "missing authentication: no default profile is selected; available profiles: personal, work"
-	const withoutNames = "missing authentication: no default profile is selected"
+	const withListingReason = "missing authentication: no default profile is selected; listing saved profiles failed: keychain item could not be read"
 
 	tests := []struct {
 		name    string
@@ -2025,7 +2025,7 @@ func TestNoDefaultProfileErrorSurvivesProfileListing(t *testing.T) {
 				_, err := resolveCredentials()
 				return err
 			},
-			want: withoutNames,
+			want: withListingReason,
 		},
 		{
 			name: "credential metadata lists saved profiles",
@@ -2043,7 +2043,7 @@ func TestNoDefaultProfileErrorSurvivesProfileListing(t *testing.T) {
 				_, err := ResolveAuthCredentialsMetadata("")
 				return err
 			},
-			want: withoutNames,
+			want: withListingReason,
 		},
 	}
 	for _, tt := range tests {
