@@ -200,7 +200,8 @@ Hint: asc web commands need a signed-in Apple Account session, and signing in ne
 ```
 
 When an account was selected, the first line names it:
-`Error: no usable Apple web session for user@example.com`. Where the public
+`Error: no usable Apple web session for user@example.com`, and the hint's
+sign-in command names it too: `asc web auth login --apple-id "user@example.com"`. Where the public
 App Store Connect API answers the same question, the hint names that command.
 `asc web review list` points to `asc review submissions-list --app APP_ID`.
 `asc web review show` and `asc web review threads` point to

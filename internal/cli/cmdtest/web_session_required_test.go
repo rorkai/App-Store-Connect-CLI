@@ -96,7 +96,7 @@ func TestWebCommandWithUnusableSessionForNamedAccountFailsFastWithAuthExitCode(t
 	if stdout != "" {
 		t.Fatalf("stdout = %q, want empty", stdout)
 	}
-	want := "Error: no usable Apple web session for user@example.com\n" + webSessionRequiredHint + "\n"
+	want := "Error: no usable Apple web session for user@example.com\n" + strings.Replace(webSessionRequiredHint, "--apple-id EMAIL", `--apple-id "user@example.com"`, 1) + "\n"
 	if stderr != want {
 		t.Fatalf("stderr =\n%q\nwant\n%q", stderr, want)
 	}

@@ -640,8 +640,13 @@ func publicAPIAlternativeFromContext(ctx context.Context) string {
 // command-specific session diagnostics can tell a missing session from an
 // expired one. alternative, when set, is appended to the hint.
 func newMissingWebSessionError(appleID, alternative string) error {
+	loginAppleID := "EMAIL"
+	if trimmed := strings.TrimSpace(appleID); trimmed != "" {
+		loginAppleID = strconv.Quote(shared.SanitizeTerminal(trimmed))
+	}
 	hint := fmt.Sprintf(
-		"asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run 'asc web auth login --apple-id EMAIL' in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs %s and %s, plus --apple-id or %s.",
+		"asc web commands need a signed-in Apple Account session, and signing in needs an interactive terminal for the password and two-factor code. Run 'asc web auth login --apple-id %s' in a terminal, or load a session exported elsewhere with 'asc web auth import --file FILE'. Unattended sign-in needs %s and %s, plus --apple-id or %s.",
+		loginAppleID,
 		webPasswordEnvDisplay(),
 		webTwoFactorCodeCommandEnv,
 		webAppleIDEnv,
