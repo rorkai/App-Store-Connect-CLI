@@ -214,8 +214,17 @@ Examples:
 				asc.NextURL[asc.BetaTestersOption](*next),
 			}
 
-			if strings.TrimSpace(*buildID) != "" {
-				opts = append(opts, asc.WithBetaTestersBuildID(strings.TrimSpace(*buildID)))
+			if id := strings.TrimSpace(*buildID); id != "" {
+				if shared.FlagProvided(fs, "app") {
+					owner, err := client.GetBuildAppRelationship(requestCtx, id)
+					if err != nil {
+						return fmt.Errorf("beta-testers list: read app for build %q: %w", id, err)
+					}
+					if owner == nil || owner.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(owner.Data.ID) != resolvedAppID {
+						return d.UsageErrorf("--build-id %q does not belong to --app %q", id, resolvedAppID)
+					}
+				}
+				opts = append(opts, asc.WithBetaTestersBuildID(id))
 			}
 
 			if strings.TrimSpace(*email) != "" {
