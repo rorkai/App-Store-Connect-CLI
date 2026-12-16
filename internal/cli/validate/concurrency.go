@@ -49,6 +49,14 @@ func doReadinessRequest[T any](ctx context.Context, request func(context.Context
 	return request(requestCtx)
 }
 
+// withReadinessSequenceTimeout bounds one readiness read sequence the way
+// d.ReadSequenceTimeout does: a set ASC_TIMEOUT caps the whole sequence, and
+// each request still gets its own d.Timeout within it.
+func withReadinessSequenceTimeout(ctx context.Context, d *shared.Deps) (context.Context, context.CancelFunc) {
+	ctx, cancel := d.ReadSequenceTimeout(ctx)
+	return withReadinessRequestTimeout(ctx, d.Timeout), cancel
+}
+
 func withReadinessRequestTimeout(ctx context.Context, timeout readinessRequestTimeout) context.Context {
 	return context.WithValue(ctx, readinessRequestTimeoutKey{}, timeout)
 }

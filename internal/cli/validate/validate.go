@@ -194,7 +194,8 @@ Subscriptions:
 }
 
 func runValidate(ctx context.Context, d *shared.Deps, opts validateOptions) error {
-	ctx = withReadinessRequestTimeout(ctx, d.Timeout)
+	ctx, cancel := withReadinessSequenceTimeout(ctx, d)
+	defer cancel()
 	var localIPA *LocalIPA
 	if opts.IPAPath != "" {
 		loaded, loadErr := loadLocalIPA(opts.IPAPath)

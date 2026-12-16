@@ -77,7 +77,9 @@ func runValidateSubscriptions(ctx context.Context, d *shared.Deps, opts validate
 		return fmt.Errorf("validate subscriptions: %w", err)
 	}
 
-	report, err := buildSubscriptionsReport(withReadinessRequestTimeout(ctx, d.Timeout), client, SubscriptionsOptions{
+	ctx, cancel := withReadinessSequenceTimeout(ctx, d)
+	defer cancel()
+	report, err := buildSubscriptionsReport(ctx, client, SubscriptionsOptions{
 		AppID:  opts.AppID,
 		Strict: opts.Strict,
 	})
@@ -104,7 +106,9 @@ func BuildSubscriptionsReportWith(ctx context.Context, d *shared.Deps, opts Subs
 	if err != nil {
 		return validation.SubscriptionsReport{}, fmt.Errorf("validate subscriptions: %w", err)
 	}
-	return buildSubscriptionsReport(withReadinessRequestTimeout(ctx, d.Timeout), client, opts)
+	ctx, cancel := withReadinessSequenceTimeout(ctx, d)
+	defer cancel()
+	return buildSubscriptionsReport(ctx, client, opts)
 }
 
 func buildSubscriptionsReport(ctx context.Context, client *asc.Client, opts SubscriptionsOptions) (validation.SubscriptionsReport, error) {

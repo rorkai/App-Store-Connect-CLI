@@ -76,7 +76,7 @@ func runValidateTestFlight(ctx context.Context, d *shared.Deps, opts validateTes
 		return fmt.Errorf("validate testflight: %w", err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	appResp, err := client.GetApp(requestCtx, opts.AppID)

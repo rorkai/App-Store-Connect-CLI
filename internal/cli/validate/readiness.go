@@ -41,7 +41,9 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 	if err != nil {
 		return validation.Report{}, err
 	}
-	ctx = withReadinessRequestGate(withReadinessRequestTimeout(ctx, d.Timeout))
+	ctx, cancel := withReadinessSequenceTimeout(ctx, d)
+	defer cancel()
+	ctx = withReadinessRequestGate(ctx)
 
 	resolvedVersionID := strings.TrimSpace(opts.VersionID)
 	var versionData versionReadinessData

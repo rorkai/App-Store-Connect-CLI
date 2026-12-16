@@ -64,17 +64,15 @@ func runValidateIAP(ctx context.Context, d *shared.Deps, opts validateIAPOptions
 		return fmt.Errorf("validate iap: %w", err)
 	}
 
-	firstCtx, firstCancel := d.Timeout(ctx)
-	defer firstCancel()
+	ctx, cancel := d.ReadSequenceTimeout(ctx)
+	defer cancel()
 
-	firstPage, err := client.GetInAppPurchasesV2(firstCtx, opts.AppID, asc.Limit[asc.IAPOption](200))
+	firstPage, err := client.GetInAppPurchasesV2(ctx, opts.AppID, asc.Limit[asc.IAPOption](200))
 	if err != nil {
 		return fmt.Errorf("validate iap: failed to fetch in-app purchases: %w", err)
 	}
 
-	paginated, err := asc.PaginateAll(ctx, firstPage, func(_ context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		pageCtx, pageCancel := d.Timeout(ctx)
-		defer pageCancel()
+	paginated, err := asc.PaginateAll(ctx, firstPage, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 		return client.GetInAppPurchasesV2(pageCtx, opts.AppID, asc.NextURL[asc.IAPOption](nextURL))
 	})
 	if err != nil {
