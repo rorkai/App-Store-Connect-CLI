@@ -124,3 +124,44 @@ func TestMigrateExportMetadataPagination(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrateExportFailsOnAppInfosError(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	outputDir := t.TempDir()
+
+	installDefaultTransport(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet {
+			return nil, fmt.Errorf("unexpected mutation: %s", req.Method)
+		}
+		switch req.URL.Path {
+		case "/v1/appStoreVersions/VERSION_ID":
+			return cloudKitJSONResponse(200, `{"data":{"type":"appStoreVersions","id":"VERSION_ID","attributes":{"platform":"IOS"},"relationships":{"app":{"data":{"type":"apps","id":"APP_ID"}}}}}`), nil
+		case "/v1/appStoreVersions/VERSION_ID/appStoreVersionLocalizations":
+			return cloudKitJSONResponse(200, `{"data":[{"type":"appStoreVersionLocalizations","id":"LOC_EN","attributes":{"locale":"en-US","description":"English description"}}]}`), nil
+		case "/v1/apps/APP_ID/appInfos":
+			return cloudKitJSONResponse(503, `{"errors":[{"status":"503","code":"SERVICE_UNAVAILABLE","detail":"service unavailable"}]}`), nil
+		default:
+			return nil, fmt.Errorf("unexpected request: %s", req.URL)
+		}
+	}))
+
+	command := RootCommand("test")
+	command.FlagSet.SetOutput(io.Discard)
+	var runErr error
+	stdout, _ := captureOutput(t, func() {
+		if err := command.Parse([]string{"migrate", "export", "--app", "APP_ID", "--version-id", "VERSION_ID", "--output-dir", outputDir, "--output", "json"}); err != nil {
+			t.Fatal(err)
+		}
+		runErr = command.Run(context.Background())
+	})
+	if runErr == nil || !strings.Contains(runErr.Error(), "failed to fetch app info") {
+		t.Fatalf("error = %v, want error containing %q", runErr, "failed to fetch app info")
+	}
+	if strings.TrimSpace(stdout) != "" {
+		t.Fatalf("failure printed success receipt: %s", stdout)
+	}
+	if _, err := os.Stat(filepath.Join(outputDir, "metadata")); !os.IsNotExist(err) {
+		t.Fatalf("appInfos failure wrote metadata: %v", err)
+	}
+}
