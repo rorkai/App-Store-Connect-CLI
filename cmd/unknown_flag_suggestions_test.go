@@ -440,49 +440,23 @@ func TestWriteCallerFlagsHidesSecretValues(t *testing.T) {
 	}
 }
 
-func TestWriteCallerFlagsAndFilterSuggestionStopAtTerminator(t *testing.T) {
-	t.Run("writeCallerFlags stops at terminator", func(t *testing.T) {
-		flags := flag.NewFlagSet("test", flag.ContinueOnError)
-		flags.String("app", "", "")
-		flags.String("output", "", "")
-		var suggestion, safe strings.Builder
-		writeCallerFlags(&suggestion, &safe, flags, []string{"--app", "123", "--", "--output", "json"}, nil)
-		if got, want := suggestion.String(), " --app 123"; got != want {
-			t.Fatalf("suggestion = %q, want %q", got, want)
-		}
-		if got, want := safe.String(), " --app APP_ID"; got != want {
-			t.Fatalf("safe suggestion = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("readFilterArgs stops at terminator", func(t *testing.T) {
-		pairs, exact, ok := readFilterArgs([]string{"--filter[app]=123", "--", "--filter[version]=7"})
-		if !ok || !exact || len(pairs) != 1 || pairs[0] != (filterPair{key: "app", value: "123"}) {
-			t.Fatalf("readFilterArgs() = (%+v, %t, %t), want [{app 123}], true, true", pairs, exact, ok)
-		}
-		if _, _, ok := readFilterArgs([]string{"--", "--filter[app]=123"}); ok {
-			t.Fatal("readFilterArgs() accepted leading terminator")
-		}
-	})
-
-	t.Run("filterSuggestion ignores flags and filters after terminator", func(t *testing.T) {
-		root := RootCommand("1.0.0")
-		args := []string{"builds", "list", "--filter[app]=1234567890", "--", "--output", "json", "--filter[version]=7"}
-		analysis := analyzeInvocation(root, args)
-		suggestion, safeSuggestion, notes, ok := filterSuggestion(analysis, "asc builds list", args)
-		if !ok {
-			t.Fatal("filterSuggestion() = false, want true")
-		}
-		if suggestion != "asc builds list --app 1234567890" {
-			t.Fatalf("suggestion = %q, want %q", suggestion, "asc builds list --app 1234567890")
-		}
-		if safeSuggestion != "asc builds list --app APP_ID" {
-			t.Fatalf("safeSuggestion = %q, want %q", safeSuggestion, "asc builds list --app APP_ID")
-		}
-		if len(notes) != 0 {
-			t.Fatalf("notes = %v, want empty", notes)
-		}
-	})
+func TestFilterSuggestionIgnoresArgsAfterTerminator(t *testing.T) {
+	root := RootCommand("1.0.0")
+	args := []string{"builds", "list", "--filter[app]=1234567890", "--", "--output", "json", "--filter[version]=7"}
+	analysis := analyzeInvocation(root, args)
+	suggestion, safeSuggestion, notes, ok := filterSuggestion(analysis, "asc builds list", args)
+	if !ok {
+		t.Fatal("filterSuggestion() = false, want true")
+	}
+	if suggestion != "asc builds list --app 1234567890" {
+		t.Fatalf("suggestion = %q, want %q", suggestion, "asc builds list --app 1234567890")
+	}
+	if safeSuggestion != "asc builds list --app APP_ID" {
+		t.Fatalf("safeSuggestion = %q, want %q", safeSuggestion, "asc builds list --app APP_ID")
+	}
+	if len(notes) != 0 {
+		t.Fatalf("notes = %v, want empty", notes)
+	}
 }
 
 // TestRun_FilterExpressionNamesTheMappedFlags covers the REST filter

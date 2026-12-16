@@ -533,9 +533,6 @@ func readFilterArgs(args []string) ([]filterPair, bool, bool) {
 	exact := true
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--" {
-			if i == 0 {
-				return nil, false, false
-			}
 			break
 		}
 		if !strings.HasPrefix(args[i], "-") {
