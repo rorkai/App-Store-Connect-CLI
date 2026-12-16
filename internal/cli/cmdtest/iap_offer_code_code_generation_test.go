@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 func TestIAPOfferCodesCodeCreateValidationErrors(t *testing.T) {
 	setupUsageExitCodeEnv(t)
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC) }))
 
 	tests := []struct {
 		name    string
@@ -67,6 +69,21 @@ func TestIAPOfferCodesCodeCreateValidationErrors(t *testing.T) {
 			name:    "one-time-codes missing expiration date",
 			args:    []string{"iap", "offer-codes", "one-time-codes", "create", "--offer-code-id", "offer-1", "--quantity", "100"},
 			wantErr: "--expiration-date is required",
+		},
+		{
+			name:    "one-time-codes production quantity below Apple's minimum",
+			args:    []string{"iap", "offer-codes", "one-time-codes", "create", "--offer-code-id", "offer-1", "--quantity", "100", "--expiration-date", "2099-12-31"},
+			wantErr: "--quantity must be between 500 and 25000 for PRODUCTION batches",
+		},
+		{
+			name:    "one-time-codes SANDBOX quantity above Apple's maximum",
+			args:    []string{"iap", "offer-codes", "one-time-codes", "create", "--offer-code-id", "offer-1", "--quantity", "10001", "--expiration-date", "2099-12-31", "--environment", "SANDBOX"},
+			wantErr: "--quantity must be between 10 and 10000 for SANDBOX batches",
+		},
+		{
+			name:    "one-time-codes past expiration date",
+			args:    []string{"iap", "offer-codes", "one-time-codes", "create", "--offer-code-id", "offer-1", "--quantity", "500", "--expiration-date", "2020-01-01"},
+			wantErr: "--expiration-date must be after today (2026-06-01 in US Pacific time)",
 		},
 		{
 			name:    "one-time-codes invalid environment",
@@ -131,6 +148,7 @@ func TestIAPOfferCodesCustomCodesCreateSuccess(t *testing.T) {
 // --- one-time-codes create ---
 
 func TestIAPOfferCodesOneTimeCodesCreateSandboxEnvironmentSuccess(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC) }))
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
@@ -170,6 +188,7 @@ func TestIAPOfferCodesOneTimeCodesCreateSandboxEnvironmentSuccess(t *testing.T) 
 }
 
 func TestIAPOfferCodesOneTimeCodesCreateSuccess(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC) }))
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
