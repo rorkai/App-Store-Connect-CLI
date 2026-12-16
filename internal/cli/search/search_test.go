@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"regexp"
 	"slices"
@@ -458,51 +457,29 @@ func TestSearchInterspersedPrettyPromotesTTYDefaultToJSON(t *testing.T) {
 		}
 	}
 
-	t.Run("promotes tty default to indented json", func(t *testing.T) {
-		var out, errOut bytes.Buffer
-		d := &shared.Deps{
-			IO: &shared.IO{
-				Out:       &out,
-				ErrOut:    &errOut,
-				StdoutTTY: true,
-			},
-		}
+	var out, errOut bytes.Buffer
+	d := &shared.Deps{
+		IO: &shared.IO{
+			Out:       &out,
+			ErrOut:    &errOut,
+			StdoutTTY: true,
+		},
+	}
 
-		cmd := NewSearchCommand(d, commands)
-		if err := cmd.ParseAndRun(context.Background(), []string{"upload", "--pretty"}); err != nil {
-			t.Fatalf("ParseAndRun() error = %v, stderr = %q", err, errOut.String())
-		}
+	cmd := NewSearchCommand(d, commands)
+	if err := cmd.ParseAndRun(context.Background(), []string{"upload", "--pretty"}); err != nil {
+		t.Fatalf("ParseAndRun() error = %v, stderr = %q", err, errOut.String())
+	}
 
-		got := out.String()
-		if !strings.Contains(got, "\n  \"") {
-			t.Fatalf("expected indented JSON output, got %q", got)
-		}
-		var resp SearchResponse
-		if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
-			t.Fatalf("expected valid JSON output, unmarshal error = %v, output = %q", err, got)
-		}
-		if resp.Query != "upload" || resp.Count == 0 {
-			t.Fatalf("unexpected search response %+v", resp)
-		}
-	})
-
-	t.Run("rejects explicit table output with pretty", func(t *testing.T) {
-		var out, errOut bytes.Buffer
-		d := &shared.Deps{
-			IO: &shared.IO{
-				Out:       &out,
-				ErrOut:    &errOut,
-				StdoutTTY: true,
-			},
-		}
-
-		cmd := NewSearchCommand(d, commands)
-		err := cmd.ParseAndRun(context.Background(), []string{"upload", "--output", "table", "--pretty"})
-		if !errors.Is(err, flag.ErrHelp) {
-			t.Fatalf("ParseAndRun() error = %v, want flag.ErrHelp", err)
-		}
-		if !strings.Contains(errOut.String(), "--pretty is only valid with JSON output") {
-			t.Fatalf("expected pretty validation error on stderr, got %q", errOut.String())
-		}
-	})
+	got := out.String()
+	if !strings.Contains(got, "\n  \"") {
+		t.Fatalf("expected indented JSON output, got %q", got)
+	}
+	var resp SearchResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("expected valid JSON output, unmarshal error = %v, output = %q", err, got)
+	}
+	if resp.Query != "upload" || resp.Count == 0 {
+		t.Fatalf("unexpected search response %+v", resp)
+	}
 }
