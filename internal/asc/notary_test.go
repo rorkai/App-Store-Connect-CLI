@@ -1216,3 +1216,99 @@ func TestUploadMultipartToS3ReusesOneConnection(t *testing.T) {
 		t.Fatalf("multipart upload opened %d connections, want 1 shared connection", got)
 	}
 }
+
+func TestUploadMultipartPartRetriesTransientStatusAndResignsRequest(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+
+	creds := S3Credentials{
+		AccessKeyID:     "AKIA_TEST",
+		SecretAccessKey: "secret",
+		SessionToken:    "session-token",
+		Bucket:          "notary-submissions-test",
+		Object:          "prod/abc/app.zip",
+	}
+	partBytes := []byte("multipart-part-payload")
+	expectedHash := sha256Hex(partBytes)
+
+	t.Run("retries 503 and 429 until success", func(t *testing.T) {
+		var attempts atomic.Int32
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempt := attempts.Add(1)
+			if r.Method != http.MethodPut {
+				t.Errorf("attempt %d: method = %s, want PUT", attempt, r.Method)
+			}
+			if r.URL.Path != "/prod/abc/app.zip" {
+				t.Errorf("attempt %d: path = %s, want /prod/abc/app.zip", attempt, r.URL.Path)
+			}
+			if r.URL.Query().Get("partNumber") != "2" || r.URL.Query().Get("uploadId") != "upload-123" {
+				t.Errorf("attempt %d: query = %s, want partNumber=2&uploadId=upload-123", attempt, r.URL.RawQuery)
+			}
+			if !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
+				t.Errorf("attempt %d: missing SigV4 Authorization header %q", attempt, r.Header.Get("Authorization"))
+			}
+			if r.Header.Get("X-Amz-Date") == "" {
+				t.Errorf("attempt %d: missing X-Amz-Date header", attempt)
+			}
+			if r.Header.Get("X-Amz-Content-Sha256") != expectedHash {
+				t.Errorf("attempt %d: X-Amz-Content-Sha256 = %q, want %q", attempt, r.Header.Get("X-Amz-Content-Sha256"), expectedHash)
+			}
+			if r.Header.Get("X-Amz-Security-Token") != creds.SessionToken {
+				t.Errorf("attempt %d: X-Amz-Security-Token = %q, want %q", attempt, r.Header.Get("X-Amz-Security-Token"), creds.SessionToken)
+			}
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("attempt %d: read body: %v", attempt, err)
+			}
+			if !bytes.Equal(body, partBytes) {
+				t.Errorf("attempt %d: body = %q, want %q", attempt, body, partBytes)
+			}
+
+			switch attempt {
+			case 1:
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(w, "<Error><Code>SlowDown</Code></Error>")
+			case 2:
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = io.WriteString(w, "<Error><Code>TooManyRequests</Code></Error>")
+			default:
+				w.Header().Set("ETag", `"part-etag"`)
+				w.WriteHeader(http.StatusOK)
+			}
+		}))
+		t.Cleanup(server.Close)
+
+		host := strings.TrimPrefix(server.URL, "https://")
+		etag, err := uploadMultipartPart(context.Background(), server.Client(), host, "/prod/abc/app.zip", creds, "upload-123", 2, partBytes)
+		if err != nil {
+			t.Fatalf("uploadMultipartPart() error = %v", err)
+		}
+		if etag != `"part-etag"` {
+			t.Fatalf("etag = %q, want %q", etag, `"part-etag"`)
+		}
+		if got := attempts.Load(); got != 3 {
+			t.Fatalf("attempts = %d, want 3", got)
+		}
+	})
+
+	t.Run("does not retry 403 forbidden", func(t *testing.T) {
+		var attempts atomic.Int32
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempts.Add(1)
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, "<Error><Code>AccessDenied</Code></Error>")
+		}))
+		t.Cleanup(server.Close)
+
+		host := strings.TrimPrefix(server.URL, "https://")
+		_, err := uploadMultipartPart(context.Background(), server.Client(), host, "/prod/abc/app.zip", creds, "upload-123", 2, partBytes)
+		if err == nil || !strings.Contains(err.Error(), "403") {
+			t.Fatalf("uploadMultipartPart() error = %v, want 403 status error", err)
+		}
+		if got := attempts.Load(); got != 1 {
+			t.Fatalf("attempts = %d, want 1", got)
+		}
+	})
+}
