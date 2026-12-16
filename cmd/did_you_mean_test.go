@@ -971,6 +971,24 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"  asc profiles --help\n",
 		},
 		{
+			name: "add reaches set where the group writes with set",
+			args: []string{"subscriptions", "pricing", "prices", "add"},
+			wantStderr: "Error: unknown command `asc subscriptions pricing prices add`\n" +
+				"Try:\n" +
+				"  asc subscriptions pricing prices set --help\n" +
+				"For help:\n" +
+				"  asc subscriptions pricing prices --help\n",
+		},
+		{
+			name: "view reaches list in a group without a view child",
+			args: []string{"builds", "groups", "view"},
+			wantStderr: "Error: unknown command `asc builds groups view`\n" +
+				"Try:\n" +
+				"  asc builds groups list --help\n" +
+				"For help:\n" +
+				"  asc builds groups --help\n",
+		},
+		{
 			name: "set reaches update without fuzzy top-ups",
 			args: []string{"versions", "set"},
 			wantStderr: "Error: unknown command `asc versions set`\n" +
