@@ -29,7 +29,7 @@ const betaReviewNoReasonBody = `{"errors":[{"id":"6a1f0c3e-2b7d-4e59-9c1a-0f4b8d
 // every empty field external testing needs, with the command that sets it.
 // When nothing is missing and Apple names no reason, it says so, so the
 // caller does not keep editing fields or retrying. When another build of the
-// app is in beta app review, it names that build and the next step.
+// same version is in beta app review, it names that build and the next step.
 func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) {
 	const (
 		filledLocalization = `{"data":[{"type":"betaAppLocalizations","id":"loc-1","attributes":{"description":"A beta","feedbackEmail":"beta@example.com","locale":"en-US"}}],"links":{}}`
@@ -100,11 +100,11 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			},
 		},
 		{
-			name:       "another build of the app in beta app review",
-			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW"}]}`,
+			name:       "another build of the same version in beta app review",
+			submitBody: `{"errors":[{"status":"422","code":"ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW","title":"Another build in the same train is already in beta review."}]}`,
 			inReview:   `{"data":[{"type":"builds","id":"build-0","attributes":{"version":"41"}}],"links":{}}`,
 			wantAdded: []string{
-				"\nBuild build-0 (build number 41) of this app is already in beta app review, and App Store Connect does not accept another submission until that review finishes.",
+				"\nThis submission is blocked: build build-0 (build number 41) of the same version is already waiting for or in beta app review, and App Store Connect accepts no other submission for that version until that review finishes.",
 				`Check its review state with: asc testflight review submissions list --build-id "build-0"`,
 				`Once it is reviewed, run again: asc testflight review submit --build-id "build-1" --confirm`,
 			},
@@ -139,8 +139,7 @@ func TestTestFlightReviewSubmitExplainsMissingExternalTestingInfo(t *testing.T) 
 			case test.submission != "":
 				reg.Register(asctest.GET("/v1/builds/build-1/betaAppReviewSubmission"), asctest.JSON(http.StatusOK, test.submission))
 			case test.inReview != "":
-				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
-				reg.Register(asctest.GET("/v1/builds", "filter[app]=app-1", "filter[betaAppReviewSubmission.betaReviewState]=WAITING_FOR_REVIEW,IN_REVIEW"), asctest.JSON(http.StatusOK, test.inReview))
+				registerAddGroupsVersionReviewReads(reg, test.inReview)
 			case test.localizations == "":
 			default:
 				reg.Register(asctest.GET("/v1/builds/build-1/app"), asctest.JSON(http.StatusOK, `{"data":{"type":"apps","id":"app-1","attributes":{"name":"App"}}}`))
