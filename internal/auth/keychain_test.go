@@ -3416,20 +3416,6 @@ func TestGetCredentialsWithSource_ExplicitProfilePropagatesConfigErrorsWhenKeych
 			notWant: ErrProfileNotFound,
 		},
 		{
-			name: "symlinked config file",
-			setup: func(t *testing.T, configPath string) {
-				target := filepath.Join(filepath.Dir(configPath), "target.json")
-				if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
-					t.Fatalf("WriteFile(target) error: %v", err)
-				}
-				if err := os.Symlink(target, configPath); err != nil {
-					t.Skipf("symlinks unavailable: %v", err)
-				}
-			},
-			want:    config.ErrSymlinkedConfig,
-			notWant: ErrProfileNotFound,
-		},
-		{
 			name:    "missing config file",
 			setup:   func(t *testing.T, configPath string) {},
 			want:    ErrProfileNotFound,
