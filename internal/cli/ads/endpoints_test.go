@@ -276,7 +276,7 @@ func TestPlatformQueryMigrationValidation(t *testing.T) {
 	}
 
 	validV1 := json.RawMessage(`{"filters":[{"field":"id","operator":"EQUALS","value":"123"}],"sorting":[{"field":"id","order":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
-	validAppsReport := json.RawMessage(`{"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
+	validAppsReport := json.RawMessage(`{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","timeZone":"ORTZ","granularity":"DAILY"},"fields":["impressions"],"pagination":{"offset":0,"pageSize":5}}`)
 	validCategorySuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"category","operator":"LIKE","value":["music"]}]}`)
 	validPhraseSuggestion := json.RawMessage(`{"filters":[{"field":"queryType","operator":"EQUALS","value":["SEARCH"]},{"field":"phrase","operator":"LIKE","value":["music"]}]}`)
 	validSearchTermPopularity := json.RawMessage(`{"filters":[{"field":"countryOrRegion","operator":"EQUALS","value":"US"}],"sorting":[{"field":"rankInGenre","sortOrder":"DESC"}],"pagination":{"offset":0,"pageSize":5}}`)
@@ -1595,6 +1595,47 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			path:    []string{"reports", "apps", "campaigns"},
 			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05"},"pagination":{"offset":0,"pageSize":0}}`,
 			wantErr: "pagination.pageSize must be >= 1",
+		},
+		{
+			name:    "keyword report without campaignId",
+			path:    []string{"reports", "apps", "keywords"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-05","granularity":"DAILY"}}`,
+			wantErr: "keyword reports require a campaignId filter",
+		},
+		{
+			name:    "keyword report grouped by unsupported dimension",
+			path:    []string{"reports", "apps", "keywords"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"groupBy":["gender"]}`,
+			wantErr: `keyword reports can't group by "gender"`,
+		},
+		{
+			name:    "search term report in UTC",
+			path:    []string{"reports", "apps", "search-terms"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-05","timeZone":"UTC"}}`,
+			wantErr: "search term reports only support timeRange.timeZone ORTZ",
+		},
+		{
+			name:    "ad report with hourly granularity",
+			path:    []string{"reports", "apps", "ads"},
+			body:    `{"filters":[{"field":"campaignId","operator":"EQUALS","value":["123"]}],"timeRange":{"start":"2026-08-01","end":"2026-08-02","granularity":"HOURLY"}}`,
+			wantErr: "ad reports don't support HOURLY granularity",
+		},
+		{
+			name:    "daily granularity over 90 days",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-01-01","end":"2026-06-30","granularity":"DAILY"}}`,
+			wantErr: "DAILY granularity requires a timeRange of 90 days or less",
+		},
+		{
+			name:    "weekly granularity under 14 days",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-08-01","end":"2026-08-07","granularity":"WEEKLY"}}`,
+			wantErr: "WEEKLY granularity requires a timeRange of at least 14 days",
+		},
+		{
+			name: "daily granularity across 90 days",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-01-01","end":"2026-03-31","granularity":"DAILY"}}`,
 		},
 		{
 			name: "valid report payload",
