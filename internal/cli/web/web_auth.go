@@ -664,12 +664,9 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 	if alternative = strings.TrimSpace(alternative); alternative != "" {
 		hint += " " + alternative
 	}
-	err := &shared.MissingWebSessionError{Message: message, Hint: hint}
+	err := shared.WithDiagnostic(&shared.MissingWebSessionError{Message: message, Hint: hint}, shared.DiagnosticWebSessionMissing, "--apple-id")
 	if trimmedAppleID == "" {
-		return shared.NewErrorWithCause(
-			shared.WithDiagnostic(err, shared.DiagnosticWebSessionMissing, "--apple-id"),
-			errNoCachedWebSession,
-		)
+		return shared.NewErrorWithCause(err, errNoCachedWebSession)
 	}
 	return err
 }
@@ -679,10 +676,16 @@ func missingWebSessionErrorWithHint(appleID, hint, alternative string) error {
 // or an interactive `web apps create` prompt answered with an empty password.
 func passwordRequiredUsageErrorWith(d *shared.Deps) error {
 	return shared.WithJSONRecoveryHint(
-		d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s", webPasswordEnvDisplay())),
+		shared.WithDiagnostic(
+			d.UsageError(fmt.Sprintf("password is required: run in a terminal for an interactive prompt or set %s; %s", webPasswordEnvDisplay(), freshSignInTwoFactorSource)),
+			shared.DiagnosticRequiredInputMissing,
+			"",
+		),
 		"Set "+webPasswordEnv+" or run asc web auth login in an interactive terminal.",
 	)
 }
+
+const freshSignInTwoFactorSource = "a fresh sign-in without a terminal also needs --two-factor-code-command or " + webTwoFactorCodeCommandEnv
 
 // missingAppleIDUsageError is the usage error `asc web auth login` returns
 // when it has no Apple ID to sign in with: nothing was passed and the session
