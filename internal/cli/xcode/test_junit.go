@@ -51,7 +51,8 @@ func newXcodeTestJUnitCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Convert an existing Xcode result bundle to JUnit XML without running tests.
 
 The command reads the bundle with xcresulttool and writes the same report shape
-as asc xcode test --report junit. It does not call App Store Connect.
+as asc --report junit --report-file PATH xcode test. It does not call App Store
+Connect.
 The xcresulttool reads use the configured ASC timeout, defaulting to 30 seconds.
 If aggregate summary loading succeeds but per-case enrichment fails, the command
 fails closed and does not write a partial report.
