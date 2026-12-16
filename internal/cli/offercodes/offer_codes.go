@@ -38,10 +38,11 @@ func NewOfferCodesGenerateCommand(d *shared.Deps) *ffcli.Command {
 		ShortHelp:  "Generate one-time use offer codes for a subscription offer.",
 		LongHelp: `Generate one-time use offer codes for a subscription offer.
 
-Apple enforces batch sizes server-side: production batches must be
-500–25,000 codes, and SANDBOX batches 10–10,000.
-Choose a future expiration date within six months. Use --output-format json
-for the batch details and --output PATH to save the codes.
+Production batches must be 500–25,000 codes, and SANDBOX batches
+10–10,000. The expiration date must be after today in US Pacific time and,
+per Apple, within six months. The batch size and the future date are checked
+before any request. Use --output-format json for the batch details and
+--output PATH to save the codes.
 
 Examples:
   asc offer-codes generate --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD"
