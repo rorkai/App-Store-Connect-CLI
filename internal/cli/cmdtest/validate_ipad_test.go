@@ -33,8 +33,9 @@ func validateIPAInfo(deviceFamilies []int) map[string]any {
 	return info
 }
 
-// writeValidateIPA writes a minimal IPA with the given top-level app Info.plist.
-func writeValidateIPA(t *testing.T, info map[string]any) string {
+// writeValidateIPA writes a minimal IPA with the given top-level app
+// Info.plist and an empty file at each extra member path.
+func writeValidateIPA(t *testing.T, info map[string]any, extraMembers ...string) string {
 	t.Helper()
 
 	data, err := plist.Marshal(info, plist.XMLFormat)
@@ -50,6 +51,11 @@ func writeValidateIPA(t *testing.T, info map[string]any) string {
 	}
 	if _, err := entry.Write(data); err != nil {
 		t.Fatalf("write Info.plist entry: %v", err)
+	}
+	for _, member := range extraMembers {
+		if _, err := archive.Create(member); err != nil {
+			t.Fatalf("create %s entry: %v", member, err)
+		}
 	}
 	if err := archive.Close(); err != nil {
 		t.Fatalf("close IPA: %v", err)
@@ -284,6 +290,41 @@ func TestValidateIPARejectsUnreadableIPABeforeNetwork(t *testing.T) {
 			_, err := runValidateIPadReport(t, fixture, "--ipa", test.path)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("expected %q, got %v", test.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestValidateIPAReportsListingLanguagesMissingFromBinary(t *testing.T) {
+	fixture := validateIPadFixture()
+	fixture.versionLocs = strings.Replace(fixture.versionLocs, `}}]}`, `}},{"type":"appStoreVersionLocalizations","id":"ver-loc-2","attributes":{"locale":"tr","description":"Açıklama. Terms of Use: `+validation.AppleStandardEULAURL+`","keywords":"anahtar","whatsNew":"Notlar","promotionalText":"Promo","supportUrl":"https://support.example.com","marketingUrl":"https://marketing.example.com"}}]}`, 1)
+	fixture.screenshotSets["ver-loc-2"] = `{"data":[]}`
+	info := validateIPAInfo([]int{1})
+	info["CFBundleDevelopmentRegion"] = "en"
+
+	tests := []struct {
+		name    string
+		members []string
+		want    bool
+	}{
+		{name: "Base.lproj only", members: []string{"Payload/Demo.app/Base.lproj/LaunchScreen.storyboardc/Info.plist"}, want: true},
+		{name: "tr.lproj present", members: []string{"Payload/Demo.app/Base.lproj/LaunchScreen.storyboardc/Info.plist", "Payload/Demo.app/tr.lproj/InfoPlist.strings"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			report, err := runValidateIPadReport(t, fixture, "--ipa", writeValidateIPA(t, info, test.members...), "--strict")
+			check, found := findValidateCheck(report.Checks, validation.CheckBinaryLanguagesMissing)
+			if found != test.want {
+				t.Fatalf("%s found = %v, want %v; checks %+v", validation.CheckBinaryLanguagesMissing, found, test.want, report.Checks)
+			}
+			if !found {
+				return
+			}
+			if check.Severity != validation.SeverityInfo || !strings.Contains(check.Message, "(tr)") || !strings.HasSuffix(check.Message, "languages: en") {
+				t.Fatalf("unexpected check %+v", check)
+			}
+			if blocking := report.Summary.Blocking; blocking != 0 {
+				t.Fatalf("expected the finding not to block with --strict, got %d blocking (err %v): %+v", blocking, err, report.Checks)
 			}
 		})
 	}

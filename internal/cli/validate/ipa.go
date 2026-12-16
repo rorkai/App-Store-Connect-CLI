@@ -13,8 +13,9 @@ import (
 // uiDeviceFamilyIPad is the UIDeviceFamily value for iPad.
 const uiDeviceFamilyIPad = 2
 
-// LocalIPA is the device-family evidence read from a local IPA passed with
-// --ipa. The App Store Connect API does not expose a build's device family.
+// LocalIPA is the binary evidence read from a local IPA passed with --ipa.
+// The App Store Connect API does not expose a build's device family, SDK, or
+// localization folders.
 type LocalIPA struct {
 	Path           string
 	BundleID       string
@@ -22,6 +23,10 @@ type LocalIPA struct {
 	BuildNumber    string
 	DeviceFamilies []int
 	SDKName        string
+	// DevelopmentRegion and Localizations are the app bundle's
+	// CFBundleDevelopmentRegion and .lproj folder names.
+	DevelopmentRegion string
+	Localizations     []string
 }
 
 // SupportsIPad reports whether UIDeviceFamily includes iPad.
@@ -54,12 +59,14 @@ func loadLocalIPA(path string) (*LocalIPA, error) {
 		return nil, fmt.Errorf("IPA app Info.plist has no CFBundleIdentifier")
 	}
 	return &LocalIPA{
-		Path:           path,
-		BundleID:       bundleID,
-		Version:        strings.TrimSpace(manifest.Version),
-		BuildNumber:    strings.TrimSpace(manifest.BuildNumber),
-		DeviceFamilies: manifest.DeviceFamilies,
-		SDKName:        strings.TrimSpace(manifest.SDKName),
+		Path:              path,
+		BundleID:          bundleID,
+		Version:           strings.TrimSpace(manifest.Version),
+		BuildNumber:       strings.TrimSpace(manifest.BuildNumber),
+		DeviceFamilies:    manifest.DeviceFamilies,
+		SDKName:           strings.TrimSpace(manifest.SDKName),
+		DevelopmentRegion: strings.TrimSpace(manifest.DevelopmentRegion),
+		Localizations:     manifest.Localizations,
 	}, nil
 }
 

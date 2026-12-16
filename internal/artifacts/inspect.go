@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -44,6 +45,13 @@ type IPAManifest struct {
 	// SDKName is the top-level app's DTSDKName, such as iphoneos26.4.
 	SDKName   string
 	Platforms []string
+	// DevelopmentRegion is the top-level app's CFBundleDevelopmentRegion.
+	DevelopmentRegion string
+	// Localizations lists the names of the .lproj folders directly inside the
+	// top-level app bundle, such as Base, en, and pt-BR, sorted and without
+	// duplicates. Folders in nested bundles and frameworks are not included.
+	// Only InspectIPAInfoPlist sets it.
+	Localizations []string
 	// DeviceFamilies lists the top-level app's UIDeviceFamily values (1 is
 	// iPhone, 2 is iPad). It is nil when the key is absent or unreadable.
 	DeviceFamilies   []int
@@ -131,6 +139,8 @@ type bundlePlist struct {
 	// DeviceFamily is decoded loosely so an unusual UIDeviceFamily value never
 	// makes the rest of the Info.plist unreadable.
 	DeviceFamily any `plist:"UIDeviceFamily"`
+	// DevelopmentRegion is the bundle's CFBundleDevelopmentRegion.
+	DevelopmentRegion string `plist:"CFBundleDevelopmentRegion"`
 }
 
 // IPAOptions selects optional IPA inspection work.
@@ -216,8 +226,37 @@ func InspectIPAInfoPlist(source io.ReaderAt, size int64) (IPAManifest, error) {
 		return IPAManifest{Status: "unreadable"}, err
 	}
 	manifest := manifestFromPlist(mainPlist)
+	manifest.Localizations = appBundleLocalizations(scan.reader.File, strings.TrimSuffix(zipMemberName(scan.main.Name), "Info.plist"))
 	manifest.Status = "readable"
 	return manifest, nil
+}
+
+// appBundleLocalizations returns the names of the .lproj folders directly
+// inside the app bundle at appRoot. A zip archive need not store directory
+// entries, so the folders are read from member paths.
+func appBundleLocalizations(files []*zip.File, appRoot string) []string {
+	seen := make(map[string]struct{})
+	for _, file := range files {
+		rest, ok := strings.CutPrefix(zipMemberName(file.Name), appRoot)
+		if !ok {
+			continue
+		}
+		folder, _, _ := strings.Cut(rest, "/")
+		name, ok := strings.CutSuffix(folder, ".lproj")
+		if !ok || name == "" {
+			continue
+		}
+		seen[name] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // ipaScan holds the members an IPA inspection selects from the archive.
@@ -434,14 +473,15 @@ func manifestFromPlist(parsed bundlePlist) IPAManifest {
 	}
 	families, _ := deviceFamilies(parsed.DeviceFamily)
 	return IPAManifest{
-		BundleID:         parsed.BundleID,
-		Name:             firstNonEmpty(parsed.DisplayName, parsed.Name),
-		Version:          parsed.Version,
-		BuildNumber:      parsed.BuildNumber,
-		MinimumOSVersion: firstNonEmpty(parsed.MinimumOSVersion, parsed.MinimumSystem),
-		SDKName:          parsed.SDKName,
-		Platforms:        platforms,
-		DeviceFamilies:   families,
+		BundleID:          parsed.BundleID,
+		Name:              firstNonEmpty(parsed.DisplayName, parsed.Name),
+		Version:           parsed.Version,
+		BuildNumber:       parsed.BuildNumber,
+		MinimumOSVersion:  firstNonEmpty(parsed.MinimumOSVersion, parsed.MinimumSystem),
+		SDKName:           parsed.SDKName,
+		Platforms:         platforms,
+		DeviceFamilies:    families,
+		DevelopmentRegion: parsed.DevelopmentRegion,
 	}
 }
 
