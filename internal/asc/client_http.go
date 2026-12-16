@@ -1036,7 +1036,6 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 		}
 		return nil, requestErr
 	}
-	observeRequestStatus(ctx, resp.StatusCode)
 	_ = ratebudget.Record(keyID, resp.Header.Get("X-Rate-Limit"), time.Now())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)
