@@ -345,7 +345,7 @@ func TestIsTransientWaitError(t *testing.T) {
 		{
 			name: "retry limit exceeded wraps retryable",
 			ctx:  context.Background(),
-			err:  fmt.Errorf("retry limit exceeded after 3 retries: %w", &RetryableError{Err: errors.New("503")}),
+			err:  fmt.Errorf("retry limit exceeded after 3 attempts: %w", &RetryableError{Err: errors.New("503")}),
 			want: true,
 		},
 		{name: "server error", ctx: context.Background(), err: &APIError{StatusCode: 503, Title: "unavailable"}, want: true},

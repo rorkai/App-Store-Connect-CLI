@@ -1386,9 +1386,8 @@ func TestWithRetry_AttemptCountInErrorMessage(t *testing.T) {
 	}
 	errMsg := err.Error()
 	// With MaxRetries=2, we try 3 times total (initial + 2 retries)
-	// Error message should say "after 3 retries"
-	if !strings.Contains(errMsg, "after 3 retries") {
-		t.Fatalf("error message should mention 'after 3 retries', got: %s", errMsg)
+	if !strings.Contains(errMsg, "after 3 attempts") {
+		t.Fatalf("error message should mention 'after 3 attempts', got: %s", errMsg)
 	}
 }
 
