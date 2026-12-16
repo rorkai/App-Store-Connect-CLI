@@ -2,6 +2,7 @@ package asc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -144,5 +145,24 @@ func TestResolveGitReferenceByNameScopesContinuationWhenMarked(t *testing.T) {
 				t.Fatalf("reference ID = %q, want ref-2", ref.ID)
 			}
 		})
+	}
+}
+
+func TestResolveGitReferenceByNameRejectsRepeatedPaginationURL(t *testing.T) {
+	const nextURL = BaseURL + "/v1/scmRepositories/repo-1/gitReferences?cursor=loop"
+	requestCount := 0
+	client := newTestClient(
+		t,
+		func(*http.Request) { requestCount++ },
+		jsonResponse(http.StatusOK, `{"data":[{"type":"scmGitReferences","id":"ref-1","attributes":{"name":"deploy","canonicalName":"refs/heads/deploy","isDeleted":false}}],"links":{"next":"`+nextURL+`"}}`),
+		jsonResponse(http.StatusOK, `{"data":[{"type":"scmGitReferences","id":"ref-2","attributes":{"name":"release","canonicalName":"refs/heads/release","isDeleted":false}}],"links":{"next":"`+nextURL+`"}}`),
+	)
+
+	_, err := client.ResolveGitReferenceByName(context.Background(), "repo-1", "main")
+	if !errors.Is(err, ErrRepeatedPaginationURL) {
+		t.Fatalf("ResolveGitReferenceByName() error = %v, want %v", err, ErrRepeatedPaginationURL)
+	}
+	if requestCount != 2 {
+		t.Fatalf("request count = %d, want 2", requestCount)
 	}
 }

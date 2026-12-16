@@ -241,34 +241,28 @@ func (c *Client) GetScmRepository(ctx context.Context, repositoryID string) (*Sc
 // ResolveGitReferenceByName finds a git reference (branch or tag) by name.
 // Returns an error if no reference or multiple references match the name.
 func (c *Client) ResolveGitReferenceByName(ctx context.Context, repositoryID, refName string) (*ScmGitReferenceResource, error) {
-	var allRefs []ScmGitReferenceResource
-	var nextURL string
-	expectedPath := fmt.Sprintf("/v1/scmRepositories/%s/gitReferences", url.PathEscape(repositoryID))
-
-	for {
-		var resp *ScmGitReferencesResponse
-		var err error
-
-		if nextURL != "" {
-			canonicalURL, validationErr := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
-			if validationErr != nil {
-				return nil, fmt.Errorf("failed to validate git reference pagination: %w", validationErr)
-			}
-			resp, err = c.GetScmGitReferences(ctx, repositoryID, NextURL[ScmGitReferencesOption](canonicalURL))
-		} else {
-			resp, err = c.GetScmGitReferences(ctx, repositoryID, Limit[ScmGitReferencesOption](200))
-		}
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch git references: %w", err)
-		}
-
-		allRefs = append(allRefs, resp.Data...)
-
-		if resp.Links.Next == "" {
-			break
-		}
-		nextURL = resp.Links.Next
+	firstPage, err := c.GetScmGitReferences(ctx, repositoryID, Limit[ScmGitReferencesOption](200))
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch git references: %w", err)
 	}
+
+	expectedPath := fmt.Sprintf("/v1/scmRepositories/%s/gitReferences", url.PathEscape(repositoryID))
+	result, err := PaginateAll(ctx, firstPage, func(ctx context.Context, nextURL string) (PaginatedResponse, error) {
+		canonicalURL, err := c.ValidateNoRedirectReadContinuation(ctx, nextURL, expectedPath)
+		if err != nil {
+			return nil, err
+		}
+		return c.GetScmGitReferences(ctx, repositoryID, NextURL[ScmGitReferencesOption](canonicalURL))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch git references: %w", err)
+	}
+
+	refsResp, ok := result.(*ScmGitReferencesResponse)
+	if !ok {
+		return nil, fmt.Errorf("unexpected paginated response type %T", result)
+	}
+	allRefs := refsResp.Data
 
 	if len(allRefs) == 0 {
 		return nil, newXcodeCloudLookupError(ErrGitReferenceNotFound, "no git references found for repository %q", repositoryID)
