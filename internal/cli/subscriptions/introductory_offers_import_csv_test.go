@@ -6,12 +6,17 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"flag"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,4 +191,228 @@ func introImportTestPrivateKeyPEM(t testing.TB) string {
 		t.Fatalf("MarshalPKCS8PrivateKey() error: %v", err)
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+func TestSubscriptionsIntroductoryOffersImport_WorkersValidation(t *testing.T) {
+	csvPath := filepath.Join(t.TempDir(), "offers.csv")
+	if err := os.WriteFile(csvPath, []byte("territory\nUSA\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	for _, tc := range []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"--workers", "0"}, "--workers must be between 1 and 16"},
+		{[]string{"--workers", "17"}, "--workers must be between 1 and 16"},
+		{[]string{"--workers", "4", "--continue-on-error=false"}, "--workers cannot exceed 1 with --continue-on-error=false"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			d, stderr := newSubscriptionsTestDeps()
+			cmd := newSubscriptionsIntroductoryOffersImportCommand(d)
+			err := cmd.ParseAndRun(context.Background(), append([]string{
+				"--subscription-id", "8000000003",
+				"--input", csvPath,
+				"--offer-duration", "ONE_WEEK",
+				"--offer-mode", "FREE_TRIAL",
+				"--number-of-periods", "1",
+				"--dry-run",
+			}, tc.args...))
+			if !errors.Is(err, flag.ErrHelp) {
+				t.Fatalf("expected flag.ErrHelp, got %v", err)
+			}
+			if !strings.Contains(stderr.String(), tc.wantErr) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), tc.wantErr)
+			}
+		})
+	}
+
+	t.Run("workers=0 rejected before confirm", func(t *testing.T) {
+		d, stderr := newSubscriptionsTestDeps()
+		cmd := newSubscriptionsIntroductoryOffersImportCommand(d)
+		err := cmd.ParseAndRun(context.Background(), []string{
+			"--subscription-id", "8000000003",
+			"--input", csvPath,
+			"--offer-duration", "ONE_WEEK",
+			"--offer-mode", "FREE_TRIAL",
+			"--number-of-periods", "1",
+			"--workers", "0",
+		})
+		if !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("expected flag.ErrHelp, got %v", err)
+		}
+		if !strings.Contains(stderr.String(), "--workers must be between 1 and 16") {
+			t.Fatalf("stderr = %q, want --workers range error before --confirm", stderr.String())
+		}
+	})
+}
+
+func TestSubscriptionsIntroductoryOffersImport_ConcurrentWorkersPreservesCSVOrder(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	var postInFlight atomic.Int32
+	postBarrier := make(chan struct{})
+	var closePostOnce sync.Once
+
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers":
+			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+			var payload map[string]any
+			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+				t.Errorf("decode payload: %v", err)
+				return nil, err
+			}
+			data := payload["data"].(map[string]any)
+			relationships := data["relationships"].(map[string]any)
+			territory, _ := relationships["territory"].(map[string]any)["data"].(map[string]any)["id"].(string)
+
+			if postInFlight.Add(1) >= 2 {
+				closePostOnce.Do(func() { close(postBarrier) })
+			}
+			defer postInFlight.Add(-1)
+			select {
+			case <-postBarrier:
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			}
+			if territory == "GBR" {
+				return pricesImportJSONResponse(http.StatusUnprocessableEntity, `{"errors":[{"status":"422","title":"Unprocessable Entity","detail":"invalid intro offer"}]}`), nil
+			}
+			return pricesImportJSONResponse(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-created"}}`), nil
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return pricesImportJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","detail":"unexpected"}]}`), nil
+		}
+	})
+
+	csvPath := filepath.Join(t.TempDir(), "offers.csv")
+	if err := os.WriteFile(csvPath, []byte("territory\nUSA\nCAN\nGBR\nDEU\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	d, stdout := newPricesImportTestDeps(t, rt, time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
+	cmd := newSubscriptionsIntroductoryOffersImportCommand(d)
+	runErr := cmd.ParseAndRun(context.Background(), []string{
+		"--subscription-id", "8000000003",
+		"--input", csvPath,
+		"--offer-duration", "ONE_WEEK",
+		"--offer-mode", "FREE_TRIAL",
+		"--number-of-periods", "1",
+		"--workers", "4",
+		"--output", "json",
+		"--confirm",
+	})
+	if runErr == nil {
+		t.Fatal("expected reported error for failed GBR offer")
+	}
+
+	var summary subscriptionIntroductoryOfferImportSummary
+	if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+		t.Fatalf("unmarshal summary: %v\nstdout=%s", err, stdout.String())
+	}
+	if summary.Total != 4 || summary.Created != 3 || summary.Failed != 1 {
+		t.Fatalf("unexpected counts: %+v", summary)
+	}
+	wantTerritories := []string{"USA", "CAN", "GBR", "DEU"}
+	wantStatuses := []string{"created", "created", "failed", "created"}
+	if len(summary.Results) != len(wantTerritories) {
+		t.Fatalf("results len = %d, want %d", len(summary.Results), len(wantTerritories))
+	}
+	for i, wantTerritory := range wantTerritories {
+		got := summary.Results[i]
+		if got.Row != i+1 || got.Territory != wantTerritory || got.Status != wantStatuses[i] {
+			t.Fatalf("result[%d] = %+v, want row=%d territory=%s status=%s", i, got, i+1, wantTerritory, wantStatuses[i])
+		}
+	}
+	if len(summary.Failures) != 1 || summary.Failures[0].Row != 3 || summary.Failures[0].Territory != "GBR" {
+		t.Fatalf("unexpected failures: %+v", summary.Failures)
+	}
+}
+
+func TestSubscriptionsIntroductoryOffersImport_DuplicateTerritoryRowsSerializeAndSkipSecondPost(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	var mu sync.Mutex
+	postCounts := make(map[string]int)
+	var postInFlight atomic.Int32
+	postBarrier := make(chan struct{})
+	var closePostOnce sync.Once
+
+	rt := introImportRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers":
+			return pricesImportJSONResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/subscriptionIntroductoryOffers":
+			var payload map[string]any
+			if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+				t.Errorf("decode payload: %v", err)
+				return nil, err
+			}
+			data := payload["data"].(map[string]any)
+			relationships := data["relationships"].(map[string]any)
+			territory, _ := relationships["territory"].(map[string]any)["data"].(map[string]any)["id"].(string)
+
+			mu.Lock()
+			postCounts[territory]++
+			mu.Unlock()
+
+			if postInFlight.Add(1) >= 2 {
+				closePostOnce.Do(func() { close(postBarrier) })
+			}
+			defer postInFlight.Add(-1)
+			select {
+			case <-postBarrier:
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			}
+			return pricesImportJSONResponse(http.StatusCreated, `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-created"}}`), nil
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return pricesImportJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","detail":"unexpected"}]}`), nil
+		}
+	})
+
+	csvPath := filepath.Join(t.TempDir(), "offers.csv")
+	if err := os.WriteFile(csvPath, []byte("territory\nUSA\nUSA\nCAN\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	d, stdout := newPricesImportTestDeps(t, rt, time.Date(2026, time.September, 30, 12, 0, 0, 0, time.UTC))
+	cmd := newSubscriptionsIntroductoryOffersImportCommand(d)
+	if err := cmd.ParseAndRun(context.Background(), []string{
+		"--subscription-id", "8000000003",
+		"--input", csvPath,
+		"--offer-duration", "ONE_WEEK",
+		"--offer-mode", "FREE_TRIAL",
+		"--number-of-periods", "1",
+		"--workers", "4",
+		"--output", "json",
+		"--confirm",
+	}); err != nil {
+		t.Fatalf("ParseAndRun() error: %v", err)
+	}
+
+	var summary subscriptionIntroductoryOfferImportSummary
+	if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+		t.Fatalf("unmarshal summary: %v\nstdout=%s", err, stdout.String())
+	}
+	if summary.Total != 3 || summary.Created != 2 || summary.Skipped != 1 || summary.Failed != 0 {
+		t.Fatalf("unexpected summary: %+v", summary)
+	}
+	if postCounts["USA"] != 1 || postCounts["CAN"] != 1 {
+		t.Fatalf("expected 1 POST for USA and 1 POST for CAN, got %v", postCounts)
+	}
+	wantTerritories := []string{"USA", "USA", "CAN"}
+	wantStatuses := []string{"created", "skipped", "created"}
+	if len(summary.Results) != len(wantTerritories) {
+		t.Fatalf("results len = %d, want %d", len(summary.Results), len(wantTerritories))
+	}
+	for i, wantTerritory := range wantTerritories {
+		got := summary.Results[i]
+		if got.Row != i+1 || got.Territory != wantTerritory || got.Status != wantStatuses[i] {
+			t.Fatalf("result[%d] = %+v, want row=%d territory=%s status=%s", i, got, i+1, wantTerritory, wantStatuses[i])
+		}
+	}
 }
