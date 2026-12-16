@@ -2,8 +2,10 @@ package reviews
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,4 +197,114 @@ func TestCollectReviewDigestVersionsBoundedConcurrencyAndDeterministicAssignment
 			t.Fatalf("groups = %+v, want %+v", groups, want)
 		}
 	})
+}
+
+func TestCollectReviewDigestVersionsStopsOnceEveryReviewIsAssigned(t *testing.T) {
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+
+	const versionReviewsNext = "https://api.appstoreconnect.apple.com/v1/appStoreVersions/v2/customerReviews?cursor=page2"
+	tests := []struct {
+		name string
+		// versionCount versions are listed on one page, v1 first.
+		versionCount int
+		// reviewPages maps a version to its first customerReviews page; others are empty.
+		reviewPages map[string]string
+		// waitVersion answers only after every other scan is idle.
+		waitVersion  string
+		reviews      []asc.CustomerReviewDigestReview
+		wantGroups   []asc.CustomerReviewDigestVersion
+		wantRequests []string
+	}{
+		{
+			name:         "split reviews skip a later version's next page",
+			versionCount: 2,
+			reviewPages: map[string]string{
+				"v1": `{"data":[{"type":"customerReviews","id":"r1","attributes":{"createdDate":"2026-10-20T10:00:00Z"}}]}`,
+				"v2": `{"data":[{"type":"customerReviews","id":"r2","attributes":{"createdDate":"2026-10-19T10:00:00Z"}}],"links":{"self":"https://api.appstoreconnect.apple.com/v1/appStoreVersions/v2/customerReviews","next":"` + versionReviewsNext + `"}}`,
+			},
+			waitVersion: "v2",
+			reviews: []asc.CustomerReviewDigestReview{
+				{ID: "r1", Rating: 5, Answered: true},
+				{ID: "r2", Rating: 1},
+			},
+			wantGroups: []asc.CustomerReviewDigestVersion{
+				{VersionID: "v1", Version: "1.0", Platform: "IOS", Count: 1, AverageRating: 5},
+				{VersionID: "v2", Version: "2.0", Platform: "IOS", Count: 1, AverageRating: 1, Unanswered: 1},
+			},
+			wantRequests: []string{"v1", "v2"},
+		},
+		{
+			name:         "slow first version bounds speculative scans",
+			versionCount: 10,
+			reviewPages: map[string]string{
+				"v1": `{"data":[{"type":"customerReviews","id":"r1","attributes":{"createdDate":"2026-10-20T10:00:00Z"}}]}`,
+			},
+			waitVersion: "v1",
+			reviews:     []asc.CustomerReviewDigestReview{{ID: "r1", Rating: 4, Answered: true}},
+			wantGroups: []asc.CustomerReviewDigestVersion{
+				{VersionID: "v1", Version: "1.0", Platform: "IOS", Count: 1, AverageRating: 4},
+			},
+			wantRequests: []string{"v1", "v2", "v3", "v4"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				versions := make([]string, test.versionCount)
+				for i := range versions {
+					versions[i] = fmt.Sprintf(`{"type":"appStoreVersions","id":"v%d","attributes":{"versionString":"%d.0","platform":"IOS"}}`, i+1, i+1)
+				}
+				var (
+					mu        sync.Mutex
+					requested []string
+				)
+				transport := reviewRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if req.URL.Path == "/v1/apps/app-1/appStoreVersions" {
+						return reviewJSONResponse(http.StatusOK, `{"data":[`+strings.Join(versions, ",")+`]}`)
+					}
+					versionID, ok := strings.CutPrefix(req.URL.Path, "/v1/appStoreVersions/")
+					versionID, isReviews := strings.CutSuffix(versionID, "/customerReviews")
+					if !ok || !isReviews {
+						t.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
+						return reviewJSONResponse(http.StatusNotFound, `{"errors":[{"status":"404","title":"Not Found"}]}`)
+					}
+					if req.URL.Query().Get("cursor") == "page2" {
+						t.Errorf("unexpected next page request: %s", req.URL.RequestURI())
+						return reviewJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500","title":"Unexpected Page 2"}]}`)
+					}
+					mu.Lock()
+					requested = append(requested, versionID)
+					mu.Unlock()
+					if versionID == test.waitVersion {
+						synctest.Wait()
+					}
+					if body, ok := test.reviewPages[versionID]; ok {
+						return reviewJSONResponse(http.StatusOK, body)
+					}
+					return reviewJSONResponse(http.StatusOK, `{"data":[]}`)
+				})
+
+				client, err := newReviewDetailsTestClient(t, transport)()
+				if err != nil {
+					t.Fatalf("new client: %v", err)
+				}
+				cursor := time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC)
+				groups, unassigned, err := collectReviewDigestVersions(t.Context(), client, "app-1", cursor, test.reviews)
+				if err != nil {
+					t.Fatalf("collectReviewDigestVersions() error = %v", err)
+				}
+				if unassigned != 0 {
+					t.Fatalf("unassigned = %d, want 0", unassigned)
+				}
+				if !reflect.DeepEqual(groups, test.wantGroups) {
+					t.Fatalf("groups = %+v, want %+v", groups, test.wantGroups)
+				}
+				slices.Sort(requested)
+				if !reflect.DeepEqual(requested, test.wantRequests) {
+					t.Fatalf("version scans = %v, want %v", requested, test.wantRequests)
+				}
+			})
+		})
+	}
 }
