@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -22,8 +23,9 @@ import (
 )
 
 const (
-	LocalizationTypeVersion = "version"
-	LocalizationTypeAppInfo = "app-info"
+	LocalizationTypeVersion      = "version"
+	LocalizationTypeAppInfo      = "app-info"
+	localizationWriteConcurrency = 4
 )
 
 type localizationInputError struct {
@@ -480,6 +482,7 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 		mode = SubmitReadinessCreateModePlanned
 	}
 	warnings := make([]SubmitReadinessCreateWarning, 0, len(valuesByLocale))
+	var mu sync.Mutex
 
 	results, err := uploadLocalizationValues(valuesByLocale, existingByLocale, dryRun, func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error) {
 		attributes := buildVersionLocalizationAttributes(locale, values, existingID == "")
@@ -490,7 +493,9 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 			warning, hasWarning := SubmitReadinessCreateWarningForLocaleWithOptions(locale, attributes, mode, submitOpts)
 			if dryRun {
 				if hasWarning {
+					mu.Lock()
 					warnings = append(warnings, warning)
+					mu.Unlock()
 				}
 				return asc.LocalizationUploadLocaleResult{Locale: locale, Action: "create"}, nil
 			}
@@ -511,7 +516,9 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 				return asc.LocalizationUploadLocaleResult{}, err
 			}
 			if hasWarning {
+				mu.Lock()
 				warnings = append(warnings, warning)
+				mu.Unlock()
 			}
 			action := "create"
 			if reconciled {
@@ -531,7 +538,9 @@ func uploadPrevalidatedVersionLocalizationsWithWarningsTo(ctx context.Context, s
 				// A rejected whatsNew mutation is known not to have applied, so the
 				// documented initial-release fallback remains safe to send immediately.
 				if err != nil && strings.TrimSpace(updateFields["whatsNew"]) != "" && isWhatsNewUnsupportedError(err) {
+					mu.Lock()
 					fmt.Fprintln(stderr, "Warning: 'whatsNew' cannot be set for this version (initial releases have no What's New section). Retrying without it.")
+					mu.Unlock()
 					delete(updateFields, "whatsNew")
 					delete(probeValues, "whatsNew")
 					resp, err = client.UpdateAppStoreVersionLocalizationFields(requestCtx, existingID, updateFields)
@@ -812,38 +821,53 @@ func uploadLocalizationValues(valuesByLocale map[string]map[string]string, exist
 	}
 	sort.Strings(locales)
 
-	results := make([]asc.LocalizationUploadLocaleResult, 0, len(locales))
-	batchErrors := make([]error, 0)
-	for _, locale := range locales {
-		values := valuesByLocale[locale]
-		result, err := handler(locale, values, existing[locale])
-		if err != nil {
-			if result.Locale == "" {
-				result.Locale = locale
-			}
-			if result.Action == "" {
-				result.Action = localizationUploadMutationAction(existing[locale])
-			}
-			if result.LocalizationID == "" {
-				result.LocalizationID = existing[locale]
-			}
-			result.Status = "failed"
-			result.Error = err.Error()
-			result.DesiredValues = cloneLocalizationValues(values)
-			results = append(results, result)
-			batchErrors = append(batchErrors, fmt.Errorf("locale %q: %w", locale, err))
-			continue
+	results := make([]asc.LocalizationUploadLocaleResult, len(locales))
+	batchErrors := make([]error, len(locales))
+	if dryRun || len(locales) <= 1 {
+		for index, locale := range locales {
+			results[index], batchErrors[index] = runLocalizationUploadLocale(locale, valuesByLocale[locale], existing[locale], dryRun, handler)
 		}
-		if result.Status == "" {
-			if dryRun {
-				result.Status = "planned"
-			} else {
-				result.Status = "succeeded"
-			}
-		}
-		results = append(results, result)
+		return results, errors.Join(batchErrors...)
 	}
+
+	limiter := make(chan struct{}, localizationWriteConcurrency)
+	var workers sync.WaitGroup
+	for index, locale := range locales {
+		limiter <- struct{}{}
+		workers.Go(func() {
+			defer func() { <-limiter }()
+			results[index], batchErrors[index] = runLocalizationUploadLocale(locale, valuesByLocale[locale], existing[locale], dryRun, handler)
+		})
+	}
+	workers.Wait()
 	return results, errors.Join(batchErrors...)
+}
+
+func runLocalizationUploadLocale(locale string, values map[string]string, existingID string, dryRun bool, handler func(locale string, values map[string]string, existingID string) (asc.LocalizationUploadLocaleResult, error)) (asc.LocalizationUploadLocaleResult, error) {
+	result, err := handler(locale, values, existingID)
+	if err != nil {
+		if result.Locale == "" {
+			result.Locale = locale
+		}
+		if result.Action == "" {
+			result.Action = localizationUploadMutationAction(existingID)
+		}
+		if result.LocalizationID == "" {
+			result.LocalizationID = existingID
+		}
+		result.Status = "failed"
+		result.Error = err.Error()
+		result.DesiredValues = cloneLocalizationValues(values)
+		return result, fmt.Errorf("locale %q: %w", locale, err)
+	}
+	if result.Status == "" {
+		if dryRun {
+			result.Status = "planned"
+		} else {
+			result.Status = "succeeded"
+		}
+	}
+	return result, nil
 }
 
 func localizationUploadMutationAction(existingID string) string {
