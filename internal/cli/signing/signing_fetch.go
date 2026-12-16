@@ -63,6 +63,7 @@ func newSigningFetchCommand(d *shared.Deps) *ffcli.Command {
 	confirm := fs.Bool("confirm", false, "Confirm --delete-stale-profiles deletions")
 	dryRun := fs.Bool("dry-run", false, "With --delete-stale-profiles, print the stale-profile plan and exit without deleting, creating, or writing anything")
 	createMissingCertificate := fs.Bool("create-missing-certificate", false, "Create a certificate when none are active, then create the profile")
+	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Treat certificates expiring within this many days as expired")
 	identityPasswordFile := fs.String("identity-password-file", "", "Protected 0600 file containing the PKCS#12 password")
 	keyOut := fs.String("key-out", "", "Private key output path (default: <output>/<type>.key)")
 	csrOut := fs.String("csr-out", "", "CSR output path (default: <output>/<type>.csr)")
@@ -97,6 +98,9 @@ encoding (PBES2 with AES-256-CBC and an HMAC-SHA-256 MAC) by default. Some
 importers reject it with an error that looks like a wrong password;
 --p12-encoding legacy writes 3DES with a SHA-1 MAC instead. The legacy
 algorithms are weak; use them only when an importer requires it.
+--minimum-validity-days skips certificates that expire within that many days,
+as if they had already expired, so --create-missing-certificate replaces them
+before signing breaks. The default, 0, skips only expired certificates.
 
 --match-extensions also fetches a profile for every registered bundle ID that
 extends --bundle-id with a dotted suffix (com.example.app.widget,
@@ -191,6 +195,10 @@ Examples:
 			if *createMissingCertificate && !*createMissing {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
+			if *minimumValidityDays < 0 || *minimumValidityDays > reconcileMaximumValidityDays {
+				return d.UsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
+			}
+			minimumCertificateValidity := time.Duration(*minimumValidityDays) * 24 * time.Hour
 			p12EncodingSet := shared.FlagProvided(fs, "p12-encoding")
 			if p12EncodingSet && !*createMissingCertificate {
 				return d.UsageError("--p12-encoding requires --create-missing-certificate")
@@ -294,6 +302,7 @@ Examples:
 					DeviceIDs:       shared.SplitCSV(*deviceIDs),
 					AllDevices:      *allDevices,
 					CreateMissing:   *createMissing,
+					MinimumValidity: minimumCertificateValidity,
 					DeleteStale:     *deleteStale,
 					DryRun:          *dryRun,
 					PrepareOutput:   prepareOutputDir,
@@ -391,6 +400,7 @@ Examples:
 					BeforeCreate: func(plan profileCreatePlan) error {
 						return preflightOutput(plan.ProfileName, "", plan.Certificates)
 					},
+					MinimumCertificateValidity: minimumCertificateValidity,
 				},
 			)
 			createdFlag = createdIdentity.CertificateID != "" && createdIdentity.P12Path != ""
@@ -507,6 +517,7 @@ type matchedSigningFetchOptions struct {
 	DeviceIDs       []string
 	AllDevices      bool
 	CreateMissing   bool
+	MinimumValidity time.Duration
 	DeleteStale     bool
 	DryRun          bool
 	PrepareOutput   func() error
@@ -690,6 +701,7 @@ func fetchMatchedSigningBundle(
 		BeforeCreate: func(plan profileCreatePlan) error {
 			return preflight(plan.ProfileName, "", plan.Certificates)
 		},
+		MinimumCertificateValidity: opts.MinimumValidity,
 	})
 	if err != nil {
 		if progress.ProfileCreateAttempted {
@@ -982,6 +994,9 @@ type signingAssetsOptions struct {
 	// AllDevices uses every enabled device ProfileType accepts when a profile
 	// is created and DeviceIDs is empty.
 	AllDevices bool
+	// MinimumCertificateValidity treats certificates that expire within this
+	// duration of Now as expired.
+	MinimumCertificateValidity time.Duration
 }
 
 // profileCreatePlan describes the profile that is about to be created so callers
@@ -1014,6 +1029,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	now := options.Now()
 	profileName := profileCreateNameForTarget(options.ProfileType, options.BundleIdentifier, now)
+	certificateCutoff := func() time.Time { return options.Now().Add(options.MinimumCertificateValidity) }
 
 	profiles, err := findActiveProfiles(ctx, client, options.BundleIDResourceID, options.ProfileType, options.Now)
 	if err != nil {
@@ -1043,7 +1059,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	var certificateMatchErr error
 	for _, profileResource := range profiles {
 		profile := &asc.ProfileResponse{Data: profileResource}
-		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, options.Now)
+		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff)
 		if err == nil {
 			certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
 			if len(certificates.Data) == 0 {
@@ -1091,6 +1107,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	if !options.CreateMissing && replacement == nil {
 		if certificateMatchErr != nil {
+			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
+				return nil, nil, false, fmt.Errorf("%w; certificates must stay valid for at least %d more days (--minimum-validity-days)", certificateMatchErr, days)
+			}
 			return nil, nil, false, certificateMatchErr
 		}
 		return nil, nil, false, fmt.Errorf(
@@ -1151,9 +1170,15 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	if options.CertificateFilter != nil && fetchedCertificateCount > 0 && len(certificates.Data) == 0 {
 		return nil, nil, false, errors.New("no App Store Connect certificate matches the local signing identity or requested --identity-sha256")
 	}
-	certificates.Data = certificatesForProfileCreation(certificates.Data, options.ProfileType, options.Now())
+	certificates.Data = certificatesForProfileCreation(certificates.Data, options.ProfileType, certificateCutoff())
 	if len(certificates.Data) == 0 {
 		if !options.CreateMissingCertificate {
+			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
+				return nil, nil, false, fmt.Errorf(
+					"no active certificates valid for at least %d more days available to create %s profile",
+					days, options.ProfileType,
+				)
+			}
 			return nil, nil, false, fmt.Errorf(
 				"no active, unexpired certificates available to create %s profile",
 				options.ProfileType,

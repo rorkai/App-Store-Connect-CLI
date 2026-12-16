@@ -40,6 +40,16 @@ func TestSigningFetchCreateCertificateUsageErrorsAtCommandBoundary(t *testing.T)
 			args: []string{"--create-missing", "--create-missing-certificate", "--identity-password-file", "password", "--p12-encoding", "rc2"},
 			want: `--p12-encoding must be one of: modern, legacy (got "rc2")`,
 		},
+		{
+			name: "negative minimum validity days",
+			args: []string{"--minimum-validity-days", "-1"},
+			want: "--minimum-validity-days must be between 0 and 3650",
+		},
+		{
+			name: "minimum validity days past the maximum",
+			args: []string{"--minimum-validity-days", "3651"},
+			want: "--minimum-validity-days must be between 0 and 3650",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var code int
