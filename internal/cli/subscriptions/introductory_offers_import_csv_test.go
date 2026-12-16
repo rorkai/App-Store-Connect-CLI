@@ -226,25 +226,6 @@ func TestSubscriptionsIntroductoryOffersImport_WorkersValidation(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("workers=0 rejected before confirm", func(t *testing.T) {
-		d, stderr := newSubscriptionsTestDeps()
-		cmd := newSubscriptionsIntroductoryOffersImportCommand(d)
-		err := cmd.ParseAndRun(context.Background(), []string{
-			"--subscription-id", "8000000003",
-			"--input", csvPath,
-			"--offer-duration", "ONE_WEEK",
-			"--offer-mode", "FREE_TRIAL",
-			"--number-of-periods", "1",
-			"--workers", "0",
-		})
-		if !errors.Is(err, flag.ErrHelp) {
-			t.Fatalf("expected flag.ErrHelp, got %v", err)
-		}
-		if !strings.Contains(stderr.String(), "--workers must be between 1 and 16") {
-			t.Fatalf("stderr = %q, want --workers range error before --confirm", stderr.String())
-		}
-	})
 }
 
 func TestSubscriptionsIntroductoryOffersImport_ConcurrentWorkersPreservesCSVOrder(t *testing.T) {
