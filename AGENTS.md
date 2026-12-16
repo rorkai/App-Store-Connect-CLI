@@ -122,9 +122,16 @@ Before opening a substantive behavior PR, run `make format` and `make check-docs
 
 For changes limited to `AGENTS.md` and skill Markdown or `agents/openai.yaml` under `.agents/skills`, require `make check-repo-docs` and `make check-agent-skills`; matching commit-hook results satisfy both. For other narrowly scoped documentation changes, run `make check-docs` instead of the full Go suite unless the changed surface requires more. For a Wall-only PR, require a passing `make check-wall-of-apps` on the exact head; reuse the hook's result when applicable.
 
-Require GitHub-required checks before merge. Report relevant advisory failures, but do not wait for non-required jobs.
-
 Do not weaken CI: formatting, documentation, lint, and tests must run on PR and `main` workflows.
+
+### PR checks
+
+- Merge needs `format-and-lint`, `unit-tests`, and `build`. Wait for them by watching their one run, in the background when possible: `gh run watch "$(gh run list --workflow pr-checks.yml --commit <sha> --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status`. Do not use `gh pr checks --required --watch`: GitHub lists these checks only when they start, so it exits early. Do not wait for other jobs such as CodeQL or Nix, but report their relevant failures.
+- The macOS, Windows, security-key, and Windows telemetry jobs run only when the PR can affect them. A skipped one is expected: the required checks fail if a selected job did not pass. Preview the selection with `git diff --name-only --no-renames origin/main...HEAD | python3 scripts/ci_change_scope.py --github-output`.
+- Keep edits to `.github/`, `scripts/`, and `go.mod` out of unrelated PRs, because they select every job.
+- Native commands live in `scripts/ci_native_checks.sh`, shared by PRs, `main`, and releases. When one changes, update `NATIVE_CHECKS` in `scripts/test_ci_workflows.py`. When that script reports a package the selector must cover, add it to `NATIVE_CHECK_PACKAGES` in `scripts/ci_change_scope.py`, not to `NATIVE_NEUTRAL_PACKAGES`.
+- `main` runs every native job. A platform break in a neutral package, such as `internal/asc`, can first appear there, so check `main` after merging and fix it forward.
+- A PR pushed just after a merge to a widely used package compiles slowly until `main` saves new caches. Let the run finish; another push cancels it and starts over.
 
 ## GitHub and issue guardrails
 
