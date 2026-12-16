@@ -40,3 +40,32 @@ func TestValidateAppStoreVersionStateFilterCombinationAllowsCompatibleVersionSta
 		t.Fatalf("ValidateAppStoreVersionStateFilterCombination() error = %v", err)
 	}
 }
+
+func TestPlatformFlagsAcceptAppleOSNames(t *testing.T) {
+	for _, test := range []struct {
+		value string
+		want  string
+	}{
+		{value: "macOS", want: "MAC_OS"},
+		{value: "tvos", want: "TV_OS"},
+		{value: " visionOS ", want: "VISION_OS"},
+		{value: "mac_os", want: "MAC_OS"},
+		{value: "iOS", want: "IOS"},
+	} {
+		got, err := NormalizeAppStoreVersionPlatform(test.value)
+		if err != nil || got != test.want {
+			t.Fatalf("NormalizeAppStoreVersionPlatform(%q) = %q, %v; want %q", test.value, got, err, test.want)
+		}
+		platform, err := NormalizePlatform(test.value)
+		if err != nil || string(platform) != test.want {
+			t.Fatalf("NormalizePlatform(%q) = %q, %v; want %q", test.value, platform, err, test.want)
+		}
+		platforms, err := NormalizeAppStoreVersionPlatforms(SplitCSVUpper("IOS," + test.value))
+		if err != nil || strings.Join(platforms, ",") != "IOS,"+test.want {
+			t.Fatalf("NormalizeAppStoreVersionPlatforms(%q) = %v, %v; want [IOS %s]", test.value, platforms, err, test.want)
+		}
+	}
+	if _, err := NormalizeAppStoreVersionPlatform("watchOS"); err == nil || !strings.Contains(err.Error(), "IOS, MAC_OS, TV_OS, VISION_OS") {
+		t.Fatalf("NormalizeAppStoreVersionPlatform(watchOS) error = %v, want the accepted platforms", err)
+	}
+}
