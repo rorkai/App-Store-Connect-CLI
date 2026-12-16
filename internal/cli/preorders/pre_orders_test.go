@@ -328,9 +328,9 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func jsonResponse(req *http.Request, status int, body string) *http.Response {
+func jsonResponse(req *http.Request, body string) *http.Response {
 	return &http.Response{
-		StatusCode: status,
+		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    req,
@@ -369,9 +369,9 @@ func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshT
 	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appAvailabilityV2":
-			return jsonResponse(req, http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
+			return jsonResponse(req, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
 		case req.Method == http.MethodGet && req.URL.Path == "/v2/appAvailabilities/availability-1/territoryAvailabilities":
-			return jsonResponse(req, http.StatusOK, `{
+			return jsonResponse(req, `{
 				"data":[
 					{"type":"territoryAvailabilities","id":"ta-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
 					{"type":"territoryAvailabilities","id":"ta-fr","relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}},
@@ -405,7 +405,7 @@ func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshT
 			inFlight--
 			mu.Unlock()
 
-			return jsonResponse(req, http.StatusOK, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
+			return jsonResponse(req, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
 		default:
 			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 		}
@@ -476,14 +476,14 @@ func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshT
 func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *testing.T) {
 	errPatchFailed := errors.New("territory patch failed")
 
-	runCase := func(t *testing.T, failByID map[string]error) (error, string) {
+	runCase := func(t *testing.T, failByID map[string]error) (string, error) {
 		t.Helper()
 		rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			switch {
 			case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appAvailabilityV2":
-				return jsonResponse(req, http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
+				return jsonResponse(req, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
 			case req.Method == http.MethodGet && req.URL.Path == "/v2/appAvailabilities/availability-1/territoryAvailabilities":
-				return jsonResponse(req, http.StatusOK, `{
+				return jsonResponse(req, `{
 					"data":[
 						{"type":"territoryAvailabilities","id":"ta-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
 						{"type":"territoryAvailabilities","id":"ta-fr","relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}},
@@ -496,7 +496,7 @@ func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *tes
 				if err := failByID[id]; err != nil {
 					return nil, err
 				}
-				return jsonResponse(req, http.StatusOK, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
+				return jsonResponse(req, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
 			default:
 				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
 			}
@@ -512,11 +512,11 @@ func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *tes
 			t.Fatalf("failed to parse flags: %v", err)
 		}
 		err := cmd.Exec(context.Background(), []string{})
-		return err, stdout.String()
+		return stdout.String(), err
 	}
 
 	t.Run("reports updated and failed territories", func(t *testing.T) {
-		err, stdout := runCase(t, map[string]error{"ta-fr": errPatchFailed})
+		stdout, err := runCase(t, map[string]error{"ta-fr": errPatchFailed})
 		if err == nil {
 			t.Fatal("expected partial failure error, got nil")
 		}
@@ -536,7 +536,7 @@ func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *tes
 	})
 
 	t.Run("preserves read-only refusal cause", func(t *testing.T) {
-		err, stdout := runCase(t, map[string]error{
+		stdout, err := runCase(t, map[string]error{
 			"ta-fr": errPatchFailed,
 			"ta-de": readonly.ErrRefused,
 		})
