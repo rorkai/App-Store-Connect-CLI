@@ -236,13 +236,18 @@ func (c *Client) requestForVersion(ctx context.Context, version APIVersion, meth
 	if retrySafe {
 		retryOptions = asc.ResolveRetryOptions()
 	}
-	request := func() (RawResponse, error) {
-		return c.requestOnce(ctx, version, method, requestURL, body, contextHeader, retrySafe, retryOptions.MaxDelay)
-	}
 	if retrySafe {
-		return asc.WithRetry(ctx, request, retryOptions)
+		attempts := 0
+		return asc.WithRetry(ctx, func() (RawResponse, error) {
+			attempts++
+			attemptCtx := ctx
+			if attempts <= retryOptions.MaxRetries {
+				attemptCtx = asc.ResendStalledRead(ctx)
+			}
+			return c.requestOnce(attemptCtx, version, method, requestURL, body, contextHeader, retrySafe, retryOptions.MaxDelay)
+		}, retryOptions)
 	}
-	return request()
+	return c.requestOnce(ctx, version, method, requestURL, body, contextHeader, retrySafe, retryOptions.MaxDelay)
 }
 
 func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, requestURL string, body json.RawMessage, contextHeader string, retrySafe bool, maxRetryDelay time.Duration) (RawResponse, error) {
@@ -258,7 +263,9 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 	if len(body) > 0 {
 		reader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, requestURL, reader)
+	requestCtx, stall := asc.GuardStalledRead(ctx)
+	defer stall.Release()
+	req, err := http.NewRequestWithContext(requestCtx, method, requestURL, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -272,6 +279,12 @@ func (c *Client) requestOnce(ctx context.Context, version APIVersion, method, re
 	}
 
 	resp, err := c.httpClient.Do(req)
+	if !stall.Responded() {
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return nil, stall.Err()
+	}
 	if err != nil {
 		if retrySafe && ctx.Err() == nil {
 			return nil, &asc.RetryableError{Err: err}

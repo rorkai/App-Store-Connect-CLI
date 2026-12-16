@@ -449,3 +449,53 @@ func TestClientDo_RateLimitRetriesDisabledByMaxRetriesZero(t *testing.T) {
 		t.Fatalf("expected exactly 1 attempt with retries disabled, got %d", got)
 	}
 }
+
+// A read with no response by two thirds of its deadline is sent again, so one
+// stalled request cannot spend the whole budget. A write is never resent, and a
+// read whose response has started is never cut short.
+func TestClientDo_ResendsStalledReadBeforeDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		method     string
+		maxRetries string
+		bodyDelay  time.Duration
+		wantSends  int32
+		wantErr    bool
+	}{
+		{name: "read", method: http.MethodGet, maxRetries: "3", wantSends: 2},
+		{name: "write", method: http.MethodPost, maxRetries: "3", wantSends: 1, wantErr: true},
+		{name: "read without retries", method: http.MethodGet, maxRetries: "0", wantSends: 1, wantErr: true},
+		{name: "read with slow body", method: http.MethodGet, maxRetries: "3", bodyDelay: 25 * time.Second, wantSends: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFastRetryEnv(t, tc.maxRetries)
+			synctest.Test(t, func(t *testing.T) {
+				var sends atomic.Int32
+				client := newMutationRetryTestClient(t, &http.Client{Transport: streamingTransport(func(w http.ResponseWriter, req *http.Request) {
+					if tc.bodyDelay > 0 {
+						w.WriteHeader(http.StatusOK)
+						if !stallUntil(req, tc.bodyDelay) {
+							return
+						}
+					} else if sends.Add(1) == 1 && stallUntil(req, time.Hour) {
+						return
+					}
+					_, _ = w.Write([]byte(`{"data":[]}`))
+				})})
+				if tc.bodyDelay > 0 {
+					sends.Add(1)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+
+				body, err := client.do(ctx, tc.method, "/v1/betaGroups", strings.NewReader(`{}`))
+				if tc.wantErr != (err != nil) || sends.Load() != tc.wantSends {
+					t.Fatalf("do() body=%q err=%v sends=%d, want error=%v sends=%d", body, err, sends.Load(), tc.wantErr, tc.wantSends)
+				}
+				if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("do() err = %v, want context deadline exceeded", err)
+				}
+			})
+		})
+	}
+}

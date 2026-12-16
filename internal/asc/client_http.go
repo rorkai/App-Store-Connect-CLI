@@ -209,7 +209,12 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 
 	if shouldRetryMethod(method) {
 		retryOpts := ResolveRetryOptions()
+		attempts := 0
 		return WithRetry(ctx, func() ([]byte, error) {
+			attempts++
+			if attempts <= retryOpts.MaxRetries {
+				return request(ResendStalledRead(ctx))
+			}
 			return request(ctx)
 		}, retryOpts)
 	}
@@ -470,7 +475,9 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	start := time.Now()
 	debugSettings := resolveDebugSettings()
 
-	req, keyID, err := c.newRequest(ctx, method, path, body)
+	requestCtx, stall := GuardStalledRead(ctx)
+	defer stall.Release()
+	req, keyID, err := c.newRequest(requestCtx, method, path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -492,6 +499,12 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 	}
 	resp, err := httpClient.Do(req)
 	elapsed := time.Since(start)
+	if !stall.Responded() {
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return nil, stall.Err()
+	}
 
 	if err != nil {
 		if debugSettings.verboseHTTP {
