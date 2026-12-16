@@ -370,13 +370,9 @@ func saveOneDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root 
 		}
 		return 0, "", false, shared.NewValidationError(fmt.Errorf("output file already exists with different content"))
 	}
-	written, err := downloadDSYMInRoot(downloadCtx, d, rawURL, root, fileName)
+	written, sum, err := downloadDSYMInRoot(downloadCtx, d, rawURL, root, fileName)
 	if err != nil {
 		return 0, "", false, err
-	}
-	_, sum, _, err = hashRegularFileInRoot(root, fileName)
-	if err != nil {
-		return written, "", false, err
 	}
 	return written, sum, false, nil
 }
@@ -448,10 +444,10 @@ func displayBundleID(bundleID string, index int) string {
 	return fmt.Sprintf("bundle %d", index)
 }
 
-func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, error) {
+func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root rootfs.Root, fileName string) (int64, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return 0, urlsanitize.NewTransportError(
+		return 0, "", urlsanitize.NewTransportError(
 			"create dSYM download request",
 			urlsanitize.RedactURLHostForError(rawURL),
 			err,
@@ -460,7 +456,7 @@ func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root
 
 	resp, err := dsymHTTPClient(d.HTTPTransport()).Do(req)
 	if err != nil {
-		return 0, urlsanitize.NewTransportError(
+		return 0, "", urlsanitize.NewTransportError(
 			"dSYM download request",
 			urlsanitize.RedactURLHostForError(rawURL),
 			err,
@@ -469,14 +465,18 @@ func downloadDSYMInRoot(ctx context.Context, d *shared.Deps, rawURL string, root
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("download returned HTTP %d", resp.StatusCode)
+		return 0, "", fmt.Errorf("download returned HTTP %d", resp.StatusCode)
 	}
 
-	written, err := root.CreateNewFrom(fileName, resp.Body, 0o600)
+	digest := sha256.New()
+	written, err := root.CreateNewFrom(fileName, io.TeeReader(resp.Body, digest), 0o600)
 	if errors.Is(err, os.ErrExist) {
-		return 0, shared.NewValidationError(fmt.Errorf("output file already exists: %s", fileName))
+		return 0, "", shared.NewValidationError(fmt.Errorf("output file already exists: %s", fileName))
 	}
-	return written, err
+	if err != nil {
+		return written, "", err
+	}
+	return written, hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 // dsymHTTPClient returns the client for dSYM downloads. It has no timeout of

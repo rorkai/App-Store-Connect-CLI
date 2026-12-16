@@ -2,6 +2,8 @@ package builds
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -28,7 +30,7 @@ func TestDownloadDSYMRefusesRedirectWithoutForwardingReferer(t *testing.T) {
 	}))
 	defer source.Close()
 
-	_, err := downloadDSYMInRoot(
+	_, _, err := downloadDSYMInRoot(
 		context.Background(),
 		dsymDownloadTestDeps(source.Client().Transport),
 		source.URL+"/symbols?Signature=signed-secret",
@@ -52,7 +54,7 @@ func TestDownloadDSYMSanitizesTransportErrorAndPreservesCause(t *testing.T) {
 		return nil, sentinel
 	})
 
-	_, err := downloadDSYMInRoot(
+	_, _, err := downloadDSYMInRoot(
 		context.Background(),
 		dsymDownloadTestDeps(transport),
 		"https://download.example/file?Signature=signed-secret",
@@ -81,8 +83,59 @@ func TestDownloadDSYMDoesNotWriteRedirectOrErrorBody(t *testing.T) {
 	})
 
 	dest := filepath.Join(t.TempDir(), "symbols.zip")
-	if _, err := downloadDSYMInRoot(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", openDSYMTestRoot(t, filepath.Dir(dest)), filepath.Base(dest)); err == nil {
+	if _, _, err := downloadDSYMInRoot(context.Background(), dsymDownloadTestDeps(transport), "https://download.example/file", openDSYMTestRoot(t, filepath.Dir(dest)), filepath.Base(dest)); err == nil {
 		t.Fatal("expected HTTP error")
+	}
+}
+
+func TestDownloadDSYMInRootStreamsSHA256WithoutRereadingDisk(t *testing.T) {
+	payload := []byte("dsym-archive-bytes")
+	sumBytes := sha256.Sum256(payload)
+	wantSum := hex.EncodeToString(sumBytes[:])
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	deps := dsymDownloadTestDeps(server.Client().Transport)
+
+	written, sum, err := downloadDSYMInRoot(
+		context.Background(),
+		deps,
+		server.URL+"/symbols.dSYM.zip",
+		openDSYMTestRoot(t, t.TempDir()),
+		"symbols.dSYM.zip",
+	)
+	if err != nil {
+		t.Fatalf("downloadDSYMInRoot() error = %v", err)
+	}
+	if written != int64(len(payload)) {
+		t.Fatalf("downloadDSYMInRoot() written = %d, want %d", written, len(payload))
+	}
+	if sum != wantSum {
+		t.Fatalf("downloadDSYMInRoot() sha256 = %q, want %q", sum, wantSum)
+	}
+
+	savedSize, savedSum, skipped, err := saveOneDSYMInRoot(
+		context.Background(),
+		deps,
+		server.URL+"/symbols.dSYM.zip",
+		openDSYMTestRoot(t, t.TempDir()),
+		"symbols.dSYM.zip",
+	)
+	if err != nil {
+		t.Fatalf("saveOneDSYMInRoot() error = %v", err)
+	}
+	if skipped {
+		t.Fatal("saveOneDSYMInRoot() skipped = true, want false")
+	}
+	if savedSize != int64(len(payload)) {
+		t.Fatalf("saveOneDSYMInRoot() size = %d, want %d", savedSize, len(payload))
+	}
+	if savedSum != wantSum {
+		t.Fatalf("saveOneDSYMInRoot() sha256 = %q, want %q", savedSum, wantSum)
 	}
 }
 
