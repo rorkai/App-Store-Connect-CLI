@@ -705,8 +705,7 @@ func lookupKeychainCredential(profile string) (keychainLookup, error) {
 	if !slices.Contains(names, selected) {
 		return lookup, nil
 	}
-	storedDefault, _ := defaultName()
-	cred, found, err := credentialFromKeyringKey(kr, keyringKey(selected), storedDefault, loadStoredKeychainMetadata())
+	cred, found, err := credentialFromKeyringKey(kr, keyringKey(selected), defaultKey, nil)
 	if err != nil {
 		return keychainLookup{}, keychainReadError{err}
 	}
@@ -716,7 +715,7 @@ func lookupKeychainCredential(profile string) (keychainLookup, error) {
 		lookup.stored--
 		return lookup, nil
 	}
-	if strings.TrimSpace(storedDefault) == "" && len(names) == 1 {
+	if strings.TrimSpace(defaultKey) == "" && len(names) == 1 {
 		cred.IsDefault = true
 	}
 	lookup.credential = cred

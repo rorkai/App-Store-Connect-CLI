@@ -3171,9 +3171,10 @@ type listedKeyring struct {
 func (k listedKeyring) Keys() ([]string, error) { return k.keys, nil }
 
 type countingKeyring struct {
-	inner    *keyring.ArrayKeyring
-	setCalls int
-	getKeys  []string
+	inner           *keyring.ArrayKeyring
+	setCalls        int
+	getKeys         []string
+	getMetadataKeys []string
 }
 
 func (k *countingKeyring) Get(key string) (keyring.Item, error) {
@@ -3182,6 +3183,7 @@ func (k *countingKeyring) Get(key string) (keyring.Item, error) {
 }
 
 func (k *countingKeyring) GetMetadata(key string) (keyring.Metadata, error) {
+	k.getMetadataKeys = append(k.getMetadataKeys, key)
 	return k.inner.GetMetadata(key)
 }
 
