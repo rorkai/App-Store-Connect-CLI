@@ -18,7 +18,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -1184,7 +1183,7 @@ func TestFindReviewSubmissionForVersion_FallsBackToSubmissionItems(t *testing.T)
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "", nil)
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1252,7 +1251,7 @@ func TestFindReviewSubmissionForVersion_ContinuesAfterPerSubmissionLookupErrors(
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "", nil)
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1311,7 +1310,7 @@ func TestFindReviewSubmissionForVersion_PrefersCurrentSubmissionOverHistoricalMa
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "", nil)
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1353,7 +1352,7 @@ func TestFindReviewSubmissionForVersion_PropagatesUnexpectedLookupErrors(t *test
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "", nil)
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "")
 	if err == nil {
 		t.Fatal("expected lookup error, got nil")
 	}
@@ -1419,7 +1418,7 @@ func TestFindReviewSubmissionForVersion_SortsBeforeProbingAndFiltersPlatform(t *
 		}
 	}))
 
-	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "IOS", nil)
+	submission, err := findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "IOS")
 	if err != nil {
 		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
 	}
@@ -1512,66 +1511,6 @@ func TestSubmitStatusCommand_ByIDIncludesAppStoreVersionForReview(t *testing.T) 
 	}
 	if result.ID != "review-submission-123" || result.VersionID != "version-123" || result.VersionString != "1.2.3" {
 		t.Fatalf("unexpected result: %+v", result)
-	}
-}
-
-func TestFindReviewSubmissionForVersion_UsesPerRequestTimeout(t *testing.T) {
-	setupSubmitAuth(t)
-
-	itemBodies := map[string]string{
-		"/v1/reviewSubmissions/unlinked-1/items": `{"data":[{"type":"reviewSubmissionItems","id":"item-1","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-other-1"}}}}]}`,
-		"/v1/reviewSubmissions/unlinked-2/items": `{"data":[{"type":"reviewSubmissionItems","id":"item-2","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-other-2"}}}}]}`,
-		"/v1/reviewSubmissions/unlinked-3/items": `{"data":[{"type":"reviewSubmissionItems","id":"item-3","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-other-3"}}}}]}`,
-		"/v1/reviewSubmissions/unlinked-4/items": `{"data":[{"type":"reviewSubmissionItems","id":"item-4","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-other-4"}}}}]}`,
-		"/v1/reviewSubmissions/target-sub/items": `{"data":[{"type":"reviewSubmissionItems","id":"item-5","relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-123"}}}}]}`,
-	}
-
-	requests := 0
-	client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		requests++
-		timer := time.NewTimer(2 * time.Second)
-		select {
-		case <-timer.C:
-		case <-req.Context().Done():
-			timer.Stop()
-			return nil, req.Context().Err()
-		}
-
-		if req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-123/reviewSubmissions" {
-			return submitJSONResponse(http.StatusOK, `{
-				"data": [
-					{"type": "reviewSubmissions", "id": "unlinked-1", "attributes": {"state": "IN_REVIEW", "submittedDate": "2026-03-20T00:00:00Z"}},
-					{"type": "reviewSubmissions", "id": "unlinked-2", "attributes": {"state": "IN_REVIEW", "submittedDate": "2026-03-19T00:00:00Z"}},
-					{"type": "reviewSubmissions", "id": "unlinked-3", "attributes": {"state": "IN_REVIEW", "submittedDate": "2026-03-18T00:00:00Z"}},
-					{"type": "reviewSubmissions", "id": "unlinked-4", "attributes": {"state": "IN_REVIEW", "submittedDate": "2026-03-17T00:00:00Z"}},
-					{"type": "reviewSubmissions", "id": "target-sub", "attributes": {"state": "WAITING_FOR_REVIEW", "submittedDate": "2026-03-16T00:00:00Z"}}
-				],
-				"links": {"self": "https://api.appstoreconnect.apple.com/v1/apps/app-123/reviewSubmissions"}
-			}`)
-		}
-		if body, ok := itemBodies[req.URL.Path]; ok && req.Method == http.MethodGet {
-			return submitJSONResponse(http.StatusOK, body)
-		}
-		return nil, fmt.Errorf("unexpected request: %s %s", req.Method, req.URL.RequestURI())
-	}))
-
-	withTimeout := func(ctx context.Context) (context.Context, context.CancelFunc) {
-		return context.WithTimeout(ctx, 5*time.Second)
-	}
-
-	var submission *asc.ReviewSubmissionResource
-	var err error
-	synctest.Test(t, func(*testing.T) {
-		submission, err = findReviewSubmissionForVersion(context.Background(), client, "app-123", "version-123", "IOS", withTimeout)
-	})
-	if err != nil {
-		t.Fatalf("findReviewSubmissionForVersion() error: %v", err)
-	}
-	if submission == nil || submission.ID != "target-sub" {
-		t.Fatalf("expected target-sub, got %+v", submission)
-	}
-	if requests != 6 {
-		t.Fatalf("expected 6 GET requests across list + 5 item probes, got %d", requests)
 	}
 }
 

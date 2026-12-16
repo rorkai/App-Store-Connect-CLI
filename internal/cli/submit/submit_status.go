@@ -57,20 +57,23 @@ Examples:
 				return fmt.Errorf("submit status: %w", err)
 			}
 
-			withTimeout := normalizeRequestTimeout(d.Timeout)
+			requestCtx, cancel := d.Timeout(ctx)
+			defer func() {
+				if cancel != nil {
+					cancel()
+				}
+			}()
 
 			resolvedVersionID := strings.TrimSpace(*versionID)
 			resolvedSubmissionID := strings.TrimSpace(*submissionID)
 			scopeAppID := ""
 			if appValue != "" {
-				scopeAppID, err = callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (string, error) {
-					return shared.ResolveAppIDWithLookup(reqCtx, client, appValue)
-				})
+				scopeAppID, err = shared.ResolveAppIDWithLookup(requestCtx, client, appValue)
 				if err != nil {
 					return fmt.Errorf("submit status: %w", err)
 				}
 				if resolvedSubmissionID == "" && resolvedVersionID == "" {
-					resolvedSubmissionID, resolvedVersionID, err = selectAppSubmissionStatusTarget(ctx, d, client, scopeAppID)
+					resolvedSubmissionID, resolvedVersionID, err = selectAppSubmissionStatusTarget(requestCtx, d, client, scopeAppID)
 					if err != nil {
 						return fmt.Errorf("submit status: %w", err)
 					}
@@ -82,9 +85,7 @@ Examples:
 				if scopeAppID != "" {
 					includes = append([]string{"app"}, includes...)
 				}
-				reviewSubmission, reviewErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionResponse, error) {
-					return client.GetReviewSubmission(reqCtx, resolvedSubmissionID, asc.WithReviewSubmissionInclude(includes))
-				})
+				reviewSubmission, reviewErr := client.GetReviewSubmission(requestCtx, resolvedSubmissionID, asc.WithReviewSubmissionInclude(includes))
 				if reviewErr != nil {
 					if asc.IsNotFound(reviewErr) {
 						return shared.WithDiagnostic(
@@ -108,7 +109,7 @@ Examples:
 				}
 
 				applyReviewSubmissionStatus(result, &reviewSubmission.Data)
-				resolvedVersionID, err = resolveReviewSubmissionVersionID(ctx, client, &reviewSubmission.Data, withTimeout)
+				resolvedVersionID, err = resolveReviewSubmissionVersionID(requestCtx, client, &reviewSubmission.Data)
 				if err != nil {
 					if !shouldIgnoreReviewSubmissionVersionLookupError(err) {
 						return fmt.Errorf("submit status: %w", err)
@@ -116,9 +117,7 @@ Examples:
 					resolvedVersionID = ""
 				}
 			} else {
-				versionResp, versionErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.AppStoreVersionResponse, error) {
-					return client.GetAppStoreVersion(reqCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
-				})
+				versionResp, versionErr := client.GetAppStoreVersion(requestCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
 				if versionErr != nil {
 					if asc.IsNotFound(versionErr) {
 						return shared.WithDiagnostic(
@@ -144,12 +143,8 @@ Examples:
 				}
 				applyVersionStatus(result, versionResp)
 
-				platform := ""
-				if versionResp != nil {
-					platform = strings.TrimSpace(string(versionResp.Data.Attributes.Platform))
-				}
 				if appID, appErr := resolveAppIDFromVersionResponse(versionResp); appErr == nil {
-					reviewSubmission, reviewErr := findReviewSubmissionForVersion(ctx, client, appID, resolvedVersionID, platform, withTimeout)
+					reviewSubmission, reviewErr := findReviewSubmissionForVersion(requestCtx, client, appID, resolvedVersionID, string(versionResp.Data.Attributes.Platform))
 					if reviewErr != nil {
 						if !shouldIgnoreReviewSubmissionVersionLookupError(reviewErr) {
 							return fmt.Errorf("submit status: %w", reviewErr)
@@ -160,9 +155,7 @@ Examples:
 					}
 				}
 
-				legacySubmission, legacyErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.AppStoreVersionSubmissionResourceResponse, error) {
-					return client.GetAppStoreVersionSubmissionForVersion(reqCtx, resolvedVersionID)
-				})
+				legacySubmission, legacyErr := client.GetAppStoreVersionSubmissionForVersion(requestCtx, resolvedVersionID)
 				if legacyErr == nil {
 					applyLegacySubmissionStatus(result, legacySubmission)
 				} else if !asc.IsNotFound(legacyErr) {
@@ -173,9 +166,7 @@ Examples:
 			}
 
 			if resolvedVersionID != "" {
-				versionResp, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.AppStoreVersionResponse, error) {
-					return client.GetAppStoreVersion(reqCtx, resolvedVersionID)
-				})
+				versionResp, err := client.GetAppStoreVersion(requestCtx, resolvedVersionID)
 				if err != nil {
 					return fmt.Errorf("submit status: %w", err)
 				}
@@ -191,10 +182,7 @@ Examples:
 // app's most relevant review submission, or, when it has none, its default App
 // Store version, announced on stderr.
 func selectAppSubmissionStatusTarget(ctx context.Context, d *shared.Deps, client *asc.Client, appID string) (string, string, error) {
-	withTimeout := normalizeRequestTimeout(d.Timeout)
-	resp, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionsResponse, error) {
-		return client.GetReviewSubmissions(reqCtx, appID, asc.Limit[asc.ReviewSubmissionsOption](200))
-	})
+	resp, err := client.GetReviewSubmissions(ctx, appID, asc.Limit[asc.ReviewSubmissionsOption](200))
 	if err != nil {
 		return "", "", err
 	}
@@ -205,9 +193,7 @@ func selectAppSubmissionStatusTarget(ctx context.Context, d *shared.Deps, client
 		if nextURL == "" {
 			break
 		}
-		resp, err = callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionsResponse, error) {
-			return client.GetReviewSubmissions(reqCtx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
-		})
+		resp, err = client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
 		if err != nil {
 			return "", "", err
 		}
@@ -219,9 +205,7 @@ func selectAppSubmissionStatusTarget(ctx context.Context, d *shared.Deps, client
 		return strings.TrimSpace(candidates[0].ID), "", nil
 	}
 
-	version, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (shared.DefaultAppStoreVersion, error) {
-		return shared.ResolveDefaultAppStoreVersion(reqCtx, client, appID, "")
-	})
+	version, err := shared.ResolveDefaultAppStoreVersion(ctx, client, appID, "")
 	if err != nil {
 		return "", "", fmt.Errorf("app %q has no review submissions: %w", appID, err)
 	}
@@ -303,31 +287,7 @@ func resolveAppIDFromVersionResponse(versionResp *asc.AppStoreVersionResponse) (
 	return appID, nil
 }
 
-func normalizeRequestTimeout(fn func(context.Context) (context.Context, context.CancelFunc)) func(context.Context) (context.Context, context.CancelFunc) {
-	if fn != nil {
-		return fn
-	}
-	return shared.ContextWithTimeout
-}
-
-func callWithTimeout[T any](
-	ctx context.Context,
-	withTimeout func(context.Context) (context.Context, context.CancelFunc),
-	fn func(context.Context) (T, error),
-) (T, error) {
-	reqCtx, cancel := normalizeRequestTimeout(withTimeout)(ctx)
-	if cancel != nil {
-		defer cancel()
-	}
-	return fn(reqCtx)
-}
-
-func resolveReviewSubmissionVersionID(
-	ctx context.Context,
-	client *asc.Client,
-	submission *asc.ReviewSubmissionResource,
-	withTimeout func(context.Context) (context.Context, context.CancelFunc),
-) (string, error) {
+func resolveReviewSubmissionVersionID(ctx context.Context, client *asc.Client, submission *asc.ReviewSubmissionResource) (string, error) {
 	if submission == nil {
 		return "", nil
 	}
@@ -336,24 +296,14 @@ func resolveReviewSubmissionVersionID(
 			return versionID, nil
 		}
 	}
-	return resolveReviewSubmissionVersionIDFromItemsWithTimeout(ctx, client, strings.TrimSpace(submission.ID), withTimeout)
+	return resolveReviewSubmissionVersionIDFromItems(ctx, client, strings.TrimSpace(submission.ID))
 }
 
 func resolveReviewSubmissionVersionIDFromItems(ctx context.Context, client *asc.Client, submissionID string) (string, error) {
-	return resolveReviewSubmissionVersionIDFromItemsWithTimeout(ctx, client, submissionID, shared.ContextWithTimeout)
-}
-
-func resolveReviewSubmissionVersionIDFromItemsWithTimeout(
-	ctx context.Context,
-	client *asc.Client,
-	submissionID string,
-	withTimeout func(context.Context) (context.Context, context.CancelFunc),
-) (string, error) {
 	submissionID = strings.TrimSpace(submissionID)
 	if submissionID == "" || client == nil {
 		return "", nil
 	}
-	withTimeout = normalizeRequestTimeout(withTimeout)
 
 	// include=, not just fields[]: the API only materialises relationship linkage for an included
 	// relationship, so without it every item arrives with no relationships and this resolver reports
@@ -363,9 +313,7 @@ func resolveReviewSubmissionVersionIDFromItemsWithTimeout(
 		asc.WithReviewSubmissionItemsFields([]string{"state", "appStoreVersion"}),
 		asc.Limit[asc.ReviewSubmissionItemsOption](200),
 	}
-	resp, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionItemsResponse, error) {
-		return client.GetReviewSubmissionItems(reqCtx, submissionID, opts...)
-	})
+	resp, err := client.GetReviewSubmissionItems(ctx, submissionID, opts...)
 	if err != nil {
 		return "", err
 	}
@@ -378,9 +326,7 @@ func resolveReviewSubmissionVersionIDFromItemsWithTimeout(
 		if nextURL == "" {
 			return "", nil
 		}
-		resp, err = callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionItemsResponse, error) {
-			return client.GetReviewSubmissionItems(reqCtx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL))
-		})
+		resp, err = client.GetReviewSubmissionItems(ctx, submissionID, asc.NextURL[asc.ReviewSubmissionItemsOption](nextURL))
 		if err != nil {
 			return "", err
 		}
@@ -402,19 +348,13 @@ func reviewSubmissionVersionIDFromItems(items []asc.ReviewSubmissionItemResource
 	return ""
 }
 
-func findReviewSubmissionForVersion(
-	ctx context.Context,
-	client *asc.Client,
-	appID, versionID, platform string,
-	withTimeout func(context.Context) (context.Context, context.CancelFunc),
-) (*asc.ReviewSubmissionResource, error) {
+func findReviewSubmissionForVersion(ctx context.Context, client *asc.Client, appID, versionID, platform string) (*asc.ReviewSubmissionResource, error) {
 	appID = strings.TrimSpace(appID)
 	versionID = strings.TrimSpace(versionID)
 	platform = strings.TrimSpace(platform)
 	if appID == "" || versionID == "" || client == nil {
 		return nil, nil
 	}
-	withTimeout = normalizeRequestTimeout(withTimeout)
 
 	opts := []asc.ReviewSubmissionsOption{
 		asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}),
@@ -423,42 +363,32 @@ func findReviewSubmissionForVersion(
 	if platform != "" {
 		opts = append(opts, asc.WithReviewSubmissionsPlatforms([]string{platform}))
 	}
-
-	firstPage, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionsResponse, error) {
-		return client.GetReviewSubmissions(reqCtx, appID, opts...)
-	})
+	resp, err := client.GetReviewSubmissions(ctx, appID, opts...)
 	if err != nil {
 		return nil, err
 	}
 
 	var submissions []asc.ReviewSubmissionResource
-	consume := func(pageResponse asc.PaginatedResponse) error {
-		page, ok := pageResponse.(*asc.ReviewSubmissionsResponse)
-		if !ok || page == nil {
-			return fmt.Errorf("unexpected review submissions response type %T", pageResponse)
+	for {
+		submissions = append(submissions, resp.Data...)
+		nextURL := strings.TrimSpace(resp.Links.Next)
+		if nextURL == "" {
+			break
 		}
-		submissions = append(submissions, page.Data...)
-		return nil
-	}
-	fetchNext := func(fetchCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-		return callWithTimeout(fetchCtx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionsResponse, error) {
-			return client.GetReviewSubmissions(reqCtx, appID, asc.NextURL[asc.ReviewSubmissionsOption](strings.TrimSpace(nextURL)))
-		})
-	}
-	if err := asc.PaginateEachWithMaxPages(ctx, firstPage, fetchNext, consume, reviewSubmissionDiscoveryMaxPages); err != nil {
-		return nil, err
-	}
-	if len(submissions) == 0 {
-		return nil, nil
+		resp, err = client.GetReviewSubmissions(ctx, appID, asc.NextURL[asc.ReviewSubmissionsOption](nextURL))
+		if err != nil {
+			return nil, err
+		}
 	}
 
+	// Probe in priority order so the first match wins without resolving
+	// lower-ranked submissions through their /items.
 	sort.SliceStable(submissions, func(i, j int) bool {
 		return reviewSubmissionSortKey(submissions[i]).less(reviewSubmissionSortKey(submissions[j]))
 	})
-
 	for i := range submissions {
 		submission := submissions[i]
-		submissionVersionID, err := resolveReviewSubmissionVersionID(ctx, client, &submission, withTimeout)
+		submissionVersionID, err := resolveReviewSubmissionVersionID(ctx, client, &submission)
 		if err != nil {
 			if !shouldIgnoreReviewSubmissionVersionLookupError(err) {
 				return nil, err
@@ -469,7 +399,6 @@ func findReviewSubmissionForVersion(
 			return &submission, nil
 		}
 	}
-
 	return nil, nil
 }
 
