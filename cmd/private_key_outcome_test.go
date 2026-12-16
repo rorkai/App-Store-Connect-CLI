@@ -18,6 +18,7 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 		name          string
 		config        string
 		configMode    os.FileMode
+		globalConfig  string
 		env           map[string]string
 		wantStderr    string
 		wantHint      string
@@ -103,6 +104,25 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			wantStderr: `profile "a" in the config file is missing private_key_path`,
 		},
 		{
+			name:         "repo config without keys when the global profile lacks a private key",
+			config:       `{"app_id":"123"}`,
+			configMode:   0o600,
+			globalConfig: `{"keys":[{"name":"a","key_id":"KEY123","issuer_id":"ISSUER123"}]}`,
+			wantStderr:   `profile "a" in the config file is missing private_key_path`,
+		},
+		{
+			name:       "top-level key without a private key",
+			config:     `{"key_id":"KEY123","issuer_id":"ISSUER123"}`,
+			configMode: 0o600,
+			wantStderr: "the top-level key in the config file is missing private_key_path",
+		},
+		{
+			name:       "saved key without a name",
+			config:     `{"keys":[{"key_id":"KEY123","issuer_id":"ISSUER123","private_key_path":"` + filepath.ToSlash(keyPath) + `"}]}`,
+			configMode: 0o600,
+			wantStderr: "a key in the config file is missing name",
+		},
+		{
 			name:          "unparsable config file",
 			config:        `{"keys":[`,
 			configMode:    0o600,
@@ -118,13 +138,27 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			resetReportFlags(t)
 			resetSelectedProfile(t)
 			configPath := filepath.Join(t.TempDir(), "config.json")
-			if test.config != "" {
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			if test.globalConfig != "" {
+				home := t.TempDir()
+				repo := t.TempDir()
+				for dir, contents := range map[string]string{home: test.globalConfig, repo: test.config} {
+					if err := os.MkdirAll(filepath.Join(dir, ".asc"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".asc", "config.json"), []byte(contents), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				t.Setenv("HOME", home)
+				t.Setenv("ASC_CONFIG_PATH", "")
+				t.Chdir(repo)
+			} else if test.config != "" {
 				if err := os.WriteFile(configPath, []byte(test.config), test.configMode); err != nil {
 					t.Fatal(err)
 				}
 			}
 			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
-			t.Setenv("ASC_CONFIG_PATH", configPath)
 			for _, name := range []string{"ASC_PROFILE", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_TYPE", "ASC_PRIVATE_KEY_PATH", "ASC_PRIVATE_KEY", "ASC_PRIVATE_KEY_B64", "ASC_STRICT_AUTH", "ASC_BEARER_TOKEN", "ASC_BEARER_TOKEN_COMMAND"} {
 				t.Setenv(name, test.env[name])
 			}

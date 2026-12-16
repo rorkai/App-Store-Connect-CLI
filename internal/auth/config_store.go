@@ -371,9 +371,29 @@ func loadGlobalConfigForCredentials() (*config.Config, string, error) {
 	}
 	cfg, err := config.LoadAt(path)
 	if err != nil {
-		return nil, "", err
+		return nil, path, err
 	}
 	return cfg, path, nil
+}
+
+// CredentialConfig returns the config file credential resolution reads keys
+// from: the active config, or the global config when the active one holds no
+// key fields and ASC_CONFIG_PATH is unset. The error is config.ErrNotFound,
+// with the path set, when that file does not exist.
+func CredentialConfig() (string, *config.Config, error) {
+	path, err := config.Path()
+	if err != nil {
+		return "", nil, err
+	}
+	cfg, err := config.LoadAt(path)
+	if hasAnyCredentials(cfg) || (err != nil && !errors.Is(err, config.ErrNotFound)) {
+		return path, cfg, err
+	}
+	globalCfg, globalPath, globalErr := loadGlobalConfigForCredentials()
+	if globalPath == "" || globalPath == path {
+		return path, cfg, err
+	}
+	return globalPath, globalCfg, globalErr
 }
 
 func listFromConfig() ([]Credential, error) {
