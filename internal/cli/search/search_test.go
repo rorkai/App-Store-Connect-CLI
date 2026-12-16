@@ -1,6 +1,9 @@
 package search
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"flag"
 	"regexp"
 	"slices"
@@ -8,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
+
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 )
 
 func TestSearchCommandsStreamingFields(t *testing.T) {
@@ -415,5 +420,66 @@ func TestCanonicalBoostKeepsStatusTargetsAlongsideOtherIntents(t *testing.T) {
 				t.Fatalf("match(%q) = %d, %q; want %d, %q", test.command, boost, reason, canonicalIntentBoost, test.reason)
 			}
 		})
+	}
+}
+
+func TestSearchInterspersedPrettyPromotesTTYDefaultToJSON(t *testing.T) {
+	for _, key := range []string{
+		"ASC_DEFAULT_OUTPUT",
+		"CI",
+		"GITHUB_ACTIONS",
+		"GITLAB_CI",
+		"CIRCLECI",
+		"BUILDKITE",
+		"BITRISE_IO",
+		"TF_BUILD",
+		"TRAVIS",
+		"APPVEYOR",
+		"TEAMCITY_VERSION",
+		"JENKINS_URL",
+	} {
+		t.Setenv(key, "")
+	}
+	shared.ResetDefaultOutputFormat()
+	t.Cleanup(shared.ResetDefaultOutputFormat)
+
+	commands := func() []*ffcli.Command {
+		return []*ffcli.Command{
+			{
+				Name: "builds",
+				Subcommands: []*ffcli.Command{
+					{
+						Name:      "upload",
+						ShortHelp: "Upload a build.",
+					},
+				},
+			},
+		}
+	}
+
+	var out, errOut bytes.Buffer
+	d := &shared.Deps{
+		IO: &shared.IO{
+			Out:       &out,
+			ErrOut:    &errOut,
+			StdoutTTY: true,
+		},
+	}
+
+	cmd := NewSearchCommand(d, commands)
+	if err := cmd.ParseAndRun(context.Background(), []string{"upload", "--pretty"}); err != nil {
+		t.Fatalf("ParseAndRun() error = %v, stderr = %q", err, errOut.String())
+	}
+
+	got := out.String()
+	if !strings.Contains(got, "\n  \"") {
+		t.Fatalf("expected indented JSON output, got %q", got)
+	}
+	var resp SearchResponse
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("expected valid JSON output, unmarshal error = %v, output = %q", err, got)
+	}
+	if resp.Query != "upload" || resp.Count == 0 {
+		t.Fatalf("unexpected search response %+v", resp)
 	}
 }
