@@ -832,9 +832,10 @@ func TestWebAppGroupsClassifiesOperatorFailures(t *testing.T) {
 			wantCode: shared.DiagnosticAuthenticationRejected,
 		},
 		{
-			name:     "no usable web session for the account",
-			err:      newMissingWebSessionError("user@example.com", ""),
-			wantCode: shared.DiagnosticRequiredInputMissing,
+			name:      "no usable web session for the account",
+			err:       newMissingWebSessionError("user@example.com", ""),
+			wantCode:  shared.DiagnosticWebSessionMissing,
+			wantParam: "--apple-id",
 		},
 		{
 			name:     "missing App Group",

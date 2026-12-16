@@ -292,7 +292,7 @@ selectors without recording their values. The JSON error type for these
 cases stays `conflicting_input`.
 
 When a web command needs `--apple-id`, `web_session_missing` means the CLI
-found no default session. `web_session_ambiguous` means several cached
+found no default session, or no usable session for the selected account. `web_session_ambiguous` means several cached
 sessions were available without a default. Neither code includes email
 addresses or session contents.
 

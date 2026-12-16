@@ -249,6 +249,10 @@ func TestResolveSessionForUncachedAccountWithoutPasswordReportsMissingWebSession
 	if got, want := err.Error(), "no usable Apple web session for user@example.com"; got != want {
 		t.Fatalf("error = %q, want %q", got, want)
 	}
+	diagnostic, ok := shared.DiagnosticFromError(err)
+	if !ok || diagnostic.Code != shared.DiagnosticWebSessionMissing || diagnostic.Parameter != "--apple-id" {
+		t.Fatalf("diagnostic = %+v (found=%v), want web_session_missing --apple-id", diagnostic, ok)
+	}
 }
 
 // TestResolveSessionForSignInKeepsUsageErrors pins the one command whose job is
@@ -268,12 +272,14 @@ func TestResolveSessionForSignInKeepsUsageErrors(t *testing.T) {
 
 	signInCtx := contextForWebSignIn(context.Background())
 	for _, tc := range []struct {
-		name    string
-		appleID string
-		want    string
+		name       string
+		appleID    string
+		want       string
+		diagnostic shared.DiagnosticCode
+		parameter  string
 	}{
-		{name: "no account", want: "--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'"},
-		{name: "no password", appleID: "user@example.com", want: "password is required: run in a terminal for an interactive prompt or set ASC_WEB_PASSWORD"},
+		{name: "no account", want: "--apple-id is required when no cached web session is available; run 'asc web auth login --apple-id EMAIL'", diagnostic: shared.DiagnosticWebSessionMissing, parameter: "--apple-id"},
+		{name: "no password", appleID: "user@example.com", want: "password is required: run in a terminal for an interactive prompt or set ASC_WEB_PASSWORD; a fresh sign-in without a terminal also needs --two-factor-code-command or ASC_WEB_2FA_CODE_COMMAND", diagnostic: shared.DiagnosticRequiredInputMissing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var err error
@@ -288,6 +294,10 @@ func TestResolveSessionForSignInKeepsUsageErrors(t *testing.T) {
 			}
 			if want := "Error: " + tc.want + "\n"; stderr != want {
 				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !ok || diagnostic.Code != tc.diagnostic || diagnostic.Parameter != tc.parameter {
+				t.Fatalf("diagnostic = %+v (found=%v), want %s %q", diagnostic, ok, tc.diagnostic, tc.parameter)
 			}
 		})
 	}
