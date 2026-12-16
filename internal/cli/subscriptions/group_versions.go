@@ -159,7 +159,7 @@ func newSubscriptionsGroupsVersionsListCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions list: %w", err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			resp, err := client.GetSubscriptionGroupVersions(requestCtx, id, opts...)
 			if err != nil {
@@ -259,7 +259,7 @@ func subscriptionsGroupsVersionLinkagesCommand(d *shared.Deps, name string, grou
 			if err != nil {
 				return fmt.Errorf("subscriptions groups versions links %s: %w", name, err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {

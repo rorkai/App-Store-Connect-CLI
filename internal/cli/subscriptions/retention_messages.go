@@ -183,7 +183,7 @@ func retentionReadCommand(d *shared.Deps, r retentionRead) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("%s: %w", command, err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			resp, err := r.fetch(client, requestCtx, id, retentionPage{next: nextURL, limit: pageLimit, opts: opts})
 			if err != nil {

@@ -82,7 +82,7 @@ Examples:
 					return fmt.Errorf("iap versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -380,7 +380,7 @@ func resolveNewestIAPVersionID(ctx context.Context, d *shared.Deps, client *asc.
 	if err != nil {
 		return "", err
 	}
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	resp, err := client.GetInAppPurchaseVersions(requestCtx, iapID, asc.Limit[asc.IAPVersionsOption](200))
 	if err != nil {

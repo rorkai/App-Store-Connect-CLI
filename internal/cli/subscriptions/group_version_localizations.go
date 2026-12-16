@@ -108,7 +108,7 @@ Examples:
 					return fmt.Errorf("subscriptions groups versions localizations list: %w", err)
 				}
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			resp, err := client.GetSubscriptionGroupVersionLocalizations(requestCtx, id, opts...)
 			if err != nil {
@@ -285,7 +285,7 @@ func newSubscriptionsGroupsVersionLocalizationsDeleteCommand(d *shared.Deps) *ff
 }
 
 func resolveNewestSubscriptionGroupVersionID(ctx context.Context, d *shared.Deps, client *asc.Client, groupID string) (string, error) {
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	resp, err := client.GetSubscriptionGroupVersions(requestCtx, groupID, asc.Limit[asc.SubscriptionGroupVersionsOption](200))
 	if err != nil {
