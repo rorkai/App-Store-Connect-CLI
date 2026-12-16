@@ -1210,7 +1210,9 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name            string
+		profiles        string
 		certificates    string
+		createMissing   bool
 		minimumValidity time.Duration
 		wantErr         string
 	}{
@@ -1218,13 +1220,22 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 			name: "inactive or expired",
 			certificates: `{"type":"certificates","id":"cert-inactive","attributes":{"certificateType":"IOS_DISTRIBUTION","activated":false,"expirationDate":"2100-01-01T00:00:00Z"}},
 				{"type":"certificates","id":"cert-expired","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2000-01-01T00:00:00Z"}}`,
-			wantErr: "no active, unexpired certificates available",
+			createMissing: true,
+			wantErr:       "no active, unexpired certificates available",
 		},
 		{
 			name:            "expiring inside the minimum validity",
 			certificates:    `{"type":"certificates","id":"cert-expiring","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2026-01-06T00:00:00Z"}}`,
+			createMissing:   true,
 			minimumValidity: 30 * 24 * time.Hour,
 			wantErr:         "no active certificates valid for at least 30 more days available",
+		},
+		{
+			name:            "profile certificate expiring inside the minimum validity",
+			profiles:        `{"type":"profiles","id":"profile-old","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2026-01-06T00:00:00Z"}}`,
+			certificates:    `{"type":"certificates","id":"cert-expiring","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2026-01-06T00:00:00Z"}}`,
+			minimumValidity: 30 * 24 * time.Hour,
+			wantErr:         "certificates must stay valid for at least 30 more days",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -1233,8 +1244,8 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 			client := newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
 				switch {
 				case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds/bundle-main/profiles":
-					return signingFetchJSONResponse(http.StatusOK, `{"data":[]}`)
-				case req.Method == http.MethodGet && req.URL.Path == "/v1/certificates":
+					return signingFetchJSONResponse(http.StatusOK, `{"data":[`+test.profiles+`]}`)
+				case req.Method == http.MethodGet && (req.URL.Path == "/v1/certificates" || req.URL.Path == "/v1/profiles/profile-old/certificates"):
 					return signingFetchJSONResponse(http.StatusOK, `{"data":[`+test.certificates+`]}`)
 				case req.Method == http.MethodPost && req.URL.Path == "/v1/profiles":
 					postCalled = true
@@ -1253,7 +1264,7 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 					BundleIDResourceID:         "bundle-main",
 					BundleIdentifier:           "com.example.signing.profile",
 					ProfileType:                "IOS_APP_STORE",
-					CreateMissing:              true,
+					CreateMissing:              test.createMissing,
 					MinimumCertificateValidity: test.minimumValidity,
 					BeforeCreate: func(profileCreatePlan) error {
 						preflightCalled = true

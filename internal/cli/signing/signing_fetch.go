@@ -1107,6 +1107,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 
 	if !options.CreateMissing && replacement == nil {
 		if certificateMatchErr != nil {
+			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
+				return nil, nil, false, fmt.Errorf("%w; certificates must stay valid for at least %d more days (--minimum-validity-days)", certificateMatchErr, days)
+			}
 			return nil, nil, false, certificateMatchErr
 		}
 		return nil, nil, false, fmt.Errorf(
