@@ -130,9 +130,11 @@ Examples:
 				return d.UpdateFlagRequired(fs, bundleID, primaryLocale, name, subtitle, privacyPolicyURL, privacyChoicesURL, privacyPolicyText, contentRights)
 			}
 			if primaryLocaleValue != "" {
-				if err := shared.ValidateBuildLocalizationLocale(primaryLocaleValue); err != nil {
+				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(primaryLocaleValue)
+				if err != nil {
 					return d.UsageErrorf("app-setup info set: %v", err)
 				}
+				primaryLocaleValue = canonicalLocale
 			}
 			if hasLocalization && localeValue == "" {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --locale is required for app info localization updates")

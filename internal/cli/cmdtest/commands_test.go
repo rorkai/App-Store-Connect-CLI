@@ -3112,6 +3112,11 @@ func TestAppsValidationErrors(t *testing.T) {
 			wantErr: `Error: apps update: invalid locale "english": must match pattern like en or en-US`,
 		},
 		{
+			name:    "apps update unsupported primary locale",
+			args:    []string{"apps", "update", "--id", "APP_ID", "--primary-locale", "xx-ZZ"},
+			wantErr: `Error: apps update: unsupported locale "xx-ZZ"`,
+		},
+		{
 			name:    "apps search-keywords list missing app",
 			args:    []string{"apps", "search-keywords", "list"},
 			wantErr: "--app is required",
@@ -3143,6 +3148,11 @@ func TestAppSetupInfoSetValidationErrors(t *testing.T) {
 			name:    "app-setup info set invalid content rights",
 			args:    []string{"app-setup", "info", "set", "--app", "APP_ID", "--content-rights", "INVALID"},
 			wantErr: "Error: --content-rights must be DOES_NOT_USE_THIRD_PARTY_CONTENT or USES_THIRD_PARTY_CONTENT",
+		},
+		{
+			name:    "app-setup info set unsupported primary locale",
+			args:    []string{"app-setup", "info", "set", "--app", "APP_ID", "--primary-locale", "xx-ZZ"},
+			wantErr: `Error: app-setup info set: unsupported locale "xx-ZZ"`,
 		},
 	}
 

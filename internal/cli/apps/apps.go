@@ -289,10 +289,11 @@ Examples:
 				attrs.BundleID = &bundleValue
 			}
 			if localeValue := strings.TrimSpace(*primaryLocale); localeValue != "" {
-				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
+				canonicalLocale, err := shared.ResolveSupportedAppStoreLocalizationLocale(localeValue)
+				if err != nil {
 					return d.UsageErrorf("apps update: %v", err)
 				}
-				attrs.PrimaryLocale = &localeValue
+				attrs.PrimaryLocale = &canonicalLocale
 			}
 			if rightsValue := strings.TrimSpace(*contentRights); rightsValue != "" {
 				normalizedRights := asc.ContentRightsDeclaration(strings.ToUpper(rightsValue))

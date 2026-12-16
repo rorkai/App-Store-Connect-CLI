@@ -169,6 +169,19 @@ func CanonicalizeAppStoreLocalizationLocale(value string) (string, error) {
 	}
 }
 
+// ResolveSupportedAppStoreLocalizationLocale canonicalizes a locale and
+// rejects codes outside the App Store localization catalog.
+func ResolveSupportedAppStoreLocalizationLocale(value string) (string, error) {
+	normalized, err := CanonicalizeAppStoreLocalizationLocale(value)
+	if err != nil {
+		return "", err
+	}
+	if _, ok := appStoreLocalizationByFold()[strings.ToLower(normalized)]; !ok {
+		return "", fmt.Errorf("unsupported locale %q", normalized)
+	}
+	return normalized, nil
+}
+
 // NormalizeLocaleCode trims whitespace and canonicalizes separators for locale codes.
 func NormalizeLocaleCode(value string) string {
 	return strings.ReplaceAll(strings.TrimSpace(value), "_", "-")
