@@ -7,9 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 )
@@ -716,6 +719,245 @@ func TestFetchSearchOptimizationDataFailsWhenEveryIntelligenceSourceIsUnavailabl
 	}
 	if source := findOptimizationSource(t, data.Sources, "search_term_performance"); source.Status != "unavailable" || !strings.Contains(source.Error, "campaign scope unavailable") {
 		t.Fatalf("search term source = %+v", source)
+	}
+}
+
+func TestFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *testing.T) {
+	const maxConcurrency = 4
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+
+	var (
+		inFlight          atomic.Int32
+		maxInFlight       atomic.Int32
+		phase1InFlight    atomic.Int32
+		phase1MaxInFlight atomic.Int32
+		phase2InFlight    atomic.Int32
+		phase2MaxInFlight atomic.Int32
+	)
+	recordMax := func(maxVal *atomic.Int32, current int32) {
+		for {
+			prev := maxVal.Load()
+			if current <= prev || maxVal.CompareAndSwap(prev, current) {
+				return
+			}
+		}
+	}
+
+	phase1Gate := make(chan struct{})
+	var phase1GateOnce sync.Once
+	phase2Gate := make(chan struct{})
+	var phase2GateOnce sync.Once
+	campaign102KeywordsDone := make(chan struct{})
+	var campaign102KeywordsDoneOnce sync.Once
+
+	filterInt64 := func(body map[string]any, field string) int64 {
+		filters, _ := body["filters"].([]any)
+		for _, raw := range filters {
+			filter, _ := raw.(map[string]any)
+			if filter["field"] == field {
+				if val, ok := filter["value"].(float64); ok {
+					return int64(val)
+				}
+			}
+		}
+		t.Errorf("missing numeric filter %s in %#v", field, body)
+		return 0
+	}
+	hasFilterOperator := func(body map[string]any, field, operator string) bool {
+		filters, _ := body["filters"].([]any)
+		for _, raw := range filters {
+			filter, _ := raw.(map[string]any)
+			if filter["field"] == field && filter["operator"] == operator {
+				return true
+			}
+		}
+		return false
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current := inFlight.Add(1)
+		recordMax(&maxInFlight, current)
+		defer inFlight.Add(-1)
+
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode %s body: %v", r.URL.Path, err)
+			http.Error(w, "invalid test request", http.StatusBadRequest)
+			return
+		}
+
+		isPhase2 := r.URL.Path == "/v1/keywords/query" ||
+			r.URL.Path == "/v1/negative-keywords/query" ||
+			r.URL.Path == "/v1/reports/apps/searchterms/query"
+
+		if isPhase2 {
+			p2 := phase2InFlight.Add(1)
+			recordMax(&phase2MaxInFlight, p2)
+			defer phase2InFlight.Add(-1)
+			if p2 >= maxConcurrency {
+				phase2GateOnce.Do(func() { close(phase2Gate) })
+			}
+			select {
+			case <-phase2Gate:
+			case <-r.Context().Done():
+				return
+			case <-ctx.Done():
+				return
+			}
+		} else {
+			p1 := phase1InFlight.Add(1)
+			recordMax(&phase1MaxInFlight, p1)
+			defer phase1InFlight.Add(-1)
+			if p1 >= maxConcurrency {
+				phase1GateOnce.Do(func() { close(phase1Gate) })
+			}
+			select {
+			case <-phase1Gate:
+			case <-r.Context().Done():
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+
+		switch r.URL.Path {
+		case "/v1/campaigns/query":
+			writeJSON(t, w, `{"result":[`+
+				`{"id":101,"name":"Campaign 101","status":"ENABLED","displayStatus":"RUNNING","targeting":{"countryOrRegion":{"include":["US"]}}},`+
+				`{"id":102,"name":"Campaign 102","status":"ENABLED","displayStatus":"RUNNING","targeting":{"countryOrRegion":{"include":["US"]}}},`+
+				`{"id":103,"name":"Campaign 103","status":"ENABLED","displayStatus":"RUNNING","targeting":{"countryOrRegion":{"include":["US"]}}}`+
+				`],"pagination":{"offset":0,"pageSize":1000,"totalCount":3}}`)
+		case "/v1/suggestions/keywords/query":
+			writeJSON(t, w, `{"result":[{"text":"kw-suggestion","popularity":80}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`)
+		case "/v1/suggestions/phrases/query":
+			writeJSON(t, w, `{"result":[{"phrase":"phrase-suggestion","popularity":70}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`)
+		case "/v1/suggestions/target-cpas/query":
+			writeJSON(t, w, `{"result":{"promotedObjectId":"123456789","suggestedTargetCPA":{"amount":"1.20","currency":"USD"}}}`)
+		case "/v1/insights/apps/search-term-popularity/query":
+			writeJSON(t, w, `{"result":{"rows":[{"week":"2026-08-09","countryOrRegion":"US","genre":"PRODUCTIVITY_UTILITIES","searchTerm":"habit tracker","rankInGenre":1,"searchPopularity1to100":90,"searchPopularity1to5":5}]},"pagination":{"offset":0,"pageSize":5000,"totalCount":1}}`)
+		case "/v1/insights/apps/impression-share/query":
+			writeJSON(t, w, `{"result":{"rows":[{"day":"2026-08-17","countryOrRegion":"US","searchTerm":"habit tracker","lowImpressionShare":0.1,"highImpressionShare":0.2,"rank":3,"searchPopularity1to5":4}]},"pagination":{"offset":0,"pageSize":5000,"totalCount":1}}`)
+		case "/v1/eligibilities/apps/query":
+			writeJSON(t, w, `{"result":[{"supplyPlacement":"APPSTORE_SEARCH_RESULTS","state":"ELIGIBLE","countryOrRegion":"US","deviceClass":"IPHONE"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`)
+		case "/v1/recommendations/daily-budgets/query":
+			writeJSON(t, w, `{"result":[{"id":"budget-1"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`)
+		case "/v1/recommendations/target-cpas/query":
+			writeJSON(t, w, `{"result":[{"id":"cpa-1"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`)
+		case "/v1/keywords/query":
+			campaignID := filterInt64(body, "campaignId")
+			if campaignID == 101 {
+				select {
+				case <-campaign102KeywordsDone:
+				case <-r.Context().Done():
+					return
+				case <-ctx.Done():
+					return
+				}
+			}
+			writeJSON(t, w, fmt.Sprintf(`{"result":[{"campaignId":%d,"adGroupId":%d,"text":"kw-%d","matchType":"EXACT","status":"ENABLED"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`, campaignID, campaignID*10, campaignID))
+			if campaignID == 102 {
+				campaign102KeywordsDoneOnce.Do(func() { close(campaign102KeywordsDone) })
+			}
+		case "/v1/negative-keywords/query":
+			campaignID := filterInt64(body, "campaignId")
+			if hasFilterOperator(body, "adGroupId", "IS_NULL") {
+				writeJSON(t, w, fmt.Sprintf(`{"result":[{"campaignId":%d,"text":"neg-c-%d","matchType":"EXACT","status":"ENABLED"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`, campaignID, campaignID))
+				return
+			}
+			writeJSON(t, w, fmt.Sprintf(`{"result":[{"campaignId":%d,"adGroupId":%d,"text":"neg-ag-%d","matchType":"EXACT","status":"ENABLED"}],"pagination":{"offset":0,"pageSize":1000,"totalCount":1}}`, campaignID, campaignID*10, campaignID))
+		case "/v1/reports/apps/searchterms/query":
+			campaignID := filterInt64(body, "campaignId")
+			writeJSON(t, w, fmt.Sprintf(`{"result":{"rows":[{"metadata":{"searchTermText":"term-%d","keyword":{"text":"kw-%d","matchType":"EXACT"},"campaignId":%d,"adGroupId":%d,"countryOrRegion":"US"},"totalMetrics":{"impressions":100,"taps":10,"tapInstalls":5,"totalInstalls":6}}]},"pagination":{"offset":0,"pageSize":5000,"totalCount":1}}`, campaignID, campaignID, campaignID, campaignID*10))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	defer cancel()
+
+	client, err := appleads.NewClient(
+		appleads.Credentials{AccessToken: "token", AdAccountID: "account-1"},
+		appleads.WithPlatformBaseURL(server.URL+"/v1/"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := fetchSearchOptimizationData(ctx, client, SearchOptimizationRequest{
+		AppID: "123456789", Country: "US", Genre: "PRODUCTIVITY_UTILITIES",
+		Start: "2026-07-19", End: "2026-08-17", PopularityStart: "2026-08-09", PopularityEnd: "2026-08-15",
+	})
+	if err != nil {
+		t.Fatalf("fetchSearchOptimizationData() error = %v", err)
+	}
+
+	if got := phase1MaxInFlight.Load(); got != maxConcurrency {
+		t.Fatalf("phase 1 max in-flight = %d, want %d", got, maxConcurrency)
+	}
+	if got := phase2MaxInFlight.Load(); got != maxConcurrency {
+		t.Fatalf("phase 2 max in-flight = %d, want %d", got, maxConcurrency)
+	}
+	if got := maxInFlight.Load(); got > maxConcurrency {
+		t.Fatalf("overall max in-flight = %d, want <= %d", got, maxConcurrency)
+	}
+
+	wantSources := []string{
+		"campaigns",
+		"keyword_suggestions",
+		"phrase_suggestions",
+		"target_cpa_suggestion",
+		"search_term_popularity",
+		"impression_share",
+		"eligibility",
+		"daily_budget_recommendations",
+		"target_cpa_recommendations",
+		"targeting_keywords",
+		"negative_keywords",
+		"search_term_performance",
+	}
+	gotSources := make([]string, 0, len(data.Sources))
+	for _, source := range data.Sources {
+		gotSources = append(gotSources, source.Name)
+		if source.Status != "available" {
+			t.Fatalf("source %s status = %q (err=%q), want available", source.Name, source.Status, source.Error)
+		}
+	}
+	if !slices.Equal(gotSources, wantSources) {
+		t.Fatalf("source order = %v, want %v", gotSources, wantSources)
+	}
+
+	gotSuggestions := make([]string, 0, len(data.Suggestions))
+	for _, item := range data.Suggestions {
+		gotSuggestions = append(gotSuggestions, item.Text)
+	}
+	if want := []string{"kw-suggestion", "phrase-suggestion"}; !slices.Equal(gotSuggestions, want) {
+		t.Fatalf("suggestions = %v, want %v", gotSuggestions, want)
+	}
+
+	gotKeywords := make([]string, 0, len(data.Keywords))
+	for _, item := range data.Keywords {
+		gotKeywords = append(gotKeywords, item.Text)
+	}
+	if want := []string{"kw-101", "kw-102", "kw-103"}; !slices.Equal(gotKeywords, want) {
+		t.Fatalf("keywords = %v, want %v", gotKeywords, want)
+	}
+
+	gotNegatives := make([]string, 0, len(data.NegativeKeywords))
+	for _, item := range data.NegativeKeywords {
+		gotNegatives = append(gotNegatives, item.Text)
+	}
+	if want := []string{"neg-c-101", "neg-ag-101", "neg-c-102", "neg-ag-102", "neg-c-103", "neg-ag-103"}; !slices.Equal(gotNegatives, want) {
+		t.Fatalf("negative keywords = %v, want %v", gotNegatives, want)
+	}
+
+	gotTerms := make([]string, 0, len(data.SearchTerms))
+	for _, item := range data.SearchTerms {
+		gotTerms = append(gotTerms, item.Term)
+	}
+	if want := []string{"term-101", "term-102", "term-103"}; !slices.Equal(gotTerms, want) {
+		t.Fatalf("search terms = %v, want %v", gotTerms, want)
 	}
 }
 
