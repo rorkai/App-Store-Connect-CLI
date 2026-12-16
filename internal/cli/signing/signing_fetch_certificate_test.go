@@ -289,9 +289,11 @@ func TestSigningFetchMinimumValidityDaysReplacesExpiringCertificate(t *testing.T
 		wantProfileID   string
 		wantCertificate string
 		wantPosts       int
+		wantErr         string
 	}{
 		{name: "default keeps the expiring certificate", wantProfileID: "profile-old", wantCertificate: "cert-old"},
 		{name: "thirty days replaces it", args: []string{"--minimum-validity-days", "30"}, wantProfileID: "profile-new", wantCertificate: "cert-new", wantPosts: 2},
+		{name: "new certificate inside the window stops before the profile", args: []string{"--minimum-validity-days", "400"}, wantCertificate: "cert-new", wantPosts: 1, wantErr: "created certificate cert-new expires 2027-01-01T00:00:00Z, within --minimum-validity-days 400"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			posts := 0
@@ -372,15 +374,24 @@ func TestSigningFetchMinimumValidityDaysReplacesExpiringCertificate(t *testing.T
 			}, test.args...)); err != nil {
 				t.Fatal(err)
 			}
-			if err := cmd.Run(context.Background()); err != nil {
-				t.Fatalf("run: %v", err)
+			runErr := cmd.Run(context.Background())
+			if test.wantErr == "" && runErr != nil {
+				t.Fatalf("run: %v", runErr)
+			}
+			if test.wantErr != "" && (runErr == nil || !strings.Contains(runErr.Error(), test.wantErr)) {
+				t.Fatalf("run error = %v, want %q", runErr, test.wantErr)
 			}
 			var result struct {
-				ProfileID      string   `json:"profileId"`
-				CertificateIDs []string `json:"certificateIds"`
+				ProfileID                string   `json:"profileId"`
+				CertificateIDs           []string `json:"certificateIds"`
+				Partial                  bool     `json:"partial"`
+				CertificateCreationState string   `json:"certificateCreationState"`
 			}
 			if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
 				t.Fatal(err)
+			}
+			if test.wantErr != "" && (!result.Partial || result.CertificateCreationState != "created") {
+				t.Fatalf("result = %+v, want a partial result reporting the created certificate", result)
 			}
 			if result.ProfileID != test.wantProfileID || len(result.CertificateIDs) != 1 || result.CertificateIDs[0] != test.wantCertificate {
 				t.Fatalf("result = %+v, want profile %s with certificate %s", result, test.wantProfileID, test.wantCertificate)
@@ -388,7 +399,7 @@ func TestSigningFetchMinimumValidityDaysReplacesExpiringCertificate(t *testing.T
 			if posts != test.wantPosts {
 				t.Fatalf("posts = %d, want %d", posts, test.wantPosts)
 			}
-			if test.wantPosts > 0 && profileCertificateID != "cert-new" {
+			if test.wantPosts > 1 && profileCertificateID != "cert-new" {
 				t.Fatalf("created profile certificate = %q, want cert-new", profileCertificateID)
 			}
 		})
