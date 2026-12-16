@@ -116,6 +116,58 @@ func TestUploadScreenshots_ReordersPlannedFilesBeforeUntouchedRemoteExtras(t *te
 	}
 }
 
+func TestUploadScreenshots_SkipsUntouchedRemoteSets(t *testing.T) {
+	dir := t.TempDir()
+	existingFile := writeMigrateTestPNG(t, dir, "01-home.png")
+	plannedOrderFetched := false
+	plannedShotsFetched := false
+	plannedReordered := false
+
+	origTransport := http.DefaultTransport
+	http.DefaultTransport = migrateUploadRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-1/appScreenshotSets":
+			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshotSets","id":"set-planned","attributes":{"screenshotDisplayType":"APP_IPHONE_65"}},{"type":"appScreenshotSets","id":"set-untouched","attributes":{"screenshotDisplayType":"APP_IPAD_PRO_3GEN_129"}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-planned/relationships/appScreenshots":
+			plannedOrderFetched = true
+			return migrateJSONResponse(http.StatusOK, `{"data":[{"type":"appScreenshots","id":"shot-1"}],"links":{}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/appScreenshotSets/set-planned/appScreenshots":
+			plannedShotsFetched = true
+			return migrateJSONResponse(http.StatusOK, fmt.Sprintf(`{"data":[{"type":"appScreenshots","id":"shot-1","attributes":{"fileName":"%s"}}]}`, filepath.Base(existingFile)))
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/appScreenshotSets/set-planned/relationships/appScreenshots":
+			plannedReordered = true
+			return migrateJSONResponse(http.StatusNoContent, "")
+		default:
+			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})
+	t.Cleanup(func() {
+		http.DefaultTransport = origTransport
+	})
+
+	results, err := uploadScreenshots(
+		context.Background(),
+		migrateTestDeps(), newMigrateUploadTestClient(t),
+		"version-1",
+		map[string]string{"en-US": "loc-1"},
+		[]ScreenshotPlan{{
+			Locale:      "en-US",
+			DisplayType: "APP_IPHONE_65",
+			Files:       []string{existingFile},
+		}},
+	)
+	if err != nil {
+		t.Fatalf("uploadScreenshots() error: %v", err)
+	}
+	if !plannedOrderFetched || !plannedShotsFetched || !plannedReordered {
+		t.Fatalf("planned set calls = (order:%v, shots:%v, reorder:%v), want all true", plannedOrderFetched, plannedShotsFetched, plannedReordered)
+	}
+	if len(results) != 1 || len(results[0].Skipped) != 1 || results[0].Skipped[0].Path != existingFile {
+		t.Fatalf("unexpected results: %#v", results)
+	}
+}
+
 func TestUploadScreenshots_UploadsSetConcurrentlyInPlanOrder(t *testing.T) {
 	dir := t.TempDir()
 	files := []string{
