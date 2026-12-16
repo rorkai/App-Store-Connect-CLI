@@ -71,6 +71,9 @@ jobs:
       - name: Check Wall of Apps source
         run: make check-wall-of-apps
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   website-checks:
     needs: changes
     if: needs.changes.outputs.website_affected == 'true'
@@ -137,6 +140,9 @@ jobs:
         if: contains(fromJSON('["docs", "full"]'), needs.changes.outputs.scope)
         run: make check-docs
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   lint:
     needs: changes
     if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
@@ -185,6 +191,9 @@ jobs:
           export PATH="$go_tools_bin:$PATH"
           make lint
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   vet-platforms:
     needs: changes
     if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
@@ -208,6 +217,9 @@ jobs:
       # GOOS=linux with tests enabled.
       - name: Vet platform-gated code
         run: GOOS=${{ matrix.goos }} go vet ./...
+
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
 
   format-and-lint:
     needs: [changes, wall-only-check, quality-checks, lint, vet-platforms, website-checks]
@@ -278,6 +290,9 @@ jobs:
           ASC_BYPASS_KEYCHAIN: "1"
         run: ${{ matrix.command }}
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   telemetry-linux-tests:
     needs: changes
     if: needs.changes.outputs.scope == 'telemetry'
@@ -294,6 +309,9 @@ jobs:
       - name: Run telemetry tests
         run: ASC_BYPASS_KEYCHAIN=1 go test -short ./internal/telemetry ./internal/cli/telemetry ./cmd
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   telemetry-windows-tests:
     needs: changes
     if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
@@ -309,6 +327,9 @@ jobs:
 
       - name: Run telemetry tests
         run: go test -short ./internal/telemetry
+
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
 
   test:
     needs: [changes, test-shards, telemetry-linux-tests, telemetry-windows-tests]
@@ -418,6 +439,9 @@ jobs:
           fi
         shell: bash
 
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
+
   ordinary-build:
     needs: changes
     if: needs.changes.outputs.scope == 'telemetry'
@@ -442,6 +466,9 @@ jobs:
 
       - name: Compile CLI
         run: go build .
+
+      - name: Save Go cache
+        uses: ./.github/actions/save-go-cache
 
   build:
     needs: [changes, build-platforms, ordinary-build]

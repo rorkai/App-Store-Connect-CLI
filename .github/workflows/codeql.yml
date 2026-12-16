@@ -50,10 +50,9 @@ jobs:
 
       - name: Set up Go
         if: ${{ matrix.language == 'go' }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: ./.github/actions/setup-go-cache
         with:
-          go-version-file: go.mod
-          cache: true
+          workload: codeql
 
       - name: Initialize CodeQL for Go
         if: ${{ matrix.language == 'go' }}
@@ -76,3 +75,7 @@ jobs:
         uses: github/codeql-action/analyze@38112626f97ac1fd7acf3df7ebca51f4677c1b38 # v4
         with:
           category: "/language:${{ matrix.language }}"
+
+      - name: Save Go cache
+        if: ${{ matrix.language == 'go' }}
+        uses: ./.github/actions/save-go-cache

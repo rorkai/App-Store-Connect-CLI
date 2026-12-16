@@ -1,0 +1,20 @@
+name: Save the Go workload cache
+description: On main, save the compiled outputs this job used. Must follow setup-go-cache as the last step.
+runs:
+  using: composite
+  steps:
+    # Saving everything restored would grow the cache on every push until it
+    # crowds the other workloads out of the repository's 10 GB limit.
+    - name: Drop Go compilation entries this job did not use
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        find "$GO_WORKLOAD_CACHE" -mindepth 2 -maxdepth 2 -name '*-[ad]' ! -newermt 2001-01-01 -exec rm -rf {} +
+        du -sh "$GO_WORKLOAD_CACHE"
+
+    - name: Save Go compilation
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ env.GO_WORKLOAD_CACHE }}
+        key: ${{ env.GO_WORKLOAD_CACHE_KEY }}
