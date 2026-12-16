@@ -41,6 +41,7 @@ const (
 	networkHint          = "Check your network connection and proxy settings (HTTPS_PROXY), then retry."
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
+	appNotFoundHint      = "No app with this ID is visible to this API key. Check --app or ASC_APP_ID, and that the key belongs to the app's team; find app IDs with `asc apps list`."
 )
 
 // BlockedNetworkHint covers a connection the local system refused or a host
@@ -213,6 +214,9 @@ func classify(path string, err error) ClassifiedError {
 			Hint:    fmt.Sprintf("App IDs are numeric. Find this app's ID with `asc apps list --bundle-id %q` and pass that instead.", bundleID),
 		}
 	}
+	if _, ok := appNotFoundID(apiErr); ok {
+		return ClassifiedError{Message: err.Error(), Hint: appNotFoundHint}
+	}
 
 	if containsPrivacyError(err) {
 		return ClassifiedError{
@@ -290,15 +294,23 @@ var (
 	bundleIDPattern      = &lazyregexp.Regexp{Expr: `^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`}
 )
 
-func appNotFoundBundleID(apiErr *asc.APIError) string {
+func appNotFoundID(apiErr *asc.APIError) (string, bool) {
 	if apiErr == nil || apiErr.HTTPStatusCode() != http.StatusNotFound {
-		return ""
+		return "", false
 	}
 	match := appNotFoundIDPattern.FindStringSubmatch(apiErr.Detail)
-	if match == nil || !bundleIDPattern.MatchString(match[1]) {
+	if match == nil {
+		return "", false
+	}
+	return match[1], true
+}
+
+func appNotFoundBundleID(apiErr *asc.APIError) string {
+	id, ok := appNotFoundID(apiErr)
+	if !ok || !bundleIDPattern.MatchString(id) {
 		return ""
 	}
-	return match[1]
+	return id
 }
 
 func isUploadTimeoutError(err error) bool {
@@ -519,6 +531,9 @@ func JSONRecoveryHint(path string, err error) string {
 		return systemStatusHint + " Continue only after verifying the outcome of any write."
 	case appNotFoundBundleID(apiErr) != "":
 		return "App IDs are numeric. Find this app's ID with asc apps list --bundle-id BUNDLE_ID and use that ID."
+	}
+	if _, ok := appNotFoundID(apiErr); ok {
+		return appNotFoundHint
 	}
 	return ""
 }
