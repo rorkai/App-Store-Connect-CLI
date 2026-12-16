@@ -1633,6 +1633,17 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			wantErr: "WEEKLY granularity requires a timeRange of at least 14 days",
 		},
 		{
+			name: "monthly granularity across three months that include February",
+			path: []string{"reports", "apps", "campaigns"},
+			body: `{"timeRange":{"start":"2026-02-01","end":"2026-04-30","granularity":"MONTHLY"}}`,
+		},
+		{
+			name:    "monthly granularity under three months",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-02-01","end":"2026-04-29","granularity":"MONTHLY"}}`,
+			wantErr: "MONTHLY granularity requires a timeRange of at least 3 months",
+		},
+		{
 			name: "daily granularity across 90 days",
 			path: []string{"reports", "apps", "campaigns"},
 			body: `{"timeRange":{"start":"2026-01-01","end":"2026-03-31","granularity":"DAILY"}}`,
