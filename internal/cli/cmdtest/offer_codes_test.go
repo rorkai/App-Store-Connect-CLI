@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	rootcmd "github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
@@ -380,14 +381,15 @@ func TestOneTimeCodeBatchTurnOffRequiresConfirm(t *testing.T) {
 }
 
 func TestOfferCodesGenerateEnvironmentRequestAndOutput(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
 	baseArgs := []string{
 		"subscriptions", "offers", "offer-codes", "generate",
 		"--offer-code-id", "offer-1",
-		"--quantity", "5",
+		"--quantity", "500",
 		"--expiration-date", "2026-12-31",
 	}
-	withEnvironment := map[string]any{"numberOfCodes": float64(5), "expirationDate": "2026-12-31", "environment": "SANDBOX"}
-	withoutEnvironment := map[string]any{"numberOfCodes": float64(5), "expirationDate": "2026-12-31"}
+	withEnvironment := map[string]any{"numberOfCodes": float64(500), "expirationDate": "2026-12-31", "environment": "SANDBOX"}
+	withoutEnvironment := map[string]any{"numberOfCodes": float64(500), "expirationDate": "2026-12-31"}
 
 	tests := []struct {
 		name       string
@@ -425,7 +427,7 @@ func TestOfferCodesGenerateEnvironmentRequestAndOutput(t *testing.T) {
 			reg := asctest.NewRegistry(t)
 			reg.Install()
 			reg.Register(asctest.POST("/v1/subscriptionOfferCodeOneTimeUseCodes").JSONBody(`{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","attributes":`+string(attrs)+`,"relationships":{"offerCode":{"data":{"type":"subscriptionOfferCodes","id":"offer-1"}}}}}`),
-				asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":5,"expirationDate":"2026-12-31","active":true,"environment":"SANDBOX"}}}`))
+				asctest.JSON(http.StatusCreated, `{"data":{"type":"subscriptionOfferCodeOneTimeUseCodes","id":"batch-1","attributes":{"numberOfCodes":500,"expirationDate":"2026-12-31","active":true,"environment":"SANDBOX"}}}`))
 
 			args := append(append([]string{}, baseArgs...), test.extraArgs...)
 			stdout, stderr, runErr := runCommand(t, args)
@@ -617,6 +619,7 @@ func TestOfferCodesValuesRedeemURL(t *testing.T) {
 }
 
 func TestOfferCodesGenerateRedeemURLFile(t *testing.T) {
+	t.Cleanup(setRootNow(func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) }))
 	setupAuth(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 
