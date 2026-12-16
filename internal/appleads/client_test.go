@@ -15,11 +15,13 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -448,6 +450,38 @@ func TestPlatformGetRetriesTransientFailure(t *testing.T) {
 	}
 }
 
+// A read sent on an HTTP/2 connection that stopped answering is retried on a
+// new connection instead of waiting out its deadline.
+func TestPlatformGetRetriesOnDeadConnection(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "1")
+	t.Setenv("ASC_BASE_DELAY", "1ms")
+	t.Setenv("ASC_MAX_DELAY", "1ms")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	synctest.Test(t, func(t *testing.T) {
+		server := asctest.StartDeadPeerServer(`{}`)
+		base := http.DefaultTransport.(*http.Transport).Clone()
+		base.Proxy = nil
+		base.Protocols = asctest.UnencryptedHTTP2Only()
+		base.DialContext = server.Dial
+		client, err := NewClient(Credentials{AccessToken: "ACCESS"}, WithTransport(base), WithPlatformBaseURL("http://ads.test/api"))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_, err = client.RequestForVersion(ctx, APIVersionPlatformV1, http.MethodGet, "v1/me", nil, nil, ContextNone)
+		cancel()
+		client.httpClient.CloseIdleConnections()
+		server.Close()
+
+		if err != nil || server.Requests() != 2 {
+			t.Fatalf("RequestForVersion() err=%v requests=%d, want the read retried on a second request", err, server.Requests())
+		}
+	})
+}
+
 func TestPlatformRetrySafeQueryPostRetriesRateLimit(t *testing.T) {
 	t.Setenv("ASC_MAX_RETRIES", "1")
 	t.Setenv("ASC_BASE_DELAY", "1ms")
@@ -728,7 +762,7 @@ func assertClaim(t *testing.T, claims jwt.MapClaims, name, want string) {
 
 func TestWithTransportKeepsTheRequestTimeout(t *testing.T) {
 	t.Setenv("ASC_TIMEOUT", "17s")
-	transport := &http.Transport{}
+	transport := &stubRoundTripper{}
 	withDefault, err := NewClient(Credentials{AccessToken: "ACCESS"})
 	if err != nil {
 		t.Fatalf("NewClient() error: %v", err)
@@ -743,6 +777,12 @@ func TestWithTransportKeepsTheRequestTimeout(t *testing.T) {
 	if client.httpClient.Timeout != 17*time.Second || withDefault.httpClient.Timeout != 17*time.Second {
 		t.Fatalf("timeout = %v, default client timeout = %v, want 17s for both", client.httpClient.Timeout, withDefault.httpClient.Timeout)
 	}
+}
+
+type stubRoundTripper struct{}
+
+func (*stubRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("unexpected request")
 }
 
 func TestAppleAdsAPIErrorSanitizesTerminalSequences(t *testing.T) {
