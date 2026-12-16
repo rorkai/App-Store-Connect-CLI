@@ -65,7 +65,7 @@ Examples:
 		Deps:                 d,
 		Flags: func(fs *flag.FlagSet) func() error {
 			next := fs.Lookup("next").Value
-			appIDs = fs.String("app", "", "Filter by related app ID(s), comma-separated")
+			appIDs = fs.String("app", "", "Filter by related app(s), comma-separated: app ID, exact bundle ID, or exact app name")
 			status := fs.String("status", "", "Filter by status/state(s), comma-separated: "+strings.Join(nominationStateList(), ", "))
 			nomType := fs.String("type", "", "Filter by type(s), comma-separated: "+strings.Join(nominationTypeList(), ", "))
 			sort = fs.String("sort", "", "Sort by: "+strings.Join(nominationSortList(), ", "))
@@ -135,10 +135,20 @@ Examples:
 			}
 		},
 		FetchPage: func(ctx context.Context, client *asc.Client, _ string, limit int, next string) (asc.PaginatedResponse, error) {
+			relatedApps := shared.SplitCSV(*appIDs)
+			if strings.TrimSpace(next) == "" {
+				for i, app := range relatedApps {
+					appID, err := shared.ResolveAppIDWithLookup(ctx, client, app)
+					if err != nil {
+						return nil, err
+					}
+					relatedApps[i] = appID
+				}
+			}
 			opts := []asc.NominationsOption{
 				asc.WithNominationsTypes(typeValues),
 				asc.WithNominationsStates(statusValues),
-				asc.WithNominationsRelatedApps(shared.SplitCSV(*appIDs)),
+				asc.WithNominationsRelatedApps(relatedApps),
 				asc.Limit[asc.NominationsOption](limit),
 				asc.NextURL[asc.NominationsOption](next),
 				asc.WithIncludedFields[asc.NominationsOption](included),
