@@ -154,11 +154,7 @@ func serveDeviceRegistration(ctx context.Context, d *shared.Deps, options device
 	}
 	serverState.mu.Lock()
 	defer serverState.mu.Unlock()
-	serverState.stopped = true
-	if serverState.slotWait != nil {
-		close(serverState.slotWait)
-		serverState.slotWait = nil
-	}
+	serverState.stopLocked()
 	if !options.Confirm {
 		if err := writeDeviceRegistrationBatch(options.OutputFile, serverState.outputRows); err != nil {
 			return nil, err
@@ -437,9 +433,6 @@ func (server *deviceURLServer) acceptDevice(ctx context.Context, token, udid, pr
 			status, deviceID, err = server.registerDeviceConfirm(ctx, name, udid)
 		}()
 
-		if server.stopped {
-			return record, errDeviceRegistrationSessionEnded
-		}
 		if err != nil {
 			server.finishArrivalLocked(token, normalized, &record, err)
 			return record, err
@@ -481,6 +474,27 @@ func (server *deviceURLServer) registerDeviceConfirm(ctx context.Context, name, 
 		return "", "", err
 	}
 	return "registered", created.Data.ID, nil
+}
+
+// stopLocked ends the session and waits for in-flight registrations, so a
+// device App Store Connect already created is recorded before the summary.
+// The caller must hold server.mu.
+func (server *deviceURLServer) stopLocked() {
+	server.stopped = true
+	if server.slotWait != nil {
+		close(server.slotWait)
+		server.slotWait = nil
+	}
+	for len(server.inFlight) > 0 {
+		var done chan struct{}
+		for _, ch := range server.inFlight {
+			done = ch
+			break
+		}
+		server.mu.Unlock()
+		<-done
+		server.mu.Lock()
+	}
 }
 
 func (server *deviceURLServer) finishInFlightLocked(normalized string, done chan struct{}) {

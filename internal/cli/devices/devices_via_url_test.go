@@ -1104,3 +1104,58 @@ func TestDeviceURLConcurrentSameUDIDAndMaxDevicesSafety(t *testing.T) {
 		}
 	})
 }
+
+func TestDeviceURLStopRecordsDeviceCreatedDuringShutdown(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	client := newDeviceURLTestClient(t, func(req *http.Request) *http.Response {
+		if req.Method == http.MethodGet {
+			return deviceURLJSON(http.StatusOK, `{"data":[]}`)
+		}
+		close(entered)
+		<-release
+		return deviceURLJSON(http.StatusCreated, `{"data":{"type":"devices","id":"dev-1"}}`)
+	})
+	server := &deviceURLServer{
+		token:    "token",
+		platform: "IOS",
+		confirm:  true,
+		client:   client,
+		timeout:  shared.ContextWithTimeout,
+		seen:     map[string]struct{}{},
+	}
+	token := mustDeviceCallbackToken(t, server)
+	callbackDone := make(chan struct{})
+	go func() {
+		defer close(callbackDone)
+		req := httptest.NewRequest(http.MethodPost, "/callback?token="+token, strings.NewReader(`{"UDID":"ABCDEF0123456789","PRODUCT":"iPhone"}`))
+		server.callback(httptest.NewRecorder(), req)
+	}()
+	<-entered
+
+	stopped := make(chan int, 1)
+	go func() {
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		server.stopLocked()
+		stopped <- len(server.devices)
+	}()
+	for {
+		server.mu.Lock()
+		isStopped := server.stopped
+		server.mu.Unlock()
+		if isStopped {
+			break
+		}
+		runtime.Gosched()
+	}
+	close(release)
+
+	if got := <-stopped; got != 1 {
+		t.Fatalf("devices recorded at stop = %d, want 1", got)
+	}
+	<-callbackDone
+	if server.accepted != 1 || len(server.outputRows) != 1 {
+		t.Fatalf("accepted = %d outputRows = %d, want 1 and 1", server.accepted, len(server.outputRows))
+	}
+}
