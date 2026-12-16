@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -144,11 +145,13 @@ func applyMetadataKeywordChanges(
 	}
 
 	locales := sortedLocaleUnion(local, remoteByLocale)
-	summary := metadataKeywordsApplySummary{
-		Actions: make([]ApplyAction, 0, len(locales)),
-		Results: make([]MetadataKeywordsMutationResult, 0, len(locales)),
+	type keywordApplyWork struct {
+		locale       string
+		localPatch   versionLocalPatch
+		remoteState  remoteLocalizationState
+		remoteExists bool
 	}
-
+	work := make([]keywordApplyWork, 0, len(locales))
 	for _, locale := range locales {
 		localPatch, localExists := local[locale]
 		remoteState, remoteExists := remoteByLocale[locale]
@@ -161,83 +164,126 @@ func applyMetadataKeywordChanges(
 		if adds == 0 && updates == 0 {
 			continue
 		}
+		work = append(work, keywordApplyWork{
+			locale:       locale,
+			localPatch:   localPatch,
+			remoteState:  remoteState,
+			remoteExists: remoteExists,
+		})
+	}
 
-		result := MetadataKeywordsMutationResult{Locale: locale}
-		summary.Total++
-
-		switch {
-		case !remoteExists:
+	type keywordApplyOutcome struct {
+		result    MetadataKeywordsMutationResult
+		action    ApplyAction
+		succeeded bool
+		refused   error
+	}
+	applyOne := func(item keywordApplyWork) keywordApplyOutcome {
+		result := MetadataKeywordsMutationResult{Locale: item.locale}
+		if !item.remoteExists {
 			result.Action = "create"
 
-			createLoc := localPatch.localization
-			if hasVersionContent(localPatch.createLocalization) {
-				createLoc = localPatch.createLocalization
+			createLoc := item.localPatch.localization
+			if hasVersionContent(item.localPatch.createLocalization) {
+				createLoc = item.localPatch.createLocalization
 			}
 
 			createCtx, createCancel := d.Timeout(ctx)
-			resp, createErr := client.CreateAppStoreVersionLocalization(createCtx, versionID, versionAttributes(locale, createLoc, true).CreateAttributes())
+			resp, createErr := client.CreateAppStoreVersionLocalization(createCtx, versionID, versionAttributes(item.locale, createLoc, true).CreateAttributes())
 			createCancel()
 			if createErr != nil {
 				result.Status = "failed"
 				result.Error = fmt.Sprintf(
 					"create version localization %s (fields: %s): %v",
-					locale,
-					formatAttemptedFieldMap(keywordPlanFields, localPatch.setFields),
+					item.locale,
+					formatAttemptedFieldMap(keywordPlanFields, item.localPatch.setFields),
 					createErr,
 				)
-				summary.refused = shared.KeepReadOnlyRefusal(summary.refused, createErr)
-				summary.Failed++
-				summary.Results = append(summary.Results, result)
-				continue
+				return keywordApplyOutcome{result: result, refused: createErr}
 			}
 
 			result.Status = "succeeded"
 			result.LocalizationID = strings.TrimSpace(resp.Data.ID)
-			summary.Succeeded++
-			summary.Actions = append(summary.Actions, ApplyAction{
-				Scope:          versionDirName,
-				Locale:         locale,
-				Version:        version,
-				Action:         "create",
-				LocalizationID: result.LocalizationID,
-			})
-		case remoteExists:
-			result.Action = "update"
-
-			updateCtx, updateCancel := d.Timeout(ctx)
-			resp, updateErr := client.UpdateAppStoreVersionLocalization(updateCtx, remoteState.id, versionAttributes(locale, localPatch.localization, false).UpdateAttributes())
-			updateCancel()
-			if updateErr != nil {
-				result.Status = "failed"
-				result.LocalizationID = remoteState.id
-				result.Error = fmt.Sprintf(
-					"update version localization %s (fields: %s): %v",
-					locale,
-					formatAttemptedFieldMap(keywordPlanFields, localPatch.setFields),
-					updateErr,
-				)
-				summary.refused = shared.KeepReadOnlyRefusal(summary.refused, updateErr)
-				summary.Failed++
-				summary.Results = append(summary.Results, result)
-				continue
+			return keywordApplyOutcome{
+				result:    result,
+				succeeded: true,
+				action: ApplyAction{
+					Scope:          versionDirName,
+					Locale:         item.locale,
+					Version:        version,
+					Action:         "create",
+					LocalizationID: result.LocalizationID,
+				},
 			}
+		}
 
-			result.Status = "succeeded"
-			result.LocalizationID = strings.TrimSpace(resp.Data.ID)
-			if result.LocalizationID == "" {
-				result.LocalizationID = remoteState.id
-			}
-			summary.Succeeded++
-			summary.Actions = append(summary.Actions, ApplyAction{
+		result.Action = "update"
+
+		updateCtx, updateCancel := d.Timeout(ctx)
+		resp, updateErr := client.UpdateAppStoreVersionLocalization(updateCtx, item.remoteState.id, versionAttributes(item.locale, item.localPatch.localization, false).UpdateAttributes())
+		updateCancel()
+		if updateErr != nil {
+			result.Status = "failed"
+			result.LocalizationID = item.remoteState.id
+			result.Error = fmt.Sprintf(
+				"update version localization %s (fields: %s): %v",
+				item.locale,
+				formatAttemptedFieldMap(keywordPlanFields, item.localPatch.setFields),
+				updateErr,
+			)
+			return keywordApplyOutcome{result: result, refused: updateErr}
+		}
+
+		result.Status = "succeeded"
+		result.LocalizationID = strings.TrimSpace(resp.Data.ID)
+		if result.LocalizationID == "" {
+			result.LocalizationID = item.remoteState.id
+		}
+		return keywordApplyOutcome{
+			result:    result,
+			succeeded: true,
+			action: ApplyAction{
 				Scope:          versionDirName,
-				Locale:         locale,
+				Locale:         item.locale,
 				Version:        version,
 				Action:         "update",
 				LocalizationID: result.LocalizationID,
+			},
+		}
+	}
+
+	outcomes := make([]keywordApplyOutcome, len(work))
+	if len(work) <= 1 {
+		for index, item := range work {
+			outcomes[index] = applyOne(item)
+		}
+	} else {
+		limiter := make(chan struct{}, metadataWriteConcurrency)
+		var workers sync.WaitGroup
+		for index, item := range work {
+			limiter <- struct{}{}
+			workers.Go(func() {
+				defer func() { <-limiter }()
+				outcomes[index] = applyOne(item)
 			})
 		}
+		workers.Wait()
+	}
 
-		summary.Results = append(summary.Results, result)
+	summary := metadataKeywordsApplySummary{
+		Total:   len(outcomes),
+		Actions: make([]ApplyAction, 0, len(outcomes)),
+		Results: make([]MetadataKeywordsMutationResult, 0, len(outcomes)),
+	}
+	for _, outcome := range outcomes {
+		if outcome.succeeded {
+			summary.Succeeded++
+			summary.Actions = append(summary.Actions, outcome.action)
+		} else {
+			summary.Failed++
+			summary.refused = shared.KeepReadOnlyRefusal(summary.refused, outcome.refused)
+		}
+		summary.Results = append(summary.Results, outcome.result)
 	}
 
 	return summary

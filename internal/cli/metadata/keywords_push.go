@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -132,65 +133,7 @@ Examples:
 				Results:         make([]metadataKeywordsPushResultItem, 0, len(entries)),
 			}
 
-			var refused error
-			for _, entry := range entries {
-				result := metadataKeywordsPushResultItem{Locale: entry.Locale}
-				existingItem, exists := existingByLocale[strings.ToLower(entry.Locale)]
-
-				if exists {
-					result.Action = "update"
-
-					updateCtx, updateCancel := d.Timeout(ctx)
-					resp, updateErr := client.UpdateAppStoreVersionLocalization(updateCtx, existingItem.ID, asc.AppStoreVersionLocalizationUpdateAttributes{
-						Keywords: entry.Keywords,
-					})
-					updateCancel()
-					if updateErr != nil {
-						result.Status = "failed"
-						result.Error = fmt.Sprintf("update locale %q keywords: %v", entry.Locale, updateErr)
-						refused = shared.KeepReadOnlyRefusal(refused, updateErr)
-						summary.Failed++
-						summary.Results = append(summary.Results, result)
-						if !continueOnErrorValue {
-							break
-						}
-						continue
-					}
-
-					result.Status = "succeeded"
-					result.LocalizationID = resp.Data.ID
-					summary.Updated++
-					summary.Succeeded++
-					summary.Results = append(summary.Results, result)
-					continue
-				}
-
-				result.Action = "create"
-
-				createCtx, createCancel := d.Timeout(ctx)
-				resp, createErr := client.CreateAppStoreVersionLocalization(createCtx, vid, asc.AppStoreVersionLocalizationCreateAttributes{
-					Locale:   entry.Locale,
-					Keywords: entry.Keywords,
-				})
-				createCancel()
-				if createErr != nil {
-					result.Status = "failed"
-					result.Error = fmt.Sprintf("create locale %q keywords: %v", entry.Locale, createErr)
-					refused = shared.KeepReadOnlyRefusal(refused, createErr)
-					summary.Failed++
-					summary.Results = append(summary.Results, result)
-					if !continueOnErrorValue {
-						break
-					}
-					continue
-				}
-
-				result.Status = "succeeded"
-				result.LocalizationID = resp.Data.ID
-				summary.Created++
-				summary.Succeeded++
-				summary.Results = append(summary.Results, result)
-			}
+			refused := executeMetadataKeywordsPush(ctx, d, client, vid, entries, existingByLocale, continueOnErrorValue, summary)
 
 			var failureArtifactErr error
 			if summary.Failed > 0 {
@@ -224,6 +167,117 @@ Examples:
 			return nil
 		},
 	}
+}
+
+type metadataKeywordsPushOutcome struct {
+	result  metadataKeywordsPushResultItem
+	created bool
+	updated bool
+	refused error
+}
+
+func executeMetadataKeywordsPush(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	versionID string,
+	entries []metadataKeywordsPushEntry,
+	existingByLocale map[string]asc.Resource[asc.AppStoreVersionLocalizationAttributes],
+	continueOnError bool,
+	summary *metadataKeywordsPushSummary,
+) error {
+	var refused error
+	record := func(outcome metadataKeywordsPushOutcome) bool {
+		summary.Results = append(summary.Results, outcome.result)
+		if outcome.result.Status == "failed" {
+			refused = shared.KeepReadOnlyRefusal(refused, outcome.refused)
+			summary.Failed++
+			return false
+		}
+		if outcome.created {
+			summary.Created++
+		}
+		if outcome.updated {
+			summary.Updated++
+		}
+		summary.Succeeded++
+		return true
+	}
+
+	if !continueOnError || len(entries) <= 1 {
+		for _, entry := range entries {
+			if !record(pushMetadataKeywordEntry(ctx, d, client, versionID, entry, existingByLocale)) && !continueOnError {
+				break
+			}
+		}
+		return refused
+	}
+
+	outcomes := make([]metadataKeywordsPushOutcome, len(entries))
+	limiter := make(chan struct{}, metadataWriteConcurrency)
+	var workers sync.WaitGroup
+	for index, entry := range entries {
+		limiter <- struct{}{}
+		workers.Go(func() {
+			defer func() { <-limiter }()
+			outcomes[index] = pushMetadataKeywordEntry(ctx, d, client, versionID, entry, existingByLocale)
+		})
+	}
+	workers.Wait()
+
+	for _, outcome := range outcomes {
+		record(outcome)
+	}
+	return refused
+}
+
+func pushMetadataKeywordEntry(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	versionID string,
+	entry metadataKeywordsPushEntry,
+	existingByLocale map[string]asc.Resource[asc.AppStoreVersionLocalizationAttributes],
+) metadataKeywordsPushOutcome {
+	result := metadataKeywordsPushResultItem{Locale: entry.Locale}
+	existingItem, exists := existingByLocale[strings.ToLower(entry.Locale)]
+
+	if exists {
+		result.Action = "update"
+
+		updateCtx, updateCancel := d.Timeout(ctx)
+		resp, updateErr := client.UpdateAppStoreVersionLocalization(updateCtx, existingItem.ID, asc.AppStoreVersionLocalizationUpdateAttributes{
+			Keywords: entry.Keywords,
+		})
+		updateCancel()
+		if updateErr != nil {
+			result.Status = "failed"
+			result.Error = fmt.Sprintf("update locale %q keywords: %v", entry.Locale, updateErr)
+			return metadataKeywordsPushOutcome{result: result, refused: updateErr}
+		}
+
+		result.Status = "succeeded"
+		result.LocalizationID = resp.Data.ID
+		return metadataKeywordsPushOutcome{result: result, updated: true}
+	}
+
+	result.Action = "create"
+
+	createCtx, createCancel := d.Timeout(ctx)
+	resp, createErr := client.CreateAppStoreVersionLocalization(createCtx, versionID, asc.AppStoreVersionLocalizationCreateAttributes{
+		Locale:   entry.Locale,
+		Keywords: entry.Keywords,
+	})
+	createCancel()
+	if createErr != nil {
+		result.Status = "failed"
+		result.Error = fmt.Sprintf("create locale %q keywords: %v", entry.Locale, createErr)
+		return metadataKeywordsPushOutcome{result: result, refused: createErr}
+	}
+
+	result.Status = "succeeded"
+	result.LocalizationID = resp.Data.ID
+	return metadataKeywordsPushOutcome{result: result, created: true}
 }
 
 func readMetadataKeywordsPushEntries(d *shared.Deps, path string) ([]metadataKeywordsPushEntry, error) {

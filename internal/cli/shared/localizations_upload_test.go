@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +19,7 @@ import (
 )
 
 type stubVersionLocalizationClient struct {
+	mu       sync.Mutex
 	getResp  *asc.AppStoreVersionLocalizationsResponse
 	getResps []*asc.AppStoreVersionLocalizationsResponse
 	getErr   error
@@ -27,8 +30,10 @@ type stubVersionLocalizationClient struct {
 	createErrs        []error
 	createCalls       []asc.AppStoreVersionLocalizationCreateAttributes
 	updateErrs        []error
+	updateErrByID     map[string]error
 	updateCalls       []asc.AppStoreVersionLocalizationAttributes
 	updateFieldsCalls []map[string]string
+	onUpdate          func(context.Context, string)
 }
 
 type expiringVersionLocalizationClient struct {
@@ -37,6 +42,7 @@ type expiringVersionLocalizationClient struct {
 }
 
 type stubAppInfoLocalizationClient struct {
+	mu          sync.Mutex
 	getResp     *asc.AppInfoLocalizationsResponse
 	getResps    []*asc.AppInfoLocalizationsResponse
 	getErrs     []error
@@ -49,11 +55,17 @@ type stubAppInfoLocalizationClient struct {
 }
 
 func (s *stubAppInfoLocalizationClient) GetAppInfoLocalizations(ctx context.Context, _ string, _ ...asc.AppInfoLocalizationsOption) (*asc.AppInfoLocalizationsResponse, error) {
+	s.mu.Lock()
 	s.getCalls++
-	if s.onGet != nil {
-		s.onGet(ctx, s.getCalls)
+	call := s.getCalls
+	onGet := s.onGet
+	s.mu.Unlock()
+	if onGet != nil {
+		onGet(ctx, call)
 	}
-	index := s.getCalls - 1
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := call - 1
 	if index >= 0 && index < len(s.getErrs) && s.getErrs[index] != nil {
 		return nil, s.getErrs[index]
 	}
@@ -64,6 +76,8 @@ func (s *stubAppInfoLocalizationClient) GetAppInfoLocalizations(ctx context.Cont
 }
 
 func (s *stubAppInfoLocalizationClient) CreateAppInfoLocalization(_ context.Context, _ string, attrs asc.AppInfoLocalizationCreateAttributes) (*asc.AppInfoLocalizationResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.createCalls = append(s.createCalls, attrs)
 	index := len(s.createCalls) - 1
 	if index < len(s.createErrs) && s.createErrs[index] != nil {
@@ -80,6 +94,8 @@ func (s *stubAppInfoLocalizationClient) CreateAppInfoLocalization(_ context.Cont
 }
 
 func (s *stubAppInfoLocalizationClient) UpdateAppInfoLocalizationFields(_ context.Context, id string, fields map[string]string) (*asc.AppInfoLocalizationResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.updateCalls = append(s.updateCalls, cloneLocalizationValues(fields))
 	index := len(s.updateCalls) - 1
 	if index < len(s.updateErrs) && s.updateErrs[index] != nil {
@@ -113,14 +129,20 @@ func (c *expiringVersionLocalizationClient) UpdateAppStoreVersionLocalizationFie
 }
 
 func (s *stubVersionLocalizationClient) GetAppStoreVersionLocalizations(ctx context.Context, _ string, _ ...asc.AppStoreVersionLocalizationsOption) (*asc.AppStoreVersionLocalizationsResponse, error) {
+	s.mu.Lock()
 	s.getCalls++
-	if s.onGet != nil {
-		s.onGet(ctx, s.getCalls)
+	call := s.getCalls
+	onGet := s.onGet
+	s.mu.Unlock()
+	if onGet != nil {
+		onGet(ctx, call)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.getErr != nil {
 		return nil, s.getErr
 	}
-	index := s.getCalls - 1
+	index := call - 1
 	if index >= 0 && index < len(s.getErrs) && s.getErrs[index] != nil {
 		return nil, s.getErrs[index]
 	}
@@ -131,6 +153,8 @@ func (s *stubVersionLocalizationClient) GetAppStoreVersionLocalizations(ctx cont
 }
 
 func (s *stubVersionLocalizationClient) CreateAppStoreVersionLocalization(_ context.Context, _ string, attrs asc.AppStoreVersionLocalizationCreateAttributes) (*asc.AppStoreVersionLocalizationResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.createCalls = append(s.createCalls, attrs)
 	callIndex := len(s.createCalls) - 1
 	if callIndex < len(s.createErrs) && s.createErrs[callIndex] != nil {
@@ -499,7 +523,7 @@ func TestUploadVersionLocalizations_ContinuesAfterLocaleFailure(t *testing.T) {
 			{ID: "en-id", Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: "en-US", Description: "Old English"}},
 			{ID: "fr-id", Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: "fr-FR", Description: "Old French"}},
 		}},
-		updateErrs: []error{errors.New("english update rejected")},
+		updateErrByID: map[string]error{"en-id": errors.New("english update rejected")},
 	}
 
 	results, err := DefaultDeps().UploadVersionLocalizations(context.Background(), client, "version-id", map[string]map[string]string{
@@ -722,16 +746,31 @@ func TestRunLocalizationMutationWithReadbackStopsOnParentCancellation(t *testing
 	}
 }
 
-func (s *stubVersionLocalizationClient) UpdateAppStoreVersionLocalizationFields(_ context.Context, _ string, fields map[string]string) (*asc.AppStoreVersionLocalizationResponse, error) {
+func (s *stubVersionLocalizationClient) UpdateAppStoreVersionLocalizationFields(ctx context.Context, id string, fields map[string]string) (*asc.AppStoreVersionLocalizationResponse, error) {
+	s.mu.Lock()
+	onUpdate := s.onUpdate
+	s.mu.Unlock()
+	if onUpdate != nil {
+		onUpdate(ctx, id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.updateFieldsCalls = append(s.updateFieldsCalls, cloneLocalizationValues(fields))
 	s.updateCalls = append(s.updateCalls, buildVersionLocalizationAttributes("", fields, false))
+	if err := s.updateErrByID[id]; err != nil {
+		return nil, err
+	}
 	callIndex := len(s.updateCalls) - 1
 	if callIndex < len(s.updateErrs) && s.updateErrs[callIndex] != nil {
 		return nil, s.updateErrs[callIndex]
 	}
+	respID := id
+	if respID == "" {
+		respID = "existing-loc"
+	}
 	return &asc.AppStoreVersionLocalizationResponse{
 		Data: asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
-			ID: "existing-loc",
+			ID: respID,
 		},
 	}, nil
 }
@@ -1058,5 +1097,62 @@ func TestUploadVersionLocalizationsWithWarnings_RequiresWhatsNewWhenConfigured(t
 	}
 	if len(warnings[0].MissingFields) != 1 || warnings[0].MissingFields[0] != "whatsNew" {
 		t.Fatalf("expected missing fields [whatsNew], got %+v", warnings[0].MissingFields)
+	}
+}
+
+func TestUploadVersionLocalizations_BoundedConcurrencyAndDeterministicOrder(t *testing.T) {
+	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
+	existing := make([]asc.Resource[asc.AppStoreVersionLocalizationAttributes], 0, len(locales))
+	valuesByLocale := make(map[string]map[string]string, len(locales))
+	for _, locale := range locales {
+		existing = append(existing, asc.Resource[asc.AppStoreVersionLocalizationAttributes]{
+			ID:         "loc-" + locale,
+			Attributes: asc.AppStoreVersionLocalizationAttributes{Locale: locale, Description: "Old " + locale},
+		})
+		valuesByLocale[locale] = map[string]string{"description": "New " + locale}
+	}
+
+	var mu sync.Mutex
+	inFlight, maxInFlight, arrivals := 0, 0, 0
+	release := make(chan struct{})
+	client := &stubVersionLocalizationClient{
+		getResp: &asc.AppStoreVersionLocalizationsResponse{Data: existing},
+		onUpdate: func(_ context.Context, _ string) {
+			mu.Lock()
+			inFlight++
+			arrivals++
+			maxInFlight = max(maxInFlight, inFlight)
+			if arrivals == localizationWriteConcurrency {
+				close(release)
+			}
+			mu.Unlock()
+			select {
+			case <-release:
+			case <-time.After(2 * time.Second):
+				t.Errorf("fewer than %d writes overlapped before timeout", localizationWriteConcurrency)
+			}
+			mu.Lock()
+			inFlight--
+			mu.Unlock()
+		},
+	}
+
+	results, err := DefaultDeps().UploadVersionLocalizations(context.Background(), client, "version-id", valuesByLocale, false)
+	if err != nil {
+		t.Fatalf("UploadVersionLocalizations() error: %v", err)
+	}
+	if maxInFlight != localizationWriteConcurrency {
+		t.Fatalf("max in-flight writes = %d, want %d", maxInFlight, localizationWriteConcurrency)
+	}
+	got := make([]string, 0, len(results))
+	want := make([]string, 0, len(locales))
+	for _, result := range results {
+		got = append(got, result.Locale+"="+result.LocalizationID)
+	}
+	for _, locale := range locales {
+		want = append(want, locale+"=loc-"+locale)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("results = %v, want %v", got, want)
 	}
 }
