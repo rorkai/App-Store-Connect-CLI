@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,12 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/storekit"
 )
 
-const errorFormatFlagName = "error-format"
+const (
+	errorFormatFlagName = "error-format"
+	genericUsageHint    = "Check the command's --help for required inputs."
+)
+
+var requiredFlagName = regexp.MustCompile(`^--[a-z0-9][a-z0-9-]*$`)
 
 func requestedErrorFormat(d *shared.Deps, args []string) string {
 	format := "text"
@@ -142,7 +148,7 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	}
 	switch exitCode {
 	case ExitUsage:
-		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", "Check the command's --help for required inputs."
+		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", genericUsageHint
 		if appHint := shared.AppRequiredRecoveryHint(err); appHint != "" {
 			hint = appHint
 		}
@@ -211,6 +217,8 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			hint = "Review the target and effects. Add --confirm only when you intentionally want the write."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && diagnostic.Parameter == "--vendor":
 			hint = shared.VendorNumberSourcesHint
+		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticRequiredInputMissing && hint == genericUsageHint && requiredFlagName.MatchString(diagnostic.Parameter):
+			hint = "Pass " + diagnostic.Parameter + ". The command's --help lists its value and any alternative flags."
 		case exitCode == ExitUsage && diagnostic.Code == shared.DiagnosticInvalidInput && diagnostic.Parameter == "--output":
 			if pathHint := shared.OutputFormatAsPathHint(err); pathHint != "" {
 				hint = pathHint
