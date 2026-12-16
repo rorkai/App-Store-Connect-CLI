@@ -5,8 +5,8 @@ The script supports three modes:
 
 * package mode: list packages with `go list`, optionally exclude packages, and
   run a stable subset of packages for the requested shard.
-* tests mode: list top-level tests in a single package and run a stable subset
-  through one `go test -run` regex.
+* tests mode: build a single package's test binary once, list its top-level
+  tests, and run a stable subset through one -test.run regex.
 * local mode: run every package at once on one host, splitting the slowest
   packages into test shards. Half the CPU budget (--jobs, else GOMAXPROCS,
   else the CPU count) runs shards at GOMAXPROCS=1 each; the remaining packages
@@ -97,18 +97,45 @@ def run_package_shard(args: argparse.Namespace) -> int:
 
 
 def run_test_shard(args: argparse.Namespace) -> int:
-    tests = list_tests(args.package)
-    selected = select_shard(tests, args.shard_index, args.shard_total)
-    print(
-        f"Selected {len(selected)} test(s) from {args.package} for shard "
-        f"{args.shard_index + 1}/{args.shard_total}",
-        flush=True,
-    )
-    if not selected:
-        return 0
-    return subprocess.run(
-        [GO, "test", *args.go_test_args, "-run", run_pattern(selected), args.package],
-    ).returncode
+    # `go test -list` followed by `go test -run` links the test binary twice, so
+    # build it once. -s -w matches what `go test` links when it keeps no binary.
+    binary_args = test_binary_args(args.go_test_args)
+    directory = run_capture([GO, "list", "-f", "{{.Dir}}", args.package])[0]
+    with tempfile.TemporaryDirectory(prefix="go-test-shard-") as output:
+        binary = os.path.join(output, "shard.test.exe")
+        vet = [arg for arg in args.go_test_args if arg == "-vet=off"]
+        build = subprocess.run([GO, "test", "-c", *vet, "-ldflags=-s -w", "-o", binary, args.package])
+        if build.returncode != 0:
+            return build.returncode
+        listing = subprocess.run(
+            [binary, "-test.list=^Test"], check=True, text=True, stdout=subprocess.PIPE, cwd=directory
+        )
+        tests = [line for line in listing.stdout.splitlines() if line.startswith("Test")]
+        selected = select_shard(tests, args.shard_index, args.shard_total)
+        print(
+            f"Selected {len(selected)} of {len(tests)} test(s) from {args.package} for shard "
+            f"{args.shard_index + 1}/{args.shard_total}",
+            flush=True,
+        )
+        if not selected:
+            return 0
+        return subprocess.run(
+            [binary, "-test.paniconexit0", "-test.timeout=10m", *binary_args, f"-test.run={run_pattern(selected)}"],
+            cwd=directory,
+            env={**os.environ, "PWD": directory},
+        ).returncode
+
+
+def test_binary_args(go_test_args: list[str]) -> list[str]:
+    """Translate `go test` flags for a test binary, rejecting any not known to carry over."""
+    translated = []
+    for arg in go_test_args:
+        if arg == "-vet=off":
+            continue
+        if not re.fullmatch(r"-(?:short|v|count=\d+)", arg):
+            raise SystemExit(f"error: tests mode does not support go test flag {arg!r}")
+        translated.append("-test." + arg[1:])
+    return translated
 
 
 def run_pattern(tests: list[str]) -> str:

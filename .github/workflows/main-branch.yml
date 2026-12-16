@@ -265,13 +265,11 @@ jobs:
       matrix:
         include:
           - name: packages 1/2
-            command: go test -v -vet=off ./cmd && python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --exclude ./internal/cli/web --shard-index 0 --shard-total 2 -- -v -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -v -vet=off
           - name: packages 2/2
-            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --exclude ./internal/cli/web --shard-index 1 --shard-total 2 -- -v -vet=off
-          - name: web 1/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/web --shard-index 0 --shard-total 2 -- -v -vet=off
-          - name: web 2/2
-            command: python3 scripts/go_test_shard.py tests --package ./internal/cli/web --shard-index 1 --shard-total 2 -- -v -vet=off
+            command: python3 scripts/go_test_shard.py packages --packages ./... --exclude ./cmd --exclude ./internal/cli/cmdtest --shard-index 1 --shard-total 2 -- -v -vet=off
+          - name: cmd
+            command: go test -v -vet=off ./cmd
           - name: cmdtest 1/2
             command: python3 scripts/go_test_shard.py tests --package ./internal/cli/cmdtest --shard-index 0 --shard-total 2 -- -v -vet=off
           - name: cmdtest 2/2
