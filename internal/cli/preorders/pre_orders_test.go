@@ -7,18 +7,26 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestPreOrdersGetCommand_MissingApp(t *testing.T) {
@@ -311,6 +319,26 @@ func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 // errTestTransport without leaving the process.
 func failingTransportClient(t *testing.T) func() (*asc.Client, error) {
 	t.Helper()
+	return transportClient(t, failingTransport{})
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func jsonResponse(req *http.Request, status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}
+}
+
+func transportClient(t *testing.T, rt http.RoundTripper) func() (*asc.Client, error) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -324,8 +352,210 @@ func failingTransportClient(t *testing.T) func() (*asc.Client, error) {
 		t.Fatal(err)
 	}
 	return func() (*asc.Client, error) {
-		return asc.NewClientWithHTTPClient("KEY", "ISSUER", path, &http.Client{Transport: failingTransport{}})
+		return asc.NewClientWithHTTPClient("KEY", "ISSUER", path, &http.Client{Transport: rt})
 	}
+}
+
+func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshTimeouts(t *testing.T) {
+	var (
+		mu              sync.Mutex
+		patchCounts     = make(map[string]int)
+		inFlight        int
+		maxInFlight     int
+		allStarted      = make(chan struct{})
+		closeAllStarted sync.Once
+	)
+
+	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appAvailabilityV2":
+			return jsonResponse(req, http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v2/appAvailabilities/availability-1/territoryAvailabilities":
+			return jsonResponse(req, http.StatusOK, `{
+				"data":[
+					{"type":"territoryAvailabilities","id":"ta-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
+					{"type":"territoryAvailabilities","id":"ta-fr","relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}},
+					{"type":"territoryAvailabilities","id":"ta-de","relationships":{"territory":{"data":{"type":"territories","id":"DEU"}}}}
+				],
+				"links":{"next":""}
+			}`), nil
+		case req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/territoryAvailabilities/"):
+			id := strings.TrimPrefix(req.URL.Path, "/v1/territoryAvailabilities/")
+			mu.Lock()
+			patchCounts[id]++
+			inFlight++
+			if inFlight > maxInFlight {
+				maxInFlight = inFlight
+			}
+			if inFlight >= 3 {
+				closeAllStarted.Do(func() { close(allStarted) })
+			}
+			mu.Unlock()
+
+			timer := time.NewTimer(250 * time.Millisecond)
+			select {
+			case <-allStarted:
+			case <-timer.C:
+			case <-req.Context().Done():
+			}
+			timer.Stop()
+
+			mu.Lock()
+			inFlight--
+			mu.Unlock()
+
+			return jsonResponse(req, http.StatusOK, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
+		default:
+			return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+		}
+	})
+
+	d, stdout, stderr := newTestDeps(transportClient(t, rt))
+	var timeoutCalls atomic.Int32
+	d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		timeoutCalls.Add(1)
+		return context.WithTimeout(ctx, 5*time.Second)
+	}
+
+	cmd := newPreOrdersEnableCommand(d)
+	if err := cmd.FlagSet.Parse([]string{
+		"--app", "app-1",
+		"--territory", "US,United States,FRA,DEU,France,USA",
+		"--release-date", "2026-06-01",
+	}); err != nil {
+		t.Fatalf("failed to parse flags: %v", err)
+	}
+
+	if err := cmd.Exec(context.Background(), []string{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	if got := timeoutCalls.Load(); got != 4 {
+		t.Fatalf("timeout calls = %d, want 4 (1 discovery + 3 fresh per-territory patches)", got)
+	}
+
+	mu.Lock()
+	gotMaxInFlight := maxInFlight
+	gotPatchCounts := make(map[string]int, len(patchCounts))
+	for k, v := range patchCounts {
+		gotPatchCounts[k] = v
+	}
+	mu.Unlock()
+
+	if gotMaxInFlight != 3 {
+		t.Fatalf("max concurrent patches = %d, want 3", gotMaxInFlight)
+	}
+	if len(gotPatchCounts) != 3 {
+		t.Fatalf("patched territory count = %d, want 3 (%v)", len(gotPatchCounts), gotPatchCounts)
+	}
+	for _, id := range []string{"ta-us", "ta-fr", "ta-de"} {
+		if gotPatchCounts[id] != 1 {
+			t.Fatalf("patch count for %s = %d, want 1", id, gotPatchCounts[id])
+		}
+	}
+
+	var resp asc.TerritoryAvailabilitiesResponse
+	if err := json.Unmarshal(stdout.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode stdout JSON: %v", err)
+	}
+	wantIDs := []string{"ta-us", "ta-fr", "ta-de"}
+	if len(resp.Data) != len(wantIDs) {
+		t.Fatalf("response items = %d, want %d", len(resp.Data), len(wantIDs))
+	}
+	for i, wantID := range wantIDs {
+		if resp.Data[i].ID != wantID {
+			t.Fatalf("response item[%d].ID = %q, want %q", i, resp.Data[i].ID, wantID)
+		}
+	}
+}
+
+func TestPreOrdersEnable_PartialFailureReportsUpdatedAndFailedTerritories(t *testing.T) {
+	errPatchFailed := errors.New("territory patch failed")
+
+	runCase := func(t *testing.T, failByID map[string]error) (error, string) {
+		t.Helper()
+		rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/app-1/appAvailabilityV2":
+				return jsonResponse(req, http.StatusOK, `{"data":{"type":"appAvailabilities","id":"availability-1","relationships":{"app":{"data":{"type":"apps","id":"app-1"}}}},"links":{}}`), nil
+			case req.Method == http.MethodGet && req.URL.Path == "/v2/appAvailabilities/availability-1/territoryAvailabilities":
+				return jsonResponse(req, http.StatusOK, `{
+					"data":[
+						{"type":"territoryAvailabilities","id":"ta-us","relationships":{"territory":{"data":{"type":"territories","id":"USA"}}}},
+						{"type":"territoryAvailabilities","id":"ta-fr","relationships":{"territory":{"data":{"type":"territories","id":"FRA"}}}},
+						{"type":"territoryAvailabilities","id":"ta-de","relationships":{"territory":{"data":{"type":"territories","id":"DEU"}}}}
+					],
+					"links":{"next":""}
+				}`), nil
+			case req.Method == http.MethodPatch && strings.HasPrefix(req.URL.Path, "/v1/territoryAvailabilities/"):
+				id := strings.TrimPrefix(req.URL.Path, "/v1/territoryAvailabilities/")
+				if err := failByID[id]; err != nil {
+					return nil, err
+				}
+				return jsonResponse(req, http.StatusOK, fmt.Sprintf(`{"data":{"type":"territoryAvailabilities","id":%q,"attributes":{"available":true,"preOrderEnabled":true,"releaseDate":"2026-06-01"}}}`, id)), nil
+			default:
+				return nil, fmt.Errorf("unexpected request %s %s", req.Method, req.URL.Path)
+			}
+		})
+
+		d, stdout, _ := newTestDeps(transportClient(t, rt))
+		cmd := newPreOrdersEnableCommand(d)
+		if err := cmd.FlagSet.Parse([]string{
+			"--app", "app-1",
+			"--territory", "US,FRA,DEU",
+			"--release-date", "2026-06-01",
+		}); err != nil {
+			t.Fatalf("failed to parse flags: %v", err)
+		}
+		err := cmd.Exec(context.Background(), []string{})
+		return err, stdout.String()
+	}
+
+	t.Run("reports updated and failed territories", func(t *testing.T) {
+		err, stdout := runCase(t, map[string]error{"ta-fr": errPatchFailed})
+		if err == nil {
+			t.Fatal("expected partial failure error, got nil")
+		}
+		if stdout != "" {
+			t.Fatalf("stdout = %q, want empty on failure", stdout)
+		}
+		if !errors.Is(err, errPatchFailed) {
+			t.Fatalf("expected error to wrap %v, got %v", errPatchFailed, err)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "updated 2 territories (USA, DEU)") {
+			t.Fatalf("error %q missing updated territories summary", msg)
+		}
+		if !strings.Contains(msg, "failed 1 territories (FRA:") {
+			t.Fatalf("error %q missing failed territories summary", msg)
+		}
+	})
+
+	t.Run("preserves read-only refusal cause", func(t *testing.T) {
+		err, stdout := runCase(t, map[string]error{
+			"ta-fr": errPatchFailed,
+			"ta-de": readonly.ErrRefused,
+		})
+		if err == nil {
+			t.Fatal("expected partial failure error, got nil")
+		}
+		if stdout != "" {
+			t.Fatalf("stdout = %q, want empty on failure", stdout)
+		}
+		if !errors.Is(err, readonly.ErrRefused) {
+			t.Fatalf("expected error to preserve readonly.ErrRefused, got %v", err)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "updated 1 territories (USA)") {
+			t.Fatalf("error %q missing updated territory summary", msg)
+		}
+		if !strings.Contains(msg, "failed 2 territories (FRA:") || !strings.Contains(msg, "DEU:") {
+			t.Fatalf("error %q missing failed territories summary", msg)
+		}
+	})
 }
 
 func newTestDeps(client func() (*asc.Client, error)) (*shared.Deps, *bytes.Buffer, *bytes.Buffer) {

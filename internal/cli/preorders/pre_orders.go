@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -199,6 +200,7 @@ Examples:
 			paginated, err := asc.PaginateAll(requestCtx, firstPage, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
 				return client.GetTerritoryAvailabilities(ctx, availabilityID, asc.NextURL[asc.TerritoryAvailabilitiesOption](nextURL))
 			})
+			cancel()
 			if err != nil {
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
@@ -211,38 +213,140 @@ Examples:
 				return fmt.Errorf("pre-orders enable: %w", err)
 			}
 
+			seenTerritories := make(map[string]struct{}, len(territories))
 			missingTerritories := make([]string, 0)
-			territoryAvailabilityIDs := make([]string, 0, len(territories))
+			targets := make([]preOrderEnableTarget, 0, len(territories))
 			for _, territoryID := range territories {
+				if _, seen := seenTerritories[territoryID]; seen {
+					continue
+				}
+				seenTerritories[territoryID] = struct{}{}
 				territoryAvailabilityID := territoryMap[territoryID]
 				if territoryAvailabilityID == "" {
 					missingTerritories = append(missingTerritories, territoryID)
 					continue
 				}
-				territoryAvailabilityIDs = append(territoryAvailabilityIDs, territoryAvailabilityID)
+				targets = append(targets, preOrderEnableTarget{
+					territoryID:             territoryID,
+					territoryAvailabilityID: territoryAvailabilityID,
+				})
 			}
 			if len(missingTerritories) > 0 {
 				return fmt.Errorf("pre-orders enable: territory availability not found for territories: %s", strings.Join(missingTerritories, ", "))
 			}
 
-			preOrderEnabled := true
-			available := true
-			updated := make([]asc.Resource[asc.TerritoryAvailabilityAttributes], 0, len(territoryAvailabilityIDs))
-			for _, territoryAvailabilityID := range territoryAvailabilityIDs {
-				updateResp, err := client.UpdateTerritoryAvailability(requestCtx, territoryAvailabilityID, asc.TerritoryAvailabilityUpdateAttributes{
-					Available:       &available,
-					ReleaseDate:     &normalizedReleaseDate,
-					PreOrderEnabled: &preOrderEnabled,
-				})
-				if err != nil {
-					return fmt.Errorf("pre-orders enable: %w", err)
-				}
-				updated = append(updated, updateResp.Data)
+			updated, err := enablePreOrderTerritories(ctx, d, client, targets, normalizedReleaseDate)
+			if err != nil {
+				return err
 			}
 
 			return d.PrintOutput(&asc.TerritoryAvailabilitiesResponse{Data: updated}, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+type preOrderEnableTarget struct {
+	territoryID             string
+	territoryAvailabilityID string
+}
+
+type preOrderEnableResult struct {
+	data asc.Resource[asc.TerritoryAvailabilityAttributes]
+	err  error
+}
+
+func enablePreOrderTerritories(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	targets []preOrderEnableTarget,
+	releaseDate string,
+) ([]asc.Resource[asc.TerritoryAvailabilityAttributes], error) {
+	if len(targets) == 0 {
+		return nil, nil
+	}
+
+	preOrderEnabled := true
+	available := true
+	attrs := asc.TerritoryAvailabilityUpdateAttributes{
+		Available:       &available,
+		ReleaseDate:     &releaseDate,
+		PreOrderEnabled: &preOrderEnabled,
+	}
+
+	workerCount := min(asc.BulkMutatingRequestLimit, len(targets))
+	jobs := make(chan int)
+	results := make([]preOrderEnableResult, len(targets))
+
+	var workers sync.WaitGroup
+	workers.Add(workerCount)
+	for range workerCount {
+		go func() {
+			defer workers.Done()
+			for idx := range jobs {
+				patchCtx, patchCancel := d.Timeout(ctx)
+				patchCtx = asc.WithBulkMutatingRequestLimit(patchCtx)
+				updateResp, err := client.UpdateTerritoryAvailability(patchCtx, targets[idx].territoryAvailabilityID, attrs)
+				patchCancel()
+				if err != nil {
+					results[idx] = preOrderEnableResult{err: err}
+					continue
+				}
+				results[idx] = preOrderEnableResult{data: updateResp.Data}
+			}
+		}()
+	}
+
+	for idx := range targets {
+		jobs <- idx
+	}
+	close(jobs)
+	workers.Wait()
+
+	updated := make([]asc.Resource[asc.TerritoryAvailabilityAttributes], 0, len(targets))
+	updatedTerritories := make([]string, 0, len(targets))
+	failedDetails := make([]string, 0)
+	var firstErr error
+	var refused error
+	for idx, target := range targets {
+		if results[idx].err != nil {
+			if firstErr == nil {
+				firstErr = results[idx].err
+			}
+			refused = shared.KeepReadOnlyRefusal(refused, results[idx].err)
+			failedDetails = append(failedDetails, fmt.Sprintf("%s: %v", target.territoryID, results[idx].err))
+			continue
+		}
+		updatedTerritories = append(updatedTerritories, target.territoryID)
+		updated = append(updated, results[idx].data)
+	}
+	if len(failedDetails) > 0 {
+		cause := refused
+		if cause == nil {
+			cause = firstErr
+		}
+		if len(updatedTerritories) == 0 && len(failedDetails) == 1 {
+			return nil, fmt.Errorf("pre-orders enable: %w", cause)
+		}
+		if len(updatedTerritories) == 0 {
+			return nil, shared.NewErrorWithCause(
+				fmt.Errorf("pre-orders enable: failed %d territories (%s)", len(failedDetails), strings.Join(failedDetails, "; ")),
+				cause,
+			)
+		}
+		return nil, shared.NewErrorWithCause(
+			fmt.Errorf(
+				"pre-orders enable: updated %d territories (%s); failed %d territories (%s)",
+				len(updatedTerritories),
+				strings.Join(updatedTerritories, ", "),
+				len(failedDetails),
+				strings.Join(failedDetails, "; "),
+			),
+			cause,
+		)
+	}
+
+	return updated, nil
 }
 
 // newPreOrdersUpdateCommand returns the update subcommand.
