@@ -972,3 +972,105 @@ func TestAssetsPreviewsDownloadSanitizesRemotePathsAndAnchorsOutputDir(t *testin
 		t.Fatalf("expected one sanitized file inside output-dir, got entries=%v err=%v", insideEntries, err)
 	}
 }
+
+func TestFilterExistingPreviewFilesRejectsFailedAndNormalizesChecksumCase(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "preview.mov")
+	if err := os.WriteFile(filePath, []byte("preview-video-bytes"), 0o600); err != nil {
+		t.Fatalf("write preview: %v", err)
+	}
+	checksum, err := computeFileChecksum(filePath)
+	if err != nil {
+		t.Fatalf("computeFileChecksum() error: %v", err)
+	}
+
+	failedState := "FAILED"
+	completeState := "COMPLETE"
+
+	t.Run("videoDeliveryState FAILED with assetDeliveryState COMPLETE", func(t *testing.T) {
+		previews := []asc.Resource[asc.AppPreviewAttributes]{
+			{
+				ID: "preview-failed",
+				Attributes: asc.AppPreviewAttributes{
+					FileName:           "preview.mov",
+					SourceFileChecksum: checksum,
+					AssetDeliveryState: &asc.AssetDeliveryState{State: completeState},
+					VideoDeliveryState: &asc.AppMediaVideoState{State: &failedState},
+				},
+			},
+		}
+
+		_, _, err := filterExistingPreviewFiles([]string{filePath}, previews)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		if !strings.Contains(err.Error(), `asc video-previews delete --id "preview-failed" --confirm`) {
+			t.Fatalf("expected delete guidance, got %v", err)
+		}
+	})
+
+	t.Run("assetDeliveryState FAILED with nil videoDeliveryState", func(t *testing.T) {
+		previews := []asc.Resource[asc.AppPreviewAttributes]{
+			{
+				ID: "preview-failed",
+				Attributes: asc.AppPreviewAttributes{
+					FileName:           "preview.mov",
+					SourceFileChecksum: checksum,
+					AssetDeliveryState: &asc.AssetDeliveryState{State: failedState},
+				},
+			},
+		}
+
+		_, _, err := filterExistingPreviewFiles([]string{filePath}, previews)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		if !strings.Contains(err.Error(), `asc video-previews delete --id "preview-failed" --confirm`) {
+			t.Fatalf("expected delete guidance, got %v", err)
+		}
+	})
+
+	t.Run("failed preview without checksum matching filename", func(t *testing.T) {
+		previews := []asc.Resource[asc.AppPreviewAttributes]{
+			{
+				ID: "preview-failed",
+				Attributes: asc.AppPreviewAttributes{
+					FileName:           "PREVIEW.MOV",
+					VideoDeliveryState: &asc.AppMediaVideoState{State: &failedState},
+				},
+			},
+		}
+
+		_, _, err := filterExistingPreviewFiles([]string{filePath}, previews)
+		if !shared.IsValidationError(err) {
+			t.Fatalf("expected validation error, got %v", err)
+		}
+		if !strings.Contains(err.Error(), `asc video-previews delete --id "preview-failed" --confirm`) {
+			t.Fatalf("expected delete guidance, got %v", err)
+		}
+	})
+
+	t.Run("uppercase remote checksum on COMPLETE preview skips cleanly", func(t *testing.T) {
+		previews := []asc.Resource[asc.AppPreviewAttributes]{
+			{
+				ID: "preview-upper",
+				Attributes: asc.AppPreviewAttributes{
+					FileName:           "preview.mov",
+					SourceFileChecksum: strings.ToUpper(checksum),
+					AssetDeliveryState: &asc.AssetDeliveryState{State: completeState},
+					VideoDeliveryState: &asc.AppMediaVideoState{State: &completeState},
+				},
+			},
+		}
+
+		filtered, skipped, err := filterExistingPreviewFiles([]string{filePath}, previews)
+		if err != nil {
+			t.Fatalf("filterExistingPreviewFiles() error: %v", err)
+		}
+		if len(filtered) != 0 {
+			t.Fatalf("filtered = %v, want empty", filtered)
+		}
+		if len(skipped) != 1 || skipped[0].AssetID != "preview-upper" {
+			t.Fatalf("skipped = %#v, want single item with AssetID preview-upper", skipped)
+		}
+	})
+}
