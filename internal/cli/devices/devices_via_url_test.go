@@ -791,9 +791,10 @@ func TestDeviceURLConfirmDoesNotBlockEnrollProfileOrOtherCallbacksDuringAPI(t *t
 		body   string
 		err    error
 	}
+	transport := &http.Transport{DisableKeepAlives: true}
 	firstDone := make(chan postResult, 1)
 	go func() {
-		resp, err := http.Post(callbackA, "application/json", strings.NewReader(`{"UDID":"`+udidA+`","PRODUCT":"iPhone"}`))
+		resp, err := (&http.Client{Transport: transport}).Post(callbackA, "application/json", strings.NewReader(`{"UDID":"`+udidA+`","PRODUCT":"iPhone"}`))
 		if err != nil {
 			firstDone <- postResult{err: err}
 			return
@@ -809,7 +810,7 @@ func TestDeviceURLConfirmDoesNotBlockEnrollProfileOrOtherCallbacksDuringAPI(t *t
 		t.Fatal("first callback did not reach ASC API")
 	}
 
-	httpClient := &http.Client{Timeout: 2 * time.Second}
+	httpClient := &http.Client{Timeout: 2 * time.Second, Transport: transport}
 
 	enrollResp, err := httpClient.Get(pageURL)
 	if err != nil {
