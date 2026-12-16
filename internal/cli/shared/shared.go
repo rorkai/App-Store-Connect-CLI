@@ -56,6 +56,8 @@ const (
 
 var ErrMissingAuth = errors.New("missing authentication")
 
+const insecurePrivateKeyHint = "Other users can read the private key file. Run chmod 600 on the file from ASC_PRIVATE_KEY_PATH or the profile's private_key_path, then retry."
+
 // RootProfileFlagName is the credential-profile selector bound by
 // BindRootFlags. Only the root flag set binds it, but it is accepted before or
 // after the command name, so surfaces that enumerate a command's accepted
@@ -1120,10 +1122,14 @@ func newASCClientFromResolvedCredentials(resolved resolvedCredentials, timeout t
 	default:
 		client, err = asc.NewClient(resolved.keyID, resolved.issuerID, resolved.keyPath)
 	}
-	if _, ok := auth.PrivateKeyErrorKindOf(err); ok {
+	if kind, ok := auth.PrivateKeyErrorKindOf(err); ok {
 		// An unusable private key leaves the command without working
 		// credentials, so report it like missing authentication.
-		return nil, WithPrivateKeyDiagnostic(missingAuthError{msg: err.Error(), cause: err}, err)
+		var rendered error = missingAuthError{msg: err.Error(), cause: err}
+		if kind == auth.PrivateKeyPermissionsInsecure {
+			rendered = WithJSONRecoveryHint(&HintedError{Err: rendered, Hint: insecurePrivateKeyHint}, insecurePrivateKeyHint)
+		}
+		return nil, WithPrivateKeyDiagnostic(rendered, err)
 	}
 	if err == nil && config.IsEnterpriseCredentialKeyType(resolved.keyType) {
 		client.UseEnterpriseProgramAPI()
