@@ -3440,6 +3440,7 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 	// The messages mirror the stringified OSStatus errors go-keychain produces.
 	const denied = "Failed to query keychain: The user name or passphrase you entered is not correct. (-25293)"
 	const canceled = "Failed to query keychain: User canceled the operation. (-128)"
+	const configCopy = `{"default_key_name":"agent","keys":[{"name":"agent","key_id":"CFGKEY","issuer_id":"CFGISSUER","private_key_path":"/tmp/AuthKey.p8"}]}`
 	tests := []struct {
 		name    string
 		keyring keyring.Keyring
@@ -3453,6 +3454,8 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 		{name: "needs approval with prompts off", keyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainInteractionNotAllowed)}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
 		{name: "legacy item needs approval with prompts off", keyring: keyring.NewArrayKeyring(nil), legacy: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("legacy")}}, want: ErrKeychainInteractionNotAllowed, notWant: ErrKeychainAccessDenied, message: "keychain interaction not allowed (-25308); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
 		{name: "other failure", keyring: failingKeyring{err: errors.New(canceled)}, want: ErrKeychainReadFailed, notWant: ErrKeychainAccessDenied, message: canceled},
+		{name: "approval dialog denied skips the config copy", keyring: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25293)", ErrKeychainAccessDenied)}, keys: []string{keyringKey("agent")}}, config: configCopy, want: ErrKeychainAccessDenied, notWant: ErrKeychainInteractionNotAllowed, message: "keychain access denied (-25293); run `asc auth status --validate` once in Terminal and choose \"Always Allow\""},
+		{name: "approval dialog cancelled skips the config copy", keyring: listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-128)", ErrKeychainAccessDenied)}, keys: []string{keyringKey("agent")}}, config: configCopy, want: ErrKeychainAccessDenied, notWant: ErrKeychainInteractionNotAllowed},
 		{name: "unparsable config", keyring: keyring.NewArrayKeyring(nil), config: "{", want: config.ErrParse, notWant: ErrKeychainReadFailed},
 	}
 	for _, test := range tests {

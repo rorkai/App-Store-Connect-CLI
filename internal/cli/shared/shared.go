@@ -1779,7 +1779,7 @@ func defaultOutputFormatFor(stdoutTTY bool, errOut io.Writer) string {
 	if format := defaultOutputFromEnv(errOut); format != "" {
 		return format
 	}
-	if isCIEnvironment() || !stdoutTTY {
+	if IsCIEnvironment() || !stdoutTTY {
 		return "json"
 	}
 	return "table"
@@ -1810,7 +1810,8 @@ func resolveDefaultOutputEnv(errOut io.Writer) string {
 	}
 }
 
-func isCIEnvironment() bool {
+// IsCIEnvironment reports whether a known CI system runs this process.
+func IsCIEnvironment() bool {
 	for _, key := range []string{
 		"CI",
 		"GITHUB_ACTIONS",

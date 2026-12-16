@@ -2,11 +2,26 @@
 
 package keychainprompt
 
-import "github.com/99designs/keyring"
+import (
+	"time"
+
+	"github.com/99designs/keyring"
+)
 
 // Suppress does nothing outside macOS cgo builds.
 func Suppress() (restore func()) {
 	return func() {}
+}
+
+// Serialize does nothing outside macOS cgo builds.
+func Serialize(string, time.Duration) (restore func()) {
+	return func() {}
+}
+
+// CanPrompt reports true outside macOS cgo builds, where keychain prompts are
+// not limited.
+func CanPrompt() bool {
+	return true
 }
 
 // Wrap returns kr unchanged outside macOS cgo builds.
