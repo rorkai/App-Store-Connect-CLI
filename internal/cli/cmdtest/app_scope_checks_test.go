@@ -41,7 +41,7 @@ func TestSubmitStatusAndVersionsUpdateScopeToApp(t *testing.T) {
 						`{"type":"reviewSubmissions","id":"sub-live","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-02-01T00:00:00Z"}}]}`,
 				},
 				{
-					matcher: asctest.GET("/v1/reviewSubmissions/sub-live", "include=app"),
+					matcher: asctest.GET("/v1/reviewSubmissions/sub-live", "include=app,appStoreVersionForReview"),
 					body:    `{"data":{"type":"reviewSubmissions","id":"sub-live","attributes":{"state":"WAITING_FOR_REVIEW","submittedDate":"2026-02-01T00:00:00Z"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}},"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`,
 				},
 				{
@@ -62,7 +62,7 @@ func TestSubmitStatusAndVersionsUpdateScopeToApp(t *testing.T) {
 						`{"type":"reviewSubmissions","id":"sub-done","attributes":{"state":"COMPLETE","submittedDate":"2026-03-01T00:00:00Z"}}]}`,
 				},
 				{
-					matcher: asctest.GET("/v1/reviewSubmissions/sub-done", "include=app"),
+					matcher: asctest.GET("/v1/reviewSubmissions/sub-done", "include=app,appStoreVersionForReview"),
 					body:    `{"data":{"type":"reviewSubmissions","id":"sub-done","attributes":{"state":"COMPLETE","submittedDate":"2026-03-01T00:00:00Z"},"relationships":{"app":{"data":{"type":"apps","id":"100000001"}},"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"version-1"}}}}}`,
 				},
 				{
@@ -76,7 +76,7 @@ func TestSubmitStatusAndVersionsUpdateScopeToApp(t *testing.T) {
 			name: "submit status refuses another app's submission",
 			args: []string{"submit", "status", "--app", "100000001", "--id", "sub-9"},
 			stubs: []stub{{
-				matcher: asctest.GET("/v1/reviewSubmissions/sub-9", "include=app"),
+				matcher: asctest.GET("/v1/reviewSubmissions/sub-9", "include=app,appStoreVersionForReview"),
 				body:    `{"data":{"type":"reviewSubmissions","id":"sub-9","attributes":{"state":"WAITING_FOR_REVIEW"},"relationships":{"app":{"data":{"type":"apps","id":"200000002"}}}}}`,
 			}},
 			wantErr: `review submission "sub-9" belongs to app "200000002", not "100000001"`,

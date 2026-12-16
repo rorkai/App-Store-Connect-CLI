@@ -56,23 +56,13 @@ Examples:
 				return fmt.Errorf("submit cancel: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer func() {
-				if cancel != nil {
-					cancel()
-				}
-			}()
-
-			refreshRequestCtx := func() {
-				if cancel != nil {
-					cancel()
-				}
-				requestCtx, cancel = d.Timeout(ctx)
-			}
+			withTimeout := normalizeRequestTimeout(d.Timeout)
 
 			resolvedSubmissionID := strings.TrimSpace(*submissionID)
 			if resolvedSubmissionID != "" {
-				_, err := client.CancelReviewSubmission(requestCtx, resolvedSubmissionID)
+				_, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionResponse, error) {
+					return client.CancelReviewSubmission(reqCtx, resolvedSubmissionID)
+				})
 				if err != nil {
 					if asc.IsNotFound(err) {
 						return fmt.Errorf("submit cancel: no review submission found for ID %q", resolvedSubmissionID)
@@ -86,9 +76,15 @@ Examples:
 				// Prefer the app relationship on the version itself so a stale
 				// ASC_APP_ID/config value does not misdirect the modern lookup.
 				resolvedAppID := ""
+				platform := ""
 				var finished *asc.ReviewSubmissionResource
-				versionResp, ownerErr := client.GetAppStoreVersion(requestCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
+				versionResp, ownerErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.AppStoreVersionResponse, error) {
+					return client.GetAppStoreVersion(reqCtx, resolvedVersionID, asc.WithAppStoreVersionInclude([]string{"app"}))
+				})
 				if ownerErr == nil {
+					if versionResp != nil {
+						platform = strings.TrimSpace(string(versionResp.Data.Attributes.Platform))
+					}
 					resolvedAppID, ownerErr = resolveAppIDFromVersionResponse(versionResp)
 				}
 				if explicitAppID != "" && ownerErr == nil && explicitAppID != resolvedAppID {
@@ -99,7 +95,7 @@ Examples:
 				}
 
 				if resolvedAppID != "" {
-					submission, findErr := findReviewSubmissionForVersion(requestCtx, client, resolvedAppID, resolvedVersionID)
+					submission, findErr := findReviewSubmissionForVersion(ctx, client, resolvedAppID, resolvedVersionID, platform, withTimeout)
 					if findErr != nil {
 						fmt.Fprintf(d.IO.ErrOut, "Warning: modern review submission lookup failed: %v (falling back to legacy)\n", findErr)
 					} else if submission != nil {
@@ -123,10 +119,14 @@ Examples:
 						}
 					}
 					if submission != nil {
-						_, cancelErr := client.CancelReviewSubmission(requestCtx, submission.ID)
+						_, cancelErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionResponse, error) {
+							return client.CancelReviewSubmission(reqCtx, submission.ID)
+						})
 						if cancelErr != nil {
 							if isResourceStateInvalid(cancelErr) {
-								refreshed, refreshErr := refreshReviewSubmission(requestCtx, client, submission.ID)
+								refreshed, refreshErr := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionResource, error) {
+									return refreshReviewSubmission(reqCtx, client, submission.ID)
+								})
 								if refreshErr == nil && refreshed != nil {
 									refreshedState := refreshed.Attributes.SubmissionState
 									if refreshedState == asc.ReviewSubmissionStateCanceling {
@@ -163,10 +163,9 @@ Examples:
 				}
 
 				// Fall back to legacy version submission lookup.
-				if requestCtx.Err() != nil {
-					refreshRequestCtx()
-				}
-				submissionResp, err := client.GetAppStoreVersionSubmissionForVersion(requestCtx, resolvedVersionID)
+				submissionResp, err := callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.AppStoreVersionSubmissionResourceResponse, error) {
+					return client.GetAppStoreVersionSubmissionForVersion(reqCtx, resolvedVersionID)
+				})
 				if err != nil {
 					if asc.IsNotFound(err) {
 						if finished != nil {
@@ -182,7 +181,9 @@ Examples:
 				}
 
 				// Try modern cancel, then legacy delete.
-				_, err = client.CancelReviewSubmission(requestCtx, resolvedSubmissionID)
+				_, err = callWithTimeout(ctx, withTimeout, func(reqCtx context.Context) (*asc.ReviewSubmissionResponse, error) {
+					return client.CancelReviewSubmission(reqCtx, resolvedSubmissionID)
+				})
 				if err == nil {
 					result := &asc.AppStoreVersionSubmissionCancelResult{
 						ID:        resolvedSubmissionID,
@@ -194,7 +195,12 @@ Examples:
 					return cancelErrorOrCanceling(ctx, d, client, resolvedSubmissionID, err, output)
 				}
 
-				if err := client.DeleteAppStoreVersionSubmission(requestCtx, resolvedSubmissionID); err != nil {
+				deleteCtx, deleteCancel := withTimeout(ctx)
+				err = client.DeleteAppStoreVersionSubmission(deleteCtx, resolvedSubmissionID)
+				if deleteCancel != nil {
+					deleteCancel()
+				}
+				if err != nil {
 					if asc.IsNotFound(err) {
 						return fmt.Errorf("submit cancel: no submission found for ID %q", resolvedSubmissionID)
 					}
