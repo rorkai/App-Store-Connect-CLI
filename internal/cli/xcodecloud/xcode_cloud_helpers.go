@@ -60,7 +60,7 @@ func statusRecovery(ctx context.Context, err error, runID string, wait bool) err
 	case errfmt.IsNetworkFailure(err), asc.IsResponseBodyReadError(err):
 		hint = "Check your network connection and proxy settings (HTTPS_PROXY)."
 	default:
-		return err
+		return shared.WithNotFoundRecovery(err, "--run-id", "--run-id takes an Xcode Cloud build run ID, not a build or workflow ID. List runs with asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID --output json and use a data[].id; asc xcode-cloud workflows list --app APP_ID lists workflow IDs.")
 	}
 
 	hint += " Check the same run with asc xcode-cloud status --run-id RUN_ID"

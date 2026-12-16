@@ -87,3 +87,23 @@ func TestXcodeCloudStatusRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestXcodeCloudStatusUnknownRunNamesRunID(t *testing.T) {
+	for _, args := range [][]string{{"--run-id", "run-1"}, {"--run-id", "run-1", "--wait"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/ciBuildRuns/run-1"), asctest.JSON(http.StatusNotFound, `{"errors":[{"status":"404","code":"NOT_FOUND","title":"The specified resource does not exist","detail":"There is no resource of type 'ciBuildRuns' with id 'run-1'"}]}`))
+			client := newDoctorLogTestClient(t, reg)
+			d := shared.DefaultDeps()
+			d.Client = func() (*asc.Client, error) { return client, nil }
+			err := newXcodeCloudStatusCommand(d).ParseAndRun(t.Context(), args)
+			diagnostic, ok := shared.DiagnosticFromError(err)
+			if !asc.IsNotFound(err) || !ok || diagnostic.Code != shared.DiagnosticResourceNotFound || diagnostic.Parameter != "--run-id" {
+				t.Fatalf("error = %v, diagnostic = %+v, want not found classified on --run-id", err, diagnostic)
+			}
+			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "asc xcode-cloud build-runs list --workflow-id WORKFLOW_ID") {
+				t.Fatalf("JSON hint = %q, want the command that lists build run IDs", hint)
+			}
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
@@ -41,6 +42,10 @@ const (
 	symlinkedConfigHint  = "Replace the symlink with the real file, or set ASC_CONFIG_PATH to the absolute path of a config file whose path contains no symlinks."
 	genericForbiddenHint = "Check that your API key has the right role/permissions for this operation in App Store Connect."
 )
+
+// BlockedNetworkHint covers a connection the local system refused or a host
+// name that did not resolve: retrying unchanged fails the same way.
+const BlockedNetworkHint = "The request never left this machine: the connection was blocked or the host name did not resolve. If asc runs in a sandbox without network access (for example an AI agent's), allow network access for asc and run it again; otherwise check your connection, firewall, VPN, and proxy settings (HTTPS_PROXY)."
 
 func forbiddenRoleHint(path string, err error) string {
 	if hint := analyticsForbiddenHint(err); hint != "" {
@@ -188,6 +193,9 @@ func classify(path string, err error) ClassifiedError {
 	}
 
 	if IsNetworkFailure(err) {
+		if IsNetworkAccessBlocked(err) {
+			return ClassifiedError{Message: err.Error(), Hint: BlockedNetworkHint}
+		}
 		return ClassifiedError{Message: err.Error(), Hint: networkHint}
 	}
 
@@ -257,6 +265,20 @@ func IsNetworkFailure(err error) bool {
 	_, isTransportError := errors.AsType[*urlsanitize.TransportError](err)
 	_, isOpError := errors.AsType[*net.OpError](err)
 	return isURLError || isTransportError || isOpError
+}
+
+// IsNetworkAccessBlocked reports whether a dial failed before any request was
+// sent: the operating system denied the connection, as a network-less sandbox
+// does, or the host name did not resolve.
+func IsNetworkAccessBlocked(err error) bool {
+	opErr, ok := errors.AsType[*net.OpError](err)
+	if !ok || opErr.Op != "dial" {
+		return false
+	}
+	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok {
+		return dnsErr.IsNotFound
+	}
+	return errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES)
 }
 
 // appNotFoundIDPattern matches Apple's 404 detail for an unknown app, such as

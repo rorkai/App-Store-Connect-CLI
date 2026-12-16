@@ -98,7 +98,7 @@ Examples:
 					return fmt.Errorf("subscriptions review-screenshots view: failed to fetch: %w", err)
 				}
 				if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
-					return fmt.Errorf("subscriptions review-screenshots view: no App Store review screenshot found for subscription %q: %w", subID, asc.ErrNotFound)
+					return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions review-screenshots view", subID)
 				}
 
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
@@ -323,4 +323,10 @@ func waitForSubscriptionReviewScreenshotDelivery(ctx context.Context, d *shared.
 		return nil, fmt.Errorf("screenshot %s delivery completed without a verified response", screenshotID)
 	}
 	return verifiedResp, nil
+}
+
+func reportSubscriptionReviewScreenshotNotConfigured(d *shared.Deps, commandName, subscriptionID string) error {
+	safeID := asc.SanitizeTerminalText(subscriptionID)
+	fmt.Fprintf(d.IO.ErrOut, "Subscription %s has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create --subscription-id %s --file \"./screenshot.png\"\n", safeID, safeID)
+	return shared.NewNotConfiguredReportedError(fmt.Errorf("%s: subscription %q has no App Store review screenshot", commandName, subscriptionID))
 }

@@ -498,6 +498,11 @@ func TestSigningSyncPushLifecycleFlagValidation(t *testing.T) {
 			want: "--include-mac-in-profiles cannot be combined with --device; list Mac device IDs in --device instead",
 		},
 		{
+			name: "negative minimum validity",
+			args: []string{"--profile-type", "IOS_APP_STORE", "--minimum-validity-days", "-1"},
+			want: "--minimum-validity-days must be between 0 and 3650",
+		},
+		{
 			name: "renew with remote storage",
 			args: []string{"--profile-type", "IOS_APP_STORE", "--renew-expired", "--storage", "aws-secrets-manager", "--region", "us-east-1", "--prefix", "asc"},
 			want: "--renew-expired and --force-for-new-devices require --storage git so replaced profiles can be removed from the store",

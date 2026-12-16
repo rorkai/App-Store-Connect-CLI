@@ -195,6 +195,11 @@ func (c *Client) UploadAssetLibraryVideoWithCategory(ctx context.Context, stderr
 		return result, nil
 	}
 	result.Uploaded = true
+	notice := stderr
+	if notice == nil {
+		notice = os.Stderr
+	}
+	fmt.Fprintf(notice, "Video %s uploaded; waiting for App Store Connect processing, which commonly takes 10 to 15 minutes.\n", result.VideoID)
 	_, err = PollMediaUntil(ctx, func(context.Context) (struct{}, bool, error) {
 		raw, err := request("GET", path, nil)
 		if err != nil {

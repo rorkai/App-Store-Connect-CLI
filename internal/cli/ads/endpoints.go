@@ -818,7 +818,7 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 		}
 	}
 	if spec.BodyType == "AppsReportingRequest" {
-		if err := validateAppsReportingRequest(body); err != nil {
+		if err := validateAppsReportingRequest(spec.Name, body); err != nil {
 			return shared.WithJSONRecoveryHint(err, spec.BodyHint)
 		}
 	}
@@ -1261,8 +1261,9 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 	return nil
 }
 
-func validateAppsReportingRequest(body json.RawMessage) error {
+func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	var payload struct {
+		Filters   []querySelectorFilter `json:"filters"`
 		TimeRange *struct {
 			Start       string `json:"start"`
 			End         string `json:"end"`
@@ -1325,6 +1326,59 @@ func validateAppsReportingRequest(body json.RawMessage) error {
 		if payload.Pagination.PageSize != nil && *payload.Pagination.PageSize < 1 {
 			return fmt.Errorf("pagination.pageSize must be >= 1")
 		}
+	}
+
+	var (
+		entity        string
+		allowedGroups []string
+		hourly        = true
+		utc           = true
+	)
+	switch specName {
+	case "platform-get-app-ad-group-reports":
+		entity = "ad group"
+	case "platform-get-app-ad-reports":
+		entity, allowedGroups, hourly = "ad", []string{"countryOrRegion"}, false
+	case "platform-get-app-keyword-reports":
+		entity, allowedGroups = "keyword", []string{"deviceClass", "countryOrRegion"}
+	case "platform-get-app-search-term-reports":
+		entity, allowedGroups, hourly, utc = "search term", []string{"deviceClass", "countryOrRegion"}, false, false
+	}
+	if entity != "" && !slices.ContainsFunc(payload.Filters, func(f querySelectorFilter) bool { return strings.TrimSpace(f.Field) == "campaignId" }) {
+		return fmt.Errorf("%s reports require a campaignId filter (from asc ads campaigns find)", entity)
+	}
+	if allowedGroups != nil {
+		for _, group := range payload.GroupBy {
+			if !slices.Contains(allowedGroups, group) {
+				return fmt.Errorf("%s reports can't group by %q; supported groupBy: %s", entity, group, strings.Join(allowedGroups, ", "))
+			}
+		}
+	}
+	if payload.TimeRange == nil {
+		return nil
+	}
+	granularity := strings.TrimSpace(payload.TimeRange.Granularity)
+	if !hourly && granularity == "HOURLY" {
+		return fmt.Errorf("%s reports don't support HOURLY granularity", entity)
+	}
+	if !utc && strings.TrimSpace(payload.TimeRange.TimeZone) == "UTC" {
+		return fmt.Errorf("%s reports only support timeRange.timeZone ORTZ", entity)
+	}
+	start, startErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.Start))
+	end, endErr := time.Parse("2006-01-02", strings.TrimSpace(payload.TimeRange.End))
+	if startErr != nil || endErr != nil {
+		return nil
+	}
+	days := int(end.Sub(start).Hours()/24) + 1
+	switch {
+	case granularity == "HOURLY" && days > 8:
+		return fmt.Errorf("HOURLY granularity requires a timeRange of 7 days or less")
+	case granularity == "DAILY" && days > 91:
+		return fmt.Errorf("DAILY granularity requires a timeRange of 90 days or less")
+	case granularity == "WEEKLY" && days < 14:
+		return fmt.Errorf("WEEKLY granularity requires a timeRange of at least 14 days")
+	case granularity == "MONTHLY" && end.Before(start.AddDate(0, 3, -1)):
+		return fmt.Errorf("MONTHLY granularity requires a timeRange of at least 3 months")
 	}
 	return nil
 }

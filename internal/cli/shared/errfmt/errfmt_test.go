@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
@@ -182,6 +186,33 @@ func TestClassify_ServerErrorSuggestsSystemStatus(t *testing.T) {
 	ce := Classify(err)
 	if ce.Hint != "Check Apple's service health with `asc system-status --service \"App Store Connect\"`." {
 		t.Fatalf("expected system-status hint, got %q", ce.Hint)
+	}
+}
+
+func TestClassify_NetworkFailureSeparatesBlockedAccessFromFlakyConnections(t *testing.T) {
+	dial := func(err error) error {
+		return fmt.Errorf("versions list: %w", &url.Error{Op: "Get", URL: "https://api.appstoreconnect.apple.com/v1/apps", Err: &net.OpError{Op: "dial", Net: "tcp", Err: err}})
+	}
+	tests := []struct {
+		name        string
+		err         error
+		wantBlocked bool
+	}{
+		{name: "sandbox denies connect", err: dial(os.NewSyscallError("connect", syscall.EPERM)), wantBlocked: true},
+		{name: "host does not resolve", err: dial(&net.DNSError{Err: "no such host", Name: "api.appstoreconnect.apple.com", IsNotFound: true}), wantBlocked: true},
+		{name: "connection refused", err: dial(os.NewSyscallError("connect", syscall.ECONNREFUSED))},
+		{name: "temporary DNS failure", err: dial(&net.DNSError{Err: "server misbehaving", Name: "api.appstoreconnect.apple.com", IsTemporary: true})},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			hint := Classify(test.err).Hint
+			if got := strings.Contains(hint, "sandbox without network access"); got != test.wantBlocked {
+				t.Fatalf("hint = %q, want blocked-access guidance %v", hint, test.wantBlocked)
+			}
+			if !strings.Contains(hint, "HTTPS_PROXY") {
+				t.Fatalf("hint = %q, want proxy guidance", hint)
+			}
+		})
 	}
 }
 

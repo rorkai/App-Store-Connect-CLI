@@ -451,6 +451,18 @@ func TestAPIUnknownPathAnswersWithWhatToSend(t *testing.T) {
 			wantAllow: true,
 		},
 		{
+			// A child is read, changed, and deleted at its own path, not
+			// under its parent's.
+			name: "child item under the parent's path",
+			args: []string{"api", "GET", "/v1/apps/123/appStoreVersions/V1"},
+			want: "api: GET /v1/apps/123/appStoreVersions/V1 is not in the embedded schema index. Did you mean GET /v1/appStoreVersions/V1? Other known operations: ",
+		},
+		{
+			name: "child item under two parents' paths",
+			args: []string{"api", "PATCH", "/v1/apps/123/appStoreVersions/V1/appStoreVersionLocalizations/L1", "--confirm", "--body", `{"data":{"type":"appStoreVersionLocalizations","id":"L1"}}`},
+			want: "Did you mean PATCH /v1/appStoreVersionLocalizations/L1?",
+		},
+		{
 			name: "resource the index does not know",
 			args: []string{"api", "GET", "/v1/agreements"},
 			want: "No indexed operation shares its resource",

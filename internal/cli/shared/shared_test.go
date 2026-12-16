@@ -1991,8 +1991,9 @@ func TestResolveCredentials_StaleDefaultProfileIsMissingAuth(t *testing.T) {
 	t.Cleanup(func() { getCredentialsWithSourceFn = previous })
 
 	_, err := resolveCredentials()
-	if !errors.Is(err, ErrMissingAuth) || err.Error() != `credentials not found for profile "gone"` {
-		t.Fatalf("resolveCredentials() error = %v, want missing authentication naming the stale default profile", err)
+	diagnostic, _ := DiagnosticFromError(err)
+	if !errors.Is(err, ErrMissingAuth) || !strings.HasPrefix(err.Error(), `missing authentication: credentials not found for profile "gone"`) || diagnostic.Code != DiagnosticRequiredInputMissing {
+		t.Fatalf("resolveCredentials() error = %v with diagnostic %q, want missing authentication naming the stale default profile", err, diagnostic.Code)
 	}
 }
 

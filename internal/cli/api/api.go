@@ -894,6 +894,15 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 	if corrected {
 		fmt.Fprintf(&message, " Did you mean %s %s?", nearest[0].Method, fillTemplate(nearest[0].Path, path))
 		nearest = nearest[1:]
+	} else {
+		item, err := itemUnderParentPath(method, path)
+		if err != nil {
+			return fmt.Errorf("api: %w", err)
+		}
+		if item != "" {
+			fmt.Fprintf(&message, " Did you mean %s %s?", method, item)
+			corrected = true
+		}
 	}
 	childAdvice := ""
 	if !hasCommand && !corrected {
@@ -928,6 +937,31 @@ func unknownOperationError(d *shared.Deps, method, path, shown string, unversion
 	// The diagnostic keeps telemetry's failure parameter empty: the hint
 	// mentions --allow-unknown-path, but that flag did not cause the failure.
 	return shared.WithDiagnostic(d.UsageError(message.String()), shared.DiagnosticInvalidInput, "")
+}
+
+// itemUnderParentPath answers a request for a child under its parent's path,
+// /{version}/{parents}/{id}/{children}/{childID}/..., with the child's own
+// path, /{children}/{childID}/..., where Apple serves it. It drops one
+// parent at a time, tries the request's API version first, and returns ""
+// when no such path is indexed for method.
+func itemUnderParentPath(method, path string) (string, error) {
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	version := segments[0]
+	versions := append([]string{version}, slices.DeleteFunc([]string{"v1", "v2", "v3"}, func(v string) bool { return v == version })...)
+	for rest := segments[1:]; len(rest) >= 4; rest = rest[2:] {
+		suffix := strings.Join(rest[2:], "/")
+		for _, v := range versions {
+			candidate := "/" + v + "/" + suffix
+			_, ok, err := schema.MatchOperation(method, candidate)
+			if err != nil {
+				return "", err
+			}
+			if ok {
+				return candidate, nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // childOperationAdvice answers a write to a parent's child collection,

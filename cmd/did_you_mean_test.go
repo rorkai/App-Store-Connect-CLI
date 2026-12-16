@@ -262,6 +262,25 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc web privacy pull --app APP_ID"},
 		},
 		{
+			args:  []string{"crashes"},
+			group: "asc",
+			want:  []string{"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+		},
+		{
+			args:  []string{"offers"},
+			group: "asc",
+			want: []string{
+				"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+				"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+				"asc iap offer-codes list --iap-id IAP_ID",
+			},
+		},
+		{
+			args:  []string{"web", "sandbox", "list"},
+			group: "asc web sandbox",
+			want:  []string{"asc sandbox list"},
+		},
+		{
 			args:  []string{"app-info-localizations"},
 			group: "asc",
 			want: []string{
@@ -768,6 +787,7 @@ func TestUnknownChildSynonymsCoverTheTelemetryGroups(t *testing.T) {
 		"asc web business",
 		"asc web business agreements",
 		"asc web push-keys",
+		"asc web sandbox",
 		"asc xcode-cloud",
 		"asc xcode-cloud build-runs",
 	}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -77,6 +78,9 @@ If-Match and If-None-Match lose this protection.
 Password rotation supports git and object storage. import re-encrypts an
 existing OpenSSL-encrypted signing repository into any of these stores
 without contacting App Store Connect.
+
+Push --minimum-validity-days treats certificates that expire within that many
+days as expired, so --create-missing-certificate replaces them early.
 
 Push --renew-expired replaces an expired profile with a same-name profile, and
 --force-for-new-devices recreates a development or ad hoc profile when its
@@ -213,6 +217,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 	forceForNewDevices := fs.Bool("force-for-new-devices", false, "Recreate a development or ad hoc profile with the same name when its devices differ from --device or the enabled device list (git storage only)")
 	includeMacInProfiles := fs.Bool("include-mac-in-profiles", false, "With --force-for-new-devices, also include enabled Apple silicon Macs in IOS_APP_DEVELOPMENT or IOS_APP_ADHOC profiles")
 	createMissingCertificate := fs.Bool("create-missing-certificate", false, "Create a certificate when none are active, then create the profile")
+	minimumValidityDays := fs.Int("minimum-validity-days", 0, "Treat certificates expiring within this many days as expired")
 	identityPath := fs.String("identity", "", "Protected PKCS#12 signing identity file")
 	privateKeyPath := fs.String("private-key", "", "Protected RSA or EC private key PEM file")
 	identitySHA256 := fs.String("identity-sha256", "", "SHA-256 certificate fingerprint selecting a PKCS#12 identity or the ASC certificate for --private-key")
@@ -290,6 +295,10 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 			if *createMissingCertificate && !*createMissing {
 				return d.UsageError("--create-missing-certificate requires --create-missing")
 			}
+			if *minimumValidityDays < 0 || *minimumValidityDays > reconcileMaximumValidityDays {
+				return d.UsageErrorf("--minimum-validity-days must be between 0 and %d", reconcileMaximumValidityDays)
+			}
+			minimumCertificateValidity := time.Duration(*minimumValidityDays) * 24 * time.Hour
 			if *createMissingCertificate && (identityInput != "" || privateKeyInput != "" || strings.TrimSpace(*identitySHA256) != "") {
 				return d.UsageError("--create-missing-certificate cannot be combined with --identity, --private-key, or --identity-sha256")
 			}
@@ -392,6 +401,8 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					RenewExpired:             *renewExpired,
 					ForceForNewDevices:       *forceForNewDevices,
 					IncludeMacDevices:        *includeMacInProfiles,
+
+					MinimumCertificateValidity: minimumCertificateValidity,
 				})
 				if batchErr != nil {
 					if result.Partial {
@@ -478,6 +489,8 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					CertificateCreate:        certificateRequest,
 					CreatedIdentity:          &createdIdentity,
 					Progress:                 progress,
+
+					MinimumCertificateValidity: minimumCertificateValidity,
 					BeforeCertificateCreate: func(plan profileCreatePlan) error {
 						if err := certificateOutputs.Prepare([]string{certificateRequest.KeyPath, certificateRequest.CSRPath, certificateRequest.P12Path}, false); err != nil {
 							return err

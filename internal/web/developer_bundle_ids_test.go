@@ -1263,6 +1263,10 @@ func TestEnableDeveloperBundleIDCapabilityRejectsUnavailableAndNonEditable(t *te
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
+			var inputErr *DeveloperCapabilityInputError
+			if !errors.As(err, &inputErr) || inputErr.Flag != "--capability" {
+				t.Fatalf("error = %#v, want an input error naming --capability", err)
+			}
 		})
 	}
 }

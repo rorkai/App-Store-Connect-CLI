@@ -385,6 +385,7 @@ func TestSigningSyncPushBatchPropagatesCertificateCreationOptions(t *testing.T) 
 		"--create-missing",
 		"--create-missing-certificate",
 		"--identity-password-file", "identity-password",
+		"--minimum-validity-days", "30",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -397,6 +398,9 @@ func TestSigningSyncPushBatchPropagatesCertificateCreationOptions(t *testing.T) 
 	}
 	if string(received.IdentityPassword) != "identity-password" {
 		t.Fatalf("identity password = %q, want propagated password", received.IdentityPassword)
+	}
+	if received.MinimumCertificateValidity != 30*24*time.Hour {
+		t.Fatalf("minimum certificate validity = %s, want 720h", received.MinimumCertificateValidity)
 	}
 }
 

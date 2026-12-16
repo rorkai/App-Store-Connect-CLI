@@ -224,6 +224,28 @@ func analyticsOutputDirExists(path string) error {
 	return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--output-dir")
 }
 
+func checkAnalyticsOutputFilesAvailable(d *shared.Deps, paths ...string) error {
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		absolute, err := d.Abs(path)
+		if err != nil {
+			return fmt.Errorf("resolve output path: %w", err)
+		}
+		if _, err := os.Lstat(absolute); err != nil {
+			continue
+		}
+		const hint = "The report was not downloaded again. Pass a new file path to --output, or move the existing file away and rerun."
+		err = &shared.HintedError{
+			Err:  shared.NewValidationError(fmt.Errorf("output file already exists: %q", path)),
+			Hint: hint,
+		}
+		return shared.WithDiagnostic(shared.WithJSONRecoveryHint(err, hint), shared.DiagnosticResourceConflict, "--output")
+	}
+	return nil
+}
+
 func validateAnalyticsInstanceSegments(segments []asc.Resource[asc.AnalyticsReportSegmentAttributes]) error {
 	seen := make(map[string]bool, len(segments))
 	for _, segment := range segments {

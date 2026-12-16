@@ -12,6 +12,7 @@ import (
 type buildBetaReviewSubmissionClient interface {
 	scopedContinuationClient
 	betaReviewReadinessClient
+	GetBuild(ctx context.Context, buildID string, opts ...asc.BuildOption) (*asc.BuildResponse, error)
 	GetBuildBetaAppReviewSubmission(ctx context.Context, buildID string) (*asc.BetaAppReviewSubmissionResponse, error)
 	CreateBetaAppReviewSubmission(ctx context.Context, buildID string) (*asc.BetaAppReviewSubmissionResponse, error)
 }
