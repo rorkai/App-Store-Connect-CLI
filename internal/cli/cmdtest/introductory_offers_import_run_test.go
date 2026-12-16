@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 
@@ -25,50 +26,46 @@ func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T
 		http.DefaultTransport = originalTransport
 	})
 
+	var mu sync.Mutex
 	requestCount := 0
+	seenTerritories := make(map[string]int)
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		}
-		requestCount++
 		if req.Method != http.MethodPost {
-			t.Fatalf("expected POST, got %s", req.Method)
+			t.Errorf("expected POST, got %s", req.Method)
+			return nil, errors.New("unexpected method")
 		}
 		if req.URL.Path != "/v1/subscriptionIntroductoryOffers" {
-			t.Fatalf("unexpected path: %s", req.URL.Path)
+			t.Errorf("unexpected path: %s", req.URL.Path)
+			return nil, errors.New("unexpected path")
 		}
 
 		var payload map[string]any
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
-			t.Fatalf("decode payload: %v", err)
+			t.Errorf("decode payload: %v", err)
+			return nil, err
 		}
 		data := payload["data"].(map[string]any)
 		attrs := data["attributes"].(map[string]any)
 		relationships := data["relationships"].(map[string]any)
-		territory := relationships["territory"].(map[string]any)["data"].(map[string]any)["id"]
+		territory, _ := relationships["territory"].(map[string]any)["data"].(map[string]any)["id"].(string)
 
 		if attrs["duration"] != "ONE_WEEK" {
-			t.Fatalf("expected ONE_WEEK duration, got %#v", attrs["duration"])
+			t.Errorf("expected ONE_WEEK duration, got %#v", attrs["duration"])
 		}
 		if attrs["offerMode"] != "FREE_TRIAL" {
-			t.Fatalf("expected FREE_TRIAL offerMode, got %#v", attrs["offerMode"])
+			t.Errorf("expected FREE_TRIAL offerMode, got %#v", attrs["offerMode"])
 		}
 		if attrs["numberOfPeriods"] != float64(1) {
-			t.Fatalf("expected numberOfPeriods 1, got %#v", attrs["numberOfPeriods"])
+			t.Errorf("expected numberOfPeriods 1, got %#v", attrs["numberOfPeriods"])
 		}
 
-		switch requestCount {
-		case 1:
-			if territory != "USA" {
-				t.Fatalf("expected USA territory, got %#v", territory)
-			}
-		case 2:
-			if territory != "AFG" {
-				t.Fatalf("expected AFG territory, got %#v", territory)
-			}
-		default:
-			t.Fatalf("unexpected request count %d", requestCount)
-		}
+		mu.Lock()
+		requestCount++
+		seenTerritories[territory]++
+		mu.Unlock()
 
 		body := `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`
 		return &http.Response{
@@ -123,6 +120,9 @@ func TestSubscriptionsIntroductoryOffersImport_CreateSuccessSummary(t *testing.T
 	}
 	if requestCount != 2 {
 		t.Fatalf("expected 2 requests, got %d", requestCount)
+	}
+	if seenTerritories["USA"] != 1 || seenTerritories["AFG"] != 1 {
+		t.Fatalf("expected USA and AFG requests once each, got %v", seenTerritories)
 	}
 }
 
@@ -197,25 +197,39 @@ func TestSubscriptionsIntroductoryOffersImport_PartialFailureReturnsReportedErro
 		http.DefaultTransport = originalTransport
 	})
 
+	var mu sync.Mutex
 	requestCount := 0
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == http.MethodGet && req.URL.Path == "/v1/subscriptions/8000000003/introductoryOffers" {
 			return jsonHTTPResponse(http.StatusOK, `{"data":[],"links":{}}`), nil
 		}
-		requestCount++
 		if req.Method != http.MethodPost || req.URL.Path != "/v1/subscriptionIntroductoryOffers" {
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.Path)
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.Path)
+			return nil, errors.New("unexpected request")
 		}
 
-		switch requestCount {
-		case 1, 3:
+		var payload map[string]any
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			t.Errorf("decode payload: %v", err)
+			return nil, err
+		}
+		data := payload["data"].(map[string]any)
+		relationships := data["relationships"].(map[string]any)
+		territory, _ := relationships["territory"].(map[string]any)["data"].(map[string]any)["id"].(string)
+
+		mu.Lock()
+		requestCount++
+		mu.Unlock()
+
+		switch territory {
+		case "USA", "CAN":
 			body := `{"data":{"type":"subscriptionIntroductoryOffers","id":"offer-1"}}`
 			return &http.Response{
 				StatusCode: http.StatusCreated,
 				Body:       io.NopCloser(strings.NewReader(body)),
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
-		case 2:
+		case "AFG":
 			body := `{"errors":[{"status":"422","title":"Unprocessable Entity","detail":"invalid intro offer"}]}`
 			return &http.Response{
 				StatusCode: http.StatusUnprocessableEntity,
@@ -223,8 +237,8 @@ func TestSubscriptionsIntroductoryOffersImport_PartialFailureReturnsReportedErro
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		default:
-			t.Fatalf("unexpected request count %d", requestCount)
-			return nil, nil
+			t.Errorf("unexpected territory %q", territory)
+			return nil, errors.New("unexpected territory")
 		}
 	})
 

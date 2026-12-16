@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -35,6 +36,7 @@ func newSubscriptionsIntroductoryOffersImportCommand(d *shared.Deps) *ffcli.Comm
 	dryRun := fs.Bool("dry-run", false, "Read the subscription's existing offers, validate input against them, and print the summary without writing anything")
 	confirm := fs.Bool("confirm", false, "Confirm creating introductory offers (required unless --dry-run)")
 	continueOnError := fs.Bool("continue-on-error", true, "Continue with the remaining rows when creating an offer fails; rows that overlap existing offers stop the import before any offer is created")
+	workers := fs.Int("workers", defaultEqualizeWorkers, fmt.Sprintf("Number of concurrent API requests (1-%d; runs sequentially with --continue-on-error=false)", asc.BulkMutatingRequestLimit))
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -117,6 +119,9 @@ Examples:
 			}
 			normalizedPlanType, err := targetPlanType()
 			if err != nil {
+				return err
+			}
+			if err := validateBulkWorkers(d, fs, *workers, *continueOnError); err != nil {
 				return err
 			}
 			if err := d.RequireConfirmUnlessDryRun(*dryRun, *confirm); err != nil {
@@ -218,7 +223,11 @@ Examples:
 				return overlapErr
 			}
 
-			for _, row := range resolvedRows {
+			bulkWriteCtx := asc.WithBulkMutatingRequestLimit(ctx)
+			writeRow := func(row subscriptionIntroductoryOfferImportResolvedRow) (reconciledMutationStatus, error) {
+				if stateIndex.matches(row) {
+					return reconciledMutationSkipped, nil
+				}
 				attrs := asc.SubscriptionIntroductoryOfferCreateAttributes{
 					Duration:                   asc.SubscriptionOfferDuration(row.offerDuration),
 					OfferMode:                  asc.SubscriptionOfferMode(row.offerMode),
@@ -231,35 +240,33 @@ Examples:
 				if row.endDate != "" {
 					attrs.EndDate = row.endDate
 				}
-
-				status := reconciledMutationSkipped
-				var rowErr error
-				if !stateIndex.matches(row) {
-					status, rowErr = runReconciledMutation(
-						ctx,
-						d,
-						func(readbackCtx context.Context) (bool, error) {
-							refreshed, err := fetchSubscriptionIntroductoryOfferImportState(readbackCtx, d, client, summary.SubscriptionID)
-							if err != nil {
-								return false, err
-							}
-							stateIndex = refreshed
-							return stateIndex.matches(row), nil
-						},
-						func(mutationCtx context.Context) error {
-							_, err := client.CreateSubscriptionIntroductoryOffer(mutationCtx, summary.SubscriptionID, attrs, row.territory, row.pricePointID)
-							return err
-						},
-					)
-				}
+				status, rowErr := runReconciledMutation(
+					bulkWriteCtx,
+					d,
+					func(readbackCtx context.Context) (bool, error) {
+						refreshed, err := fetchSubscriptionIntroductoryOfferImportState(readbackCtx, d, client, summary.SubscriptionID)
+						if err != nil {
+							return false, err
+						}
+						matched := refreshed.matches(row)
+						stateIndex.merge(refreshed)
+						return matched, nil
+					},
+					func(mutationCtx context.Context) error {
+						_, err := client.CreateSubscriptionIntroductoryOffer(mutationCtx, summary.SubscriptionID, attrs, row.territory, row.pricePointID)
+						return err
+					},
+				)
 				if rowErr != nil {
-					appendSubscriptionIntroductoryOfferImportFailure(summary, row, rowErr)
-					if !*continueOnError {
-						break
-					}
-					continue
+					return "", rowErr
 				}
+				if status != reconciledMutationSkipped {
+					stateIndex.add(row)
+				}
+				return status, nil
+			}
 
+			recordSuccess := func(row subscriptionIntroductoryOfferImportResolvedRow, status reconciledMutationStatus) {
 				summary.Results = append(summary.Results, subscriptionIntroductoryOfferImportResultItem{
 					Row:             row.row,
 					Territory:       row.territory,
@@ -272,9 +279,6 @@ Examples:
 					TargetPlanType:  string(row.planType),
 					Status:          string(status),
 				})
-				if status != reconciledMutationSkipped {
-					stateIndex.add(row)
-				}
 				switch status {
 				case reconciledMutationCreated:
 					summary.Created++
@@ -282,6 +286,54 @@ Examples:
 					summary.Skipped++
 				case reconciledMutationReconciled:
 					summary.Reconciled++
+				}
+			}
+
+			if !*continueOnError || *workers <= 1 {
+				for _, row := range resolvedRows {
+					status, rowErr := writeRow(row)
+					if rowErr != nil {
+						appendSubscriptionIntroductoryOfferImportFailure(summary, row, rowErr)
+						if !*continueOnError {
+							break
+						}
+						continue
+					}
+					recordSuccess(row, status)
+				}
+			} else {
+				type rowOutcome struct {
+					status reconciledMutationStatus
+					err    error
+				}
+				outcomes := make([]rowOutcome, len(resolvedRows))
+				groupIndex := make(map[subscriptionIntroductoryOfferImportWriteKey]int)
+				var pendingGroups [][]int
+				for i, row := range resolvedRows {
+					key := subscriptionIntroductoryOfferImportWriteKey{
+						territory: strings.ToUpper(strings.TrimSpace(row.territory)),
+						planType:  row.planType,
+					}
+					pos, ok := groupIndex[key]
+					if !ok {
+						pos = len(pendingGroups)
+						groupIndex[key] = pos
+						pendingGroups = append(pendingGroups, nil)
+					}
+					pendingGroups[pos] = append(pendingGroups[pos], i)
+				}
+				runBoundedWorkers(len(pendingGroups), *workers, func(pos int) {
+					for _, idx := range pendingGroups[pos] {
+						status, rowErr := writeRow(resolvedRows[idx])
+						outcomes[idx] = rowOutcome{status: status, err: rowErr}
+					}
+				})
+				for i, row := range resolvedRows {
+					if outcomes[i].err != nil {
+						appendSubscriptionIntroductoryOfferImportFailure(summary, row, outcomes[i].err)
+						continue
+					}
+					recordSuccess(row, outcomes[i].status)
 				}
 			}
 
@@ -353,7 +405,13 @@ type subscriptionIntroductoryOfferImportResultItem struct {
 	Error           string `json:"error,omitempty"`
 }
 
+type subscriptionIntroductoryOfferImportWriteKey struct {
+	territory string
+	planType  asc.SubscriptionPlanType
+}
+
 type subscriptionIntroductoryOfferImportStateIndex struct {
+	mu     sync.RWMutex
 	offers []subscriptionIntroductoryOfferImportResolvedRow
 	now    time.Time
 }
@@ -498,10 +556,43 @@ func fetchSubscriptionIntroductoryOfferImportState(ctx context.Context, d *share
 	return index, nil
 }
 
+func (index *subscriptionIntroductoryOfferImportStateIndex) merge(refreshed *subscriptionIntroductoryOfferImportStateIndex) {
+	if index == nil || refreshed == nil {
+		return
+	}
+	refreshed.mu.RLock()
+	incoming := append([]subscriptionIntroductoryOfferImportResolvedRow(nil), refreshed.offers...)
+	refreshedNow := refreshed.now
+	refreshed.mu.RUnlock()
+
+	index.mu.Lock()
+	defer index.mu.Unlock()
+	existing := make(map[subscriptionIntroductoryOfferImportResolvedRow]struct{}, len(index.offers))
+	for _, offer := range index.offers {
+		existing[offer] = struct{}{}
+	}
+	for _, offer := range incoming {
+		if _, ok := existing[offer]; ok {
+			continue
+		}
+		existing[offer] = struct{}{}
+		index.offers = append(index.offers, offer)
+	}
+	if refreshedNow.After(index.now) {
+		index.now = refreshedNow
+	}
+}
+
 func (index *subscriptionIntroductoryOfferImportStateIndex) matches(target subscriptionIntroductoryOfferImportResolvedRow) bool {
 	if index == nil {
 		return false
 	}
+	index.mu.RLock()
+	defer index.mu.RUnlock()
+	return index.matchesLocked(target)
+}
+
+func (index *subscriptionIntroductoryOfferImportStateIndex) matchesLocked(target subscriptionIntroductoryOfferImportResolvedRow) bool {
 	for _, offer := range index.offers {
 		if strings.EqualFold(offer.territory, target.territory) &&
 			offer.pricePointID == target.pricePointID &&
@@ -523,7 +614,12 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) matches(target subsc
 // A missing end date runs indefinitely, and an end date on or before the other
 // offer's start date does not overlap it.
 func (index *subscriptionIntroductoryOfferImportStateIndex) overlapping(target subscriptionIntroductoryOfferImportResolvedRow) []subscriptionIntroductoryOfferImportResolvedRow {
-	if index == nil || index.matches(target) {
+	if index == nil {
+		return nil
+	}
+	index.mu.RLock()
+	defer index.mu.RUnlock()
+	if index.matchesLocked(target) {
 		return nil
 	}
 	var overlapping []subscriptionIntroductoryOfferImportResolvedRow
@@ -686,6 +782,8 @@ func (index *subscriptionIntroductoryOfferImportStateIndex) add(target subscript
 	if index == nil {
 		return
 	}
+	index.mu.Lock()
+	defer index.mu.Unlock()
 	if strings.TrimSpace(target.startDate) == "" {
 		target.startDate = shared.PricingDate(index.now).Format(equalizeDateLayout)
 	}
