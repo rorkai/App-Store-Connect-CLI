@@ -446,14 +446,11 @@ Examples:
 				return fmt.Errorf("migrate import: %w", err)
 			}
 
-			assetPlan, err := storeassets.PrepareImport(ctx, d, client, resolvedAppID, resolvedVersionID, appClip, previews)
-			if err != nil {
-				return fmt.Errorf("migrate import: %w", err)
-			}
 			localeToID := make(map[string]string)
+			var existingLocs []asc.Resource[asc.AppStoreVersionLocalizationAttributes]
 			if len(localizations) > 0 || len(screenshotPlan) > 0 || len(previews) > 0 || (defaults != nil && defaults.Version != nil) {
 				existingCtx, cancelExisting := migrateRequestContext(ctx, d)
-				existingLocs, err := fetchVersionLocalizationsForPlan(existingCtx, d, client, strings.TrimSpace(resolvedVersionID))
+				existingLocs, err = fetchVersionLocalizationsForPlan(existingCtx, d, client, strings.TrimSpace(resolvedVersionID))
 				cancelExisting()
 				if err != nil {
 					return fmt.Errorf("migrate import: failed to fetch existing localizations: %w", err)
@@ -461,6 +458,11 @@ Examples:
 				for _, loc := range existingLocs {
 					localeToID[loc.Attributes.Locale] = loc.ID
 				}
+			}
+
+			assetPlan, err := storeassets.PrepareImport(ctx, d, client, resolvedAppID, resolvedVersionID, appClip, previews, existingLocs)
+			if err != nil {
+				return fmt.Errorf("migrate import: %w", err)
 			}
 			if defaults != nil {
 				preparedLocalizations = appendDefaultVersionLocales(preparedLocalizations, defaults, localeToID)

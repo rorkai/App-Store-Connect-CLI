@@ -53,10 +53,10 @@ type ImportPlan struct {
 	deps          *shared.Deps
 }
 
-func PrepareImport(ctx context.Context, d *shared.Deps, client *asc.Client, appID, versionID string, clip *AppClipLayout, previews []PreviewLayout) (*ImportPlan, error) {
+func PrepareImport(ctx context.Context, d *shared.Deps, client *asc.Client, appID, versionID string, clip *AppClipLayout, previews []PreviewLayout, localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes]) (*ImportPlan, error) {
 	plan := &ImportPlan{headerMatches: map[string]bool{}, Clip: clip, Previews: previews, VersionID: versionID, Localizations: map[string]asc.Resource[asc.AppClipDefaultExperienceLocalizationAttributes]{}, Headers: map[string]asc.Resource[asc.AppClipHeaderImageAttributes]{}, deps: d}
 	if clip == nil {
-		return preparePreviews(ctx, d, client, plan)
+		return preparePreviews(ctx, d, client, plan, localizations)
 	}
 	exp, err := request(ctx, d, func(c context.Context) (*asc.AppClipDefaultExperienceResponse, error) {
 		return client.GetAppStoreVersionAppClipDefaultExperience(c, versionID)
@@ -78,7 +78,7 @@ func PrepareImport(ctx context.Context, d *shared.Deps, client *asc.Client, appI
 			return nil, fmt.Errorf("app_clip folder requires exactly one App Clip when the version has no default experience (found %d)", len(clips))
 		}
 		plan.ClipID = clips[0].ID
-		return preparePreviews(ctx, d, client, plan)
+		return preparePreviews(ctx, d, client, plan, localizations)
 	}
 	locs, err := clipLocalizations(ctx, d, client, plan.Experience.ID)
 	if err != nil {
@@ -121,7 +121,7 @@ func PrepareImport(ctx context.Context, d *shared.Deps, client *asc.Client, appI
 			plan.headerMatches[locale] = matches
 		}
 	}
-	return preparePreviews(ctx, d, client, plan)
+	return preparePreviews(ctx, d, client, plan, localizations)
 }
 
 func (p *ImportPlan) Apply(ctx context.Context, client *asc.Client, localeToID map[string]string) ([]asc.StoreAssetResult, error) {
@@ -409,17 +409,14 @@ type previewGroup struct {
 	Existing       []asc.Resource[asc.AppPreviewAttributes]
 }
 
-func preparePreviews(ctx context.Context, d *shared.Deps, c *asc.Client, p *ImportPlan) (*ImportPlan, error) {
+func preparePreviews(ctx context.Context, d *shared.Deps, c *asc.Client, p *ImportPlan, localizations []asc.Resource[asc.AppStoreVersionLocalizationAttributes]) (*ImportPlan, error) {
 	p.previewGroups = map[string]*previewGroup{}
 	if len(p.Previews) == 0 {
 		return p, nil
 	}
-	locs, err := versionLocalizations(ctx, d, c, p.VersionID)
-	if err != nil {
-		return nil, err
-	}
+	var err error
 	locIDs := map[string]string{}
-	for _, loc := range locs {
+	for _, loc := range localizations {
 		locIDs[loc.Attributes.Locale] = loc.ID
 	}
 	checksums := map[string]map[string]bool{}
