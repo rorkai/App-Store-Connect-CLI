@@ -214,6 +214,11 @@ func TestPlatformQueriesRequireSelectorBodyBeforeAuth(t *testing.T) {
 		if cmd == nil || cmd.FlagSet.Lookup("file") == nil {
 			t.Fatalf("asc ads %s must expose --file", strings.Join(path, " "))
 		}
+		if strings.TrimSpace(spec.BodyExample) == "" {
+			t.Errorf("%q help must show a starter selector payload", strings.Join(path, " "))
+		} else if err := validateEndpointBody(spec, json.RawMessage(spec.BodyExample), false); err != nil {
+			t.Errorf("%q starter payload rejected: %v", strings.Join(path, " "), err)
+		}
 		_, flags := bindEndpointFlags(newAdsTestDeps(), spec, strings.Join(path, " "))
 		err := executeEndpoint(context.Background(), newAdsTestDeps(), spec, flags)
 		if !errors.Is(err, flag.ErrHelp) {

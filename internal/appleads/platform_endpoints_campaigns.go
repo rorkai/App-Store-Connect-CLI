@@ -35,11 +35,12 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		spec.RetrySafe = true
 		return spec
 	}
-	requiredSelectorQuery := func(name, path string, commandPath []string, context ContextKind, responseType string, pathParams []ParamSpec, hint string) EndpointSpec {
+	requiredSelectorQuery := func(name, path string, commandPath []string, context ContextKind, responseType string, pathParams []ParamSpec, hint, example string) EndpointSpec {
 		spec := query(name, path, commandPath, context, responseType, pathParams)
 		spec.CLIRequiresBody = true
 		spec.BodyFileExample = "query.json"
 		spec.BodyHint = hint
+		spec.BodyExample = example
 		return spec
 	}
 	spendRisk := func(spec EndpointSpec) EndpointSpec {
@@ -49,6 +50,17 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 
 	keywordSelectorHint := "Selector filters: include at least one filter for id, adGroupId, or campaignId."
 	negativeKeywordSelectorHint := "Selector filters: include a filter for id or adGroupId. For campaign-level negative keywords, combine campaignId with an adGroupId IS_NULL filter."
+	keywordQueryStarterPayload := `{
+  "filters": [{"field": "campaignId", "operator": "EQUALS", "value": ["CAMPAIGN_ID"]}],
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
+	negativeKeywordQueryStarterPayload := `{
+  "filters": [
+    {"field": "campaignId", "operator": "EQUALS", "value": ["CAMPAIGN_ID"]},
+    {"field": "adGroupId", "operator": "IS_NULL"}
+  ],
+  "pagination": {"offset": 0, "pageSize": 20}
+}`
 	campaignCreate := platform("platform-create-campaign", http.MethodPost, "v1/campaigns", []string{"campaigns", "create"}, ContextAdAccount, BodyObject, false, "CampaignCreate", "CampaignResponse", nil, nil)
 	campaignCreate.BodyHint = "Required fields: adAccountId, billingEvent, dailyBudget, name, promotedObjectId, promotedObjectType, and targeting. For agent-safe creation, set top-level {\"status\":\"PAUSED\"}; another status or an omitted status requires --confirm."
 	campaignCreate.BodyFileExample = "campaign.json"
@@ -114,13 +126,13 @@ func platformCampaignEndpointSpecs() []EndpointSpec {
 		platform("platform-resolve-geo-locations", http.MethodPost, "v1/search/geo", []string{"geo", "resolve"}, ContextAdAccount, BodyObject, false, "GeoSearchPostRequest", "GeoSearchResponse", nil, nil),
 
 		spendRisk(platform("platform-create-keyword", http.MethodPost, "v1/keywords", []string{"targeting-keywords", "create"}, ContextAdAccount, BodyObject, false, "KeywordCreate", "KeywordResponse", nil, nil)),
-		requiredSelectorQuery("platform-query-keywords", "v1/keywords/query", []string{"targeting-keywords", "find"}, ContextAdAccount, "KeywordQueryResponse", nil, keywordSelectorHint),
+		requiredSelectorQuery("platform-query-keywords", "v1/keywords/query", []string{"targeting-keywords", "find"}, ContextAdAccount, "KeywordQueryResponse", nil, keywordSelectorHint, keywordQueryStarterPayload),
 		platform("platform-delete-keyword", http.MethodDelete, "v1/keywords/{id}", []string{"targeting-keywords", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{keywordID}, nil),
 		platform("platform-get-keyword", http.MethodGet, "v1/keywords/{id}", []string{"targeting-keywords", "view"}, ContextAdAccount, BodyNone, false, "", "KeywordResponse", []ParamSpec{keywordID}, nil),
 		spendRisk(platform("platform-update-keyword", http.MethodPut, "v1/keywords/{id}", []string{"targeting-keywords", "update"}, ContextAdAccount, BodyObject, false, "KeywordUpdate", "KeywordResponse", []ParamSpec{keywordID}, nil)),
 
 		spendRisk(platform("platform-create-negative-keyword", http.MethodPost, "v1/negative-keywords", []string{"negative-keywords", "create"}, ContextAdAccount, BodyObject, false, "NegativeKeywordCreate", "NegativeKeywordResponse", nil, nil)),
-		requiredSelectorQuery("platform-query-negative-keywords", "v1/negative-keywords/query", []string{"negative-keywords", "find"}, ContextAdAccount, "NegativeKeywordQueryResponse", nil, negativeKeywordSelectorHint),
+		requiredSelectorQuery("platform-query-negative-keywords", "v1/negative-keywords/query", []string{"negative-keywords", "find"}, ContextAdAccount, "NegativeKeywordQueryResponse", nil, negativeKeywordSelectorHint, negativeKeywordQueryStarterPayload),
 		platform("platform-delete-negative-keyword", http.MethodDelete, "v1/negative-keywords/{id}", []string{"negative-keywords", "delete"}, ContextAdAccount, BodyNone, false, "", "Response", []ParamSpec{negativeKeywordID}, nil),
 		platform("platform-get-negative-keyword", http.MethodGet, "v1/negative-keywords/{id}", []string{"negative-keywords", "view"}, ContextAdAccount, BodyNone, false, "", "NegativeKeywordResponse", []ParamSpec{negativeKeywordID}, nil),
 		spendRisk(platform("platform-update-negative-keyword", http.MethodPut, "v1/negative-keywords/{id}", []string{"negative-keywords", "update"}, ContextAdAccount, BodyObject, false, "NegativeKeywordUpdate", "NegativeKeywordResponse", []ParamSpec{negativeKeywordID}, nil)),
