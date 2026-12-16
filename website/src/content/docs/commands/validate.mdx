@@ -138,6 +138,33 @@ slot or another locale has iPad screenshots. It never blocks, even with
 A `UIDeviceFamily` key that is present but empty or unreadable fails `--ipa`.
 A missing key means iPhone only, as on iOS.
 
+## Check the binary's languages
+
+The App Store builds the Languages list on an app's product page from the
+`.lproj` folders in its binary. Listing localizations in App Store Connect and
+`CFBundleLocalizations` don't change it. An app that localizes its interface in
+code, as Flutter and React Native apps often do, and ships only `Base.lproj` is
+listed in its development language alone, however many languages its listing
+has.
+
+With `--ipa`, `validate` lists the `.lproj` folders directly inside the app
+bundle and reads `CFBundleDevelopmentRegion`. Each version localization whose
+language has neither gets the `metadata.languages.missing_from_binary` info
+finding:
+
+```bash
+asc validate --app "123456789" --version-id "VERSION_ID" --ipa "./build/MyApp.ipa"
+```
+
+Languages are compared by language code, so `en.lproj` covers `en-GB` and
+`pt-BR.lproj` covers `pt-PT`. Chinese also compares the script, so
+`zh-Hans.lproj` doesn't cover `zh-Hant`. Folders inside frameworks and
+extensions don't count. To list a language, add a `<language>.lproj` folder to
+the app target (an `InfoPlist.strings` file is enough) and upload a new build.
+
+The finding never blocks, even with `--strict`, because a listing can be
+localized for a language the app doesn't support.
+
 ## Check media delivery
 
 `validate` reads the delivery state of every screenshot and app preview on the

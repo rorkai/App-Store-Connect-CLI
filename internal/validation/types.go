@@ -185,7 +185,10 @@ type Input struct {
 	MediaReadGaps               []MediaReadGap
 	// SupportsIPad reports whether the app binary declares iPad support in
 	// UIDeviceFamily. It is nil when no binary was inspected.
-	SupportsIPad                *bool
+	SupportsIPad *bool
+	// BinaryLocalizations describes the languages of the inspected app
+	// binary. It is nil when no binary was inspected.
+	BinaryLocalizations         *BinaryLocalizations
 	Subscriptions               []Subscription
 	SubscriptionFetchSkipReason string
 	IAPs                        []IAP
@@ -214,6 +217,15 @@ type CustomProductPageLocalization struct {
 	LocalizationID string
 	Locale         string
 	SearchKeywords []string
+}
+
+// BinaryLocalizations is the language evidence of an inspected app binary.
+type BinaryLocalizations struct {
+	// Folders lists the app bundle's .lproj folder names, such as Base, en,
+	// and pt-BR.
+	Folders []string
+	// DevelopmentRegion is the bundle's CFBundleDevelopmentRegion.
+	DevelopmentRegion string
 }
 
 // VersionLocalization represents version-level metadata.

@@ -47,7 +47,7 @@ func NewValidateCommand(d *shared.Deps) *ffcli.Command {
 	deep := fs.Bool("deep", false, "Verify IAP attachment through the public API and blockers through a cached Apple web session")
 	checkURLs := fs.Bool("check-urls", false, "Check metadata URL destinations with bounded public HTTP requests")
 	appleID := fs.String("apple-id", "", "Cached Apple web session to use with --deep")
-	ipaPath := fs.String("ipa", "", "Path to the version's .ipa; its UIDeviceFamily decides whether iPad screenshots are required, and its DTSDKName proves the SDK")
+	ipaPath := fs.String("ipa", "", "Path to the version's .ipa; its UIDeviceFamily decides whether iPad screenshots are required, its DTSDKName proves the SDK, and its .lproj folders show the languages the App Store will list")
 	output := d.BindOutputFlags(fs)
 
 	return &ffcli.Command{
@@ -83,6 +83,7 @@ Checks:
   - Screenshot presence and size compatibility
   - Screenshot, app preview, and asset library placement delivery per locale
   - Required iPad screenshots for builds that run on iPad (--ipa)
+  - Listing languages the binary has no .lproj folder for (--ipa; info)
   - Subscription review readiness and promotional image guidance
   - Custom product page search keywords missing from this version's keywords
   - Age rating completeness
@@ -107,6 +108,15 @@ iPad screenshots:
   The IPA's bundle ID must
   match the app's, its CFBundleShortVersionString must match the version, and
   its CFBundleVersion must match the attached build when one is attached.
+
+Binary languages:
+  The App Store lists an app's languages from the .lproj folders in its
+  binary, not from listing localizations or CFBundleLocalizations. With
+  --ipa, a version localization whose language has no .lproj folder in the
+  app bundle (the development region counts) gets the
+  metadata.languages.missing_from_binary info check. It never blocks, even
+  with --strict, because a listing can be localized for a language the app
+  does not support.
 
 Default version selection:
   When --version and --version-id are omitted, validate selects the app's
