@@ -205,8 +205,65 @@ func AppInfoCandidates(appInfos []Resource[AppInfoAttributes]) []AppInfoCandidat
 	return candidates
 }
 
-// AutoResolveAppInfoIDByVersionState resolves a single app info candidate matching a version state.
+// AutoResolveAppInfoIDByVersionState resolves the app info backing a version:
+// the single candidate matching the version state, else, for a version that has
+// not shipped, the sole non-live app info.
 func AutoResolveAppInfoIDByVersionState(candidates []AppInfoCandidate, versionState string) (string, bool) {
+	if id, ok := matchAppInfoIDByVersionState(candidates, versionState); ok {
+		return id, true
+	}
+	if !versionUsesNextAppInfo(versionState) {
+		return "", false
+	}
+	selected, ok := SoleNonLiveAppInfo(candidates)
+	return selected.ID, ok
+}
+
+// SoleNonLiveAppInfo returns the only current app info that is not live. An
+// app info without a state could be either, so it keeps the choice ambiguous.
+func SoleNonLiveAppInfo(candidates []AppInfoCandidate) (AppInfoCandidate, bool) {
+	var selected AppInfoCandidate
+	for _, candidate := range CurrentAppInfoCandidates(candidates) {
+		if IsLiveAppStoreVersionState(candidate.State) {
+			continue
+		}
+		if candidate.ID == "" || strings.TrimSpace(candidate.State) == "" || selected.ID != "" {
+			return AppInfoCandidate{}, false
+		}
+		selected = candidate
+	}
+	return selected, selected.ID != ""
+}
+
+// IsLiveAppStoreVersionState reports whether a resolved version state means
+// the version is live on the App Store. appVersionState reports this as
+// READY_FOR_DISTRIBUTION, while the legacy appStoreState uses READY_FOR_SALE.
+func IsLiveAppStoreVersionState(state string) bool {
+	switch strings.ToUpper(strings.TrimSpace(state)) {
+	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE":
+		return true
+	default:
+		return false
+	}
+}
+
+// versionUsesNextAppInfo reports whether a version has not shipped yet, so its
+// metadata lives on the app's non-live app info. That app info is shared by
+// every platform, so its state follows whichever platform moved last
+// (WAITING_FOR_REVIEW, IN_REVIEW, REJECTED, ...) rather than this version.
+func versionUsesNextAppInfo(versionState string) bool {
+	if IsLiveAppStoreVersionState(versionState) {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(versionState)) {
+	case "", "PREORDER_READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION", "REMOVED_FROM_SALE":
+		return false
+	default:
+		return true
+	}
+}
+
+func matchAppInfoIDByVersionState(candidates []AppInfoCandidate, versionState string) (string, bool) {
 	resolvedVersionState := strings.TrimSpace(versionState)
 	if resolvedVersionState == "" {
 		return "", false
