@@ -71,7 +71,7 @@ func TestCertificatesListQuerySurfaceEmitsDocumentedParameters(t *testing.T) {
 		t, captured,
 		"certificates", "list",
 		"--display-name", "Alpha,Beta",
-		"--certificate-type", "ios_distribution,pass_type_id",
+		"--certificate-type", "ios-distribution,pass_type_id",
 		"--serial-number", "SN1,SN2",
 		"--id", "cert-1,cert-2",
 		"--sort=-displayName, serialNumber",
@@ -213,6 +213,7 @@ func TestCertificatesListRejectsInvalidQuerySelections(t *testing.T) {
 		args []string
 		want string
 	}{
+		{name: "certificate type", args: []string{"--certificate-type", "IOS_DISTRIBUTION,APPLE_DEVELOPMENT"}, want: "--certificate-type must be one of"},
 		{name: "sort", args: []string{"--sort", "createdDate"}, want: "--sort must be one of"},
 		{name: "sort list", args: []string{"--sort", "displayName,createdDate"}, want: "--sort must be one of"},
 		{name: "fields", args: []string{"--fields", "createdDate"}, want: "--fields must be one of"},

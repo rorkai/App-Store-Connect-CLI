@@ -57,6 +57,7 @@ func newCertificatesListCommand(d *shared.Deps) *ffcli.Command {
 		serialNumber          *string
 		ids                   *string
 		sortValue             string
+		certificateTypes      []string
 		fieldsValue           []string
 		passTypeIDFieldsValue []string
 		includeValues         []string
@@ -109,6 +110,14 @@ Examples:
 						return d.UsageErrorf("certificates list: --%s must not be empty", selector.name)
 					}
 				}
+				certificateTypes = nil
+				for _, value := range shared.SplitCSV(*certificateType) {
+					canonical, ok := shared.CanonicalCertificateType(value)
+					if !ok {
+						return d.UsageErrorf("certificates list: --certificate-type must be one of: %s (got %q)", strings.Join(shared.CertificateCreateTypeList(), ", "), value)
+					}
+					certificateTypes = append(certificateTypes, canonical)
+				}
 				var err error
 				sortValue, err = normalizeCertificateSort(*sort)
 				if err != nil {
@@ -146,7 +155,7 @@ Examples:
 			if displayNames := shared.SplitCSV(*displayName); len(displayNames) > 0 {
 				opts = append(opts, asc.WithCertificatesFilterDisplayNames(displayNames))
 			}
-			if certificateTypes := shared.SplitCSVUpper(*certificateType); len(certificateTypes) > 0 {
+			if len(certificateTypes) > 0 {
 				opts = append(opts, asc.WithCertificatesTypes(certificateTypes))
 			}
 			if serialNumbers := shared.SplitCSV(*serialNumber); len(serialNumbers) > 0 {
