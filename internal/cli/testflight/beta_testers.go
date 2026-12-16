@@ -150,7 +150,7 @@ Examples:
 			}
 
 			resolvedAppID := d.ResolveAppID(*appID)
-			if resolvedAppID == "" && strings.TrimSpace(*next) == "" {
+			if resolvedAppID == "" && strings.TrimSpace(*next) == "" && strings.TrimSpace(*buildID) == "" {
 				fmt.Fprintf(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)\n\n")
 				return shared.MissingRequiredUsageError("--app")
 			}

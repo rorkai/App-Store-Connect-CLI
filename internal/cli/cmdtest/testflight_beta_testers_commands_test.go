@@ -596,6 +596,7 @@ func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 		{"add other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to app "app-1" from ASC_APP_ID or config`, "app-1", 2, []string{"testflight", "testers", "add", "--email", "tester@example.com", "--build-id", "other-build"}},
 		{"list ignores app from ASC_APP_ID", "", "", "app-1", 0, listArgs},
+		{"list without any app", "", "", "", 0, listArgs},
 		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
