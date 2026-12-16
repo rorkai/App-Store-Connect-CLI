@@ -78,21 +78,43 @@ func TestTestFlightMetricsAppTestersPaginate(t *testing.T) {
 	firstURL := "https://api.appstoreconnect.apple.com/v1/apps/app-123/metrics/betaTesterUsages?limit=2"
 	secondURL := "https://api.appstoreconnect.apple.com/v1/apps/app-123/metrics/betaTesterUsages?page=2"
 
-	reg := asctest.NewRegistry(t)
-	reg.Register(asctest.GET("/v1/apps/app-123/metrics/betaTesterUsages", "limit=2"),
-		asctest.JSON(http.StatusOK, `{"data":[{"id":"usage-1"}],"links":{"next":"`+secondURL+`"}}`))
-	reg.Register(asctest.GET("/v1/apps/app-123/metrics/betaTesterUsages", "page=2"),
-		asctest.JSON(http.StatusOK, `{"data":[{"id":"usage-2"}],"links":{"next":""}}`))
-
-	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "metrics", "app-testers", "--paginate", "--next", firstURL)
-	if err != nil {
-		t.Fatalf("run error: %v", err)
+	tests := []struct {
+		name       string
+		firstPage  string
+		secondPage string
+		wantStdout string
+	}{
+		{
+			name:       "merges data and included across pages",
+			firstPage:  `{"data":[{"id":"usage-1"}],"included":[{"type":"betaTesters","id":"tester-1"}],"links":{"next":"` + secondURL + `"},"meta":{"paging":{"total":2,"limit":1}}}`,
+			secondPage: `{"data":[{"id":"usage-2"}],"included":[{"type":"betaTesters","id":"tester-1"},{"type":"betaTesters","id":"tester-2"}],"links":{"next":""},"meta":{"paging":{"total":2,"limit":1}}}`,
+			wantStdout: `{"data":[{"id":"usage-1"},{"id":"usage-2"}],"links":{},"included":[{"type":"betaTesters","id":"tester-1"},{"type":"betaTesters","id":"tester-2"}]}`,
+		},
+		{
+			name:       "empty pages print an empty data array",
+			firstPage:  `{"data":[],"links":{"next":"` + secondURL + `"}}`,
+			secondPage: `{"data":[],"links":{"next":""}}`,
+			wantStdout: `{"data":[],"links":{}}`,
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reg := asctest.NewRegistry(t)
+			reg.Register(asctest.GET("/v1/apps/app-123/metrics/betaTesterUsages", "limit=2"),
+				asctest.JSON(http.StatusOK, tt.firstPage))
+			reg.Register(asctest.GET("/v1/apps/app-123/metrics/betaTesterUsages", "page=2"),
+				asctest.JSON(http.StatusOK, tt.secondPage))
 
-	if stderr != "" {
-		t.Fatalf("expected empty stderr, got %q", stderr)
-	}
-	if !strings.Contains(stdout, "\"usage-1\"") || !strings.Contains(stdout, "\"usage-2\"") {
-		t.Fatalf("expected both usages in output, got %q", stdout)
+			stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "testflight", "metrics", "app-testers", "--paginate", "--next", firstURL, "--output", "json")
+			if err != nil {
+				t.Fatalf("run error: %v", err)
+			}
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			if strings.TrimSpace(stdout) != tt.wantStdout {
+				t.Fatalf("stdout = %s, want %s", stdout, tt.wantStdout)
+			}
+		})
 	}
 }
