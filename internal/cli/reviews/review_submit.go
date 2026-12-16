@@ -189,15 +189,14 @@ Examples:
 			}
 
 			submitOnce := func(afterReplace bool) (reviewSubmitResult, error) {
-				requestCtx, cancel := d.Timeout(ctx)
-				defer cancel()
+				requestTimeout := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 
 				existingSubmissionID := ""
 				// After a replace, the legacy submission can still name the
 				// canceled build, so the open review submissions decide.
 				if !afterReplace {
 					var err error
-					existingSubmissionID, err = submitcli.LookupExistingSubmissionForBuild(requestCtx, client, resolvedAppID, resolvedVersionID, buildID, 0)
+					existingSubmissionID, err = submitcli.LookupExistingSubmissionForBuild(ctx, client, resolvedAppID, resolvedVersionID, buildID, requestTimeout)
 					if err != nil {
 						return reviewSubmitResult{}, err
 					}
@@ -216,17 +215,17 @@ Examples:
 					}, nil
 				}
 
-				if err := submitcli.SubmissionLocalizationPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, "asc review submit"); err != nil {
+				if err := submitcli.SubmissionLocalizationPreflightWithTimeout(ctx, d, client, resolvedAppID, resolvedVersionID, effectivePlatform, requestTimeout, "asc review submit"); err != nil {
 					return reviewSubmitResult{}, err
 				}
-				if err := submitcli.SubmissionAgeRatingPreflightWith(requestCtx, d, client, resolvedAppID, resolvedVersionID, 0, "asc review submit"); err != nil {
+				if err := submitcli.SubmissionAgeRatingPreflightWith(ctx, d, client, resolvedAppID, resolvedVersionID, requestTimeout, "asc review submit"); err != nil {
 					return reviewSubmitResult{}, err
 				}
 				if !hasSubscriptions {
-					submitcli.SubmissionSubscriptionPreflightWith(requestCtx, d, client, resolvedAppID, "asc review submit")
+					submitcli.SubmissionSubscriptionPreflightWithTimeout(ctx, d, client, resolvedAppID, requestTimeout, "asc review submit")
 				}
 
-				submitResult, err := submitcli.SubmitResolvedVersionWith(requestCtx, d, client, submitcli.SubmitResolvedVersionOptions{
+				submitResult, err := submitcli.SubmitResolvedVersionWith(ctx, d, client, submitcli.SubmitResolvedVersionOptions{
 					AppID:                      resolvedAppID,
 					VersionID:                  resolvedVersionID,
 					BuildID:                    buildID,
@@ -234,6 +233,7 @@ Examples:
 					SubscriptionIDs:            *subscriptionIDs,
 					SubscriptionGroupIDs:       *subscriptionGroupIDs,
 					ExistingLegacySubmissionID: existingSubmissionID,
+					RequestTimeout:             requestTimeout,
 					EnsureBuildAttached:        true,
 					LookupExistingSubmission:   false,
 					DryRun:                     *dryRun,
