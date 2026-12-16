@@ -72,6 +72,9 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
 			}
+			if err := validateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpirationDate); err != nil {
+				return err
+			}
 			if *redeemURL && strings.TrimSpace(*outputPath) == "" {
 				return shared.WithDiagnostic(d.UsageError("--redeem-url requires --output"), shared.DiagnosticInvalidInput, "--redeem-url")
 			}
@@ -226,6 +229,25 @@ func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) er
 		return shared.WithDiagnostic(d.UsageError("--quantity must be a positive integer"), shared.DiagnosticInvalidInput, "--quantity")
 	}
 	return d.RequiredFlag("--quantity")
+}
+
+// validateOneTimeUseCodeBatch checks the batch sizes and future expiration
+// date that Apple requires (see docs/API_NOTES.md). An omitted environment
+// is a production batch. The expiration date is a bare calendar date, so
+// "today" is the US Pacific day App Store Connect uses for dates.
+func validateOneTimeUseCodeBatch(d *shared.Deps, quantity int, environment, expirationDate string) error {
+	minimum, maximum, label := 500, 25000, "PRODUCTION"
+	if environment == "SANDBOX" {
+		minimum, maximum, label = 10, 10000, "SANDBOX"
+	}
+	if quantity < minimum || quantity > maximum {
+		return shared.WithDiagnostic(d.UsageErrorf("--quantity must be between %d and %d for %s batches", minimum, maximum, label), shared.DiagnosticInvalidInput, "--quantity")
+	}
+	today := shared.PricingDate(d.Now()).Format("2006-01-02")
+	if expirationDate <= today {
+		return shared.WithDiagnostic(d.UsageErrorf("--expiration-date must be after today (%s in US Pacific time)", today), shared.DiagnosticInvalidInput, "--expiration-date")
+	}
+	return nil
 }
 
 // ResolveRedeemURLAppID validates --redeem-url and --app combinations and resolves the app ID when --redeem-url is enabled.

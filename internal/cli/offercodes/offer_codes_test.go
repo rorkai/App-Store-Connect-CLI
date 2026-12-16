@@ -7,6 +7,7 @@ import (
 	"flag"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
 
@@ -76,6 +77,48 @@ func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
 			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
 		},
 		{
+			name:           "generate production batch below Apple's minimum",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "10", "--expiration-date", "2026-12-31"},
+			wantStderr:     "Error: --quantity must be between 500 and 25000 for PRODUCTION batches\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate production batch above Apple's maximum",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "30000", "--expiration-date", "2026-12-31", "--environment", "production"},
+			wantStderr:     "Error: --quantity must be between 500 and 25000 for PRODUCTION batches\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate SANDBOX batch below Apple's minimum",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "5", "--expiration-date", "2026-12-31", "--environment", "SANDBOX"},
+			wantStderr:     "Error: --quantity must be between 10 and 10000 for SANDBOX batches\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate SANDBOX batch above Apple's maximum",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "10001", "--expiration-date", "2026-12-31", "--environment", "SANDBOX"},
+			wantStderr:     "Error: --quantity must be between 10 and 10000 for SANDBOX batches\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--quantity"},
+		},
+		{
+			name:           "generate with a past expiration date",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2020-01-01"},
+			wantStderr:     "Error: --expiration-date must be after today (2026-12-16 in US Pacific time)\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--expiration-date"},
+		},
+		{
+			name:           "generate expiring today",
+			build:          NewOfferCodesGenerateCommand,
+			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2026-12-16"},
+			wantStderr:     "Error: --expiration-date must be after today (2026-12-16 in US Pacific time)\n",
+			wantDiagnostic: &shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--expiration-date"},
+		},
+		{
 			name:           "generate with --redeem-url without --output",
 			build:          NewOfferCodesGenerateCommand,
 			args:           []string{"--offer-code-id", "OFFER", "--quantity", "500", "--expiration-date", "2026-12-31", "--redeem-url"},
@@ -128,7 +171,10 @@ func TestOfferCodesUsageErrorsWriteToDepsStderr(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			cmd := test.build(&shared.Deps{IO: &shared.IO{Out: &stdout, ErrOut: &stderr}})
+			cmd := test.build(&shared.Deps{
+				IO:  &shared.IO{Out: &stdout, ErrOut: &stderr},
+				Now: func() time.Time { return time.Date(2026, 12, 16, 20, 0, 0, 0, time.UTC) },
+			})
 			cmd.FlagSet.Init(cmd.Name, flag.ContinueOnError)
 			if err := cmd.FlagSet.Parse(test.args); err != nil {
 				t.Fatalf("parse error: %v", err)
