@@ -598,7 +598,7 @@ func loginStorageMessage(bypassKeychain, local bool) (string, error) {
 	if keychainAvailable {
 		return "Storing credentials in system keychain", nil
 	}
-	path, err := config.DefaultWritePath()
+	path, err := authsvc.ConfigStorePath()
 	if err != nil {
 		return "", err
 	}

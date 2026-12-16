@@ -420,6 +420,65 @@ func TestLoginStorageMessage_BypassModes(t *testing.T) {
 	}
 }
 
+func TestLoginStorageMessageKeychainUnavailableNamesStoredConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		localHasKeys   bool
+		wantLocalWrite bool
+	}{
+		{name: "repo config without credentials", localHasKeys: false, wantLocalWrite: false},
+		{name: "repo config with credentials", localHasKeys: true, wantLocalWrite: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("ASC_CONFIG_PATH", "")
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+			withTempRepo(t, func(string) {
+				localPath, err := config.LocalPath()
+				if err != nil {
+					t.Fatalf("LocalPath() error: %v", err)
+				}
+				localCfg := &config.Config{AppID: "123"}
+				if tc.localHasKeys {
+					localCfg.DefaultKeyName = "Repo"
+					localCfg.Keys = []config.Credential{{Name: "Repo", KeyID: "REPOKEY", IssuerID: "REPOISS", PrivateKeyPath: "/tmp/Repo.p8"}}
+				}
+				if err := config.SaveAt(localPath, localCfg); err != nil {
+					t.Fatalf("SaveAt(local) error: %v", err)
+				}
+
+				msg, err := loginStorageMessage(false, false)
+				if err != nil {
+					t.Fatalf("loginStorageMessage() error: %v", err)
+				}
+				if err := authsvc.StoreCredentialsWithKeyType("New", "KEY123", "ISS456", "/tmp/New.p8", config.CredentialKeyTypeTeam); err != nil {
+					t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+				}
+				written := filepath.Join(home, ".asc", "config.json")
+				if tc.wantLocalWrite {
+					written = localPath
+				}
+				cfg, err := config.LoadAt(written)
+				if err != nil {
+					t.Fatalf("LoadAt(%s) error: %v", written, err)
+				}
+				found := false
+				for _, cred := range cfg.Keys {
+					found = found || cred.Name == "New"
+				}
+				if !found {
+					t.Fatalf("expected credentials stored in %s, got %+v", written, cfg.Keys)
+				}
+				if want := "storing credentials in config file at " + written; !strings.HasSuffix(msg, want) {
+					t.Fatalf("message = %q, want suffix %q", msg, want)
+				}
+			})
+		})
+	}
+}
+
 func TestAuthLoginCommand(t *testing.T) {
 	d := newAuthTestDeps()
 	t.Run("local requires bypass", func(t *testing.T) {
