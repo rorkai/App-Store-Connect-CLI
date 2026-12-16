@@ -9,10 +9,11 @@ import (
 )
 
 func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
-	prev, prevSerialize := suppressKeychainInteractionFn, serializeKeychainInteractionFn
+	prev, prevSerialize, prevVisible := suppressKeychainInteractionFn, serializeKeychainInteractionFn, keychainPromptVisibleFn
 	t.Cleanup(func() {
 		suppressKeychainInteractionFn = prev
 		serializeKeychainInteractionFn = prevSerialize
+		keychainPromptVisibleFn = prevVisible
 	})
 
 	tests := []struct {
@@ -21,6 +22,7 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 		stdinTTY       bool
 		stderrTTY      bool
 		env            map[string]string
+		noDialog       bool
 		wantSuppressed int
 		wantSerialized int
 		wantRestored   int
@@ -50,6 +52,13 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			name:           "non-tty SSH command suppresses and restores",
 			args:           []string{"auth", "status", "--output", "json"},
 			env:            map[string]string{"SSH_CONNECTION": "10.0.0.1 50000 10.0.0.2 22"},
+			wantSuppressed: 1,
+			wantRestored:   1,
+		},
+		{
+			name:           "non-tty command without a desktop session suppresses and restores",
+			args:           []string{"auth", "status", "--output", "json"},
+			noDialog:       true,
 			wantSuppressed: 1,
 			wantRestored:   1,
 		},
@@ -87,6 +96,7 @@ func TestRunWithDepsKeychainInteractionSuppression(t *testing.T) {
 			for key, value := range tc.env {
 				t.Setenv(key, value)
 			}
+			keychainPromptVisibleFn = func() bool { return !tc.noDialog }
 			suppressed, serialized, restored := 0, 0, 0
 			suppressKeychainInteractionFn = func() func() {
 				suppressed++

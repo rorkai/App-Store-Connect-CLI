@@ -18,6 +18,12 @@ func Serialize(string, time.Duration) (restore func()) {
 	return func() {}
 }
 
+// CanPrompt reports true outside macOS cgo builds, where keychain prompts are
+// not limited.
+func CanPrompt() bool {
+	return true
+}
+
 // Wrap returns kr unchanged outside macOS cgo builds.
 func Wrap(kr keyring.Keyring, _ keyring.Config) keyring.Keyring {
 	return kr

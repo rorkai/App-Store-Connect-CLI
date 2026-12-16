@@ -97,6 +97,7 @@ var (
 	emitTelemetry                  = telemetry.EmitWithContext
 	suppressKeychainInteractionFn  = keychainprompt.Suppress
 	serializeKeychainInteractionFn = keychainprompt.Serialize
+	keychainPromptVisibleFn        = keychainprompt.CanPrompt
 )
 
 // keychainApprovalWait bounds how long a run without a terminal waits for
@@ -104,14 +105,15 @@ var (
 const keychainApprovalWait = 2 * time.Minute
 
 // limitKeychainPrompts leaves keychain prompts as they are for a run with a
-// terminal. Without one, a CI or SSH session has nobody to answer a dialog,
-// so prompts are turned off; a local run keeps them but waits for other runs'
-// dialogs, so runs started together show one.
+// terminal. Without one, a CI, SSH, or other session that cannot show a
+// dialog has nobody to answer it, so prompts are turned off; a run in the
+// user's desktop session keeps them but waits for other runs' dialogs, so
+// runs started together show one.
 func limitKeychainPrompts(d *shared.Deps) (restore func()) {
 	if d != nil && d.IO != nil && (d.IO.StdinTTY || d.IO.StderrTTY) {
 		return func() {}
 	}
-	if shared.IsCIEnvironment() || isSSHSession() {
+	if shared.IsCIEnvironment() || isSSHSession() || !keychainPromptVisibleFn() {
 		return suppressKeychainInteractionFn()
 	}
 	dir := ""
