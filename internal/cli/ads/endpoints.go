@@ -1247,9 +1247,10 @@ func validateSuggestionQuery(spec appleads.EndpointSpec, body json.RawMessage) e
 				hasPromotedID = true
 				continue
 			}
-			for _, value := range stringValues {
-				if value != "APPSTORE_APP" && value != "BUSINESS_BRAND" {
-					return fmt.Errorf("promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND (got %q)", value)
+			for _, raw := range rawValues {
+				var value string
+				if json.Unmarshal(raw, &value) != nil || (value != "APPSTORE_APP" && value != "BUSINESS_BRAND") {
+					return fmt.Errorf("promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND (got %s)", raw)
 				}
 			}
 			hasPromotedObjType = true
@@ -1384,9 +1385,9 @@ func validateAppsReportingRequest(specName string, body json.RawMessage) error {
 	}
 	days := int(end.Sub(start).Hours()/24) + 1
 	switch {
-	case granularity == "HOURLY" && days > 8:
+	case granularity == "HOURLY" && days > 7:
 		return fmt.Errorf("HOURLY granularity requires a timeRange of 7 days or less")
-	case granularity == "DAILY" && days > 91:
+	case granularity == "DAILY" && days > 90:
 		return fmt.Errorf("DAILY granularity requires a timeRange of 90 days or less")
 	case granularity == "WEEKLY" && days < 14:
 		return fmt.Errorf("WEEKLY granularity requires a timeRange of at least 14 days")

@@ -1522,6 +1522,12 @@ func TestPlatformSuggestionQueryValidation(t *testing.T) {
 			wantErr: "promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND",
 		},
 		{
+			name:    "phrase suggestion with numeric promotedObjectType",
+			path:    []string{"suggestions", "phrases", "find"},
+			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"EQUALS","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":[123]}]}`,
+			wantErr: "promotedObjectType must be APPSTORE_APP or BUSINESS_BRAND",
+		},
+		{
 			name:    "phrase suggestion with IN on promotedObjectId",
 			path:    []string{"suggestions", "phrases", "find"},
 			body:    `{"filters":[{"field":"queryType","operator":"EQUALS","value":["SUGGESTION"]},{"field":"promotedObjectId","operator":"IN","value":["123456"]},{"field":"promotedObjectType","operator":"EQUALS","value":["APPSTORE_APP"]}]}`,
@@ -1643,6 +1649,18 @@ func TestPlatformAppsReportValidation(t *testing.T) {
 			path:    []string{"reports", "apps", "campaigns"},
 			body:    `{"timeRange":{"start":"2026-01-01","end":"2026-06-30","granularity":"DAILY"}}`,
 			wantErr: "DAILY granularity requires a timeRange of 90 days or less",
+		},
+		{
+			name:    "daily granularity across 91 days",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-01-01","end":"2026-04-01","granularity":"DAILY"}}`,
+			wantErr: "DAILY granularity requires a timeRange of 90 days or less",
+		},
+		{
+			name:    "hourly granularity across 8 days",
+			path:    []string{"reports", "apps", "campaigns"},
+			body:    `{"timeRange":{"start":"2026-01-01","end":"2026-01-08","granularity":"HOURLY"}}`,
+			wantErr: "HOURLY granularity requires a timeRange of 7 days or less",
 		},
 		{
 			name:    "weekly granularity under 14 days",
