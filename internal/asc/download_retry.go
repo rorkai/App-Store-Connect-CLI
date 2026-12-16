@@ -23,8 +23,11 @@ func RetryDownload[T any](ctx context.Context, rawURL string, attempt func() (T,
 		}
 		return result, err
 	}, opts, func(err error) bool {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || IsRetryBudgetExhausted(err) || IsRetryDelayExceeded(err) {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || IsRetryBudgetExhausted(err) || IsRetryDelayExceeded(err) {
 			return false
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return true
 		}
 		return IsRetryable(err) || isTransientTransportError(err)
 	})
