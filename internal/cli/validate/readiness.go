@@ -440,7 +440,9 @@ func BuildReadinessReportWith(ctx context.Context, d *shared.Deps, opts Readines
 		CustomProductPageKeywordsSkipReason: customProductPageKeywordsSkipReason,
 	}, opts.Strict)
 	if opts.Deep {
-		check, finding := collectIAPAttachmentDeepCheck(ctx, client, report, iaps, iapFetchSkipReason)
+		deepCtx, cancelDeep := d.ReadSequenceTimeout(ctx)
+		check, finding := collectIAPAttachmentDeepCheck(deepCtx, client, report, iaps, iapFetchSkipReason)
+		cancelDeep()
 		if ctx.Err() != nil {
 			return validation.Report{}, ctx.Err()
 		}
