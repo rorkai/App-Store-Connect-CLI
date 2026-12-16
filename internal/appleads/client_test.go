@@ -1084,3 +1084,54 @@ func TestBearerTokenCanceledRefreshIsNotSharedOrCached(t *testing.T) {
 		t.Fatalf("token HTTP requests = %d, want 2 (canceled refresh, then one fresh refresh)", got)
 	}
 }
+
+func TestBearerTokenSharesFailedRefreshWithWaiters(t *testing.T) {
+	t.Setenv("ASC_MAX_RETRIES", "2")
+	t.Setenv("ASC_BASE_DELAY", "1s")
+	t.Setenv("ASC_MAX_DELAY", "1s")
+	asc.ResetConfigCacheForTest()
+	t.Cleanup(asc.ResetConfigCacheForTest)
+
+	synctest.Test(t, func(t *testing.T) {
+		var tokenRequests atomic.Int32
+		release := make(chan struct{})
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if tokenRequests.Add(1) == 1 {
+					<-release
+				}
+				return jsonResponse(http.StatusInternalServerError, `{"error":"server_error"}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		const callers = 5
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Go(func() {
+				_, errs[i] = client.AccessToken(context.Background())
+			})
+		}
+		synctest.Wait()
+		close(release)
+		wg.Wait()
+
+		for i, err := range errs {
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusInternalServerError {
+				t.Fatalf("caller %d error = %v, want HTTP 500 *APIError", i, err)
+			}
+		}
+		if got := tokenRequests.Load(); got != 3 {
+			t.Fatalf("token HTTP requests = %d, want 3 (one retry sequence shared by %d callers)", got, callers)
+		}
+	})
+}

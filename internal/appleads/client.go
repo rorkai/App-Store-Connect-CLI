@@ -63,7 +63,8 @@ type Client struct {
 
 	credentials Credentials
 
-	tokenLock       chan struct{}
+	tokenMu         sync.Mutex
+	tokenFlight     *tokenFlight
 	token           tokenCache
 	privateKeyMu    sync.Mutex
 	privateKeyValue *ecdsa.PrivateKey
@@ -85,7 +86,6 @@ func NewClient(credentials Credentials, opts ...ClientOption) (*Client, error) {
 		tokenURL:        tokenURL,
 		now:             time.Now,
 		credentials:     normalizeCredentials(credentials),
-		tokenLock:       make(chan struct{}, 1),
 	}
 	for _, opt := range opts {
 		opt(client)

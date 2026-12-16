@@ -95,20 +95,14 @@ func stripRetryableError(err error) error {
 	}
 }
 
-func (c *Client) acquireTokenLock(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	select {
-	case c.tokenLock <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (c *Client) releaseTokenLock() {
-	<-c.tokenLock
+// tokenFlight is an in-progress token refresh that concurrent callers join.
+type tokenFlight struct {
+	done  chan struct{}
+	token string
+	err   error
+	// abandoned reports that the refresh ended because its initiator's
+	// context did; waiters retry with their own contexts instead.
+	abandoned bool
 }
 
 func (c *Client) bearerToken(ctx context.Context) (string, error) {
@@ -116,19 +110,59 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 		return strings.TrimSpace(c.credentials.AccessToken), nil
 	}
 
-	if err := c.acquireTokenLock(ctx); err != nil {
-		return "", err
-	}
-	defer c.releaseTokenLock()
+	for {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 
-	now := c.now()
-	if c.token.accessToken != "" && now.Before(c.token.expiresAt.Add(-tokenRefreshSkew)) {
-		return c.token.accessToken, nil
-	}
+		c.tokenMu.Lock()
+		if c.token.accessToken != "" && c.now().Before(c.token.expiresAt.Add(-tokenRefreshSkew)) {
+			token := c.token.accessToken
+			c.tokenMu.Unlock()
+			return token, nil
+		}
+		flight := c.tokenFlight
+		if flight == nil {
+			flight = &tokenFlight{done: make(chan struct{})}
+			c.tokenFlight = flight
+			c.tokenMu.Unlock()
+			return c.runTokenFlight(ctx, flight)
+		}
+		c.tokenMu.Unlock()
 
+		select {
+		case <-flight.done:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		if !flight.abandoned {
+			return flight.token, flight.err
+		}
+	}
+}
+
+// runTokenFlight refreshes the token and publishes the outcome to the callers
+// that joined flight. Failures are not cached: the next caller starts anew.
+func (c *Client) runTokenFlight(ctx context.Context, flight *tokenFlight) (string, error) {
+	refreshed, err := c.refreshToken(ctx)
+
+	c.tokenMu.Lock()
+	if err == nil {
+		c.token = refreshed
+	}
+	flight.token, flight.err = refreshed.accessToken, err
+	flight.abandoned = err != nil && ctx.Err() != nil
+	c.tokenFlight = nil
+	c.tokenMu.Unlock()
+	close(flight.done)
+
+	return refreshed.accessToken, err
+}
+
+func (c *Client) refreshToken(ctx context.Context) (tokenCache, error) {
 	privateKey, err := c.privateKey()
 	if err != nil {
-		return "", err
+		return tokenCache{}, err
 	}
 
 	retryOptions := asc.ResolveRetryOptions()
@@ -136,11 +170,9 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 		return c.exchangeTokenOnce(ctx, privateKey, retryOptions.MaxDelay)
 	}, retryOptions)
 	if err != nil {
-		return "", stripRetryableError(err)
+		return tokenCache{}, stripRetryableError(err)
 	}
-
-	c.token = refreshed
-	return refreshed.accessToken, nil
+	return refreshed, nil
 }
 
 func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey, maxRetryDelay time.Duration) (tokenCache, error) {
