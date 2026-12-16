@@ -1793,6 +1793,120 @@ func TestGetCredentialsWithSourceUsesConfigWhenKeychainNeedsApprovalWithPromptsO
 	}
 }
 
+func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t *testing.T) {
+	login := func(t *testing.T, _ keyring.Keyring, keyPath string) {
+		if err := StoreCredentialsWithKeyType("agent", "KEY", "ISS", keyPath, config.CredentialKeyTypeTeam); err != nil {
+			t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+		}
+	}
+	earlierRead := func(t *testing.T, kr keyring.Keyring, keyPath string) {
+		storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+		if _, err := GetCredentials("agent"); err != nil {
+			t.Fatalf("GetCredentials() error: %v", err)
+		}
+	}
+	tests := []struct {
+		name    string
+		profile string
+		record  func(*testing.T, keyring.Keyring, string)
+		change  func(*testing.T, string)
+		wantErr bool
+	}{
+		{name: "recorded at login", record: login},
+		{name: "recorded by an earlier read", profile: "agent", record: earlierRead},
+		{name: "file now holds another key", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
+			writeECDSAPEM(t, keyPath, 0o600, true)
+		}},
+		{name: "file removed", record: login, wantErr: true, change: func(t *testing.T, keyPath string) {
+			if err := os.Remove(keyPath); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "profile stored again from PEM text", record: login, wantErr: true, change: func(t *testing.T, _ string) {
+			otherPath := filepath.Join(t.TempDir(), "Other.p8")
+			writeECDSAPEM(t, otherPath, 0o600, true)
+			otherPEM, err := os.ReadFile(otherPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := StoreCredentialsPEMWithKeyType("agent", "KEY2", "ISS", string(otherPEM), config.CredentialKeyTypeTeam); err != nil {
+				t.Fatalf("StoreCredentialsPEMWithKeyType() error: %v", err)
+			}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			kr, _ := withSeparateKeyrings(t)
+			keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+			writeECDSAPEM(t, keyPath, 0o600, true)
+			keyPEM, err := os.ReadFile(keyPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.record(t, kr, keyPath)
+			if test.change != nil {
+				test.change(t, keyPath)
+			}
+			keyringOpener = func() (keyring.Keyring, error) {
+				return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("agent")}}, nil
+			}
+
+			got, _, err := GetCredentialsWithSource(test.profile)
+			if test.wantErr {
+				if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
+					t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the approval error", got, err)
+				}
+			} else if err != nil || got.KeyID != "KEY" || got.IssuerID != "ISS" || got.PrivateKeyPEM != string(keyPEM) {
+				t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the key from %s", got, err, keyPath)
+			}
+			data, err := os.ReadFile(os.Getenv("ASC_CONFIG_PATH"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(data, []byte("PRIVATE KEY")) {
+				t.Fatalf("config holds key material: %s", data)
+			}
+		})
+	}
+}
+
+func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
+	kr, _ := withSeparateKeyrings(t)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	repoConfig := filepath.Join(repo, ".asc", "config.json")
+	if err := config.SaveAt(repoConfig, &config.Config{AppID: "123"}); err != nil {
+		t.Fatalf("SaveAt(repo) error: %v", err)
+	}
+	before, err := os.ReadFile(repoConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+	if _, err := GetCredentials("agent"); err != nil {
+		t.Fatalf("GetCredentials() error: %v", err)
+	}
+	keyringOpener = func() (keyring.Keyring, error) {
+		return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("agent")}}, nil
+	}
+
+	got, _, err := GetCredentialsWithSource("agent")
+	if err != nil || got.KeyID != "KEY" {
+		t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the recorded key file", got, err)
+	}
+	after, err := os.ReadFile(repoConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("repo config changed:\n%s", after)
+	}
+}
+
 func TestGetCredentialsWithSourceKeepsPinnedDefaultWhenKeychainNeedsApproval(t *testing.T) {
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
 	t.Setenv("ASC_CONFIG_PATH", "")

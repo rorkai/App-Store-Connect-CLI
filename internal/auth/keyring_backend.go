@@ -1,9 +1,13 @@
 package auth
 
 import (
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -143,6 +147,8 @@ func persistKeychainMetadata(cred Credential) {
 	updated := false
 	for i := range cfg.KeychainMetadata {
 		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+			metadata.PrivateKeyPath = cfg.KeychainMetadata[i].PrivateKeyPath
+			metadata.PublicKeySHA256 = cfg.KeychainMetadata[i].PublicKeySHA256
 			cfg.KeychainMetadata[i] = metadata
 			updated = true
 			break
@@ -152,6 +158,125 @@ func persistKeychainMetadata(cred Credential) {
 		cfg.KeychainMetadata = append(cfg.KeychainMetadata, metadata)
 	}
 	_ = config.SaveAt(path, cfg)
+}
+
+func publicKeySHA256(privateKeyPEM string) (string, error) {
+	key, err := LoadPrivateKeyFromPEM([]byte(privateKeyPEM))
+	if err != nil {
+		return "", err
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// recordKeychainKeyFile records in the keychain metadata the key file a
+// keychain credential came from, while that file holds the stored key, and
+// clears a recorded file that no longer does.
+func recordKeychainKeyFile(cred Credential) {
+	name := strings.TrimSpace(cred.Name)
+	if name == "" {
+		return
+	}
+	fingerprint, err := publicKeySHA256(cred.PrivateKeyPEM)
+	if err != nil {
+		return
+	}
+	path, err := config.DefaultWritePath()
+	if err != nil {
+		return
+	}
+	cfg, err := config.LoadAt(path)
+	if errors.Is(err, config.ErrNotFound) {
+		cfg, err = &config.Config{}, nil
+	}
+	if err != nil {
+		return
+	}
+	index := -1
+	for i := range cfg.KeychainMetadata {
+		if strings.TrimSpace(cfg.KeychainMetadata[i].Name) == name {
+			index = i
+			break
+		}
+	}
+	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
+	if keyPath != "" {
+		if absPath, err := filepath.Abs(keyPath); err == nil {
+			keyPath = absPath
+		}
+	}
+	entry := config.KeychainMetadata{
+		Name:            name,
+		KeyID:           strings.TrimSpace(cred.KeyID),
+		IssuerID:        strings.TrimSpace(cred.IssuerID),
+		KeyType:         normalizedStoredKeyType(cred.KeyType),
+		PrivateKeyPath:  keyPath,
+		PublicKeySHA256: fingerprint,
+	}
+	if index >= 0 {
+		entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
+		if cfg.KeychainMetadata[index] == entry {
+			return
+		}
+	}
+	if !keyFileHolds(keyPath, fingerprint) {
+		if index < 0 || cfg.KeychainMetadata[index].PrivateKeyPath == "" && cfg.KeychainMetadata[index].PublicKeySHA256 == "" {
+			return
+		}
+		cfg.KeychainMetadata[index].PrivateKeyPath = ""
+		cfg.KeychainMetadata[index].PublicKeySHA256 = ""
+	} else if index < 0 {
+		cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
+	} else {
+		cfg.KeychainMetadata[index] = entry
+	}
+	_ = config.SaveAt(path, cfg)
+}
+
+// keyFileHolds reports whether the key file at keyPath holds the private key
+// whose public key has the given SHA-256.
+func keyFileHolds(keyPath, fingerprint string) bool {
+	if keyPath == "" {
+		return false
+	}
+	privateKeyPEM, err := loadPrivateKeyPEMForStorage(keyPath)
+	if err != nil {
+		return false
+	}
+	got, err := publicKeySHA256(privateKeyPEM)
+	return err == nil && got == fingerprint
+}
+
+// credentialsFromRecordedKeyFile returns the named keychain credential from
+// the key file its metadata records, if that file still holds the same key.
+func credentialsFromRecordedKeyFile(name string) (*config.Config, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, false
+	}
+	entry, ok := loadStoredKeychainMetadata()[name]
+	if !ok || entry.PrivateKeyPath == "" || entry.PublicKeySHA256 == "" || entry.KeyID == "" || entry.IssuerID == "" {
+		return nil, false
+	}
+	privateKeyPEM, err := loadPrivateKeyPEMForStorage(entry.PrivateKeyPath)
+	if err != nil {
+		return nil, false
+	}
+	if fingerprint, err := publicKeySHA256(privateKeyPEM); err != nil || fingerprint != entry.PublicKeySHA256 {
+		return nil, false
+	}
+	return &config.Config{
+		KeyID:          entry.KeyID,
+		IssuerID:       entry.IssuerID,
+		PrivateKeyPath: entry.PrivateKeyPath,
+		PrivateKeyPEM:  privateKeyPEM,
+		KeyType:        normalizedStoredKeyType(entry.KeyType),
+		DefaultKeyName: name,
+	}, true
 }
 
 func metadataRequiresSecretRead(err error) bool {
