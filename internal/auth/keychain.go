@@ -483,8 +483,12 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 			return configFromCredential(lookup.credential), "keychain", nil
 		}
 		if profile != "" {
-			if cfg, configErr := getCredentialsFromConfig(profile); configErr == nil {
+			cfg, configErr := getCredentialsFromConfig(profile)
+			if configErr == nil {
 				return cfg, "config", nil
+			}
+			if !errors.Is(configErr, config.ErrNotFound) {
+				return nil, "", configErr
 			}
 			return nil, "", fmt.Errorf("%w for profile %q", ErrProfileNotFound, profile)
 		}
