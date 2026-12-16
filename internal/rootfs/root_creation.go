@@ -56,6 +56,43 @@ func resolveRootSelection(absolute string) (string, string, []string, error) {
 	}
 }
 
+// suffixMissing reports whether a component of the pending suffix is absent,
+// walking from the selected base without following symlinks. A symlink,
+// non-directory, or identity change on the way reports false.
+func (creation *rootCreation) suffixMissing() bool {
+	creation.mu.Lock()
+	defer creation.mu.Unlock()
+	current, err := openAbsoluteRootNoFollow(creation.physicalBase)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = current.Close() }()
+	baseInfo, err := current.Stat(".")
+	if err != nil || !creation.baseIdentity.matches(baseInfo) {
+		return false
+	}
+	for _, component := range creation.suffix {
+		before, err := current.Lstat(component)
+		if errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		if err != nil || !before.IsDir() {
+			return false
+		}
+		next, err := current.OpenRoot(component)
+		if err != nil {
+			return false
+		}
+		_ = current.Close()
+		current = next
+		after, err := current.Stat(".")
+		if err != nil || !os.SameFile(before, after) {
+			return false
+		}
+	}
+	return false
+}
+
 func validateMissingRootComponent(component string) error {
 	if component == "" || component == "." || component == ".." ||
 		filepath.Clean(component) != component || filepath.IsAbs(component) ||

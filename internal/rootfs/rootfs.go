@@ -292,7 +292,7 @@ func (r Root) OpenRoot() (*os.Root, error) {
 	}
 	if !r.selectedIdentity.isPinned() {
 		if r.pendingCreation != nil {
-			if _, err := os.Lstat(r.openPath); errors.Is(err, os.ErrNotExist) {
+			if r.pendingCreation.suffixMissing() {
 				return nil, &os.PathError{Op: "open", Path: r.path, Err: os.ErrNotExist}
 			}
 		}

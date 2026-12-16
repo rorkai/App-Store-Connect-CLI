@@ -307,10 +307,12 @@ func TestReadFileBelowRootMissingAtSelection(t *testing.T) {
 	requireSymlinks(t)
 	for _, test := range []struct {
 		name        string
+		nested      bool
 		afterNew    func(t *testing.T, rootPath string)
 		wantMissing bool
 	}{
 		{name: "still missing", wantMissing: true},
+		{name: "still missing below a missing parent", nested: true, wantMissing: true},
 		{name: "created by another process", afterNew: func(t *testing.T, rootPath string) {
 			if err := os.Mkdir(rootPath, 0o755); err != nil {
 				t.Fatal(err)
@@ -329,9 +331,17 @@ func TestReadFileBelowRootMissingAtSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{name: "missing parent replaced by a symlink", nested: true, afterNew: func(t *testing.T, rootPath string) {
+			if err := os.Symlink(t.TempDir(), filepath.Dir(rootPath)); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rootPath := filepath.Join(t.TempDir(), "missing")
+			if test.nested {
+				rootPath = filepath.Join(filepath.Dir(rootPath), "parent", "missing")
+			}
 			root := mustRoot(t, rootPath)
 			defer root.Close()
 			if test.afterNew != nil {
