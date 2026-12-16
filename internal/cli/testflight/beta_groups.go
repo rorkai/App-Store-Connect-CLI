@@ -994,7 +994,7 @@ Examples:
 // group, so a blind retry would make a duplicate. Only groups missing from
 // existingIDs, listed before the create, count as made by this command.
 func explainPartialBetaGroupCreate(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string, existingIDs map[string]bool, buildIDs, testerIDs []string, createErr error) error {
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	groups, err := listAllBetaGroupsByName(lookupCtx, client, appID, name)
@@ -1037,7 +1037,7 @@ func maybeCreatedBetaGroupError(createErr error, appID, name string) error {
 // listBetaGroupIDsByName returns nil when the lookup fails, so a failed create
 // claims nothing about which group it left behind.
 func listBetaGroupIDsByName(ctx context.Context, d *shared.Deps, client *asc.Client, appID, name string) map[string]bool {
-	lookupCtx, cancel := d.Timeout(ctx)
+	lookupCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	groups, err := listAllBetaGroupsByName(lookupCtx, client, appID, name)

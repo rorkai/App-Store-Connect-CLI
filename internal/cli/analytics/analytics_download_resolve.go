@@ -166,7 +166,7 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 }
 
 func resolveAnalyticsDownloadRequest(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, create bool, result *asc.AnalyticsReportResolvedDownloadResult) (bool, error) {
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 	requests, err := listAnalyticsReportRequestsForReuse(requestCtx, client, appID)
 	if err != nil {

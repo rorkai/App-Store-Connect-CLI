@@ -1197,7 +1197,7 @@ func runMetricsQueue(ctx context.Context, d *shared.Deps, name string, fs *flag.
 		return fmt.Errorf("game-center matchmaking metrics %s: %w", name, err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	opts := []asc.GCMatchmakingMetricsOption{
@@ -1279,7 +1279,7 @@ func runMetricsRule(ctx context.Context, d *shared.Deps, name string, fs *flag.F
 		return fmt.Errorf("game-center matchmaking metrics %s: %w", name, err)
 	}
 
-	requestCtx, cancel := d.Timeout(ctx)
+	requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 	defer cancel()
 
 	opts := []asc.GCMatchmakingMetricsOption{
