@@ -491,6 +491,7 @@ func syncPushCommand(d *shared.Deps) *ffcli.Command {
 					Progress:                 progress,
 
 					MinimumCertificateValidity: minimumCertificateValidity,
+					Stderr:                     d.IO.ErrOut,
 					BeforeCertificateCreate: func(plan profileCreatePlan) error {
 						if err := certificateOutputs.Prepare([]string{certificateRequest.KeyPath, certificateRequest.CSRPath, certificateRequest.P12Path}, false); err != nil {
 							return err

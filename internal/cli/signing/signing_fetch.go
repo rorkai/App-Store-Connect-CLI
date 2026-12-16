@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -401,6 +402,7 @@ Examples:
 						return preflightOutput(plan.ProfileName, "", plan.Certificates)
 					},
 					MinimumCertificateValidity: minimumCertificateValidity,
+					Stderr:                     d.IO.ErrOut,
 				},
 			)
 			createdFlag = createdIdentity.CertificateID != "" && createdIdentity.P12Path != ""
@@ -997,6 +999,9 @@ type signingAssetsOptions struct {
 	// MinimumCertificateValidity treats certificates that expire within this
 	// duration of Now as expired.
 	MinimumCertificateValidity time.Duration
+	// Stderr receives warnings, such as a created certificate that expires
+	// within MinimumCertificateValidity.
+	Stderr io.Writer
 }
 
 // profileCreatePlan describes the profile that is about to be created so callers
@@ -1059,7 +1064,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	var certificateMatchErr error
 	for _, profileResource := range profiles {
 		profile := &asc.ProfileResponse{Data: profileResource}
-		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff)
+		certificates, err := findProfileCertificates(ctx, client, profile.Data.ID, certificateType, certificateCutoff, options.MinimumCertificateValidity > 0)
 		if err == nil {
 			certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
 			if len(certificates.Data) == 0 {
@@ -1170,7 +1175,13 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 	if options.CertificateFilter != nil && fetchedCertificateCount > 0 && len(certificates.Data) == 0 {
 		return nil, nil, false, errors.New("no App Store Connect certificate matches the local signing identity or requested --identity-sha256")
 	}
-	certificates.Data = certificatesForProfileCreation(certificates.Data, options.ProfileType, certificateCutoff())
+	eligible := certificatesForProfileCreation(certificates.Data, options.ProfileType, certificateCutoff())
+	if fallback := options.CertificateFallback; len(eligible) == 0 && fallback != nil && fallback.ID != "" {
+		// A certificate this run created is reused even inside the window,
+		// so a later target does not issue another.
+		eligible = certificatesForProfileCreation(filterSigningCertificates([]asc.Resource[asc.CertificateAttributes]{*fallback}, options.CertificateFilter), options.ProfileType, options.Now())
+	}
+	certificates.Data = eligible
 	if len(certificates.Data) == 0 {
 		if !options.CreateMissingCertificate {
 			if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 {
@@ -1196,7 +1207,7 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		}
 		request := options.CertificateCreate
 		request.CertificateType = primaryType
-		created, identity, createErr := createMissingSigningCertificate(ctx, client, request, options.Now)
+		created, identity, createErr := createMissingSigningCertificate(ctx, client, request)
 		if options.Progress != nil && created.ID != "" {
 			options.Progress.Certificates = []asc.Resource[asc.CertificateAttributes]{created}
 		}
@@ -1217,8 +1228,10 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 				return nil, nil, false, err
 			}
 		}
-		if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 && len(certificatesForProfileCreation([]asc.Resource[asc.CertificateAttributes]{created}, options.ProfileType, certificateCutoff())) == 0 {
-			return nil, nil, false, fmt.Errorf("created certificate %s expires %s, within --minimum-validity-days %d; no profile was created", created.ID, created.Attributes.ExpirationDate, days)
+		// App Store Connect issues no longer-lived certificate, so a new one
+		// inside the window is still used rather than left without a profile.
+		if days := int(options.MinimumCertificateValidity / (24 * time.Hour)); days > 0 && options.Stderr != nil && len(certificatesForProfileCreation([]asc.Resource[asc.CertificateAttributes]{created}, options.ProfileType, certificateCutoff())) == 0 {
+			fmt.Fprintf(options.Stderr, "Warning: created certificate %s expires %s, within --minimum-validity-days %d; using it because App Store Connect issues no longer-lived certificate\n", created.ID, created.Attributes.ExpirationDate, days)
 		}
 		certificates.Data = []asc.Resource[asc.CertificateAttributes]{created}
 	}
@@ -1573,7 +1586,7 @@ func findActiveProfiles(ctx context.Context, client *asc.Client, bundleIDResourc
 	}
 }
 
-func findProfileCertificates(ctx context.Context, client *asc.Client, profileID, certificateType string, clock func() time.Time) (*asc.CertificatesResponse, error) {
+func findProfileCertificates(ctx context.Context, client *asc.Client, profileID, certificateType string, clock func() time.Time, requireExpiry bool) (*asc.CertificatesResponse, error) {
 	var (
 		all   []asc.Resource[asc.CertificateAttributes]
 		links asc.Links
@@ -1626,7 +1639,7 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 		return nil, fmt.Errorf("profile %s has no associated certificates: %w", profileID, errNoMatchingProfileCertificates)
 	}
 
-	usable := usableProfileCertificates(all, clock())
+	usable := usableProfileCertificates(all, clock(), requireExpiry)
 	if len(usable) == 0 {
 		return nil, fmt.Errorf("profile %s has no active, unexpired associated certificates: %w", profileID, errNoMatchingProfileCertificates)
 	}
@@ -1638,20 +1651,38 @@ func findProfileCertificates(ctx context.Context, client *asc.Client, profileID,
 // signing fetch never writes and signing sync push never publishes a dead
 // certificate. Unlike the creation path this keeps certificates whose metadata
 // does not prove they are unusable, because a resolved profile must stay
-// usable when the API omits those attributes.
-func usableProfileCertificates(certificates []asc.Resource[asc.CertificateAttributes], now time.Time) []asc.Resource[asc.CertificateAttributes] {
+// usable when the API omits those attributes. requireExpiry drops certificates
+// whose expiry is unknown, for a minimum validity window that must be proven.
+func usableProfileCertificates(certificates []asc.Resource[asc.CertificateAttributes], now time.Time, requireExpiry bool) []asc.Resource[asc.CertificateAttributes] {
 	usable := make([]asc.Resource[asc.CertificateAttributes], 0, len(certificates))
 	for _, certificate := range certificates {
 		if activated := certificate.Attributes.Activated; activated != nil && !*activated {
 			continue
 		}
-		expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(certificate.Attributes.ExpirationDate))
-		if err == nil && !expiresAt.After(now) {
+		expiresAt, known := signingCertificateExpiry(certificate.Attributes)
+		if (known && !expiresAt.After(now)) || (!known && requireExpiry) {
 			continue
 		}
 		usable = append(usable, certificate)
 	}
 	return usable
+}
+
+// signingCertificateExpiry reads expirationDate, or the X.509 NotAfter of
+// certificateContent when App Store Connect omits it.
+func signingCertificateExpiry(attributes asc.CertificateAttributes) (time.Time, bool) {
+	if expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(attributes.ExpirationDate)); err == nil {
+		return expiresAt, true
+	}
+	der, err := decodeBase64Content("certificate", attributes.CertificateContent)
+	if err != nil {
+		return time.Time{}, false
+	}
+	certificate, err := x509.ParseCertificate(der)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return certificate.NotAfter, true
 }
 
 func createProfile(ctx context.Context, client *asc.Client, bundleIDResourceID, profileName, profileType string, certIDs, deviceIDs []string) (*asc.ProfileResponse, error) {

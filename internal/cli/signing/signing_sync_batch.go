@@ -272,6 +272,7 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				Progress:                 progress,
 
 				MinimumCertificateValidity: options.MinimumCertificateValidity,
+				Stderr:                     d.IO.ErrOut,
 				AfterCertificateCreate: func(created createdSigningIdentity) error {
 					if identity != nil {
 						return fmt.Errorf("--create-missing-certificate cannot replace an existing signing identity")
