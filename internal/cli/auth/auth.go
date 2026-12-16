@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -484,6 +485,28 @@ func printPrivateKeyPermissionRemediation(d *shared.Deps, cause error, keyPath s
 	}
 }
 
+// printPrivateKeyNotFoundHint names the absolute path a relative key path was
+// looked up at, and offers the same file name in ~/Downloads, where a browser
+// saves the key downloaded from App Store Connect, when it exists there.
+func printPrivateKeyNotFoundHint(d *shared.Deps, cause error, keyPath string) {
+	if kind, _ := authsvc.PrivateKeyErrorKindOf(cause); kind != authsvc.PrivateKeyNotFound {
+		return
+	}
+	if !filepath.IsAbs(keyPath) && !strings.HasPrefix(keyPath, "~") {
+		if abs, err := d.Abs(keyPath); err == nil {
+			fmt.Fprintf(d.IO.ErrOut, "Looked for %s\n", shared.SanitizeTerminal(abs))
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	downloaded := filepath.Join(home, "Downloads", filepath.Base(keyPath))
+	if info, err := os.Stat(downloaded); err == nil && info.Mode().IsRegular() {
+		fmt.Fprintf(d.IO.ErrOut, "Hint: the key is in Downloads; re-run with --private-key %s\n", shared.SanitizeTerminal(downloaded))
+	}
+}
+
 // privateKeyPermissionJSONHint offers --fix-permissions in the JSON error for
 // an over-permissive key file the caller can change, matching the text
 // remediation, without naming the file's path.
@@ -767,6 +790,7 @@ so commands continue to work even if the original .p8 file is removed.`,
 					}
 					rendered := shared.WithPrivateKeyDiagnostic(d.InvalidInputErrorf("auth login: invalid private key: %s", message), err)
 					printPrivateKeyPermissionRemediation(d, err, *keyPath)
+					printPrivateKeyNotFoundHint(d, err, *keyPath)
 					return shared.WithJSONRecoveryHint(rendered, privateKeyPermissionJSONHint(err, *keyPath, "--private-key"))
 				}
 			}
