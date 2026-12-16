@@ -706,6 +706,10 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required with --submit")
 				return shared.MissingRequiredUsageError("--confirm")
 			}
+			if *confirm && !*submit {
+				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm requires --submit")
+				return flag.ErrHelp
+			}
 
 			appSelector := d.ResolveAppSelector(*appID)
 			if appSelector.Value == "" {

@@ -2725,6 +2725,11 @@ func TestPublishValidationErrors(t *testing.T) {
 			wantErr: "Error: --confirm is required with --submit",
 		},
 		{
+			name:    "publish appstore confirm requires submit",
+			args:    []string{"publish", "appstore", "--app", "APP_123", "--ipa", "app.ipa", "--version", "1.0.0", "--dry-run", "--confirm"},
+			wantErr: "Error: --confirm requires --submit",
+		},
+		{
 			name:    "publish testflight invalid poll interval",
 			args:    []string{"publish", "testflight", "--app", "APP_123", "--ipa", "app.ipa", "--group", "GROUP_ID", "--poll-interval", "0s"},
 			wantErr: "--poll-interval must be greater than 0",
