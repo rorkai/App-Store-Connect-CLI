@@ -348,6 +348,7 @@ Examples:
 				}
 			}
 
+			uploadStarted := d.Now()
 			uploadResp, fileResp, err := shared.PrepareBuildUpload(requestCtx, client, resolvedAppID, fileInfo, versionValue, buildNumberValue, platformValue, fileUTI)
 			if err != nil {
 				if errors.Is(err, asc.ErrConflict) {
@@ -429,10 +430,19 @@ Examples:
 				if *wait || testNotesValue != "" {
 					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 					defer waitCancel()
-					resumeSelector := fmt.Sprintf("--app %q --version %q --build-number %q --platform %s", resolvedAppID, versionValue, buildNumberValue, platformValue)
+					if createdDate := uploadResp.Data.Attributes.CreatedDate; createdDate != nil {
+						if created, err := time.Parse(time.RFC3339Nano, *createdDate); err == nil {
+							uploadStarted = created
+						}
+					}
+					resumeSelector := []string{"--app", resolvedAppID, "--version", versionValue, "--build-number", buildNumberValue, "--platform", string(platformValue), "--since", uploadStarted.UTC().Format(time.RFC3339)}
 					waitError := func(err error) error {
-						if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-							err = fmt.Errorf("upload %s is committed, but build %s (%s) was not ready within %s; keep waiting with: asc builds wait %s --timeout 30m: %w", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue, resumeSelector, err)
+						if errors.Is(err, context.DeadlineExceeded) && errors.Is(waitCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+							notReady := fmt.Sprintf("upload %s is committed, but build %s (%s) was not ready within %s", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue)
+							if resume, ok := buildsWaitCommand(append(resumeSelector, "--fail-on-invalid", "--timeout", "30m")); ok {
+								notReady += "; keep waiting with: " + resume
+							}
+							err = fmt.Errorf("%s: %w", notReady, err)
 						}
 						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
 					}
@@ -445,7 +455,7 @@ Examples:
 						return asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue))
 					}
 					result.BuildID = buildResp.Data.ID
-					resumeSelector = fmt.Sprintf("--build-id %q", buildResp.Data.ID)
+					resumeSelector = []string{"--build-id", buildResp.Data.ID}
 
 					if testNotesValue != "" {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; setting What to Test notes...\n", buildResp.Data.ID)
@@ -1144,4 +1154,21 @@ Examples:
 
 func invalidIPAFormat(err error) error {
 	return shared.WithDiagnostic(shared.NewValidationError(err), shared.DiagnosticFileInvalidFormat, "--ipa")
+}
+
+func buildsWaitCommand(args []string) (string, bool) {
+	parts, ok := shared.RootFlagsForNextCommand()
+	if !ok {
+		return "", false
+	}
+	parts = append([]string{"asc"}, parts...)
+	parts = append(parts, "builds", "wait")
+	for _, arg := range args {
+		quoted, quotable := shared.ShellQuote(arg)
+		if !quotable {
+			return "", false
+		}
+		parts = append(parts, quoted)
+	}
+	return strings.Join(parts, " "), true
 }
