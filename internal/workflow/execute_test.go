@@ -114,6 +114,29 @@ func TestRun_StepEnvMissingOutputFails(t *testing.T) {
 	}
 }
 
+func TestRun_SkippedStepDoesNotResolveStepEnv(t *testing.T) {
+	def := &Definition{
+		Workflows: map[string]Workflow{
+			"main": {
+				Steps: []Step{
+					{Name: "upload", If: "DEPLOY", Run: `printf '{"id":"b1"}'`, Outputs: map[string]string{"BUILD_ID": "$.id"}},
+					{Name: "wait", If: "DEPLOY", Env: map[string]string{"BUILD_ID": "${steps.upload.BUILD_ID}"}, Run: `printf '%s' "$BUILD_ID"`},
+				},
+			},
+		},
+	}
+
+	result, err := Run(context.Background(), def, runOpts("main"))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, step := range result.Steps {
+		if step.Status != "skipped" {
+			t.Fatalf("step %q status = %q, want skipped", step.Name, step.Status)
+		}
+	}
+}
+
 func TestRun_DryRun(t *testing.T) {
 	def := newTestDefinition()
 	opts := runOpts("main")
@@ -1635,7 +1658,7 @@ func TestRun_DryRunSubWorkflow(t *testing.T) {
 	}
 }
 
-func TestRun_DryRun_AllowsInterpolatedWithValues(t *testing.T) {
+func TestRun_DryRun_AllowsInterpolatedStepValues(t *testing.T) {
 	def := &Definition{
 		Workflows: map[string]Workflow{
 			"main": {
@@ -1649,6 +1672,7 @@ func TestRun_DryRun_AllowsInterpolatedWithValues(t *testing.T) {
 					},
 					{
 						Workflow: "distribute",
+						Env:      map[string]string{"UPLOADED_BUILD_ID": "${steps.upload.BUILD_ID}"},
 						With: map[string]string{
 							"BUILD_ID": "${steps.upload.BUILD_ID}",
 						},

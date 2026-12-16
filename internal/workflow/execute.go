@@ -402,6 +402,15 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 		if workflowName != r.opts.WorkflowName {
 			sr.ParentWorkflow = workflowName
 		}
+		stepEnv := env
+		if len(step.Env) > 0 {
+			stepEnv = mergeEnv(env, step.Env)
+		}
+		runEnv := stepEnv
+		if len(r.opts.FileEnv) > 0 {
+			runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
+		}
+
 		// A recorded tolerated failure is replayed before the step's condition
 		// is evaluated again: the condition may read differently on resume, and
 		// the steps after this one must stay unrun either way.
@@ -420,32 +429,6 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 			}
 		}
 
-		stepEnv := env
-		if len(step.Env) > 0 {
-			resolvedStepEnv := step.Env
-			if !r.opts.DryRun {
-				var err error
-				resolvedStepEnv, err = interpolateMapValues(step.Env, r.outputs)
-				if err != nil {
-					wrapped := fmt.Errorf("workflow: %s step %d: %w", workflowName, idx, err)
-					sr.Status = "error"
-					sr.Error = err.Error()
-					sr.DurationMS = time.Since(stepStart).Milliseconds()
-					r.recordStep(stepKey, sr)
-					r.failStep(step.Name, stepKey)
-					if err := r.continueOnError(ctx, step, stepKey, wrapped); err != nil {
-						return err
-					}
-					continue
-				}
-			}
-			stepEnv = mergeEnv(env, resolvedStepEnv)
-		}
-		runEnv := stepEnv
-		if len(r.opts.FileEnv) > 0 {
-			runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
-		}
-
 		if strings.TrimSpace(step.If) != "" {
 			pass, err := evalStepIf(step.If, runEnv)
 			if err != nil {
@@ -456,6 +439,27 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 				sr.DurationMS = time.Since(stepStart).Milliseconds()
 				r.recordStep(stepKey, sr)
 				continue
+			}
+		}
+
+		if len(step.Env) > 0 && !r.opts.DryRun {
+			resolvedEnv, err := interpolateMapValues(step.Env, r.outputs)
+			if err != nil {
+				wrapped := fmt.Errorf("workflow: %s step %d: %w", workflowName, idx, err)
+				sr.Status = "error"
+				sr.Error = err.Error()
+				sr.DurationMS = time.Since(stepStart).Milliseconds()
+				r.recordStep(stepKey, sr)
+				r.failStep(step.Name, stepKey)
+				if err := r.continueOnError(ctx, step, stepKey, wrapped); err != nil {
+					return err
+				}
+				continue
+			}
+			stepEnv = mergeEnv(env, resolvedEnv)
+			runEnv = stepEnv
+			if len(r.opts.FileEnv) > 0 {
+				runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
 			}
 		}
 
