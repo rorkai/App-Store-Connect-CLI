@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -67,9 +68,9 @@ func TestUploadAppClipHeaderImage(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	uploadCalled := false
+	var transfers atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		uploadCalled = true
+		transfers.Add(1)
 		if r.Method != http.MethodPut {
 			t.Fatalf("expected PUT upload, got %s", r.Method)
 		}
@@ -87,6 +88,7 @@ func TestUploadAppClipHeaderImage(t *testing.T) {
 
 	for _, commitStatus := range []int{http.StatusOK, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(commitStatus), func(t *testing.T) {
+			transfers.Store(0)
 			commits := 0
 			client := newUploadTestClient(t, func(req *http.Request) (*http.Response, error) {
 				switch req.Method + " " + req.URL.Path {
@@ -113,8 +115,8 @@ func TestUploadAppClipHeaderImage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("UploadAppClipHeaderImage() error: %v", err)
 			}
-			if !uploadCalled || commits != 1 {
-				t.Fatalf("upload called = %t, commits = %d, want one upload and one commit", uploadCalled, commits)
+			if got := transfers.Load(); got != 1 || commits != 1 {
+				t.Fatalf("transfers = %d, commits = %d, want one transfer and one commit", got, commits)
 			}
 			wantState := "COMPLETE"
 			if commitStatus != http.StatusOK {
