@@ -48,6 +48,24 @@ func TestProductPagesUsageErrors(t *testing.T) {
 			deps:    true,
 		},
 		{
+			name:    "ExperimentsListV2RejectsVersionID",
+			args:    []string{"product-pages", "experiments", "list", "--v2", "--app", "app-1", "--version-id", "ver-1"},
+			wantErr: "--version-id cannot be used with --v2",
+			deps:    true,
+		},
+		{
+			name:    "ExperimentsCreateV2RejectsVersionID",
+			args:    []string{"product-pages", "experiments", "create", "--v2", "--app", "app-1", "--platform", "IOS", "--version-id", "ver-1", "--name", "Icon Test", "--traffic-proportion", "50"},
+			wantErr: "--version-id cannot be used with --v2",
+			deps:    true,
+		},
+		{
+			name:    "ExperimentsCreatePlatformRequiresV2",
+			args:    []string{"product-pages", "experiments", "create", "--version-id", "ver-1", "--platform", "IOS", "--name", "Icon Test", "--traffic-proportion", "50"},
+			wantErr: "--platform requires --v2",
+			deps:    true,
+		},
+		{
 			name:    "CustomPagesLocalizationsSearchKeywordsListRequiresLocalizationID",
 			args:    []string{"product-pages", "custom-pages", "localizations", "search-keywords", "list"},
 			wantErr: "--localization-id is required",
