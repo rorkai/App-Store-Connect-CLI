@@ -117,11 +117,14 @@ func TestScreenshotsUploadAppScopedModeRejectsInvalidPlatformBeforeAuth(t *testi
 
 func TestRunScreenshotsUploadVersionIDUsesResolvedPlatformWithoutExplicitPlatform(t *testing.T) {
 	for _, selector := range []string{"--version-id", "--version"} {
-		t.Run(selector, func(t *testing.T) { testScreenshotsUploadVersionIDPlatform(t, selector) })
+		t.Run(selector, func(t *testing.T) {
+			testScreenshotsUploadVersionIDPlatform(t, selector, []string{"--app", "123456789"})
+		})
+		t.Run(selector+" without --app", func(t *testing.T) { testScreenshotsUploadVersionIDPlatform(t, selector, nil) })
 	}
 }
 
-func testScreenshotsUploadVersionIDPlatform(t *testing.T, selector string) {
+func testScreenshotsUploadVersionIDPlatform(t *testing.T, selector string, appArgs []string) {
 	t.Helper()
 	setupAuth(t)
 	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
@@ -145,6 +148,7 @@ func testScreenshotsUploadVersionIDPlatform(t *testing.T, selector string) {
 		asctest.JSON(http.StatusOK, `{"data":[],"links":{}}`))
 
 	var payload struct {
+		AppID       string `json:"appId"`
 		VersionID   string `json:"versionId"`
 		Version     string `json:"version"`
 		Platform    string `json:"platform"`
@@ -153,15 +157,14 @@ func testScreenshotsUploadVersionIDPlatform(t *testing.T, selector string) {
 	}
 
 	stdout, stderr := captureOutput(t, func() {
-		code := cmd.Run([]string{
-			"screenshots", "upload",
-			"--app", "123456789",
+		args := append([]string{"screenshots", "upload"}, appArgs...)
+		code := cmd.Run(append(args,
 			selector, "version-mac",
 			"--path", workDir,
 			"--device-type", "DESKTOP",
 			"--dry-run",
 			"--output", "json",
-		}, "1.2.3")
+		), "1.2.3")
 		if code != cmd.ExitSuccess {
 			t.Fatalf("expected exit code %d, got %d", cmd.ExitSuccess, code)
 		}
@@ -172,6 +175,9 @@ func testScreenshotsUploadVersionIDPlatform(t *testing.T, selector string) {
 	}
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("failed to parse stdout JSON: %v\nstdout=%s", err, stdout)
+	}
+	if payload.AppID != "123456789" {
+		t.Fatalf("expected appId 123456789, got %q", payload.AppID)
 	}
 	if payload.VersionID != "version-mac" {
 		t.Fatalf("expected versionId version-mac, got %q", payload.VersionID)
