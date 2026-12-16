@@ -33,7 +33,7 @@ const (
 	missingAuthHint    = "Run `asc auth status` to see configured credentials. To add an API key, create one at " + auth.APIKeysURL +
 		" and run `" + auth.LoginCommandExample + "` (or set ASC_KEY_ID/ASC_ISSUER_ID/ASC_PRIVATE_KEY_PATH)."
 	keychainEnvCredentialsHint = "With no profile selected, ASC_KEY_ID, ASC_ISSUER_ID (or ASC_KEY_TYPE=individual for an individual key) and ASC_PRIVATE_KEY_PATH supply the key without the keychain."
-	keychainApprovalHint       = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. A build installed with `brew install asc` is signed again on every upgrade, so macOS asks again after each update; the signed release from `brew install rorkai/tap/asc` keeps the approval. " + keychainEnvCredentialsHint
+	keychainApprovalHint       = "A stored API key needs keychain approval, which a run without a terminal cannot ask for. Run `asc auth status --validate` once in Terminal and choose Always Allow. " + keychainEnvCredentialsHint
 	keychainReadFailedHint     = "This process cannot read the system keychain. Set ASC_BYPASS_KEYCHAIN=1 to use credentials from the config file instead. " + keychainEnvCredentialsHint
 	unauthorizedHint           = "App Store Connect rejected the API key: it may have been revoked, its key ID or issuer ID may not match the private key, or this computer's clock may be wrong. " +
 		"Test stored keys with `asc auth status --validate`, and replace a revoked key with a new one from " + auth.APIKeysURL + " using `asc auth login`."
