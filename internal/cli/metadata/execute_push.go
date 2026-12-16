@@ -291,7 +291,7 @@ func ExecutePushWithWarnings(ctx context.Context, d *shared.Deps, opts PushExecu
 		APICalls:  apiCalls,
 	}
 
-	assetPlan, err := storeassets.PrepareImportWithVersionLocalizations(ctx, d, client, resolvedAppID, versionIDValue, clip, previews, remoteVersionItems)
+	assetPlan, err := storeassets.PrepareImport(ctx, d, client, resolvedAppID, versionIDValue, clip, previews, remoteVersionItems)
 	if err != nil {
 		return PushPlanResult{}, warnings, fmt.Errorf("%s: %w", errorPrefix, err)
 	}

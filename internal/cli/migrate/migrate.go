@@ -460,7 +460,7 @@ Examples:
 				}
 			}
 
-			assetPlan, err := storeassets.PrepareImportWithVersionLocalizations(ctx, d, client, resolvedAppID, resolvedVersionID, appClip, previews, existingLocs)
+			assetPlan, err := storeassets.PrepareImport(ctx, d, client, resolvedAppID, resolvedVersionID, appClip, previews, existingLocs)
 			if err != nil {
 				return fmt.Errorf("migrate import: %w", err)
 			}
