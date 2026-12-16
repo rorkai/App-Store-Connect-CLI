@@ -83,26 +83,33 @@ func storedKeychainMetadataMatches(entry config.KeychainMetadata, modifiedAt tim
 }
 
 func loadStoredKeychainMetadata() map[string]config.KeychainMetadata {
-	path, err := config.Path()
-	if err != nil {
-		return map[string]config.KeychainMetadata{}
+	stored := map[string]config.KeychainMetadata{}
+	// persistKeychainMetadata writes DefaultWritePath, so its entries are read
+	// last and replace stale ones left in the active config.
+	paths := make([]string, 0, 2)
+	if activePath, err := config.Path(); err == nil && strings.TrimSpace(activePath) != "" {
+		paths = append(paths, activePath)
 	}
-	cfg, err := config.LoadAt(path)
-	if err != nil {
-		return map[string]config.KeychainMetadata{}
+	if defaultPath, err := config.DefaultWritePath(); err == nil && strings.TrimSpace(defaultPath) != "" && (len(paths) == 0 || defaultPath != paths[0]) {
+		paths = append(paths, defaultPath)
 	}
-	stored := make(map[string]config.KeychainMetadata, len(cfg.KeychainMetadata))
-	for _, entry := range cfg.KeychainMetadata {
-		name := strings.TrimSpace(entry.Name)
-		if name == "" {
+	for _, path := range paths {
+		cfg, err := config.LoadAt(path)
+		if err != nil {
 			continue
 		}
-		entry.Name = name
-		entry.KeyID = strings.TrimSpace(entry.KeyID)
-		entry.IssuerID = strings.TrimSpace(entry.IssuerID)
-		entry.KeyType = normalizedStoredKeyType(entry.KeyType)
-		entry.ModifiedAt = strings.TrimSpace(entry.ModifiedAt)
-		stored[name] = entry
+		for _, entry := range cfg.KeychainMetadata {
+			name := strings.TrimSpace(entry.Name)
+			if name == "" {
+				continue
+			}
+			entry.Name = name
+			entry.KeyID = strings.TrimSpace(entry.KeyID)
+			entry.IssuerID = strings.TrimSpace(entry.IssuerID)
+			entry.KeyType = normalizedStoredKeyType(entry.KeyType)
+			entry.ModifiedAt = strings.TrimSpace(entry.ModifiedAt)
+			stored[name] = entry
+		}
 	}
 	return stored
 }
@@ -112,7 +119,7 @@ func persistKeychainMetadata(cred Credential) {
 	if name == "" {
 		return
 	}
-	path, err := config.Path()
+	path, err := config.DefaultWritePath()
 	if err != nil {
 		return
 	}

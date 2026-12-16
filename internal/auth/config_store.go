@@ -146,6 +146,16 @@ func removeCredentialFromConfig(cfg *config.Config, name string) bool {
 	return removed
 }
 
+// ConfigStorePath returns the config file credential storage writes when the
+// keychain is unavailable.
+func ConfigStorePath() (string, error) {
+	_, path, err := loadDefaultNameConfig()
+	if err != nil && !errors.Is(err, config.ErrNotFound) {
+		return "", err
+	}
+	return path, nil
+}
+
 func storeInConfig(name string, payload credentialPayload) error {
 	_, path, err := loadDefaultNameConfig()
 	if err != nil && !errors.Is(err, config.ErrNotFound) {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
 )
@@ -130,4 +131,72 @@ func TestStoreCredentialsKeychainIgnoresConfigPathOverride(t *testing.T) {
 		t.Fatalf("expected no config credentials at %s, got %+v", overridePath, cfg.Keys)
 	}
 	assertConfigMissing(t, globalPath)
+}
+
+func TestMigrateKeychainToConfigWithoutOverrideKeepsGlobalConfig(t *testing.T) {
+	globalPath, workDir := isolateConfigStoreHome(t)
+	withArrayKeyring(t)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	localPath := filepath.Join(workDir, ".asc", "config.json")
+	if err := config.SaveAt(localPath, &config.Config{AppID: "123"}); err != nil {
+		t.Fatalf("SaveAt(local) error: %v", err)
+	}
+
+	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	if err := StoreCredentialsWithKeyType("Global", "KEY123", "ISS456", keyPath, config.CredentialKeyTypeTeam); err != nil {
+		t.Fatalf("StoreCredentialsWithKeyType() error: %v", err)
+	}
+	if err := os.Remove(keyPath); err != nil {
+		t.Fatalf("Remove(keyPath) error: %v", err)
+	}
+
+	result, err := MigrateKeychainToConfig(MigrateKeychainToConfigOptions{})
+	if err != nil {
+		t.Fatalf("MigrateKeychainToConfig() error: %v", err)
+	}
+	if result.ConfigPath != globalPath {
+		t.Fatalf("MigrateKeychainToConfig() ConfigPath = %q, want %q", result.ConfigPath, globalPath)
+	}
+	assertConfigCredentialNames(t, globalPath, "Global")
+	assertConfigCredentialNames(t, localPath)
+	if _, err := os.Stat(filepath.Join(workDir, ".asc", "keys")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no repo-local keys directory, got stat error %v", err)
+	}
+}
+
+func TestPersistKeychainMetadataWithoutOverrideKeepsGlobalConfig(t *testing.T) {
+	globalPath, workDir := isolateConfigStoreHome(t)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	localPath := filepath.Join(workDir, ".asc", "config.json")
+	staleLocal := config.KeychainMetadata{Name: "Global", KeyID: "OLDKEY", IssuerID: "OLDISS", KeyType: config.CredentialKeyTypeTeam, ModifiedAt: "2025-01-01T00:00:00Z"}
+	if err := config.SaveAt(localPath, &config.Config{AppID: "123", KeychainMetadata: []config.KeychainMetadata{staleLocal}}); err != nil {
+		t.Fatalf("SaveAt(local) error: %v", err)
+	}
+
+	persistKeychainMetadata(Credential{
+		Name:               "Global",
+		KeyID:              "KEY123",
+		IssuerID:           "ISS456",
+		KeyType:            config.CredentialKeyTypeTeam,
+		MetadataModifiedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+	})
+
+	localCfg, err := config.LoadAt(localPath)
+	if err != nil {
+		t.Fatalf("LoadAt(local) error: %v", err)
+	}
+	if len(localCfg.KeychainMetadata) != 1 || localCfg.KeychainMetadata[0] != staleLocal {
+		t.Fatalf("expected repo-local keychain metadata unchanged, got %+v", localCfg.KeychainMetadata)
+	}
+	globalCfg, err := config.LoadAt(globalPath)
+	if err != nil {
+		t.Fatalf("LoadAt(global) error: %v", err)
+	}
+	if len(globalCfg.KeychainMetadata) != 1 || globalCfg.KeychainMetadata[0].Name != "Global" {
+		t.Fatalf("expected keychain metadata in global config, got %+v", globalCfg.KeychainMetadata)
+	}
+	if stored := loadStoredKeychainMetadata(); stored["Global"].KeyID != "KEY123" {
+		t.Fatalf("expected loadStoredKeychainMetadata() to prefer the global entry over the stale repo-local one, got %+v", stored)
+	}
 }
