@@ -693,40 +693,63 @@ func uploadMultipartPart(ctx context.Context, client *http.Client, host, encoded
 	query.Set("partNumber", fmt.Sprintf("%d", partNumber))
 	query.Set("uploadId", uploadID)
 	rawQuery := encodeS3Query(query)
-
-	req, err := newS3Request(ctx, "PUT", host, encodedPath, rawQuery, bytes.NewReader(partBytes))
-	if err != nil {
-		return "", fmt.Errorf("create multipart part request: %w", err)
-	}
-
 	payloadHash := sha256Hex(partBytes)
-	now := time.Now().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	req.ContentLength = int64(len(partBytes))
-	req.Header.Set("Host", host)
-	req.Header.Set("X-Amz-Date", amzDate)
-	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
-	if creds.SessionToken != "" {
-		req.Header.Set("X-Amz-Security-Token", creds.SessionToken)
-	}
-	signS3Request(req, creds, payloadHash, now)
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("upload part %d failed: %w", partNumber, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("upload part %d failed with status %d: %s", partNumber, resp.StatusCode, sanitizeErrorBody(respBody))
-	}
+	return WithRetry(ctx, func() (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 
-	etag := resp.Header.Get("ETag")
-	if strings.TrimSpace(etag) == "" {
-		return "", fmt.Errorf("upload part %d response missing ETag", partNumber)
-	}
+		req, err := newS3Request(ctx, "PUT", host, encodedPath, rawQuery, bytes.NewReader(partBytes))
+		if err != nil {
+			return "", fmt.Errorf("create multipart part request: %w", err)
+		}
 
-	return etag, nil
+		now := time.Now().UTC()
+		amzDate := now.Format("20060102T150405Z")
+		req.ContentLength = int64(len(partBytes))
+		req.Header.Set("Host", host)
+		req.Header.Set("X-Amz-Date", amzDate)
+		req.Header.Set("X-Amz-Content-Sha256", payloadHash)
+		if creds.SessionToken != "" {
+			req.Header.Set("X-Amz-Security-Token", creds.SessionToken)
+		}
+		signS3Request(req, creds, payloadHash, now)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return "", ctxErr
+			}
+			uploadErr := fmt.Errorf("upload part %d failed: %w", partNumber, err)
+			if isTransientTransportError(err) || isServerClosedIdleConnection(err) {
+				return "", &RetryableError{Err: uploadErr}
+			}
+			return "", uploadErr
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			respBody, _ := io.ReadAll(resp.Body)
+			statusErr := fmt.Errorf("upload part %d failed with status %d: %s", partNumber, resp.StatusCode, sanitizeErrorBody(respBody))
+			if isRetryableHTTPStatus(resp.StatusCode) {
+				return "", &RetryableError{
+					Err:        statusErr,
+					RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After")),
+				}
+			}
+			return "", statusErr
+		}
+
+		_, _ = io.Copy(io.Discard, resp.Body)
+
+		etag := resp.Header.Get("ETag")
+		if strings.TrimSpace(etag) == "" {
+			return "", fmt.Errorf("upload part %d response missing ETag", partNumber)
+		}
+
+		return etag, nil
+	}, ResolveRetryOptions())
 }
 
 func completeMultipartUploadWithClient(ctx context.Context, httpClient *http.Client, host, encodedPath string, creds S3Credentials, uploadID string, parts []s3CompletedPart) error {
