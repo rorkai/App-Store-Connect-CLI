@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
@@ -723,6 +724,10 @@ func TestFetchSearchOptimizationDataFailsWhenEveryIntelligenceSourceIsUnavailabl
 }
 
 func TestFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *testing.T) {
+	synctest.Test(t, testFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput)
+}
+
+func testFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *testing.T) {
 	const maxConcurrency = 4
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -775,7 +780,7 @@ func TestFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *
 		return false
 	}
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		current := inFlight.Add(1)
 		recordMax(&maxInFlight, current)
 		defer inFlight.Add(-1)
@@ -873,13 +878,17 @@ func TestFetchSearchOptimizationDataBoundedConcurrencyAndDeterministicOutput(t *
 			t.Errorf("unexpected path %s", r.URL.Path)
 			http.NotFound(w, r)
 		}
-	}))
-	defer server.Close()
+	})
 	defer cancel()
 
 	client, err := appleads.NewClient(
 		appleads.Credentials{AccessToken: "token", AdAccountID: "account-1"},
-		appleads.WithPlatformBaseURL(server.URL+"/v1/"),
+		appleads.WithHTTPClient(&http.Client{Transport: platformRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			return rec.Result(), nil
+		})}),
+		appleads.WithPlatformBaseURL("https://ads.example.test/v1/"),
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -9,12 +9,17 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 )
 
 func TestApplyMetadataKeywordChangesOverlapsLocaleWritesInOrder(t *testing.T) {
+	synctest.Test(t, testApplyMetadataKeywordChangesOverlapsLocaleWritesInOrder)
+}
+
+func testApplyMetadataKeywordChangesOverlapsLocaleWritesInOrder(t *testing.T) {
 	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
 	var mu sync.Mutex
 	inFlight, maxInFlight, arrivals := 0, 0, 0
@@ -85,6 +90,10 @@ func TestApplyMetadataKeywordChangesOverlapsLocaleWritesInOrder(t *testing.T) {
 }
 
 func TestExecuteMetadataKeywordsPushOverlapsWhenContinueOnError(t *testing.T) {
+	synctest.Test(t, testExecuteMetadataKeywordsPushOverlapsWhenContinueOnError)
+}
+
+func testExecuteMetadataKeywordsPushOverlapsWhenContinueOnError(t *testing.T) {
 	locales := []string{"de-DE", "en-US", "es-ES", "fr-FR", "it", "ja"}
 	var mu sync.Mutex
 	inFlight, maxInFlight, arrivals := 0, 0, 0
