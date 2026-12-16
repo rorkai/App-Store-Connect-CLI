@@ -437,7 +437,7 @@ Examples:
 				ProcessingState: buildResp.Data.Attributes.ProcessingState,
 			}
 			populateBuildVersion := func() {
-				if buildIDValue == "" || requestCtx.Err() != nil {
+				if buildIDValue == "" || result.BuildVersion != "" || requestCtx.Err() != nil {
 					return
 				}
 				// Enrich receipts after required work, bounded by a short timeout
