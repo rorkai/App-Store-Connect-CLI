@@ -402,27 +402,25 @@ func RemoveCredentialsWithOptions(name string, opts RemoveOptions) error {
 // keychain and the config files that opts selects. ASC_BYPASS_KEYCHAIN leaves
 // the keychain untouched.
 func RemoveAllCredentialsWithOptions(opts RemoveOptions) error {
-	// Always attempt to clear config credentials first, regardless of keychain state
-	// This ensures config is cleaned even if keychain has issues (e.g., locked, read-only)
 	configErr := clearConfigCredentials(opts.IncludeGlobalConfig)
 	if shouldBypassKeychain() {
 		return configErr
 	}
 
-	// Try to clear keychain as well, but don't fail if keychain has issues
 	keychainErr := removeAllFromKeychain()
 	if keychainErr == nil {
-		_ = removeAllFromLegacyKeychain()
-		return configErr // Return config error if any
+		legacyErr := removeAllFromLegacyKeychain()
+		if legacyErr != nil && !isKeyringUnavailable(legacyErr) {
+			return errors.Join(configErr, WrapKeychainAccessError(legacyErr, keychainApprovalCommand, bypassKeychainEnv))
+		}
+		return configErr
 	}
 
-	// If keychain failed but config succeeded, that's acceptable
-	if configErr == nil {
-		return nil
+	if isKeyringUnavailable(keychainErr) {
+		return configErr
 	}
 
-	// Both failed - return keychain error as primary
-	return keychainErr
+	return errors.Join(configErr, WrapKeychainAccessError(keychainErr, keychainApprovalCommand, bypassKeychainEnv))
 }
 
 // RetainedGlobalConfigCredentials reports whether the global config

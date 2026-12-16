@@ -1669,6 +1669,34 @@ func TestRemoveAllCredentials_ClearsStoredKeychainMetadata(t *testing.T) {
 	}
 }
 
+func TestRemoveAllCredentialsWithOptions_PropagatesKeychainAccessError(t *testing.T) {
+	t.Run("locked keychain returns error", func(t *testing.T) {
+		withSeparateKeyrings(t)
+		keyringOpener = func() (keyring.Keyring, error) {
+			return failingKeyring{err: errors.New("user interaction is not allowed (-25308)")}, nil
+		}
+
+		err := RemoveAllCredentialsWithOptions(RemoveOptions{})
+		if err == nil {
+			t.Fatal("expected error when keychain removal fails with interaction denied")
+		}
+	})
+
+	t.Run("unavailable keychain succeeds", func(t *testing.T) {
+		withSeparateKeyrings(t)
+		keyringOpener = func() (keyring.Keyring, error) {
+			return nil, keyring.ErrNoAvailImpl
+		}
+		legacyKeyringOpener = func() (keyring.Keyring, error) {
+			return nil, keyring.ErrNoAvailImpl
+		}
+
+		if err := RemoveAllCredentialsWithOptions(RemoveOptions{}); err != nil {
+			t.Fatalf("expected nil error when keychain backend is unavailable, got %v", err)
+		}
+	})
+}
+
 func TestStoreCredentialsFallbackToConfig(t *testing.T) {
 	tempDir := t.TempDir()
 	configPath := filepath.Join(tempDir, "config.json")
