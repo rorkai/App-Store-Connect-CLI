@@ -157,7 +157,7 @@ func TestRunAppInfoSetRejectsOverLimitKeywordsBeforeAuthResolution(t *testing.T)
 				}
 			})
 
-			if !strings.Contains(stderr, "keywords exceed 100 characters") {
+			if !strings.Contains(stderr, "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.") {
 				t.Fatalf("expected keyword character-limit error, got %q", stderr)
 			}
 		})

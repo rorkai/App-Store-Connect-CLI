@@ -912,7 +912,7 @@ func TestUploadVersionLocalizationsWithWarnings_RejectsOverLimitKeywordCharacter
 	if err == nil {
 		t.Fatal("expected upload validation error")
 	}
-	if !strings.Contains(err.Error(), "keywords exceed 100 characters") {
+	if !strings.Contains(err.Error(), "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.") {
 		t.Fatalf("expected keyword character-limit error, got %v", err)
 	}
 	if client.getCalls != 0 {

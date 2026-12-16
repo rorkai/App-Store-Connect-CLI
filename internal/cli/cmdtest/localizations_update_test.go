@@ -360,7 +360,7 @@ func TestKeywordWritersRejectOverLimitKeywordsBeforeAuthResolution(t *testing.T)
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if !strings.Contains(stderr, "keywords exceed 100 characters") {
+			if !strings.Contains(stderr, "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.") {
 				t.Fatalf("expected keyword character-limit error, got %q", stderr)
 			}
 		})
@@ -374,10 +374,10 @@ func TestLocalizationsUpdate_RejectsInvalidVersionFieldsBeforeClientCreation(t *
 		value   string
 		wantErr string
 	}{
-		{name: "description", flag: "--description", value: strings.Repeat("d", 4001), wantErr: "description exceeds 4000 characters"},
-		{name: "keywords", flag: "--keywords", value: strings.Repeat("k", 101), wantErr: "keywords exceed 100 characters"},
-		{name: "whats new", flag: "--whats-new", value: strings.Repeat("w", 4001), wantErr: "whatsNew exceeds 4000 characters"},
-		{name: "promotional text", flag: "--promotional-text", value: strings.Repeat("p", 171), wantErr: "promotionalText exceeds 170 characters"},
+		{name: "description", flag: "--description", value: strings.Repeat("d", 4001), wantErr: "description is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character."},
+		{name: "keywords", flag: "--keywords", value: strings.Repeat("k", 101), wantErr: "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character."},
+		{name: "whats new", flag: "--whats-new", value: strings.Repeat("w", 4001), wantErr: "whatsNew is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character."},
+		{name: "promotional text", flag: "--promotional-text", value: strings.Repeat("p", 171), wantErr: "promotionalText is 171 characters; App Store Connect allows at most 170. Remove at least 1 character."},
 		{name: "support URL", flag: "--support-url", value: "relative/support", wantErr: "supportUrl must be a valid URI"},
 		{name: "marketing URL", flag: "--marketing-url", value: "relative/marketing", wantErr: "marketingUrl must be a valid URI"},
 	}

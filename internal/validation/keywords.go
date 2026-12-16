@@ -1,7 +1,7 @@
 package validation
 
 import (
-	"fmt"
+	"errors"
 	"unicode/utf8"
 )
 
@@ -32,5 +32,5 @@ func ValidateKeywordField(value string) error {
 	if issue == nil {
 		return nil
 	}
-	return fmt.Errorf("keywords exceed %d %s", issue.Limit, issue.Unit)
+	return errors.New(issue.Message())
 }

@@ -255,7 +255,7 @@ func TestValidateVersionLocalizationAttributesRejectsRawKeywordCharacters(t *tes
 	if err == nil {
 		t.Fatal("expected keyword length error")
 	}
-	if err.Error() != "keywords exceed 100 characters" {
+	if err.Error() != "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character." {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -269,17 +269,22 @@ func TestValidateVersionLocalizationAttributesRejectsKnownConstraints(t *testing
 		{
 			name:      "description length",
 			attrs:     asc.AppStoreVersionLocalizationAttributes{Description: strings.Repeat("d", validation.LimitDescription+1)},
-			wantError: "description exceeds 4000 characters",
+			wantError: "description is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character.",
+		},
+		{
+			name:      "keywords length",
+			attrs:     asc.AppStoreVersionLocalizationAttributes{Keywords: strings.Repeat("k", 109)},
+			wantError: "keywords are 109 characters; App Store Connect allows at most 100. Remove at least 9 characters.",
 		},
 		{
 			name:      "whats new length",
 			attrs:     asc.AppStoreVersionLocalizationAttributes{WhatsNew: strings.Repeat("n", validation.LimitWhatsNew+1)},
-			wantError: "whatsNew exceeds 4000 characters",
+			wantError: "whatsNew is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character.",
 		},
 		{
 			name:      "promotional text length",
 			attrs:     asc.AppStoreVersionLocalizationAttributes{PromotionalText: strings.Repeat("p", validation.LimitPromotionalText+1)},
-			wantError: "promotionalText exceeds 170 characters",
+			wantError: "promotionalText is 171 characters; App Store Connect allows at most 170. Remove at least 1 character.",
 		},
 		{
 			name:      "marketing URI",
@@ -339,7 +344,7 @@ func TestValidateVersionLocalizationValueSetFormatsErrorsOnce(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected keyword length validation error")
 		}
-		if err.Error() != "locale \"ja\": keywords exceed 100 characters" {
+		if err.Error() != "locale \"ja\": keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character." {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	})

@@ -297,7 +297,7 @@ func TestAppsSearchKeywordsSetRejectsKeywordsOverCharacterLimit(t *testing.T) {
 		"apps", "search-keywords", "set",
 		"--app", "app-1", "--version", "1.2.3", "--locale", "en-US",
 		"--keywords", strings.Repeat("語", 101), "--confirm",
-	}, "keywords exceed 100 characters")
+	}, "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.")
 }
 
 func setupAppSearchKeywordsSetAuth(t *testing.T) {
