@@ -291,6 +291,11 @@ func (r Root) OpenRoot() (*os.Root, error) {
 		r.beforeOpenRootForTest()
 	}
 	if !r.selectedIdentity.isPinned() {
+		if r.pendingCreation != nil {
+			if _, err := os.Lstat(r.openPath); errors.Is(err, os.ErrNotExist) {
+				return nil, &os.PathError{Op: "open", Path: r.path, Err: os.ErrNotExist}
+			}
+		}
 		return nil, symlinkError(r.path)
 	}
 	opened, err := openAbsoluteRootNoFollow(r.openPath)

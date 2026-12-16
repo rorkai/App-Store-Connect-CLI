@@ -303,6 +303,58 @@ func TestReadFileOptionalReportsMissingWithoutError(t *testing.T) {
 	}
 }
 
+func TestReadFileBelowRootMissingAtSelection(t *testing.T) {
+	requireSymlinks(t)
+	for _, test := range []struct {
+		name        string
+		afterNew    func(t *testing.T, rootPath string)
+		wantMissing bool
+	}{
+		{name: "still missing", wantMissing: true},
+		{name: "created by another process", afterNew: func(t *testing.T, rootPath string) {
+			if err := os.Mkdir(rootPath, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			mustWrite(t, filepath.Join(rootPath, "file.json"), "unpinned")
+		}},
+		{name: "replaced by a symlink", afterNew: func(t *testing.T, rootPath string) {
+			target := t.TempDir()
+			mustWrite(t, filepath.Join(target, "file.json"), "outside")
+			if err := os.Symlink(target, rootPath); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "replaced by a dangling symlink", afterNew: func(t *testing.T, rootPath string) {
+			if err := os.Symlink(filepath.Join(t.TempDir(), "absent"), rootPath); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rootPath := filepath.Join(t.TempDir(), "missing")
+			root := mustRoot(t, rootPath)
+			defer root.Close()
+			if test.afterNew != nil {
+				test.afterNew(t, rootPath)
+			}
+
+			data, err := root.ReadFile("file.json")
+			if test.wantMissing {
+				if !errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrSymlink) {
+					t.Fatalf("ReadFile() error = %v, want os.ErrNotExist without ErrSymlink", err)
+				}
+				if _, found, err := root.ReadFileOptional("file.json"); err != nil || found {
+					t.Fatalf("ReadFileOptional() found = %v, error = %v, want absent without error", found, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrSymlink) || errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadFile() data = %q, error = %v, want ErrSymlink", data, err)
+			}
+		})
+	}
+}
+
 func TestWriteFileRefusesFinalSymlink(t *testing.T) {
 	requireSymlinks(t)
 
