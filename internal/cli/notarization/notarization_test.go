@@ -42,6 +42,32 @@ func TestNotarizationSubmitValidation(t *testing.T) {
 	}
 }
 
+func TestNotarizationSubmitResolvesClientBeforeSnapshot(t *testing.T) {
+	archivePath := filepath.Join(t.TempDir(), "App.zip")
+	if err := os.WriteFile(archivePath, []byte("archive"), 0o600); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+
+	snapshotted := false
+	previousCreatedHook := snapshotCreatedForTest
+	snapshotCreatedForTest = func(string) { snapshotted = true }
+	t.Cleanup(func() { snapshotCreatedForTest = previousCreatedHook })
+
+	authErr := errors.New("missing authentication")
+	cmd := submitCommand(newNotarizationTestDeps(func() (*asc.Client, error) {
+		return nil, authErr
+	}))
+	if err := cmd.FlagSet.Parse([]string{"--file", archivePath}); err != nil {
+		t.Fatalf("parse command: %v", err)
+	}
+	if err := cmd.Exec(context.Background(), nil); !errors.Is(err, authErr) {
+		t.Fatalf("submit error = %v, want %v", err, authErr)
+	}
+	if snapshotted {
+		t.Fatal("artifact was snapshotted before credentials were resolved")
+	}
+}
+
 func TestNotarizationSubmitUploadsOpenedArchiveAfterPathReplacement(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not permit replacing an open file")

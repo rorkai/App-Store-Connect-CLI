@@ -1539,6 +1539,11 @@ Examples:
 				return fmt.Errorf("notarization submit: unsupported file type %q (must be .zip, .dmg, or .pkg)", ext)
 			}
 
+			client, err := d.Client()
+			if err != nil {
+				return fmt.Errorf("notarization submit: %w", err)
+			}
+
 			// Snapshot and compute SHA-256 before any remote mutation. The upload
 			// must consume the same operation-owned bytes as the submitted hash.
 			if d.ProgressEnabled() {
@@ -1557,11 +1562,6 @@ Examples:
 				cleanupSnapshot()
 			}
 			defer releaseSnapshot()
-
-			client, err := d.Client()
-			if err != nil {
-				return fmt.Errorf("notarization submit: %w", err)
-			}
 
 			requestCtx, cancel := d.Timeout(ctx)
 			defer cancel()
