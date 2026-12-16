@@ -45,7 +45,7 @@ func TestRunAgeRatingResolutionFailuresAreNotInternalErrors(t *testing.T) {
 		{
 			name:          "ambiguous app info",
 			args:          []string{"age-rating", "view", "--app", "100000001"},
-			appInfos:      `[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-2","attributes":{"state":"WAITING_FOR_REVIEW"}}]`,
+			appInfos:      `[{"type":"appInfos","id":"info-1","attributes":{"state":"WAITING_FOR_REVIEW"}},{"type":"appInfos","id":"info-2","attributes":{"state":"IN_REVIEW"}}]`,
 			wantExit:      ExitUsage,
 			wantStderr:    "2 app infos match app \"100000001\"; pass --app-info-id with one of:",
 			wantOutcome:   telemetry.OutcomeUsageError,

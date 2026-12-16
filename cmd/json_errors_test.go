@@ -710,7 +710,7 @@ func TestRunAmbiguousAgeRatingAppInfoJSONRecovery(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"READY_FOR_DISTRIBUTION"}},{"type":"appInfos","id":"info-2","attributes":{"state":"WAITING_FOR_REVIEW"}}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"type":"appInfos","id":"info-1","attributes":{"state":"WAITING_FOR_REVIEW"}},{"type":"appInfos","id":"info-2","attributes":{"state":"IN_REVIEW"}}]}`))
 	}))
 	defer server.Close()
 
