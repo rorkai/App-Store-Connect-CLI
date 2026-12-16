@@ -408,6 +408,9 @@ Examples:
 					return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
 				}
 			}
+			if err := shared.ValidateEndNotBeforeStart("--start-date", normalizedStartDate, "--end-date", normalizedEndDate); err != nil {
+				return d.UsageErrorfCtx(ctx, "win-back-offers create: %v", err)
+			}
 
 			var promotionIntentValue *asc.WinBackOfferPromotionIntent
 			if strings.TrimSpace(*promotionIntent) != "" {
@@ -648,6 +651,12 @@ Examples:
 				}
 				attrs.EndDate = &normalized
 				hasUpdates = true
+			}
+
+			if attrs.StartDate != nil && attrs.EndDate != nil {
+				if err := shared.ValidateEndNotBeforeStart("--start-date", *attrs.StartDate, "--end-date", *attrs.EndDate); err != nil {
+					return d.UsageErrorfCtx(ctx, "win-back-offers update: %v", err)
+				}
 			}
 
 			if strings.TrimSpace(*priority) != "" {
