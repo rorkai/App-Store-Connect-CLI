@@ -147,7 +147,7 @@ Examples:
 			return fmt.Errorf("%s: %w", errorPrefix, err)
 		}
 
-		requestCtx, cancel := d.Timeout(ctx)
+		requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 		defer cancel()
 
 		opts := []asc.PromotedPurchasesOption{

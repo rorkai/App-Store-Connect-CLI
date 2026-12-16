@@ -2179,7 +2179,7 @@ Examples:
 				expectedPath = fmt.Sprintf("/v1/subscriptionAvailabilities/%s/availableTerritories", availabilityValue)
 			}
 
-			requestCtx, cancel := d.Timeout(requestContext)
+			requestCtx, cancel := d.ReadSequenceTimeout(requestContext)
 			defer cancel()
 
 			opts := []asc.SubscriptionAvailabilityTerritoriesOption{

@@ -94,7 +94,7 @@ Examples:
 				}
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			opts := []asc.SubscriptionOfferCodesOption{

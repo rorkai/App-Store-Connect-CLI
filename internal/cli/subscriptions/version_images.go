@@ -64,7 +64,7 @@ func newSubscriptionsVersionImagesListCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images list: %w", err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
@@ -145,7 +145,7 @@ func newSubscriptionsVersionImagesLinksCommand(d *shared.Deps) *ffcli.Command {
 			if err != nil {
 				return fmt.Errorf("subscriptions versions images links: %w", err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 			firstPageLimit := *limit
 			if *paginate && firstPageLimit == 0 {
