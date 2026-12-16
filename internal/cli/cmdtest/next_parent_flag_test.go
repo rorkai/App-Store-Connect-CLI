@@ -73,6 +73,7 @@ func TestListsAcceptParentFlagWithNext(t *testing.T) {
 		{args: []string{"subscriptions", "versions", "localizations", "list", "--version-id", "ver-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/subscriptionVersions/ver-1/localizations?cursor=AQ&limit=200", dataType: "subscriptionLocalizations", deps: true},
 		{args: []string{"testflight", "groups", "builds", "list", "--group-id", "group-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/betaGroups/group-1/builds?cursor=AQ&limit=200", dataType: "builds", deps: true},
 		{args: []string{"testflight", "groups", "testers", "list", "--group-id", "group-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/betaGroups/group-1/betaTesters?cursor=AQ&limit=200", dataType: "betaTesters", deps: true},
+		{args: []string{"testflight", "review", "submissions", "list", "--app", "app-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions?cursor=AQ&limit=200", dataType: "betaAppReviewSubmissions", deps: true},
 		{args: []string{"versions", "customer-reviews", "list", "--version-id", "ver-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appStoreVersions/ver-1/customerReviews?cursor=AQ&limit=200", dataType: "customerReviews", deps: true},
 		{args: []string{"versions", "list", "--app", "app-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersions?cursor=AQ&limit=200", dataType: "appStoreVersions", deps: true},
 		{args: []string{"webhooks", "list", "--app", "app-1"}, firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/webhooks?cursor=AQ&limit=200", dataType: "webhooks", deps: true},
@@ -99,6 +100,7 @@ func TestListsPaginateFromNextWithoutParentFlag(t *testing.T) {
 		{args: []string{"product-pages", "experiments", "list", "--v2"}, firstURL: "https://api.appstoreconnect.apple.com/v1/apps/app-1/appStoreVersionExperimentsV2?cursor=AQ&limit=200", dataType: "appStoreVersionExperiments", deps: true},
 		{args: []string{"product-pages", "experiments", "treatments", "list"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appStoreVersionExperiments/exp-1/appStoreVersionExperimentTreatments?cursor=AQ&limit=200", dataType: "appStoreVersionExperimentTreatments", deps: true},
 		{args: []string{"product-pages", "experiments", "treatments", "localizations", "list"}, firstURL: "https://api.appstoreconnect.apple.com/v1/appStoreVersionExperimentTreatments/treat-1/appStoreVersionExperimentTreatmentLocalizations?cursor=AQ&limit=200", dataType: "appStoreVersionExperimentTreatmentLocalizations", deps: true},
+		{args: []string{"testflight", "review", "submissions", "list"}, firstURL: "https://api.appstoreconnect.apple.com/v1/betaAppReviewSubmissions?cursor=AQ&limit=200", dataType: "betaAppReviewSubmissions", deps: true},
 	})
 }
 
