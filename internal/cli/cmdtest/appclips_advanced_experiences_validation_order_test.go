@@ -23,7 +23,7 @@ func TestAppClipsAdvancedExperiencesCreateValidatesSelectorBeforeClient(t *testi
 		{
 			name:       "bundle selector missing app",
 			selector:   []string{"--bundle-id", "com.example.clip"},
-			wantStderr: "Error: --app is required with --bundle-id\n",
+			wantStderr: "Error: --app is required with --bundle-id\nHint: Find the app's ID with `asc apps list` and pass it with --app.\n",
 		},
 		{
 			name:       "conflicting App Clip selectors",

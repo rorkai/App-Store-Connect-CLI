@@ -143,6 +143,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 	switch exitCode {
 	case ExitUsage:
 		kind, message, hint = "usage_error", "The command input is incomplete or invalid.", "Check the command's --help for required inputs."
+		if appHint := shared.AppRequiredRecoveryHint(err); appHint != "" {
+			hint = appHint
+		}
 		if reportVersionHint := analytics.SalesReportVersionHint(err); reportVersionHint != "" {
 			hint = reportVersionHint
 		}

@@ -15,7 +15,7 @@ func TestPricingUsageErrors(t *testing.T) {
 		{
 			name:    "PricingTiersCommand_MissingApp",
 			args:    []string{"pricing", "tiers"},
-			wantErr: "--app is required",
+			wantErr: "--app is required (or set ASC_APP_ID)\nHint: Find the app's ID with `asc apps list` and pass it with --app.\n",
 		},
 		{
 			name:    "PricingScheduleCreate_TierAndPricePointMutualExclusion",

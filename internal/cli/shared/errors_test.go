@@ -265,3 +265,20 @@ func TestNewProcessExitErrorWithCausePreservesExitCodeAndCause(t *testing.T) {
 		t.Fatalf("IsLocalProcessFailure() = false for %T", err)
 	}
 }
+
+func TestAppRequiredRecoveryHintNamesOnlyAMissingAppFlag(t *testing.T) {
+	tests := []struct {
+		message string
+		want    string
+	}{
+		{"--app is required (or set ASC_APP_ID)", AppRequiredHint},
+		{"--group-id or --app is required (or set ASC_APP_ID)", AppRequiredHint},
+		{"--id is required (or set ASC_APP_ID)", ""},
+		{"--app-clip-id is required (or set ASC_APP_ID)", ""},
+	}
+	for _, test := range tests {
+		if got := AppRequiredRecoveryHint(usageErrorTo(io.Discard, test.message)); got != test.want {
+			t.Errorf("AppRequiredRecoveryHint(%q) = %q, want %q", test.message, got, test.want)
+		}
+	}
+}
