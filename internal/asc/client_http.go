@@ -533,8 +533,12 @@ func (c *Client) doOnce(ctx context.Context, method, path string, body io.Reader
 			}
 			statusErr := buildRetryableError(resp.StatusCode, retryAfter, respBody)
 			statusErr.apiErr.recordRequest(resp)
-			if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 && resp.StatusCode == http.StatusTooManyRequests {
-				statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
+			if resp.StatusCode == http.StatusTooManyRequests {
+				if limit, remaining, ok := ratebudget.Parse(rateLimit); ok && remaining == 0 {
+					statusErr.message += fmt.Sprintf(" (hourly request limit of %d is used up; every asc process using this API key shares it, so stop parallel asc calls and wait before retrying, as requests free up over the next hour; run `asc quota` to see the remaining budget)", limit)
+				} else {
+					statusErr.message += " (" + shortTermRateLimitHint + ")"
+				}
 			}
 			return nil, &RetryableError{
 				Err:        statusErr,
@@ -737,6 +741,8 @@ func shouldLimitMutatingMethod(method string) bool {
 		return false
 	}
 }
+
+const shortTermRateLimitHint = "wait before retrying, or raise ASC_MAX_RETRIES or ASC_BASE_DELAY so asc backs off longer; --retry-log shows each retry"
 
 func buildRetryableError(statusCode int, retryAfter time.Duration, respBody []byte) *retryableStatusError {
 	return buildRetryableErrorWithSource(statusCode, retryAfter, respBody, "App Store Connect")
