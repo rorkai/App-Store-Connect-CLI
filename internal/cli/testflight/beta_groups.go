@@ -493,6 +493,11 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error: --app cannot be empty when used with --build-id")
 				return shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticInvalidInput, "--app")
 			}
+			if resolvedBuildID != "" && shared.FlagProvided(fs, "paginate") && !*paginate {
+				message := "--paginate=false cannot be used with --build-id. Membership lookup always fetches every page; omit --paginate."
+				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
+				return shared.WithJSONRecoveryHint(shared.WithDiagnostic(flag.ErrHelp, shared.DiagnosticConflictingInput, "--paginate"), message)
+			}
 			if resolvedBuildID != "" && len(buildConflicts) > 0 {
 				message := joinDashedFlagNames(buildConflicts) + " cannot be used with --build-id. Membership lookup queries the build's app relationships directly and fetches all required pages."
 				fmt.Fprintln(d.IO.ErrOut, "Error: "+message)
