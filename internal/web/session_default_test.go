@@ -327,6 +327,20 @@ func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheEmpty(t 
 	}
 }
 
+func TestDefaultCachedAppleIDAutoBackendReportsUnreadableKeychain(t *testing.T) {
+	t.Setenv(webSessionBackendEnv, "auto")
+	t.Setenv(webSessionCacheDirEnv, t.TempDir())
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	readErr := errors.New("keychain unlock refused")
+	prev := sessionKeyringOpen
+	sessionKeyringOpen = func() (keyring.Keyring, error) { return nil, readErr }
+	t.Cleanup(func() { sessionKeyringOpen = prev })
+
+	if _, _, err := DefaultCachedAppleIDWithSource(); !errors.Is(err, readErr) {
+		t.Fatalf("DefaultCachedAppleID() error = %v, want the keychain read error", err)
+	}
+}
+
 func TestDefaultCachedAppleIDAutoBackendFallsBackToKeychainWhenFileCacheHasNoUsableIdentity(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(webSessionBackendEnv, "auto")
