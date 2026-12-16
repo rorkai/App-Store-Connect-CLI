@@ -715,33 +715,51 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 // resolve: create the config file, complete the profiles it holds, or add a
 // key to it.
 func missingAuthenticationError() error {
-	path, err := config.Path()
+	path, cfg, err := auth.CredentialConfig()
+	if errors.Is(err, config.ErrNotFound) && path != "" {
+		return missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
+	}
 	if err != nil {
 		return missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
 	}
-	if _, err := os.Stat(path); err != nil {
-		return missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
-	}
 	var incomplete []string
-	if cfg, err := config.Load(); err == nil {
-		for _, key := range cfg.Keys {
-			var missing []string
-			if strings.TrimSpace(key.KeyID) == "" {
-				missing = append(missing, "key_id")
-			}
-			if strings.TrimSpace(key.IssuerID) == "" && !config.IsIndividualCredentialKeyType(key.KeyType) {
-				missing = append(missing, "issuer_id")
-			}
-			if key.PrivateKeyPath == "" {
-				missing = append(missing, "private_key_path")
-			}
-			if name := strings.TrimSpace(key.Name); name != "" && len(missing) > 0 {
-				incomplete = append(incomplete, fmt.Sprintf("profile %q in the config file is missing %s", name, strings.Join(missing, " and ")))
-			}
+	hasKeyFields := false
+	topLevel := config.Credential{KeyID: cfg.KeyID, IssuerID: cfg.IssuerID, PrivateKeyPath: cfg.PrivateKeyPath, KeyType: cfg.KeyType}
+	for i, key := range append([]config.Credential{topLevel}, cfg.Keys...) {
+		name := strings.TrimSpace(key.Name)
+		if name == "" && strings.TrimSpace(key.KeyID) == "" && strings.TrimSpace(key.IssuerID) == "" && key.PrivateKeyPath == "" && strings.TrimSpace(key.KeyType) == "" {
+			continue
 		}
+		hasKeyFields = true
+		var missing []string
+		if i > 0 && name == "" {
+			missing = append(missing, "name")
+		}
+		if strings.TrimSpace(key.KeyID) == "" {
+			missing = append(missing, "key_id")
+		}
+		if strings.TrimSpace(key.IssuerID) == "" && !config.IsIndividualCredentialKeyType(key.KeyType) {
+			missing = append(missing, "issuer_id")
+		}
+		if key.PrivateKeyPath == "" {
+			missing = append(missing, "private_key_path")
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		label := fmt.Sprintf("profile %q", name)
+		if i == 0 {
+			label = "the top-level key"
+		} else if name == "" {
+			label = "a key"
+		}
+		incomplete = append(incomplete, fmt.Sprintf("%s in the config file is missing %s", label, strings.Join(missing, " and ")))
 	}
 	if len(incomplete) > 0 {
 		return missingAuthError{msg: SanitizeTerminal(fmt.Sprintf("missing authentication: %s. Add the missing fields to %s, or run 'asc auth login'", strings.Join(incomplete, "; "), path))}
+	}
+	if hasKeyFields {
+		return missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
 	}
 	return missingAuthError{msg: fmt.Sprintf("missing authentication: %s has no API key. Run 'asc auth login', or add a key to that file", path)}
 }
