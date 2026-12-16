@@ -548,6 +548,12 @@ func TestWebhooksListsPaginateFromNext(t *testing.T) {
 			deps:     true,
 		},
 		{
+			args:     []string{"webhooks", "deliveries"},
+			firstURL: "https://api.appstoreconnect.apple.com/v1/webhooks/wh-1/deliveries?cursor=AQ&limit=200",
+			dataType: "webhookDeliveries",
+			deps:     true,
+		},
+		{
 			args:     []string{"webhooks", "deliveries", "links"},
 			firstURL: "https://api.appstoreconnect.apple.com/v1/webhooks/wh-1/relationships/deliveries?cursor=AQ&limit=200",
 			dataType: "webhookDeliveries",

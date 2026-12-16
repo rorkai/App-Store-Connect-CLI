@@ -120,6 +120,11 @@ func TestWebhooksValidationErrors(t *testing.T) {
 			wantErr: "--created-after accepts exactly one timestamp",
 		},
 		{
+			name:    "deliveries empty created before csv",
+			args:    []string{"webhooks", "deliveries", "--webhook-id", "wh-1", "--created-after", "2026-01-01T00:00:00Z", "--created-before", ","},
+			wantErr: "--created-before must include at least one value",
+		},
+		{
 			name:    "deliveries redeliver missing delivery id",
 			args:    []string{"webhooks", "deliveries", "redeliver"},
 			wantErr: "--delivery-id is required",
