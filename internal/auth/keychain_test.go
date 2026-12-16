@@ -3496,6 +3496,66 @@ func TestGetCredentialsWithSource_KeychainFailureReturnsSentinel(t *testing.T) {
 	}
 }
 
+func TestGetCredentialsWithSource_ExplicitProfilePropagatesConfigErrorsWhenKeychainAvailable(t *testing.T) {
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T, configPath string)
+		want    error
+		notWant error
+	}{
+		{
+			name: "corrupt JSON",
+			setup: func(t *testing.T, configPath string) {
+				if err := os.WriteFile(configPath, []byte("{"), 0o600); err != nil {
+					t.Fatalf("WriteFile(config) error: %v", err)
+				}
+			},
+			want:    config.ErrParse,
+			notWant: ErrProfileNotFound,
+		},
+		{
+			name: "incomplete credentials",
+			setup: func(t *testing.T, configPath string) {
+				cfg := &config.Config{
+					Keys: []config.Credential{
+						{
+							Name:     "client",
+							KeyID:    "KEY123",
+							IssuerID: "ISSUER123",
+						},
+					},
+				}
+				if err := config.SaveAt(configPath, cfg); err != nil {
+					t.Fatalf("SaveAt() error: %v", err)
+				}
+			},
+			want:    ErrIncompleteCredentials,
+			notWant: ErrProfileNotFound,
+		},
+		{
+			name:    "missing config file",
+			setup:   func(t *testing.T, configPath string) {},
+			want:    ErrProfileNotFound,
+			notWant: config.ErrNotFound,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			kr, _ := withSeparateKeyrings(t)
+			storeCredentialInKeyring(t, kr, "other", "OTHER-KEY", "OTHER-ISSUER", "/tmp/other.p8")
+			configPath := os.Getenv("ASC_CONFIG_PATH")
+			test.setup(t, configPath)
+
+			_, _, err := GetCredentialsWithSource("client")
+			if !errors.Is(err, test.want) || (test.notWant != nil && errors.Is(err, test.notWant)) {
+				t.Fatalf("GetCredentialsWithSource(%q) error = %v, want %v and not %v", "client", err, test.want, test.notWant)
+			}
+		})
+	}
+}
+
 // Listing stored credentials, as auth status does, must mark a keychain that
 // cannot be read the same way credential resolution does, so the command can
 // report it as an authentication failure instead of an unclassified one.
