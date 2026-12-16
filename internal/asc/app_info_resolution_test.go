@@ -125,6 +125,16 @@ func TestAutoResolveAppInfoIDByVersionState(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:         "unreleased version uses the sole non-live app info",
+			versionState: "PREPARE_FOR_SUBMISSION",
+			candidates: []AppInfoCandidate{
+				{ID: "info-live", State: "READY_FOR_DISTRIBUTION"},
+				{ID: "info-next", State: "WAITING_FOR_REVIEW"},
+			},
+			wantID: "info-next",
+			wantOK: true,
+		},
+		{
 			name:         "returns false when alias remains ambiguous",
 			versionState: "PENDING_DEVELOPER_RELEASE",
 			candidates: []AppInfoCandidate{

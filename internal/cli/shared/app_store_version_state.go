@@ -1,10 +1,6 @@
 package shared
 
-import (
-	"strings"
-
-	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
-)
+import "github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 
 // ResolveAppStoreVersionState prefers the app version state when available.
 func ResolveAppStoreVersionState(attrs asc.AppStoreVersionAttributes) string {
@@ -15,13 +11,7 @@ func ResolveAppStoreVersionState(attrs asc.AppStoreVersionAttributes) string {
 }
 
 // IsLiveAppStoreVersionState reports whether a resolved version state means
-// the version is live on the App Store. appVersionState reports this as
-// READY_FOR_DISTRIBUTION, while the legacy appStoreState uses READY_FOR_SALE.
+// the version is live on the App Store.
 func IsLiveAppStoreVersionState(state string) bool {
-	switch strings.ToUpper(strings.TrimSpace(state)) {
-	case "READY_FOR_DISTRIBUTION", "READY_FOR_SALE":
-		return true
-	default:
-		return false
-	}
+	return asc.IsLiveAppStoreVersionState(state)
 }

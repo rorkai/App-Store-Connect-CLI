@@ -185,26 +185,16 @@ func resolveAppInfoIDUncheckedTo(ctx context.Context, stderr io.Writer, client *
 // state follows the next version through review (WAITING_FOR_REVIEW,
 // IN_REVIEW, REJECTED, ...).
 func AutoSelectAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
-	if id, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION"); ok {
-		return asc.AppInfoCandidate{ID: id, State: "PREPARE_FOR_SUBMISSION"}, true
+	id, ok := asc.AutoResolveAppInfoIDByVersionState(candidates, "PREPARE_FOR_SUBMISSION")
+	if !ok {
+		return asc.AppInfoCandidate{}, false
 	}
-	return SoleNonLiveAppInfo(candidates)
-}
-
-// SoleNonLiveAppInfo returns the only current app info that is not live. An
-// app info without a state could be either, so it keeps the choice ambiguous.
-func SoleNonLiveAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
-	var selected asc.AppInfoCandidate
-	for _, candidate := range asc.CurrentAppInfoCandidates(candidates) {
-		if IsLiveAppStoreVersionState(candidate.State) {
-			continue
+	for _, candidate := range candidates {
+		if candidate.ID == id {
+			return candidate, true
 		}
-		if candidate.ID == "" || strings.TrimSpace(candidate.State) == "" || selected.ID != "" {
-			return asc.AppInfoCandidate{}, false
-		}
-		selected = candidate
 	}
-	return selected, selected.ID != ""
+	return asc.AppInfoCandidate{}, false
 }
 
 // ResolveOwnedAppInfoID resolves the app info ID and verifies that an explicit
