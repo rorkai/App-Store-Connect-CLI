@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func TestRunReconciledMutationReadsAgainBeforeReplay(t *testing.T) {
@@ -35,6 +36,30 @@ func TestRunReconciledMutationReadsAgainBeforeReplay(t *testing.T) {
 	}
 	if value != "localization-id" || status != ReconciledMutationRecovered || mutations != 1 || readbacks != 2 {
 		t.Fatalf("unexpected recovery: value=%q status=%q mutations=%d readbacks=%d", value, status, mutations, readbacks)
+	}
+}
+
+func TestRunReconciledMutationSkipsReadbackOnReadOnlyAndAuthFailures(t *testing.T) {
+	for _, wantErr := range []error{readonly.ErrRefused, asc.ErrUnauthorized, asc.ErrForbidden} {
+		t.Run(wantErr.Error(), func(t *testing.T) {
+			readbacks := 0
+			_, _, err := RunReconciledMutation(
+				context.Background(),
+				func(context.Context) (string, error) {
+					return "", wantErr
+				},
+				func(context.Context) (string, bool, error) {
+					readbacks++
+					return "existing-id", true, nil
+				},
+			)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("RunReconciledMutation() error = %v, want %v", err, wantErr)
+			}
+			if readbacks != 0 {
+				t.Fatalf("expected 0 readback calls on %v, got %d", wantErr, readbacks)
+			}
+		})
 	}
 }
 

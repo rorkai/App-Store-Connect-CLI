@@ -24,6 +24,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/config"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 func captureOutput(t *testing.T, fn func()) (string, string) {
@@ -2689,5 +2690,19 @@ func TestMissingAuthenticationErrorPointsToLoginWhenKeychainIsInUse(t *testing.T
 	want := "missing authentication: " + configPath + " has no API key. Run 'asc auth login'"
 	if err := missingAuthenticationError(); err.Error() != want {
 		t.Fatalf("missingAuthenticationError() = %q, want %q", err, want)
+	}
+}
+
+func TestReadOnlyFlagFalseOverridesEarlierTrue(t *testing.T) {
+	t.Cleanup(func() { readonly.SetFlagEnabled(false) })
+	t.Setenv("ASC_READ_ONLY", "")
+
+	fs := flag.NewFlagSet("asc", flag.ContinueOnError)
+	BindRootFlags(fs)
+	if err := fs.Parse([]string{"--read-only", "--read-only=false"}); err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if readonly.Enabled() {
+		t.Fatal("expected --read-only=false to disable read-only mode")
 	}
 }

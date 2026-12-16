@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/readonly"
 )
 
 // ReconciledMutationStatus describes whether a mutation response was observed
@@ -91,6 +92,9 @@ func runReconciledMutation[T any](
 		}
 		if err := ctx.Err(); err != nil {
 			return zero, "", err
+		}
+		if errors.Is(mutationErr, readonly.ErrRefused) || errors.Is(mutationErr, asc.ErrUnauthorized) || errors.Is(mutationErr, asc.ErrForbidden) {
+			return zero, "", mutationErr
 		}
 		if !replay && !isAmbiguousMutationError(ctx, mutationErr) {
 			return zero, "", mutationErr
