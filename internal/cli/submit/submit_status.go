@@ -310,7 +310,7 @@ func resolveReviewSubmissionVersionIDFromItems(ctx context.Context, client *asc.
 	// "no version" for a submission that plainly has one.
 	opts := []asc.ReviewSubmissionItemsOption{
 		asc.WithReviewSubmissionItemsInclude([]string{"appStoreVersion"}),
-		asc.WithReviewSubmissionItemsFields([]string{"appStoreVersion"}),
+		asc.WithReviewSubmissionItemsFields([]string{"state", "appStoreVersion"}),
 		asc.Limit[asc.ReviewSubmissionItemsOption](200),
 	}
 	resp, err := client.GetReviewSubmissionItems(ctx, submissionID, opts...)
@@ -335,6 +335,9 @@ func resolveReviewSubmissionVersionIDFromItems(ctx context.Context, client *asc.
 
 func reviewSubmissionVersionIDFromItems(items []asc.ReviewSubmissionItemResource) string {
 	for _, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Attributes.State), "REMOVED") {
+			continue
+		}
 		if item.Relationships == nil || item.Relationships.AppStoreVersion == nil {
 			continue
 		}

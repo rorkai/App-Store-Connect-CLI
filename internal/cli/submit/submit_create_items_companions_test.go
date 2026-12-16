@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
@@ -56,8 +57,8 @@ func TestSummarizeReviewSubmissionItemsAcceptsStagedSubscriptionItems(t *testing
 			if err != nil {
 				t.Fatalf("summarizeReviewSubmissionItems() error: %v", err)
 			}
-			if want := "appStoreVersion,subscriptionGroupVersion,subscriptionVersion"; fields != want || include != want {
-				t.Fatalf("fields=%q include=%q, want both %q so staged subscription items are recognized", fields, include, want)
+			if wantFields, wantInclude := "state,appStoreVersion,subscriptionGroupVersion,subscriptionVersion", "appStoreVersion,subscriptionGroupVersion,subscriptionVersion"; fields != wantFields || include != wantInclude {
+				t.Fatalf("fields=%q include=%q, want fields=%q include=%q", fields, include, wantFields, wantInclude)
 			}
 			if summary.hasTargetVersion != tt.wantTarget || summary.hasOtherItems != tt.wantOther {
 				t.Fatalf("summary = %+v, want target %t other %t", summary, tt.wantTarget, tt.wantOther)
@@ -197,5 +198,114 @@ func TestEmitUnnamedReviewItemsSingular(t *testing.T) {
 	want := "Review submission draft-1 holds 1 item this command did not name; submitting it sends it to App Review with version version-1."
 	if len(got) != 2 || got[0] != want {
 		t.Fatalf("messages = %q, want first %q", got, want)
+	}
+}
+
+func TestSummarizeReviewSubmissionItemsIgnoresRemovedItems(t *testing.T) {
+	const (
+		removedOther   = `{"type":"reviewSubmissionItems","id":"item-old","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-old"}}}}`
+		readyTarget    = `{"type":"reviewSubmissionItems","id":"item-v","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}`
+		removedTarget  = `{"type":"reviewSubmissionItems","id":"item-v-removed","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}`
+		removedSubItem = `{"type":"reviewSubmissionItems","id":"item-s-removed","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":null},"subscriptionVersion":{"data":{"type":"subscriptionVersions","id":"sub-ver-1"}}}}`
+	)
+
+	tests := []struct {
+		name          string
+		items         string
+		wantHasItems  bool
+		wantTarget    bool
+		wantOther     bool
+		wantStagedLen int
+	}{
+		{
+			name:          "removed unrelated item with ready target version",
+			items:         removedOther + "," + readyTarget,
+			wantHasItems:  true,
+			wantTarget:    true,
+			wantOther:     false,
+			wantStagedLen: 0,
+		},
+		{
+			name:          "removed target version only",
+			items:         removedTarget,
+			wantHasItems:  false,
+			wantTarget:    false,
+			wantOther:     false,
+			wantStagedLen: 0,
+		},
+		{
+			name:          "removed subscription item",
+			items:         removedSubItem,
+			wantHasItems:  false,
+			wantTarget:    false,
+			wantOther:     false,
+			wantStagedLen: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var fields string
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				fields = req.URL.Query().Get("fields[reviewSubmissionItems]")
+				return companionsItemsResponse(tt.items)
+			}))
+
+			summary, err := summarizeReviewSubmissionItems(context.Background(), client, "submission-1", "version-1")
+			if err != nil {
+				t.Fatalf("summarizeReviewSubmissionItems() error: %v", err)
+			}
+			if !strings.Contains(fields, "state") {
+				t.Fatalf("fields[reviewSubmissionItems] = %q, want state", fields)
+			}
+			if summary.hasItems != tt.wantHasItems || summary.hasTargetVersion != tt.wantTarget || summary.hasOtherItems != tt.wantOther || len(summary.stagedItems) != tt.wantStagedLen {
+				t.Fatalf("summary = %+v, want hasItems=%t hasTargetVersion=%t hasOtherItems=%t stagedLen=%d", summary, tt.wantHasItems, tt.wantTarget, tt.wantOther, tt.wantStagedLen)
+			}
+		})
+	}
+}
+
+func TestResolveReviewSubmissionVersionIDFromItemsIgnoresRemovedItems(t *testing.T) {
+	const (
+		removedOld = `{"type":"reviewSubmissionItems","id":"item-old","attributes":{"state":"REMOVED"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-old"}}}}`
+		readyNew   = `{"type":"reviewSubmissionItems","id":"item-new","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-new"}}}}`
+	)
+
+	tests := []struct {
+		name  string
+		items string
+		want  string
+	}{
+		{
+			name:  "skips removed version and resolves active version",
+			items: removedOld + "," + readyNew,
+			want:  "version-new",
+		},
+		{
+			name:  "only removed version resolves empty",
+			items: removedOld,
+			want:  "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var fields string
+			client := newSubmitTestClient(t, submitRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				fields = req.URL.Query().Get("fields[reviewSubmissionItems]")
+				return companionsItemsResponse(tt.items)
+			}))
+
+			got, err := resolveReviewSubmissionVersionIDFromItems(context.Background(), client, "submission-1")
+			if err != nil {
+				t.Fatalf("resolveReviewSubmissionVersionIDFromItems() error: %v", err)
+			}
+			if !strings.Contains(fields, "state") {
+				t.Fatalf("fields[reviewSubmissionItems] = %q, want state", fields)
+			}
+			if got != tt.want {
+				t.Fatalf("resolveReviewSubmissionVersionIDFromItems() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
