@@ -108,15 +108,13 @@ Examples:
 				return fmt.Errorf("metadata keywords push: %w", err)
 			}
 
-			listCtx, listCancel := d.Timeout(ctx)
-			existing, err := client.GetAppStoreVersionLocalizations(asc.WithNoRedirectReads(listCtx), vid, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
-			listCancel()
+			existing, err := fetchVersionLocalizations(ctx, d, client, vid)
 			if err != nil {
 				return fmt.Errorf("metadata keywords push: failed to fetch localizations: %w", err)
 			}
 
 			existingByLocale := make(map[string]asc.Resource[asc.AppStoreVersionLocalizationAttributes])
-			for _, item := range existing.Data {
+			for _, item := range existing {
 				localeKey := strings.ToLower(strings.TrimSpace(item.Attributes.Locale))
 				if localeKey == "" {
 					continue

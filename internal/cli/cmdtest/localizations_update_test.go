@@ -1004,3 +1004,100 @@ func TestLocalizationsUpdateAppInfoConflictNamesStateAndEditableAppInfo(t *testi
 		})
 	}
 }
+
+func TestLocalizationsUpdateFindsLocaleOnSecondPage(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		register  func(reg *asctest.Registry)
+		patchPath string
+	}{
+		{
+			name: "version",
+			args: []string{
+				"localizations", "update",
+				"--version", "ver-1",
+				"--locale", "fr-FR",
+				"--description", "Bonjour",
+			},
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "limit=200"),
+					asctest.JSON(http.StatusOK, `{
+						"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}],
+						"links":{"next":"https://api.appstoreconnect.apple.com/v1/appStoreVersions/ver-1/appStoreVersionLocalizations?page=2"}
+					}`))
+				reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "page=2"),
+					asctest.JSON(http.StatusOK, `{
+						"data":[{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR"}}],
+						"links":{}
+					}`))
+				reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-fr").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"description":"Bonjour"}}}`),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","description":"Bonjour"}}}`))
+			},
+			patchPath: "/v1/appStoreVersionLocalizations/loc-fr",
+		},
+		{
+			name: "app-info",
+			args: []string{
+				"localizations", "update",
+				"--type", "app-info",
+				"--app", "123456789",
+				"--app-info", "info-1",
+				"--locale", "fr-FR",
+				"--subtitle", "Sous-titre",
+			},
+			register: func(reg *asctest.Registry) {
+				reg.Register(asctest.GET("/v1/appInfos/info-1", "include=app"),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"appInfos","id":"info-1","attributes":{"state":"PREPARE_FOR_SUBMISSION"},"relationships":{"app":{"data":{"type":"apps","id":"123456789"}}}}}`))
+				reg.Register(asctest.GET("/v1/appInfos/info-1/appInfoLocalizations", "limit=200"),
+					asctest.JSON(http.StatusOK, `{
+						"data":[{"type":"appInfoLocalizations","id":"loc-en","attributes":{"locale":"en-US"}}],
+						"links":{"next":"https://api.appstoreconnect.apple.com/v1/appInfos/info-1/appInfoLocalizations?page=2"}
+					}`))
+				reg.Register(asctest.GET("/v1/appInfos/info-1/appInfoLocalizations", "page=2"),
+					asctest.JSON(http.StatusOK, `{
+						"data":[{"type":"appInfoLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR"}}],
+						"links":{}
+					}`))
+				reg.Register(asctest.PATCH("/v1/appInfoLocalizations/loc-fr").JSONBody(`{"data":{"type":"appInfoLocalizations","id":"loc-fr","attributes":{"subtitle":"Sous-titre"}}}`),
+					asctest.JSON(http.StatusOK, `{"data":{"type":"appInfoLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","subtitle":"Sous-titre"}}}`))
+			},
+			patchPath: "/v1/appInfoLocalizations/loc-fr",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			setupLocUpdateAuth(t)
+			t.Setenv("ASC_APP_ID", "")
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			reg := asctest.NewRegistry(t)
+			reg.Install()
+			test.register(reg)
+
+			stdout, stderr := captureOutput(t, func() {
+				if code := cmd.Run(test.args, "1.2.3"); code != cmd.ExitSuccess {
+					t.Fatalf("expected exit code %d, got %d", cmd.ExitSuccess, code)
+				}
+			})
+
+			if stderr != "" {
+				t.Fatalf("expected empty stderr, got %q", stderr)
+			}
+			if !strings.Contains(stdout, `"id":"loc-fr"`) {
+				t.Fatalf("expected updated localization output, got %q", stdout)
+			}
+
+			patched := false
+			for _, req := range reg.Requests() {
+				if req.Method == http.MethodPatch && req.URL.Path == test.patchPath {
+					patched = true
+				}
+			}
+			if !patched {
+				t.Fatalf("expected PATCH %s", test.patchPath)
+			}
+		})
+	}
+}

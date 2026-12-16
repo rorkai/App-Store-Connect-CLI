@@ -423,10 +423,23 @@ func updateAppInfoLocalization(ctx context.Context, d *shared.Deps, p updateAppI
 			return fmt.Errorf("localizations update: %w", err)
 		}
 
-		// Find existing localization ID for the locale
-		existing, err := client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.Limit[asc.AppInfoLocalizationsOption](200))
+		firstPage, err := client.GetAppInfoLocalizations(requestCtx, appInfoID, asc.Limit[asc.AppInfoLocalizationsOption](200))
 		if err != nil {
 			return fmt.Errorf("localizations update: failed to fetch localizations: %w", err)
+		}
+		allPages, err := asc.PaginateAll(requestCtx, firstPage, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			scopedURL, err := client.ValidateNoRedirectReadContinuation(pageCtx, nextURL, fmt.Sprintf("/v1/appInfos/%s/appInfoLocalizations", url.PathEscape(appInfoID)))
+			if err != nil {
+				return nil, err
+			}
+			return client.GetAppInfoLocalizations(pageCtx, appInfoID, asc.NextURL[asc.AppInfoLocalizationsOption](scopedURL))
+		})
+		if err != nil {
+			return fmt.Errorf("localizations update: failed to fetch localizations: %w", err)
+		}
+		existing, ok := allPages.(*asc.AppInfoLocalizationsResponse)
+		if !ok {
+			return fmt.Errorf("localizations update: unexpected localizations response type: %T", allPages)
 		}
 
 		for _, item := range existing.Data {
@@ -626,10 +639,24 @@ func updateVersionLocalization(ctx context.Context, d *shared.Deps, p updateVers
 		if err != nil {
 			return fmt.Errorf("localizations update: %w", err)
 		}
-		// Find existing localization ID for the locale
-		existing, err := client.GetAppStoreVersionLocalizations(asc.WithNoRedirectReads(requestCtx), vid, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
+		readCtx := asc.WithNoRedirectReads(requestCtx)
+		firstPage, err := client.GetAppStoreVersionLocalizations(readCtx, vid, asc.Limit[asc.AppStoreVersionLocalizationsOption](200))
 		if err != nil {
 			return fmt.Errorf("localizations update: failed to fetch localizations: %w", err)
+		}
+		allPages, err := asc.PaginateAll(readCtx, firstPage, func(pageCtx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			scopedURL, err := client.ValidateNoRedirectReadContinuation(pageCtx, nextURL, fmt.Sprintf("/v1/appStoreVersions/%s/appStoreVersionLocalizations", url.PathEscape(vid)))
+			if err != nil {
+				return nil, err
+			}
+			return client.GetAppStoreVersionLocalizations(pageCtx, vid, asc.NextURL[asc.AppStoreVersionLocalizationsOption](scopedURL))
+		})
+		if err != nil {
+			return fmt.Errorf("localizations update: failed to fetch localizations: %w", err)
+		}
+		existing, ok := allPages.(*asc.AppStoreVersionLocalizationsResponse)
+		if !ok {
+			return fmt.Errorf("localizations update: unexpected localizations response type: %T", allPages)
 		}
 
 		for _, item := range existing.Data {

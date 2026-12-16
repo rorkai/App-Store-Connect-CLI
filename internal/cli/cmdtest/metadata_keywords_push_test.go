@@ -398,3 +398,76 @@ func TestMetadataKeywordsPushStopsOnFirstFailureWhenContinueOnErrorFalse(t *test
 		t.Fatalf("expected one failure artifact in temp work dir, got %d (%v)", len(artifacts), artifacts)
 	}
 }
+
+func TestMetadataKeywordsPushUpdatesLocaleFromSecondPage(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "1")
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_APP_ID", "")
+
+	inputPath := filepath.Join(t.TempDir(), "keywords.json")
+	if err := os.WriteFile(inputPath, []byte(`{"fr-FR":"un,deux"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error: %v", err)
+	}
+
+	reg := asctest.NewRegistry(t)
+	reg.Install()
+	reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "limit=200"),
+		asctest.JSON(http.StatusOK, `{
+			"data":[{"type":"appStoreVersionLocalizations","id":"loc-en","attributes":{"locale":"en-US","keywords":"old"}}],
+			"links":{"next":"https://api.appstoreconnect.apple.com/v1/appStoreVersions/ver-1/appStoreVersionLocalizations?page=2"}
+		}`))
+	reg.Register(asctest.GET("/v1/appStoreVersions/ver-1/appStoreVersionLocalizations", "page=2"),
+		asctest.JSON(http.StatusOK, `{
+			"data":[{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","keywords":"ancien"}}],
+			"links":{}
+		}`))
+	reg.Register(asctest.PATCH("/v1/appStoreVersionLocalizations/loc-fr").JSONBody(`{"data":{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"keywords":"un,deux"}}}`),
+		asctest.JSON(http.StatusOK, `{
+			"data":{"type":"appStoreVersionLocalizations","id":"loc-fr","attributes":{"locale":"fr-FR","keywords":"un,deux"}}
+		}`))
+
+	stdout, stderr := captureOutput(t, func() {
+		code := cmd.Run([]string{
+			"metadata", "keywords", "push",
+			"--version-id", "ver-1",
+			"--input", inputPath,
+		}, "1.2.3")
+		if code != cmd.ExitSuccess {
+			t.Fatalf("expected exit code %d, got %d", cmd.ExitSuccess, code)
+		}
+	})
+
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+
+	patched := false
+	for _, req := range reg.Requests() {
+		if req.Method == http.MethodPatch && req.URL.Path == "/v1/appStoreVersionLocalizations/loc-fr" {
+			patched = true
+		}
+		if req.Method == http.MethodPost {
+			t.Fatalf("unexpected POST request: %s", req.URL.Path)
+		}
+	}
+	if !patched {
+		t.Fatalf("expected PATCH /v1/appStoreVersionLocalizations/loc-fr")
+	}
+
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("unmarshal output: %v\nstdout=%s", err, stdout)
+	}
+	results, ok := payload["results"].([]any)
+	if !ok || len(results) != 1 {
+		t.Fatalf("expected 1 result, got %#v", payload["results"])
+	}
+	entry, ok := results[0].(map[string]any)
+	if !ok {
+		t.Fatalf("expected result object, got %T", results[0])
+	}
+	if entry["action"] != "update" || entry["status"] != "succeeded" || entry["localizationId"] != "loc-fr" {
+		t.Fatalf("unexpected result entry: %+v", entry)
+	}
+}
