@@ -2,15 +2,11 @@ package asc
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -309,136 +305,19 @@ func (w *pipeResponseWriter) Write(p []byte) (int, error) {
 	return w.body.Write(p)
 }
 
-func mustStreamTestECDSAKey(t *testing.T) *ecdsa.PrivateKey {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("GenerateKey() error = %v", err)
-	}
-	return key
-}
-
-func TestDoStreamRetriesInternalHeaderTimeout(t *testing.T) {
-	t.Setenv("ASC_MAX_RETRIES", "1")
-	t.Setenv("ASC_BASE_DELAY", "1ms")
-	t.Setenv("ASC_MAX_DELAY", "1ms")
-	synctest.Test(t, func(t *testing.T) {
-		var attempts atomic.Int32
-		client := &Client{
-			keyID:      "KEY123",
-			issuerID:   "ISS456",
-			privateKey: mustStreamTestECDSAKey(t),
-			httpClient: &http.Client{
-				Timeout: 40 * time.Millisecond,
-				Transport: streamingTransport(func(w http.ResponseWriter, req *http.Request) {
-					if attempts.Add(1) == 1 {
-						stallUntil(req, 300*time.Millisecond)
-						return
-					}
-					w.WriteHeader(http.StatusOK)
-					_, _ = w.Write([]byte("ok"))
-				}),
-			},
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		t.Cleanup(cancel)
-
-		resp, err := client.doStream(ctx, "/v1/salesReports", "application/a-gzip")
-		if err != nil {
-			t.Fatalf("doStream() error = %v", err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read body: %v", err)
-		}
-		if string(body) != "ok" || attempts.Load() != 2 {
-			t.Fatalf("body=%q attempts=%d, want ok and 2", string(body), attempts.Load())
-		}
-	})
-}
-
-func TestRetryDownloadRetriesInternalHeaderTimeout(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var attempts atomic.Int32
-		client := &Client{httpClient: &http.Client{
-			Timeout: 40 * time.Millisecond,
-			Transport: streamingTransport(func(w http.ResponseWriter, req *http.Request) {
-				if attempts.Add(1) == 1 {
-					stallUntil(req, 300*time.Millisecond)
-					return
-				}
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte("artifact"))
-			}),
-		}}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		t.Cleanup(cancel)
-
-		body, err := RetryDownload(ctx, "https://example.com/artifact", func() (string, error) {
-			resp, err := client.doStreamNoAuth(ctx, "https://example.com/artifact", "")
-			if err != nil {
-				return "", err
-			}
-			defer resp.Body.Close()
-			data, err := io.ReadAll(resp.Body)
-			return string(data), err
-		}, RetryOptions{MaxRetries: 1, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond})
-		if err != nil {
-			t.Fatalf("RetryDownload() error = %v", err)
-		}
-		if body != "artifact" || attempts.Load() != 2 {
-			t.Fatalf("body=%q attempts=%d, want artifact and 2", body, attempts.Load())
-		}
-	})
-}
-
 func TestDoStreamRecordsRateBudget(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
-	t.Setenv("ASC_MAX_RETRIES", "0")
-
-	client := &Client{
-		keyID:      "STREAMKEY",
-		issuerID:   "ISS456",
-		privateKey: mustStreamTestECDSAKey(t),
-		httpClient: &http.Client{
-			Timeout: time.Second,
-			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-				h := make(http.Header)
-				h.Set("X-Rate-Limit", "user-hour-lim:3600;user-hour-rem:42;")
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Header:     h,
-					Body:       http.NoBody,
-					Request:    req,
-				}, nil
-			}),
-		},
+	t.Cleanup(ratebudget.SetDirForTest(t.TempDir()))
+	response := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"X-Rate-Limit": {"user-hour-lim:3600;user-hour-rem:42;"}},
+		Body:       http.NoBody,
 	}
+	client := newTestClient(t, nil, response)
 
 	resp, err := client.doStream(context.Background(), "/v1/salesReports", "application/a-gzip")
 	if err != nil {
 		t.Fatalf("doStream() error = %v", err)
 	}
 	_ = resp.Body.Close()
-	if err := ratebudget.Flush(); err != nil {
-		t.Fatalf("ratebudget.Flush() error = %v", err)
-	}
-	entries, err := ratebudget.Load()
-	if err != nil {
-		t.Fatalf("ratebudget.Load() error = %v", err)
-	}
-	var found *ratebudget.Entry
-	for i := range entries {
-		if entries[i].KeyID == "STREAMKEY" {
-			found = &entries[i]
-			break
-		}
-	}
-	if found == nil || found.Remaining != 42 || found.Limit != 3600 {
-		t.Fatalf("ratebudget entries = %+v, want STREAMKEY limit=3600 remaining=42", entries)
-	}
+	assertRateBudgetEntries(t, map[string]int{"KEY123": 42})
 }

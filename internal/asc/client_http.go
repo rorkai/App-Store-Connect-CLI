@@ -1031,7 +1031,7 @@ func (c *Client) doStreamOnce(ctx context.Context, path string, accept string) (
 	resp, err := doStreamingRequest(c.httpClient, req)
 	if err != nil {
 		requestErr := fmt.Errorf("request failed: %w", err)
-		if isTransientTransportError(err) || (errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil) {
+		if isTransientTransportError(err) {
 			return nil, &RetryableError{Err: requestErr}
 		}
 		return nil, requestErr
