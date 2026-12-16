@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -31,6 +32,9 @@ type signingSyncBatchOptions struct {
 	RenewExpired             bool
 	ForceForNewDevices       bool
 	IncludeMacDevices        bool
+	// MinimumCertificateValidity treats certificates that expire within this
+	// duration as expired.
+	MinimumCertificateValidity time.Duration
 }
 
 type signingSyncBatchTarget struct {
@@ -189,6 +193,8 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				CreateMissing:            options.CreateMissing,
 				CreateMissingCertificate: options.CreateMissingCertificate,
 				Progress:                 &signingAssetsProgress{},
+
+				MinimumCertificateValidity: options.MinimumCertificateValidity,
 				// The certificate the real pass would create changes how
 				// later targets resolve, so it cannot be preflighted here.
 				BeforeCertificateCreate: func(profileCreatePlan) error {
@@ -264,6 +270,8 @@ func runSigningSyncBatch(ctx context.Context, d *shared.Deps, client *asc.Client
 				CertificateFallback:      &createdCertificate,
 				CreatedCertificate:       &createdCertificate,
 				Progress:                 progress,
+
+				MinimumCertificateValidity: options.MinimumCertificateValidity,
 				AfterCertificateCreate: func(created createdSigningIdentity) error {
 					if identity != nil {
 						return fmt.Errorf("--create-missing-certificate cannot replace an existing signing identity")
