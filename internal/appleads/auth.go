@@ -14,6 +14,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 )
 
@@ -54,27 +55,99 @@ type tokenCache struct {
 	expiresAt   time.Time
 }
 
+type terminalTokenError struct {
+	msg    string
+	causes []error
+}
+
+func (e *terminalTokenError) Error() string {
+	return e.msg
+}
+
+func (e *terminalTokenError) Unwrap() []error {
+	return e.causes
+}
+
+func stripRetryableError(err error) error {
+	if err == nil || !asc.IsRetryable(err) {
+		return err
+	}
+	var retryable *asc.RetryableError
+	var cause error
+	if errors.As(err, &retryable) {
+		cause = retryable.Err
+		for errors.As(cause, &retryable) {
+			cause = retryable.Err
+		}
+	}
+	causes := make([]error, 0, 2)
+	if errors.Is(err, context.Canceled) {
+		causes = append(causes, context.Canceled)
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		causes = append(causes, context.DeadlineExceeded)
+	}
+	if cause != nil {
+		causes = append(causes, cause)
+	}
+	return &terminalTokenError{
+		msg:    err.Error(),
+		causes: causes,
+	}
+}
+
+func (c *Client) acquireTokenLock(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case c.tokenLock <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) releaseTokenLock() {
+	<-c.tokenLock
+}
+
 func (c *Client) bearerToken(ctx context.Context) (string, error) {
 	if strings.TrimSpace(c.credentials.AccessToken) != "" {
 		return strings.TrimSpace(c.credentials.AccessToken), nil
 	}
 
-	now := c.now()
-	c.tokenMu.Lock()
-	if c.token.accessToken != "" && now.Before(c.token.expiresAt.Add(-tokenRefreshSkew)) {
-		token := c.token.accessToken
-		c.tokenMu.Unlock()
-		return token, nil
+	if err := c.acquireTokenLock(ctx); err != nil {
+		return "", err
 	}
-	c.tokenMu.Unlock()
+	defer c.releaseTokenLock()
+
+	now := c.now()
+	if c.token.accessToken != "" && now.Before(c.token.expiresAt.Add(-tokenRefreshSkew)) {
+		return c.token.accessToken, nil
+	}
 
 	privateKey, err := c.privateKey()
 	if err != nil {
 		return "", err
 	}
+
+	retryOptions := asc.ResolveRetryOptions()
+	refreshed, err := asc.WithRetry(ctx, func() (tokenCache, error) {
+		return c.exchangeTokenOnce(ctx, privateKey, retryOptions.MaxDelay)
+	}, retryOptions)
+	if err != nil {
+		return "", stripRetryableError(err)
+	}
+
+	c.token = refreshed
+	return refreshed.accessToken, nil
+}
+
+func (c *Client) exchangeTokenOnce(ctx context.Context, privateKey *ecdsa.PrivateKey, maxRetryDelay time.Duration) (tokenCache, error) {
+	now := c.now()
 	clientSecret, err := GenerateClientSecret(c.credentials.KeyID, c.credentials.TeamID, c.credentials.ClientID, privateKey, now, clientSecretTTL)
 	if err != nil {
-		return "", err
+		return tokenCache{}, err
 	}
 
 	form := url.Values{}
@@ -85,20 +158,28 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return tokenCache{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("token request failed: %w", err)
+		tokenErr := fmt.Errorf("token request failed: %w", err)
+		if ctx.Err() == nil {
+			return tokenCache{}, &asc.RetryableError{Err: tokenErr}
+		}
+		return tokenCache{}, tokenErr
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("read token response: %w", err)
+		readErr := fmt.Errorf("read token response: %w", err)
+		if ctx.Err() == nil {
+			return tokenCache{}, &asc.RetryableError{Err: readErr}
+		}
+		return tokenCache{}, readErr
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var oauthErr struct {
@@ -107,10 +188,17 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 		if json.Unmarshal(body, &oauthErr) == nil {
 			switch oauthErr.Error {
 			case "invalid_client", "invalid_grant", "unauthorized_client":
-				return "", fmt.Errorf("%w (%s); check ASC_ADS_CLIENT_ID, ASC_ADS_TEAM_ID, ASC_ADS_KEY_ID, and the private key, or run 'asc ads auth login' again", ErrOAuthCredentialsRejected, oauthErr.Error)
+				return tokenCache{}, fmt.Errorf("%w (%s); check ASC_ADS_CLIENT_ID, ASC_ADS_TEAM_ID, ASC_ADS_KEY_ID, and the private key, or run 'asc ads auth login' again", ErrOAuthCredentialsRejected, oauthErr.Error)
 			}
 		}
-		return "", parseError(body, resp.StatusCode)
+		apiErr := parseError(body, resp.StatusCode)
+		if isRetryableAdsStatus(resp.StatusCode) {
+			return tokenCache{}, &asc.RetryableError{
+				Err:        apiErr,
+				RetryAfter: adsRetryDelay(resp.Header, now, maxRetryDelay),
+			}
+		}
+		return tokenCache{}, apiErr
 	}
 
 	var tokenResp struct {
@@ -120,27 +208,23 @@ func (c *Client) bearerToken(ctx context.Context) (string, error) {
 		Scope       string `json:"scope"`
 	}
 	if err := json.Unmarshal(body, &tokenResp); err != nil {
-		return "", fmt.Errorf("parse token response: %w", err)
+		return tokenCache{}, fmt.Errorf("parse token response: %w", err)
 	}
 	if strings.TrimSpace(tokenResp.AccessToken) == "" {
-		return "", fmt.Errorf("token response missing access_token")
+		return tokenCache{}, fmt.Errorf("token response missing access_token")
 	}
 	if !strings.EqualFold(tokenResp.TokenType, "Bearer") {
-		return "", fmt.Errorf("token response has unsupported token_type %q", tokenResp.TokenType)
+		return tokenCache{}, fmt.Errorf("token response has unsupported token_type %q", tokenResp.TokenType)
 	}
 	expiresIn := tokenResp.ExpiresIn
 	if expiresIn <= 0 {
 		expiresIn = 3600
 	}
 
-	c.tokenMu.Lock()
-	c.token = tokenCache{
+	return tokenCache{
 		accessToken: tokenResp.AccessToken,
 		expiresAt:   now.Add(time.Duration(expiresIn) * time.Second),
-	}
-	c.tokenMu.Unlock()
-
-	return tokenResp.AccessToken, nil
+	}, nil
 }
 
 // AccessToken returns a bearer token for diagnostics and auth token commands.
