@@ -190,7 +190,9 @@ func safeJSONErrorDetails(exitCode int, failureType string, status int, err erro
 			}
 		} else {
 			kind, message, hint = "command_failed", "The command could not finish.", "Check the command inputs and verify any reported changes before retrying."
-			if errfmt.IsNetworkFailure(err) {
+			if errfmt.IsNetworkAccessBlocked(err) {
+				hint = errfmt.BlockedNetworkHint
+			} else if errfmt.IsNetworkFailure(err) {
 				hint = "Check your network connection and proxy settings (HTTPS_PROXY). Verify the outcome of any write before retrying."
 			} else if choice, ok := errors.AsType[*shared.AmbiguousSelectionError](err); ok && choice.Kind == "segment" && choice.Flag == "--segment-id" {
 				hint = "List segment IDs with asc analytics instances links --instance-id INSTANCE_ID --paginate --output json. Use data[].id for --segment-id. To download the complete report, pass --all-segments --output-dir NEW_DIRECTORY and omit --output and --segment-id."
