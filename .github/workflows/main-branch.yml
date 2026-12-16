@@ -7,16 +7,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: main-branch-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   changes:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       website_affected: ${{ steps.scope.outputs.website_affected }}
@@ -25,39 +18,23 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 2
-          filter: blob:none
-          sparse-checkout: scripts
-          sparse-checkout-cone-mode: true
 
       - name: Detect change scope
         id: scope
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
           before="${{ github.event.before }}"
           after="${{ github.sha }}"
-          last_success="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/main-branch.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
-          base="$before"
-          if [ -n "$last_success" ] && [ "$last_success" != "$after" ]; then
-            base="$last_success"
-          fi
-
-          force_full=false
-          files=""
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ]; then
-            if git fetch --no-tags --depth=1 --filter=blob:none origin "$base" 2>/dev/null && \
-               files="$(git diff --name-only --no-renames "$base" "$after" 2>/dev/null)"; then
-              :
-            else
-              force_full=true
-            fi
+          if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --no-tags --depth=1 origin "$before"
+            files="$(git diff --name-only --no-renames "$before" "$after")"
           else
             files="$(git diff-tree --no-commit-id --name-only --no-renames -r "$after")"
           fi
 
+          force_full=false
           while IFS= read -r path; do
             case "$path" in
               .github/workflows/*|scripts/ci_change_scope.py|scripts/test_ci_change_scope.py|scripts/test_ci_workflows.py)
@@ -134,10 +111,7 @@ jobs:
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: |
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          GOCACHE="$tmp" make tools
+        run: make tools
 
       - name: Check formatting
         run: |
@@ -201,10 +175,7 @@ jobs:
 
       - name: Install tooling
         if: steps.go-tools-cache.outputs.cache-hit != 'true'
-        run: |
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          GOCACHE="$tmp" make tools
+        run: make tools
 
       - name: Cache lint analysis
         uses: actions/cache@v6
@@ -215,9 +186,6 @@ jobs:
             golangci-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'Makefile', '.golangci.yml') }}-
 
       - name: Run lint
-        env:
-          GOGC: "200"
-          GOMEMLIMIT: "10GiB"
         run: |
           go_tools_bin="$(go env GOPATH)/bin"
           export PATH="$go_tools_bin:$PATH"
@@ -403,30 +371,23 @@ jobs:
             command: |
               export CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0"
               export CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/screenshots ./internal/rootfs
-              t_dir="$(mktemp -d)"
-              trap 'rm -rf "$t_dir"' EXIT
-              (ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$' >"$t_dir/artifacts.log" 2>&1) & p1=$!
-              (ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit' >"$t_dir/secureopen.log" 2>&1) & p2=$!
-              (ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation' >"$t_dir/certs.log" 2>&1) & p3=$!
-              rc=0
-              wait "$p1" || rc=1
-              wait "$p2" || rc=1
-              wait "$p3" || rc=1
-              cat "$t_dir/artifacts.log" "$t_dir/secureopen.log" "$t_dir/certs.log"
-              if [ "$rc" -ne 0 ]; then exit "$rc"; fi
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_macos_amd64 .
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_macos_arm64 .
+              ASC_BYPASS_KEYCHAIN=1 go test -short ./internal/screenshots
+              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs
+              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'
+              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit'
+              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'
+              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -o build/asc_dev_macos_amd64 .
+              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -o build/asc_dev_macos_arm64 .
           - name: Linux
             runner: ubuntu-latest
             command: |
-              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_linux_amd64 .
-              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_linux_arm64 .
+              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/asc_dev_linux_amd64 .
+              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/asc_dev_linux_arm64 .
           - name: Windows
             runner: windows-latest
             command: |
               export CGO_ENABLED=0
-              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_windows_amd64.exe .
+              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o build/asc_dev_windows_amd64.exe .
               ASC_BYPASS_KEYCHAIN=1 go test -count=1 ./internal/screenshots
               ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen
               ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 -v ./internal/cli/shared -run '^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink|TestCleanupIncompleteFile|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'
@@ -443,8 +404,8 @@ jobs:
               # Go's cache key includes explicit cgo flags, so include Homebrew's current library path.
               CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
               export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
-              go build -tags fido2 -ldflags="-s -w" -o build/asc_dev_fido2_macos .
-              ASC_BYPASS_KEYCHAIN=1 ASC_FIDO2_SMOKE_BINARY="$PWD/build/asc_dev_fido2_macos" go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
+              go build -tags fido2 -o build/asc_dev_fido2_macos .
+              ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -549,19 +510,13 @@ jobs:
           caches=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches" \
             -f ref=refs/heads/main -f per_page=100)
           ids=$(jq -r '
-            [.[].actions_caches[]] as $all |
-            (
-              [$all[] | select(.key | startswith("go-v1-")) | .id],
-              (
-                [$all[] | select(
-                  ((.key | test("^go-v2-.+-[0-9a-f]{40}$")) and ((.key | contains("-codeql-")) | not)) or
-                  (.key | test("^golangci-.+-[0-9a-f]{40}$"))
-                ) | . + {prefix: (.key | sub("[0-9a-f]{40}$"; ""))}]
-                | group_by(.prefix)[]
-                | (max_by(.created_at)) as $latest
-                | .[] | select(.id != $latest.id and .created_at <= $latest.created_at) | .id
-              )
-            ) | if type == "array" then .[] else . end
+            [.[].actions_caches[] | select(
+              ((.key | test("^go-v2-.+-[0-9a-f]{40}$")) and ((.key | contains("-codeql-")) | not)) or
+              (.key | test("^golangci-.+-[0-9a-f]{40}$"))
+            ) | . + {prefix: (.key | sub("[0-9a-f]{40}$"; ""))}]
+            | group_by(.prefix)[]
+            | (max_by(.created_at)) as $latest
+            | .[] | select(.id != $latest.id and .created_at <= $latest.created_at) | .id
           ' <<< "$caches")
           while IFS= read -r id; do
             [ -z "$id" ] && continue

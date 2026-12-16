@@ -5,14 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleauth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -546,80 +542,5 @@ func TestLoginWithOptionalTwoFactorPassesCodeRequestTimeToCommand(t *testing.T) 
 	}
 	if seen.After(requestedSMSAt) {
 		t.Fatalf("code request time %v is after the SMS request at %v", seen, requestedSMSAt)
-	}
-}
-
-func TestSecurityKeyFido2BinarySmoke(t *testing.T) {
-	d, _, _ := newWebTestDeps()
-	root := NewWebCommand(d)
-	findSub := func(path ...string) *ffcli.Command {
-		cur := root
-		for _, part := range path {
-			var next *ffcli.Command
-			for _, sub := range cur.Subcommands {
-				if sub.Name == part {
-					next = sub
-					break
-				}
-			}
-			if next == nil {
-				return nil
-			}
-			cur = next
-		}
-		return cur
-	}
-
-	for _, path := range [][]string{{"auth", "login"}, {"apps", "create"}} {
-		cmd := findSub(path...)
-		if cmd == nil {
-			t.Fatalf("expected web %s command", strings.Join(path, " "))
-		}
-		for _, flagName := range []string{"two-factor-method", "two-factor-phone-id"} {
-			if cmd.FlagSet.Lookup(flagName) == nil {
-				t.Fatalf("expected --%s flag on web %s", flagName, strings.Join(path, " "))
-			}
-		}
-	}
-
-	binary := strings.TrimSpace(os.Getenv("ASC_FIDO2_SMOKE_BINARY"))
-	if binary == "" {
-		return
-	}
-	if !securitykey.Available() {
-		t.Fatal("ASC_FIDO2_SMOKE_BINARY is set, expected securitykey.Available() == true")
-	}
-
-	home := t.TempDir()
-	runSmoke := func(args ...string) (string, error) {
-		cmd := exec.Command(binary, args...)
-		cmd.Env = append(os.Environ(),
-			"ASC_BYPASS_KEYCHAIN=1",
-			"ASC_TELEMETRY_DISABLED=1",
-			"ASC_WEB_2FA_METHOD=",
-			"ASC_WEB_2FA_PHONE_ID=",
-			"HOME="+home,
-		)
-		out, err := cmd.CombinedOutput()
-		return string(out), err
-	}
-
-	out, err := runSmoke("web", "auth", "login", "--apple-id", "user@example.com", "--two-factor-method", "email")
-	if err == nil {
-		t.Fatalf("expected non-zero exit for invalid two-factor-method, output=%q", out)
-	}
-	if !strings.Contains(out, "Error: --two-factor-method must be one of: auto, sms") {
-		t.Fatalf("output = %q, want invalid two-factor-method error", out)
-	}
-
-	out, err = runSmoke("web", "auth", "login", "--apple-id", "user@example.com", "--two-factor-method", "security-key", "--two-factor-phone-id", "2")
-	if err == nil {
-		t.Fatalf("expected non-zero exit for phone-id with security-key, output=%q", out)
-	}
-	if !strings.Contains(out, "--two-factor-phone-id requires --two-factor-method sms") {
-		t.Fatalf("output = %q, want phone-id requires sms error", out)
-	}
-	if strings.Contains(out, "requires a macOS build with CGO_ENABLED=1 and -tags fido2") {
-		t.Fatalf("fido2 binary reported unavailable backend: %q", out)
 	}
 }

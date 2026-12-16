@@ -221,8 +221,6 @@ def assert_govulncheck_version_source() -> None:
     assert "run: make install-govulncheck" in workflow
     assert "golang.org/x/vuln/cmd/govulncheck@" not in workflow
     assert "govulncheck@latest" not in makefile
-    assert "cache: true" not in workflow, "govulncheck must not save setup-go caches on PRs"
-    assert "uses: actions/cache/restore@v6" in workflow, "govulncheck must restore caches on PRs"
 
 
 def job_block(workflow: str, job: str) -> str:
@@ -348,17 +346,17 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     )
     for runner in ("macos-latest", "ubuntu-latest", "windows-latest"):
         assert f"runner: {runner}" in build_platforms, f"{path}: missing native build runner {runner}"
-    assert "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/screenshots ./internal/rootfs" in build_platforms, (
-        f"{path}: missing Darwin-only screenshots and rootfs tests"
-    )
+    assert "go test -short ./internal/screenshots" in build_platforms, f"{path}: missing Darwin-only tests"
     assert "ASC_BYPASS_KEYCHAIN=1 go test -count=1 ./internal/screenshots" in build_platforms, (
         f"{path}: missing Windows screenshot runtime tests"
     )
+    for runner in ("macos-latest", "windows-latest"):
+        command = matrix_command_for_runner(build_platforms, runner)
+        assert "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs" in command, (
+            f"{path}: {runner} must run ./internal/rootfs with the keychain bypass"
+        )
     windows = matrix_command_for_runner(build_platforms, "windows-latest")
     macos = matrix_command_for_runner(build_platforms, "macos-latest")
-    assert "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs" in windows, (
-        f"{path}: windows-latest must run ./internal/rootfs with the keychain bypass"
-    )
     for runner, command, tests in (
         ("macos-latest", macos, (
             "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit'",
@@ -403,8 +401,8 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
             "pkg-config --atleast-version=1.14.0 libfido2",
             'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
             "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
-            'go build -tags fido2 -ldflags="-s -w"',
-            'ASC_BYPASS_KEYCHAIN=1 ASC_FIDO2_SMOKE_BINARY="$PWD/build/asc_dev_fido2_macos" go test -race -tags fido2 -p=4 -parallel=4 -count=1',
+            "go build -tags fido2",
+            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
             "./internal/securitykey ./internal/web ./internal/cli/web -run",
         ):
             assert required in command, f"{path}: {name} must run {required!r}"
@@ -458,10 +456,9 @@ def assert_optimized_workflow_rejects_weakened_checks() -> None:
             "pkg-config --atleast-version=1.14.0 libfido2",
             'CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"',
             "export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS",
-            'go build -tags fido2 -ldflags="-s -w"',
-            'ASC_BYPASS_KEYCHAIN=1 ASC_FIDO2_SMOKE_BINARY="$PWD/build/asc_dev_fido2_macos" go test -race -tags fido2 -p=4 -parallel=4 -count=1',
+            "go build -tags fido2",
+            "ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1",
             "./internal/securitykey ./internal/web ./internal/cli/web -run",
-            "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/screenshots ./internal/rootfs",
             "ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs",
             "if grep -F '[no tests to run]' \"$output\"; then",
         ):
@@ -473,11 +470,14 @@ def assert_optimized_workflow_rejects_weakened_checks() -> None:
                 continue
             raise AssertionError(f"{path}: guard accepts CI with {command!r} removed")
 
-        macos_rootfs = "              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/screenshots ./internal/rootfs\n"
-        windows_rootfs = "              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs\n"
+        rootfs_command = "              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs\n"
+        windows_only_removed = workflow
+        last = workflow.rfind(rootfs_command)
+        if last >= 0:
+            windows_only_removed = workflow[:last] + workflow[last + len(rootfs_command) :]
         for runner, weakened in (
-            ("macOS", workflow.replace(macos_rootfs, "", 1)),
-            ("Windows", workflow.replace(windows_rootfs, "", 1)),
+            ("macOS", workflow.replace(rootfs_command, "", 1)),
+            ("Windows", windows_only_removed),
         ):
             try:
                 assert_optimized_workflow_text(path, weakened, test_job)
@@ -922,10 +922,6 @@ def assert_go_tool_cache_identity() -> None:
             assert cache is not None and expected_uses in cache.group(1), (
                 f"{path}: {job_name} tool cache must use {expected_uses}"
             )
-            install = re.search(r"- name: Install tooling\n(.*?)(?=\n      - )", job, re.DOTALL)
-            assert install is not None and 'GOCACHE="$tmp" make tools' in install.group(1), (
-                f"{path}: {job_name} must isolate tool compilation from GOCACHE"
-            )
 
 
 def assert_lint_analysis_cache() -> None:
@@ -939,11 +935,8 @@ def assert_lint_analysis_cache() -> None:
         assert "path: ${{ github.workspace }}/.golangci-cache" in block
         assert "key: " + prefix + "${{ github.sha }}" in block
         assert "restore-keys: |\n            " + prefix in block
-        lint = re.search(r"- name: Run lint\n(.*?)(?=\n      - name:|\Z)", quality, re.DOTALL)
+        lint = re.search(r"- name: Run lint\n(.*?)(?=\n          - name:|\Z)", quality, re.DOTALL)
         assert lint is not None and "make lint" in lint.group(1)
-        assert 'GOGC: "200"' in lint.group(1) and 'GOMEMLIMIT: "10GiB"' in lint.group(1), (
-            f"{path}: lint must override golangci-lint default GOGC=20 with a bounded memory limit"
-        )
         assert "cache-hit" not in lint.group(1), f"{path}: restored analysis must not skip lint"
 
 
@@ -963,7 +956,7 @@ def assert_go_cache_purge_contract() -> None:
         {"id": 10, "key": "nix-Linux-hash", "created_at": "2026-01-01T00:00:00Z"},
     ]
     for path, expected_ids in (
-        (MAIN_WORKFLOW, (1, 2, 4)),
+        (MAIN_WORKFLOW, (2, 4)),
         (ROOT / ".github/workflows/codeql.yml", (6,)),
     ):
         workflow = path.read_text()
