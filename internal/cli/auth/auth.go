@@ -200,7 +200,7 @@ Examples:
 					Profile:    shared.ResolveProfileName(),
 					StrictAuth: shared.StrictAuthEnabled(),
 				},
-				doctorMigrationSuggestionResolver(d),
+				doctorMigrationSuggestionResolver(ctx, d),
 			)
 			if normalizedOutput == "json" {
 				if err := d.PrintOutput(report, "json", *output.Pretty); err != nil {
@@ -258,7 +258,7 @@ func doctorStatusLabel(status authsvc.DoctorStatus) string {
 	}
 }
 
-func doctorMigrationSuggestionResolver(d *shared.Deps) authsvc.MigrationSuggestionResolver {
+func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) authsvc.MigrationSuggestionResolver {
 	return func(input authsvc.MigrationSuggestionResolverInput) authsvc.MigrationSuggestionResolverOutput {
 		result := authsvc.MigrationSuggestionResolverOutput{}
 		appID := strings.TrimSpace(input.AppID)
@@ -281,7 +281,7 @@ func doctorMigrationSuggestionResolver(d *shared.Deps) authsvc.MigrationSuggesti
 			return result
 		}
 
-		requestCtx, cancel := d.Timeout(context.Background())
+		requestCtx, cancel := d.Timeout(ctx)
 		defer cancel()
 
 		if needsAppLookup {

@@ -2508,7 +2508,7 @@ func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
 			d := newAuthTestDeps()
 			d.Client = func() (*asc.Client, error) { return client, nil }
 			d.Timeout = func(ctx context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(ctx) }
-			got := doctorMigrationSuggestionResolver(d)(authsvc.MigrationSuggestionResolverInput{
+			got := doctorMigrationSuggestionResolver(context.Background(), d)(authsvc.MigrationSuggestionResolverInput{
 				AppIdentifier: "com.example.app", MarketingVersion: "1.2.3", NeedAppID: true, NeedVersionID: true,
 			})
 			wantVersionID := ""
@@ -2519,6 +2519,41 @@ func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
 				t.Fatalf("migration suggestions enriched unexpected targets: %#v", got)
 			}
 		})
+	}
+}
+
+func TestDoctorMigrationSuggestionResolverUsesCommandContext(t *testing.T) {
+	type ctxKey struct{}
+	ctx := context.WithValue(context.Background(), ctxKey{}, "marker")
+
+	var gotRequestCtx context.Context
+	client, err := asc.NewClientWithHTTPClient("KEY", "ISSUER", writeTempECDSAKeyFile(t), &http.Client{
+		Transport: authRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			gotRequestCtx = req.Context()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"apps","id":"123","attributes":{"bundleId":"com.example.app"}}]}`)),
+			}, nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := newAuthTestDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(parent) }
+
+	got := doctorMigrationSuggestionResolver(ctx, d)(authsvc.MigrationSuggestionResolverInput{
+		AppIdentifier: "com.example.app",
+		NeedAppID:     true,
+	})
+	if got.AppID != "123" {
+		t.Fatalf("got AppID %q, want %q", got.AppID, "123")
+	}
+	if gotRequestCtx == nil || gotRequestCtx.Value(ctxKey{}) != "marker" {
+		t.Fatal("migration lookup request did not inherit the command context")
 	}
 }
 
