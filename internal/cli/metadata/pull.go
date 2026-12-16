@@ -101,6 +101,13 @@ Examples:
 			if dirValue == "" {
 				return metadataRequiredInputError(d, "--dir", "--dir is required. Pass the local directory to write the metadata files to, for example: asc metadata pull --app APP_ID --version VERSION --dir ./metadata")
 			}
+			if info, err := os.Stat(dirValue); err == nil && !info.IsDir() {
+				return shared.WithDiagnostic(
+					d.UsageErrorf("--dir must be a directory; %q is a file. Pass a new or existing directory, for example: --dir ./metadata", dirValue),
+					shared.DiagnosticInvalidInput,
+					"--dir",
+				)
+			}
 
 			platformValue := strings.TrimSpace(*platform)
 			if platformValue != "" {
