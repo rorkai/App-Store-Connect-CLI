@@ -36,6 +36,7 @@ func TestResolveCommandAliasesRewritesOnlyUnknownReadVerbs(t *testing.T) {
 		{name: "after an unknown flag", args: "versions --bogus get", want: "versions --bogus get"},
 		{name: "after the terminator", args: "versions -- get", want: "versions -- get"},
 		{name: "API resource name at the root", args: "app-infos list --app 1", want: "apps info list --app 1"},
+		{name: "API resource name of a nested group at the root", args: "bundle-id-capabilities list --bundle B", want: "bundle-ids capabilities list --bundle B"},
 		{name: "path alias then read verb", args: "app-info get --app 1", want: "apps info view --app 1"},
 		{name: "nested path alias moves across groups", args: "apps versions list --app 1", want: "versions list --app 1"},
 		{name: "path alias after a root flag", args: "--profile p testflight builds list --app 1", want: "--profile p builds list --app 1"},

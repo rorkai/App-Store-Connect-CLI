@@ -299,6 +299,11 @@ func TestRun_UnknownChildMapsLegacyAndAsymmetricPaths(t *testing.T) {
 			want:  []string{"asc builds upload --app APP_ID --ipa IPA_PATH"},
 		},
 		{
+			args:  []string{"app-store-review-details", "update"},
+			group: "asc",
+			want:  []string{"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		},
+		{
 			args:  []string{"offers"},
 			group: "asc",
 			want: []string{

@@ -92,6 +92,8 @@ var unknownChildSynonyms = map[string]map[string][]string{
 
 		"beta-app-review-submissions": {"asc testflight review view --app APP_ID", "asc testflight review submit --build-id BUILD_ID --confirm"},
 		"review-details":              {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"app-review-details":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
+		"app-store-review-details":    {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"review-information":          {"asc review details-get --app APP_ID", "asc review details-update --version-id VERSION_ID --notes NOTES"},
 		"content-rights":              {"asc apps update --id APP_ID --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT"},
 		"iaps":                        {"asc iap list --app APP_ID"},

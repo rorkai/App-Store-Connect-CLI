@@ -29,12 +29,16 @@ var readVerbAliases = map[string][]string{
 // resolve.
 var commandPathAliases = map[string]map[string][]string{
 	"asc": {
-		"app-info":              {"apps", "info"},
-		"app-infos":             {"apps", "info"},
-		"availability":          {"pricing", "availability"},
-		"build-uploads":         {"builds", "uploads"},
-		"submissions":           {"review", "submissions"},
-		"version-localizations": {"localizations"},
+		"app-info":                {"apps", "info"},
+		"app-infos":               {"apps", "info"},
+		"app-screenshot-sets":     {"localizations", "screenshot-sets"},
+		"availability":            {"pricing", "availability"},
+		"build-uploads":           {"builds", "uploads"},
+		"bundle-id-capabilities":  {"bundle-ids", "capabilities"},
+		"review-submission-items": {"review", "items"},
+		"review-submissions":      {"review", "submissions"},
+		"submissions":             {"review", "submissions"},
+		"version-localizations":   {"localizations"},
 	},
 	"asc apps": {
 		"availability": {"pricing", "availability"},
