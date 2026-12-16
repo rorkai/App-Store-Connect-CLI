@@ -36,18 +36,24 @@ Examples:
 	)
 }
 
+const (
+	experimentsListV2Flags   = "--v2 --app APP_ID"
+	experimentsCreateV2Flags = "--v2 --app APP_ID --platform IOS"
+)
+
 // experimentsAppRequiresV2 rejects --app without --v2, where v1 experiments
-// are selected by --version-id and --app would be ignored.
-func experimentsAppRequiresV2(d *shared.Deps, fs *flag.FlagSet, command string) error {
+// are selected by --version-id and --app would be ignored. v2Flags are the
+// flags the command needs for v2 experiments.
+func experimentsAppRequiresV2(d *shared.Deps, fs *flag.FlagSet, command, v2Flags string) error {
 	if !shared.FlagProvided(fs, "app") {
 		return nil
 	}
-	fmt.Fprintf(d.IO.ErrOut, "Error: --app requires --v2. Run asc product-pages experiments %s --v2 --app APP_ID, or omit --app and pass --version-id VERSION_ID for v1 experiments.\n", command)
+	fmt.Fprintf(d.IO.ErrOut, "Error: --app requires --v2. Run asc product-pages experiments %s %s, or omit --app and pass --version-id VERSION_ID for v1 experiments.\n", command, v2Flags)
 	return shared.MissingRequiredUsageError("--v2")
 }
 
-func experimentsVersionIDRequired(d *shared.Deps) error {
-	fmt.Fprintln(d.IO.ErrOut, "Error: --version-id is required for v1 experiments; for v2 experiments pass --v2 --app APP_ID")
+func experimentsVersionIDRequired(d *shared.Deps, v2Flags string) error {
+	fmt.Fprintln(d.IO.ErrOut, "Error: --version-id is required for v1 experiments; for v2 experiments pass "+v2Flags)
 	return shared.MissingRequiredUsageError("--version-id")
 }
 
@@ -90,10 +96,10 @@ Examples:
 					fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 					return shared.MissingRequiredUsageError("--app")
 				}
-			} else if err := experimentsAppRequiresV2(d, fs, "list"); err != nil {
+			} else if err := experimentsAppRequiresV2(d, fs, "list", experimentsListV2Flags); err != nil {
 				return err
 			} else if strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*next) == "" {
-				return experimentsVersionIDRequired(d)
+				return experimentsVersionIDRequired(d, experimentsListV2Flags)
 			}
 
 			stateValues, err := normalizeExperimentStates(shared.SplitCSVUpper(*state))
@@ -290,12 +296,12 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
-			if err := experimentsAppRequiresV2(d, fs, "create"); err != nil {
+			if err := experimentsAppRequiresV2(d, fs, "create", experimentsCreateV2Flags); err != nil {
 				return err
 			}
 			trimmedVersionID := strings.TrimSpace(*versionID)
 			if trimmedVersionID == "" {
-				return experimentsVersionIDRequired(d)
+				return experimentsVersionIDRequired(d, experimentsCreateV2Flags)
 			}
 
 			client, err := d.Client()
