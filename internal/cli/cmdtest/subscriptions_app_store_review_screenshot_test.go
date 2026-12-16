@@ -4,48 +4,55 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/cmd"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asctest"
 )
 
-func TestSubscriptionsReviewAppStoreScreenshotViewNullRelationshipReturnsNotFound(t *testing.T) {
-	setupAuth(t)
-	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
-
-	originalTransport := http.DefaultTransport
-	t.Cleanup(func() { http.DefaultTransport = originalTransport })
-
-	requests := 0
-	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		requests++
-		if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/6759789602/appStoreReviewScreenshot" {
-			t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
-		}
-		return jsonHTTPResponse(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/6759789602/appStoreReviewScreenshot"}}`), nil
-	})
-
-	stdout, stderr := captureOutput(t, func() {
-		code := cmd.Run([]string{
-			"subscriptions", "review", "app-store-screenshot", "view",
-			"--subscription-id", "6759789602",
-			"--output", "json",
-		}, "1.2.3")
-		if code != cmd.ExitNotFound {
-			t.Fatalf("expected exit code %d, got %d", cmd.ExitNotFound, code)
-		}
-	})
-
-	if requests != 1 {
-		t.Fatalf("expected one request, got %d", requests)
+func TestSubscriptionsReviewScreenshotViewNullRelationshipIsExpectedNegative(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "app-store-screenshot view",
+			args: []string{"subscriptions", "review", "app-store-screenshot", "view", "--subscription-id", "6759789602", "--output", "json"},
+		},
+		{
+			name: "screenshots view by subscription",
+			args: []string{"subscriptions", "review", "screenshots", "view", "--subscription-id", "6759789602", "--output", "json"},
+		},
 	}
-	if stdout != "" {
-		t.Fatalf("expected empty stdout, got %q", stdout)
-	}
-	if !strings.Contains(stderr, `subscriptions review app-store-screenshot view: no App Store review screenshot found for subscription "6759789602"`) {
-		t.Fatalf("expected clear not-found stderr, got %q", stderr)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupAuth(t)
+			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+			requests := 0
+			client := stubClient(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				requests++
+				if req.Method != http.MethodGet || req.URL.Path != "/v1/subscriptions/6759789602/appStoreReviewScreenshot" {
+					t.Fatalf("unexpected request: %s %s", req.Method, req.URL.String())
+				}
+				return jsonHTTPResponse(http.StatusOK, `{"data":null,"links":{"self":"https://api.appstoreconnect.apple.com/v1/subscriptions/6759789602/appStoreReviewScreenshot"}}`), nil
+			}))
+
+			stdout, stderr, runErr := runRootWithDeps(t, client, tt.args...)
+
+			assertNotConfiguredExpectedNegative(t, runErr)
+			if requests != 1 {
+				t.Fatalf("expected one request, got %d", requests)
+			}
+			if stdout != "" {
+				t.Fatalf("expected empty stdout, got %q", stdout)
+			}
+			wantStderr := `Subscription 6759789602 has no App Store review screenshot yet; upload one with: asc subscriptions review screenshots create --subscription-id 6759789602 --file "./screenshot.png"` + "\n"
+			if stderr != wantStderr {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+			}
+		})
 	}
 }
 

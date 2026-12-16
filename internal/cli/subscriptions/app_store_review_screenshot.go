@@ -77,7 +77,7 @@ Examples:
 				return fmt.Errorf("subscriptions app-store-review-screenshot view: failed to fetch: %w", err)
 			}
 			if resp == nil || strings.TrimSpace(resp.Data.ID) == "" {
-				return fmt.Errorf("subscriptions app-store-review-screenshot view: no App Store review screenshot found for subscription %q: %w", id, asc.ErrNotFound)
+				return reportSubscriptionReviewScreenshotNotConfigured(d, "subscriptions app-store-review-screenshot view", id)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
