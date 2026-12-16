@@ -315,7 +315,7 @@ func TestStatusUntilUsageErrors(t *testing.T) {
 		{
 			name: "poll interval without watch",
 			args: []string{},
-			want: "--poll-interval requires --watch",
+			want: "--poll-interval requires --watch or --until",
 		},
 		{
 			name: "notify without until",

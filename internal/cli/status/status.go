@@ -293,10 +293,10 @@ rows still print and the command then exits 1.`,
 			}
 			watching := *watch || *until != ""
 			if *maxPolls > 0 && !watching {
-				return d.UsageError("--max-polls requires --watch")
+				return d.UsageError("--max-polls requires --watch or --until")
 			}
 			if !watching && shared.FlagProvided(fs, "poll-interval") {
-				return d.UsageError("--poll-interval requires --watch")
+				return d.UsageError("--poll-interval requires --watch or --until")
 			}
 			normalizedPlatform := ""
 			if strings.TrimSpace(*platform) != "" {
