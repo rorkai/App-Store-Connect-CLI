@@ -231,6 +231,9 @@ func (c *Client) UploadGameCenterActivityImage(ctx context.Context, localization
 	if err != nil {
 		return nil, fmt.Errorf("failed to commit upload: %w", err)
 	}
+	if err := gameCenterImageDeliveryError(imageID, committed.Data.Attributes.AssetDeliveryState); err != nil {
+		return nil, err
+	}
 
 	result := &GameCenterActivityImageUploadResult{
 		ID:             committed.Data.ID,
