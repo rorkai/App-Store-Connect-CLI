@@ -176,7 +176,7 @@ func TestWebAuthLoginKeepsUsageErrorsForMissingSignInInput(t *testing.T) {
 		{
 			name: "no password",
 			args: []string{"web", "auth", "login", "--apple-id", "user@example.com"},
-			want: "Error: password is required: run in a terminal for an interactive prompt or set ASC_WEB_PASSWORD\n",
+			want: "Error: password is required: run in a terminal for an interactive prompt or set ASC_WEB_PASSWORD; a fresh sign-in without a terminal also needs --two-factor-code-command or ASC_WEB_2FA_CODE_COMMAND\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

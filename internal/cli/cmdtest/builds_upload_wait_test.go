@@ -671,3 +671,71 @@ func TestBuildsUploadWaitProcessingFailureIncludesProcessingDetails(t *testing.T
 		t.Fatalf("diagnosed uploads = %v, want [123456789/upload-1]", diagnosedUploads)
 	}
 }
+
+func TestBuildsUploadWaitOutlastsShortRequestTimeoutAndNamesResumeCommand(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+	t.Setenv("ASC_TIMEOUT", "90s")
+
+	ipaPath := writeBuildUploadIPA(t, "com.example.demo")
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() {
+		http.DefaultTransport = originalTransport
+	})
+	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{"name":"Demo","bundleId":"com.example.demo"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"fileName":"app.ipa","fileSize":4,"uti":"com.apple.itunes.ipa","assetType":"ASSET","uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part-1","length":4,"offset":0}]}}}`)
+		case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/buildUploads/upload-1":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS","state":{"state":"PROCESSING"}}}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/preReleaseVersions":
+			return jsonResponse(http.StatusOK, `{"data":[]}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, errors.New("unexpected test transport request")
+		}
+	})
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	var runErr error
+	var waited time.Duration
+	captureOutput(t, func() {
+		if err := root.Parse([]string{
+			"builds", "upload",
+			"--app", "123456789",
+			"--ipa", ipaPath,
+			"--version", "1.0.0",
+			"--build-number", "42",
+			"--wait",
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		synctest.Test(t, func(*testing.T) {
+			started := time.Now()
+			runErr = root.Run(context.Background())
+			waited = time.Since(started)
+		})
+	})
+
+	if waited < 30*time.Minute {
+		t.Fatalf("expected the build wait to last the 30m default despite ASC_TIMEOUT=90s, gave up after %s", waited)
+	}
+	if !errors.Is(runErr, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline error, got %v", runErr)
+	}
+	want := `upload upload-1 is committed, but build 42 (1.0.0) was not ready within 30m0s; keep waiting with: asc builds wait --app "123456789" --build-number "42" --platform IOS --timeout 30m`
+	if !strings.Contains(runErr.Error(), want) {
+		t.Fatalf("expected error to contain %q, got %q", want, runErr.Error())
+	}
+}

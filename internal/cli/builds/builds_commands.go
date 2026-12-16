@@ -74,7 +74,8 @@ created from the upload, the receipt includes its buildId. If verification
 ends before the build is visible, a notice on stderr explains how to look it up.
 When --test-notes is set, the command waits only until the build appears, then
 creates or updates the requested localization. Add --wait when the invocation
-must also wait for processing to complete.
+must also wait for processing to complete. These waits last up to 30m, or
+ASC_TIMEOUT when it is longer.
 Use --if-exists skip to make reruns safe: when App Store Connect already accepted
 an upload with the same version, build number, and platform, the command sends
 nothing and prints that upload's receipt with alreadyUploaded set; --wait,
@@ -294,7 +295,7 @@ Examples:
 
 			timeoutValue := d.ResolveTimeout(shared.RequestTimeoutSetting, asc.DefaultTimeout)
 			if *wait || testNotesValue != "" {
-				timeoutValue = d.ResolveTimeout(shared.RequestTimeoutSetting, buildWaitDefaultTimeout)
+				timeoutValue = max(d.ResolveTimeout(shared.RequestTimeoutSetting, buildWaitDefaultTimeout), buildWaitDefaultTimeout)
 			}
 			requestCtx, cancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 			defer cancel()
@@ -428,10 +429,16 @@ Examples:
 				if *wait || testNotesValue != "" {
 					waitCtx, waitCancel := shared.ContextWithTimeoutDuration(ctx, timeoutValue)
 					defer waitCancel()
+					waitError := func(err error) error {
+						if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+							err = fmt.Errorf("upload %s is committed, but build %s (%s) was not ready within %s; keep waiting with: asc builds wait --app %q --build-number %q --platform %s --timeout 30m: %w", uploadResp.Data.ID, buildNumberValue, versionValue, timeoutValue, resolvedAppID, buildNumberValue, platformValue, err)
+						}
+						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
+					}
 					fmt.Fprintf(d.IO.ErrOut, "Waiting for build %s (%s) to appear in App Store Connect...\n", buildNumberValue, versionValue)
 					buildResp, err := d.WaitForBuildByNumberOrUploadFailure(waitCtx, client, resolvedAppID, uploadResp.Data.ID, versionValue, buildNumberValue, string(platformValue), *pollInterval)
 					if err != nil {
-						return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
+						return waitError(err)
 					}
 					if buildResp == nil {
 						return asc.WithUploadPhase(asc.UploadPhaseProcessing, fmt.Errorf("builds upload: failed to resolve build for version %q build %q", versionValue, buildNumberValue))
@@ -449,7 +456,7 @@ Examples:
 					if *wait {
 						fmt.Fprintf(d.IO.ErrOut, "Build %s discovered; waiting for processing...\n", buildResp.Data.ID)
 						if _, err := d.WaitForBuildProcessingWithDetails(waitCtx, client, resolvedAppID, buildResp.Data.ID, *pollInterval); err != nil {
-							return buildUploadError(asc.UploadPhaseProcessing, err, buildUploadStatusHint)
+							return waitError(err)
 						}
 					}
 				} else if *verifyTimeout > 0 {

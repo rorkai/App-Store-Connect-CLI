@@ -579,26 +579,74 @@ func TestAuthLoginCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid private key path", func(t *testing.T) {
-		withTempRepo(t, func(string) {
-			cmd := newAuthLoginCommand(d)
-			if err := cmd.FlagSet.Parse([]string{
-				"--name", "demo",
-				"--key-id", "KEY",
-				"--issuer-id", "ISS",
-				"--private-key", "/definitely/missing/AuthKey.p8",
-				"--bypass-keychain",
-				"--local",
-			}); err != nil {
-				t.Fatalf("Parse() error: %v", err)
+	for _, test := range []struct {
+		name       string
+		keyPath    func(home, repo string) string
+		downloaded bool
+		wantStderr func(home, repo string) string
+	}{
+		{
+			name:       "invalid private key path",
+			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey.p8" },
+			wantStderr: func(string, string) string { return "" },
+		},
+		{
+			name:    "relative private key path names the directory searched",
+			keyPath: func(string, string) string { return "AuthKey_ABCDE12345.p8" },
+			wantStderr: func(_, repo string) string {
+				return "Looked for " + filepath.Join(repo, "AuthKey_ABCDE12345.p8")
+			},
+		},
+		{
+			name:       "missing private key path points at the same file in Downloads",
+			keyPath:    func(string, string) string { return "/definitely/missing/AuthKey_ABCDE12345.p8" },
+			downloaded: true,
+			wantStderr: func(home, _ string) string {
+				return "--private-key " + filepath.Join(home, "Downloads", "AuthKey_ABCDE12345.p8")
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			if test.downloaded {
+				if err := os.MkdirAll(filepath.Join(home, "Downloads"), 0o700); err != nil {
+					t.Fatalf("MkdirAll() error: %v", err)
+				}
+				if err := os.WriteFile(filepath.Join(home, "Downloads", "AuthKey_ABCDE12345.p8"), nil, 0o600); err != nil {
+					t.Fatalf("WriteFile() error: %v", err)
+				}
 			}
-			err := cmd.Exec(context.Background(), []string{})
-			if err == nil || !strings.Contains(err.Error(), "invalid private key") {
-				t.Fatalf("expected invalid key error, got %v", err)
-			}
-			assertAuthDiagnostic(t, err, shared.DiagnosticFileNotFound, "--private-key")
+			withTempRepo(t, func(repo string) {
+				repo, err := filepath.EvalSymlinks(repo)
+				if err != nil {
+					t.Fatalf("EvalSymlinks() error: %v", err)
+				}
+				cmd := newAuthLoginCommand(d)
+				if err := cmd.FlagSet.Parse([]string{
+					"--name", "demo",
+					"--key-id", "KEY",
+					"--issuer-id", "ISS",
+					"--private-key", test.keyPath(home, repo),
+					"--bypass-keychain",
+					"--local",
+				}); err != nil {
+					t.Fatalf("Parse() error: %v", err)
+				}
+				_, stderr := captureAuthOutput(t, d, func() {
+					err := cmd.Exec(context.Background(), []string{})
+					if err == nil || !strings.Contains(err.Error(), "invalid private key") {
+						t.Fatalf("expected invalid key error, got %v", err)
+					}
+					assertAuthDiagnostic(t, err, shared.DiagnosticFileNotFound, "--private-key")
+				})
+				if want := test.wantStderr(home, repo); !strings.Contains(stderr, want) {
+					t.Fatalf("stderr = %q, want %q", stderr, want)
+				}
+			})
 		})
-	})
+	}
 
 	t.Run("insecure private key permissions", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
