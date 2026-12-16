@@ -527,14 +527,16 @@ var genericChildAliases = map[string][]string{
 	"update":  {"edit"},
 	"modify":  {"edit", "update"},
 	"change":  {"edit", "update"},
-	"add":     {"create", "register"},
+	"add":     {"create", "register", "set"},
+	"create":  {"add", "set"},
 	"new":     {"create"},
 	"make":    {"create"},
 	"remove":  {"delete", "revoke"},
 	"rm":      {"delete", "revoke"},
 	"del":     {"delete"},
 	"destroy": {"delete"},
-	"edit":    {"update"},
+	"edit":    {"update", "set"},
+	"view":    {"list"},
 }
 
 // isGenericChildVerb reports whether token is a verb genericChildAliases maps
