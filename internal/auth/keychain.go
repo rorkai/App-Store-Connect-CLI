@@ -409,18 +409,13 @@ func RemoveAllCredentialsWithOptions(opts RemoveOptions) error {
 
 	keychainErr := removeAllFromKeychain()
 	if keychainErr == nil {
-		legacyErr := removeAllFromLegacyKeychain()
-		if legacyErr != nil && !isKeyringUnavailable(legacyErr) {
-			return errors.Join(configErr, WrapKeychainAccessError(legacyErr, keychainApprovalCommand, bypassKeychainEnv))
-		}
+		keychainErr = removeAllFromLegacyKeychain()
+	}
+	if keychainErr == nil || isKeyringUnavailable(keychainErr) {
 		return configErr
 	}
-
-	if isKeyringUnavailable(keychainErr) {
-		return configErr
-	}
-
-	return errors.Join(configErr, WrapKeychainAccessError(keychainErr, keychainApprovalCommand, bypassKeychainEnv))
+	// Bypassing the keychain would leave its entries in place, so offer only approval.
+	return errors.Join(configErr, WrapKeychainAccessError(keychainErr, keychainApprovalCommand, ""))
 }
 
 // RetainedGlobalConfigCredentials reports whether the global config

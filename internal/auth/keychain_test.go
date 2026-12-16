@@ -1669,32 +1669,49 @@ func TestRemoveAllCredentials_ClearsStoredKeychainMetadata(t *testing.T) {
 	}
 }
 
-func TestRemoveAllCredentialsWithOptions_PropagatesKeychainAccessError(t *testing.T) {
-	t.Run("locked keychain returns error", func(t *testing.T) {
-		withSeparateKeyrings(t)
-		keyringOpener = func() (keyring.Keyring, error) {
-			return failingKeyring{err: errors.New("user interaction is not allowed (-25308)")}, nil
-		}
+func TestRemoveAllCredentialsWithOptions_ReportsKeychainRemovalErrors(t *testing.T) {
+	locked := func() (keyring.Keyring, error) {
+		return failingKeyring{err: errors.New("user interaction is not allowed (-25308)")}, nil
+	}
+	unavailable := func() (keyring.Keyring, error) {
+		return nil, keyring.ErrNoAvailImpl
+	}
+	tests := []struct {
+		name       string
+		current    func() (keyring.Keyring, error)
+		legacy     func() (keyring.Keyring, error)
+		wantLocked bool
+	}{
+		{name: "locked keychain", current: locked, wantLocked: true},
+		{name: "locked legacy keychain", legacy: locked, wantLocked: true},
+		{name: "unavailable keychain", current: unavailable, legacy: unavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withSeparateKeyrings(t)
+			if tt.current != nil {
+				keyringOpener = tt.current
+			}
+			if tt.legacy != nil {
+				legacyKeyringOpener = tt.legacy
+			}
 
-		err := RemoveAllCredentialsWithOptions(RemoveOptions{})
-		if err == nil {
-			t.Fatal("expected error when keychain removal fails with interaction denied")
-		}
-	})
-
-	t.Run("unavailable keychain succeeds", func(t *testing.T) {
-		withSeparateKeyrings(t)
-		keyringOpener = func() (keyring.Keyring, error) {
-			return nil, keyring.ErrNoAvailImpl
-		}
-		legacyKeyringOpener = func() (keyring.Keyring, error) {
-			return nil, keyring.ErrNoAvailImpl
-		}
-
-		if err := RemoveAllCredentialsWithOptions(RemoveOptions{}); err != nil {
-			t.Fatalf("expected nil error when keychain backend is unavailable, got %v", err)
-		}
-	})
+			err := RemoveAllCredentialsWithOptions(RemoveOptions{})
+			if !tt.wantLocked {
+				if err != nil {
+					t.Fatalf("RemoveAllCredentialsWithOptions() error: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrKeychainInteractionNotAllowed) {
+				t.Fatalf("expected ErrKeychainInteractionNotAllowed, got %v", err)
+			}
+			// Bypassing the keychain leaves its entries in place, so it is no way out for logout.
+			if strings.Contains(err.Error(), "ASC_BYPASS_KEYCHAIN") {
+				t.Fatalf("expected no keychain bypass hint, got %v", err)
+			}
+		})
+	}
 }
 
 func TestStoreCredentialsFallbackToConfig(t *testing.T) {
