@@ -38,22 +38,28 @@ runs:
         path: ${{ steps.paths.outputs.module-cache }}
         key: gomod-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
 
-    # The full Windows build cache can exhaust the runner's system disk during
-    # recompilation. Keep that GOCACHE uncached while still sharing GOMODCACHE.
-    - name: Cache Go compilation
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (runner.os != 'Windows' || inputs.workload != 'build-Windows')
-      uses: actions/cache@v6
-      with:
-        path: ${{ steps.paths.outputs.build-cache }}
-        key: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
-        restore-keys: |
-          go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-
-
+    # Main saves this cache through the save-go-cache action, the last step of
+    # each job. No other event saves it, so PRs cannot evict main's warm set.
     - name: Restore Go compilation
-      if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && (runner.os != 'Windows' || inputs.workload != 'build-Windows')
       uses: actions/cache/restore@v6
       with:
         path: ${{ steps.paths.outputs.build-cache }}
-        key: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+        key: go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
         restore-keys: |
-          go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-
+          go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-
+
+    # Go resets an entry's mtime when it uses one older than an hour, so any
+    # entry that still carries this date at save time went unused. A current
+    # trim.txt keeps Go's own age-based trim from deleting entries before use.
+    - name: Mark restored Go compilation entries as unused
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        BUILD_CACHE: ${{ steps.paths.outputs.build-cache }}
+        BUILD_CACHE_KEY: go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.workload }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+      run: |
+        mkdir -p "$BUILD_CACHE"
+        find "$BUILD_CACHE" -mindepth 2 -maxdepth 2 -name '*-[ad]' -exec touch -t 200001010000 {} +
+        date +%s > "$BUILD_CACHE/trim.txt"
+        printf 'GO_WORKLOAD_CACHE=%s\n' "$BUILD_CACHE" >> "$GITHUB_ENV"
+        printf 'GO_WORKLOAD_CACHE_KEY=%s\n' "$BUILD_CACHE_KEY" >> "$GITHUB_ENV"
