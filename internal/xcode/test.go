@@ -1407,7 +1407,7 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 			return TestCase{}, fmt.Errorf("decode test case duration: %w", err)
 		}
 	}
-	message, attributed := testNodeMessage(node.Children, status)
+	message, attributed, source := testNodeMessage(node.Children, status)
 	if !attributed {
 		childMessage := message
 		message = node.Message
@@ -1416,9 +1416,15 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 		}
 		if strings.TrimSpace(message) == "" {
 			message = childMessage
+		} else {
+			source = nil
 		}
 	}
-	file, line := firstFailureLocation(node.Children)
+	var file string
+	var line int
+	if source != nil && source.SourceLocation != nil && strings.EqualFold(strings.TrimSpace(source.NodeType), "failure message") {
+		file, line = source.SourceLocation.FilePath, source.SourceLocation.LineNumber
+	}
 	return TestCase{
 		Identifier: identifier,
 		Name:       name,
@@ -1431,36 +1437,26 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 	}, nil
 }
 
-func firstFailureLocation(children []rawTestNode) (string, int) {
-	for _, child := range children {
-		if strings.EqualFold(strings.TrimSpace(child.NodeType), "failure message") && child.SourceLocation != nil {
-			return child.SourceLocation.FilePath, child.SourceLocation.LineNumber
-		}
-		if file, line := firstFailureLocation(child.Children); file != "" {
-			return file, line
-		}
-	}
-	return "", 0
-}
-
-// testNodeMessage returns the first diagnostic message under a test case.
+// testNodeMessage returns the first diagnostic message under a test case and
+// the node it came from.
 // When the case has device, argument, or repetition variants, it instead lists
 // every diagnostic message in tree order, one line each, prefixed by its variant,
 // and reports that the text is attributed.
-func testNodeMessage(children []rawTestNode, status string) (string, bool) {
+func testNodeMessage(children []rawTestNode, status string) (string, bool, *rawTestNode) {
 	var lines []string
+	var first *rawTestNode
 	attributed := false
-	appendTestNodeMessages(&lines, &attributed, children, "", status)
+	appendTestNodeMessages(&lines, &attributed, &first, children, "", status)
 	if len(lines) == 0 {
-		return "", false
+		return "", false, nil
 	}
 	if !attributed {
-		return lines[0], false
+		return lines[0], false, first
 	}
-	return boundTestMessage(strings.Join(lines, "\n")), true
+	return boundTestMessage(strings.Join(lines, "\n")), true, first
 }
 
-func appendTestNodeMessages(lines *[]string, attributed *bool, children []rawTestNode, variant, status string) {
+func appendTestNodeMessages(lines *[]string, attributed *bool, first **rawTestNode, children []rawTestNode, variant, status string) {
 	for _, child := range children {
 		childVariant := variant
 		if label := testNodeVariantLabel(child); label != "" {
@@ -1486,10 +1482,13 @@ func appendTestNodeMessages(lines *[]string, attributed *bool, children []rawTes
 				if variant != "" {
 					message = variant + ": " + message
 				}
+				if *first == nil {
+					*first = &child
+				}
 				*lines = append(*lines, message)
 			}
 		}
-		appendTestNodeMessages(lines, attributed, child.Children, childVariant, status)
+		appendTestNodeMessages(lines, attributed, first, child.Children, childVariant, status)
 	}
 }
 
