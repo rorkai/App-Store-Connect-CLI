@@ -199,6 +199,7 @@ func TestPublishTestflightExistingBuildIDAllowsInternalGroup(t *testing.T) {
 		"publish", "testflight",
 		"--app", "123",
 		"--build-id", "build-1",
+		"--platform", "IOS",
 		"--group", "group-internal",
 	}...)
 	if err != nil {
@@ -211,6 +212,14 @@ func TestPublishTestflightExistingBuildIDAllowsInternalGroup(t *testing.T) {
 	if !strings.Contains(stdout, `"groupIds":["group-internal"]`) {
 		t.Fatalf("expected internal group in output, got %q", stdout)
 	}
+	assertBuildsRequestOrder(t, reg,
+		"GET /v1/apps/123/betaGroups",
+		"GET /v1/builds/build-1/app",
+		"GET /v1/builds/build-1",
+		"GET /v1/builds/build-1/preReleaseVersion",
+		"GET /v1/betaGroups/group-internal/relationships/builds",
+		"POST /v1/builds/build-1/relationships/betaGroups",
+	)
 }
 
 func TestPublishTestflightExistingBuildIDNotifyUsesBuildBetaNotificationsEndpoint(t *testing.T) {
