@@ -191,14 +191,15 @@ func AutoSelectAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate,
 	return SoleNonLiveAppInfo(candidates)
 }
 
-// SoleNonLiveAppInfo returns the only current app info that is not live.
+// SoleNonLiveAppInfo returns the only current app info that is not live. An
+// app info without a state could be either, so it keeps the choice ambiguous.
 func SoleNonLiveAppInfo(candidates []asc.AppInfoCandidate) (asc.AppInfoCandidate, bool) {
 	var selected asc.AppInfoCandidate
 	for _, candidate := range asc.CurrentAppInfoCandidates(candidates) {
 		if IsLiveAppStoreVersionState(candidate.State) {
 			continue
 		}
-		if candidate.ID == "" || selected.ID != "" {
+		if candidate.ID == "" || strings.TrimSpace(candidate.State) == "" || selected.ID != "" {
 			return asc.AppInfoCandidate{}, false
 		}
 		selected = candidate

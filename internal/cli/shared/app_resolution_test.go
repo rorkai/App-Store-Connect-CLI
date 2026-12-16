@@ -422,6 +422,14 @@ func TestResolveAppInfoID_ReturnsErrorWhenMultipleRemainAmbiguous(t *testing.T) 
 			]}`,
 			wantSubstrings: []string{`2 app infos match app "123456789"; pass --app-info with one of:`, "info-ios", "info-macos", "PREPARE_FOR_SUBMISSION"},
 		},
+		{
+			name: "live candidate and candidate without state",
+			responseBody: `{"data":[
+				{"type":"appInfos","id":"info-live","attributes":{"state":"READY_FOR_DISTRIBUTION"}},
+				{"type":"appInfos","id":"info-unknown","attributes":{}}
+			]}`,
+			wantSubstrings: []string{`2 app infos match app "123456789"; pass --app-info with one of:`, "info-live", "info-unknown"},
+		},
 	}
 
 	for _, tc := range testCases {
