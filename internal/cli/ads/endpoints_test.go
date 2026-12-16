@@ -626,6 +626,9 @@ func TestPlatformKeywordQuerySelectorValidationPrecedesAuth(t *testing.T) {
 			if hint := shared.JSONRecoveryHint(err); !strings.Contains(hint, "campaignId") || (path[0] == "negative-keywords" && !strings.Contains(hint, "IS_NULL")) {
 				t.Fatalf("missing campaign selector guidance in %q", hint)
 			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); !ok || diagnostic.Code != shared.DiagnosticInvalidInput || diagnostic.Parameter != "--file" {
+				t.Fatalf("selector error diagnostic = %+v, %v; want invalid_input for --file", diagnostic, ok)
+			}
 		})
 	}
 }
@@ -671,6 +674,9 @@ func TestPlatformCampaignCreateRiskConfirmationPrecedesAuth(t *testing.T) {
 			}
 			if got := err.Error(); got != test.want {
 				t.Fatalf("campaign create error = %q, want exact %q", got, test.want)
+			}
+			if diagnostic, ok := shared.DiagnosticFromError(err); strings.HasPrefix(test.want, "--confirm") && (!ok || diagnostic.Code != shared.DiagnosticRequiredInputMissing || diagnostic.Parameter != "--confirm") {
+				t.Fatalf("campaign create diagnostic = %+v, %v; want required_input_missing for --confirm", diagnostic, ok)
 			}
 		})
 	}
