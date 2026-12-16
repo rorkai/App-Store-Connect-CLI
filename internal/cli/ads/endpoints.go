@@ -432,7 +432,12 @@ func executeEndpoint(ctx context.Context, d *shared.Deps, spec appleads.Endpoint
 		return err
 	}
 	if err := validateEndpointBody(spec, body, flags.confirm != nil && *flags.confirm); err != nil {
-		return shared.WithJSONRecoveryHint(d.UsageError(err.Error()), shared.JSONRecoveryHint(err))
+		diagnostic, ok := shared.DiagnosticFromError(err)
+		if !ok {
+			diagnostic = shared.Diagnostic{Code: shared.DiagnosticInvalidInput, Parameter: "--file"}
+		}
+		usageErr := shared.WithDiagnostic(d.UsageError(err.Error()), diagnostic.Code, diagnostic.Parameter)
+		return shared.WithJSONRecoveryHint(usageErr, shared.JSONRecoveryHint(err))
 	}
 
 	client, adAccountID, err := resolvePlatformClientAndAdAccountID(ctx, d, flags.common, spec.Context)
@@ -789,6 +794,10 @@ func readAdsPayload(d *shared.Deps, path string, kind shared.JSONPayloadKind) (j
 	return nil, shared.WithJSONRecoveryHint(err, hint)
 }
 
+func missingConfirm(err error) error {
+	return shared.WithDiagnostic(err, shared.DiagnosticRequiredInputMissing, "--confirm")
+}
+
 func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, confirmed bool) error {
 	if len(body) == 0 {
 		return nil
@@ -796,11 +805,11 @@ func validateEndpointBody(spec appleads.EndpointSpec, body json.RawMessage, conf
 	if spec.RiskConfirm && !confirmed && riskConfirmationRequired(spec, body) {
 		if spec.RiskConfirmBodyField != "" {
 			if spec.Name == "platform-update-campaign" {
-				return fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue)
+				return missingConfirm(fmt.Errorf("--confirm is required unless status is %q and only non-spend fields are changed", spec.RiskConfirmBodyValue))
 			}
-			return fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact)
+			return missingConfirm(fmt.Errorf("--confirm is required unless %s is explicitly %q; otherwise acknowledge %s", spec.RiskConfirmBodyField, spec.RiskConfirmBodyValue, riskConfirmationImpact))
 		}
-		return fmt.Errorf("--confirm is required to acknowledge %s", riskConfirmationImpact)
+		return missingConfirm(fmt.Errorf("--confirm is required to acknowledge %s", riskConfirmationImpact))
 	}
 	if spec.Method == http.MethodPost && strings.HasPrefix(spec.Path, "v1/") && strings.HasSuffix(spec.Path, "/query") {
 		if err := validatePlatformQueryMigration(spec, body); err != nil {
