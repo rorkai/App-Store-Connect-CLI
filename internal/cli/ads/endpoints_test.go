@@ -178,6 +178,22 @@ func TestEndpointHelpDocumentsJSONBodyMetadata(t *testing.T) {
 	}
 }
 
+func TestEndpointHelpExamplesAreCopyableCommands(t *testing.T) {
+	root := NewAdsCommand(newAdsTestDeps())
+	for _, spec := range appleads.PlatformEndpointSpecs() {
+		cmd := findCommand(root, spec.CommandPath...)
+		if cmd == nil {
+			t.Fatalf("missing command asc ads %s", strings.Join(spec.CommandPath, " "))
+		}
+		_, examples, _ := strings.Cut(cmd.LongHelp, "\nExamples:\n")
+		for _, line := range strings.Split(examples, "\n") {
+			if strings.ContainsAny(line, "[]") {
+				t.Errorf("asc ads %s example %q uses optional-flag brackets, which fail when copied", strings.Join(spec.CommandPath, " "), strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
 func TestPlatformNegativeKeywordResourceFlagsAreSemantic(t *testing.T) {
 	root := NewAdsCommand(newAdsTestDeps())
 	for _, action := range []string{"view", "update", "delete"} {
