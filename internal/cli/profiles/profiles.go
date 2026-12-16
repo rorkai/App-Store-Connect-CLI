@@ -499,12 +499,25 @@ Examples:
 			}
 			resp, err := client.CreateProfile(requestCtx, attrs, bundleValue, certificateIDs, deviceIDs)
 			if err != nil {
-				return fmt.Errorf("profiles create: failed to create: %w", err)
+				return withProfileNameTakenHint(fmt.Errorf("profiles create: failed to create: %w", err), nameValue)
 			}
 
 			return d.PrintOutput(resp, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// withProfileNameTakenHint explains Apple's 409 for a profile name that any
+// profile in the account already holds, an INVALID one included. Apple's own
+// detail asks to remove duplicate profiles without saying which one.
+func withProfileNameTakenHint(err error, name string) error {
+	if !errors.Is(err, asc.ErrConflict) || !strings.Contains(strings.ToLower(err.Error()), "multiple profiles found with the name") {
+		return err
+	}
+	const next = ", then use it, delete it with asc profiles delete --id PROFILE_ID --confirm, or rerun with a different --name."
+	hint := fmt.Sprintf("Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name %q", name) + next
+	recovery := "Profile names are unique across the team, INVALID profiles included. Find the profile that holds this name with asc profiles list --name NAME" + next
+	return shared.WithJSONRecoveryHint(&shared.HintedError{Err: err, Hint: hint}, recovery)
 }
 
 // newProfilesDeleteCommand returns the profiles delete subcommand.
