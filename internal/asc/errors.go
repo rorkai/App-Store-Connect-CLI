@@ -1,6 +1,8 @@
 package asc
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,15 +43,26 @@ func IsResponseBodyReadError(err error) bool {
 	return errors.As(err, &readErr)
 }
 
-type screenshotCommitDecodeError struct{ error }
-
-func (e *screenshotCommitDecodeError) Unwrap() error { return e.error }
-
-// IsScreenshotCommitResponseError reports whether a successful screenshot
-// commit response could not be read or decoded.
-func IsScreenshotCommitResponseError(err error) bool {
-	var decodeErr *screenshotCommitDecodeError
-	return IsResponseBodyReadError(err) || errors.As(err, &decodeErr)
+// UploadCommitMayHaveApplied reports whether a failed asset upload commit may
+// still have been applied, so callers should read the asset back instead of
+// failing or replaying the commit.
+func UploadCommitMayHaveApplied(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	if apiErr, ok := errors.AsType[*APIError](err); ok {
+		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 ||
+			(apiErr.StatusCode == http.StatusConflict && len(apiErr.AllCodes) == 1 && apiErr.AllCodes[0] == "STATE_ERROR")
+	}
+	_, invalidJSON := errors.AsType[*json.SyntaxError](err)
+	_, invalidType := errors.AsType[*json.UnmarshalTypeError](err)
+	if invalidJSON || invalidType || IsResponseBodyReadError(err) {
+		return true
+	}
+	if IsRetryBudgetExhausted(err) || IsRetryDelayExceeded(err) {
+		return false
+	}
+	return IsRetryable(err) || errors.Is(err, context.DeadlineExceeded)
 }
 
 type buildUploadFileCommitResponseError struct {

@@ -2,13 +2,11 @@ package assets
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"mime"
-	"net/http"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -916,18 +914,8 @@ func previewDeliveryState(attrs asc.AppPreviewAttributes) (string, []asc.ErrorDe
 	return "", nil
 }
 
-func canCheckPreviewCommit(ctx context.Context, err error) bool {
-	if apiErr, ok := errors.AsType[*asc.APIError](err); ok {
-		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= 500 ||
-			(apiErr.StatusCode == http.StatusConflict && len(apiErr.AllCodes) == 1 && apiErr.AllCodes[0] == "STATE_ERROR")
-	}
-	_, invalidJSON := errors.AsType[*json.SyntaxError](err)
-	_, invalidType := errors.AsType[*json.UnmarshalTypeError](err)
-	return invalidJSON || invalidType || asc.IsResponseBodyReadError(err) || shared.IsTransientMutationError(ctx, err)
-}
-
 func readCommittedPreview(ctx context.Context, client *asc.Client, id, checksum string, commitErr error) *asc.AppPreviewResponse {
-	if ctx.Err() != nil || id == "" || !canCheckPreviewCommit(ctx, commitErr) {
+	if id == "" || !asc.UploadCommitMayHaveApplied(ctx, commitErr) {
 		return nil
 	}
 	current, err := client.GetAppPreview(ctx, id)

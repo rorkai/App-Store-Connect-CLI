@@ -882,10 +882,10 @@ func validateOpenedScreenshotFileFormat(filePath string, file *os.File) error {
 func commitAndWaitForScreenshotDelivery(ctx context.Context, stderr io.Writer, client *asc.Client, pending screenshotPendingAsset) (string, error) {
 	updated, err := commitScopedAppScreenshot(ctx, client, pending.AssetID, pending.Checksum)
 	if err != nil {
-		if !asc.IsScreenshotCommitResponseError(err) || ctx.Err() != nil {
+		if !asc.UploadCommitMayHaveApplied(ctx, err) {
 			return "", err
 		}
-		// The commit returned success without a usable receipt. Verify
+		// The commit may have been applied without a usable receipt. Verify
 		// the reserved asset with a read instead of replaying the mutation.
 		remote, readErr := getScopedAppScreenshot(ctx, client, pending.AssetID)
 		if readErr != nil || remote.Data.ID != pending.AssetID || remote.Data.Type != asc.ResourceTypeAppScreenshots {

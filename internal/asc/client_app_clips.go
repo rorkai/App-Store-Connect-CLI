@@ -468,7 +468,13 @@ func (c *Client) UploadAppClipAdvancedExperienceImage(ctx context.Context, fileP
 
 	committed, err := c.UpdateAppClipAdvancedExperienceImage(ctx, imageID, true, checksum.Hash)
 	if err != nil {
-		return nil, fmt.Errorf("failed to commit image upload: %w", err)
+		committed = readCommittedAppClipImage(ctx, err, ResourceTypeAppClipAdvancedExperienceImages, imageID, checksum.Hash, c.GetAppClipAdvancedExperienceImage,
+			func(a AppClipAdvancedExperienceImageAttributes) (string, *AssetDeliveryState) {
+				return a.SourceFileChecksum, a.AssetDeliveryState
+			})
+		if committed == nil {
+			return nil, fmt.Errorf("failed to commit image upload: %w", err)
+		}
 	}
 
 	state := ""
@@ -483,6 +489,29 @@ func (c *Client) UploadAppClipAdvancedExperienceImage(ctx context.Context, fileP
 		AssetDeliveryState: state,
 		Uploaded:           true,
 	}, nil
+}
+
+// readCommittedAppClipImage reads an image back after a commit that may have
+// been applied, returning it only when its upload is confirmed.
+func readCommittedAppClipImage[A any](ctx context.Context, commitErr error, resourceType ResourceType, id, checksum string,
+	get func(context.Context, string) (*SingleResponse[A], error), delivery func(A) (string, *AssetDeliveryState),
+) *SingleResponse[A] {
+	if !UploadCommitMayHaveApplied(ctx, commitErr) {
+		return nil
+	}
+	current, err := get(ctx, id)
+	if err != nil || current.Data.ID != id || current.Data.Type != resourceType {
+		return nil
+	}
+	remoteChecksum, state := delivery(current.Data.Attributes)
+	if state == nil || (remoteChecksum != "" && !strings.EqualFold(remoteChecksum, checksum)) {
+		return nil
+	}
+	switch strings.ToUpper(strings.TrimSpace(state.State)) {
+	case "UPLOAD_COMPLETE", "COMPLETE":
+		return current
+	}
+	return nil
 }
 
 // UploadAppClipHeaderImage performs the full upload flow for a header image.
@@ -520,7 +549,13 @@ func (c *Client) UploadAppClipHeaderImage(ctx context.Context, localizationID st
 
 	committed, err := c.UpdateAppClipHeaderImage(ctx, imageID, true, checksum.Hash)
 	if err != nil {
-		return nil, fmt.Errorf("failed to commit image upload: %w", err)
+		committed = readCommittedAppClipImage(ctx, err, ResourceTypeAppClipHeaderImages, imageID, checksum.Hash, c.GetAppClipHeaderImage,
+			func(a AppClipHeaderImageAttributes) (string, *AssetDeliveryState) {
+				return a.SourceFileChecksum, a.AssetDeliveryState
+			})
+		if committed == nil {
+			return nil, fmt.Errorf("failed to commit image upload: %w", err)
+		}
 	}
 
 	state := ""

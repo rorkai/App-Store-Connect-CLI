@@ -129,10 +129,10 @@ func (c *Client) UploadAssetLibraryImageWithCategory(ctx context.Context, stderr
 	var commitErr error
 	if err != nil {
 		commitErr = fmt.Errorf("commit image %s: %w", result.ImageID, err)
-		if !IsResponseBodyReadError(err) || ctx.Err() != nil {
+		if !UploadCommitMayHaveApplied(ctx, err) {
 			return result, commitErr
 		}
-		// Apple returned success but the response body was lost. Confirm
+		// The commit may have been applied without a usable receipt. Confirm
 		// the reserved image's state before treating the upload as committed.
 		raw, err = request("GET", path, nil)
 		if err != nil {
