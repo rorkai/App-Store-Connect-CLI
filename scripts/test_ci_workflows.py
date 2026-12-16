@@ -332,6 +332,12 @@ def assert_optimized_workflow_text(path: Path, workflow: str, test_job: str) -> 
     # keychain bypass that stops runners from prompting or leaking host profile state.
     assert "python3 scripts/go_test_shard.py" in tests, f"{path}: {test_job} must run the sharded Go test suite"
     assert "--packages ./..." in tests, f"{path}: {test_job} must cover every package"
+    assert "--split ./internal/cli/signing --split ./internal/xcode --split-workers 4" in tests, (
+        f"{path}: {test_job} must parallelize slow single-core packages"
+    )
+    assert "--package ./internal/cli/cmdtest --shard-index 0 --shard-total 1 --workers 4" in tests, (
+        f"{path}: {test_job} must run cmdtest across 4 parallel workers"
+    )
     assert "go test" in tests, f"{path}: {test_job} must invoke go test"
     assert 'ASC_BYPASS_KEYCHAIN: "1"' in tests, f"{path}: {test_job} must bypass the keychain for all commands"
 
@@ -935,6 +941,9 @@ def assert_lint_analysis_cache() -> None:
         assert "restore-keys: |\n            " + prefix in block
         lint = re.search(r"- name: Run lint\n(.*?)(?=\n      - name:|\Z)", quality, re.DOTALL)
         assert lint is not None and "make lint" in lint.group(1)
+        assert 'GOGC: "200"' in lint.group(1) and 'GOMEMLIMIT: "10GiB"' in lint.group(1), (
+            f"{path}: lint must override golangci-lint default GOGC=20 with a bounded memory limit"
+        )
         assert "cache-hit" not in lint.group(1), f"{path}: restored analysis must not skip lint"
 
 
