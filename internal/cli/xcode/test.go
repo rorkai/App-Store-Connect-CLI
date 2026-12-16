@@ -335,6 +335,8 @@ func testResultJUnitReport(d *shared.Deps, result *localxcode.TestResult, comman
 			Skipped:   skipped,
 			Failure:   failure,
 			Message:   message,
+			File:      testCase.File,
+			Line:      testCase.Line,
 			SystemOut: systemOut,
 		})
 	}

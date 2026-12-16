@@ -121,6 +121,8 @@ type TestCase struct {
 	Status     string `json:"status"`
 	DurationMS int64  `json:"duration_ms,omitempty"`
 	Message    string `json:"message,omitempty"`
+	File       string `json:"file,omitempty"`
+	Line       int    `json:"line,omitempty"`
 }
 
 // TestFailure describes a failed test without including its complete log.
@@ -1081,7 +1083,11 @@ type rawTestNode struct {
 	DurationMS        json.RawMessage `json:"durationMs"`
 	Message           string          `json:"message"`
 	FailureMessage    string          `json:"failureMessage"`
-	Children          []rawTestNode   `json:"children"`
+	SourceLocation    *struct {
+		FilePath   string `json:"filePath"`
+		LineNumber int    `json:"lineNumber"`
+	} `json:"sourceLocation"`
+	Children []rawTestNode `json:"children"`
 }
 
 // ParseTestResultSummary parses the stable subset emitted by xcresulttool.
@@ -1412,6 +1418,7 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 			message = childMessage
 		}
 	}
+	file, line := firstFailureLocation(node.Children)
 	return TestCase{
 		Identifier: identifier,
 		Name:       name,
@@ -1419,7 +1426,21 @@ func parseRawTestNode(node rawTestNode) (TestCase, error) {
 		Status:     status,
 		DurationMS: durationMS,
 		Message:    boundTestMessage(message),
+		File:       file,
+		Line:       line,
 	}, nil
+}
+
+func firstFailureLocation(children []rawTestNode) (string, int) {
+	for _, child := range children {
+		if strings.EqualFold(strings.TrimSpace(child.NodeType), "failure message") && child.SourceLocation != nil {
+			return child.SourceLocation.FilePath, child.SourceLocation.LineNumber
+		}
+		if file, line := firstFailureLocation(child.Children); file != "" {
+			return file, line
+		}
+	}
+	return "", 0
 }
 
 // testNodeMessage returns the first diagnostic message under a test case.
@@ -1487,11 +1508,11 @@ func testNodeVariantLabel(node rawTestNode) string {
 }
 
 func testClassname(identifier string) string {
-	classname, _, ok := strings.Cut(identifier, "/")
-	if !ok {
+	index := strings.LastIndex(identifier, "/")
+	if index < 0 {
 		return identifier
 	}
-	return classname
+	return strings.ReplaceAll(identifier[:index], "/", ".")
 }
 
 func parseRawTestFailures(data json.RawMessage) ([]TestFailure, error) {

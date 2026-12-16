@@ -754,7 +754,7 @@ func TestParseTestResultCasesWalksCurrentXcodeTree(t *testing.T) {
 	if len(cases) != 3 {
 		t.Fatalf("len(cases) = %d, want 3", len(cases))
 	}
-	if cases[0].Identifier != "DemoTests/Login/testValid" || cases[0].Classname != "DemoTests" || cases[0].DurationMS != 250 {
+	if cases[0].Identifier != "DemoTests/Login/testValid" || cases[0].Classname != "DemoTests.Login" || cases[0].DurationMS != 250 {
 		t.Fatalf("unexpected passing case: %+v", cases[0])
 	}
 	if cases[1].Status != "failed" || cases[1].Message != "assertion failed" {

@@ -278,6 +278,85 @@ func TestXcodeTestJUnitAttributesFailuresToVariants(t *testing.T) {
 	}
 }
 
+// Trimmed from `xcresulttool get test-results tests` on Xcode 27.3 for a
+// package with an XCTest class and a nested Swift Testing suite.
+const junitSourceLocationCasesFixture = `{
+  "testNodes": [{
+    "nodeType": "Test Plan", "name": "Lib-Package", "result": "Failed",
+    "children": [{
+      "nodeType": "Unit test bundle", "name": "LibTests", "result": "Failed",
+      "children": [
+        {"nodeType": "Test Suite", "name": "XCLibTests", "result": "Failed", "children": [
+          {"nodeType": "Test Case", "nodeIdentifier": "XCLibTests/testFails()", "name": "testFails()", "result": "Failed", "durationInSeconds": 0.31, "children": [
+            {"nodeType": "Failure Message", "name": "XCTAssertEqual failed: (\"1\") is not equal to (\"2\") - xc mismatch", "sourceLocation": {"filePath": "/tmp/Pkg/Tests/LibTests/LibTests.swift", "lineNumber": 5}}
+          ]}
+        ]},
+        {"nodeType": "Test Suite", "name": "Outer", "result": "Failed", "children": [
+          {"nodeType": "Test Suite", "name": "Inner", "result": "Failed", "children": [
+            {"nodeType": "Test Case", "nodeIdentifier": "Outer/Inner/nested()", "name": "nested()", "result": "Failed", "durationInSeconds": 0.0008, "children": [
+              {"nodeType": "Failure Message", "name": "Expectation failed: one() == 3\none() → 1", "sourceLocation": {"filePath": "/tmp/Pkg/Tests/LibTests/LibTests.swift", "lineNumber": 7}}
+            ]}
+          ]}
+        ]}
+      ]
+    }]
+  }]
+}`
+
+func TestXcodeTestJUnitReportsFailureLocationAndNestedSuite(t *testing.T) {
+	cases, err := localxcode.ParseTestResultCases([]byte(junitSourceLocationCasesFixture))
+	if err != nil {
+		t.Fatalf("parse cases: %v", err)
+	}
+	summary := &localxcode.TestSummary{Total: 2, Failed: 2, Cases: cases}
+	reportFile := filepath.Join(t.TempDir(), "junit.xml")
+	t.Cleanup(SetXCResultSummaryLoaderForTesting(func(context.Context, string) (*localxcode.TestSummary, error) {
+		return summary, nil
+	}))
+
+	d := newXcodeTestDeps(nil)
+	cmd := newXcodeTestJUnitCommand(d)
+	if err := cmd.Parse([]string{"--xcresult", "Test.xcresult", "--report-file", reportFile, "--output", "json", "--allow-failures"}); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if err := cmd.Run(context.Background()); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	data, err := os.ReadFile(reportFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type failure struct {
+		Message string `xml:"message,attr"`
+		File    string `xml:"file,attr"`
+		Line    string `xml:"line,attr"`
+	}
+	type testCase struct {
+		Name      string   `xml:"name,attr"`
+		Classname string   `xml:"classname,attr"`
+		Failure   *failure `xml:"failure"`
+	}
+	var suite struct {
+		TestCases []testCase `xml:"testcase"`
+	}
+	if err := xml.Unmarshal(data, &suite); err != nil {
+		t.Fatalf("decode junit: %v\n%s", err, data)
+	}
+	const file = "/tmp/Pkg/Tests/LibTests/LibTests.swift"
+	want := []testCase{
+		{Name: "testFails()", Classname: "XCLibTests", Failure: &failure{Message: `XCTAssertEqual failed: ("1") is not equal to ("2") - xc mismatch`, File: file, Line: "5"}},
+		{Name: "nested()", Classname: "Outer.Inner", Failure: &failure{Message: "Expectation failed: one() == 3\none() → 1", File: file, Line: "7"}},
+	}
+	if len(suite.TestCases) != len(want) {
+		t.Fatalf("got %d testcases, want %d:\n%s", len(suite.TestCases), len(want), data)
+	}
+	for i, got := range suite.TestCases {
+		if got.Name != want[i].Name || got.Classname != want[i].Classname || got.Failure == nil || *got.Failure != *want[i].Failure {
+			t.Errorf("testcase %d = %+v %+v, want %+v %+v", i, got, got.Failure, want[i], want[i].Failure)
+		}
+	}
+}
+
 func TestXcodeTestJUnitFailsClosedWhenCaseEnrichmentFails(t *testing.T) {
 	reportFile := filepath.Join(t.TempDir(), "junit.xml")
 	t.Cleanup(SetXCResultSummaryLoaderForTesting(func(ctx context.Context, _ string) (*localxcode.TestSummary, error) {
