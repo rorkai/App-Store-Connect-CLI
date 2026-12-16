@@ -245,7 +245,7 @@ Examples:
 					if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
 						return d.UsageError(err.Error())
 					}
-					normalizedNotes, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, testNotesValue)
+					normalizedNotes, normalizeErr := shared.NormalizeTestNotesForCommand(d.IO.ErrOut, "--test-notes", testNotesValue)
 					if normalizeErr != nil {
 						return normalizeErr
 					}

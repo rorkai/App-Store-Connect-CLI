@@ -83,7 +83,7 @@ func TestNormalizeTestNotesRejectsTextWithNothingLeft(t *testing.T) {
 
 func TestNormalizeTestNotesForCommandWritesNoticeOnlyWhenTextChanged(t *testing.T) {
 	var changedOut bytes.Buffer
-	notes, err := NormalizeTestNotesForCommand(&changedOut, "Cafe\u0301 <b q\u0301")
+	notes, err := NormalizeTestNotesForCommand(&changedOut, "--whats-new", "Cafe\u0301 <b q\u0301")
 	if err != nil {
 		t.Fatalf("NormalizeTestNotesForCommand() error = %v", err)
 	}
@@ -95,7 +95,7 @@ func TestNormalizeTestNotesForCommandWritesNoticeOnlyWhenTextChanged(t *testing.
 	}
 
 	var unchangedOut bytes.Buffer
-	notes, err = NormalizeTestNotesForCommand(&unchangedOut, "Test the new export flow")
+	notes, err = NormalizeTestNotesForCommand(&unchangedOut, "--whats-new", "Test the new export flow")
 	if err != nil {
 		t.Fatalf("NormalizeTestNotesForCommand() error = %v", err)
 	}
