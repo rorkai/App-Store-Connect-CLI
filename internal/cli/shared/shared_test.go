@@ -2676,3 +2676,18 @@ func TestValidateNextURL_RejectsUserinfoAndFragments(t *testing.T) {
 		})
 	}
 }
+
+func TestMissingAuthenticationErrorPointsToLoginWhenKeychainIsInUse(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte(`{"app_id":"123"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ASC_CONFIG_PATH", configPath)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+
+	want := "missing authentication: " + configPath + " has no API key. Run 'asc auth login'"
+	if err := missingAuthenticationError(); err.Error() != want {
+		t.Fatalf("missingAuthenticationError() = %q, want %q", err, want)
+	}
+}

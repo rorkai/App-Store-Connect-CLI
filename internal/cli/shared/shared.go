@@ -712,8 +712,8 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 }
 
 // missingAuthenticationError says what to do when no usable credentials
-// resolve: create the config file, complete the profiles it holds, or add a
-// key to it.
+// resolve: create the config file, complete the profiles it holds, or, when
+// the keychain is bypassed, add a key to it.
 func missingAuthenticationError() error {
 	path, cfg, err := auth.CredentialConfig()
 	if errors.Is(err, config.ErrNotFound) && path != "" {
@@ -760,6 +760,9 @@ func missingAuthenticationError() error {
 	}
 	if hasKeyFields {
 		return missingAuthError{msg: "missing authentication. Run 'asc auth login' or 'asc auth init'"}
+	}
+	if !auth.ShouldBypassKeychain() {
+		return missingAuthError{msg: fmt.Sprintf("missing authentication: %s has no API key. Run 'asc auth login'", path)}
 	}
 	return missingAuthError{msg: fmt.Sprintf("missing authentication: %s has no API key. Run 'asc auth login', or add a key to that file", path)}
 }
