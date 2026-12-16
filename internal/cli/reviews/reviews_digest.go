@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/peterbourgon/ff/v3/ffcli"
@@ -20,7 +21,10 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/rootfs"
 )
 
-const reviewDigestStateFileLimit = 64 * 1024
+const (
+	reviewDigestStateFileLimit = 64 * 1024
+	reviewDigestVersionWorkers = 4
+)
 
 var (
 	errReviewDigestReachedCursor    = errors.New("reached digest cursor")
@@ -125,7 +129,7 @@ Each attempt starts from the committed cursor, or the explicit initial date:
 			if err != nil {
 				return fmt.Errorf("reviews digest: %w", err)
 			}
-			requestCtx, cancel := d.Timeout(ctx)
+			requestCtx, cancel := d.ReadSequenceTimeout(ctx)
 			defer cancel()
 
 			result, err := buildReviewDigest(requestCtx, client, resolvedAppID, cursor, *lowest)
@@ -358,6 +362,62 @@ func buildReviewDigest(ctx context.Context, client *asc.Client, appID string, cu
 	return result, nil
 }
 
+type reviewDigestVersionScanResult struct {
+	index      int
+	version    asc.Resource[asc.AppStoreVersionAttributes]
+	matchedIDs []string
+	err        error
+}
+
+func scanReviewDigestVersion(
+	ctx context.Context,
+	client *asc.Client,
+	version asc.Resource[asc.AppStoreVersionAttributes],
+	cursor time.Time,
+	unassigned map[string]struct{},
+) ([]string, error) {
+	firstReviews, err := client.GetAppStoreVersionCustomerReviews(ctx, version.ID, asc.WithReviewSort("-createdDate"), asc.Limit[asc.ReviewOption](200))
+	if err != nil {
+		return nil, fmt.Errorf("version %q: %w", version.ID, err)
+	}
+	matchedIDs := []string{}
+	seen := make(map[string]struct{})
+	consumeReviews := func(page asc.PaginatedResponse) error {
+		response, ok := page.(*asc.ReviewsResponse)
+		if !ok {
+			return fmt.Errorf("unexpected reviews response type %T", page)
+		}
+		for _, item := range response.Data {
+			created, ok := shared.ParseRFC3339Date(item.Attributes.CreatedDate)
+			if !ok {
+				return fmt.Errorf("review %q has invalid createdDate %q", item.ID, item.Attributes.CreatedDate)
+			}
+			if !created.After(cursor) {
+				return errReviewDigestReachedCursor
+			}
+			if _, ok := unassigned[item.ID]; ok {
+				if _, duplicate := seen[item.ID]; !duplicate {
+					seen[item.ID] = struct{}{}
+					matchedIDs = append(matchedIDs, item.ID)
+					if len(seen) == len(unassigned) {
+						return errReviewDigestVersionsComplete
+					}
+				}
+			}
+		}
+		return nil
+	}
+	fetchReviews := func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		return client.GetAppStoreVersionCustomerReviews(ctx, version.ID, asc.NextURL[asc.ReviewOption](nextURL))
+	}
+	if err := asc.PaginateEach(ctx, firstReviews, fetchReviews, consumeReviews); err != nil &&
+		!errors.Is(err, errReviewDigestReachedCursor) &&
+		!errors.Is(err, errReviewDigestVersionsComplete) {
+		return nil, fmt.Errorf("version %q: %w", version.ID, err)
+	}
+	return matchedIDs, nil
+}
+
 func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID string, cursor time.Time, reviews []asc.CustomerReviewDigestReview) ([]asc.CustomerReviewDigestVersion, int, error) {
 	groups := []asc.CustomerReviewDigestVersion{}
 	if len(reviews) == 0 {
@@ -377,54 +437,126 @@ func collectReviewDigestVersions(ctx context.Context, client *asc.Client, appID 
 		if !ok {
 			return fmt.Errorf("unexpected versions response type %T", page)
 		}
-		for _, version := range response.Data {
-			firstReviews, err := client.GetAppStoreVersionCustomerReviews(ctx, version.ID, asc.WithReviewSort("-createdDate"), asc.Limit[asc.ReviewOption](200))
-			if err != nil {
-				return fmt.Errorf("version %q: %w", version.ID, err)
+		if len(response.Data) == 0 {
+			return nil
+		}
+
+		unassigned := make(map[string]struct{}, len(byID)-len(assigned))
+		for id := range byID {
+			if !assigned[id] {
+				unassigned[id] = struct{}{}
 			}
-			group := asc.CustomerReviewDigestVersion{VersionID: version.ID, Version: version.Attributes.VersionString, Platform: string(version.Attributes.Platform)}
-			ratingSum := 0
-			consumeReviews := func(page asc.PaginatedResponse) error {
-				response, ok := page.(*asc.ReviewsResponse)
+		}
+		if len(unassigned) == 0 {
+			return errReviewDigestVersionsComplete
+		}
+
+		pageCtx, cancelPage := context.WithCancel(ctx)
+		defer cancelPage()
+
+		workerCount := min(reviewDigestVersionWorkers, len(response.Data))
+		jobs := make(chan int)
+		results := make(chan reviewDigestVersionScanResult, len(response.Data))
+
+		var workers sync.WaitGroup
+		workers.Add(workerCount)
+		for range workerCount {
+			go func() {
+				defer workers.Done()
+				for index := range jobs {
+					if pageCtx.Err() != nil {
+						return
+					}
+					version := response.Data[index]
+					matchedIDs, err := scanReviewDigestVersion(pageCtx, client, version, cursor, unassigned)
+					results <- reviewDigestVersionScanResult{
+						index:      index,
+						version:    version,
+						matchedIDs: matchedIDs,
+						err:        err,
+					}
+				}
+			}()
+		}
+
+		go func() {
+			defer close(jobs)
+			for index := range response.Data {
+				select {
+				case <-pageCtx.Done():
+					return
+				case jobs <- index:
+				}
+			}
+		}()
+
+		done := make(chan struct{})
+		go func() {
+			workers.Wait()
+			close(results)
+			close(done)
+		}()
+
+		pending := make(map[int]reviewDigestVersionScanResult)
+		nextCommit := 0
+		var pageErr error
+
+		for res := range results {
+			pending[res.index] = res
+			for {
+				ready, ok := pending[nextCommit]
 				if !ok {
-					return fmt.Errorf("unexpected reviews response type %T", page)
+					break
 				}
-				for _, item := range response.Data {
-					created, ok := shared.ParseRFC3339Date(item.Attributes.CreatedDate)
-					if !ok {
-						return fmt.Errorf("review %q has invalid createdDate %q", item.ID, item.Attributes.CreatedDate)
+				delete(pending, nextCommit)
+				nextCommit++
+
+				if ready.err != nil {
+					pageErr = ready.err
+					cancelPage()
+					break
+				}
+
+				group := asc.CustomerReviewDigestVersion{
+					VersionID: ready.version.ID,
+					Version:   ready.version.Attributes.VersionString,
+					Platform:  string(ready.version.Attributes.Platform),
+				}
+				ratingSum := 0
+				for _, reviewID := range ready.matchedIDs {
+					if assigned[reviewID] {
+						continue
 					}
-					if !created.After(cursor) {
-						return errReviewDigestReachedCursor
-					}
-					if review, included := byID[item.ID]; included && !assigned[item.ID] {
-						assigned[item.ID] = true
-						group.Count++
-						ratingSum += review.Rating
-						if !review.Answered {
-							group.Unanswered++
-						}
-						if len(assigned) == len(byID) {
-							return errReviewDigestVersionsComplete
-						}
+					review := byID[reviewID]
+					assigned[reviewID] = true
+					group.Count++
+					ratingSum += review.Rating
+					if !review.Answered {
+						group.Unanswered++
 					}
 				}
-				return nil
+				if group.Count > 0 {
+					group.AverageRating = roundReviewDigestAverage(ratingSum, group.Count)
+					groups = append(groups, group)
+				}
+				if len(assigned) == len(byID) {
+					pageErr = errReviewDigestVersionsComplete
+					cancelPage()
+					break
+				}
 			}
-			fetchReviews := func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
-				return client.GetAppStoreVersionCustomerReviews(ctx, version.ID, asc.NextURL[asc.ReviewOption](nextURL))
+			if pageErr != nil {
+				break
 			}
-			pageErr := asc.PaginateEach(ctx, firstReviews, fetchReviews, consumeReviews)
-			if pageErr != nil && !errors.Is(pageErr, errReviewDigestReachedCursor) && !errors.Is(pageErr, errReviewDigestVersionsComplete) {
-				return fmt.Errorf("version %q: %w", version.ID, pageErr)
-			}
-			if group.Count > 0 {
-				group.AverageRating = roundReviewDigestAverage(ratingSum, group.Count)
-				groups = append(groups, group)
-			}
-			if errors.Is(pageErr, errReviewDigestVersionsComplete) {
-				return pageErr
-			}
+		}
+
+		cancelPage()
+		<-done
+		if pageErr != nil {
+			return pageErr
+		}
+		if nextCommit < len(response.Data) && ctx.Err() != nil {
+			return ctx.Err()
 		}
 		return nil
 	}
