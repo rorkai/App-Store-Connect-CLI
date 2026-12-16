@@ -14,6 +14,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -797,5 +800,287 @@ func TestAppleAdsAPIErrorSanitizesTerminalSequences(t *testing.T) {
 		if strings.Contains(msg, forbidden) {
 			t.Fatalf("APIError.Error() left unsafe sequence %q in %q", forbidden, msg)
 		}
+	}
+}
+
+func TestBearerTokenSerializesConcurrentRefreshes(t *testing.T) {
+	var tokenRequests atomic.Int32
+	firstStarted := make(chan struct{})
+	release := make(chan struct{})
+
+	client, err := NewClient(Credentials{
+		ClientID:      "CLIENT123",
+		TeamID:        "TEAM123",
+		KeyID:         "KEY123",
+		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if tokenRequests.Add(1) == 1 {
+				close(firstStarted)
+				<-release
+			}
+			return jsonResponse(http.StatusOK, `{"access_token":"SHARED_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+		}),
+	}))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	const liveCallers = 5
+	tokens := make([]string, liveCallers)
+	errs := make([]error, liveCallers)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		tokens[0], errs[0] = client.AccessToken(context.Background())
+	}()
+
+	<-firstStarted
+
+	for i := 1; i < liveCallers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			tokens[idx], errs[idx] = client.AccessToken(context.Background())
+		}(i)
+	}
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	waiterErr := make(chan error, 1)
+	go func() {
+		_, err := client.AccessToken(canceledCtx)
+		waiterErr <- err
+	}()
+	cancel()
+	if err := <-waiterErr; !errors.Is(err, context.Canceled) {
+		close(release)
+		t.Fatalf("canceled waiter error = %v, want context.Canceled", err)
+	}
+
+	close(release)
+	wg.Wait()
+
+	for i := range liveCallers {
+		if errs[i] != nil {
+			t.Fatalf("caller %d error = %v, want nil", i, errs[i])
+		}
+		if tokens[i] != "SHARED_TOKEN" {
+			t.Fatalf("caller %d token = %q, want SHARED_TOKEN", i, tokens[i])
+		}
+	}
+	if got := tokenRequests.Load(); got != 1 {
+		t.Fatalf("token HTTP requests = %d, want 1", got)
+	}
+}
+
+func TestBearerTokenRetriesTransientErrorsWithoutAmplification(t *testing.T) {
+	t.Run("retries transient 503, 429, and connection reset then succeeds", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "3")
+		t.Setenv("ASC_BASE_DELAY", "1ms")
+		t.Setenv("ASC_MAX_DELAY", "1ms")
+		asc.ResetConfigCacheForTest()
+		t.Cleanup(asc.ResetConfigCacheForTest)
+
+		attempts := 0
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				attempts++
+				switch attempts {
+				case 1:
+					return jsonResponse(http.StatusServiceUnavailable, `{"error":"temporarily_unavailable"}`), nil
+				case 2:
+					return jsonResponse(http.StatusTooManyRequests, `{"error":"rate_limited"}`), nil
+				case 3:
+					return nil, syscall.ECONNRESET
+				default:
+					return jsonResponse(http.StatusOK, `{"access_token":"RECOVERED","token_type":"Bearer","expires_in":3600}`), nil
+				}
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		token, err := client.AccessToken(context.Background())
+		if err != nil {
+			t.Fatalf("AccessToken() error = %v, want nil", err)
+		}
+		if token != "RECOVERED" {
+			t.Fatalf("token = %q, want RECOVERED", token)
+		}
+		if attempts != 4 {
+			t.Fatalf("token attempts = %d, want 4", attempts)
+		}
+	})
+
+	t.Run("exhausted token retries do not amplify through requestForVersion", func(t *testing.T) {
+		t.Setenv("ASC_MAX_RETRIES", "2")
+		t.Setenv("ASC_BASE_DELAY", "1ms")
+		t.Setenv("ASC_MAX_DELAY", "1ms")
+		asc.ResetConfigCacheForTest()
+		t.Cleanup(asc.ResetConfigCacheForTest)
+
+		tokenAttempts := 0
+		apiAttempts := 0
+		client, err := NewClient(Credentials{
+			ClientID:      "CLIENT123",
+			TeamID:        "TEAM123",
+			KeyID:         "KEY123",
+			PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+		}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() == "https://appleid.test/auth/oauth2/token" {
+					tokenAttempts++
+					return jsonResponse(http.StatusServiceUnavailable, `{"error":"temporarily_unavailable"}`), nil
+				}
+				apiAttempts++
+				return jsonResponse(http.StatusOK, `{}`), nil
+			}),
+		}))
+		if err != nil {
+			t.Fatalf("NewClient() error: %v", err)
+		}
+
+		_, err = client.RequestForVersion(context.Background(), APIVersionPlatformV1, http.MethodGet, "v1/me", nil, nil, ContextNone)
+		if err == nil {
+			t.Fatal("RequestForVersion() error = nil, want error")
+		}
+		if asc.IsRetryable(err) {
+			t.Fatalf("RequestForVersion() returned retryable error %v, want terminal token error", err)
+		}
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("RequestForVersion() error = %v, want wrapped HTTP 503 *APIError", err)
+		}
+		if apiAttempts != 0 {
+			t.Fatalf("API attempts = %d, want 0", apiAttempts)
+		}
+		if tokenAttempts != 3 {
+			t.Fatalf("token attempts = %d, want 3 (MaxRetries+1, no quadratic amplification)", tokenAttempts)
+		}
+	})
+}
+
+func TestBearerTokenDoesNotRetryTerminalTokenErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		response func() (*http.Response, error)
+	}{
+		{
+			name: "400 invalid_client",
+			response: func() (*http.Response, error) {
+				return jsonResponse(http.StatusBadRequest, `{"error":"invalid_client"}`), nil
+			},
+		},
+		{
+			name: "401",
+			response: func() (*http.Response, error) {
+				return jsonResponse(http.StatusUnauthorized, `{"error":{"errors":[{"messageCode":"UNAUTHORIZED","message":"Invalid token"}]}}`), nil
+			},
+		},
+		{
+			name: "non-transient transport error",
+			response: func() (*http.Response, error) {
+				return nil, errors.New("tls: failed to verify certificate: x509: certificate signed by unknown authority")
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ASC_MAX_RETRIES", "2")
+			t.Setenv("ASC_BASE_DELAY", "1ms")
+			t.Setenv("ASC_MAX_DELAY", "1ms")
+			asc.ResetConfigCacheForTest()
+			t.Cleanup(asc.ResetConfigCacheForTest)
+
+			attempts := 0
+			client, err := NewClient(Credentials{
+				ClientID:      "CLIENT123",
+				TeamID:        "TEAM123",
+				KeyID:         "KEY123",
+				PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+			}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+				Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					attempts++
+					return tt.response()
+				}),
+			}))
+			if err != nil {
+				t.Fatalf("NewClient() error: %v", err)
+			}
+
+			if _, err := client.AccessToken(context.Background()); err == nil {
+				t.Fatal("AccessToken() error = nil, want error")
+			}
+			if attempts != 1 {
+				t.Fatalf("token attempts = %d, want 1", attempts)
+			}
+		})
+	}
+}
+
+func TestBearerTokenCanceledRefreshIsNotSharedOrCached(t *testing.T) {
+	var tokenRequests atomic.Int32
+	firstStarted := make(chan struct{})
+
+	client, err := NewClient(Credentials{
+		ClientID:      "CLIENT123",
+		TeamID:        "TEAM123",
+		KeyID:         "KEY123",
+		PrivateKeyPEM: marshalECPrivateKeyPEM(t, testPrivateKey(t)),
+	}, WithTokenURL("https://appleid.test/auth/oauth2/token"), WithHTTPClient(&http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if tokenRequests.Add(1) == 1 {
+				close(firstStarted)
+				<-req.Context().Done()
+				return nil, req.Context().Err()
+			}
+			return jsonResponse(http.StatusOK, `{"access_token":"FRESH_TOKEN","token_type":"Bearer","expires_in":3600}`), nil
+		}),
+	}))
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
+
+	holderCtx, cancelHolder := context.WithCancel(context.Background())
+	holderErr := make(chan error, 1)
+	go func() {
+		_, err := client.AccessToken(holderCtx)
+		holderErr <- err
+	}()
+	<-firstStarted
+
+	const waiters = 3
+	tokens := make([]string, waiters)
+	errs := make([]error, waiters)
+	var wg sync.WaitGroup
+	for i := range waiters {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			tokens[idx], errs[idx] = client.AccessToken(context.Background())
+		}(i)
+	}
+
+	cancelHolder()
+	if err := <-holderErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("holder error = %v, want context.Canceled", err)
+	}
+	wg.Wait()
+
+	for i := range waiters {
+		if errs[i] != nil || tokens[i] != "FRESH_TOKEN" {
+			t.Fatalf("waiter %d = (%q, %v), want FRESH_TOKEN", i, tokens[i], errs[i])
+		}
+	}
+	if got := tokenRequests.Load(); got != 2 {
+		t.Fatalf("token HTTP requests = %d, want 2 (canceled refresh, then one fresh refresh)", got)
 	}
 }
