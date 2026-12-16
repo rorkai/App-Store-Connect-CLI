@@ -330,6 +330,14 @@ Examples:
 			if len(createdAfterValues) > 1 {
 				return shared.WithDiagnostic(d.UsageError("--created-after accepts exactly one timestamp"), shared.DiagnosticInvalidInput, "--created-after")
 			}
+			var createdBeforeValues []string
+			if strings.TrimSpace(*createdBefore) != "" {
+				createdBeforeValues = shared.SplitCSV(*createdBefore)
+				if len(createdBeforeValues) == 0 {
+					fmt.Fprintln(d.IO.ErrOut, "Error: --created-before must include at least one value")
+					return flag.ErrHelp
+				}
+			}
 
 			client, err := d.Client()
 			if err != nil {
@@ -346,19 +354,11 @@ Examples:
 			if len(createdAfterValues) > 0 {
 				opts = append(opts, asc.WithWebhookDeliveriesCreatedAfter(createdAfterValues))
 			}
-			if strings.TrimSpace(*createdBefore) != "" {
-				values := shared.SplitCSV(*createdBefore)
-				if len(values) == 0 {
-					fmt.Fprintln(d.IO.ErrOut, "Error: --created-before must include at least one value")
-					return flag.ErrHelp
-				}
-				opts = append(opts, asc.WithWebhookDeliveriesCreatedBefore(values))
+			if len(createdBeforeValues) > 0 {
+				opts = append(opts, asc.WithWebhookDeliveriesCreatedBefore(createdBeforeValues))
 			}
 
 			if *paginate {
-				if trimmedID == "" {
-					return d.RequiredFlag("--webhook-id")
-				}
 				paginateOpts := append(opts, asc.Limit[asc.WebhookDeliveriesOption](webhooksMaxLimit))
 				firstPage, err := client.GetWebhookDeliveries(requestCtx, trimmedID, paginateOpts...)
 				if err != nil {

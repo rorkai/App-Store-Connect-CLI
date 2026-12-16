@@ -556,6 +556,30 @@ func TestWebhooksListsPaginateFromNext(t *testing.T) {
 	})
 }
 
+func TestWebhookDeliveriesPaginateFromNextWithoutWebhookID(t *testing.T) {
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	const firstURL = "https://api.appstoreconnect.apple.com/v1/webhooks/wh-1/deliveries?cursor=AQ&limit=200"
+	const secondURL = "https://api.appstoreconnect.apple.com/v1/webhooks/wh-1/deliveries?cursor=BQ&limit=200"
+
+	reg := asctest.NewRegistry(t)
+	reg.Register(asctest.GET("/v1/webhooks/wh-1/deliveries", "cursor=AQ", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"webhookDeliveries","id":"del-next-1"}],"links":{"next":"`+secondURL+`"}}`))
+	reg.Register(asctest.GET("/v1/webhooks/wh-1/deliveries", "cursor=BQ", "limit=200"),
+		asctest.JSON(http.StatusOK, `{"data":[{"type":"webhookDeliveries","id":"del-next-2"}],"links":{"next":""}}`))
+
+	stdout, stderr, err := runRootWithDeps(t, stubClient(t, reg), "webhooks", "deliveries", "--next", firstURL, "--paginate")
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+	if stderr != "" {
+		t.Fatalf("expected empty stderr, got %q", stderr)
+	}
+	if !strings.Contains(stdout, `"id":"del-next-1"`) || !strings.Contains(stdout, `"id":"del-next-2"`) {
+		t.Fatalf("expected combined paginated webhook deliveries in output, got %q", stdout)
+	}
+}
+
 func TestXcodeCloudListsRejectsInvalidNextURL(t *testing.T) {
 	runInvalidNextURLCases(t, []invalidNextURLCase{
 		{args: []string{"xcode-cloud", "build-runs", "list"}, wantErr: "xcode-cloud build-runs list: --next", deps: true},
