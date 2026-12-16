@@ -191,56 +191,21 @@ func paginateBetaTesterUsages(ctx context.Context, client *asc.Client, appID str
 		return nil, nil
 	}
 
-	combined := &asc.BetaTesterUsagesPage{}
-	seenNext := make(map[string]struct{})
-	pageNumber := 1
-	current := firstPage
-	var mergedIncluded []json.RawMessage
-
-	for {
-		parsed, err := parseBetaTesterUsagesPage(current.Data)
-		if err != nil {
-			return nil, fmt.Errorf("page %d: %w", pageNumber, err)
-		}
-
-		combined.Data = append(combined.Data, parsed.Data...)
-		if len(parsed.Included) > 0 {
-			var pageIncluded []json.RawMessage
-			if err := json.Unmarshal(parsed.Included, &pageIncluded); err != nil {
-				return nil, fmt.Errorf("page %d: parse included: %w", pageNumber, err)
-			}
-			mergedIncluded = append(mergedIncluded, pageIncluded...)
-		}
-		if len(combined.Meta) == 0 && len(parsed.Meta) > 0 {
-			combined.Meta = parsed.Meta
-		}
-
-		next := strings.TrimSpace(parsed.Links.Next)
-		if next == "" {
-			break
-		}
-		if _, ok := seenNext[next]; ok {
-			return combined, fmt.Errorf("page %d: %w", pageNumber+1, asc.ErrRepeatedPaginationURL)
-		}
-		seenNext[next] = struct{}{}
-		pageNumber++
-
-		nextPage, err := client.GetAppBetaTesterUsagesMetrics(ctx, appID, asc.NextURL[asc.BetaTesterUsagesOption](next))
-		if err != nil {
-			return combined, fmt.Errorf("page %d: %w", pageNumber, err)
-		}
-		current = nextPage
+	first, err := parseBetaTesterUsagesPage(firstPage.Data)
+	if err != nil {
+		return nil, fmt.Errorf("page 1: %w", err)
 	}
-
-	if len(mergedIncluded) > 0 {
-		encoded, err := json.Marshal(mergedIncluded)
+	combined, err := asc.PaginateAll(ctx, first, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+		nextPage, err := client.GetAppBetaTesterUsagesMetrics(ctx, appID, asc.NextURL[asc.BetaTesterUsagesOption](nextURL))
 		if err != nil {
-			return nil, fmt.Errorf("encode included resources: %w", err)
+			return nil, err
 		}
-		combined.Included = encoded
+		return parseBetaTesterUsagesPage(nextPage.Data)
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	return combined, nil
+	return combined.(*asc.BetaTesterUsagesPage), nil
 }
 
 func printAppTesterUsages(d *shared.Deps, resp *asc.BetaTesterUsagesResponse, format string, pretty bool) error {
