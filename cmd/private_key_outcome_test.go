@@ -20,6 +20,7 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 		configMode    os.FileMode
 		env           map[string]string
 		wantStderr    string
+		wantHint      string
 		wantDiagnosis shared.DiagnosticCode
 		wantParameter string
 	}{
@@ -72,11 +73,29 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			wantDiagnosis: shared.DiagnosticConflictingInput,
 		},
 		{
-			name:       "unknown profile with a config that holds no credentials",
-			config:     `{}`,
-			configMode: 0o600,
-			env:        map[string]string{"ASC_PROFILE": "nope"},
-			wantStderr: `credentials not found for profile "nope"; no profiles are configured`,
+			name:          "unknown profile with a config that holds no credentials",
+			config:        `{}`,
+			configMode:    0o600,
+			env:           map[string]string{"ASC_PROFILE": "nope"},
+			wantStderr:    `credentials not found for profile "nope"; no profiles are configured`,
+			wantDiagnosis: shared.DiagnosticInvalidInput,
+			wantParameter: "--profile",
+		},
+		{
+			name:          "saved profiles without a default",
+			config:        `{"keys":[{"name":"a","key_id":"KEY123","issuer_id":"ISSUER123","private_key_path":"` + filepath.ToSlash(keyPath) + `"},{"name":"b","key_id":"KEY456","issuer_id":"ISSUER123","private_key_path":"` + filepath.ToSlash(keyPath) + `"}]}`,
+			configMode:    0o600,
+			wantStderr:    "no default profile is selected; available profiles: a, b",
+			wantHint:      "asc auth switch --name NAME",
+			wantDiagnosis: shared.DiagnosticRequiredInputMissing,
+			wantParameter: "--profile",
+		},
+		{
+			name:          "unparsable config file",
+			config:        `{"keys":[`,
+			configMode:    0o600,
+			wantStderr:    "failed to parse config",
+			wantDiagnosis: shared.DiagnosticFileInvalidFormat,
 		},
 	}
 	for _, test := range tests {
@@ -116,8 +135,12 @@ func TestRunUnusableCredentialSetupIsAuthErrorWithDiagnostic(t *testing.T) {
 			if stdout != "" {
 				t.Fatalf("stdout = %q, want empty", stdout)
 			}
-			if !strings.Contains(stderr, test.wantStderr) || !strings.Contains(stderr, "asc auth login") {
-				t.Fatalf("stderr = %q, want %q and an auth login hint", stderr, test.wantStderr)
+			wantHint := test.wantHint
+			if wantHint == "" {
+				wantHint = "asc auth login"
+			}
+			if !strings.Contains(stderr, test.wantStderr) || !strings.Contains(stderr, wantHint) {
+				t.Fatalf("stderr = %q, want %q and a hint naming %q", stderr, test.wantStderr, wantHint)
 			}
 			if gotExitCode != ExitAuth ||
 				gotContext.OutcomeKind != telemetry.OutcomeAuthError ||

@@ -552,6 +552,7 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 
 	// Priority 1: Stored credentials (keychain/config)
 	cfg, storedSource, err := getCredentialsWithSourceFn(profile)
+	noDefaultProfile := errors.Is(err, auth.ErrDefaultCredentialsNotFound)
 	if err != nil {
 		// An explicit keychain denial also fails fast instead of silently
 		// falling back to env/config credentials.
@@ -608,6 +609,9 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		(actualKeyPath == "" && actualKeyPEM == "") {
 		if err := incompleteEnvCredentialsError(actualKeyID, actualIssuerID, actualKeyPath+actualKeyPEM, actualKeyType); err != nil {
 			return resolvedCredentials{}, err
+		}
+		if noDefaultProfile {
+			return resolvedCredentials{}, noDefaultProfileError("no default profile is selected")
 		}
 		if path, err := config.Path(); err == nil {
 			return resolvedCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
@@ -700,6 +704,9 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}, nil
 	}
 
+	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) {
+		return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected")
+	}
 	if path, pathErr := config.Path(); pathErr == nil {
 		return ResolvedAuthCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
 	}
@@ -971,7 +978,7 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrKeychainAccessDenied):
 		return missingAuthError{msg: fmt.Sprintf("keychain access denied; set ASC_BYPASS_KEYCHAIN=1 to bypass: %v", err), cause: err}
 	case errors.Is(err, config.ErrParse):
-		return missingAuthError{msg: err.Error(), cause: err}
+		return unusableCredentialsError(err, DiagnosticFileInvalidFormat)
 	case errors.Is(err, auth.ErrKeychainInteractionNotAllowed):
 		return unusableCredentialsError(err, DiagnosticDependencyFailed)
 	case errors.Is(err, config.ErrInvalidConfig):
@@ -983,15 +990,26 @@ func storedCredentialsError(profile string, err error) error {
 	case errors.Is(err, auth.ErrKeychainReadFailed):
 		return unusableCredentialsError(fmt.Errorf("keychain read failed; set ASC_BYPASS_KEYCHAIN=1 to bypass: %w", err), DiagnosticDependencyFailed)
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):
-		return missingAuthError{msg: profileNotFoundMessage(profile), cause: err}
+		return WithDiagnostic(missingAuthError{msg: profileNotFoundMessage(profile), cause: err}, DiagnosticInvalidInput, "--"+RootProfileFlagName)
 	case errors.Is(err, auth.ErrProfileNotFound):
-		return missingAuthError{msg: err.Error(), cause: err}
+		return noDefaultProfileError(err.Error())
 	}
 	return err
 }
 
-func profileNotFoundMessage(profile string) string {
-	message := fmt.Sprintf("credentials not found for profile %q", profile)
+// noDefaultProfileError reports stored credentials that no default selects,
+// naming the saved profiles and how to pick one.
+func noDefaultProfileError(reason string) error {
+	message := "missing authentication: " + reason
+	if names := storedProfileNames(); len(names) > 0 {
+		message += "; available profiles: " + strings.Join(names, ", ")
+	}
+	const hint = "Pass --profile NAME, or run `asc auth switch --name NAME` to set the default profile."
+	err := WithJSONRecoveryHint(&HintedError{Err: missingAuthError{msg: SanitizeTerminal(message)}, Hint: hint}, hint)
+	return WithDiagnostic(err, DiagnosticRequiredInputMissing, "--"+RootProfileFlagName)
+}
+
+func storedProfileNames() []string {
 	credentials, _ := listCredentialSummariesFn()
 	names := make([]string, 0, len(credentials))
 	for _, cred := range credentials {
@@ -999,8 +1017,13 @@ func profileNotFoundMessage(profile string) string {
 			names = append(names, name)
 		}
 	}
-	if len(names) > 0 {
-		slices.Sort(names)
+	slices.Sort(names)
+	return names
+}
+
+func profileNotFoundMessage(profile string) string {
+	message := fmt.Sprintf("credentials not found for profile %q", profile)
+	if names := storedProfileNames(); len(names) > 0 {
 		return SanitizeTerminal(message + "; available profiles: " + strings.Join(names, ", "))
 	}
 	if path, err := config.Path(); err == nil {
