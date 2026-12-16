@@ -2,9 +2,6 @@ package asc
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -61,14 +58,10 @@ func TestAssetLibraryUploadsReuseConnections(t *testing.T) {
 	server, connections := uploadPoolServer(t)
 	file := createTempAssetFile(t, []byte("abc"))
 	defer file.Close()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatalf("GenerateKey() error = %v", err)
-	}
 	client := &Client{
 		keyID:      "KEY123",
 		issuerID:   "ISS456",
-		privateKey: key,
+		privateKey: testHTTPPrivateKey(t),
 		httpClient: &http.Client{
 			Timeout: time.Second,
 			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -76,9 +69,7 @@ func TestAssetLibraryUploadsReuseConnections(t *testing.T) {
 				switch req.Method {
 				case http.MethodPost:
 					body = fmt.Sprintf(`{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"state":"AWAITING_UPLOAD","uploadOperations":[{"method":"PUT","url":%q,"length":3,"offset":0}]}}}`, server.URL)
-				case http.MethodPatch:
-					body = `{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"spec-1","imageAsset":{"width":100,"height":100}}}}`
-				case http.MethodGet:
+				case http.MethodPatch, http.MethodGet:
 					body = `{"data":{"type":"appAssetLibraryImages","id":"img-1","attributes":{"state":"PREPARE_FOR_SUBMISSION","specId":"spec-1","imageAsset":{"width":100,"height":100}}}}`
 				default:
 					t.Fatalf("unexpected request: %s %s", req.Method, req.URL)

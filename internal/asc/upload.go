@@ -157,11 +157,7 @@ func ExecuteUploadOperationsFromFile(ctx context.Context, file *os.File, operati
 		return fmt.Errorf("upload concurrency must be at least 1")
 	}
 	if uploadOpts.Client == nil {
-		transport, owned := newUploadTransport()
-		if owned != nil {
-			defer owned.CloseIdleConnections()
-		}
-		uploadOpts.Client = &http.Client{Timeout: ResolveUploadTimeout(), Transport: transport}
+		uploadOpts.Client = newUploadClient()
 	}
 	uploadOpts.Client = clientWithoutRedirects(uploadOpts.Client)
 	if uploadOpts.Concurrency > len(operations) {
