@@ -21,8 +21,7 @@ type iapAttachmentType struct {
 }
 
 func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, report validation.Report, catalog []validation.IAP, fetchSkipReason string) (validation.DeepCheck, *validation.CheckResult) {
-	ctx, cancel := readinessRequestContext(withReadinessRequestGate(ctx))
-	defer cancel()
+	ctx = withReadinessRequestGate(ctx)
 	check := validation.DeepCheck{ID: validation.DeepCheckIAPAttachment, Source: validation.DeepSourcePublicAPI, Status: validation.DeepStatusNotApplicable, Message: "No ready first-of-type IAP requires attachment"}
 	resolution := &validation.Resolution{Fixability: validation.FixabilityManual, AppStoreConnectURL: appStoreConnectURL(report.AppID, "appstore/review")}
 	finish := func(status validation.DeepStatus, message string) (validation.DeepCheck, *validation.CheckResult) {
@@ -39,8 +38,9 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 	if fetchSkipReason != "" {
 		return finish(validation.DeepStatusUnverified, fetchSkipReason)
 	}
+	iapAttachmentKinds := []string{"CONSUMABLE", "NON_CONSUMABLE", "NON_RENEWING_SUBSCRIPTION"}
 	groups := map[string]*iapAttachmentType{}
-	for _, kind := range []string{"CONSUMABLE", "NON_CONSUMABLE", "NON_RENEWING_SUBSCRIPTION"} {
+	for _, kind := range iapAttachmentKinds {
 		groups[kind] = &iapAttachmentType{}
 	}
 	catalogUnknown := false
@@ -83,8 +83,50 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 	if report.VersionID == "" || report.Platform == "" {
 		return finish(validation.DeepStatusUnverified, "The selected app version identity or platform is unavailable")
 	}
-	versions := map[string]*asc.InAppPurchaseVersionsResponse{}
-	for _, group := range groups {
+	uniqueIAPIDs := []string{}
+	seenIAPIDs := map[string]bool{}
+	for _, kind := range iapAttachmentKinds {
+		group := groups[kind]
+		hasReady := false
+		for _, p := range group.products {
+			hasReady = hasReady || p.State == "READY_TO_SUBMIT"
+		}
+		if !hasReady || group.approved {
+			continue
+		}
+		for _, p := range group.products {
+			if seenIAPIDs[p.ID] {
+				continue
+			}
+			seenIAPIDs[p.ID] = true
+			uniqueIAPIDs = append(uniqueIAPIDs, p.ID)
+		}
+	}
+	type iapVersionsFetchResult struct {
+		response *asc.InAppPurchaseVersionsResponse
+		err      error
+		done     bool
+	}
+	versionResults := make([]iapVersionsFetchResult, len(uniqueIAPIDs))
+	if len(uniqueIAPIDs) > 0 {
+		versionTasks := make([]readinessTask, len(uniqueIAPIDs))
+		for i, iapID := range uniqueIAPIDs {
+			versionTasks[i] = func(taskCtx context.Context) error {
+				response, err := fetchIAPVersions(taskCtx, client, iapID)
+				versionResults[i] = iapVersionsFetchResult{response: response, err: err, done: true}
+				return nil
+			}
+		}
+		_ = runReadinessTasks(ctx, versionTasks...)
+	}
+	versions := make(map[string]*asc.InAppPurchaseVersionsResponse, len(uniqueIAPIDs))
+	for i, iapID := range uniqueIAPIDs {
+		if versionResults[i].done && versionResults[i].err == nil && versionResults[i].response != nil {
+			versions[iapID] = versionResults[i].response
+		}
+	}
+	for _, kind := range iapAttachmentKinds {
+		group := groups[kind]
 		hasReady := false
 		for _, p := range group.products {
 			hasReady = hasReady || p.State == "READY_TO_SUBMIT"
@@ -95,39 +137,8 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 		for _, p := range group.products {
 			response, ok := versions[p.ID]
 			if !ok {
-				first, err := doReadinessRequest(ctx, func(c context.Context) (*asc.InAppPurchaseVersionsResponse, error) {
-					return client.GetInAppPurchaseVersionsStrict(c, p.ID, asc.WithIAPVersionsFields([]string{"version", "state"}), asc.Limit[asc.IAPVersionsOption](200))
-				})
-				if err != nil {
-					group.uncertain = true
-					continue
-				}
-				total, hasTotal := asc.ParsePagingTotalOK(first.Meta)
-				all, err := asc.PaginateAll(ctx, first, func(c context.Context, next string) (asc.PaginatedResponse, error) {
-					return doReadinessRequest(c, func(c context.Context) (asc.PaginatedResponse, error) {
-						page, err := client.GetInAppPurchaseVersionsStrict(c, p.ID, asc.WithIAPVersionsNextURL(next))
-						if page != nil {
-							if n, ok := asc.ParsePagingTotalOK(page.Meta); ok && (!hasTotal || n > total) {
-								total, hasTotal = n, true
-							}
-						}
-						return page, err
-					})
-				})
-				if err != nil {
-					group.uncertain = true
-					continue
-				}
-				response = all.(*asc.InAppPurchaseVersionsResponse)
-				ids := map[string]bool{}
-				for _, v := range response.Data {
-					ids[v.ID] = true
-				}
-				if hasTotal && total > len(ids) {
-					group.uncertain = true
-					continue
-				}
-				versions[p.ID] = response
+				group.uncertain = true
+				continue
 			}
 			versionIDs := map[string]asc.InAppPurchaseVersionAttributes{}
 			versionConflict := false
@@ -233,6 +244,7 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 		bySubmissionID[submission.ID] = submission
 	}
 	seenSubmissions := map[string]bool{}
+	matchingSubmissions := []asc.ReviewSubmissionResource{}
 	for _, s := range submissions.Data {
 		if conflictingSubmissions[s.ID] {
 			uncertain = true
@@ -262,14 +274,34 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 			uncertain = true
 			continue
 		}
-		items, err := fetchIAPSubmissionItems(ctx, client, s.ID)
-		if err != nil {
+		matchingSubmissions = append(matchingSubmissions, s)
+	}
+	type iapSubmissionItemsResult struct {
+		items []asc.ReviewSubmissionItemResource
+		err   error
+		done  bool
+	}
+	submissionResults := make([]iapSubmissionItemsResult, len(matchingSubmissions))
+	if len(matchingSubmissions) > 0 {
+		submissionTasks := make([]readinessTask, len(matchingSubmissions))
+		for i, s := range matchingSubmissions {
+			submissionTasks[i] = func(taskCtx context.Context) error {
+				items, err := fetchIAPSubmissionItems(taskCtx, client, s.ID)
+				submissionResults[i] = iapSubmissionItemsResult{items: items, err: err, done: true}
+				return nil
+			}
+		}
+		_ = runReadinessTasks(ctx, submissionTasks...)
+	}
+	for i, s := range matchingSubmissions {
+		result := submissionResults[i]
+		if !result.done || result.err != nil {
 			uncertain = true
 			continue
 		}
 		appPresent, itemUnknown := false, false
 		present := map[string]bool{}
-		for _, item := range items {
+		for _, item := range result.items {
 			if item.Attributes.State == "REMOVED" {
 				continue
 			}
@@ -306,7 +338,7 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 	}
 	missing, unknown := []string{}, []string{}
 	missingCandidates := []iapAttachmentCandidate{}
-	for _, kind := range []string{"CONSUMABLE", "NON_CONSUMABLE", "NON_RENEWING_SUBSCRIPTION"} {
+	for _, kind := range iapAttachmentKinds {
 		group := groups[kind]
 		ready := []string{}
 		for _, p := range group.products {
@@ -350,6 +382,39 @@ func collectIAPAttachmentDeepCheck(ctx context.Context, client *asc.Client, repo
 		return finish(validation.DeepStatusUnverified, "First-of-type IAP attachment could not be verified: "+strings.Join(unknown, "; "))
 	}
 	return finish(validation.DeepStatusPassed, "Each ready IAP type has prior approval or an exact current version in the selected app version submission")
+}
+
+func fetchIAPVersions(ctx context.Context, client *asc.Client, iapID string) (*asc.InAppPurchaseVersionsResponse, error) {
+	first, err := doReadinessRequest(ctx, func(c context.Context) (*asc.InAppPurchaseVersionsResponse, error) {
+		return client.GetInAppPurchaseVersionsStrict(c, iapID, asc.WithIAPVersionsFields([]string{"version", "state"}), asc.Limit[asc.IAPVersionsOption](200))
+	})
+	if err != nil {
+		return nil, err
+	}
+	total, hasTotal := asc.ParsePagingTotalOK(first.Meta)
+	all, err := asc.PaginateAll(ctx, first, func(c context.Context, next string) (asc.PaginatedResponse, error) {
+		return doReadinessRequest(c, func(c context.Context) (asc.PaginatedResponse, error) {
+			page, err := client.GetInAppPurchaseVersionsStrict(c, iapID, asc.WithIAPVersionsNextURL(next))
+			if page != nil {
+				if n, ok := asc.ParsePagingTotalOK(page.Meta); ok && (!hasTotal || n > total) {
+					total, hasTotal = n, true
+				}
+			}
+			return page, err
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := all.(*asc.InAppPurchaseVersionsResponse)
+	ids := map[string]bool{}
+	for _, v := range response.Data {
+		ids[v.ID] = true
+	}
+	if hasTotal && total > len(ids) {
+		return nil, fmt.Errorf("incomplete IAP versions")
+	}
+	return response, nil
 }
 
 func fetchIAPSubmissionItems(ctx context.Context, client *asc.Client, submissionID string) ([]asc.ReviewSubmissionItemResource, error) {

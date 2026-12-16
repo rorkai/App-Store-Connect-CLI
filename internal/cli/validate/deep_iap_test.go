@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/validation"
 )
@@ -213,4 +215,140 @@ func TestDeepIAPCatalogCompleteness(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCollectIAPAttachmentDeepCheck_PerRequestTimeoutAndConcurrentFetch(t *testing.T) {
+	appItem := `{"type":"reviewSubmissionItems","id":"app-item","attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"ver-1"}},"inAppPurchaseVersion":{"data":null}}}`
+	iapItem := func(itemID, versionID string) string {
+		return fmt.Sprintf(`{"type":"reviewSubmissionItems","id":%q,"attributes":{"state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersion":{"data":null},"inAppPurchaseVersion":{"data":{"type":"inAppPurchaseVersions","id":%q}}}}`, itemID, versionID)
+	}
+	versionResp := func(versionID string) string {
+		return fmt.Sprintf(`{"data":[{"type":"inAppPurchaseVersions","id":%q,"attributes":{"version":1,"state":"READY_FOR_REVIEW"}}],"links":{}}`, versionID)
+	}
+	itemsResp := func(rows ...string) string {
+		return `{"data":[` + strings.Join(rows, ",") + `],"links":{}}`
+	}
+	draftRow := func(id string) string {
+		return fmt.Sprintf(`{"type":"reviewSubmissions","id":%q,"attributes":{"platform":"IOS","state":"READY_FOR_REVIEW"},"relationships":{"appStoreVersionForReview":{"data":{"type":"appStoreVersions","id":"ver-1"}}}}`, id)
+	}
+	report := validation.Report{AppID: "app-1", VersionID: "ver-1", Platform: "IOS", VersionState: "PREPARE_FOR_SUBMISSION"}
+
+	t.Run("per-request timeout and concurrent fetches", func(t *testing.T) {
+		const (
+			perRequestTimeout = 500 * time.Millisecond
+			requestDelay      = 300 * time.Millisecond
+		)
+		versionTracker := &requestConcurrencyTracker{}
+		submissionTracker := &requestConcurrencyTracker{}
+		itemTracker := &requestConcurrencyTracker{}
+
+		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/v2/inAppPurchases/iap-1/versions":
+				if err := versionTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(versionResp("iap-v1"))
+			case "/v2/inAppPurchases/iap-2/versions":
+				if err := versionTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(versionResp("iap-v2"))
+			case "/v2/inAppPurchases/iap-3/versions":
+				if err := versionTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(versionResp("iap-v3"))
+			case "/v1/apps/app-1/reviewSubmissions":
+				if err := submissionTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(`{"data":[` + draftRow("draft-1") + `,` + draftRow("draft-2") + `],"links":{}}`)
+			case "/v1/reviewSubmissions/draft-1/items":
+				if err := itemTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(itemsResp(appItem, iapItem("iap-item-1", "iap-v1")))
+			case "/v1/reviewSubmissions/draft-2/items":
+				if err := itemTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(itemsResp(appItem, iapItem("iap-item-2", "iap-v2"), iapItem("iap-item-3", "iap-v3")))
+			default:
+				return nil, fmt.Errorf("unexpected request %s", req.URL)
+			}
+		}))
+
+		catalog := []validation.IAP{
+			{ID: "iap-1", ProductID: "com.example.consumable", Type: "CONSUMABLE", State: "READY_TO_SUBMIT"},
+			{ID: "iap-2", ProductID: "com.example.nonconsumable", Type: "NON_CONSUMABLE", State: "READY_TO_SUBMIT"},
+			{ID: "iap-3", ProductID: "com.example.nonrenewing", Type: "NON_RENEWING_SUBSCRIPTION", State: "READY_TO_SUBMIT"},
+		}
+
+		synctest.Test(t, func(t *testing.T) {
+			ctx := withReadinessRequestTimeout(context.Background(), func(parent context.Context) (context.Context, context.CancelFunc) {
+				return context.WithTimeout(parent, perRequestTimeout)
+			})
+			started := time.Now()
+			check, finding := collectIAPAttachmentDeepCheck(ctx, client, report, catalog, "")
+			elapsed := time.Since(started)
+
+			if check.Status != validation.DeepStatusPassed || finding != nil {
+				t.Fatalf("got check=%#v finding=%#v, want passed with nil finding", check, finding)
+			}
+			if elapsed <= perRequestTimeout {
+				t.Fatalf("elapsed = %s, want > %s to confirm cumulative multi-stage duration exceeded one per-request timeout", elapsed, perRequestTimeout)
+			}
+			if got := versionTracker.max.Load(); got < 2 {
+				t.Fatalf("max concurrent IAP version fetches = %d, want >= 2", got)
+			}
+			if got := itemTracker.max.Load(); got < 2 {
+				t.Fatalf("max concurrent submission item fetches = %d, want >= 2", got)
+			}
+		})
+	})
+
+	t.Run("partial failure preserves sibling fetches and deterministic order", func(t *testing.T) {
+		const requestDelay = 100 * time.Millisecond
+		siblingTracker := &requestConcurrencyTracker{}
+
+		client := newBuildsTestClient(t, buildsRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Path {
+			case "/v2/inAppPurchases/iap-fail/versions":
+				return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500"}]}`)
+			case "/v2/inAppPurchases/iap-ok/versions":
+				if err := siblingTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(versionResp("iap-v-ok"))
+			case "/v1/apps/app-1/reviewSubmissions":
+				return iapEvidenceResponse(`{"data":[` + draftRow("draft-fail") + `,` + draftRow("draft-ok") + `],"links":{}}`)
+			case "/v1/reviewSubmissions/draft-fail/items":
+				return buildsJSONResponse(http.StatusInternalServerError, `{"errors":[{"status":"500"}]}`)
+			case "/v1/reviewSubmissions/draft-ok/items":
+				if err := siblingTracker.wait(req.Context(), requestDelay); err != nil {
+					return nil, err
+				}
+				return iapEvidenceResponse(itemsResp(appItem, iapItem("iap-item-ok", "iap-v-ok")))
+			default:
+				return nil, fmt.Errorf("unexpected request %s", req.URL)
+			}
+		}))
+
+		catalog := []validation.IAP{
+			{ID: "iap-fail", ProductID: "com.example.consumable", Type: "CONSUMABLE", State: "READY_TO_SUBMIT"},
+			{ID: "iap-ok", ProductID: "com.example.nonconsumable", Type: "NON_CONSUMABLE", State: "READY_TO_SUBMIT"},
+		}
+
+		synctest.Test(t, func(t *testing.T) {
+			check, finding := collectIAPAttachmentDeepCheck(context.Background(), client, report, catalog, "")
+			if check.Status != validation.DeepStatusUnverified || finding == nil {
+				t.Fatalf("got check=%#v finding=%#v, want unverified with finding", check, finding)
+			}
+			wantMessage := "First-of-type IAP attachment could not be verified: CONSUMABLE (com.example.consumable)"
+			if check.Message != wantMessage {
+				t.Fatalf("check.Message = %q, want %q", check.Message, wantMessage)
+			}
+		})
+	})
 }
