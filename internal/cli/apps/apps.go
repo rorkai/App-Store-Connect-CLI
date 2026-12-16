@@ -289,6 +289,9 @@ Examples:
 				attrs.BundleID = &bundleValue
 			}
 			if localeValue := strings.TrimSpace(*primaryLocale); localeValue != "" {
+				if err := shared.ValidateBuildLocalizationLocale(localeValue); err != nil {
+					return d.UsageErrorf("apps update: %v", err)
+				}
 				attrs.PrimaryLocale = &localeValue
 			}
 			if rightsValue := strings.TrimSpace(*contentRights); rightsValue != "" {
