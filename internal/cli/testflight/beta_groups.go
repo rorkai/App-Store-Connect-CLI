@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -1309,11 +1310,10 @@ Examples:
 				return fmt.Errorf("beta-groups add-testers: %w", err)
 			}
 
-			requestCtx, cancel := d.Timeout(ctx)
-			defer cancel()
-
 			if len(testerEmails) > 0 {
-				groupApp, err := client.GetBetaGroupApp(requestCtx, groupID)
+				groupAppCtx, groupAppCancel := d.Timeout(ctx)
+				groupApp, err := client.GetBetaGroupApp(groupAppCtx, groupID)
+				groupAppCancel()
 				if err != nil {
 					return fmt.Errorf("beta-groups add-testers: failed to resolve app for group: %w", err)
 				}
@@ -1322,38 +1322,11 @@ Examples:
 					return fmt.Errorf("beta-groups add-testers: group %q has empty app ID", groupID)
 				}
 
-				for _, testerEmail := range testerEmails {
-					resp, err := client.GetBetaTesters(
-						requestCtx,
-						appID,
-						asc.WithBetaTestersEmail(testerEmail),
-						asc.Limit[asc.BetaTestersOption](2),
-					)
-					if err != nil {
-						return fmt.Errorf("beta-groups add-testers: failed to resolve tester email %q: %w", testerEmail, err)
-					}
-					if resp == nil {
-						return fmt.Errorf("beta-groups add-testers: empty tester response for email %q", testerEmail)
-					}
-					pageHasNext := strings.TrimSpace(resp.Links.Next) != ""
-					if len(resp.Data) == 0 && !pageHasNext {
-						notFound := fmt.Errorf(
-							"beta-groups add-testers: tester email %q not found for app %q\nHint: invite them first with: asc testflight testers add --app %q --email %q --group %q",
-							testerEmail, appID, appID, testerEmail, groupID,
-						)
-						return shared.WithDiagnostic(shared.NewValidationError(notFound), shared.DiagnosticResourceNotFound, "--email")
-					}
-					if len(resp.Data) > 1 || pageHasNext {
-						return d.AmbiguousUsageError(fmt.Errorf("%s: %w", shared.RewriteUsageMessage(ctx, "beta-groups add-testers"), &shared.AmbiguousSelectionError{
-							Kind:                "tester",
-							Description:         fmt.Sprintf("email %q", testerEmail),
-							Flag:                "--tester",
-							Candidates:          shared.BetaTesterCandidates(resp.Data),
-							CandidatesAreSample: pageHasNext,
-						}))
-					}
-					testerIDs = append(testerIDs, resp.Data[0].ID)
+				resolvedIDs, err := resolveBetaGroupTesterEmails(ctx, d, client, appID, groupID, testerEmails)
+				if err != nil {
+					return err
 				}
+				testerIDs = append(testerIDs, resolvedIDs...)
 			}
 
 			if len(testerIDs) == 0 {
@@ -1374,7 +1347,9 @@ Examples:
 			}
 			testerIDs = deduped
 
-			addErr := client.AddBetaTestersToGroup(requestCtx, groupID, testerIDs)
+			addCtx, addCancel := d.Timeout(ctx)
+			addErr := client.AddBetaTestersToGroup(addCtx, groupID, testerIDs)
+			addCancel()
 			if addErr != nil {
 				if !isHTTPConflict(addErr) {
 					return fmt.Errorf("beta-groups add-testers: failed to add testers: %w", addErr)
@@ -1425,6 +1400,145 @@ Examples:
 			return nil
 		},
 	}
+}
+
+const betaTesterEmailLookupChunkSize = 20
+
+func deduplicateEmailsCaseInsensitive(emails []string) []string {
+	seen := make(map[string]struct{}, len(emails))
+	deduped := make([]string, 0, len(emails))
+	for _, raw := range emails {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		deduped = append(deduped, trimmed)
+	}
+	return deduped
+}
+
+func betaGroupsTesterEmailNotFoundError(testerEmail, appID, groupID string) error {
+	notFound := fmt.Errorf(
+		"beta-groups add-testers: tester email %q not found for app %q\nHint: invite them first with: asc testflight testers add --app %q --email %q --group %q",
+		testerEmail, appID, appID, testerEmail, groupID,
+	)
+	return shared.WithDiagnostic(shared.NewValidationError(notFound), shared.DiagnosticResourceNotFound, "--email")
+}
+
+func resolveBetaGroupTesterEmails(
+	ctx context.Context,
+	d *shared.Deps,
+	client *asc.Client,
+	appID string,
+	groupID string,
+	emails []string,
+) ([]string, error) {
+	uniqueEmails := deduplicateEmailsCaseInsensitive(emails)
+	if len(uniqueEmails) == 0 {
+		return nil, nil
+	}
+
+	if len(uniqueEmails) == 1 {
+		testerEmail := uniqueEmails[0]
+		lookupCtx, cancel := d.Timeout(ctx)
+		resp, err := client.GetBetaTesters(
+			lookupCtx,
+			appID,
+			asc.WithBetaTestersEmail(testerEmail),
+			asc.Limit[asc.BetaTestersOption](2),
+		)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("beta-groups add-testers: failed to resolve tester email %q: %w", testerEmail, err)
+		}
+		if resp == nil {
+			return nil, fmt.Errorf("beta-groups add-testers: empty tester response for email %q", testerEmail)
+		}
+		pageHasNext := strings.TrimSpace(resp.Links.Next) != ""
+		if len(resp.Data) == 0 && !pageHasNext {
+			return nil, betaGroupsTesterEmailNotFoundError(testerEmail, appID, groupID)
+		}
+		if len(resp.Data) > 1 || pageHasNext {
+			return nil, d.AmbiguousUsageError(fmt.Errorf("%s: %w", shared.RewriteUsageMessage(ctx, "beta-groups add-testers"), &shared.AmbiguousSelectionError{
+				Kind:                "tester",
+				Description:         fmt.Sprintf("email %q", testerEmail),
+				Flag:                "--tester",
+				Candidates:          shared.BetaTesterCandidates(resp.Data),
+				CandidatesAreSample: pageHasNext,
+			}))
+		}
+		return []string{resp.Data[0].ID}, nil
+	}
+
+	resolved := make([]string, 0, len(uniqueEmails))
+	for chunk := range slices.Chunk(uniqueEmails, betaTesterEmailLookupChunkSize) {
+		emailFilter := strings.Join(chunk, ",")
+		lookupCtx, cancel := d.Timeout(ctx)
+		first, err := client.GetBetaTesters(
+			lookupCtx,
+			appID,
+			asc.WithBetaTestersEmail(emailFilter),
+			asc.Limit[asc.BetaTestersOption](200),
+		)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("beta-groups add-testers: failed to resolve tester emails %q: %w", emailFilter, err)
+		}
+		if first == nil {
+			return nil, fmt.Errorf("beta-groups add-testers: empty tester response for emails %q", emailFilter)
+		}
+
+		all, err := asc.PaginateAll(ctx, first, func(ctx context.Context, nextURL string) (asc.PaginatedResponse, error) {
+			canonical, err := shared.BindCollectionNextURL(ctx, client, nextURL, "/v1/betaTesters", url.Values{
+				"filter[apps]": {appID}, "filter[email]": {emailFilter},
+			})
+			if err != nil {
+				return nil, err
+			}
+			pageCtx, pageCancel := d.Timeout(ctx)
+			defer pageCancel()
+			return client.GetBetaTesters(pageCtx, appID, asc.NextURL[asc.BetaTestersOption](canonical))
+		})
+		if err != nil {
+			return nil, fmt.Errorf("beta-groups add-testers: failed to resolve tester emails %q: %w", emailFilter, err)
+		}
+		resp, ok := all.(*asc.BetaTestersResponse)
+		if !ok || resp == nil {
+			return nil, fmt.Errorf("beta-groups add-testers: empty tester response for emails %q", emailFilter)
+		}
+
+		matchesByEmail := make(map[string][]asc.Resource[asc.BetaTesterAttributes], len(chunk))
+		for _, tester := range resp.Data {
+			key := strings.ToLower(strings.TrimSpace(tester.Attributes.Email))
+			if key == "" {
+				continue
+			}
+			matchesByEmail[key] = append(matchesByEmail[key], tester)
+		}
+
+		for _, testerEmail := range chunk {
+			matches := matchesByEmail[strings.ToLower(testerEmail)]
+			if len(matches) == 0 {
+				return nil, betaGroupsTesterEmailNotFoundError(testerEmail, appID, groupID)
+			}
+			if len(matches) > 1 {
+				return nil, d.AmbiguousUsageError(fmt.Errorf("%s: %w", shared.RewriteUsageMessage(ctx, "beta-groups add-testers"), &shared.AmbiguousSelectionError{
+					Kind:        "tester",
+					Description: fmt.Sprintf("email %q", testerEmail),
+					Flag:        "--tester",
+					Candidates:  shared.BetaTesterCandidates(matches),
+				}))
+			}
+			resolved = append(resolved, matches[0].ID)
+		}
+	}
+
+	return resolved, nil
 }
 
 // newBetaGroupsRemoveTestersCommand returns the beta groups remove-testers subcommand built on d.
