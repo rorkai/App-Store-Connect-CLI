@@ -392,13 +392,14 @@ func TestPreOrdersEnable_DeduplicatesTerritoriesAndPatchesConcurrentlyWithFreshT
 			}
 			mu.Unlock()
 
-			timer := time.NewTimer(250 * time.Millisecond)
 			select {
 			case <-allStarted:
-			case <-timer.C:
 			case <-req.Context().Done():
+				mu.Lock()
+				inFlight--
+				mu.Unlock()
+				return nil, req.Context().Err()
 			}
-			timer.Stop()
 
 			mu.Lock()
 			inFlight--
