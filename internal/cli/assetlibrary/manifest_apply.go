@@ -202,6 +202,7 @@ Keep this journal to resume and to reuse completed sources for additional locale
 			if err != nil {
 				return err
 			}
+			defer client.CloseUploadConnections()
 			ctx = asc.WithNoRedirectReads(ctx)
 			plan, err := buildCreativeManifestPlan(ctx, d, client, appID, versionID, root, manifest)
 			if err != nil {
