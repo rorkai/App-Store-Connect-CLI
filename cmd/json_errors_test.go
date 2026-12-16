@@ -706,7 +706,7 @@ func TestRunValidateAndSalesDiagnosticsJSONRecovery(t *testing.T) {
 			name:      "missing app names apps list",
 			args:      []string{"insights", "weekly"},
 			exit:      ExitUsage,
-			kind:      "usage_error",
+			kind:      "required_input_missing",
 			wantHints: []string{"asc apps list", "--app"},
 		},
 		{

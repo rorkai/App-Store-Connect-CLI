@@ -33,6 +33,33 @@ func TestUsageErrorPreservesValidationMessage(t *testing.T) {
 	}
 }
 
+func TestUsageErrorRecordsTheOneRequiredFlag(t *testing.T) {
+	for _, tt := range []struct {
+		message       string
+		wantParameter string
+	}{
+		{"--app is required (or set ASC_APP_ID)", "--app"},
+		{"--declared is required (supported values: true, false)", "--declared"},
+		{"--app or --info-id is required (or set ASC_APP_ID)", ""},
+		{"--app is required when --all is set", ""},
+	} {
+		t.Run(tt.message, func(t *testing.T) {
+			var err error
+			captureOutput(t, func() { err = UsageError(tt.message) })
+			diagnostic, ok := DiagnosticFromError(err)
+			if tt.wantParameter == "" {
+				if ok {
+					t.Fatalf("DiagnosticFromError() = %+v, want none", diagnostic)
+				}
+				return
+			}
+			if !ok || diagnostic.Code != DiagnosticRequiredInputMissing || diagnostic.Parameter != tt.wantParameter {
+				t.Fatalf("DiagnosticFromError() = %+v, %v, want required_input_missing for %s", diagnostic, ok, tt.wantParameter)
+			}
+		})
+	}
+}
+
 func TestUsageErrorSanitizesTerminalControls(t *testing.T) {
 	var usageErr error
 	_, stderr := captureOutput(t, func() {
