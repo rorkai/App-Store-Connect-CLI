@@ -745,7 +745,7 @@ func newDefaultHTTPClient(timeout time.Duration) *http.Client {
 }
 
 // CheckConnectionHealth makes transport ping an HTTP/2 connection that has
-// sent nothing for 10s and close it when the ping gets no answer within 5s.
+// received nothing for 10s and close it when the ping gets no answer within 5s.
 // Requests waiting on a connection whose peer vanished then fail with a
 // retryable error instead of waiting out their deadline. A slow server still
 // answers pings, so its responses are not cut short.

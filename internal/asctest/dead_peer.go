@@ -30,7 +30,8 @@ func StartDeadPeerServer(body string) *PeerServer {
 }
 
 // StartSlowPeerServer starts a PeerServer that answers its first request after
-// delay over a connection that stays healthy.
+// delay over a connection that stays healthy. Call it inside synctest.Test so
+// the delay runs on the fake clock.
 func StartSlowPeerServer(body string, delay time.Duration) *PeerServer {
 	return startPeerServer(body, delay)
 }
@@ -48,7 +49,7 @@ func startPeerServer(body string, firstDelay time.Duration) *PeerServer {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if s.requests.Add(1) == 1 {
 				if firstDelay > 0 {
-					time.Sleep(firstDelay)
+					<-time.After(firstDelay)
 				} else {
 					req.Context().Value(deadPeerConnKey{}).(*blackholeConn).dead.Store(true)
 					<-s.release
