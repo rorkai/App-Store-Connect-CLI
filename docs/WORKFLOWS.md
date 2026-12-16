@@ -345,6 +345,8 @@ Notes:
   `${steps.<name>.<output>}`. The value is set as is, without shell quoting, so
   read it as `"$NAME"` in `run`. This works wherever inline interpolation is
   refused. `--dry-run` runs no steps, so it leaves these references unresolved.
+  A step's `if` sees its step `env` with every reference that resolves already
+  substituted.
 
 ## Bounded retry and timeout
 

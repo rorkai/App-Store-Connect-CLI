@@ -40,6 +40,23 @@ func interpolateMapValues(values map[string]string, outputs map[string]map[strin
 	return resolved, nil
 }
 
+// resolveKnownStepOutputs substitutes the step output references that resolve
+// and leaves the rest as written, so a step's if can read its env before the
+// step is known to run.
+func resolveKnownStepOutputs(values map[string]string, outputs map[string]map[string]string) map[string]string {
+	resolved := make(map[string]string, len(values))
+	for key, value := range values {
+		resolved[key] = stepOutputPattern.ReplaceAllStringFunc(value, func(ref string) string {
+			match := stepOutputPattern.FindStringSubmatch(ref)
+			if v, ok := outputs[match[1]][match[2]]; ok {
+				return v
+			}
+			return ref
+		})
+	}
+	return resolved
+}
+
 func interpolateStepOutputs(input string, outputs map[string]map[string]string, shellEscape bool) (string, error) {
 	matches := stepOutputPattern.FindAllStringSubmatchIndex(input, -1)
 	if len(matches) == 0 {

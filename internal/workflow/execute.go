@@ -430,7 +430,11 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 		}
 
 		if strings.TrimSpace(step.If) != "" {
-			pass, err := evalStepIf(step.If, runEnv)
+			ifEnv := runEnv
+			if len(step.Env) > 0 {
+				ifEnv = mergeEnv(r.opts.FileEnv, env, resolveKnownStepOutputs(step.Env, r.outputs))
+			}
+			pass, err := evalStepIf(step.If, ifEnv)
 			if err != nil {
 				fmt.Fprintf(r.opts.Stderr, "Warning: workflow %q step %d: if %q is not a supported condition, so the step is skipped; %v. A future major release will reject it.\n", workflowName, idx, step.If, err)
 			}
