@@ -612,7 +612,7 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		}
 		if noDefaultProfile {
 			if names, listErr := storedProfileNames(); len(names) > 0 || listErr != nil {
-				return resolvedCredentials{}, noDefaultProfileError("no default profile is selected", names)
+				return resolvedCredentials{}, noDefaultProfileError("no default profile is selected", names, listErr)
 			}
 		}
 		return resolvedCredentials{}, missingAuthenticationError()
@@ -705,7 +705,7 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 
 	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) {
 		if names, listErr := storedProfileNames(); len(names) > 0 || listErr != nil {
-			return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected", names)
+			return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected", names, listErr)
 		}
 	}
 	return ResolvedAuthCredentials{}, missingAuthenticationError()
@@ -1044,20 +1044,23 @@ func storedCredentialsError(profile string, err error) error {
 		return WithDiagnostic(missingAuthError{msg: profileNotFoundMessage(profile), cause: err}, DiagnosticInvalidInput, "--"+RootProfileFlagName)
 	case errors.Is(err, auth.ErrProfileNotFound):
 		names, _ := storedProfileNames()
-		return noDefaultProfileError(err.Error(), names)
+		return noDefaultProfileError(err.Error(), names, nil)
 	}
 	return err
 }
 
 // noDefaultProfileError reports stored credentials that no default selects,
-// naming the saved profiles and how to pick one.
-func noDefaultProfileError(reason string, names []string) error {
+// naming the saved profiles, why they could not be listed, and how to pick one.
+func noDefaultProfileError(reason string, names []string, listErr error) error {
 	message := "missing authentication: " + reason
 	if len(names) > 0 {
 		message += "; available profiles: " + strings.Join(names, ", ")
 	}
+	if listErr != nil {
+		message += "; listing saved profiles failed: " + listErr.Error()
+	}
 	const hint = "Pass --profile NAME, or run `asc auth switch --name NAME` to set the default profile."
-	err := WithJSONRecoveryHint(&HintedError{Err: missingAuthError{msg: SanitizeTerminal(message)}, Hint: hint}, hint)
+	err := WithJSONRecoveryHint(&HintedError{Err: missingAuthError{msg: SanitizeTerminal(message), cause: listErr}, Hint: hint}, hint)
 	return WithDiagnostic(err, DiagnosticRequiredInputMissing, "--"+RootProfileFlagName)
 }
 
