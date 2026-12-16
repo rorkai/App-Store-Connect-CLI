@@ -23,6 +23,7 @@ import (
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/auth"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/api"
+	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/registry"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/schema"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared/errfmt"
@@ -426,7 +427,13 @@ func RunWithDeps(args []string, versionInfo string, d *shared.Deps) (exitCode in
 	}
 	if shouldRenderConciseUnknownChild(root, analysis, commandName) {
 		failureType = "unknown_command"
-		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, analysis, commandName)
+		suggestFrom := analysis
+		if analysis.command == root && len(unknownChildSuggestions(root, commandName, analysis.unknownToken)) == 0 {
+			// The root holds only top-level names, so naming a nested command
+			// (`asc diagnostics`) needs every command built.
+			suggestFrom.command = &ffcli.Command{Name: root.Name, Subcommands: registry.NewCatalogWithDeps(versionInfo, d).All()}
+		}
+		diagnosticHint = printConciseUnknownCommand(d.IO.ErrOut, suggestFrom, commandName)
 		if err := writeUsageJUnitReport(commandName, unknownCommandError(analysis, commandName)); err != nil {
 			printUsageJUnitReportFailure(d.IO.ErrOut, commandName, versionInfo, analysis, err)
 			return ExitError

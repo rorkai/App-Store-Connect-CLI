@@ -1007,6 +1007,15 @@ func TestRun_UnknownChildGenericAliasesReachUncuratedGroups(t *testing.T) {
 				"  asc iap --help\n",
 		},
 		{
+			name: "a root token that names a nested group finds it",
+			args: []string{"diagnostics"},
+			wantStderr: "Error: unknown command `asc diagnostics`\n" +
+				"Try:\n" +
+				"  asc performance diagnostics --help\n" +
+				"For help:\n" +
+				"  asc --help\n",
+		},
+		{
 			name: "a nested child named after a generic verb is not offered",
 			args: []string{"iap", "versions", "delete"},
 			wantStderr: "Error: unknown command `asc iap versions delete`\n" +
