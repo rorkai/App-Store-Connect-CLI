@@ -146,15 +146,21 @@ func runAnalyticsResolvedDownload(ctx context.Context, d *shared.Deps, opts anal
 			resultErr = errors.Join(resultErr, fmt.Errorf("remove output directory %q: %w", outputDir, err))
 		}
 	}()
-	for _, instance := range instances {
+	result.Instances = make([]asc.AnalyticsReportInstanceDownload, len(instances))
+	segmentSem := make(chan struct{}, analyticsDownloadConcurrency)
+	if err := runAnalyticsDownloads(ctx, len(instances), make(chan struct{}, analyticsDownloadConcurrency), func(ctx context.Context, i int) error {
+		instance := instances[i]
 		name := sanitizeAnalyticsFilenameComponent(instance.Attributes.ProcessingDate + "_" + instance.ID)
-		saved, err := downloadAnalyticsInstance(ctx, d, result.RequestID, instance.ID, filepath.Join(outputDir, name), opts.decompress)
+		saved, err := downloadAnalyticsInstanceWithClient(ctx, d, client, result.RequestID, instance.ID, filepath.Join(outputDir, name), opts.decompress, segmentSem)
 		if err != nil {
 			return fmt.Errorf("instance %q: %w", instance.ID, err)
 		}
-		result.Instances = append(result.Instances, asc.AnalyticsReportInstanceDownload{
+		result.Instances[i] = asc.AnalyticsReportInstanceDownload{
 			InstanceID: instance.ID, ProcessingDate: instance.Attributes.ProcessingDate, OutputDir: saved.OutputDir, Segments: saved.Segments,
-		})
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	if err := checkAnalyticsStagingDirectory(parent, destination, info); err != nil {
 		return err

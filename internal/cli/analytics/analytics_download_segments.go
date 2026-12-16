@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/asc"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -101,7 +102,76 @@ func openAnalyticsOutputParent(d *shared.Deps, outputDir string) (rootfs.Root, *
 	return rootfs.Root{}, nil, "", "", err
 }
 
-func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
+const analyticsDownloadConcurrency = 4
+
+func acquireAnalyticsDownloadSlot(ctx context.Context, sem chan struct{}) error {
+	select {
+	case sem <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-sem
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// runAnalyticsDownloads runs fn for indices 0..n-1 in order, with at most
+// cap(sem) calls in flight. A failure cancels only later indices, so the
+// returned error is the one a sequential loop would have hit first.
+func runAnalyticsDownloads(ctx context.Context, n int, sem chan struct{}, fn func(context.Context, int) error) error {
+	ctxs := make([]context.Context, n)
+	cancels := make([]context.CancelFunc, n)
+	for i := range n {
+		ctxs[i], cancels[i] = context.WithCancel(ctx)
+	}
+	defer func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}()
+	errs := make([]error, n)
+	var mu sync.Mutex
+	failed := n
+	record := func(i int, err error) {
+		errs[i] = err
+		mu.Lock()
+		defer mu.Unlock()
+		if i < failed {
+			for _, cancel := range cancels[i+1 : failed] {
+				cancel()
+			}
+			failed = i
+		}
+	}
+	var wg sync.WaitGroup
+	for i := range n {
+		if err := acquireAnalyticsDownloadSlot(ctxs[i], sem); err != nil {
+			record(i, err)
+			break
+		}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			if err := fn(ctxs[i], i); err != nil {
+				record(i, err)
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, instanceID, outputDir string, decompress bool) (*asc.AnalyticsReportInstanceDownloadResult, error) {
+	return downloadAnalyticsInstanceWithClient(ctx, d, nil, requestID, instanceID, outputDir, decompress, nil)
+}
+
+func downloadAnalyticsInstanceWithClient(ctx context.Context, d *shared.Deps, client *asc.Client, requestID, instanceID, outputDir string, decompress bool, segmentSem chan struct{}) (_ *asc.AnalyticsReportInstanceDownloadResult, resultErr error) {
 	outputDir = filepath.Clean(outputDir)
 	root, parent, parentPath, destination, err := openAnalyticsOutputParent(d, outputDir)
 	if err != nil {
@@ -110,11 +180,20 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 	defer root.Close()
 	defer parent.Close()
 
-	client, err := d.Client()
-	if err != nil {
+	if client == nil {
+		client, err = d.Client()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if segmentSem == nil {
+		segmentSem = make(chan struct{}, analyticsDownloadConcurrency)
+	}
+	if err := acquireAnalyticsDownloadSlot(ctx, segmentSem); err != nil {
 		return nil, err
 	}
 	segments, err := analyticsDownloadSegments(ctx, d, client, instanceID, "")
+	<-segmentSem
 	if err != nil {
 		return nil, err
 	}
@@ -161,15 +240,18 @@ func downloadAnalyticsInstance(ctx context.Context, d *shared.Deps, requestID, i
 
 	result := &asc.AnalyticsReportInstanceDownloadResult{
 		RequestID: requestID, InstanceID: instanceID, OutputDir: outputDir,
-		Segments: make([]asc.AnalyticsReportSegmentDownload, 0, len(segments)),
+		Segments: make([]asc.AnalyticsReportSegmentDownload, len(segments)),
 	}
-	for i, segment := range segments {
-		name := fmt.Sprintf("segment-%03d.txt", i+1)
-		file, err := stageAnalyticsSegment(ctx, d, client, staging, outputDir, name, segment, decompress)
+	if err := runAnalyticsDownloads(ctx, len(segments), segmentSem, func(ctx context.Context, i int) error {
+		segment := segments[i]
+		file, err := stageAnalyticsSegment(ctx, d, client, staging, outputDir, fmt.Sprintf("segment-%03d.txt", i+1), segment, decompress)
 		if err != nil {
-			return nil, fmt.Errorf("segment %q: %w", segment.ID, err)
+			return fmt.Errorf("segment %q: %w", segment.ID, err)
 		}
-		result.Segments = append(result.Segments, file)
+		result.Segments[i] = file
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
