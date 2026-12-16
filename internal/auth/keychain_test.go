@@ -1777,6 +1777,17 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 				t.Fatal(err)
 			}
 		}},
+		{name: "profile stored again from PEM text", record: login, wantErr: true, change: func(t *testing.T, _ string) {
+			otherPath := filepath.Join(t.TempDir(), "Other.p8")
+			writeECDSAPEM(t, otherPath, 0o600, true)
+			otherPEM, err := os.ReadFile(otherPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := StoreCredentialsPEMWithKeyType("agent", "KEY2", "ISS", string(otherPEM), config.CredentialKeyTypeTeam); err != nil {
+				t.Fatalf("StoreCredentialsPEMWithKeyType() error: %v", err)
+			}
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -1811,6 +1822,43 @@ func TestGetCredentialsWithSourceUsesRecordedKeyFileWhenKeychainNeedsApproval(t 
 				t.Fatalf("config holds key material: %s", data)
 			}
 		})
+	}
+}
+
+func TestRecordedKeyFileLeavesRepoConfigUntouched(t *testing.T) {
+	kr, _ := withSeparateKeyrings(t)
+	t.Setenv("ASC_CONFIG_PATH", "")
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	repoConfig := filepath.Join(repo, ".asc", "config.json")
+	if err := config.SaveAt(repoConfig, &config.Config{AppID: "123"}); err != nil {
+		t.Fatalf("SaveAt(repo) error: %v", err)
+	}
+	before, err := os.ReadFile(repoConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	keyPath := filepath.Join(t.TempDir(), "AuthKey_KEY.p8")
+	writeECDSAPEM(t, keyPath, 0o600, true)
+	storeCredentialInKeyring(t, kr, "agent", "KEY", "ISS", keyPath)
+	if _, err := GetCredentials("agent"); err != nil {
+		t.Fatalf("GetCredentials() error: %v", err)
+	}
+	keyringOpener = func() (keyring.Keyring, error) {
+		return listedKeyring{failingKeyring: failingKeyring{err: fmt.Errorf("%w (-25308)", ErrKeychainInteractionNotAllowed)}, keys: []string{keyringKey("agent")}}, nil
+	}
+
+	got, _, err := GetCredentialsWithSource("agent")
+	if err != nil || got.KeyID != "KEY" {
+		t.Fatalf("GetCredentialsWithSource() = %+v, %v; want the recorded key file", got, err)
+	}
+	after, err := os.ReadFile(repoConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("repo config changed:\n%s", after)
 	}
 }
 

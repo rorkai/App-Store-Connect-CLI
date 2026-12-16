@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -166,18 +167,18 @@ func publicKeySHA256(privateKeyPEM string) (string, error) {
 }
 
 // recordKeychainKeyFile records in the keychain metadata the key file a
-// keychain credential came from, while that file holds the stored key.
+// keychain credential came from, while that file holds the stored key, and
+// clears a recorded file that no longer does.
 func recordKeychainKeyFile(cred Credential) {
 	name := strings.TrimSpace(cred.Name)
-	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
-	if name == "" || keyPath == "" {
+	if name == "" {
 		return
 	}
 	fingerprint, err := publicKeySHA256(cred.PrivateKeyPEM)
 	if err != nil {
 		return
 	}
-	path, err := config.Path()
+	path, err := config.DefaultWritePath()
 	if err != nil {
 		return
 	}
@@ -195,33 +196,52 @@ func recordKeychainKeyFile(cred Credential) {
 			break
 		}
 	}
+	keyPath := strings.TrimSpace(cred.PrivateKeyPath)
+	if keyPath != "" {
+		if absPath, err := filepath.Abs(keyPath); err == nil {
+			keyPath = absPath
+		}
+	}
 	entry := config.KeychainMetadata{
-		Name:     name,
-		KeyID:    strings.TrimSpace(cred.KeyID),
-		IssuerID: strings.TrimSpace(cred.IssuerID),
-		KeyType:  normalizedStoredKeyType(cred.KeyType),
+		Name:            name,
+		KeyID:           strings.TrimSpace(cred.KeyID),
+		IssuerID:        strings.TrimSpace(cred.IssuerID),
+		KeyType:         normalizedStoredKeyType(cred.KeyType),
+		PrivateKeyPath:  keyPath,
+		PublicKeySHA256: fingerprint,
 	}
 	if index >= 0 {
 		entry.ModifiedAt = cfg.KeychainMetadata[index].ModifiedAt
+		if cfg.KeychainMetadata[index] == entry {
+			return
+		}
 	}
-	entry.PrivateKeyPath = keyPath
-	entry.PublicKeySHA256 = fingerprint
-	if index >= 0 && cfg.KeychainMetadata[index] == entry {
-		return
-	}
-	filePEM, err := loadPrivateKeyPEMForStorage(keyPath)
-	if err != nil {
-		return
-	}
-	if fileFingerprint, err := publicKeySHA256(filePEM); err != nil || fileFingerprint != fingerprint {
-		return
-	}
-	if index < 0 {
+	if !keyFileHolds(keyPath, fingerprint) {
+		if index < 0 || cfg.KeychainMetadata[index].PrivateKeyPath == "" && cfg.KeychainMetadata[index].PublicKeySHA256 == "" {
+			return
+		}
+		cfg.KeychainMetadata[index].PrivateKeyPath = ""
+		cfg.KeychainMetadata[index].PublicKeySHA256 = ""
+	} else if index < 0 {
 		cfg.KeychainMetadata = append(cfg.KeychainMetadata, entry)
 	} else {
 		cfg.KeychainMetadata[index] = entry
 	}
 	_ = config.SaveAt(path, cfg)
+}
+
+// keyFileHolds reports whether the key file at keyPath holds the private key
+// whose public key has the given SHA-256.
+func keyFileHolds(keyPath, fingerprint string) bool {
+	if keyPath == "" {
+		return false
+	}
+	privateKeyPEM, err := loadPrivateKeyPEMForStorage(keyPath)
+	if err != nil {
+		return false
+	}
+	got, err := publicKeySHA256(privateKeyPEM)
+	return err == nil && got == fingerprint
 }
 
 // credentialsFromRecordedKeyFile returns the named keychain credential from

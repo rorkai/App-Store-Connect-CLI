@@ -518,7 +518,7 @@ func GetCredentialsWithSource(profile string) (*config.Config, string, error) {
 					return cfg, "config", nil
 				}
 				if cfg, ok := credentialsFromRecordedKeyFile(selected); ok {
-					return cfg, "keychain", nil
+					return cfg, "config", nil
 				}
 			}
 			if isKeychainInteractionNotAllowedError(err) {
