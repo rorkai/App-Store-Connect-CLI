@@ -875,6 +875,7 @@ func decodeIAPPriceResourceID(resourceID string) (string, string, bool) {
 }
 
 type iapPriceResourceMetadata struct {
+	IAPID        string
 	TerritoryID  string
 	PricePointID string
 	StartDate    string
@@ -905,6 +906,7 @@ func decodeIAPPriceResourceMetadata(resourceID string) (iapPriceResourceMetadata
 	}
 
 	var payload struct {
+		IAPID            string  `json:"s"`
 		TerritoryID      string  `json:"t"`
 		PricePointID     string  `json:"p"`
 		StartDateSeconds float64 `json:"sd"`
@@ -915,6 +917,7 @@ func decodeIAPPriceResourceMetadata(resourceID string) (iapPriceResourceMetadata
 	}
 
 	return iapPriceResourceMetadata{
+		IAPID:        strings.TrimSpace(payload.IAPID),
 		TerritoryID:  strings.ToUpper(strings.TrimSpace(payload.TerritoryID)),
 		PricePointID: strings.TrimSpace(payload.PricePointID),
 		StartDate:    scheduleDateFromUnixSeconds(payload.StartDateSeconds),

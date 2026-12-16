@@ -2085,16 +2085,19 @@ func TestIAPSetupRerunReusesMatchingResourcesWithoutWrites(t *testing.T) {
 
 func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		mutate     func(*iapSetupCatalogFake)
-		failedStep string
-		wantError  string
+		name                string
+		mutate              func(*iapSetupCatalogFake)
+		requestPricePointID string
+		failedStep          string
+		wantError           string
 	}{
 		{name: "reference name", mutate: func(f *iapSetupCatalogFake) { f.iap.Name = "Gold" }, failedStep: "create_iap", wantError: "asc iap update --id iap-1 --ref-name"},
 		{name: "localization description", mutate: func(f *iapSetupCatalogFake) { f.localizations[0].Description = "Old copy" }, failedStep: "create_localization", wantError: "asc iap versions localizations update --localization-id loc-1 --description"},
 		{name: "price point", mutate: func(f *iapSetupCatalogFake) {
 			f.pricePointID, f.priceID = iapSetupPricePointID("10036"), iapSetupPriceID("10036")
 		}, failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
+		{name: "price point from another in-app purchase", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-2","t":"USA","p":"10035"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
+		{name: "price point from another territory", requestPricePointID: base64.RawURLEncoding.EncodeToString([]byte(`{"s":"iap-1","t":"CAN","p":"10035"}`)), failedStep: "create_price_schedule", wantError: "asc iap pricing schedules create --iap-id iap-1"},
 		{name: "availability territory", mutate: func(f *iapSetupCatalogFake) { f.territories = []string{"USA"} }, failedStep: "set_availability", wantError: "asc iap pricing availability set --iap-id iap-1"},
 		{name: "review screenshot checksum", mutate: func(f *iapSetupCatalogFake) { f.screenshotChecksum = "other" }, failedStep: "upload_review_screenshot", wantError: "asc iap review-screenshots delete --screenshot-id shot-1 --confirm"},
 	} {
@@ -2102,10 +2105,16 @@ func TestIAPSetupRerunReportsConflictWithoutWrites(t *testing.T) {
 			setupAuth(t)
 			t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 			fake := newExistingIAPSetupCatalog(t)
-			tc.mutate(fake)
+			if tc.mutate != nil {
+				tc.mutate(fake)
+			}
 			asctest.SwapDefaultTransport(t, fake)
+			args := existingIAPSetupArgs(t)
+			if tc.requestPricePointID != "" {
+				args[slices.Index(args, "--price-point-id")+1] = tc.requestPricePointID
+			}
 
-			stdout, _, err := runCommand(t, existingIAPSetupArgs(t))
+			stdout, _, err := runCommand(t, args)
 			if !errors.Is(err, asc.ErrConflict) {
 				t.Fatalf("expected a conflict error, got %v", err)
 			}

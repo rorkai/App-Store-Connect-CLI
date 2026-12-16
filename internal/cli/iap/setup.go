@@ -1464,6 +1464,10 @@ func findExistingIAPSetupPriceSchedule(ctx context.Context, client *asc.Client, 
 			return "", false, err
 		}
 	}
+	if meta, ok := decodeIAPPriceResourceMetadata(pricePointID); ok &&
+		((meta.IAPID != "" && meta.IAPID != iapID) || (meta.TerritoryID != "" && meta.TerritoryID != opts.BaseTerritory)) {
+		return scheduleID, false, nil
+	}
 	wantPricePointID := iapPricePointKey(pricePointID)
 	for _, entry := range entries {
 		if strings.ToUpper(strings.TrimSpace(entry.TerritoryID)) == opts.BaseTerritory &&
