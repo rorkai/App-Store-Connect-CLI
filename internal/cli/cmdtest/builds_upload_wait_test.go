@@ -671,3 +671,68 @@ func TestBuildsUploadWaitProcessingFailureIncludesProcessingDetails(t *testing.T
 		t.Fatalf("diagnosed uploads = %v, want [123456789/upload-1]", diagnosedUploads)
 	}
 }
+
+func TestBuildsUploadTransferOutlastsFiveMinutesWhilePartsProgress(t *testing.T) {
+	setupAuth(t)
+	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	ipaPath := writeBuildUploadIPA(t, "com.example.demo")
+
+	originalTransport := http.DefaultTransport
+	t.Cleanup(func() {
+		http.DefaultTransport = originalTransport
+	})
+	partsSent := 0
+	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/123456789":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"apps","id":"123456789","attributes":{"name":"Demo","bundleId":"com.example.demo"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploads":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploads","id":"upload-1","attributes":{"cfBundleShortVersionString":"1.0.0","cfBundleVersion":"42","platform":"IOS"}}}`)
+		case req.Method == http.MethodPost && req.URL.Path == "/v1/buildUploadFiles":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"fileName":"app.ipa","fileSize":8,"uti":"com.apple.itunes.ipa","assetType":"ASSET","uploadOperations":[{"method":"PUT","url":"https://upload.example.com/part-1","length":4,"offset":0},{"method":"PUT","url":"https://upload.example.com/part-2","length":4,"offset":4}]}}}`)
+		case req.Method == http.MethodPut && req.URL.Host == "upload.example.com":
+			select {
+			case <-time.After(3 * time.Minute):
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			}
+			partsSent++
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		case req.Method == http.MethodPatch && req.URL.Path == "/v1/buildUploadFiles/file-1":
+			return jsonResponse(http.StatusOK, `{"data":{"type":"buildUploadFiles","id":"file-1","attributes":{"uploaded":true}}}`)
+		default:
+			t.Errorf("unexpected request: %s %s", req.Method, req.URL.String())
+			return nil, errors.New("unexpected test transport request")
+		}
+	})
+
+	root := RootCommand("1.2.3")
+	root.FlagSet.SetOutput(io.Discard)
+
+	var runErr error
+	stdout, _ := captureOutput(t, func() {
+		if err := root.Parse([]string{
+			"builds", "upload",
+			"--app", "123456789",
+			"--ipa", ipaPath,
+			"--version", "1.0.0",
+			"--build-number", "42",
+			"--concurrency", "1",
+			"--output", "json",
+		}); err != nil {
+			t.Fatalf("parse error: %v", err)
+		}
+		synctest.Test(t, func(*testing.T) { runErr = root.Run(context.Background()) })
+	})
+
+	if runErr != nil {
+		t.Fatalf("expected a 6m transfer of two 3m parts to succeed without ASC_UPLOAD_TIMEOUT, got %v", runErr)
+	}
+	if partsSent != 2 {
+		t.Fatalf("expected both parts sent once, got %d", partsSent)
+	}
+	if !strings.Contains(stdout, `"uploadId":"upload-1"`) {
+		t.Fatalf("expected upload receipt, got %q", stdout)
+	}
+}

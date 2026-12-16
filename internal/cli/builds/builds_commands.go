@@ -383,7 +383,7 @@ Examples:
 					asc.WithUploadConcurrency(*concurrency),
 				}
 				fmt.Fprintf(d.IO.ErrOut, "Uploading %s (%d bytes) to App Store Connect...\n", fileInfo.Name(), fileInfo.Size())
-				uploadCtx, uploadCancel := d.UploadTimeout(ctx)
+				uploadCtx, uploadCancel := d.MediaUploadTimeout(ctx, fileInfo.Size())
 				err = asc.ExecuteUploadOperationsFromFile(uploadCtx, artifactFile, fileResp.Data.Attributes.UploadOperations, uploadOpts...)
 				uploadCancel()
 				if err != nil {
