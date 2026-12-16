@@ -584,17 +584,21 @@ func TestTestFlightTestersAddConflictReadsTheTesterBack(t *testing.T) {
 
 func TestTestFlightBetaTestersRejectsBuildFromAnotherApp(t *testing.T) {
 	addArgs := []string{"testflight", "testers", "add", "--app", "app-1", "--email", "tester@example.com", "--group", "New Group", "--create-missing-groups", "--build-id", "other-build"}
+	listArgs := []string{"testflight", "testers", "list", "--build-id", "other-build"}
 	for _, test := range []struct {
-		name, owner, message string
-		code                 int
-		args                 []string
+		name, owner, message, envAppID string
+		code                           int
+		args                           []string
 	}{
-		{"other app", `{"data":{"type":"apps","id":"other-app"}}`, "does not belong", 2, addArgs},
-		{"missing app", `{"data":null}`, "no verified owning app", 1, addArgs},
-		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", 1, addArgs},
-		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
+		{"other app", `{"data":{"type":"apps","id":"other-app"}}`, "does not belong", "", 2, addArgs},
+		{"missing app", `{"data":null}`, "no verified owning app", "", 1, addArgs},
+		{"wrong resource", `{"data":{"type":"builds","id":"app-1"}}`, "no verified owning app", "", 1, addArgs},
+		{"list other app", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "", 2, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
+		{"list other app from ASC_APP_ID", `{"data":{"type":"apps","id":"other-app"}}`, `--build-id "other-build" does not belong to --app "app-1"`, "app-1", 2, listArgs},
+		{"list missing app", `{"data":null}`, "no verified owning app", "", 1, []string{"testflight", "testers", "list", "--app", "app-1", "--build-id", "other-build"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ASC_APP_ID", test.envAppID)
 			reg := asctest.NewRegistry(t)
 			reg.Register(asctest.GET("/v1/builds/other-build/relationships/app"), asctest.JSON(http.StatusOK, test.owner))
 			stdout, stderr, code := runWithDeps(t, stubClient(t, reg), test.args...)
