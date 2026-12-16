@@ -160,11 +160,12 @@ func CopyVersionMetadataFromSource(
 		var writes sync.WaitGroup
 		for index, item := range copies {
 			limiter <- struct{}{}
+			if failed.Load() {
+				<-limiter
+				break
+			}
 			writes.Go(func() {
 				defer func() { <-limiter }()
-				if failed.Load() {
-					return
-				}
 				if _, err := client.UpdateAppStoreVersionLocalization(ctx, item.destinationID, item.attributes.UpdateAttributes()); err != nil {
 					copyErrs[index] = fmt.Errorf("failed to copy metadata for locale %q: %w", item.locale, err)
 					failed.Store(true)
