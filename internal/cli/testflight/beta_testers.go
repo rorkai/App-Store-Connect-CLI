@@ -215,8 +215,8 @@ Examples:
 			}
 
 			if id := strings.TrimSpace(*buildID); id != "" {
-				if resolvedAppID != "" {
-					if _, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers list", resolvedAppID, id); err != nil {
+				if strings.TrimSpace(*appID) != "" {
+					if _, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers list", resolvedAppID, true, id); err != nil {
 						return err
 					}
 				}
@@ -466,7 +466,7 @@ Examples:
 			}
 			for _, id := range buildIDs {
 				requestCtx, cancel := d.Timeout(ctx)
-				ownerID, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers add", resolvedAppID, id)
+				ownerID, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers add", resolvedAppID, strings.TrimSpace(*appID) != "", id)
 				cancel()
 				if err != nil {
 					return err
@@ -1113,8 +1113,9 @@ Examples:
 }
 
 // betaTesterBuildOwner returns the app that owns buildID, rejecting a build
-// outside appID when appID is set.
-func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Client, command, appID, buildID string) (string, error) {
+// outside appID when appID is set. appFromFlag says whether appID came from
+// --app rather than ASC_APP_ID or config.
+func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Client, command, appID string, appFromFlag bool, buildID string) (string, error) {
 	owner, err := client.GetBuildAppRelationship(ctx, buildID)
 	if err != nil {
 		return "", fmt.Errorf("%s: read app for build %q: %w", command, buildID, err)
@@ -1124,6 +1125,9 @@ func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Clien
 	}
 	ownerID := strings.TrimSpace(owner.Data.ID)
 	if appID != "" && ownerID != appID {
+		if !appFromFlag {
+			return "", d.UsageErrorf("--build-id %q does not belong to app %q from ASC_APP_ID or config", buildID, appID)
+		}
 		return "", d.UsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
 	}
 	return ownerID, nil
