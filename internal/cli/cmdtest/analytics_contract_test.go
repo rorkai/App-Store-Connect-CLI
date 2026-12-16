@@ -281,8 +281,12 @@ func TestAnalyticsSalesRejectsMalformedPeriodDateBeforeHTTP(t *testing.T) {
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if !bytes.Contains([]byte(stderr), []byte(test.wantErr)) && (runErr == nil || !bytes.Contains([]byte(runErr.Error()), []byte(test.wantErr))) {
-				t.Fatalf("expected stderr or error to contain %q, got %q, %v", test.wantErr, stderr, runErr)
+			gotErr := stderr
+			if test.existing {
+				gotErr = runErr.Error()
+			}
+			if !bytes.Contains([]byte(gotErr), []byte(test.wantErr)) {
+				t.Fatalf("expected error to contain %q, got stderr %q, err %v", test.wantErr, stderr, runErr)
 			}
 			if clientFactoryCalls != 0 {
 				t.Fatalf("client factory calls = %d, want 0", clientFactoryCalls)
