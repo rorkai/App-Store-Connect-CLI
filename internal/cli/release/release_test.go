@@ -107,27 +107,20 @@ func newReleaseTestServerClient(t *testing.T, handler http.Handler) (*asc.Client
 	return client, server.URL
 }
 
+// releaseBuildBody is GET /v1/builds/{id}?include=app,preReleaseVersion for a
+// build owned by appID whose pre-release version 2.4.0 is on platform.
+func releaseBuildBody(buildID, appID, platform, audience string) string {
+	return fmt.Sprintf(`{"data":{"type":"builds","id":%q,"attributes":{"version":"42","buildAudienceType":%q},"relationships":{"app":{"data":{"type":"apps","id":%q}},"preReleaseVersion":{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123"}}}},"included":[{"type":"apps","id":%q},{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":%q}}]}`, buildID, audience, appID, appID, platform)
+}
+
 // releaseBuildAppLinkageResponse answers the build ownership and platform
 // preconditions the pipeline performs before any mutation, for the
 // BUILD_123/APP_123 fixture pair the pipeline tests share.
 func releaseBuildAppLinkageResponse(req *http.Request) (*http.Response, bool) {
-	if req.Method != http.MethodGet {
+	if req.Method != http.MethodGet || req.URL.Path != "/v1/builds/BUILD_123" {
 		return nil, false
 	}
-
-	var body string
-	switch req.URL.Path {
-	case "/v1/builds/BUILD_123/relationships/app":
-		body = `{"data":{"type":"apps","id":"APP_123"}}`
-	case "/v1/builds/BUILD_123":
-		body = `{"data":{"type":"builds","id":"BUILD_123","attributes":{"version":"42","buildAudienceType":"APP_STORE_ELIGIBLE"}}}`
-	case "/v1/builds/BUILD_123/preReleaseVersion":
-		body = `{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":"IOS"}}}`
-	default:
-		return nil, false
-	}
-
-	resp, err := releaseJSONResponse(http.StatusOK, body)
+	resp, err := releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "IOS", "APP_STORE_ELIGIBLE"))
 	if err != nil {
 		return nil, false
 	}
@@ -731,11 +724,8 @@ func TestReleaseStageCommandSuccessHandoff(t *testing.T) {
 	}
 
 	http.DefaultTransport = releaseRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123/preReleaseVersion" {
-			return releaseJSONResponse(http.StatusOK, `{"data":{"type":"preReleaseVersions","id":"PRE_RELEASE_123","attributes":{"version":"2.4.0","platform":"MAC_OS"}}}`)
-		}
-		if resp, ok := releaseBuildAppLinkageResponse(req); ok {
-			return resp, nil
+		if req.Method == http.MethodGet && req.URL.Path == "/v1/builds/BUILD_123" {
+			return releaseJSONResponse(http.StatusOK, releaseBuildBody("BUILD_123", "APP_123", "MAC_OS", "APP_STORE_ELIGIBLE"))
 		}
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == "/v1/apps/APP_123/appStoreVersions":
