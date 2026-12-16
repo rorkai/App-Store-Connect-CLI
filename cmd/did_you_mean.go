@@ -47,6 +47,12 @@ var unknownChildSynonyms = map[string]map[string][]string{
 		"privacy":     {"asc web privacy pull --app APP_ID"},
 		"beta":        {"asc testflight groups list --app APP_ID", "asc testflight testers list --app APP_ID"},
 		"feedback":    {"asc testflight feedback list --app APP_ID"},
+		"crashes":     {"asc testflight crashes list --app APP_ID", "asc performance diagnostics list --build-id BUILD_ID"},
+		"offers": {
+			"asc subscriptions offers introductory list --subscription-id SUBSCRIPTION_ID",
+			"asc subscriptions offers promotional list --subscription-id SUBSCRIPTION_ID",
+			"asc iap offer-codes list --iap-id IAP_ID",
+		},
 
 		"app-info-localizations": {
 			"asc localizations list --app APP_ID --type app-info",
@@ -479,6 +485,9 @@ var unknownChildSynonyms = map[string]map[string][]string{
 	},
 	"asc web business agreements": {
 		"status": {"asc web business agreements list --output json", "asc web agreements status"},
+	},
+	"asc web sandbox": {
+		"list": {"asc sandbox list"},
 	},
 	"asc web push-keys": {
 		"list": {"asc web sign-in-keys list --output json"},
