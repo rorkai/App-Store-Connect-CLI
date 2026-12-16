@@ -49,7 +49,7 @@ func TestBuildLocalizationsRejectsOverlongWhatsNewBeforeAnyRequest(t *testing.T)
 			if stdout != "" {
 				t.Fatalf("expected empty stdout, got %q", stdout)
 			}
-			if !strings.Contains(stderr, "whatsNew exceeds 4000 characters") {
+			if !strings.Contains(stderr, "whatsNew is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character.") {
 				t.Fatalf("expected length error on stderr, got %q", stderr)
 			}
 			if clientCalls != 0 {

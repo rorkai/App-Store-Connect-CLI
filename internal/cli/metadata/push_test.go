@@ -396,7 +396,7 @@ func TestReadVersionLocalizationPatchRejectsOverLimitKeywordCharacters(t *testin
 	if err == nil {
 		t.Fatal("expected keyword limit error")
 	}
-	if !strings.Contains(err.Error(), "keywords exceed 100 characters") {
+	if !strings.Contains(err.Error(), "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

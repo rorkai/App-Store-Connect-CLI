@@ -23,7 +23,7 @@ func TestValidateKeywordField_RejectsCharactersOverLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected keyword length error")
 	}
-	if err.Error() != "keywords exceed 100 characters" {
+	if err.Error() != "keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character." {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

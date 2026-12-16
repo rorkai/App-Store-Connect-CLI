@@ -225,7 +225,7 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "keywords over limit",
 			args:          []string{"--id", "loc-1", "--keywords", strings.Repeat("k", 101)},
-			wantStderr:    "Error: --keywords: keywords exceed 100 characters",
+			wantStderr:    "Error: --keywords: keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      invalid,
 			wantParameter: "--keywords",
@@ -233,7 +233,7 @@ func TestRunLocalizationsUsageErrorsNameTheFlag(t *testing.T) {
 		{
 			name:          "whats new over limit",
 			args:          []string{"--id", "loc-1", "--whats-new", strings.Repeat("w", 4001)},
-			wantStderr:    "Error: --whats-new: whatsNew exceeds 4000 characters",
+			wantStderr:    "Error: --whats-new: whatsNew is 4001 characters; App Store Connect allows at most 4000. Remove at least 1 character.",
 			wantKind:      telemetry.ErrorKindInvalidValue,
 			wantCode:      invalid,
 			wantParameter: "--whats-new",

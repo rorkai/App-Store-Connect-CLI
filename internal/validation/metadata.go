@@ -14,6 +14,20 @@ type MetadataLengthIssue struct {
 	Unit   string
 }
 
+// Message reports the field's length, its limit, and how much to remove.
+func (i MetadataLengthIssue) Message() string {
+	verb := "is"
+	if i.Field == "keywords" {
+		verb = "are"
+	}
+	over := i.Length - i.Limit
+	overUnit := i.Unit
+	if over == 1 {
+		overUnit = strings.TrimSuffix(overUnit, "s")
+	}
+	return fmt.Sprintf("%s %s %d %s; App Store Connect allows at most %d. Remove at least %d %s.", i.Field, verb, i.Length, i.Unit, i.Limit, over, overUnit)
+}
+
 // VersionLocalizationLengthIssues returns over-limit fields for one version localization.
 func VersionLocalizationLengthIssues(loc VersionLocalization) []MetadataLengthIssue {
 	return metadataLengthIssues([]metadataLengthField{

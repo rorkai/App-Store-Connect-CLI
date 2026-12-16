@@ -309,7 +309,7 @@ func TestPrepareVersionLocalizationsRejectsOverLimitKeywords(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected localization validation error")
 	}
-	const wantError = `migrate import: locale "ja": keywords exceed 100 characters`
+	const wantError = `migrate import: locale "ja": keywords are 101 characters; App Store Connect allows at most 100. Remove at least 1 character.`
 	if err.Error() != wantError {
 		t.Fatalf("prepareVersionLocalizations() error = %q, want %q", err, wantError)
 	}

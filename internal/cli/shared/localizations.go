@@ -87,11 +87,7 @@ func ValidateVersionLocalizationAttributes(attrs asc.AppStoreVersionLocalization
 		PromotionalText: attrs.PromotionalText,
 	})
 	if len(issues) > 0 {
-		issue := issues[0]
-		if issue.Field == "keywords" {
-			return fmt.Errorf("keywords exceed %d %s", issue.Limit, issue.Unit)
-		}
-		return fmt.Errorf("%s exceeds %d %s", issue.Field, issue.Limit, issue.Unit)
+		return errors.New(issues[0].Message())
 	}
 
 	for _, field := range []struct {
