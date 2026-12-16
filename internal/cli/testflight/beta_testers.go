@@ -215,13 +215,9 @@ Examples:
 			}
 
 			if id := strings.TrimSpace(*buildID); id != "" {
-				if shared.FlagProvided(fs, "app") {
-					owner, err := client.GetBuildAppRelationship(requestCtx, id)
-					if err != nil {
-						return fmt.Errorf("beta-testers list: read app for build %q: %w", id, err)
-					}
-					if owner == nil || owner.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(owner.Data.ID) != resolvedAppID {
-						return d.UsageErrorf("--build-id %q does not belong to --app %q", id, resolvedAppID)
+				if resolvedAppID != "" {
+					if _, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers list", resolvedAppID, id); err != nil {
+						return err
 					}
 				}
 				opts = append(opts, asc.WithBetaTestersBuildID(id))
@@ -470,17 +466,10 @@ Examples:
 			}
 			for _, id := range buildIDs {
 				requestCtx, cancel := d.Timeout(ctx)
-				owner, err := client.GetBuildAppRelationship(requestCtx, id)
+				ownerID, err := betaTesterBuildOwner(requestCtx, d, client, "beta-testers add", resolvedAppID, id)
 				cancel()
 				if err != nil {
-					return fmt.Errorf("beta-testers add: read app for build %q: %w", id, err)
-				}
-				if owner == nil || owner.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(owner.Data.ID) == "" {
-					return fmt.Errorf("beta-testers add: build %q returned no verified owning app", id)
-				}
-				ownerID := strings.TrimSpace(owner.Data.ID)
-				if resolvedAppID != "" && ownerID != resolvedAppID {
-					return d.UsageErrorf("--build-id %q does not belong to --app %q", id, resolvedAppID)
+					return err
 				}
 				lookupAppIDs = append(lookupAppIDs, ownerID)
 			}
@@ -1121,4 +1110,21 @@ Examples:
 			return d.PrintOutput(result, *output.Output, *output.Pretty)
 		},
 	}
+}
+
+// betaTesterBuildOwner returns the app that owns buildID, rejecting a build
+// outside appID when appID is set.
+func betaTesterBuildOwner(ctx context.Context, d *shared.Deps, client *asc.Client, command, appID, buildID string) (string, error) {
+	owner, err := client.GetBuildAppRelationship(ctx, buildID)
+	if err != nil {
+		return "", fmt.Errorf("%s: read app for build %q: %w", command, buildID, err)
+	}
+	if owner == nil || owner.Data.Type != asc.ResourceTypeApps || strings.TrimSpace(owner.Data.ID) == "" {
+		return "", fmt.Errorf("%s: build %q returned no verified owning app", command, buildID)
+	}
+	ownerID := strings.TrimSpace(owner.Data.ID)
+	if appID != "" && ownerID != appID {
+		return "", d.UsageErrorf("--build-id %q does not belong to --app %q", buildID, appID)
+	}
+	return ownerID, nil
 }
