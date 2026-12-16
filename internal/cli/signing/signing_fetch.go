@@ -1170,9 +1170,9 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 			certificates.Data = append(certificates.Data, *options.CertificateFallback)
 		}
 	}
-	fetchedCertificateCount := len(certificates.Data)
+	fetched := certificates.Data
 	certificates.Data = filterSigningCertificates(certificates.Data, options.CertificateFilter)
-	if options.CertificateFilter != nil && fetchedCertificateCount > 0 && len(certificates.Data) == 0 {
+	if options.CertificateFilter != nil && len(fetched) > 0 && len(certificates.Data) == 0 {
 		return nil, nil, false, errors.New("no App Store Connect certificate matches the local signing identity or requested --identity-sha256")
 	}
 	eligible := certificatesForProfileCreation(certificates.Data, options.ProfileType, certificateCutoff())
@@ -1198,6 +1198,12 @@ func resolveSigningAssets(ctx context.Context, client *asc.Client, options signi
 		primaryType, typeErr := primarySigningCertificateType(options.ProfileType, options.CertificateType)
 		if typeErr != nil {
 			return nil, nil, false, typeErr
+		}
+		if lifetime, known := signingCertificateLifetime(fetched, primaryType); known && options.MinimumCertificateValidity >= lifetime {
+			return nil, nil, false, fmt.Errorf(
+				"--minimum-validity-days %d is at least the %d-day lifetime of a new %s certificate; lower it",
+				int(options.MinimumCertificateValidity/(24*time.Hour)), int(lifetime/(24*time.Hour)), primaryType,
+			)
 		}
 		if options.BeforeCertificateCreate != nil {
 			plan := profileCreatePlan{ProfileName: profileName}
@@ -1397,8 +1403,8 @@ func certificatesForProfileCreation(certificates []asc.Resource[asc.CertificateA
 		if activated != nil && !*activated {
 			continue
 		}
-		expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(certificate.Attributes.ExpirationDate))
-		if err != nil || !expiresAt.After(now) {
+		expiresAt, known := signingCertificateExpiry(certificate.Attributes)
+		if !known || !expiresAt.After(now) {
 			continue
 		}
 		candidates = append(candidates, candidate{
@@ -1674,15 +1680,35 @@ func signingCertificateExpiry(attributes asc.CertificateAttributes) (time.Time, 
 	if expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(attributes.ExpirationDate)); err == nil {
 		return expiresAt, true
 	}
-	der, err := decodeBase64Content("certificate", attributes.CertificateContent)
-	if err != nil {
-		return time.Time{}, false
-	}
-	certificate, err := x509.ParseCertificate(der)
-	if err != nil {
+	certificate, ok := parseSigningCertificateContent(attributes)
+	if !ok {
 		return time.Time{}, false
 	}
 	return certificate.NotAfter, true
+}
+
+// signingCertificateLifetime reports the longest full lifetime of the existing
+// certificates of certificateType, which a newly issued one will not exceed.
+func signingCertificateLifetime(certificates []asc.Resource[asc.CertificateAttributes], certificateType string) (time.Duration, bool) {
+	var longest time.Duration
+	for _, resource := range certificates {
+		if !strings.EqualFold(strings.TrimSpace(resource.Attributes.CertificateType), certificateType) {
+			continue
+		}
+		if certificate, ok := parseSigningCertificateContent(resource.Attributes); ok {
+			longest = max(longest, certificate.NotAfter.Sub(certificate.NotBefore))
+		}
+	}
+	return longest, longest > 0
+}
+
+func parseSigningCertificateContent(attributes asc.CertificateAttributes) (*x509.Certificate, bool) {
+	der, err := decodeBase64Content("certificate", attributes.CertificateContent)
+	if err != nil {
+		return nil, false
+	}
+	certificate, err := x509.ParseCertificate(der)
+	return certificate, err == nil
 }
 
 func createProfile(ctx context.Context, client *asc.Client, bundleIDResourceID, profileName, profileType string, certIDs, deviceIDs []string) (*asc.ProfileResponse, error) {

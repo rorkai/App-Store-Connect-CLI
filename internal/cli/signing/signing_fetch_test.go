@@ -1208,13 +1208,15 @@ func TestResolveSigningAssetsPreservesEligibleDevelopmentCertificates(t *testing
 
 func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligible(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	oneYear := base64.StdEncoding.EncodeToString(newReconcileTestCertificateValidBetween(t, now, now.AddDate(1, 0, 0)).Raw)
 	for _, test := range []struct {
-		name            string
-		profiles        string
-		certificates    string
-		createMissing   bool
-		minimumValidity time.Duration
-		wantErr         string
+		name                     string
+		profiles                 string
+		certificates             string
+		createMissing            bool
+		createMissingCertificate bool
+		minimumValidity          time.Duration
+		wantErr                  string
 	}{
 		{
 			name: "inactive or expired",
@@ -1244,6 +1246,14 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 			minimumValidity: 30 * 24 * time.Hour,
 			wantErr:         "certificates must stay valid for at least 30 more days",
 		},
+		{
+			name:                     "window longer than a new certificate lasts",
+			certificates:             `{"type":"certificates","id":"cert-last-run","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2027-01-01T00:00:00Z","certificateContent":"` + oneYear + `"}}`,
+			createMissing:            true,
+			createMissingCertificate: true,
+			minimumValidity:          400 * 24 * time.Hour,
+			wantErr:                  "--minimum-validity-days 400 is at least the 365-day lifetime of a new DISTRIBUTION certificate",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			postCalled := false
@@ -1272,8 +1282,13 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 					BundleIdentifier:           "com.example.signing.profile",
 					ProfileType:                "IOS_APP_STORE",
 					CreateMissing:              test.createMissing,
+					CreateMissingCertificate:   test.createMissingCertificate,
 					MinimumCertificateValidity: test.minimumValidity,
 					BeforeCreate: func(profileCreatePlan) error {
+						preflightCalled = true
+						return nil
+					},
+					BeforeCertificateCreate: func(profileCreatePlan) error {
 						preflightCalled = true
 						return nil
 					},
@@ -1295,17 +1310,19 @@ func TestResolveSigningAssetsRejectsProfileCreationWhenAllCertificatesAreIneligi
 func TestCertificatesForProfileCreationAcceptsOmittedActivationButRequiresValidExpiration(t *testing.T) {
 	now := time.Date(2030, time.January, 1, 0, 0, 0, 0, time.UTC)
 	active := true
+	content := base64.StdEncoding.EncodeToString(newReconcileTestCertificateValidBetween(t, now, now.AddDate(1, 0, 0)).Raw)
 	certificates := []asc.Resource[asc.CertificateAttributes]{
 		{ID: "cert-missing-activation", Attributes: asc.CertificateAttributes{ExpirationDate: "2031-01-01T00:00:00Z"}},
 		{ID: "cert-missing-expiration", Attributes: asc.CertificateAttributes{Activated: &active}},
+		{ID: "cert-content-expiration", Attributes: asc.CertificateAttributes{Activated: &active, CertificateContent: content}},
 		{ID: "cert-malformed-expiration", Attributes: asc.CertificateAttributes{Activated: &active, ExpirationDate: "not-a-date"}},
 		{ID: "cert-expiring-now", Attributes: asc.CertificateAttributes{Activated: &active, ExpirationDate: "2030-01-01T00:00:00Z"}},
 		{ID: "cert-valid", Attributes: asc.CertificateAttributes{Activated: &active, ExpirationDate: "2030-01-01T00:00:01Z"}},
 	}
 
 	got := certificatesForProfileCreation(certificates, "IOS_APP_DEVELOPMENT", now)
-	if ids := strings.Join(extractIDs(got), ","); ids != "cert-missing-activation,cert-valid" {
-		t.Fatalf("eligible certificate IDs = %q, want omitted-activation and valid certificates", ids)
+	if ids := strings.Join(extractIDs(got), ","); ids != "cert-missing-activation,cert-content-expiration,cert-valid" {
+		t.Fatalf("eligible certificate IDs = %q, want omitted-activation, content-expiration and valid certificates", ids)
 	}
 }
 
