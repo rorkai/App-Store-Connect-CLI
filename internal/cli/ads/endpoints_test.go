@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/peterbourgon/ff/v3/ffcli"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
@@ -172,6 +173,36 @@ func TestEndpointHelpDocumentsJSONBodyMetadata(t *testing.T) {
 			} {
 				if !strings.Contains(cmd.LongHelp, want) {
 					t.Fatalf("asc ads %s LongHelp = %q, want %q", strings.Join(path, " "), cmd.LongHelp, want)
+				}
+			}
+		}
+	}
+}
+
+func TestEndpointHelpExamplesRunAsWritten(t *testing.T) {
+	for _, spec := range appleads.PlatformEndpointSpecs() {
+		help := findCommand(NewAdsCommand(newAdsTestDeps()), spec.CommandPath...).LongHelp
+		_, examples, _ := strings.Cut(help, "\nExamples:\n")
+		for _, line := range strings.Split(examples, "\n") {
+			if !strings.HasPrefix(line, "  asc ads ") {
+				continue
+			}
+			fields, err := shellquote.Split(line)
+			if err != nil {
+				t.Fatalf("split %q: %v", line, err)
+			}
+			cmd := findCommand(NewAdsCommand(newAdsTestDeps()), fields[2:2+len(spec.CommandPath)]...)
+			if err := cmd.FlagSet.Parse(fields[2+len(spec.CommandPath):]); err != nil {
+				t.Fatalf("example %q: %v", line, err)
+			}
+			if cmd.FlagSet.NArg() != 0 {
+				t.Fatalf("example %q: unexpected arguments %q", line, cmd.FlagSet.Args())
+			}
+			for _, param := range spec.QueryParams {
+				if param.Required && len(param.Allowed) > 0 {
+					if err := validateAllowed(param, cmd.FlagSet.Lookup(param.Flag).Value.String()); err != nil {
+						t.Fatalf("example %q: %v", line, err)
+					}
 				}
 			}
 		}
