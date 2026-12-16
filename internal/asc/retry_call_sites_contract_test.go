@@ -30,7 +30,7 @@ var reviewedRetrySites = map[string]string{
 	"internal/asc/notary.go:uploadMultipartPart":                                             "replays only idempotent S3 PUT multipart part uploads with fresh SigV4 signing",
 	"internal/asc/upload.go:executeUploadOperation":                                          "replays only PUT byte ranges to presigned upload URLs",
 	"internal/itunes/retry.go:do":                                                            "retries are disabled unless the request is GET or HEAD",
-	"internal/appleads/auth.go:bearerToken":                                                  "retries only idempotent OAuth client_credentials token exchanges and strips retryability before returning to API callers",
+	"internal/appleads/auth.go:refreshToken":                                                 "retries only idempotent OAuth client_credentials token exchanges and strips retryability before returning to API callers",
 	"internal/appleads/client.go:requestForVersion":                                          "retries only GET, HEAD, and specs marked RetrySafe, which must be reads",
 	"internal/cli/analytics/analytics_helpers.go:streamAnalyticsReport":                      "RetryDownload of a report",
 	"internal/cli/xcodecloud/xcode_cloud_artifacts.go:newXcodeCloudArtifactsDownloadCommand": "RetryDownload of an artifact",
