@@ -610,8 +610,10 @@ func resolveCredentialsForProfile(profileOverride string) (resolvedCredentials, 
 		if err := incompleteEnvCredentialsError(actualKeyID, actualIssuerID, actualKeyPath+actualKeyPEM, actualKeyType); err != nil {
 			return resolvedCredentials{}, err
 		}
-		if noDefaultProfile && len(storedProfileNames()) > 0 {
-			return resolvedCredentials{}, noDefaultProfileError("no default profile is selected")
+		if noDefaultProfile {
+			if names, listErr := storedProfileNames(); len(names) > 0 || listErr != nil {
+				return resolvedCredentials{}, noDefaultProfileError("no default profile is selected", names)
+			}
 		}
 		if path, err := config.Path(); err == nil {
 			return resolvedCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
@@ -704,8 +706,10 @@ func resolveCredentialsMetadataForProfile(profileOverride string) (ResolvedAuthC
 		}, nil
 	}
 
-	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) && len(storedProfileNames()) > 0 {
-		return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected")
+	if errors.Is(err, auth.ErrDefaultCredentialsNotFound) {
+		if names, listErr := storedProfileNames(); len(names) > 0 || listErr != nil {
+			return ResolvedAuthCredentials{}, noDefaultProfileError("no default profile is selected", names)
+		}
 	}
 	if path, pathErr := config.Path(); pathErr == nil {
 		return ResolvedAuthCredentials{}, missingAuthError{msg: fmt.Sprintf("missing authentication. Run 'asc auth login' or create %s (see 'asc auth init')", path)}
@@ -992,16 +996,17 @@ func storedCredentialsError(profile string, err error) error {
 	case profile != "" && (errors.Is(err, config.ErrNotFound) || errors.Is(err, auth.ErrProfileNotFound)):
 		return WithDiagnostic(missingAuthError{msg: profileNotFoundMessage(profile), cause: err}, DiagnosticInvalidInput, "--"+RootProfileFlagName)
 	case errors.Is(err, auth.ErrProfileNotFound):
-		return noDefaultProfileError(err.Error())
+		names, _ := storedProfileNames()
+		return noDefaultProfileError(err.Error(), names)
 	}
 	return err
 }
 
 // noDefaultProfileError reports stored credentials that no default selects,
 // naming the saved profiles and how to pick one.
-func noDefaultProfileError(reason string) error {
+func noDefaultProfileError(reason string, names []string) error {
 	message := "missing authentication: " + reason
-	if names := storedProfileNames(); len(names) > 0 {
+	if len(names) > 0 {
 		message += "; available profiles: " + strings.Join(names, ", ")
 	}
 	const hint = "Pass --profile NAME, or run `asc auth switch --name NAME` to set the default profile."
@@ -1009,8 +1014,8 @@ func noDefaultProfileError(reason string) error {
 	return WithDiagnostic(err, DiagnosticRequiredInputMissing, "--"+RootProfileFlagName)
 }
 
-func storedProfileNames() []string {
-	credentials, _ := listCredentialSummariesFn()
+func storedProfileNames() ([]string, error) {
+	credentials, err := listCredentialSummariesFn()
 	names := make([]string, 0, len(credentials))
 	for _, cred := range credentials {
 		if name := strings.TrimSpace(cred.Name); name != "" {
@@ -1018,12 +1023,12 @@ func storedProfileNames() []string {
 		}
 	}
 	slices.Sort(names)
-	return names
+	return names, err
 }
 
 func profileNotFoundMessage(profile string) string {
 	message := fmt.Sprintf("credentials not found for profile %q", profile)
-	if names := storedProfileNames(); len(names) > 0 {
+	if names, _ := storedProfileNames(); len(names) > 0 {
 		return SanitizeTerminal(message + "; available profiles: " + strings.Join(names, ", "))
 	}
 	if path, err := config.Path(); err == nil {

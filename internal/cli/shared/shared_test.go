@@ -2002,6 +2002,89 @@ func TestResolveCredentials_StaleDefaultProfileIsMissingAuth(t *testing.T) {
 	}
 }
 
+func TestNoDefaultProfileErrorSurvivesProfileListing(t *testing.T) {
+	listingFailed := func() ([]auth.Credential, error) {
+		return nil, errors.New("keychain item could not be read")
+	}
+	listingNamesProfiles := func() ([]auth.Credential, error) {
+		return []auth.Credential{{Name: "work"}, {Name: "personal"}}, nil
+	}
+	const withNames = "missing authentication: no default profile is selected; available profiles: personal, work"
+	const withoutNames = "missing authentication: no default profile is selected"
+
+	tests := []struct {
+		name    string
+		list    func() ([]auth.Credential, error)
+		resolve func() error
+		want    string
+	}{
+		{
+			name: "resolve credentials when listing fails",
+			list: listingFailed,
+			resolve: func() error {
+				_, err := resolveCredentials()
+				return err
+			},
+			want: withoutNames,
+		},
+		{
+			name: "credential metadata lists saved profiles",
+			list: listingNamesProfiles,
+			resolve: func() error {
+				_, err := ResolveAuthCredentialsMetadata("")
+				return err
+			},
+			want: withNames,
+		},
+		{
+			name: "credential metadata when listing fails",
+			list: listingFailed,
+			resolve: func() error {
+				_, err := ResolveAuthCredentialsMetadata("")
+				return err
+			},
+			want: withoutNames,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.json")
+			t.Setenv("ASC_CONFIG_PATH", configPath)
+			t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+			t.Setenv("ASC_PROFILE", "")
+			t.Setenv("ASC_KEY_ID", "")
+			t.Setenv("ASC_ISSUER_ID", "")
+			previousProfile := selectedProfile
+			selectedProfile = ""
+			t.Cleanup(func() { selectedProfile = previousProfile })
+
+			if err := config.SaveAt(configPath, &config.Config{KeychainMetadata: []config.KeychainMetadata{
+				{Name: "work", KeyID: "WORKKEY", IssuerID: "ISS"},
+				{Name: "personal", KeyID: "PERSONALKEY", IssuerID: "ISS"},
+			}}); err != nil {
+				t.Fatalf("config.SaveAt() error: %v", err)
+			}
+
+			previousGet := getCredentialsWithSourceFn
+			getCredentialsWithSourceFn = func(string) (*config.Config, string, error) {
+				return nil, "", auth.ErrDefaultCredentialsNotFound
+			}
+			previousList := listCredentialSummariesFn
+			listCredentialSummariesFn = tt.list
+			t.Cleanup(func() {
+				getCredentialsWithSourceFn = previousGet
+				listCredentialSummariesFn = previousList
+			})
+
+			err := tt.resolve()
+			diagnostic, _ := DiagnosticFromError(err)
+			if !errors.Is(err, ErrMissingAuth) || err.Error() != tt.want || diagnostic.Code != DiagnosticRequiredInputMissing {
+				t.Fatalf("error = %v with diagnostic %q, want %q with %q", err, diagnostic.Code, tt.want, DiagnosticRequiredInputMissing)
+			}
+		})
+	}
+}
+
 func TestResolveCredentials_IncompleteEnvNamesMissingVariables(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "AuthKey.p8")
 	writeECDSAPEM(t, keyPath)
