@@ -22,7 +22,7 @@ func TestUploadReplaceRequiresConfirm(t *testing.T) {
 		wantErr string
 	}{
 		{command: "screenshots", wantErr: "--confirm is required to delete existing screenshots with --replace"},
-		{command: "video-previews", wantErr: "--confirm is required to delete existing previews with --replace"},
+		{command: "video-previews", wantErr: "Error: --confirm is required to delete existing previews with --replace\nHint: --replace deletes every existing preview in the target set before uploading. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.\n"},
 	} {
 		t.Run(test.command, func(t *testing.T) {
 			setupAuth(t)

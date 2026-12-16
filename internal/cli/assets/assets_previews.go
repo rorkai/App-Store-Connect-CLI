@@ -198,7 +198,7 @@ Examples:
 			}
 			if *replace && !*dryRun && !*confirm {
 				fmt.Fprintln(d.IO.ErrOut, "Error: --confirm is required to delete existing previews with --replace")
-				return shared.MissingRequiredUsageError("--confirm")
+				return withScreenshotUsageHint(d, shared.MissingRequiredUsageError("--confirm"), "--replace deletes every existing preview in the target set before uploading. Preview the changes with --replace --dry-run, then rerun with --replace --confirm.")
 			}
 			if *confirm && !*replace {
 				return d.UsageError("--confirm only applies to --replace")
