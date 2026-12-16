@@ -16,7 +16,9 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go-cache
         with:
-          workload: website
+          # The quality job compiles the same CLI and runs on every main push,
+          # so its cache is always fresh. Only that job saves it.
+          workload: quality
 
       - name: Self-test documentation validators
         run: python3 scripts/test_check_docs.py
@@ -36,6 +38,3 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run build
-
-      - name: Save Go cache
-        uses: ./.github/actions/save-go-cache

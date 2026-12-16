@@ -18,9 +18,12 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       website_affected: ${{ steps.scope.outputs.website_affected }}
+      native_checks: ${{ steps.scope.outputs.native_checks }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Detect change scope
         id: scope
@@ -29,8 +32,11 @@ jobs:
           set -euo pipefail
 
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
-            files="$(git diff --name-only --no-renames "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")"
+            # HEAD merges the PR into main, so its diff from main is the PR alone.
+            # Diffing against the PR head would add everything main gained since
+            # the branch was cut.
+            git rev-parse --verify --quiet HEAD^2 >/dev/null || { echo "expected a merge commit" >&2; exit 1; }
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
           else
             files=""
           fi
@@ -45,7 +51,7 @@ jobs:
           done <<< "$files"
 
           if [ "$force_full" = true ]; then
-            selection="$(printf '%s\n' 'scope=full' 'website_affected=true')"
+            selection="$(printf '%s\n' 'scope=full' 'website_affected=true' 'native_checks=["macos","security-key","telemetry-windows","windows"]')"
           else
             selection="$(printf '%s\n' "$files" | python3 scripts/ci_change_scope.py --github-output)"
           fi
@@ -54,6 +60,11 @@ jobs:
             wall|docs|website|telemetry|full) ;;
             *) echo "invalid CI scope: $scope" >&2; exit 1 ;;
           esac
+          check='"(macos|security-key|telemetry-windows|windows)"'
+          if ! grep -Eqx "native_checks=\[($check(,$check)*)?\]" <<< "$selection"; then
+            echo "change detection selected no valid native check list" >&2
+            exit 1
+          fi
           printf '%s\n' "$selection" >> "$GITHUB_OUTPUT"
 
   wall-only-check:
@@ -293,7 +304,7 @@ jobs:
 
   telemetry-windows-tests:
     needs: changes
-    if: contains(fromJSON('["telemetry", "full"]'), needs.changes.outputs.scope)
+    if: needs.changes.outputs.scope == 'telemetry' || contains(needs.changes.outputs.native_checks, '"telemetry-windows"')
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -305,7 +316,8 @@ jobs:
           workload: telemetry-windows-tests
 
       - name: Run telemetry tests
-        run: go test -short ./internal/telemetry
+        run: bash scripts/ci_native_checks.sh telemetry-windows
+        shell: bash
 
   unit-tests:
     needs: [changes, unit-test-shards, telemetry-linux-tests, telemetry-windows-tests]
@@ -313,80 +325,48 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify selected tests
+        env:
+          NATIVE_CHECKS: ${{ needs.changes.outputs.native_checks }}
         run: |
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "change detection result: ${{ needs.changes.result }}"
             exit 1
           fi
-
-          case "${{ needs.changes.outputs.scope }}" in
-            full)
-              results="${{ needs.unit-test-shards.result }} ${{ needs.telemetry-windows-tests.result }}"
-              ;;
-            telemetry)
-              results="${{ needs.telemetry-linux-tests.result }} ${{ needs.telemetry-windows-tests.result }}"
-              ;;
-            *)
-              echo "No general Go tests required for ${{ needs.changes.outputs.scope }} changes"
-              exit 0
-              ;;
-          esac
-
-          if [ "$results" != "success success" ]; then
-            echo "selected test results: $results"
+          if [[ "$NATIVE_CHECKS" != "["*"]" ]]; then
+            echo "change detection returned no native check list: $NATIVE_CHECKS"
             exit 1
           fi
 
-  build-platforms:
+          windows="${{ needs.telemetry-windows-tests.result }}"
+          case "${{ needs.changes.outputs.scope }}" in
+            full)
+              results="${{ needs.unit-test-shards.result }}"
+              # Skipping is fine only for a check that was not selected.
+              if [ "$windows" = "skipped" ] && [[ "$NATIVE_CHECKS" != *'"telemetry-windows"'* ]]; then
+                windows="success"
+              fi
+              ;;
+            telemetry) results="${{ needs.telemetry-linux-tests.result }}" ;;
+            wall|docs|website)
+              echo "No general Go tests required for ${{ needs.changes.outputs.scope }} changes"
+              exit 0
+              ;;
+            *)
+              echo "unknown scope: ${{ needs.changes.outputs.scope }}"
+              exit 1
+              ;;
+          esac
+
+          if [ "$results $windows" != "success success" ]; then
+            echo "selected test results: $results $windows"
+            exit 1
+          fi
+
+  build-linux:
     needs: changes
     if: needs.changes.outputs.scope == 'full'
-    name: build (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            runner: macos-latest
-            command: |
-              export CGO_CFLAGS="-O2 -g -mmacosx-version-min=13.0"
-              export CGO_LDFLAGS="-O2 -g -mmacosx-version-min=13.0"
-              ASC_BYPASS_KEYCHAIN=1 go test -short ./internal/screenshots
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/artifacts -run '^TestVerifyMachOChecks(SystemBinary|LaunchConstrainedBinary)IntegrityAndTrust$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen -run 'NoInherit'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run 'ACL|OwnerOnlyAtCreation'
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -o build/asc_dev_macos_amd64 .
-              MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -o build/asc_dev_macos_arm64 .
-          - name: Linux
-            runner: ubuntu-latest
-            command: |
-              CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/asc_dev_linux_amd64 .
-              CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/asc_dev_linux_arm64 .
-          - name: Windows
-            runner: windows-latest
-            command: |
-              export CGO_ENABLED=0
-              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o build/asc_dev_windows_amd64.exe .
-              ASC_BYPASS_KEYCHAIN=1 GOMAXPROCS=1 go test -v -p=1 -parallel=1 -count=1 ./internal/workflow -run '^TestWorkflowEnv(Subprocess|CaseAmbiguity|OrderedInputs|LegacyResume)$'
-              ASC_BYPASS_KEYCHAIN=1 go test -count=1 ./internal/screenshots
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/secureopen
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 -v ./internal/cli/shared -run '^(TestSafeWriteFileNoSymlink|TestPublishStagedFileNoReplace|TestWriteNewFileNoSymlink|TestCleanupIncompleteFile|TestDefaultDepsAbsIsFilepathAbsOnWindows|TestDepsAbsResolvesAgainstInjectedDirectoryOnWindows)'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/certificates -run '^TestCreateCertificateExportStagingFileProtectsDACLAtCreation$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/rootfs
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/xcode -run '^TestSigningApplyUnsupportedOnWindowsLeavesProjectUntouched$'
-              ASC_BYPASS_KEYCHAIN=1 go test -short -count=1 ./internal/cli/xcode -run '^TestXcodeSigning(Plan|Apply)'
-              ASC_BYPASS_KEYCHAIN=1 ASC_WINDOWS_CREDENTIAL_SMOKE=1 ASC_WINDOWS_SMOKE_BINARY=../../../build/asc_dev_windows_amd64.exe go test -count=1 ./internal/cli/auth -run '^TestWindowsCredentialManagerNativeRoundTrip$'
-          - name: security-key macOS
-            runner: macos-latest
-            command: |
-              brew install libfido2 pkg-config
-              pkg-config --atleast-version=1.14.0 libfido2
-              # Go's cache key includes explicit cgo flags, so include Homebrew's current library path.
-              CGO_LDFLAGS="-O2 -g $(pkg-config --libs libfido2)"
-              export CGO_ENABLED=1 GOMAXPROCS=4 GOFLAGS=-p=4 CGO_LDFLAGS
-              go build -tags fido2 -o build/asc_dev_fido2_macos .
-              ASC_BYPASS_KEYCHAIN=1 go test -race -tags fido2 -p=4 -parallel=4 -count=1 ./internal/securitykey ./internal/web ./internal/cli/web -run 'SecurityKey|SecurityChallenge|TwoFactorDelivery|TwoFactorPreference|SignCancelledBeforeDeviceDiscovery'
+    name: build (Linux)
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -394,26 +374,70 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go-cache
         with:
-          workload: build-${{ matrix.name }}
+          workload: build-Linux
 
-      - name: Create build directory
-        run: mkdir -p build
-        shell: bash
-
-      - name: Build for ${{ matrix.name }}
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-          HOMEBREW_NO_ENV_HINTS: "1"
+      - name: Build for Linux
         run: |
-          output="$(mktemp)"
-          {
-          ${{ matrix.command }}
-          } 2>&1 | tee "$output"
-          if grep -F '[no tests to run]' "$output"; then
-            echo "a go test -run pattern above matches no test" >&2
-            exit 1
-          fi
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/asc_dev_linux_amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o build/asc_dev_linux_arm64 .
+
+  # These jobs need slow or scarce runners, so each runs only when
+  # scripts/ci_change_scope.py finds that the PR can affect it. Main and the
+  # release run all of them.
+  build-macos:
+    needs: changes
+    if: contains(needs.changes.outputs.native_checks, '"macos"')
+    name: build (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go-cache
+        with:
+          workload: build-macOS
+
+      - name: Build and test on macOS
+        run: bash scripts/ci_native_checks.sh macos
+
+  build-security-key:
+    needs: changes
+    if: contains(needs.changes.outputs.native_checks, '"security-key"')
+    name: build (security-key macOS)
+    runs-on: macos-latest
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go-cache
+        with:
+          workload: build-security-key macOS
+
+      - name: Build and test the security-key backend
+        run: bash scripts/ci_native_checks.sh security-key
+
+  build-windows:
+    needs: changes
+    if: contains(needs.changes.outputs.native_checks, '"windows"')
+    name: build (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go-cache
+        with:
+          workload: build-Windows
+
+      - name: Build and test on Windows
+        run: bash scripts/ci_native_checks.sh windows
         shell: bash
 
   ordinary-build:
@@ -442,25 +466,47 @@ jobs:
         run: go build .
 
   build:
-    needs: [changes, build-platforms, ordinary-build]
+    needs: [changes, build-linux, build-macos, build-security-key, build-windows, ordinary-build]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify selected builds
+        env:
+          NATIVE_CHECKS: ${{ needs.changes.outputs.native_checks }}
         run: |
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "change detection result: ${{ needs.changes.result }}"
             exit 1
           fi
+          if [[ "$NATIVE_CHECKS" != "["*"]" ]]; then
+            echo "change detection returned no native check list: $NATIVE_CHECKS"
+            exit 1
+          fi
 
           case "${{ needs.changes.outputs.scope }}" in
-            full) result="${{ needs.build-platforms.result }}" ;;
+            full) result="${{ needs.build-linux.result }}" ;;
             telemetry) result="${{ needs.ordinary-build.result }}" ;;
+            wall|docs|website)
+              echo "No ordinary CLI build required for ${{ needs.changes.outputs.scope }} changes"
+              result="success"
+              ;;
             *)
-              echo "No CLI build required for ${{ needs.changes.outputs.scope }} changes"
-              exit 0
+              echo "unknown scope: ${{ needs.changes.outputs.scope }}"
+              exit 1
               ;;
           esac
+
+          verify_native() {
+            # Skipping is fine only for a check that was not selected.
+            if [ "$2" = "success" ] || { [ "$2" = "skipped" ] && [[ "$NATIVE_CHECKS" != *"\"$1\""* ]]; }; then
+              return
+            fi
+            echo "$1 result: $2"
+            result="failure"
+          }
+          verify_native macos "${{ needs.build-macos.result }}"
+          verify_native security-key "${{ needs.build-security-key.result }}"
+          verify_native windows "${{ needs.build-windows.result }}"
 
           if [ "$result" != "success" ]; then
             echo "selected build result: $result"

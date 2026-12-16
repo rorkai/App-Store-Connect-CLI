@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for conservative CI change-scope classification."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 import ci_change_scope
 
@@ -111,6 +113,60 @@ class ChangeScopeTest(unittest.TestCase):
     def test_dedicated_workflow_impact_matches_owned_paths(self) -> None:
         self.assertTrue(ci_change_scope.affects_website(["website/src/content/docs/guides/testflight.mdx"]))
         self.assertFalse(ci_change_scope.affects_website(["docs/TESTING.md"]))
+
+    def test_native_checks_follow_the_code_they_cover(self) -> None:
+        every = ["macos", "security-key", "telemetry-windows", "windows"]
+        sources = {
+            "cmd/run.go": "package cmd",
+            "internal/cli/iap/iap.go": "package iap",
+            "internal/cli/paths/paths.go": "package paths\nvar windows = runtime.GOOS == \"windows\"",
+            "internal/keychain/keychain.go": "package keychain",
+            "internal/keychain/native.go": '//go:build darwin && cgo\n\npackage keychain\n\nimport "C"',
+            "internal/cli/shared/safe_write.go": "package shared",
+            "internal/cli/shared/other.go": "package shared",
+            "internal/key/key.go": "//go:build fido2\n\npackage key",
+            "internal/keychain/native_darwin.c": "int x;",
+            "internal/link/link.go": 'package link\n\nimport (\n\t"fmt"\n\n\t// #cgo darwin LDFLAGS: -lx\n\t"C"\n)',
+            "internal/lock/lock_arm64.go": "package lock",
+            "internal/lock/lock_windows.go": "package lock",
+            "internal/lock/lock_other.go": "//go:build !windows\n\npackage lock",
+            "internal/telemetry/client.go": "package telemetry",
+            "internal/web/auth.go": "package web",
+            "internal/workflow/state.go": "package workflow",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, source in sources.items():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(source)
+            for paths, expected in (
+                (["internal/cli/iap/iap.go"], []),
+                (["docs/TESTING.md"], []),
+                (["internal/web/auth.go"], ["security-key"]),
+                (["internal/workflow/state.go"], ["windows"]),
+                (["internal/telemetry/client.go"], ["telemetry-windows"]),
+                (["internal/screenshots/testdata/golden.json"], ["macos", "windows"]),
+                (["internal/cli/paths/paths.go"], ["macos", "windows"]),
+                (["cmd/run.go"], ["windows"]),
+                (["internal/cli/shared/other.go"], ["windows"]),
+                (["internal/cli/shared/safe_write.go"], ["macos", "windows"]),
+                (["internal/key/key.go"], ["security-key"]),
+                (["internal/lock/lock_arm64.go"], ["macos", "windows"]),
+                (["internal/lock/lock_windows.go"], ["macos", "windows"]),
+                # Go compiles C and assembly that no Go file names.
+                (["internal/keychain/native_darwin.c"], every),
+                (["internal/lock/lock_other.go"], ["macos", "windows"]),
+                # Only a macOS build compiles the cgo file beside this one.
+                (["internal/keychain/keychain.go"], ["macos"]),
+                (["internal/link/link.go"], ["macos"]),
+                (["internal/cli/iap/iap.go", "internal/web/auth.go"], ["security-key"]),
+                (["internal/cli/iap/deleted.go"], every),
+                (["go.mod"], every),
+                (["scripts/ci_native_checks.sh"], every),
+                ([], every),
+            ):
+                with self.subTest(paths=paths):
+                    self.assertEqual(ci_change_scope.native_checks(paths, root), expected)
 
 
 if __name__ == "__main__":

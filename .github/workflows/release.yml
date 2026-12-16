@@ -444,6 +444,49 @@ jobs:
             exit 1
           fi
 
+  native-checks:
+    name: Release native checks (${{ matrix.check }})
+    needs:
+      - prepare
+      - resolve
+    if: needs.prepare.outputs.published != 'true' && needs.resolve.outputs.reused != 'true'
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: windows
+            runner: windows-latest
+          - check: telemetry-windows
+            runner: windows-latest
+          - check: security-key
+            runner: macos-latest
+    steps:
+      - name: Checkout exact release source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # PRs run these only when they touch the platform code, so every release
+      # repeats them. The macOS tests already run in quality-tests.
+      - name: Run native checks
+        env:
+          CHECK: ${{ matrix.check }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        run: bash scripts/ci_native_checks.sh "$CHECK"
+        shell: bash
+
   macos:
     name: Build, sign, and notarize macOS
     needs:
@@ -688,10 +731,11 @@ jobs:
       - resolve
       - quality
       - quality-tests
+      - native-checks
       - macos
       - portable
     if: >-
-      always() && needs.prepare.result == 'success' && needs.resolve.result == 'success' && (needs.resolve.outputs.reused == 'true' || (needs.quality.result == 'success' && needs.quality-tests.result == 'success' && needs.macos.result == 'success' && needs.portable.result == 'success'))
+      always() && needs.prepare.result == 'success' && needs.resolve.result == 'success' && (needs.resolve.outputs.reused == 'true' || (needs.quality.result == 'success' && needs.quality-tests.result == 'success' && needs.native-checks.result == 'success' && needs.macos.result == 'success' && needs.portable.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       actions: read
