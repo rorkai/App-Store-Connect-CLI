@@ -450,11 +450,13 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 	tests := []struct {
 		name            string
 		readOnlyDir     bool
+		vanishFirst     bool
 		wantErr         string
 		wantProfileGone bool
 	}{
 		{name: "deletes expired profile", wantProfileGone: true},
 		{name: "fails when the profile cannot be deleted", readOnlyDir: true, wantErr: "1 expired profile could not be deleted"},
+		{name: "counts a profile removed after the scan as deleted", vanishFirst: true, wantProfileGone: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -487,6 +489,17 @@ func TestProfilesLocalCleanRemovesExpiredMacOSProfile(t *testing.T) {
 					t.Fatalf("make install dir read-only: %v", err)
 				}
 				t.Cleanup(func() { _ = os.Chmod(installDir, 0o755) })
+			}
+
+			if tt.vanishFirst {
+				original := deleteLocalProfileFile
+				deleteLocalProfileFile = func(path string) error {
+					if err := os.Remove(path); err != nil {
+						t.Fatalf("remove profile before delete: %v", err)
+					}
+					return original(path)
+				}
+				t.Cleanup(func() { deleteLocalProfileFile = original })
 			}
 
 			cmd := newProfilesLocalCleanCommand(newTestDeps())

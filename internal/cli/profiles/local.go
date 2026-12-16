@@ -495,7 +495,7 @@ Examples:
 
 			failed := 0
 			for _, item := range toDelete {
-				if err := deleteLocalProfileFile(item.Path); err != nil {
+				if err := deleteLocalProfileFile(item.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					failed++
 					result.Skipped++
 					result.SkippedItems = append(result.SkippedItems, localCleanItem{UUID: item.UUID, Name: item.Name, Path: item.Path, Reason: err.Error()})
@@ -707,7 +707,7 @@ func isExpired(expiresAt time.Time, now time.Time) bool {
 	return !now.Before(expiresAt)
 }
 
-func deleteLocalProfileFile(path string) error {
+var deleteLocalProfileFile = func(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
