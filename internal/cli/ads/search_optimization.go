@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/appleads"
 	"github.com/rudrankriyam/App-Store-Connect-CLI/internal/cli/shared"
@@ -193,6 +194,31 @@ func CollectSearchPopularity(ctx context.Context, d *shared.Deps, adsProfile, ad
 	return fetchOptimizationPopularity(ctx, client, request)
 }
 
+const searchOptimizationConcurrency = 4
+
+func runBoundedOptimizationTasks(tasks []func()) {
+	if len(tasks) == 0 {
+		return
+	}
+	workers := min(searchOptimizationConcurrency, len(tasks))
+	queue := make(chan func())
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for task := range queue {
+				task()
+			}
+		}()
+	}
+	for _, task := range tasks {
+		queue <- task
+	}
+	close(queue)
+	wg.Wait()
+}
+
 func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, request SearchOptimizationRequest) (SearchOptimizationData, error) {
 	data := SearchOptimizationData{}
 	successfulIntelligenceSources := 0
@@ -222,34 +248,69 @@ func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, r
 		return data, fmt.Errorf("app ID must be a positive integer Adam ID")
 	}
 
-	data.Campaigns, err = fetchOptimizationCampaigns(ctx, client, request)
-	campaignErr := err
+	var (
+		campaigns              []SearchCampaign
+		campaignErr            error
+		keywordSuggestions     []SearchSuggestion
+		keywordErr             error
+		phraseSuggestions      []SearchSuggestion
+		phraseErr              error
+		targetCPASuggestion    json.RawMessage
+		targetCPASuggestionErr error
+		popularities           []SearchPopularity
+		popularityErr          error
+		impressionShares       []SearchImpressionShare
+		impressionShareErr     error
+		eligibilities          []SearchEligibility
+		eligibilityErr         error
+		dailyBudgetItems       []json.RawMessage
+		dailyErr               error
+		targetCPAItems         []json.RawMessage
+		targetErr              error
+	)
+
+	runBoundedOptimizationTasks([]func(){
+		func() { campaigns, campaignErr = fetchOptimizationCampaigns(ctx, client, request) },
+		func() { keywordSuggestions, keywordErr = fetchOptimizationSuggestions(ctx, client, request, false) },
+		func() { phraseSuggestions, phraseErr = fetchOptimizationSuggestions(ctx, client, request, true) },
+		func() {
+			targetCPASuggestion, targetCPASuggestionErr = fetchOptimizationTargetCPASuggestion(ctx, client, request)
+		},
+		func() { popularities, popularityErr = fetchOptimizationPopularity(ctx, client, request) },
+		func() { impressionShares, impressionShareErr = fetchOptimizationImpressionShare(ctx, client, request) },
+		func() {
+			eligibilities, eligibilityErr = fetchOptimizationEligibility(ctx, client, request, appIDNumber)
+		},
+		func() {
+			dailyBudgetItems, dailyErr = fetchOptimizationRecommendations(ctx, client, request, "daily-budgets")
+		},
+		func() {
+			targetCPAItems, targetErr = fetchOptimizationRecommendations(ctx, client, request, "target-cpas")
+		},
+	})
+
+	data.Campaigns = campaigns
 	record("campaigns", len(data.Campaigns), campaignErr, false)
 
-	keywordSuggestions, keywordErr := fetchOptimizationSuggestions(ctx, client, request, false)
 	data.Suggestions = append(data.Suggestions, keywordSuggestions...)
 	record("keyword_suggestions", len(keywordSuggestions), keywordErr, true)
-	phraseSuggestions, phraseErr := fetchOptimizationSuggestions(ctx, client, request, true)
 	data.Suggestions = append(data.Suggestions, phraseSuggestions...)
 	record("phrase_suggestions", len(phraseSuggestions), phraseErr, true)
 
-	var targetCPASuggestionErr error
-	data.TargetCPASuggestion, targetCPASuggestionErr = fetchOptimizationTargetCPASuggestion(ctx, client, request)
+	data.TargetCPASuggestion = targetCPASuggestion
 	record("target_cpa_suggestion", optimizationRawObjectCount(data.TargetCPASuggestion), targetCPASuggestionErr, true)
 
-	data.Popularities, err = fetchOptimizationPopularity(ctx, client, request)
-	record("search_term_popularity", len(data.Popularities), err, true)
-	data.ImpressionShares, err = fetchOptimizationImpressionShare(ctx, client, request)
-	record("impression_share", len(data.ImpressionShares), err, true)
-	data.Eligibilities, err = fetchOptimizationEligibility(ctx, client, request, appIDNumber)
-	record("eligibility", len(data.Eligibilities), err, true)
+	data.Popularities = popularities
+	record("search_term_popularity", len(data.Popularities), popularityErr, true)
+	data.ImpressionShares = impressionShares
+	record("impression_share", len(data.ImpressionShares), impressionShareErr, true)
+	data.Eligibilities = eligibilities
+	record("eligibility", len(data.Eligibilities), eligibilityErr, true)
 
-	var dailyErr error
-	data.DailyBudgetRecommendationItems, dailyErr = fetchOptimizationRecommendations(ctx, client, request, "daily-budgets")
+	data.DailyBudgetRecommendationItems = dailyBudgetItems
 	data.DailyBudgetRecommendations = len(data.DailyBudgetRecommendationItems)
 	record("daily_budget_recommendations", data.DailyBudgetRecommendations, dailyErr, true)
-	var targetErr error
-	data.TargetCPARecommendationItems, targetErr = fetchOptimizationRecommendations(ctx, client, request, "target-cpas")
+	data.TargetCPARecommendationItems = targetCPAItems
 	data.TargetCPARecommendations = len(data.TargetCPARecommendationItems)
 	record("target_cpa_recommendations", data.TargetCPARecommendations, targetErr, true)
 
@@ -260,23 +321,46 @@ func fetchSearchOptimizationData(ctx context.Context, client *appleads.Client, r
 		negativeErrors = append(negativeErrors, dependencyError)
 		searchTermErrors = append(searchTermErrors, dependencyError)
 	}
-	for _, campaign := range data.Campaigns {
-		keywords, keywordErr := fetchOptimizationKeywords(ctx, client, campaign.ID)
-		data.Keywords = append(data.Keywords, keywords...)
-		if keywordErr != nil {
-			keywordErrors = append(keywordErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, keywordErr))
+
+	campaignCount := len(data.Campaigns)
+	campaignKeywords := make([][]SearchTargetingKeyword, campaignCount)
+	campaignKeywordErrs := make([]error, campaignCount)
+	campaignNegatives := make([][]SearchNegativeKeyword, campaignCount)
+	campaignNegativeErrs := make([]error, campaignCount)
+	campaignSearchTerms := make([][]SearchTermPerformance, campaignCount)
+	campaignSearchTermErrs := make([]error, campaignCount)
+
+	campaignTasks := make([]func(), 0, campaignCount*3)
+	for i, campaign := range data.Campaigns {
+		campaignID := campaign.ID
+		campaignTasks = append(campaignTasks,
+			func() {
+				campaignKeywords[i], campaignKeywordErrs[i] = fetchOptimizationKeywords(ctx, client, campaignID)
+			},
+			func() {
+				campaignNegatives[i], campaignNegativeErrs[i] = fetchOptimizationNegatives(ctx, client, campaignID)
+			},
+			func() {
+				campaignSearchTerms[i], campaignSearchTermErrs[i] = fetchOptimizationSearchTerms(ctx, client, request, campaignID)
+			},
+		)
+	}
+	runBoundedOptimizationTasks(campaignTasks)
+
+	for i, campaign := range data.Campaigns {
+		data.Keywords = append(data.Keywords, campaignKeywords[i]...)
+		if campaignKeywordErrs[i] != nil {
+			keywordErrors = append(keywordErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, campaignKeywordErrs[i]))
 		}
 
-		negatives, negativeErr := fetchOptimizationNegatives(ctx, client, campaign.ID)
-		data.NegativeKeywords = append(data.NegativeKeywords, negatives...)
-		if negativeErr != nil {
-			negativeErrors = append(negativeErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, negativeErr))
+		data.NegativeKeywords = append(data.NegativeKeywords, campaignNegatives[i]...)
+		if campaignNegativeErrs[i] != nil {
+			negativeErrors = append(negativeErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, campaignNegativeErrs[i]))
 		}
 
-		terms, searchTermErr := fetchOptimizationSearchTerms(ctx, client, request, campaign.ID)
-		data.SearchTerms = append(data.SearchTerms, terms...)
-		if searchTermErr != nil {
-			searchTermErrors = append(searchTermErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, searchTermErr))
+		data.SearchTerms = append(data.SearchTerms, campaignSearchTerms[i]...)
+		if campaignSearchTermErrs[i] != nil {
+			searchTermErrors = append(searchTermErrors, fmt.Sprintf("campaign %d: %v", campaign.ID, campaignSearchTermErrs[i]))
 		}
 	}
 	record("targeting_keywords", len(data.Keywords), joinedOptimizationError(keywordErrors), false)
