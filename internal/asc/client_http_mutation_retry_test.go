@@ -449,3 +449,42 @@ func TestClientDo_RateLimitRetriesDisabledByMaxRetriesZero(t *testing.T) {
 		t.Fatalf("expected exactly 1 attempt with retries disabled, got %d", got)
 	}
 }
+
+// A read that gets no answer within half its deadline is sent again, so one
+// stalled request cannot spend the whole budget; a write is never resent.
+func TestClientDo_ResendsStalledReadBeforeDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		method     string
+		maxRetries string
+		wantSends  int32
+		wantErr    bool
+	}{
+		{name: "read", method: http.MethodGet, maxRetries: "3", wantSends: 2},
+		{name: "write", method: http.MethodPost, maxRetries: "3", wantSends: 1, wantErr: true},
+		{name: "read without retries", method: http.MethodGet, maxRetries: "0", wantSends: 1, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setFastRetryEnv(t, tc.maxRetries)
+			synctest.Test(t, func(t *testing.T) {
+				var sends atomic.Int32
+				client := newMutationRetryTestClient(t, &http.Client{Transport: streamingTransport(func(w http.ResponseWriter, req *http.Request) {
+					if sends.Add(1) == 1 && stallUntil(req, time.Hour) {
+						return
+					}
+					_, _ = w.Write([]byte(`{"data":[]}`))
+				})})
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				defer cancel()
+
+				body, err := client.do(ctx, tc.method, "/v1/betaGroups", strings.NewReader(`{}`))
+				if tc.wantErr != (err != nil) || sends.Load() != tc.wantSends {
+					t.Fatalf("do() body=%q err=%v sends=%d, want error=%v sends=%d", body, err, sends.Load(), tc.wantErr, tc.wantSends)
+				}
+				if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("do() err = %v, want context deadline exceeded", err)
+				}
+			})
+		})
+	}
+}

@@ -210,7 +210,10 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 	if shouldRetryMethod(method) {
 		retryOpts := ResolveRetryOptions()
 		return WithRetry(ctx, func() ([]byte, error) {
-			return request(ctx)
+			if retryOpts.MaxRetries == 0 {
+				return request(ctx)
+			}
+			return hedgedRead(ctx, request)
 		}, retryOpts)
 	}
 	if shouldLimitMutatingMethod(method) {
@@ -221,6 +224,41 @@ func (c *Client) doWithHTTPClient(ctx context.Context, method, path string, body
 	}
 
 	return request(ctx)
+}
+
+// hedgedRead sends a read again when the first send has no answer by half of
+// the remaining deadline, and returns the first success. A stalled read would
+// otherwise spend the whole budget and leave no time to retry it.
+func hedgedRead(ctx context.Context, request func(context.Context) ([]byte, error)) ([]byte, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return request(ctx)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		data []byte
+		err  error
+	}
+	results := make(chan result, 2)
+	send := func() {
+		data, err := request(ctx)
+		results <- result{data, err}
+	}
+	go send()
+	timer := time.NewTimer(time.Until(deadline) / 2)
+	defer timer.Stop()
+	select {
+	case r := <-results:
+		return r.data, r.err
+	case <-timer.C:
+	}
+	go send()
+	r := <-results
+	if r.err != nil {
+		r = <-results
+	}
+	return r.data, r.err
 }
 
 type guardedMutationAttemptKey struct{}
