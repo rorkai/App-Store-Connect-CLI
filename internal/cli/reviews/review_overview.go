@@ -371,6 +371,10 @@ func completeReviewSnapshot(ctx context.Context, client *asc.Client, appID strin
 	return snapshot, nil
 }
 
+func reviewVersionRetryCommand(version, platform string) string {
+	return fmt.Sprintf("--version %s --platform %s", version, platform)
+}
+
 func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, version, versionID, platform string) (*reviewVersionContext, error) {
 	if strings.TrimSpace(versionID) != "" {
 		versionData, err := shared.ResolveOwnedAppStoreVersionByID(ctx, client, appID, versionID, platform)
@@ -395,7 +399,9 @@ func resolveReviewVersion(ctx context.Context, client *asc.Client, appID, versio
 	}
 	if len(versions) == 0 {
 		if strings.TrimSpace(version) != "" {
-			return nil, fmt.Errorf("no app store version found for version %q", strings.TrimSpace(version))
+			notFound := shared.NewErrorWithCause(fmt.Errorf("app store version not found for version %q", strings.TrimSpace(version)), asc.ErrNotFound)
+			notFound = shared.WithAppStoreVersionNotFoundReadDiagnostics(ctx, client, appID, version, platform, reviewVersionRetryCommand, notFound)
+			return nil, shared.WithDiagnostic(notFound, shared.DiagnosticResourceNotFound, "--version")
 		}
 		return nil, nil
 	}

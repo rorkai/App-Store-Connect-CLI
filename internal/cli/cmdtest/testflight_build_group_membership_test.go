@@ -214,6 +214,14 @@ func TestBuildsGroupsListPreservesLookupAPIErrors(t *testing.T) {
 }
 
 func TestTestFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testing.T) {
+	for _, extra := range [][]string{nil, {"--paginate"}} {
+		t.Run(strings.Join(append([]string{"build-id"}, extra...), "_"), func(t *testing.T) {
+			testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t, extra)
+		})
+	}
+}
+
+func testFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *testing.T, extra []string) {
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "nonexistent.json"))
 	t.Setenv("ASC_APP_ID", "ambient-app-must-not-be-an-assertion")
 
@@ -252,7 +260,7 @@ func TestTestFlightGroupsListBuildMembershipUsesOfficialFilterAndPaginates(t *te
 	reg.Register(asctest.GET("/v1/betaGroups/group-both/relationships/builds", "limit=200"),
 		asctest.JSON(http.StatusOK, `{"data":[{"type":"builds","id":"build-1"}]}`))
 
-	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), "testflight", "groups", "list", "--build-id", "build-1")
+	stdout, stderr, runErr := runRootWithDeps(t, stubClient(t, reg), append([]string{"testflight", "groups", "list", "--build-id", "build-1"}, extra...)...)
 
 	if runErr != nil {
 		t.Fatalf("run error: %v", runErr)
@@ -452,8 +460,6 @@ func TestTestFlightGroupsListBuildMembershipRejectsPageControlsAndGlobal(t *test
 		{"--global=false"},
 		{"--limit", "20"},
 		{"--limit", "0"},
-		{"--paginate"},
-		{"--paginate=false"},
 		{"--next", "https://api.appstoreconnect.apple.com/v1/betaGroups?cursor=next"},
 		{"--next", ""},
 	}

@@ -137,7 +137,7 @@ func MigrateKeychainToConfig(opts MigrateKeychainToConfigOptions) (MigrateKeycha
 
 func resolveMigrationConfigPath(raw string) (string, error) {
 	if raw == "" {
-		return config.Path()
+		return config.DefaultWritePath()
 	}
 	abs, err := filepath.Abs(raw)
 	if err != nil {

@@ -203,7 +203,7 @@ func newIAPOfferCodesOneTimeCodesCommand(d *shared.Deps) *ffcli.Command {
 Examples:
   asc iap offer-codes one-time-codes list --offer-code-id "OFFER_CODE_ID"
   asc iap offer-codes one-time-codes view --one-time-code-id "ONE_TIME_USE_CODE_ID"
-  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 100 --expiration-date "2026-12-31"
+  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD"
   asc iap offer-codes one-time-codes update --one-time-code-id "ONE_TIME_USE_CODE_ID" --active false --confirm
   asc iap offer-codes one-time-codes values --one-time-code-id "ONE_TIME_USE_CODE_ID"`,
 	},
@@ -270,8 +270,8 @@ func newIAPOfferCodesOneTimeCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("offer-codes one-time-codes create", flag.ExitOnError)
 
 	offerCodeID := shared.BindResourceIDFlag(fs, "offer-code-id", "inAppPurchaseOfferCodes", "Offer code ID (required)")
-	quantity := fs.Int("quantity", 0, "Number of codes to generate (required, positive integer)")
-	expirationDate := fs.String("expiration-date", "", "Expiration date (YYYY-MM-DD) (required)")
+	quantity := fs.Int("quantity", 0, "Number of codes to generate (required): 500-25000, or 10-10000 for SANDBOX")
+	expirationDate := fs.String("expiration-date", "", "Expiration date (YYYY-MM-DD, after today) (required)")
 	environment := fs.String("environment", "", "Offer code environment: PRODUCTION or SANDBOX")
 	output := d.BindOutputFlags(fs)
 
@@ -282,9 +282,8 @@ func newIAPOfferCodesOneTimeCodesCreateCommand(d *shared.Deps) *ffcli.Command {
 		LongHelp: `Generate one-time use codes for an in-app purchase offer code.
 
 Examples:
-  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 100 --expiration-date "2026-12-31"
-  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "2026-09-30"
-  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 100 --expiration-date "2026-12-31" --environment SANDBOX`,
+  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 500 --expiration-date "YYYY-MM-DD"
+  asc iap offer-codes one-time-codes create --offer-code-id "OFFER_CODE_ID" --quantity 100 --expiration-date "YYYY-MM-DD" --environment SANDBOX`,
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
@@ -307,6 +306,9 @@ Examples:
 			if err != nil {
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
+			}
+			if err := offercodes.ValidateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpiration); err != nil {
+				return err
 			}
 
 			client, err := d.Client()

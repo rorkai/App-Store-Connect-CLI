@@ -36,6 +36,21 @@ Examples:
 	)
 }
 
+// experimentsAppRequiresV2 rejects --app without --v2, where v1 experiments
+// are selected by --version-id and --app would be ignored.
+func experimentsAppRequiresV2(d *shared.Deps, fs *flag.FlagSet, command string) error {
+	if !shared.FlagProvided(fs, "app") {
+		return nil
+	}
+	fmt.Fprintf(d.IO.ErrOut, "Error: --app requires --v2. Run asc product-pages experiments %s --v2 --app APP_ID, or omit --app and pass --version-id VERSION_ID for v1 experiments.\n", command)
+	return shared.MissingRequiredUsageError("--v2")
+}
+
+func experimentsVersionIDRequired(d *shared.Deps) error {
+	fmt.Fprintln(d.IO.ErrOut, "Error: --version-id is required for v1 experiments; for v2 experiments pass --v2 --app APP_ID")
+	return shared.MissingRequiredUsageError("--version-id")
+}
+
 // newExperimentsListCommand returns the experiments list subcommand.
 func newExperimentsListCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("experiments list", flag.ExitOnError)
@@ -63,6 +78,9 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if *v2 && shared.FlagProvided(fs, "version-id") {
+				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are listed by app: asc product-pages experiments list --v2 --app APP_ID")
+			}
 			if err := d.ValidatePaginationFlags(ctx, fs, "product-pages experiments list", productPagesMaxLimit, "state"); err != nil {
 				return err
 			}
@@ -72,8 +90,10 @@ Examples:
 					fmt.Fprintln(d.IO.ErrOut, "Error: --app is required (or set ASC_APP_ID)")
 					return shared.MissingRequiredUsageError("--app")
 				}
+			} else if err := experimentsAppRequiresV2(d, fs, "list"); err != nil {
+				return err
 			} else if strings.TrimSpace(*versionID) == "" && strings.TrimSpace(*next) == "" {
-				return d.RequiredFlag("--version-id")
+				return experimentsVersionIDRequired(d)
 			}
 
 			stateValues, err := normalizeExperimentStates(shared.SplitCSVUpper(*state))
@@ -224,6 +244,12 @@ Examples:
 		FlagSet:   fs,
 		UsageFunc: d.DefaultUsageFunc,
 		Exec: func(ctx context.Context, args []string) error {
+			if *v2 && shared.FlagProvided(fs, "version-id") {
+				return d.UsageError("--version-id cannot be used with --v2; v2 experiments are created by app: asc product-pages experiments create --v2 --app APP_ID --platform IOS")
+			}
+			if !*v2 && shared.FlagProvided(fs, "platform") {
+				return d.UsageError("--platform requires --v2; run asc product-pages experiments create --v2 --app APP_ID --platform IOS, or omit --platform for v1 experiments")
+			}
 			nameValue := strings.TrimSpace(*name)
 			if nameValue == "" {
 				return d.RequiredFlag("--name")
@@ -264,9 +290,12 @@ Examples:
 				return d.PrintOutput(resp, *output.Output, *output.Pretty)
 			}
 
+			if err := experimentsAppRequiresV2(d, fs, "create"); err != nil {
+				return err
+			}
 			trimmedVersionID := strings.TrimSpace(*versionID)
 			if trimmedVersionID == "" {
-				return d.RequiredFlag("--version-id")
+				return experimentsVersionIDRequired(d)
 			}
 
 			client, err := d.Client()

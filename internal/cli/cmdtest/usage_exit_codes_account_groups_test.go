@@ -684,6 +684,12 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			wantErr: "testflight crashes list: --sort must be one of: createdDate, -createdDate",
 		},
 		{
+			name:    "testflight crashes list two app platforms",
+			args:    []string{"testflight", "crashes", "list", "--app", "123456789", "--app-platform", "IOS,MAC_OS"},
+			deps:    true,
+			wantErr: "testflight crashes list: --app-platform accepts one platform; run a separate request for each platform",
+		},
+		{
 			name:    "testflight feedback list limit",
 			args:    []string{"testflight", "feedback", "list", "--limit", "201"},
 			deps:    true,
@@ -700,6 +706,12 @@ func TestAccountAndDistributionInputValidationReturnsUsageExitCode(t *testing.T)
 			args:    []string{"testflight", "feedback", "list", "--app", "123456789", "--sort", "bogus"},
 			deps:    true,
 			wantErr: "testflight feedback list: --sort must be one of: createdDate, -createdDate",
+		},
+		{
+			name:    "testflight feedback list unknown device platform",
+			args:    []string{"testflight", "feedback", "list", "--app", "123456789", "--device-platform", "IPHONE"},
+			deps:    true,
+			wantErr: "testflight feedback list: --device-platform must be one of: IOS, MAC_OS, TV_OS, VISION_OS",
 		},
 		{
 			name:    "users invites list limit",

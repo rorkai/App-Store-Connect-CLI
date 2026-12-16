@@ -24,7 +24,7 @@ func TestNominationsValidationErrors(t *testing.T) {
 		if err := cmd.Exec(context.Background(), nil); !errors.Is(err, flag.ErrHelp) {
 			t.Fatalf("expected ErrHelp, got %v", err)
 		}
-		assertUsageOutput(t, stdout, stderr, "Error: --status is required\n")
+		assertUsageOutput(t, stdout, stderr, "Error: --status is required; pass one or more of DRAFT, SUBMITTED, ARCHIVED, comma-separated (for example --status DRAFT,SUBMITTED)\n")
 	})
 
 	t.Run("get missing id", func(t *testing.T) {

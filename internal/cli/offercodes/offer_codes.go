@@ -73,7 +73,7 @@ Examples:
 				fmt.Fprintln(d.IO.ErrOut, "Error:", err)
 				return flag.ErrHelp
 			}
-			if err := validateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpirationDate); err != nil {
+			if err := ValidateOneTimeUseCodeBatch(d, *quantity, normalizedEnvironment, normalizedExpirationDate); err != nil {
 				return err
 			}
 			if *redeemURL && strings.TrimSpace(*outputPath) == "" {
@@ -232,11 +232,11 @@ func validatePositiveQuantity(d *shared.Deps, fs *flag.FlagSet, quantity int) er
 	return d.RequiredFlag("--quantity")
 }
 
-// validateOneTimeUseCodeBatch checks the batch sizes and future expiration
+// ValidateOneTimeUseCodeBatch checks the batch sizes and future expiration
 // date that Apple requires (see docs/API_NOTES.md). An omitted environment
 // is a production batch. The expiration date is a bare calendar date, so
 // "today" is the US Pacific day App Store Connect uses for dates.
-func validateOneTimeUseCodeBatch(d *shared.Deps, quantity int, environment, expirationDate string) error {
+func ValidateOneTimeUseCodeBatch(d *shared.Deps, quantity int, environment, expirationDate string) error {
 	minimum, maximum, label := 500, 25000, "PRODUCTION"
 	if environment == "SANDBOX" {
 		minimum, maximum, label = 10, 10000, "SANDBOX"

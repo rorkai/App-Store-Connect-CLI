@@ -155,9 +155,9 @@ func TestReviewItemIncludeJSONRecovery(t *testing.T) {
 func TestBuildGroupConflictJSONRecovery(t *testing.T) {
 	resetReportFlags(t)
 	t.Setenv("ASC_CONFIG_PATH", filepath.Join(t.TempDir(), "config.json"))
-	args := []string{"testflight", "groups", "list", "--build-id", "build-sample", "--paginate"}
+	args := []string{"testflight", "groups", "list", "--build-id", "build-sample", "--limit", "10"}
 	checkRunJSONRuntimeHint(t, shared.DefaultDeps(), args, ExitUsage, "conflicting_input", 0,
-		[]string{"--paginate", "--build-id", "all required pages"}, []string{"build-sample", "--global", "--limit", "--next"})
+		[]string{"--limit", "--build-id", "all required pages"}, []string{"build-sample", "--global", "--next"})
 }
 
 func TestReviewDetailSelectorJSONRecovery(t *testing.T) {

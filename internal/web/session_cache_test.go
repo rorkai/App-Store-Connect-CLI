@@ -3675,6 +3675,28 @@ func TestDeleteSessionIfMatchesReadFailureDoesNotDeleteOtherBackend(t *testing.T
 	}
 }
 
+func TestNamedSessionLookupsReportUnreadableKeychain(t *testing.T) {
+	t.Setenv(webSessionCacheEnabledEnv, "1")
+	t.Setenv(webSessionBackendEnv, "")
+	t.Setenv(webSessionCacheDirEnv, filepath.Join(t.TempDir(), "web-cache"))
+	t.Setenv("ASC_BYPASS_KEYCHAIN", "")
+	readErr := errors.New("keychain unlock refused")
+	prev := sessionKeyringOpen
+	sessionKeyringOpen = func() (keyring.Keyring, error) { return nil, readErr }
+	t.Cleanup(func() { sessionKeyringOpen = prev })
+
+	if _, ok, err := TryResumeSession(context.Background(), webTestSessionEmail); ok || !errors.Is(err, readErr) {
+		t.Fatalf("TryResumeSession ok=%v error=%v, want the keychain read error", ok, err)
+	}
+	if _, ok, err := ExportSessionBundle(webTestSessionEmail); ok || !errors.Is(err, readErr) {
+		t.Fatalf("ExportSessionBundle ok=%v error=%v, want the keychain read error", ok, err)
+	}
+	loaded := &AuthSession{UserEmail: webTestSessionEmail, cachedUpdatedAt: time.Now().UTC(), cachedGeneration: "generation"}
+	if deleted, err := DeleteSessionIfMatches(webTestSessionEmail, loaded); deleted || !errors.Is(err, readErr) {
+		t.Fatalf("DeleteSessionIfMatches deleted=%v error=%v, want the keychain read error and no delete", deleted, err)
+	}
+}
+
 func TestSourceSpecificSessionReadsHonorDisabledCache(t *testing.T) {
 	kr := withArraySessionKeyring(t)
 	t.Setenv(webSessionCacheEnabledEnv, "1")

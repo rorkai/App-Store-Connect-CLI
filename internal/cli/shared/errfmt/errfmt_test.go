@@ -445,6 +445,12 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			wantSubstr:  []string{"Hint:", "asc certificates list --certificate-type TYPE", "asc certificates revoke --id CERT_ID --confirm"},
 		},
 		{
+			name:        "bundle ids create identifier unavailable",
+			commandPath: "asc bundle-ids create",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID","title":"An attribute value is invalid.","detail":"Apple conflict detail."}]}`,
+			wantSubstr:  []string{"Hint:", "asc bundle-ids list --identifier IDENTIFIER", "--name"},
+		},
+		{
 			name:        "analytics request state conflict",
 			commandPath: "asc analytics request",
 			body:        `{"errors":[{"status":"409","code":"STATE_ERROR","title":"Conflict","detail":"Apple conflict detail."}]}`,
@@ -456,6 +462,18 @@ func TestConflictNextSteps_AnalyticsUsersTestersAndSubscriptionImages(t *testing
 			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate invitation","detail":"Apple conflict detail."}]}`,
 			wantSubstr:  []string{"Hint:", "asc users list --email EMAIL", "asc users invites list"},
 			notWant:     []string{"asc users invites list --email"},
+		},
+		{
+			name:        "asset library image reference name taken",
+			commandPath: "asc asset-library images upload",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/referenceName"}}]}`,
+			wantSubstr:  []string{"Hint:", "asc asset-library images list --library-id LIBRARY_ID --reference-name NAME", "--reference-name"},
+		},
+		{
+			name:        "asset library video reference name taken",
+			commandPath: "asc asset-library videos upload",
+			body:        `{"errors":[{"status":"409","code":"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE","title":"Duplicate","detail":"Apple conflict detail.","source":{"pointer":"/data/attributes/referenceName"}}]}`,
+			wantSubstr:  []string{"Hint:", "asc asset-library videos list --library-id LIBRARY_ID --reference-name NAME"},
 		},
 		{
 			name:        "subscriptions versions images upload unmodifiable",

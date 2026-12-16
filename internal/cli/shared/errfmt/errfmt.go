@@ -361,6 +361,7 @@ var conflictNextSteps = map[string]string{
 	"asc testflight testers add":    "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc testflight testers invite": "Check the tester's current state with `asc testflight testers list --app APP_ID --email EMAIL`.",
 	"asc analytics request":         "Check existing analytics report requests with `asc analytics requests list --app APP_ID`, or retry with `--reuse-existing` to reuse a matching active request.",
+	"asc bundle-ids create":         "If your team already registered this identifier, find it with `asc bundle-ids list --identifier IDENTIFIER` and use that bundle ID instead of creating another; an identifier another team registered cannot be reused, so choose a different --identifier. Apple also rejects a --name with non-ASCII letters or special characters such as @ & * ' \"; use letters, digits and spaces.",
 	"asc users invite":              "Check whether this email already belongs to a team member with `asc users list --email EMAIL` or has a pending invitation with `asc users invites list`.",
 
 	"asc video-previews set-poster-frame":           "Apple accepts a poster frame only after the preview's video finishes processing. Check its `videoDeliveryState` with `asc video-previews list --version-localization VERSION_LOCALIZATION_ID` and retry once it is COMPLETE.",
@@ -415,6 +416,12 @@ var conflictCodeNextSteps = map[string]map[string]string{
 	},
 	"asc product-pages custom-pages localizations search-keywords add": {
 		"STATE_ERROR.NO_RELEASED_LOCALIZATION": "Apple accepts search keywords on a custom product page only after the app has a version released on the App Store. Check the app's versions and their states with `asc versions list --app APP_ID`, and retry after the first release.",
+	},
+	"asc asset-library images upload": {
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another image in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library images list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
+	},
+	"asc asset-library videos upload": {
+		"ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE": "Another video in this Asset Library already uses this reference name, which Apple derives from the file name when --reference-name is omitted. Find it with `asc asset-library videos list --library-id LIBRARY_ID --reference-name NAME` and reuse it, or retry with a different --reference-name.",
 	},
 	"asc iap versions create": {
 		"STATE_ERROR.ALREADY_EXISTS": "An in-app purchase has one version in progress at a time. Inspect the version Apple names with `asc iap versions view --version-id VERSION_ID` and change that version instead of creating another.",
