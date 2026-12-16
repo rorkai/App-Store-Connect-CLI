@@ -259,17 +259,11 @@ func doctorStatusLabel(status authsvc.DoctorStatus) string {
 }
 
 func doctorMigrationSuggestionResolver(ctx context.Context, d *shared.Deps) authsvc.MigrationSuggestionResolver {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	return func(input authsvc.MigrationSuggestionResolverInput) authsvc.MigrationSuggestionResolverOutput {
 		result := authsvc.MigrationSuggestionResolverOutput{}
 		appID := strings.TrimSpace(input.AppID)
 		if appID != "" {
 			result.AppID = appID
-		}
-		if ctx.Err() != nil {
-			return result
 		}
 
 		needsAppLookup := input.NeedAppID && appID == "" && strings.TrimSpace(input.AppIdentifier) != ""

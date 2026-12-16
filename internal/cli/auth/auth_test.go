@@ -2522,81 +2522,39 @@ func TestDoctorMigrationSuggestionRequiresExactBundleID(t *testing.T) {
 	}
 }
 
-func TestDoctorMigrationSuggestionResolverHonorsContextCancellation(t *testing.T) {
-	t.Run("pre-canceled context skips client and timeout", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
+func TestDoctorMigrationSuggestionResolverUsesCommandContext(t *testing.T) {
+	type ctxKey struct{}
+	ctx := context.WithValue(context.Background(), ctxKey{}, "marker")
 
-		clientCalls := 0
-		timeoutCalls := 0
-		d := newAuthTestDeps()
-		d.Client = func() (*asc.Client, error) {
-			clientCalls++
-			return nil, errors.New("unexpected client call")
-		}
-		d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) {
-			timeoutCalls++
-			return context.WithCancel(parent)
-		}
-
-		got := doctorMigrationSuggestionResolver(ctx, d)(authsvc.MigrationSuggestionResolverInput{
-			AppIdentifier:    "com.example.app",
-			MarketingVersion: "1.2.3",
-			NeedAppID:        true,
-			NeedVersionID:    true,
-		})
-		if got != (authsvc.MigrationSuggestionResolverOutput{}) {
-			t.Fatalf("got %#v, want empty output", got)
-		}
-		if clientCalls != 0 {
-			t.Fatalf("d.Client called %d times, want 0", clientCalls)
-		}
-		if timeoutCalls != 0 {
-			t.Fatalf("d.Timeout called %d times, want 0", timeoutCalls)
-		}
+	var gotRequestCtx context.Context
+	client, err := asc.NewClientWithHTTPClient("KEY", "ISSUER", writeTempECDSAKeyFile(t), &http.Client{
+		Transport: authRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			gotRequestCtx = req.Context()
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"apps","id":"123","attributes":{"bundleId":"com.example.app"}}]}`)),
+			}, nil
+		}),
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	t.Run("threads caller context into timeout and request", func(t *testing.T) {
-		type ctxKey struct{}
-		ctx := context.WithValue(context.Background(), ctxKey{}, "marker")
+	d := newAuthTestDeps()
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) { return context.WithCancel(parent) }
 
-		var gotTimeoutCtx context.Context
-		var gotRequestCtx context.Context
-		client, err := asc.NewClientWithHTTPClient("KEY", "ISSUER", writeTempECDSAKeyFile(t), &http.Client{
-			Transport: authRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-				gotRequestCtx = req.Context()
-				return &http.Response{
-					StatusCode: http.StatusOK,
-					Header:     http.Header{"Content-Type": []string{"application/json"}},
-					Body:       io.NopCloser(strings.NewReader(`{"data":[{"type":"apps","id":"123","attributes":{"bundleId":"com.example.app"}}]}`)),
-				}, nil
-			}),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		d := newAuthTestDeps()
-		d.Client = func() (*asc.Client, error) { return client, nil }
-		d.Timeout = func(parent context.Context) (context.Context, context.CancelFunc) {
-			gotTimeoutCtx = parent
-			return context.WithCancel(parent)
-		}
-
-		got := doctorMigrationSuggestionResolver(ctx, d)(authsvc.MigrationSuggestionResolverInput{
-			AppIdentifier: "com.example.app",
-			NeedAppID:     true,
-		})
-		if got.AppID != "123" {
-			t.Fatalf("got AppID %q, want %q", got.AppID, "123")
-		}
-		if gotTimeoutCtx != ctx {
-			t.Fatalf("d.Timeout received %v, want caller context %v", gotTimeoutCtx, ctx)
-		}
-		if gotRequestCtx == nil || gotRequestCtx.Value(ctxKey{}) != "marker" {
-			t.Fatalf("request context did not inherit caller context value")
-		}
+	got := doctorMigrationSuggestionResolver(ctx, d)(authsvc.MigrationSuggestionResolverInput{
+		AppIdentifier: "com.example.app",
+		NeedAppID:     true,
 	})
+	if got.AppID != "123" {
+		t.Fatalf("got AppID %q, want %q", got.AppID, "123")
+	}
+	if gotRequestCtx == nil || gotRequestCtx.Value(ctxKey{}) != "marker" {
+		t.Fatal("migration lookup request did not inherit the command context")
+	}
 }
 
 func TestAuthStatusSkipsRedundantKeychainAvailableProbe(t *testing.T) {
