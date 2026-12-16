@@ -103,18 +103,23 @@ Examples:
 				asc.WithReviewSubmissionsStates(states),
 				asc.WithReviewSubmissionsInclude([]string{"appStoreVersionForReview"}),
 			}
-			if *paginate {
+			versionFilter := strings.TrimSpace(*version)
+			fetchAllPages := *paginate || versionFilter != ""
+			if fetchAllPages {
 				opts = append(opts, asc.Limit[asc.ReviewSubmissionsOption](200))
 			}
 
-			submissions, versionContexts, err := fetchReviewSubmissions(requestCtx, d, client, resolvedAppID, opts, *paginate)
+			submissions, versionContexts, morePages, err := fetchReviewSubmissions(requestCtx, d, client, resolvedAppID, opts, fetchAllPages)
 			if err != nil {
 				return fmt.Errorf("review history: %w", err)
 			}
 
-			entries, err := enrichSubmissions(requestCtx, client, submissions, versionContexts, strings.TrimSpace(*version))
+			entries, err := enrichSubmissions(requestCtx, client, submissions, versionContexts, versionFilter)
 			if err != nil {
 				return fmt.Errorf("review history: %w", err)
+			}
+			if morePages {
+				fmt.Fprintln(d.IO.ErrOut, "Warning: more pages exist (use --paginate)")
 			}
 
 			tableFunc := func() error { return printHistoryTable(d, entries) }
@@ -124,9 +129,10 @@ Examples:
 	}
 }
 
-func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, opts []asc.ReviewSubmissionsOption, paginate bool) ([]asc.ReviewSubmissionResource, map[string]submissionVersionContext, error) {
+func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Client, appID string, opts []asc.ReviewSubmissionsOption, paginate bool) ([]asc.ReviewSubmissionResource, map[string]submissionVersionContext, bool, error) {
 	submissions := make([]asc.ReviewSubmissionResource, 0)
 	versionContexts := make(map[string]submissionVersionContext)
+	morePages := false
 
 	collectPage := func(resp *asc.ReviewSubmissionsResponse) error {
 		if resp == nil {
@@ -152,6 +158,7 @@ func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Cli
 			return err
 		}
 		if !paginate {
+			morePages = strings.TrimSpace(resp.Links.Next) != ""
 			return nil
 		}
 
@@ -181,13 +188,13 @@ func fetchReviewSubmissions(ctx context.Context, d *shared.Deps, client *asc.Cli
 
 	if paginate {
 		if err := d.WithSpinner("", fetchAll); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	} else if err := fetchAll(); err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 
-	return submissions, versionContexts, nil
+	return submissions, versionContexts, morePages, nil
 }
 
 func submissionVersionContexts(resp *asc.ReviewSubmissionsResponse) (map[string]submissionVersionContext, error) {
