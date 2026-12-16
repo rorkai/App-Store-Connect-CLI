@@ -442,6 +442,27 @@ func (r *runner) executeSteps(ctx context.Context, workflowName string, steps []
 			}
 		}
 
+		if len(step.Env) > 0 && !r.opts.DryRun {
+			resolvedEnv, err := interpolateMapValues(step.Env, r.outputs)
+			if err != nil {
+				wrapped := fmt.Errorf("workflow: %s step %d: %w", workflowName, idx, err)
+				sr.Status = "error"
+				sr.Error = err.Error()
+				sr.DurationMS = time.Since(stepStart).Milliseconds()
+				r.recordStep(stepKey, sr)
+				r.failStep(step.Name, stepKey)
+				if err := r.continueOnError(ctx, step, stepKey, wrapped); err != nil {
+					return err
+				}
+				continue
+			}
+			stepEnv = mergeEnv(env, resolvedEnv)
+			runEnv = stepEnv
+			if len(r.opts.FileEnv) > 0 {
+				runEnv = mergeEnv(r.opts.FileEnv, stepEnv)
+			}
+		}
+
 		if ref := sr.Workflow; ref != "" {
 			if step.Retry != nil || step.Timeout != nil {
 				err := fmt.Errorf("workflow: %s step %d: retry and timeout are only supported on run steps", workflowName, idx)

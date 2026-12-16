@@ -341,6 +341,10 @@ Notes:
 - Declared outputs keep the exact JSON value the command printed. A numeric
   `$.nextBuildNumber` of `42` is stored and interpolated as `42`, so it can be
   passed straight to `CURRENT_PROJECT_VERSION` or another build-number flag.
+- Step `env` and workflow-call `with` values can also reference
+  `${steps.<name>.<output>}`. The value is set as is, without shell quoting, so
+  read it as `"$NAME"` in `run`. This works wherever inline interpolation is
+  refused. `--dry-run` runs no steps, so it leaves these references unresolved.
 
 ## Bounded retry and timeout
 
