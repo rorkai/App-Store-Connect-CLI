@@ -253,6 +253,40 @@ func TestSigningSyncCaseCollisionFailsBeforeProfileCreatePOST(t *testing.T) {
 	}
 }
 
+func TestSigningSyncPushMinimumValidityDaysSkipsExpiringCertificate(t *testing.T) {
+	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
+	client := newSigningFetchTestClient(t, func(req *http.Request) *http.Response {
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"bundleIds","id":"bundle-1","attributes":{"identifier":"com.example.app"}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/bundleIds/bundle-1/profiles":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"profiles","id":"profile-old","attributes":{"name":"App Store","profileType":"IOS_APP_STORE","profileState":"ACTIVE","expirationDate":"2026-01-06T00:00:00Z","profileContent":"cHJvZmlsZQ=="}}]}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/profiles/profile-old/certificates":
+			return signingFetchJSONResponse(http.StatusOK, `{"data":[{"type":"certificates","id":"cert-old","attributes":{"certificateType":"DISTRIBUTION","activated":true,"expirationDate":"2026-01-06T00:00:00Z","certificateContent":"Y2VydA=="}}]}`)
+		default:
+			t.Fatalf("unexpected %s %s", req.Method, req.URL.Path)
+			return nil
+		}
+	})
+	d, _, _ := newSigningTestDeps()
+	d.Now = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	d.Client = func() (*asc.Client, error) { return client, nil }
+	cmd := syncPushCommand(d)
+	cmd.FlagSet.SetOutput(io.Discard)
+	if err := cmd.Parse([]string{
+		"--bundle-id", "com.example.app",
+		"--profile-type", "IOS_APP_STORE",
+		"--repo", "file:///unused/signing.git",
+		"--minimum-validity-days", "30",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "certificates must stay valid for at least 30 more days") {
+		t.Fatalf("error = %v, want the expiring certificate skipped", err)
+	}
+}
+
 func TestSigningSyncPushRejectsDeviceWithoutCreateMissing(t *testing.T) {
 	t.Setenv(signingSyncPasswordEnvVar, "repository-password")
 	clientCalls := 0
