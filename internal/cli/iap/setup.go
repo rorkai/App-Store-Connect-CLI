@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	iapSetupDescriptionMaxLength = 55
+	iapDescriptionMaxLength = 55
 
 	iapSetupStepCreateIAP           = "create_iap"
 	iapSetupStepCreateVersion       = "create_version"
@@ -157,6 +157,22 @@ type iapSetupVerification struct {
 }
 
 // newIAPSetupCommand returns the high-level IAP bootstrap workflow command.
+// iapDescriptionConstraints declares the --description limit that
+// validateIAPDescriptionLength enforces.
+var iapDescriptionConstraints = shared.CommandConstraints{Rules: []shared.ConstraintRule{{
+	Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(iapDescriptionMaxLength), Unit: "graphemeClusters", TrimSpace: true,
+}}}
+
+func validateIAPDescriptionLength(d *shared.Deps, description string) error {
+	characters := displaywidth.StringGraphemes(strings.TrimSpace(description))
+	for count := 1; characters.Next(); count++ {
+		if count > iapDescriptionMaxLength {
+			return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapDescriptionMaxLength), "--description", iapDescriptionMaxLength)
+		}
+	}
+	return nil
+}
+
 func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	fs := d.NewFlagSet("setup", flag.ExitOnError)
 
@@ -171,7 +187,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	locale := fs.String("locale", "", "Locale for the first localization (e.g., en-US)")
 	displayName := fs.String("display-name", "", "Display name for the first localization")
 	nameAlias := fs.String("name", "", "Display name alias")
-	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", iapSetupDescriptionMaxLength))
+	description := fs.String("description", "", fmt.Sprintf("Description for the first localization (at most %d characters)", iapDescriptionMaxLength))
 
 	baseTerritory := fs.String("base-territory", "", "Base territory input for the initial price schedule (accepts alpha-2, alpha-3, or exact English country name)")
 	pricePointID := fs.String("price-point-id", "", "Explicit price point ID for the initial price schedule")
@@ -184,9 +200,7 @@ func newIAPSetupCommand(d *shared.Deps) *ffcli.Command {
 	reviewScreenshot := fs.String("review-screenshot", "", "Path to the App Review screenshot for the in-app purchase")
 	noVerify := fs.Bool("no-verify", false, "Skip post-create readback verification for faster execution")
 	output := d.BindOutputFlags(fs)
-	shared.SetCommandConstraints(fs, shared.CommandConstraints{Rules: []shared.ConstraintRule{{
-		Kind: "maxLength", Flags: []string{"--description"}, Maximum: new(iapSetupDescriptionMaxLength), Unit: "graphemeClusters", TrimSpace: true,
-	}}})
+	shared.SetCommandConstraints(fs, iapDescriptionConstraints)
 
 	shared.HideFlagFromHelp(fs.Lookup("ref-name"))
 	shared.HideFlagFromHelp(fs.Lookup("name"))
@@ -319,11 +333,8 @@ Examples:
 				if opts.DisplayName == "" {
 					return d.UsageError("--display-name is required when localization flags are provided")
 				}
-				characters := displaywidth.StringGraphemes(opts.Description)
-				for count := 1; characters.Next(); count++ {
-					if count > iapSetupDescriptionMaxLength {
-						return shared.WithMaxLengthDiagnostic(d.UsageErrorf("--description must be at most %d characters", iapSetupDescriptionMaxLength), "--description", iapSetupDescriptionMaxLength)
-					}
+				if err := validateIAPDescriptionLength(d, opts.Description); err != nil {
+					return err
 				}
 			}
 
